@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile } from '@/data/constants';
 import { GEMINI_FREE_KEY_URL, USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
 import type { LegalDocTab } from '@/data/legalDocuments';
@@ -24,6 +25,7 @@ export function RankSheet({
   onSimulatePeerDrift,
   onClose,
 }: RankSheetProps) {
+  const swipe = useSwipeToClose({ onClose });
   const rankData = computeCampusRankProfile(exp, uni, peerDriftPts);
   const curr = rankData.current;
   const next = rankData.next;
@@ -34,13 +36,13 @@ export function RankSheet({
   return (
     <div className="absolute inset-0 z-40">
       <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-      <div className="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 max-h-[85%] overflow-y-auto no-scrollbar anim-up">
-        <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+      <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 max-h-[85%] overflow-y-auto no-scrollbar anim-up will-change-transform">
+        <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-[15px] font-bold text-[#111111]">キャンパスランク · {uni}</h3>
-            <p className="text-[11px] text-[#71717A] leading-[1.65] mt-0.5">
-              コミュニティ投稿・コメント・共感でのみ増える「{RANK_POINT_UNIT}」から上位割合を自動算出し、学内順位の変動で自動昇格／降格します。総長は上位1%到達者が対象です。
+            <p className="text-[11px] text-[#71717A] mt-0.5">
+              投稿・共感ポイントで学内ランクが自動更新されます。
             </p>
           </div>
           <button onClick={onClose} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0">
@@ -266,7 +268,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   {props.accountRoleMode === 'obog' ? 'OB/OG卒業生' : '在学認証済'}
                 </span>
                 <span
-                  title="毎年度4月に大学ドメインメール再認証で現役生ステータスを更新"
+                  title="毎年4月に再認証"
                   className="px-2 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#71717A] font-num text-[9px] font-semibold shrink-0"
                 >
                   年次.ac.jp更新
@@ -339,8 +341,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         <div className="p-3.5 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2.5">
           <div>
             <div className="text-[12.5px] font-bold text-[#111111]">マイAI API 連携 · Gemini / ChatGPT</div>
-            <p className="text-[10.5px] text-[#71717A] leading-[1.65] mt-0.5">
-              通常は公式Gemini APIで公開AIガイドを生成します。ご自身のキーを登録すると、ご自身のAPIで生成・登録・公開できます。
+            <p className="text-[10.5px] text-[#71717A] mt-0.5">
+              未登録時はアプリ標準AI、登録時は自分のAPIで生成します。
             </p>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -504,7 +506,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[#111111]">ダークモード</div>
-                <div className="text-[10.5px] text-[#71717A]">黒基調・高コントラストの夜間テーマに切り替え</div>
+                <div className="text-[10.5px] text-[#71717A]">夜間テーマに切り替え</div>
               </div>
               <button
                 type="button"

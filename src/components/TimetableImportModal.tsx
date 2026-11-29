@@ -4,15 +4,19 @@ import React, { useState } from 'react';
 import { COURSE_CATEGORIES, DAYS, TT_COLORS, pickDistinctDayColor } from '@/data/constants';
 import {
   extractTextFromPdfFile,
+  extractTimetableFromDataUrl,
   extractTimetableFromImage,
   parseTimetableFromText,
+  renderPdfFirstPageToDataUrl,
   toTimetableCoursePayload,
   type ParsedCourseDraft,
 } from '@/lib/timetableParser';
 import { ModalPortal } from '@/components/ModalPortal';
-import type { ByokAiProvider, CourseCategory, PlanCode, TimetableCourse } from '@/types/komanavi';
+import { TimetableOcrUploader } from '@/components/TimetableOcrUploader';
+import type { ByokAiProvider, CourseCategory, PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 interface TimetableImportModalProps {
+  uni?: UniversityName;
   activePlan: PlanCode;
   byokAiProvider?: ByokAiProvider;
   byokApiKey?: string;
@@ -27,6 +31,7 @@ const SAMPLE_PORTAL_TEXT = `月1 基礎マクロ経済学 / 伊藤健二 / 101�
 金3 現代メディア社会論 / 渡辺直樹 / 305教室 / 2単位`;
 
 export function TimetableImportModal({
+  uni,
   activePlan,
   byokAiProvider = 'gemini',
   byokApiKey = '',
@@ -46,27 +51,33 @@ export function TimetableImportModal({
     setStatusNote(null);
 
     try {
+      const byokOpt = byokApiKey.trim() ? { provider: byokAiProvider, apiKey: byokApiKey } : undefined;
       if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        const text = await extractTextFromPdfFile(file);
+        const text = await extractTextFromPdfFile(file).catch(() => '');
         const parsed = parseTimetableFromText(text);
         setRawText(text.slice(0, 1800));
         if (parsed.length > 0) {
           setDrafts(parsed);
-          setStatusNote(`PDF「${file.name}」から ${parsed.length}件の講義を抽出しました。内容を確認して反映してください。`);
+          setStatusNote(`PDFから ${parsed.length}件の講義を抽出しました。`);
         } else {
-          setTab('text');
-          setStatusNote(`PDFからテキストを読み込みました。曜限形式 例: 月2 講義名 を整えて「解析する」を押してください。`);
+          // Scanned or grid-table PDF -> render first page to image and parse with Vision AI
+          const pageImg = await renderPdfFirstPageToDataUrl(file);
+          const vis = await extractTimetableFromDataUrl(pageImg ?? '', file.name, byokOpt);
+          if (vis.courses.length > 0) {
+            setDrafts(vis.courses);
+            setStatusNote(`PDF画像認識で ${vis.courses.length}件の講義を抽出しました。`);
+          } else {
+            setTab('text');
+            setStatusNote(vis.error ?? 'PDFから講義を検出できませんでした。テキスト貼付をお試しください。');
+          }
         }
       } else {
-        const res = await extractTimetableFromImage(
-          file,
-          byokApiKey.trim() ? { provider: byokAiProvider, apiKey: byokApiKey } : undefined
-        );
+        const res = await extractTimetableFromImage(file, byokOpt);
         setDrafts(res.courses);
         setStatusNote(
-          res.source === 'ai-vision'
-            ? `AI画像認識で「${file.name}」から ${res.courses.length}件抽出しました。`
-            : `画像「${file.name}」を読み込みました · ローカルプレビュー編集モードで科目名や曜限を調整して登録できます`
+          res.courses.length > 0
+            ? `AI画像認識で ${res.courses.length}件の講義を抽出しました。`
+            : res.error ?? '画像から講義を読み取れませんでした。'
         );
       }
     } catch {
@@ -125,6 +136,16 @@ export function TimetableImportModal({
 
           <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5">
             {tab === 'file' ? (
+              <div className="space-y-3">
+              {uni && (
+                <TimetableOcrUploader
+                  uni={uni}
+                  onApplyCourses={(courses) => {
+                    onApplyCourses(courses);
+                    onClose();
+                  }}
+                />
+              )}
               <label className="block p-5 rounded-3xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] text-center cursor-pointer hover:border-[#111111] transition">
                 <div className="text-[13px] font-bold text-[#111111]">
                   {busy ? 'ファイルを解析中...' : '時間割のスクリーンショット・PDFを選択'}
@@ -139,6 +160,7 @@ export function TimetableImportModal({
                   onChange={handleFileUpload}
                 />
               </label>
+              </div>
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">

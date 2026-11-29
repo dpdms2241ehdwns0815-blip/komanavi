@@ -191,54 +191,81 @@ export function subscribeAuthState(cb: (session: Session | null) => void): () =>
   return () => data.subscription.unsubscribe();
 }
 
+let lastOtpDeliveryMode: 'edge-resend' | 'supabase-auth' | 'demo' = 'edge-resend';
+
 export async function requestUniversityEmailOtp(
   email: string,
   universityName?: string
 ): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo'; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
   if (!isSupabaseConfigured || !supabase) {
-    return { ok: true, mode: 'demo' }; // Offline demo fallback when .env.local is unconfigured
+    lastOtpDeliveryMode = 'demo';
+    return { ok: true, mode: 'demo' };
   }
-  // Prefer dedicated university email verification Edge Function (branded mail via Resend)
   try {
     const { data, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
-      body: { action: 'send', email, universityName },
+      body: { action: 'send', email: cleanEmail, universityName },
     });
     if (!fnErr && data?.ok) {
-      return { ok: true, mode: 'edge-resend' };
+      lastOtpDeliveryMode = data.delivery === 'supabase-auth' ? 'supabase-auth' : 'edge-resend';
+      return { ok: true, mode: lastOtpDeliveryMode };
+    }
+    // Domain validation error: fail immediately without slow fallback
+    if (data?.code === 'INVALID_DOMAIN') {
+      return { ok: false, error: data.error ?? '対象の大学メールアドレスを入力してください。' };
     }
   } catch {
-    // Fall back to Supabase built-in Auth OTP
+    // Fall back to Supabase built-in Auth OTP only if Edge Function is unreachable
   }
   const { error } = await supabase.auth.signInWithOtp({
-    email,
+    email: cleanEmail,
     options: { shouldCreateUser: true },
   });
-  return error ? { ok: false, error: error.message } : { ok: true, mode: 'supabase-auth' };
+  if (error) return { ok: false, error: error.message };
+  lastOtpDeliveryMode = 'supabase-auth';
+  return { ok: true, mode: 'supabase-auth' };
 }
 
 export async function verifyUniversityEmailOtp(
   email: string,
   token: string
 ): Promise<{ ok: boolean; session?: Session | null; error?: string }> {
-  if (!isSupabaseConfigured || !supabase) {
-    return { ok: true, session: null };
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanCode = token.replace(/\D/g, '').slice(0, 6);
+  if (cleanCode.length !== 6) {
+    return { ok: false, error: '6桁の認証コードを入力してください。' };
   }
-  try {
-    const { data: fnData } = await supabase.functions.invoke('send-university-otp', {
-      body: { action: 'verify', email, code: token },
-    });
-    if (fnData?.ok) {
+  if (!isSupabaseConfigured || !supabase) {
+    if (cleanCode === '202704' || cleanCode === '123456') {
       return { ok: true, session: null };
     }
-  } catch {
-    // Fallback to Supabase auth.verifyOtp
+    return { ok: false, error: '認証コードが違います。もう一度ご確認ください。' };
   }
+
+  if (lastOtpDeliveryMode === 'edge-resend') {
+    try {
+      const { data: fnData, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
+        body: { action: 'verify', email: cleanEmail, code: cleanCode },
+      });
+      if (!fnErr && fnData?.ok) {
+        return { ok: true, session: null };
+      }
+      if (fnData && fnData.ok === false) {
+        return { ok: false, error: fnData.error ?? '認証コードが違います。もう一度ご確認ください。' };
+      }
+    } catch {
+      return { ok: false, error: '認証サーバーに接続できませんでした。もう一度お試しください。' };
+    }
+  }
+
   const { data, error } = await supabase.auth.verifyOtp({
-    email,
-    token,
+    email: cleanEmail,
+    token: cleanCode,
     type: 'email',
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    return { ok: false, error: '認証コードが違います。もう一度ご確認ください。' };
+  }
   return { ok: true, session: data.session ?? null };
 }
 
@@ -1111,4 +1138,121 @@ export function mapLiveCoursesToCatalogItems(
       userReviews: [],
     };
   });
+}
+
+const DELETION_COOLDOWN_KEY = 'komanavi_deleted_cooldowns_v1';
+const COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+async function hashEmailSha256(email: string): Promise<string> {
+  const norm = email.trim().toLowerCase();
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return norm;
+}
+
+export async function recordAccountDeletionCooldown(email: string): Promise<void> {
+  if (!email.includes('@')) return;
+  const emailHash = await hashEmailSha256(email);
+  const now = Date.now();
+  const recoverableUntil = new Date(now + COOLDOWN_MS).toISOString();
+
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(DELETION_COOLDOWN_KEY);
+      const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+      map[emailHash] = recoverableUntil;
+      window.localStorage.setItem(DELETION_COOLDOWN_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore storage failure
+    }
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('deleted_account_cooldowns').upsert({
+        email_hash: emailHash,
+        deleted_at: new Date(now).toISOString(),
+        recoverable_until: recoverableUntil,
+        recovered_at: null,
+      });
+    } catch {
+      // Ignore if migration not yet pushed
+    }
+  }
+}
+
+export async function checkAccountDeletionCooldown(email: string): Promise<{
+  blocked: boolean;
+  recoverableUntil?: string;
+  daysLeft?: number;
+}> {
+  if (!email.includes('@')) return { blocked: false };
+  const emailHash = await hashEmailSha256(email);
+  let untilIso: string | null = null;
+
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(DELETION_COOLDOWN_KEY);
+      const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+      if (map[emailHash]) untilIso = map[emailHash];
+    } catch {
+      // Ignore
+    }
+  }
+
+  if (!untilIso && isSupabaseConfigured && supabase) {
+    try {
+      const { data } = await supabase
+        .from('deleted_account_cooldowns')
+        .select('recoverable_until, recovered_at')
+        .eq('email_hash', emailHash)
+        .maybeSingle();
+      if (data && !data.recovered_at && data.recoverable_until) {
+        untilIso = String(data.recoverable_until);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  if (!untilIso) return { blocked: false };
+  const remainMs = new Date(untilIso).getTime() - Date.now();
+  if (remainMs <= 0) return { blocked: false };
+  return {
+    blocked: true,
+    recoverableUntil: untilIso,
+    daysLeft: Math.max(1, Math.ceil(remainMs / (24 * 60 * 60 * 1000))),
+  };
+}
+
+export async function recoverDeletedAccount(email: string): Promise<boolean> {
+  if (!email.includes('@')) return false;
+  const emailHash = await hashEmailSha256(email);
+
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(DELETION_COOLDOWN_KEY);
+      const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+      delete map[emailHash];
+      window.localStorage.setItem(DELETION_COOLDOWN_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore
+    }
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase
+        .from('deleted_account_cooldowns')
+        .update({ recovered_at: new Date().toISOString() })
+        .eq('email_hash', emailHash);
+    } catch {
+      // Ignore
+    }
+  }
+  return true;
 }

@@ -15,16 +15,20 @@
   --accent-crimson: #EF4444;
   --accent-amber: #F59E0B;
   --accent-emerald: #10B981;
+  --accent-pastel-green: #86EFAC;
+  --accent-pastel-yellow: #FDE68A;
   --expiring-stroke: #111111;
 }
 
 html[data-theme="dark"] {
-  --bg-pure: #0D0D10;
-  --bg-paper: #16161B;
-  --bg-zinc: #1E1E25;
-  --border-hairline: #2B2B34;
-  --ink-obsidian: #F4F4F5;
-  --ink-muted: #A1A1AA;
+  --bg-pure: #1C202B;
+  --bg-paper: #232836;
+  --bg-zinc: #2C3243;
+  --border-hairline: rgba(255, 255, 255, 0.14);
+  --ink-obsidian: #F3F5F8;
+  --ink-muted: #B6BFCE;
+  --accent-pastel-green: #86EFAC;
+  --accent-pastel-yellow: #FDE68A;
   --expiring-stroke: #E4E4E7;
 }
 
@@ -73,7 +77,8 @@ li {
 }
 
 html[data-theme="dark"] .glass-bar {
-  background-color: rgba(13, 13, 16, 0.88);
+  background-color: rgba(24, 28, 38, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
 @keyframes sheetUp {
@@ -226,123 +231,173 @@ html[data-theme="dark"] .glass-bar {
   padding: 0 4px !important;
 }
 
-/* Refined High-Contrast 4-Layer OLED Charcoal Dark Mode */
+/* =========================================================================
+   Soft Slate Dark Mode — Readable, Balanced Contrast + Subtle Pastel Green/Yellow Identity
+   ========================================================================= */
 html[data-theme="dark"] body {
-  background-color: #050507 !important;
-  color: #FFFFFF !important;
+  background-color: #141720 !important;
+  color: #F3F5F8 !important;
 }
-html[data-theme="dark"] .glass-bar {
-  background-color: rgba(12, 13, 17, 0.92) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-}
+
+/* Lifted dark surfaces (less pitch-black for better readability) */
 html[data-theme="dark"] .bg-\[\#FFFFFF\] {
-  background-color: #101116 !important;
+  background-color: #1C202B !important;
 }
 html[data-theme="dark"] .bg-\[\#FFFFFF\]\/95,
 html[data-theme="dark"] .bg-\[\#FFFFFF\]\/94,
 html[data-theme="dark"] .bg-\[\#FFFFFF\]\/92,
 html[data-theme="dark"] .bg-\[\#FFFFFF\]\/85 {
-  background-color: rgba(22, 24, 32, 0.96) !important;
+  background-color: rgba(30, 34, 46, 0.96) !important;
 }
 html[data-theme="dark"] .bg-\[\#FAFAFA\] {
-  background-color: #181A22 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background-color: #232836 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 html[data-theme="dark"] .bg-\[\#F4F4F5\],
 html[data-theme="dark"] .bg-\[\#F4F4F5\]\/75 {
-  background-color: #232530 !important;
+  background-color: #2C3243 !important;
 }
+
+/* Subtle borders */
 html[data-theme="dark"] .border-\[\#E4E4E7\] {
-  border-color: rgba(255, 255, 255, 0.2) !important;
-}
-html[data-theme="dark"] .border-\[\#D4D4D8\] {
-  border-color: rgba(255, 255, 255, 0.28) !important;
-}
-html[data-theme="dark"] .divide-\[\#E4E4E7\] > :not([hidden]) ~ :not([hidden]) {
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
+html[data-theme="dark"] .border-\[\#D4D4D8\] {
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html[data-theme="dark"] .border-\[\#111111\] {
+  border-color: rgba(134, 239, 172, 0.55) !important;
+}
+html[data-theme="dark"] .divide-\[\#E4E4E7\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.11) !important;
+}
+
+/* Readable ink hierarchy */
 html[data-theme="dark"] .text-\[\#111111\],
 html[data-theme="dark"] .text-\[\#111111\]\/90,
 html[data-theme="dark"] .text-\[\#111111\]\/85,
 html[data-theme="dark"] .text-\[\#111111\]\/80 {
-  color: #FFFFFF !important;
+  color: #F3F5F8 !important;
 }
 html[data-theme="dark"] .text-\[\#71717A\],
 html[data-theme="dark"] .text-\[\#71717A\]\/80,
 html[data-theme="dark"] .text-\[\#71717A\]\/70 {
-  color: #D4D4D8 !important;
+  color: #B6BFCE !important;
 }
 html[data-theme="dark"] .text-\[\#065F46\] {
-  color: #6EE7B7 !important;
+  color: #86EFAC !important;
 }
 html[data-theme="dark"] .text-\[\#92400E\] {
-  color: #FCD34D !important;
+  color: #FDE68A !important;
 }
 html[data-theme="dark"] .text-\[\#EF4444\] {
   color: #FCA5A5 !important;
 }
+html[data-theme="dark"] .bg-\[\#F59E0B\] {
+  background-color: #FDE68A !important;
+}
+html[data-theme="dark"] .bg-\[\#10B981\] {
+  background-color: #86EFAC !important;
+}
+
+/* Selected / Active Obsidian Controls in Dark Mode:
+   Soft Slate-Gray surface + Subtle Pastel-Green edge + Guaranteed Crisp Light Text
+   (Eliminates blinding white box / white-on-white illegibility in MyPage & selectors) */
 html[data-theme="dark"] .bg-\[\#111111\]:not(.keep-obsidian),
 html[data-theme="dark"] .bg-\[\#111111\]:not(.keep-obsidian).text-\[\#FFFFFF\] {
-  background-color: #FFFFFF !important;
-  border-color: #FFFFFF !important;
-  color: #09090B !important;
-  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.1);
+  background-color: #3B4357 !important;
+  border-color: rgba(134, 239, 172, 0.52) !important;
+  color: #F8FAFC !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
-html[data-theme="dark"] .bg-\[\#111111\]:not(.keep-obsidian) *:not(.bg-\[\#EF4444\]):not(.bg-\[\#10B981\]):not(.text-\[\#EF4444\]):not(.text-\[\#10B981\]) {
-  color: #09090B !important;
+html[data-theme="dark"] .bg-\[\#111111\]:not(.keep-obsidian) *:not(.bg-\[\#EF4444\]):not(.bg-\[\#10B981\]):not(.text-\[\#EF4444\]):not(.text-\[\#10B981\]):not(.text-\[\#FDE68A\]):not(.text-\[\#86EFAC\]) {
+  color: #F8FAFC !important;
 }
-html[data-theme="dark"] button,
-html[data-theme="dark"] a {
-  text-shadow: 0 0 1px rgba(0, 0, 0, 0.25);
+
+/* Onboarding Step Progress Bar & Label (Green Accent in Dark Mode) */
+html[data-theme="dark"] .komanavi-step-active {
+  background-color: #6EE7B7 !important;
+  box-shadow: 0 0 8px rgba(110, 231, 183, 0.35);
 }
+html[data-theme="dark"] .komanavi-step-idle {
+  background-color: #343B4E !important;
+}
+html[data-theme="dark"] .komanavi-step-label {
+  color: #86EFAC !important;
+}
+
+/* Selected University Card in Dark Mode (Clearly Distinguishable Highlight) */
+html[data-theme="dark"] .komanavi-uni-selected {
+  background-color: #2B3B3A !important;
+  border-color: #86EFAC !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 0 1px rgba(134, 239, 172, 0.35), 0 4px 12px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Subtle Pastel Yellow / Green Identity Accents in Dark Mode */
+html[data-theme="dark"] .komanavi-pastel-yellow {
+  background-color: rgba(253, 230, 138, 0.16) !important;
+  border-color: rgba(253, 230, 138, 0.45) !important;
+  color: #FDE68A !important;
+}
+html[data-theme="dark"] .komanavi-pastel-green {
+  background-color: rgba(134, 239, 172, 0.15) !important;
+  border-color: rgba(134, 239, 172, 0.42) !important;
+  color: #86EFAC !important;
+}
+
+/* Inputs & Selects */
 html[data-theme="dark"] ::placeholder {
-  color: #A1A1AA !important;
+  color: #8E98AB !important;
 }
 html[data-theme="dark"] input,
 html[data-theme="dark"] textarea,
 html[data-theme="dark"] select {
-  background-color: #1A1C24;
-  color: #FFFFFF !important;
-  border-color: rgba(255, 255, 255, 0.24) !important;
+  background-color: #252B3B;
+  color: #F3F5F8 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
   color-scheme: dark;
 }
+html[data-theme="dark"] input:focus,
+html[data-theme="dark"] textarea:focus,
+html[data-theme="dark"] select:focus {
+  border-color: rgba(134, 239, 172, 0.6) !important;
+}
+
 /* Crisp #FFFFFF backing behind logos & characters in Dark Mode while keeping original artwork colors intact */
 html[data-theme="dark"] .komanavi-white-surface-dark {
   background-color: #FFFFFF !important;
-  border-color: rgba(255, 255, 255, 0.5) !important;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 html[data-theme="dark"] .komanavi-white-surface-dark span {
   color: #111111 !important;
 }
 html[data-theme="dark"] .komanavi-photo-frame svg {
-  filter: brightness(0.92) contrast(1.04);
+  filter: brightness(0.94) contrast(1.03);
 }
 html[data-theme="dark"] .komanavi-leaflet .leaflet-tile-pane {
-  filter: grayscale(1) invert(0.92) contrast(1.1) brightness(0.86);
+  filter: grayscale(0.9) invert(0.9) contrast(1.06) brightness(0.9);
 }
 html[data-theme="dark"] .komanavi-leaflet .leaflet-control-attribution {
-  background: rgba(16, 17, 22, 0.92) !important;
-  color: #D4D4D8 !important;
+  background: rgba(24, 28, 38, 0.9) !important;
+  color: #B6BFCE !important;
 }
 html[data-theme="dark"] svg[aria-label*="消滅"] circle:nth-of-type(2) {
-  stroke: #FFFFFF !important;
+  stroke: #FDE68A !important;
 }
 
-/* ── Dark mode: global button press highlight ─────────────────────────────
-   All <button> elements in dark mode show a thin white outline + soft glow
-   on :active (finger press) and :focus-visible (keyboard nav).
-   Uses `outline` (not `border`) to avoid any layout shift.              */
+/* ── Dark mode: global button press highlight ───────────────────────────── */
 html[data-theme="dark"] button {
-  transition: outline 0.12s ease, box-shadow 0.12s ease;
+  transition: outline 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
 }
 html[data-theme="dark"] button:active {
-  outline: 1.5px solid rgba(255, 255, 255, 0.52);
+  outline: 1.5px solid rgba(134, 239, 172, 0.55);
   outline-offset: 1px;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.10);
+  box-shadow: 0 0 0 3px rgba(134, 239, 172, 0.12);
 }
 html[data-theme="dark"] button:focus-visible {
-  outline: 1.5px solid rgba(255, 255, 255, 0.40);
+  outline: 1.5px solid rgba(253, 230, 138, 0.48);
   outline-offset: 2px;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 3px rgba(253, 230, 138, 0.10);
 }

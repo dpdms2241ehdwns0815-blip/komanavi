@@ -1,0 +1,801 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "福岡大学専用DB",
+  "universityId": "fukuoka",
+  "universityName": "福岡大学",
+  "shortName": "福大",
+  "domain": "@cis.fukuoka-u.ac.jp",
+  "syllabusPublicUrl": "https://acex.jsysneo.fukuoka-u.ac.jp/kyogaku/syllabus/syllabus/public_html/index.php",
+  "universityRules": {
+    "福岡大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "福岡大学では100点満点の素点に基づき、秀（100〜90点）を4.0、優（89〜80点）を3.0、良（79〜70点）を2.0、可（69〜60点）を1.0、不可・放棄を0.0とする4.0満点のGPA制度を採用しています。各科目のGP評点に単位数を乗じた総和を履修登録総単位数で除してセメスター別および通算GPAを算出します。不合格科目を再履修して合格した場合、通算GPAには合格時の成績のみが反映されます。認定単位や合否のみで評価される科目は算出対象外であり、GPAは特待生選考やゼミ配属等に活用されます。",
+      "faculties": [
+        "人文学部",
+        "法学部",
+        "経済学部",
+        "商学部",
+        "商学部第二部",
+        "理学部",
+        "工学部",
+        "医学部",
+        "薬学部",
+        "スポーツ科学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "人文学部",
+      "departments": [
+        "文化学科",
+        "歴史学科",
+        "日本語日本文学科",
+        "教育・臨床心理学科",
+        "英語学科",
+        "ドイツ語学科",
+        "フランス語学科",
+        "東アジア地域言語学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、共通教育科目と各学科の語学・専門演習および卒業論文を修得します。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科",
+        "経営法学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、法律学および企業法務の専門講義・演習科目を計画的に履修します。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "産業経済学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、経済理論・産業分析・データ処理の専門科目とゼミ演習を修得します。"
+    },
+    {
+      "name": "商学部",
+      "departments": [
+        "商学科",
+        "経営学科",
+        "貿易学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、商学・経営・貿易の専門科目に加え会計専門職プログラムも履修可能です。"
+    },
+    {
+      "name": "商学部第二部",
+      "departments": [
+        "商学科"
+      ],
+      "creditRuleNote": "夜間主課程として卒業要件124単位以上を修得し、社会人・勤労学生にも配慮した時間割編成となっています。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "応用数学科",
+        "社会数理・情報インスティテュート",
+        "物理科学科",
+        "化学科",
+        "地球圏科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、4学科1インスティテュートの専門実験・演習と卒業研究を修得します。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "機械工学科",
+        "電気工学科",
+        "電子情報工学科",
+        "化学システム工学科",
+        "社会デザイン工学科",
+        "建築学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、各工学分野の専門実験・製図設計科目および卒業研究を修得します。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科",
+        "看護学科"
+      ],
+      "creditRuleNote": "医学科は6年制で福岡大学病院等での臨床実習を含む所定単位を修得し、看護学科は4年制で124単位以上を要します。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "薬学科"
+      ],
+      "creditRuleNote": "6年制課程で薬学専門講義・実習および病院・薬局での長期実務実習を含む卒業要件単位を修得します。"
+    },
+    {
+      "name": "スポーツ科学部",
+      "departments": [
+        "スポーツ科学科",
+        "健康運動科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、スポーツ実技・運動生理学実験および指導者資格関連科目を修得します。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "nanakuma",
+      "name": "七隈キャンパス",
+      "station": "福岡市地下鉄七隈線 福大前駅",
+      "roadMain": "福大通り（福岡市道）",
+      "roadSub": "福岡外環状道路（国道202号）",
+      "riverName": "油山・室見川",
+      "center": [
+        33.5488,
+        130.3647
+      ],
+      "boundary": [
+        [
+          33.5528,
+          130.3597
+        ],
+        [
+          33.5528,
+          130.3697
+        ],
+        [
+          33.5448,
+          130.3697
+        ],
+        [
+          33.5448,
+          130.3597
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "人文学部 担当教員",
+      "faculty": "人文学部",
+      "specialty": "福岡大学 人文学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "福岡大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "福岡大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "商学部 担当教員",
+      "faculty": "商学部",
+      "specialty": "福岡大学 商学部の基幹科目を担当。"
+    },
+    {
+      "name": "商学部第二部 担当教員",
+      "faculty": "商学部第二部",
+      "specialty": "福岡大学 商学部第二部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "福岡大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "工学部 担当教員",
+      "faculty": "工学部",
+      "specialty": "福岡大学 工学部の基幹科目を担当。"
+    },
+    {
+      "name": "医学部 担当教員",
+      "faculty": "医学部",
+      "specialty": "福岡大学 医学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "fukuoka:FUKU-001",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "人文学部 担当教員",
+      "room": "七隈キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "福岡大学 人文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 人文学部 at 福岡大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-002",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "FUKU-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "人文学部 担当教員",
+      "room": "七隈キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "福岡大学 人文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 人文学部 at 福岡大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-003",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-003",
+      "day": 2,
+      "period": 3,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "七隈キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "福岡大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 福岡大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-004",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "FUKU-004",
+      "day": 3,
+      "period": 4,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "七隈キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "福岡大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 福岡大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-005",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-005",
+      "day": 4,
+      "period": 1,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "七隈キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "福岡大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 福岡大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-006",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "FUKU-006",
+      "day": 0,
+      "period": 2,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "七隈キャンパス 160教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "福岡大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 福岡大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-007",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-007",
+      "day": 1,
+      "period": 3,
+      "title": "マーケティング論",
+      "professor": "商学部 担当教員",
+      "room": "七隈キャンパス 170教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "グループ発表 40% / レポート 60%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#発表あり",
+        "#実践重視"
+      ],
+      "summary": {
+        "jp": "福岡大学 商学部の開講科目「マーケティング論」。グループ発表 40% / レポート 60%を軸に基礎概念と実践応用を学びます。",
+        "en": "マーケティング論 offered by 商学部 at 福岡大学. Graded via グループ発表 40% / レポート 60%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "グループ発表 40% / レポート 60% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-008",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "FUKU-008",
+      "day": 2,
+      "period": 4,
+      "title": "簿記・会計基礎",
+      "professor": "商学部 担当教員",
+      "room": "七隈キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "福岡大学 商学部の開講科目「簿記・会計基礎」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "簿記・会計基礎 offered by 商学部 at 福岡大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-009",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-009",
+      "day": 3,
+      "period": 1,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "七隈キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "福岡大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 福岡大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-010",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "FUKU-010",
+      "day": 4,
+      "period": 2,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "七隈キャンパス 200教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "福岡大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 福岡大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-011",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-011",
+      "day": 0,
+      "period": 3,
+      "title": "微分積分学Ⅰ",
+      "professor": "工学部 担当教員",
+      "room": "七隈キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "福岡大学 工学部の開講科目「微分積分学Ⅰ」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "微分積分学Ⅰ offered by 工学部 at 福岡大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-012",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "FUKU-012",
+      "day": 1,
+      "period": 4,
+      "title": "情報工学概論",
+      "professor": "工学部 担当教員",
+      "room": "七隈キャンパス 220教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 60% / 期末試験 40%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#課題中心"
+      ],
+      "summary": {
+        "jp": "福岡大学 工学部の開講科目「情報工学概論」。レポート 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "情報工学概論 offered by 工学部 at 福岡大学. Graded via レポート 60% / 期末試験 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "オンライン課題 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-013",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-013",
+      "day": 2,
+      "period": 1,
+      "title": "基礎生命科学",
+      "professor": "医学部 担当教員",
+      "room": "七隈キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "福岡大学 医学部の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医学部 at 福岡大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-014",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "FUKU-014",
+      "day": 3,
+      "period": 2,
+      "title": "医療倫理学",
+      "professor": "医学部 担当教員",
+      "room": "七隈キャンパス 240教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "福岡大学 医学部の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医学部 at 福岡大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-GEN15",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "Academic English I",
+      "professor": "福岡大学 全学共通担当教員",
+      "room": "七隈キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "福岡大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 福岡大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "fukuoka:FUKU-GEN16",
+      "universityId": "fukuoka",
+      "universityName": "福岡大学",
+      "campusName": "七隈キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "FUKU-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "データリテラシー入門",
+      "professor": "福岡大学 全学共通担当教員",
+      "room": "七隈キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "福岡大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 福岡大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "福岡大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

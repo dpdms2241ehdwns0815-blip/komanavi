@@ -1,0 +1,923 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "千葉大学専用DB",
+  "universityId": "chiba",
+  "universityName": "千葉大学",
+  "shortName": "千葉大",
+  "domain": "@student.gs.chiba-u.jp",
+  "syllabusPublicUrl": "https://syllabus.gs.chiba-u.jp/",
+  "universityRules": {
+    "千葉大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "千葉大学は4.0満点のGPA制度を採用し、秀（S：4.0）・優（A：3.0）・良（B：2.0）・可（C：1.0）・不可（F：0.0）で評価する。卒業要件対象科目の（GP×単位数）の総和を不可を含む総履修登録単位数で除して算出する。全学的に6ターム制と全員留学プログラム（千葉大学グローバル人材育成）を導入し、コース・ナンバリングにより体系的な履修管理を行う。",
+      "faculties": [
+        "国際教養学部",
+        "文学部",
+        "法政経学部",
+        "教育学部",
+        "理学部",
+        "工学部",
+        "情報・データサイエンス学部",
+        "園芸学部",
+        "医学部",
+        "薬学部",
+        "看護学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "国際教養学部",
+      "departments": [
+        "国際教養学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、文理融合の課題解決型教育と卒業までの最低1回の海外留学を必修とする。"
+    },
+    {
+      "name": "文学部",
+      "departments": [
+        "人文学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、行動科学・歴史学・日本ユーラシア文化・国際言語文化学の4コースから専門を深め卒業論文を必修とする。"
+    },
+    {
+      "name": "法政経学部",
+      "departments": [
+        "法政経学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、法学・経済学・経営会計系・政治政策学の4コースに分かれ、普遍教育と専門演習をバランスよく履修する。"
+    },
+    {
+      "name": "教育学部",
+      "departments": [
+        "学校教員養成課程"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、小学校・中学校・特別支援・乳幼児・養護教諭等のコース別に教員免許取得に必要な教育実習・教職科目を必修とする。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数学・情報数理学科",
+        "物理学科",
+        "化学科",
+        "生物学科",
+        "地球科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、普遍教育科目に加え各学科の実験・演習および4年次の特別研究を必修とする。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "総合工学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、建築学・都市環境システム・デザイン・機械工学・医工学・電気電子工学・物質科学・共生応用化学・情報工学の各コースで設計・実験と卒業研究を修得する。"
+    },
+    {
+      "name": "情報・データサイエンス学部",
+      "departments": [
+        "情報・データサイエンス学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、数理・統計・AI・データエンジニアリングの基礎から実践プロジェクト演習、卒業研究まで一貫して履修する。"
+    },
+    {
+      "name": "園芸学部",
+      "departments": [
+        "園芸学科",
+        "応用生命化学科",
+        "緑地環境学科",
+        "食料資源経済学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、松戸キャンパスを中心に農場実習・バイオ実験・ランドスケープ設計演習と卒業論文を必修とする。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科"
+      ],
+      "creditRuleNote": "6年制の成果基盤型教育（OBE）を採用し、基礎医学・臨床医学・参加型臨床実習の所定単位をすべて修得して卒業要件を満たす。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "薬学科（6年制）",
+        "薬科学科（4年制）"
+      ],
+      "creditRuleNote": "薬学科は6年制（実務実習含む186単位以上）、薬科学科は4年制（124単位以上）で、創薬科学実験と卒業研究を必修とする。"
+    },
+    {
+      "name": "看護学部",
+      "departments": [
+        "看護学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、亥鼻キャンパスでの看護学講義・臨地実習および卒業研究を必修とし、看護師国家試験受験資格に対応する。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "nishichiba",
+      "name": "西千葉キャンパス",
+      "station": "西千葉駅（JR総武線）・みどり台駅（京成千葉線）",
+      "roadMain": "国道14号（千葉街道）",
+      "roadSub": "学園通り・弥生町通り",
+      "riverName": "稲毛浅間神社・千葉公園",
+      "center": [
+        35.6277,
+        140.1031
+      ],
+      "boundary": [
+        [
+          35.6332,
+          140.0966
+        ],
+        [
+          35.6332,
+          140.1096
+        ],
+        [
+          35.6222,
+          140.1096
+        ],
+        [
+          35.6222,
+          140.0966
+        ]
+      ]
+    },
+    {
+      "code": "inohana",
+      "name": "亥鼻キャンパス",
+      "station": "千葉駅（JR線・バス約15分）",
+      "roadMain": "大網街道（千葉県道20号）",
+      "roadSub": "末広街道",
+      "riverName": "都川・亥鼻公園",
+      "center": [
+        35.6048,
+        140.1355
+      ],
+      "boundary": [
+        [
+          35.6088,
+          140.131
+        ],
+        [
+          35.6088,
+          140.14
+        ],
+        [
+          35.6008,
+          140.14
+        ],
+        [
+          35.6008,
+          140.131
+        ]
+      ]
+    },
+    {
+      "code": "matsudo",
+      "name": "松戸キャンパス",
+      "station": "松戸駅（JR常磐線・新京成線）",
+      "roadMain": "国道6号（水戸街道）",
+      "roadSub": "旧水戸街道",
+      "riverName": "江戸川・戸定が丘歴史公園",
+      "center": [
+        35.7765,
+        139.9022
+      ],
+      "boundary": [
+        [
+          35.78,
+          139.8982
+        ],
+        [
+          35.78,
+          139.9062
+        ],
+        [
+          35.773,
+          139.9062
+        ],
+        [
+          35.773,
+          139.8982
+        ]
+      ]
+    },
+    {
+      "code": "sumida",
+      "name": "墨田サテライトキャンパス",
+      "station": "小村井駅（東武亀戸線）・押上駅",
+      "roadMain": "明治通り（東京都道306号）",
+      "roadSub": "丸八通り",
+      "riverName": "北十間川・東京スカイツリー",
+      "center": [
+        35.7128,
+        139.8253
+      ],
+      "boundary": [
+        [
+          35.7148,
+          139.8228
+        ],
+        [
+          35.7148,
+          139.8278
+        ],
+        [
+          35.7108,
+          139.8278
+        ],
+        [
+          35.7108,
+          139.8228
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "国際教養学部 担当教員",
+      "faculty": "国際教養学部",
+      "specialty": "千葉大学 国際教養学部の基幹科目を担当。"
+    },
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "千葉大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "法政経学部 担当教員",
+      "faculty": "法政経学部",
+      "specialty": "千葉大学 法政経学部の基幹科目を担当。"
+    },
+    {
+      "name": "教育学部 担当教員",
+      "faculty": "教育学部",
+      "specialty": "千葉大学 教育学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "千葉大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "工学部 担当教員",
+      "faculty": "工学部",
+      "specialty": "千葉大学 工学部の基幹科目を担当。"
+    },
+    {
+      "name": "情報・データサイエンス学部 担当教員",
+      "faculty": "情報・データサイエンス学部",
+      "specialty": "千葉大学 情報・データサイエンス学部の基幹科目を担当。"
+    },
+    {
+      "name": "園芸学部 担当教員",
+      "faculty": "園芸学部",
+      "specialty": "千葉大学 園芸学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "chiba:CHIB-001",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "西千葉キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-001",
+      "day": 0,
+      "period": 1,
+      "title": "国際関係論",
+      "professor": "国際教養学部 担当教員",
+      "room": "西千葉キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 60% / 討論参加 40%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#出席重視",
+        "#議論中心"
+      ],
+      "summary": {
+        "jp": "千葉大学 国際教養学部の開講科目「国際関係論」。期末レポート 60% / 討論参加 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "国際関係論 offered by 国際教養学部 at 千葉大学. Graded via 期末レポート 60% / 討論参加 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 討論参加 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-002",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "西千葉キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "CHIB-002",
+      "day": 1,
+      "period": 2,
+      "title": "Academic English Seminar",
+      "professor": "国際教養学部 担当教員",
+      "room": "西千葉キャンパス 120教室",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "発表 50% / 課題 50%",
+      "examInfo": "英語プレゼン",
+      "tags": [
+        "#英語開講",
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "千葉大学 国際教養学部の開講科目「Academic English Seminar」。発表 50% / 課題 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "Academic English Seminar offered by 国際教養学部 at 千葉大学. Graded via 発表 50% / 課題 50%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "発表 50% / 課題 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "英語プレゼン — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-003",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "亥鼻キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-003",
+      "day": 2,
+      "period": 3,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "亥鼻キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "千葉大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 千葉大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-004",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "亥鼻キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "CHIB-004",
+      "day": 3,
+      "period": 4,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "亥鼻キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "千葉大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 千葉大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-005",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "松戸キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-005",
+      "day": 4,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "法政経学部 担当教員",
+      "room": "松戸キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "千葉大学 法政経学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法政経学部 at 千葉大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-006",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "松戸キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "CHIB-006",
+      "day": 0,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "法政経学部 担当教員",
+      "room": "松戸キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "千葉大学 法政経学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法政経学部 at 千葉大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-007",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "墨田サテライトキャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-007",
+      "day": 1,
+      "period": 3,
+      "title": "教育心理学",
+      "professor": "教育学部 担当教員",
+      "room": "墨田サテライトキャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / リアクション 40%",
+      "examInfo": "論述・選択",
+      "tags": [
+        "#出席重視",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "千葉大学 教育学部の開講科目「教育心理学」。期末試験 60% / リアクション 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育心理学 offered by 教育学部 at 千葉大学. Graded via 期末試験 60% / リアクション 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 60% / リアクション 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述・選択 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-008",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "墨田サテライトキャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "CHIB-008",
+      "day": 2,
+      "period": 4,
+      "title": "教育社会学",
+      "professor": "教育学部 担当教員",
+      "room": "墨田サテライトキャンパス 180教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "テーマレポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "千葉大学 教育学部の開講科目「教育社会学」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育社会学 offered by 教育学部 at 千葉大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマレポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-009",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "西千葉キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-009",
+      "day": 3,
+      "period": 1,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "西千葉キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "千葉大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 千葉大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-010",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "西千葉キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "CHIB-010",
+      "day": 4,
+      "period": 2,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "西千葉キャンパス 200教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "千葉大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 千葉大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-011",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "亥鼻キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-011",
+      "day": 0,
+      "period": 3,
+      "title": "微分積分学Ⅰ",
+      "professor": "工学部 担当教員",
+      "room": "亥鼻キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "千葉大学 工学部の開講科目「微分積分学Ⅰ」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "微分積分学Ⅰ offered by 工学部 at 千葉大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-012",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "亥鼻キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "CHIB-012",
+      "day": 1,
+      "period": 4,
+      "title": "情報工学概論",
+      "professor": "工学部 担当教員",
+      "room": "亥鼻キャンパス 220教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 60% / 期末試験 40%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#課題中心"
+      ],
+      "summary": {
+        "jp": "千葉大学 工学部の開講科目「情報工学概論」。レポート 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "情報工学概論 offered by 工学部 at 千葉大学. Graded via レポート 60% / 期末試験 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "オンライン課題 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-013",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "松戸キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-013",
+      "day": 2,
+      "period": 1,
+      "title": "アルゴリズムとデータ構造",
+      "professor": "情報・データサイエンス学部 担当教員",
+      "room": "松戸キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "プログラミング課題 60% / 期末試験 40%",
+      "examInfo": "実技・筆記",
+      "tags": [
+        "#課題中心",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "千葉大学 情報・データサイエンス学部の開講科目「アルゴリズムとデータ構造」。プログラミング課題 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "アルゴリズムとデータ構造 offered by 情報・データサイエンス学部 at 千葉大学. Graded via プログラミング課題 60% / 期末試験 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "プログラミング課題 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "実技・筆記 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-014",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "松戸キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "CHIB-014",
+      "day": 3,
+      "period": 2,
+      "title": "AI・機械学習入門",
+      "professor": "情報・データサイエンス学部 担当教員",
+      "room": "松戸キャンパス 240教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "最終プロジェクト 60% / 演習 40%",
+      "examInfo": "実装レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "千葉大学 情報・データサイエンス学部の開講科目「AI・機械学習入門」。最終プロジェクト 60% / 演習 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "AI・機械学習入門 offered by 情報・データサイエンス学部 at 千葉大学. Graded via 最終プロジェクト 60% / 演習 40%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "最終プロジェクト 60% / 演習 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "実装レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-015",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "墨田サテライトキャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-015",
+      "day": 4,
+      "period": 3,
+      "title": "園芸学部基礎演習",
+      "professor": "園芸学部 担当教員",
+      "room": "墨田サテライトキャンパス 250教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "千葉大学 園芸学部の開講科目「園芸学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "園芸学部基礎演習 offered by 園芸学部 at 千葉大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-GEN16",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "西千葉キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "Academic English I",
+      "professor": "千葉大学 全学共通担当教員",
+      "room": "西千葉キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "千葉大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 千葉大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "chiba:CHIB-GEN17",
+      "universityId": "chiba",
+      "universityName": "千葉大学",
+      "campusName": "西千葉キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "CHIB-GEN17",
+      "day": 1,
+      "period": 1,
+      "title": "データリテラシー入門",
+      "professor": "千葉大学 全学共通担当教員",
+      "room": "西千葉キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "千葉大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 千葉大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "千葉大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

@@ -1,0 +1,494 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "金沢大学専用DB",
+  "universityId": "kanazawa",
+  "universityName": "金沢大学",
+  "shortName": "金大",
+  "domain": "@stu.kanazawa-u.ac.jp",
+  "syllabusPublicUrl": "https://eduweb.sta.kanazawa-u.ac.jp/portal/Public/Syllabus/SearchMain.aspx",
+  "universityRules": {
+    "金沢大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "金沢大学は4.0満点のGPA制度を採用し、秀（4.0）・優（3.0）・良（2.0）・可（1.0）・不可および放棄（0.0）で評価する。クォーター制とCAP制を導入しており、学類ごとに定める上限単位数（例：法学類では通算GPA2.5以上で次学期の上限解除）のもとで計画的履修を推進する。文理融合の4学域20学類および一括入試（総合教育部）を柱にGS（グローバルスタンダード）科目を全学必修とする。",
+      "faculties": [
+        "融合学域",
+        "人間社会学域",
+        "理工学域",
+        "医薬保健学域"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "融合学域",
+      "departments": [
+        "先導学類",
+        "観光デザイン学類",
+        "スマート創成科学類"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、共通教育のGS科目・データサイエンス基礎に加え、文理融合の鍛練科目・海外実践や卒業研究を必修とする。"
+    },
+    {
+      "name": "人間社会学域",
+      "departments": [
+        "人文学類",
+        "法学類",
+        "経済学類",
+        "学校教育学類",
+        "地域創造学類",
+        "国際学類"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、学域GS科目と6学類それぞれの専門演習・英語外部試験要件・卒業論文を必修とする。"
+    },
+    {
+      "name": "理工学域",
+      "departments": [
+        "数物科学類",
+        "物質化学類",
+        "機械工学類",
+        "フロンティア工学類",
+        "電子情報通信学類",
+        "地球社会基盤学類",
+        "生命理工学類"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、理数基盤科目から7学類の専門実験・設計演習および卒業研究までを体系的に履修する。"
+    },
+    {
+      "name": "医薬保健学域",
+      "departments": [
+        "医学類",
+        "薬学類",
+        "医薬科学類",
+        "保健学類"
+      ],
+      "creditRuleNote": "医学類・薬学類は6年制、医薬科学類・保健学類（5専攻）は4年制124単位以上で、宝町・鶴間キャンパスを中心に専門実習・卒業研究を行う。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "kakuma",
+      "name": "角間キャンパス",
+      "station": "金沢駅（JR北陸新幹線・北鉄バス約35分）",
+      "roadMain": "金沢外環状道路山側幹線（県道22号）",
+      "roadSub": "角間通り（杜の里通り）",
+      "riverName": "浅野川・角間の里",
+      "center": [
+        36.5446,
+        136.7091
+      ],
+      "boundary": [
+        [
+          36.5511,
+          136.7011
+        ],
+        [
+          36.5511,
+          136.7171
+        ],
+        [
+          36.5381,
+          136.7171
+        ],
+        [
+          36.5381,
+          136.7011
+        ]
+      ]
+    },
+    {
+      "code": "takaramachi_tsuruma",
+      "name": "宝町・鶴間キャンパス",
+      "station": "金沢駅（JR北陸新幹線・北鉄バス約20分）",
+      "roadMain": "小立野通り（石川県道10号）",
+      "roadSub": "兼六園下通り",
+      "riverName": "犀川・兼六園",
+      "center": [
+        36.5546,
+        136.6716
+      ],
+      "boundary": [
+        [
+          36.5581,
+          136.6671
+        ],
+        [
+          36.5581,
+          136.6761
+        ],
+        [
+          36.5511,
+          136.6761
+        ],
+        [
+          36.5511,
+          136.6671
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "融合学域 担当教員",
+      "faculty": "融合学域",
+      "specialty": "金沢大学 融合学域の基幹科目を担当。"
+    },
+    {
+      "name": "人間社会学域 担当教員",
+      "faculty": "人間社会学域",
+      "specialty": "金沢大学 人間社会学域の基幹科目を担当。"
+    },
+    {
+      "name": "理工学域 担当教員",
+      "faculty": "理工学域",
+      "specialty": "金沢大学 理工学域の基幹科目を担当。"
+    },
+    {
+      "name": "医薬保健学域 担当教員",
+      "faculty": "医薬保健学域",
+      "specialty": "金沢大学 医薬保健学域の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "kanazawa:KANA-001",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "角間キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KANA-001",
+      "day": 0,
+      "period": 1,
+      "title": "融合学域基礎演習",
+      "professor": "融合学域 担当教員",
+      "room": "角間キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "金沢大学 融合学域の開講科目「融合学域基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "融合学域基礎演習 offered by 融合学域 at 金沢大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kanazawa:KANA-002",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "宝町・鶴間キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KANA-002",
+      "day": 1,
+      "period": 2,
+      "title": "社会学概論",
+      "professor": "人間社会学域 担当教員",
+      "room": "宝町・鶴間キャンパス 120教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / リアクション 30%",
+      "examInfo": "2500字レポート",
+      "tags": [
+        "#レポート中心",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "金沢大学 人間社会学域の開講科目「社会学概論」。期末レポート 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "社会学概論 offered by 人間社会学域 at 金沢大学. Graded via 期末レポート 70% / リアクション 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2500字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kanazawa:KANA-003",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "宝町・鶴間キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KANA-003",
+      "day": 2,
+      "period": 3,
+      "title": "メディア論",
+      "professor": "人間社会学域 担当教員",
+      "room": "宝町・鶴間キャンパス 130教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 60% / 出席 40%",
+      "examInfo": "テーマ自由レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "金沢大学 人間社会学域の開講科目「メディア論」。期末レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "メディア論 offered by 人間社会学域 at 金沢大学. Graded via 期末レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマ自由レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kanazawa:KANA-004",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "角間キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KANA-004",
+      "day": 3,
+      "period": 4,
+      "title": "線形代数学Ⅰ",
+      "professor": "理工学域 担当教員",
+      "room": "角間キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 演習課題 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "金沢大学 理工学域の開講科目「線形代数学Ⅰ」。期末試験 70% / 演習課題 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "線形代数学Ⅰ offered by 理工学域 at 金沢大学. Graded via 期末試験 70% / 演習課題 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習課題 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kanazawa:KANA-005",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "角間キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KANA-005",
+      "day": 4,
+      "period": 1,
+      "title": "プログラミング基礎",
+      "professor": "理工学域 担当教員",
+      "room": "角間キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "実技課題 70% / 小テスト 30%",
+      "examInfo": "コード提出",
+      "tags": [
+        "#課題中心",
+        "#PC必須"
+      ],
+      "summary": {
+        "jp": "金沢大学 理工学域の開講科目「プログラミング基礎」。実技課題 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "プログラミング基礎 offered by 理工学域 at 金沢大学. Graded via 実技課題 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "実技課題 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "コード提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kanazawa:KANA-006",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "宝町・鶴間キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KANA-006",
+      "day": 0,
+      "period": 2,
+      "title": "基礎生命科学",
+      "professor": "医薬保健学域 担当教員",
+      "room": "宝町・鶴間キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "金沢大学 医薬保健学域の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医薬保健学域 at 金沢大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kanazawa:KANA-007",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "宝町・鶴間キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KANA-007",
+      "day": 1,
+      "period": 3,
+      "title": "医療倫理学",
+      "professor": "医薬保健学域 担当教員",
+      "room": "宝町・鶴間キャンパス 170教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "金沢大学 医薬保健学域の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医薬保健学域 at 金沢大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kanazawa:KANA-GEN08",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "角間キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KANA-GEN08",
+      "day": 2,
+      "period": 4,
+      "title": "Academic English I",
+      "professor": "金沢大学 全学共通担当教員",
+      "room": "角間キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "金沢大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 金沢大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kanazawa:KANA-GEN09",
+      "universityId": "kanazawa",
+      "universityName": "金沢大学",
+      "campusName": "角間キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KANA-GEN09",
+      "day": 3,
+      "period": 1,
+      "title": "データリテラシー入門",
+      "professor": "金沢大学 全学共通担当教員",
+      "room": "角間キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "金沢大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 金沢大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "金沢大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

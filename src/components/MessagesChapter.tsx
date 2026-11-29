@@ -160,7 +160,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
           doodleIdx={props.myDoodleIdx}
           customPhotoUrl={props.myCustomPhotoUrl}
           badge="メッセージガイド"
-          text="友だちの未読状態メッセージには白いキラキラ表示、残り10分以下は黒のカウントダウン枠が出ます。大学公式通知から休講情報を時間割へ直接反映できます。"
+          text="ひと言ノートの共有や、休講通知の時間割反映ができます。"
           onDismiss={props.onDismissTip}
         />
       )}

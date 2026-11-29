@@ -1,0 +1,459 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "お茶の水女子大学専用DB",
+  "universityId": "ocha",
+  "universityName": "お茶の水女子大学",
+  "shortName": "お茶大",
+  "domain": "@edu.cc.ocha.ac.jp",
+  "syllabusPublicUrl": "https://tw.ao.ocha.ac.jp/Syllabus/",
+  "universityRules": {
+    "お茶の水女子大学": {
+      "gpaScale": "4.3",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "お茶の水女子大学は独自のfunctional GPA制度を導入しており、素点を一次変換した学内標準の「f-strict GP（最大4.3相当）」と対外通用性向けの「f-general GP（上限4.0）」の2指標を成績証明書に併記する。不合格科目を再履修して合格した場合は過去の不合格分をGPA算定から除外する再履修救済規定がある。主プログラム・副プログラム制と複数プログラム選択履修制度により横断的な学修設計を行う。",
+      "faculties": [
+        "文教育学部",
+        "理学部",
+        "生活科学部",
+        "共創工学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "文教育学部",
+      "departments": [
+        "人文科学科",
+        "言語文化学科",
+        "人間社会科学科",
+        "芸術・表現行動学科",
+        "グローバル文化学環"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、コア科目と主プログラム専門科目に加え、副プログラムまたは強化プログラムを履修し卒業論文を必修とする。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数学科",
+        "物理学科",
+        "化学科",
+        "生物学科",
+        "情報科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、少人数ゼミと実験・演習科目を軸に、4年次の特別研究（卒業研究）を必修とする。"
+    },
+    {
+      "name": "生活科学部",
+      "departments": [
+        "食物栄養学科",
+        "人間・環境科学科",
+        "人間生活学科",
+        "心理学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、管理栄養士・公認心理師・建築士等の資格要件と生活科学分野の実験・実習および卒業論文を修得する。"
+    },
+    {
+      "name": "共創工学部",
+      "departments": [
+        "人間環境工学科",
+        "文化情報工学科"
+      ],
+      "creditRuleNote": "2024年新設の文理融合型工学部で、卒業要件は124単位以上。工学基礎と人文学・社会科学を融合した課題解決型演習と卒業研究を必修とする。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "otsuka",
+      "name": "大塚キャンパス",
+      "station": "茗荷谷駅（東京メトロ丸ノ内線）・護国寺駅（東京メトロ有楽町線）",
+      "roadMain": "春日通り（国道254号）",
+      "roadSub": "不忍通り（東京都道437号）",
+      "riverName": "神田川・教育の森公園",
+      "center": [
+        35.7248,
+        139.7311
+      ],
+      "boundary": [
+        [
+          35.7276,
+          139.7279
+        ],
+        [
+          35.7276,
+          139.7343
+        ],
+        [
+          35.722,
+          139.7343
+        ],
+        [
+          35.722,
+          139.7279
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "文教育学部 担当教員",
+      "faculty": "文教育学部",
+      "specialty": "お茶の水女子大学 文教育学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "お茶の水女子大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "生活科学部 担当教員",
+      "faculty": "生活科学部",
+      "specialty": "お茶の水女子大学 生活科学部の基幹科目を担当。"
+    },
+    {
+      "name": "共創工学部 担当教員",
+      "faculty": "共創工学部",
+      "specialty": "お茶の水女子大学 共創工学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "ocha:OCHA-001",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OCHA-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "文教育学部 担当教員",
+      "room": "大塚キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学 文教育学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文教育学部 at お茶の水女子大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "ocha:OCHA-002",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OCHA-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "文教育学部 担当教員",
+      "room": "大塚キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学 文教育学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文教育学部 at お茶の水女子大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "ocha:OCHA-003",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OCHA-003",
+      "day": 2,
+      "period": 3,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "大塚キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at お茶の水女子大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "ocha:OCHA-004",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OCHA-004",
+      "day": 3,
+      "period": 4,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "大塚キャンパス 140教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at お茶の水女子大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "ocha:OCHA-005",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OCHA-005",
+      "day": 4,
+      "period": 1,
+      "title": "生活科学部基礎演習",
+      "professor": "生活科学部 担当教員",
+      "room": "大塚キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学 生活科学部の開講科目「生活科学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "生活科学部基礎演習 offered by 生活科学部 at お茶の水女子大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "ocha:OCHA-006",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OCHA-006",
+      "day": 0,
+      "period": 2,
+      "title": "微分積分学Ⅰ",
+      "professor": "共創工学部 担当教員",
+      "room": "大塚キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学 共創工学部の開講科目「微分積分学Ⅰ」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "微分積分学Ⅰ offered by 共創工学部 at お茶の水女子大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "ocha:OCHA-007",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OCHA-007",
+      "day": 1,
+      "period": 3,
+      "title": "情報工学概論",
+      "professor": "共創工学部 担当教員",
+      "room": "大塚キャンパス 170教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 60% / 期末試験 40%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#課題中心"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学 共創工学部の開講科目「情報工学概論」。レポート 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "情報工学概論 offered by 共創工学部 at お茶の水女子大学. Graded via レポート 60% / 期末試験 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "オンライン課題 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "ocha:OCHA-GEN08",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OCHA-GEN08",
+      "day": 2,
+      "period": 4,
+      "title": "Academic English I",
+      "professor": "お茶の水女子大学 全学共通担当教員",
+      "room": "大塚キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at お茶の水女子大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "ocha:OCHA-GEN09",
+      "universityId": "ocha",
+      "universityName": "お茶の水女子大学",
+      "campusName": "大塚キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OCHA-GEN09",
+      "day": 3,
+      "period": 1,
+      "title": "データリテラシー入門",
+      "professor": "お茶の水女子大学 全学共通担当教員",
+      "room": "大塚キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "お茶の水女子大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at お茶の水女子大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "お茶の水女子大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

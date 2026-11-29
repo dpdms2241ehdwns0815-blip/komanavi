@@ -80,6 +80,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [addMode, setAddMode] = useState<'syllabus' | 'manual'>('syllabus');
   const [summaryLang, setSummaryLang] = useState<'jp' | 'en'>('jp');
   const [aiBenefitsOpen, setAiBenefitsOpen] = useState(false);
+  const [examTipsOpen, setExamTipsOpen] = useState(true);
   const [newName, setNewName] = useState('');
   const [newRoom, setNewRoom] = useState('');
   const [newProf, setNewProf] = useState('');
@@ -396,7 +397,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
           doodleIdx={props.doodleIdx ?? 0}
           customPhotoUrl={props.customPhotoUrl ?? null}
           badge="時間割ガイド"
-          text="講義タップで教授評価・0円AIプロンプト複製・BYOKチューターに直結！写真/PDF取込や画像保存は右上の「管理・取込 ▾」から開けます。"
+          text="講義タップで評価・AI対策を確認できます。取込や保存は右上のメニューから。"
           onDismiss={props.onDismissTip}
         />
       )}
@@ -858,28 +859,48 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       </div>
                     ))}
                   </div>
-                  <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold text-[#71717A]">過去問傾向・試験ヒント</span>
-                      {props.onOpenLegalReport && (
+                  <div className="rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
+                    <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExamTipsOpen((v) => !v)}
+                        className="text-[10.5px] font-bold text-[#111111] text-left"
+                      >
+                        過去問傾向・AI試験対策
+                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {examTipsOpen && props.onOpenLegalReport && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const tgt = `${linkedCatalog.courseCode} ${activeCourse.name}`;
+                              setDetailCourseId(null);
+                              props.onOpenLegalReport?.(tgt);
+                            }}
+                            className="text-[9.5px] font-semibold text-[#71717A] hover:text-[#EF4444] underline"
+                          >
+                            誤情報申告
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => {
-                            const tgt = `${linkedCatalog.courseCode} ${activeCourse.name}`;
-                            setDetailCourseId(null);
-                            props.onOpenLegalReport?.(tgt);
-                          }}
-                          className="text-[9.5px] font-semibold text-[#71717A] hover:text-[#EF4444] underline"
+                          onClick={() => setExamTipsOpen((v) => !v)}
+                          aria-label="過去問傾向を開閉"
+                          className="w-6 h-6 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-bold text-[#71717A] smooth-tap"
                         >
-                          誤情報・著作権申告
+                          {examTipsOpen ? '∧' : '∨'}
                         </button>
-                      )}
-                    </div>
-                    {linkedCatalog.aiStudyTips.slice(0, 2).map((tip, i) => (
-                      <div key={i} className="text-[11px] text-[#111111] leading-relaxed">
-                        • {tip}
                       </div>
-                    ))}
+                    </div>
+                    {examTipsOpen && (
+                      <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#E4E4E7] space-y-1 anim-fade">
+                        {linkedCatalog.aiStudyTips.slice(0, 2).map((tip, i) => (
+                          <div key={i} className="text-[11px] text-[#111111] leading-relaxed">
+                            • {tip}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -1305,6 +1326,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
       {importOpen && (
         <TimetableImportModal
+          uni={props.uni}
           activePlan={props.activePlan}
           byokAiProvider={props.byokAiProvider}
           byokApiKey={props.byokGeminiKey}

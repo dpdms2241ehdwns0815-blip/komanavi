@@ -3,8 +3,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DAYS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
-import { generateAndPublishCourseTips } from '@/lib/aiClient';
+import {
+  USER_BYOK_EXCLUSIVE_TOOLS,
+  generateAndPublishCourseTips,
+  runUserByokExclusiveTool,
+  type ByokExclusiveToolId,
+} from '@/lib/aiClient';
 import { ModalPortal } from '@/components/ModalPortal';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { ByokAiProvider, PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 interface CourseSearchSheetProps {
@@ -66,6 +72,8 @@ export function CourseSearchSheet({
   const [tagFilter, setTagFilter] = useState<string>('すべて');
   const [selectedCode, setSelectedCode] = useState<string | null>(initialCourseCode);
   const [lang, setLang] = useState<'jp' | 'en'>('jp');
+  const [examTipsOpen, setExamTipsOpen] = useState(true);
+  const swipe = useSwipeToClose({ onClose });
 
   const [revOverall, setRevOverall] = useState(5);
   const [revEasiness, setRevEasiness] = useState(4);
@@ -76,26 +84,28 @@ export function CourseSearchSheet({
   const [revComment, setRevComment] = useState('');
   const [crawling, setCrawling] = useState(false);
   const [crawlNotice, setCrawlNotice] = useState<string | null>(null);
+  const [byokToolRunning, setByokToolRunning] = useState<ByokExclusiveToolId | null>(null);
+  const [byokToolOutput, setByokToolOutput] = useState<{ title: string; text: string; model?: string } | null>(null);
   const autoRequestedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setSelectedCode(initialCourseCode);
   }, [initialCourseCode]);
 
+  const ownUniCatalog = catalog.filter((c) => c.universityName === uni);
   const q = query.trim().toLowerCase();
-  const filtered = catalog.filter((c) => {
+  const filtered = ownUniCatalog.filter((c) => {
     const matchQ =
       !q ||
       c.title.toLowerCase().includes(q) ||
       c.professor.toLowerCase().includes(q) ||
       c.courseCode.toLowerCase().includes(q) ||
-      c.universityName.toLowerCase().includes(q) ||
       c.tags.some((t) => t.toLowerCase().includes(q));
     const matchTag = tagFilter === 'すべて' || c.tags.includes(tagFilter);
     return matchQ && matchTag;
   });
 
-  const activeCourse = selectedCode ? catalog.find((c) => c.courseCode === selectedCode) ?? null : null;
+  const activeCourse = selectedCode ? ownUniCatalog.find((c) => c.courseCode === selectedCode) ?? null : null;
 
   const handleRefreshAiSummary = useCallback(async (course: CourseCatalogItem, forceRefresh = false) => {
     setCrawling(true);
@@ -130,7 +140,7 @@ export function CourseSearchSheet({
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-        <div className="relative w-full max-w-[430px] h-[90dvh] sm:h-[800px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up">
+        <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="relative w-full max-w-[430px] h-[90dvh] sm:h-[800px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up will-change-transform">
           <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5" />
             <div className="flex items-center justify-between gap-2">
@@ -290,59 +300,177 @@ export function CourseSearchSheet({
                   </div>
                 </div>
 
-                {/* Copyright-Safe Google Search + AI Study Tips */}
-                <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
+                {/* Collapsible Copyright-Safe AI Exam Prep (Toggleable like Recent/Favorite Boards) */}
+                <div className="rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setExamTipsOpen((v) => !v)}
+                      className="flex items-center gap-1.5 min-w-0 text-left"
+                    >
                       <span className="text-[11.5px] font-bold text-[#111111]">過去問傾向・AI試験対策</span>
                       <span className="font-num text-[9.5px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-semibold">
                         {activeCourse.aiStudyTips.length}項目
                       </span>
-                    </div>
-                    <button
-                      onClick={() => void handleRefreshAiSummary(activeCourse, false)}
-                      disabled={crawling}
-                      className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
-                    >
-                      {crawling ? 'AI取得中...' : '公開Web+AI更新'}
                     </button>
-                  </div>
-                  {activeCourse.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {activeCourse.tags.map((t) => (
-                        <span key={t} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]">
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {crawling && activeCourse.aiStudyTips.length === 0 ? (
-                    <div className="py-3 text-[11px] text-[#71717A]">
-                      course-ai-tips (Gemini 4) から8項目の試験対策を生成・取得しています...
-                    </div>
-                  ) : (
-                    <ul className="space-y-1.5 text-[11.5px] text-[#111111]/90 list-disc pl-4">
-                      {activeCourse.aiStudyTips.map((tip, idx) => (
-                        <li key={idx}>{tip}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2">
-                    <div className="text-[9.5px] text-[#71717A] flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
-                      <span className="truncate">{activeCourse.copyrightSafeNotice}</span>
-                    </div>
-                    {onOpenLegalReport && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {examTipsOpen && (
+                        <button
+                          onClick={() => void handleRefreshAiSummary(activeCourse, false)}
+                          disabled={crawling}
+                          className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
+                        >
+                          {crawling ? '更新中...' : 'AI更新'}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => onOpenLegalReport(`${activeCourse.courseCode} ${activeCourse.title}`)}
-                        className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#71717A] hover:text-[#EF4444] shrink-0"
+                        onClick={() => setExamTipsOpen((v) => !v)}
+                        aria-label="過去問傾向・AI試験対策を開閉"
+                        className="w-7 h-7 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-bold text-[#71717A] smooth-tap"
                       >
-                        誤情報・著作権申告
+                        {examTipsOpen ? '∧' : '∨'}
                       </button>
-                    )}
+                    </div>
                   </div>
-                  {crawlNotice && <div className="text-[10px] font-medium text-[#111111]">{crawlNotice}</div>}
+                  {examTipsOpen && (
+                    <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E4E4E7] space-y-2 anim-fade">
+                      {activeCourse.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {activeCourse.tags.map((t) => (
+                            <span key={t} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]">
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {crawling && activeCourse.aiStudyTips.length === 0 ? (
+                        <div className="py-3 text-[11px] text-[#71717A]">
+                          AI試験対策を生成中...
+                        </div>
+                      ) : (
+                        <ul className="space-y-1.5 text-[11.5px] text-[#111111]/90 list-disc pl-4">
+                          {activeCourse.aiStudyTips.map((tip, idx) => (
+                            <li key={idx}>{tip}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2">
+                        <div className="text-[9.5px] text-[#71717A] flex items-center gap-1.5 min-w-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
+                          <span className="truncate">{activeCourse.copyrightSafeNotice}</span>
+                        </div>
+                        {onOpenLegalReport && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenLegalReport(`${activeCourse.courseCode} ${activeCourse.title}`)}
+                            className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#71717A] hover:text-[#EF4444] shrink-0"
+                          >
+                            誤情報申告
+                          </button>
+                        )}
+                      </div>
+                      {crawlNotice && <div className="text-[10px] font-medium text-[#111111]">{crawlNotice}</div>}
+                    </div>
+                  )}
+                </div>
+
+                {/* User-API-Exclusive Extended AI Content Panel */}
+                <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[11.5px] font-bold text-[#111111]">マイAPI専用AIツール</span>
+                      <span
+                        className={`font-num text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                          byokApiKey.trim()
+                            ? 'bg-[#10B981]/12 border-[#10B981]/40 text-[#065F46] komanavi-pastel-green'
+                            : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'
+                        }`}
+                      >
+                        {byokApiKey.trim() ? 'API連携済 · 全機能開放' : '🔒 マイAPI登録で開放'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {USER_BYOK_EXCLUSIVE_TOOLS.map((tool) => {
+                      const unlocked = Boolean(byokApiKey.trim());
+                      const running = byokToolRunning === tool.id;
+                      return (
+                        <button
+                          key={tool.id}
+                          type="button"
+                          disabled={byokToolRunning !== null}
+                          onClick={async () => {
+                            if (!unlocked) {
+                              setByokToolOutput({
+                                title: tool.label,
+                                text: 'マイページ →「マイAI API 連携」からご自身のGemini / ChatGPT APIキーを登録すると、この専用コンテンツを無制限に生成できます。',
+                              });
+                              return;
+                            }
+                            setByokToolRunning(tool.id);
+                            const res = await runUserByokExclusiveTool({
+                              toolId: tool.id,
+                              provider: byokAiProvider,
+                              apiKey: byokApiKey,
+                              universityName: activeCourse.universityName || uni,
+                              courseTitle: activeCourse.title,
+                              professor: activeCourse.professor,
+                              evalBreakdown: activeCourse.evalBreakdown,
+                              examInfo: activeCourse.examInfo,
+                              summaryJp: activeCourse.summary.jp,
+                            });
+                            setByokToolRunning(null);
+                            if (res.ok && res.text) {
+                              setByokToolOutput({ title: tool.label, text: res.text, model: res.modelUsed });
+                            } else {
+                              setByokToolOutput({
+                                title: tool.label,
+                                text: res.error ?? '生成に失敗しました。APIキーをご確認ください。',
+                              });
+                            }
+                          }}
+                          className={`p-2.5 rounded-xl border text-left transition smooth-tap ${
+                            unlocked
+                              ? 'bg-[#FAFAFA] border-[#E4E4E7] hover:border-[#111111]'
+                              : 'bg-[#F4F4F5]/70 border-[#E4E4E7] opacity-75'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-[#111111] truncate">
+                              {tool.icon} {tool.label}
+                            </span>
+                            {!unlocked && <span className="text-[9.5px] shrink-0">🔒</span>}
+                          </div>
+                          <div className="text-[9.5px] text-[#71717A] mt-0.5 line-clamp-2">
+                            {running ? '生成中...' : tool.shortDesc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {byokToolOutput && (
+                    <div className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5 anim-fade">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#111111]">{byokToolOutput.title}</span>
+                        <button
+                          type="button"
+                          onClick={() => setByokToolOutput(null)}
+                          className="text-[10px] font-semibold text-[#71717A]"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                      {byokToolOutput.model && (
+                        <div className="font-num text-[9px] text-[#10B981] font-semibold">
+                          生成エンジン: {byokToolOutput.model}（ユーザーAPI）
+                        </div>
+                      )}
+                      <div className="text-[11px] text-[#111111]/90 whitespace-pre-line leading-[1.68]">
+                        {byokToolOutput.text}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Reviews + Multi-Criteria Rating Form */}

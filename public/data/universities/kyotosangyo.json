@@ -1,0 +1,835 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "京都産業大学専用DB",
+  "universityId": "kyotosangyo",
+  "universityName": "京都産業大学",
+  "shortName": "京産大",
+  "domain": "@cc.kyoto-su.ac.jp",
+  "syllabusPublicUrl": "https://syllabus.kyoto-su.ac.jp/syllabus_search/",
+  "universityRules": {
+    "京都産業大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 22,
+      "gpaFormulaNote": "京都産業大学では100点満点のうち60点以上を合格とし、秀（100〜90点）を4.0、優（89〜80点）を3.0、良（79〜70点）を2.0、可（69〜60点）を1.0、不合格を0.0とする最高点4.00のGPA制度を採用しています。不合格科目も分母に含まれるため、計画的な履修登録と学修への継続的な取り組みが重視されます。履修を中止した科目（W）、合否のみ評価（P/F）、認定科目、卒業要件対象外の教職科目等はGPA算出対象から除外されます。学期ごとの履修登録上限単位数は学部・年次ごとに設定され、通年科目は単位数を2分の1にして各学期に算入します。",
+      "faculties": [
+        "経済学部",
+        "経営学部",
+        "法学部",
+        "現代社会学部",
+        "国際関係学部",
+        "外国語学部",
+        "文化学部",
+        "理学部",
+        "情報理工学部",
+        "生命科学部",
+        "アントレプレナーシップ学環"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、共通教育科目と経済理論・政策・応用分野の専門科目を修得します。"
+    },
+    {
+      "name": "経営学部",
+      "departments": [
+        "マネジメント学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、経営戦略・会計・マーケティング等の専門科目およびゼミ演習を履修します。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科",
+        "法政策学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、法学基礎科目から演習・政策実務系科目まで段階的に修得します。"
+    },
+    {
+      "name": "現代社会学部",
+      "departments": [
+        "現代社会学科",
+        "健康スポーツ社会学科",
+        "心理学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、社会調査実習や心理学実験・フィールドワークを含む専門科目を履修します。"
+    },
+    {
+      "name": "国際関係学部",
+      "departments": [
+        "国際関係学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、高度な語学運用科目と国際政治・地域研究の専門科目を修得します。"
+    },
+    {
+      "name": "外国語学部",
+      "departments": [
+        "英語学科",
+        "ヨーロッパ言語学科",
+        "アジア言語学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、各専攻言語の必修科目および異文化・地域研究科目を体系的に修得します。"
+    },
+    {
+      "name": "文化学部",
+      "departments": [
+        "文化構想学科",
+        "京都文化学科",
+        "文化観光学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、京都の地域資源を活かしたフィールド科目や文化研究演習を履修します。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数理科学科",
+        "物理科学科",
+        "宇宙物理・気象学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、神山天文台等を活用した専門実験・観測演習と卒業研究を修得します。"
+    },
+    {
+      "name": "情報理工学部",
+      "departments": [
+        "情報理工学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、10コースから選択する情報・理工系専門演習と卒業研究を修得します。"
+    },
+    {
+      "name": "生命科学部",
+      "departments": [
+        "先端生命科学科",
+        "環境生命科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、生命科学・生態系分野の必修実験科目および卒業研究を修得します。"
+    },
+    {
+      "name": "アントレプレナーシップ学環",
+      "departments": [
+        "アントレプレナーシップ学環"
+      ],
+      "creditRuleNote": "2026年4月開設の学環で、卒業要件124単位以上を文理融合・実践型起業教育科目を中心に修得します。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "kamiyama",
+      "name": "神山キャンパス",
+      "station": "京都市営地下鉄烏丸線 国際会館駅",
+      "roadMain": "府道40号下鴨静原大原線（鞍馬街道）",
+      "roadSub": "賀茂街道",
+      "riverName": "賀茂川・神山",
+      "center": [
+        35.0695,
+        135.7568
+      ],
+      "boundary": [
+        [
+          35.0733,
+          135.7523
+        ],
+        [
+          35.0733,
+          135.7613
+        ],
+        [
+          35.0657,
+          135.7613
+        ],
+        [
+          35.0657,
+          135.7523
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "京都産業大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "経営学部 担当教員",
+      "faculty": "経営学部",
+      "specialty": "京都産業大学 経営学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "京都産業大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "現代社会学部 担当教員",
+      "faculty": "現代社会学部",
+      "specialty": "京都産業大学 現代社会学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際関係学部 担当教員",
+      "faculty": "国際関係学部",
+      "specialty": "京都産業大学 国際関係学部の基幹科目を担当。"
+    },
+    {
+      "name": "外国語学部 担当教員",
+      "faculty": "外国語学部",
+      "specialty": "京都産業大学 外国語学部の基幹科目を担当。"
+    },
+    {
+      "name": "文化学部 担当教員",
+      "faculty": "文化学部",
+      "specialty": "京都産業大学 文化学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "京都産業大学 理学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "kyotosangyo:KYOT-001",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-001",
+      "day": 0,
+      "period": 1,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "神山キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "京都産業大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 京都産業大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-002",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYOT-002",
+      "day": 1,
+      "period": 2,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "神山キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "京都産業大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 京都産業大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-003",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-003",
+      "day": 2,
+      "period": 3,
+      "title": "経営学総論",
+      "professor": "経営学部 担当教員",
+      "room": "神山キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "事例分析レポート",
+      "tags": [
+        "#事例研究",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "京都産業大学 経営学部の開講科目「経営学総論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "経営学総論 offered by 経営学部 at 京都産業大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "事例分析レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-004",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYOT-004",
+      "day": 3,
+      "period": 4,
+      "title": "財務会計入門",
+      "professor": "経営学部 担当教員",
+      "room": "神山キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / 演習 30%",
+      "examInfo": "電卓持込可",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "京都産業大学 経営学部の開講科目「財務会計入門」。期末試験 70% / 演習 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "財務会計入門 offered by 経営学部 at 京都産業大学. Graded via 期末試験 70% / 演習 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "電卓持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-005",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-005",
+      "day": 4,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "神山キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "京都産業大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 京都産業大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-006",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYOT-006",
+      "day": 0,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "神山キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "京都産業大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 京都産業大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-007",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-007",
+      "day": 1,
+      "period": 3,
+      "title": "社会学概論",
+      "professor": "現代社会学部 担当教員",
+      "room": "神山キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / リアクション 30%",
+      "examInfo": "2500字レポート",
+      "tags": [
+        "#レポート中心",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "京都産業大学 現代社会学部の開講科目「社会学概論」。期末レポート 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "社会学概論 offered by 現代社会学部 at 京都産業大学. Graded via 期末レポート 70% / リアクション 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2500字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-008",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYOT-008",
+      "day": 2,
+      "period": 4,
+      "title": "メディア論",
+      "professor": "現代社会学部 担当教員",
+      "room": "神山キャンパス 180教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 60% / 出席 40%",
+      "examInfo": "テーマ自由レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "京都産業大学 現代社会学部の開講科目「メディア論」。期末レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "メディア論 offered by 現代社会学部 at 京都産業大学. Graded via 期末レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマ自由レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-009",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-009",
+      "day": 3,
+      "period": 1,
+      "title": "国際関係論",
+      "professor": "国際関係学部 担当教員",
+      "room": "神山キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 60% / 討論参加 40%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#出席重視",
+        "#議論中心"
+      ],
+      "summary": {
+        "jp": "京都産業大学 国際関係学部の開講科目「国際関係論」。期末レポート 60% / 討論参加 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "国際関係論 offered by 国際関係学部 at 京都産業大学. Graded via 期末レポート 60% / 討論参加 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 討論参加 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-010",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYOT-010",
+      "day": 4,
+      "period": 2,
+      "title": "Academic English Seminar",
+      "professor": "国際関係学部 担当教員",
+      "room": "神山キャンパス 200教室",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "発表 50% / 課題 50%",
+      "examInfo": "英語プレゼン",
+      "tags": [
+        "#英語開講",
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "京都産業大学 国際関係学部の開講科目「Academic English Seminar」。発表 50% / 課題 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "Academic English Seminar offered by 国際関係学部 at 京都産業大学. Graded via 発表 50% / 課題 50%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "発表 50% / 課題 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "英語プレゼン — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-011",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-011",
+      "day": 0,
+      "period": 3,
+      "title": "外国語学部基礎演習",
+      "professor": "外国語学部 担当教員",
+      "room": "神山キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "京都産業大学 外国語学部の開講科目「外国語学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "外国語学部基礎演習 offered by 外国語学部 at 京都産業大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-012",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYOT-012",
+      "day": 1,
+      "period": 4,
+      "title": "日本文学概論",
+      "professor": "文化学部 担当教員",
+      "room": "神山キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "京都産業大学 文化学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文化学部 at 京都産業大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-013",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-013",
+      "day": 2,
+      "period": 1,
+      "title": "西洋史特講",
+      "professor": "文化学部 担当教員",
+      "room": "神山キャンパス 230教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "京都産業大学 文化学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文化学部 at 京都産業大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-014",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYOT-014",
+      "day": 3,
+      "period": 2,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "神山キャンパス 240教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "京都産業大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 京都産業大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-015",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-015",
+      "day": 4,
+      "period": 3,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "神山キャンパス 250教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "京都産業大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 京都産業大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-GEN16",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "Academic English I",
+      "professor": "京都産業大学 全学共通担当教員",
+      "room": "神山キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "京都産業大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 京都産業大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyotosangyo:KYOT-GEN17",
+      "universityId": "kyotosangyo",
+      "universityName": "京都産業大学",
+      "campusName": "神山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYOT-GEN17",
+      "day": 1,
+      "period": 1,
+      "title": "データリテラシー入門",
+      "professor": "京都産業大学 全学共通担当教員",
+      "room": "神山キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "京都産業大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 京都産業大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "京都産業大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

@@ -5,7 +5,13 @@ import { DOODLE_LIST, UNIS, getGradeLabelsForUni } from '@/data/constants';
 import { TOP30_UNIVERSITIES, findWaitlistedMasterUniversity, getUniversityMeta, searchTop30Universities } from '@/data/universities';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import { readClipboardOtp } from '@/lib/native';
-import { requestUniversityEmailOtp, submitUniversityUpdateRequest, verifyUniversityEmailOtp } from '@/lib/komanaviService';
+import {
+  checkAccountDeletionCooldown,
+  recoverDeletedAccount,
+  requestUniversityEmailOtp,
+  submitUniversityUpdateRequest,
+  verifyUniversityEmailOtp,
+} from '@/lib/komanaviService';
 import { LegalCenterModal } from '@/components/LegalCenterModal';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
@@ -96,6 +102,10 @@ export function OnboardingView(props: OnboardingViewProps) {
   const [legalModalTab, setLegalModalTab] = useState<LegalDocTab | null>(null);
 
   const [otpSent, setOtpSent] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [cooldownDaysLeft, setCooldownDaysLeft] = useState<number | null>(null);
   const [otpDeliveryHint, setOtpDeliveryHint] = useState<string | null>(null);
   const [otp, setOtp] = useState('');
   const [showClipboardPrompt, setShowClipboardPrompt] = useState(false);
@@ -134,36 +144,89 @@ export function OnboardingView(props: OnboardingViewProps) {
     setStep(2);
   };
 
+  const verifyCodeFast = async (codeToVerify: string) => {
+    const digits = codeToVerify.replace(/\D/g, '').slice(0, 6);
+    if (digits.length !== 6) {
+      setOtpError('6桁の認証コードを入力してください。');
+      return;
+    }
+    if (otpVerifying) return;
+    setOtpVerifying(true);
+    setOtpError(null);
+    const verifyRes = await verifyUniversityEmailOtp(props.email.trim(), digits);
+    setOtpVerifying(false);
+    if (!verifyRes.ok) {
+      setOtpError(verifyRes.error ?? '認証コードが違います。もう一度ご確認ください。');
+      return;
+    }
+    props.onToast('大学メール認証が完了しました');
+    setStep(3);
+  };
+
   const tryClipboardAutoPaste = async () => {
     const res = await readClipboardOtp();
     if (res.ok && res.code) {
-      setOtp(res.code);
-      props.onToast(`クリップボードから認証コード「${res.code}」を自動入力しました`);
+      const digits = res.code.replace(/\D/g, '').slice(0, 6);
+      setOtp(digits);
+      setOtpError(null);
+      props.onToast(`認証コード「${digits}」を入力しました`);
+      if (digits.length === 6) {
+        void verifyCodeFast(digits);
+      }
     } else if (res.ok) {
-      props.onToast('クリップボード権限を確認しました · 6桁コードコピーで自動貼付');
-    } else {
-      props.onToast('テストコード入力または6桁コードを手入力してください');
+      props.onToast('6桁コードをコピーすると自動入力されます');
     }
+  };
+
+  const handleResendOtp = async () => {
+    if (!props.email.includes('@') || otpSending) return;
+    setOtpSending(true);
+    setOtpError(null);
+    const res = await requestUniversityEmailOtp(props.email.trim(), props.uni);
+    setOtpSending(false);
+    if (!res.ok) {
+      setOtpError(res.error ?? '認証メールの送信に失敗しました。');
+      return;
+    }
+    setOtpSent(true);
+    setOtp('');
+    setOtpDeliveryHint(
+      res.mode === 'demo'
+        ? '確認コード送信完了（テスト用: 202704）'
+        : `${props.email.trim()} 宛に6桁コードを送信しました`
+    );
+    props.onToast('認証コードを再送信しました');
   };
 
   const handleVerifyStep2 = async () => {
     if (!props.email.includes('@')) {
-      props.onToast('大学メールアドレスを入力してください');
+      setOtpError('大学メールアドレスを入力してください。');
       return;
     }
     if (!otpSent) {
+      if (otpSending) return;
+      const cd = await checkAccountDeletionCooldown(props.email.trim());
+      if (cd.blocked) {
+        setCooldownDaysLeft(cd.daysLeft ?? 30);
+        setOtpError(`退会後30日間は新規再登録できません（残り${cd.daysLeft ?? 30}日）。既存アカウントを復旧する場合は下のボタンを押してください。`);
+        return;
+      }
+      setCooldownDaysLeft(null);
+      setOtpSending(true);
+      setOtpError(null);
       const res = await requestUniversityEmailOtp(props.email.trim(), props.uni);
+      setOtpSending(false);
       if (!res.ok) {
-        props.onToast(res.error ?? '認証メール送信に失敗しました');
+        setOtpError(res.error ?? '認証メールの送信に失敗しました。');
         return;
       }
       setOtpSent(true);
       setOtpDeliveryHint(
         res.mode === 'demo'
-          ? 'デモモード：送信完了 · テストコード自動入力または任意コードで次へ進めます'
-          : `${props.email.trim()} 宛に6桁認証メールを送信しました · 有効期限10分`
+          ? '確認コード送信完了（テスト用: 202704）'
+          : `${props.email.trim()} 宛に6桁コードを送信しました`
       );
-      props.onToast('大学メールへ6桁の認証コードを送信しました');
+      props.onToast('認証コードを送信しました');
       if (!props.permClipboard) {
         setShowClipboardPrompt(true);
       } else {
@@ -171,16 +234,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       }
       return;
     }
-    if (otp.trim().length < 4) {
-      props.onToast('認証コードを入力してください');
-      return;
-    }
-    const verifyRes = await verifyUniversityEmailOtp(props.email.trim(), otp.trim());
-    if (!verifyRes.ok) {
-      props.onToast(verifyRes.error ?? '認証コードが正しくありません');
-      return;
-    }
-    setStep(3);
+    await verifyCodeFast(otp);
   };
 
   const handleAutofillDemo = () => {
@@ -226,7 +280,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         <div className="flex items-center justify-between">
           <div className="flex items-baseline gap-2">
             <span className="text-[18.5px] font-bold tracking-tight text-[#111111]">コマナビ</span>
-            <span className="font-num text-[10px] font-medium text-[#71717A]">STEP {step} / 4</span>
+            <span className="font-num text-[10px] font-bold text-[#71717A] komanavi-step-label">STEP {step} / 4</span>
           </div>
           <div className="flex items-center gap-1.5">
             {step > 1 && (
@@ -253,7 +307,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             <div
               key={s}
               className={`h-1 flex-1 rounded-full transition-all duration-300 ${
-                s <= step ? 'bg-[#111111]' : 'bg-[#E4E4E7]'
+                s <= step ? 'bg-[#111111] komanavi-step-active' : 'bg-[#E4E4E7] komanavi-step-idle'
               }`}
             />
           ))}
@@ -361,7 +415,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     title={u}
                     className={`px-2 py-1.5 rounded-2xl text-left flex items-center gap-2 min-h-[42px] smooth-tap ${
                       isSel
-                        ? 'border-[1.5px] border-[#111111] bg-[#FFFFFF] font-bold text-[#111111] shadow-[0_3px_10px_-3px_rgba(17,17,17,0.16)]'
+                        ? 'border-[1.5px] border-[#111111] bg-[#FFFFFF] font-bold text-[#111111] shadow-[0_3px_10px_-3px_rgba(17,17,17,0.16)] komanavi-uni-selected'
                         : 'border border-[#E4E4E7] bg-[#F4F4F5]/75 font-semibold text-[#111111]/90 hover:bg-[#FFFFFF]'
                     }`}
                   >
@@ -400,7 +454,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           <div>
             <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">大学メール認証</h1>
             <p className="text-[12px] text-[#71717A] mt-1 leading-relaxed">
-              選択大学のメールアドレス宛に6桁の確認メールを送信して在学認証を行います。
+              大学メール宛に6桁の確認コードを送信します。
             </p>
           </div>
 
@@ -461,13 +515,61 @@ export function OnboardingView(props: OnboardingViewProps) {
                 autoComplete="one-time-code"
                 maxLength={6}
                 value={otp}
+                disabled={otpVerifying}
                 onFocus={() => {
                   if (props.permClipboard && !otp) void tryClipboardAutoPaste();
                 }}
-                onChange={(e) => setOtp(e.target.value)}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setOtp(digits);
+                  if (otpError) setOtpError(null);
+                  if (digits.length === 6) {
+                    void verifyCodeFast(digits);
+                  }
+                }}
                 placeholder="6桁コードを入力"
-                className="w-full bg-[#F4F4F5] border border-[#111111] rounded-2xl px-3.5 py-2.5 text-[14px] font-num tracking-widest focus:outline-none focus:bg-[#FFFFFF]"
+                className={`w-full bg-[#F4F4F5] border rounded-2xl px-3.5 py-2.5 text-[15px] font-num font-bold tracking-widest focus:outline-none focus:bg-[#FFFFFF] transition ${
+                  otpError ? 'border-[#EF4444]' : 'border-[#111111]'
+                }`}
               />
+              <div className="flex items-center justify-between gap-2">
+                {otpVerifying ? (
+                  <span className="text-[11px] font-semibold text-[#10B981]">認証コードを確認中...</span>
+                ) : (
+                  <span className="text-[10.5px] text-[#71717A]">6桁入力で自動認証します</span>
+                )}
+                <button
+                  type="button"
+                  disabled={otpSending}
+                  onClick={() => void handleResendOtp()}
+                  className="text-[11px] font-semibold text-[#71717A] hover:text-[#111111] underline underline-offset-2 disabled:opacity-40"
+                >
+                  {otpSending ? '送信中...' : '再送信'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {otpError && (
+            <div
+              role="alert"
+              className="px-3 py-2.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/40 text-[11.5px] font-bold text-[#EF4444] space-y-2 anim-pop"
+            >
+              <div>{otpError}</div>
+              {cooldownDaysLeft !== null && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await recoverDeletedAccount(props.email.trim());
+                    setCooldownDaysLeft(null);
+                    setOtpError(null);
+                    props.onToast('アカウントを復旧しました。認証コードを送信してください');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
+                >
+                  アカウントを復旧して続ける
+                </button>
+              )}
             </div>
           )}
 

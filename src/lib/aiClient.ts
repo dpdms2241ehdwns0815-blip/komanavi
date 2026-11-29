@@ -455,3 +455,90 @@ export async function extractTimetableWithByokVision(params: {
     return null;
   }
 }
+
+export type ByokExclusiveToolId =
+  | 'mock_exam'
+  | 'report_blueprint'
+  | 'seven_day_plan'
+  | 'professor_deep_qa';
+
+export interface ByokExclusiveToolDef {
+  id: ByokExclusiveToolId;
+  icon: string;
+  label: string;
+  shortDesc: string;
+}
+
+export const USER_BYOK_EXCLUSIVE_TOOLS: ByokExclusiveToolDef[] = [
+  {
+    id: 'mock_exam',
+    icon: '🎯',
+    label: '予想問題ドリル5問',
+    shortDesc: 'シラバス準拠の予想問題と採点ポイントを生成',
+  },
+  {
+    id: 'report_blueprint',
+    icon: '📝',
+    label: 'レポート構成設計',
+    shortDesc: '序論・本論・結論の論理構成と減点回避リスト',
+  },
+  {
+    id: 'seven_day_plan',
+    icon: '📅',
+    label: '7日間試験逆算プラン',
+    shortDesc: '評価比率に合わせた日別スケジュールを作成',
+  },
+  {
+    id: 'professor_deep_qa',
+    icon: '🔍',
+    label: 'A+攻略・深掘りQ&A',
+    shortDesc: '高評価のコツ・頻出論点・F回避ラインを整理',
+  },
+];
+
+/**
+ * Executes User-API-Exclusive AI content tools.
+ * Strictly requires a user-registered Gemini or OpenAI API key to incentivize BYOK onboarding.
+ */
+export async function runUserByokExclusiveTool(params: {
+  toolId: ByokExclusiveToolId;
+  provider: ByokAiProvider;
+  apiKey: string;
+  universityName: string;
+  courseTitle: string;
+  professor: string;
+  evalBreakdown: string;
+  examInfo: string;
+  summaryJp: string;
+}): Promise<{ ok: boolean; text?: string; modelUsed?: string; error?: string }> {
+  const key = params.apiKey.trim();
+  if (!key) {
+    return { ok: false, error: 'マイページで自分のGemini / ChatGPT APIキーを登録すると利用できます。' };
+  }
+
+  const systemPrompt =
+    'あなたは日本の大学生向け履修・試験対策の専門チューターです。著作権を侵害せず（実在過去問の原文転載は行わず）、公開シラバスと学術構造に基づいて簡潔で実践的な日本語ガイドを作成してください。';
+
+  const contextBlock = [
+    `大学: ${params.universityName}`,
+    `講義名: ${params.courseTitle}`,
+    `担当教員: ${params.professor}`,
+    `評価基準: ${params.evalBreakdown}`,
+    `試験形式: ${params.examInfo}`,
+    `講義概要: ${params.summaryJp}`,
+  ].join('\n');
+
+  const promptByTool: Record<ByokExclusiveToolId, string> = {
+    mock_exam: `${contextBlock}\n\n上記シラバスに基づき、理解度確認用のオリジナル予想問題5問と、各問の簡潔な解答ポイントを作成してください。`,
+    report_blueprint: `${contextBlock}\n\n上記講義のレポート課題向けに、高評価を狙う「序論・本論・結論」の構成テンプレート、論点チェックリスト、減点回避ポイントをまとめてください。`,
+    seven_day_plan: `${contextBlock}\n\n試験7日前から当日までの逆算学習プラン（Day 1〜Day 7）を、評価比率の高い項目を優先して作成してください。`,
+    professor_deep_qa: `${contextBlock}\n\nこの講義でA+・S評価を取るための攻略法、F評価を避ける最低ライン、履修生がよくつまずくポイントQ&Aを3つ作成してください。`,
+  };
+
+  return callUserByokAi({
+    provider: params.provider,
+    apiKey: key,
+    systemPrompt,
+    userPrompt: promptByTool[params.toolId],
+  });
+}

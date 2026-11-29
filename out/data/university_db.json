@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "v3.1",
+  "updatedAt": "2026-11-29T08:20:00+09:00",
+  "sourcePolicy": "site:*.ac.jp 公開シラバス・学則要覧 + 公開レビュー傾向のAI構造化要約（試験問題PDF転載なし）",
+  "universityRules": {
+    "立命館大学": {
+      "gpaScale": "5.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 22,
+      "faculties": ["法学部", "経済学部", "経営学部", "産業社会学部", "国際関係学部", "文学部", "理工学部", "情報理工学部", "政策科学部", "総合心理学部"]
+    },
+    "東京大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "faculties": ["教養学部", "法学部", "経済学部", "文学部", "教育学部", "工学部", "理学部", "農学部", "薬学部", "医学部"]
+    },
+    "京都大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "faculties": ["総合人間学部", "文学部", "教育学部", "法学部", "経済学部", "理学部", "医学部", "薬学部", "工学部", "農学部"]
+    },
+    "早稲田大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "faculties": ["政治経済学部", "法学部", "商学部", "文学部", "文化構想学部", "教育学部", "社会科学部", "国際教養学部", "基幹理工学部", "創造理工学部"]
+    },
+    "慶應義塾大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "faculties": ["文学部", "経済学部", "法学部", "商学部", "医学部", "理工学部", "総合政策学部", "環境情報学部", "看護医療学部", "薬学部"]
+    },
+    "同志社大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 22,
+      "faculties": ["神学部", "文学部", "社会学部", "法学部", "経済学部", "商学部", "政策学部", "グローバル・コミュニケーション学部", "理工学部", "生命医科学部"]
+    }
+  },
+  "courses": [
+    {
+      "universityName": "京都大学",
+      "academicYear": "2026",
+      "courseCode": "KU-LIB201",
+      "day": 2,
+      "period": 2,
+      "campus": "吉田",
+      "title": "現代哲学と倫理の諸問題",
+      "professor": "山内 志朗（専門：中世哲学・応用倫理学）",
+      "room": "吉田南総合館共北21",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "期末レポート 80% / リアクションペーパー 20%",
+      "examInfo": "期末レポート 2,000字",
+      "tags": ["#テストなし", "#一般教養人気", "#思考力重視"],
+      "summary": {
+        "jp": "歴史的テキストと現代AI・生命倫理の接続を対話的に論じる全学共通科目。",
+        "en": "Liberal arts seminar connecting classical philosophy with contemporary AI & bioethics debates."
+      },
+      "sampleReview": "定期試験がなく、講義内トピックから興味のある論点を1つ深掘りすると高い評価を得やすい。",
+      "overallRating": 4.7,
+      "easinessRating": 4.4,
+      "fulfillmentRating": 4.9,
+      "workloadRating": 4.3,
+      "attendancePolicy": "不定期リアクション提出",
+      "aiStudyTips": [
+        "講義後半の具体事例（自律技術・法規範の衝突）をレポートの主題に据えると構成が安定します。",
+        "公開シラバスの推薦図書1冊を引用して議論の背景を示すのが有効です。"
+      ],
+      "lastAiSyncedAt": "2026/11/29 JSON自動更新済",
+      "copyrightSafeNotice": "公開シラバス＋AI構造化要約（著作物転載なし）",
+      "userReviews": [
+        {
+          "id": "cr_ku_201",
+          "authorLabel": "匿名 (院生 · 上位 6.5%)",
+          "overall": 5,
+          "easiness": 4,
+          "fulfillment": 5,
+          "workload": 4,
+          "attendance": "不定期確認",
+          "examFormat": "期末レポート",
+          "comment": "視座が広がる名講義。テーマ設定が自由で書きやすい。",
+          "createdAt": "2026/11"
+        }
+      ]
+    },
+    {
+      "universityName": "慶應義塾大学",
+      "academicYear": "2026",
+      "courseCode": "KEIO-ECN301",
+      "day": 3,
+      "period": 2,
+      "campus": "三田",
+      "title": "金融市場と企業行動論",
+      "professor": "太田 聡一（専門：労働・金融実証分析）",
+      "room": "西校舎527",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 75% / 小課題 25%",
+      "examInfo": "筆記試験（電卓・ノート持込不可）",
+      "tags": ["#三田コア", "#実証データ重視", "#板書整理必須"],
+      "summary": {
+        "jp": "コーポレートファイナンスと資本市場のインセンティブ設計を数理・実証で解説。",
+        "en": "Empirical corporate finance and capital market incentive structure analysis."
+      },
+      "sampleReview": "配布スライド内の数式導出プロセスを自分で追えると期末試験で高得点が狙える。",
+      "overallRating": 4.5,
+      "easinessRating": 3.4,
+      "fulfillmentRating": 4.8,
+      "workloadRating": 3.6,
+      "attendancePolicy": "K-LMS小課題提出",
+      "aiStudyTips": [
+        "モデル式の前提条件（完全市場 vs 情報の非対称性）の比較説明が論述頻出傾向です。",
+        "小課題3回の平均点を確保しておくと期末の精神的余裕が大きくなります。"
+      ],
+      "lastAiSyncedAt": "2026/11/29 JSON自動更新済",
+      "copyrightSafeNotice": "公開シラバス＋AI構造化要約（著作物転載なし）",
+      "userReviews": []
+    },
+    {
+      "universityName": "同志社大学",
+      "academicYear": "2026",
+      "courseCode": "DOS-COM108",
+      "day": 0,
+      "period": 4,
+      "campus": "今出川",
+      "title": "現代メディアと社会心理学",
+      "professor": "野田 正人（専門：社会心理学・SNS行動論）",
+      "room": "良心館RY104",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "期末マーク 60% / 毎時確認 40%",
+      "examInfo": "マークシート（資料持込不可）",
+      "tags": ["#良心館大教室", "#楽単傾向", "#身近なテーマ"],
+      "summary": {
+        "jp": "SNS上の同調現象・情報拡散心理を実社会実験データとともに平易に解説。",
+        "en": "Social psychology of digital media, conformity, and online information cascades."
+      },
+      "sampleReview": "毎回の出席アンケートを落とさず、用語の定義を確認すればA評価を取りやすい人気科目。",
+      "overallRating": 4.6,
+      "easinessRating": 4.6,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "毎時e-class確認",
+      "aiStudyTips": [
+        "実験心理学の代表実験名と結論の対応表をまとめるだけでマーク対策が完結しやすい傾向です。"
+      ],
+      "lastAiSyncedAt": "2026/11/29 JSON自動更新済",
+      "copyrightSafeNotice": "公開シラバス＋AI構造化要約（著作物転載なし）",
+      "userReviews": []
+    }
+  ]
+}

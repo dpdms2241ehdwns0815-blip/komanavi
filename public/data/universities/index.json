@@ -1,0 +1,456 @@
+{
+  "schemaVersion": "2.0.0",
+  "totalUniversities": 50,
+  "universities": {
+    "東京大学": {
+      "id": "utokyo",
+      "shortName": "東大",
+      "domain": "@g.ecc.u-tokyo.ac.jp",
+      "file": "/data/universities/utokyo.json",
+      "courseCount": 14,
+      "professorCount": 12,
+      "facultyCount": 10
+    },
+    "京都大学": {
+      "id": "kyoto",
+      "shortName": "京大",
+      "domain": "@st.kyoto-u.ac.jp",
+      "file": "/data/universities/kyoto.json",
+      "courseCount": 12,
+      "professorCount": 12,
+      "facultyCount": 10
+    },
+    "大阪大学": {
+      "id": "osaka",
+      "shortName": "阪大",
+      "domain": "@ecs.osaka-u.ac.jp",
+      "file": "/data/universities/osaka.json",
+      "courseCount": 15,
+      "professorCount": 8,
+      "facultyCount": 11
+    },
+    "東北大学": {
+      "id": "tohoku",
+      "shortName": "東北大",
+      "domain": "@dc.tohoku.ac.jp",
+      "file": "/data/universities/tohoku.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 10
+    },
+    "名古屋大学": {
+      "id": "nagoya",
+      "shortName": "名大",
+      "domain": "@s.mail.nagoya-u.ac.jp",
+      "file": "/data/universities/nagoya.json",
+      "courseCount": 18,
+      "professorCount": 8,
+      "facultyCount": 9
+    },
+    "九州大学": {
+      "id": "kyushu",
+      "shortName": "九大",
+      "domain": "@s.kyushu-u.ac.jp",
+      "file": "/data/universities/kyushu.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 12
+    },
+    "北海道大学": {
+      "id": "hokudai",
+      "shortName": "北大",
+      "domain": "@elms.hokudai.ac.jp",
+      "file": "/data/universities/hokudai.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 12
+    },
+    "東京科学大学": {
+      "id": "isct",
+      "shortName": "科学大",
+      "domain": "@m.isct.ac.jp",
+      "file": "/data/universities/isct.json",
+      "courseCount": 11,
+      "professorCount": 8,
+      "facultyCount": 8
+    },
+    "一橋大学": {
+      "id": "hitotsubashi",
+      "shortName": "一橋大",
+      "domain": "@g.hit-u.ac.jp",
+      "file": "/data/universities/hitotsubashi.json",
+      "courseCount": 11,
+      "professorCount": 5,
+      "facultyCount": 5
+    },
+    "神戸大学": {
+      "id": "kobe",
+      "shortName": "神大",
+      "domain": "@stu.kobe-u.ac.jp",
+      "file": "/data/universities/kobe.json",
+      "courseCount": 18,
+      "professorCount": 8,
+      "facultyCount": 11
+    },
+    "筑波大学": {
+      "id": "tsukuba",
+      "shortName": "筑波大",
+      "domain": "@u.tsukuba.ac.jp",
+      "file": "/data/universities/tsukuba.json",
+      "courseCount": 15,
+      "professorCount": 8,
+      "facultyCount": 11
+    },
+    "千葉大学": {
+      "id": "chiba",
+      "shortName": "千葉大",
+      "domain": "@student.gs.chiba-u.jp",
+      "file": "/data/universities/chiba.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 11
+    },
+    "横浜国立大学": {
+      "id": "ynu",
+      "shortName": "横国",
+      "domain": "@ynu.jp",
+      "file": "/data/universities/ynu.json",
+      "courseCount": 11,
+      "professorCount": 5,
+      "facultyCount": 5
+    },
+    "広島大学": {
+      "id": "hiroshima",
+      "shortName": "広大",
+      "domain": "@hiroshima-u.ac.jp",
+      "file": "/data/universities/hiroshima.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 12
+    },
+    "東京都立大学": {
+      "id": "tmu",
+      "shortName": "都立大",
+      "domain": "@ed.tmu.ac.jp",
+      "file": "/data/universities/tmu.json",
+      "courseCount": 13,
+      "professorCount": 7,
+      "facultyCount": 7
+    },
+    "大阪公立大学": {
+      "id": "omu",
+      "shortName": "大阪公大",
+      "domain": "@st.omu.ac.jp",
+      "file": "/data/universities/omu.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 12
+    },
+    "お茶の水女子大学": {
+      "id": "ocha",
+      "shortName": "お茶大",
+      "domain": "@edu.cc.ocha.ac.jp",
+      "file": "/data/universities/ocha.json",
+      "courseCount": 9,
+      "professorCount": 4,
+      "facultyCount": 4
+    },
+    "東京外国語大学": {
+      "id": "tufs",
+      "shortName": "東京外大",
+      "domain": "@tufs.ac.jp",
+      "file": "/data/universities/tufs.json",
+      "courseCount": 6,
+      "professorCount": 3,
+      "facultyCount": 3
+    },
+    "岡山大学": {
+      "id": "okayama",
+      "shortName": "岡大",
+      "domain": "@s.okayama-u.ac.jp",
+      "file": "/data/universities/okayama.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 11
+    },
+    "金沢大学": {
+      "id": "kanazawa",
+      "shortName": "金大",
+      "domain": "@stu.kanazawa-u.ac.jp",
+      "file": "/data/universities/kanazawa.json",
+      "courseCount": 9,
+      "professorCount": 4,
+      "facultyCount": 4
+    },
+    "早稲田大学": {
+      "id": "waseda",
+      "shortName": "早稲田",
+      "domain": "@waseda.jp",
+      "file": "/data/universities/waseda.json",
+      "courseCount": 14,
+      "professorCount": 8,
+      "facultyCount": 13
+    },
+    "慶應義塾大学": {
+      "id": "keio",
+      "shortName": "慶應",
+      "domain": "@keio.jp",
+      "file": "/data/universities/keio.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 10
+    },
+    "上智大学": {
+      "id": "sophia",
+      "shortName": "上智",
+      "domain": "@eagle.sophia.ac.jp",
+      "file": "/data/universities/sophia.json",
+      "courseCount": 14,
+      "professorCount": 8,
+      "facultyCount": 9
+    },
+    "東京理科大学": {
+      "id": "tus",
+      "shortName": "理科大",
+      "domain": "@ed.tus.ac.jp",
+      "file": "/data/universities/tus.json",
+      "courseCount": 14,
+      "professorCount": 8,
+      "facultyCount": 8
+    },
+    "国際基督教大学": {
+      "id": "icu",
+      "shortName": "ICU",
+      "domain": "@icu.ac.jp",
+      "file": "/data/universities/icu.json",
+      "courseCount": 3,
+      "professorCount": 1,
+      "facultyCount": 1
+    },
+    "明治大学": {
+      "id": "meiji",
+      "shortName": "明治",
+      "domain": "@meiji.ac.jp",
+      "file": "/data/universities/meiji.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 10
+    },
+    "青山学院大学": {
+      "id": "aoyama",
+      "shortName": "青学",
+      "domain": "@aoyama.jp",
+      "file": "/data/universities/aoyama.json",
+      "courseCount": 14,
+      "professorCount": 8,
+      "facultyCount": 11
+    },
+    "立教大学": {
+      "id": "rikkyo",
+      "shortName": "立教",
+      "domain": "@rikkyo.ac.jp",
+      "file": "/data/universities/rikkyo.json",
+      "courseCount": 15,
+      "professorCount": 8,
+      "facultyCount": 12
+    },
+    "中央大学": {
+      "id": "chuo",
+      "shortName": "中央",
+      "domain": "@g.chuo-u.ac.jp",
+      "file": "/data/universities/chuo.json",
+      "courseCount": 13,
+      "professorCount": 8,
+      "facultyCount": 10
+    },
+    "法政大学": {
+      "id": "hosei",
+      "shortName": "法政",
+      "domain": "@stu.hosei.ac.jp",
+      "file": "/data/universities/hosei.json",
+      "courseCount": 13,
+      "professorCount": 8,
+      "facultyCount": 15
+    },
+    "同志社大学": {
+      "id": "doshisha",
+      "shortName": "同志社",
+      "domain": "@mail.doshisha.ac.jp",
+      "file": "/data/universities/doshisha.json",
+      "courseCount": 14,
+      "professorCount": 8,
+      "facultyCount": 14
+    },
+    "立命館大学": {
+      "id": "ritsumeikan",
+      "shortName": "立命館",
+      "domain": "@ed.ritsumei.ac.jp",
+      "file": "/data/universities/ritsumeikan.json",
+      "courseCount": 15,
+      "professorCount": 8,
+      "facultyCount": 17
+    },
+    "関西学院大学": {
+      "id": "kwansei",
+      "shortName": "関学",
+      "domain": "@kwansei.ac.jp",
+      "file": "/data/universities/kwansei.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 14
+    },
+    "関西大学": {
+      "id": "kansai",
+      "shortName": "関大",
+      "domain": "@kansai-u.ac.jp",
+      "file": "/data/universities/kansai.json",
+      "courseCount": 15,
+      "professorCount": 8,
+      "facultyCount": 14
+    },
+    "日本大学": {
+      "id": "nihon",
+      "shortName": "日大",
+      "domain": "@g.nihon-u.ac.jp",
+      "file": "/data/universities/nihon.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 16
+    },
+    "東洋大学": {
+      "id": "toyo",
+      "shortName": "東洋",
+      "domain": "@toyo.jp",
+      "file": "/data/universities/toyo.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 14
+    },
+    "駒澤大学": {
+      "id": "komazawa",
+      "shortName": "駒澤",
+      "domain": "@komazawa-u.ac.jp",
+      "file": "/data/universities/komazawa.json",
+      "courseCount": 14,
+      "professorCount": 7,
+      "facultyCount": 7
+    },
+    "専修大学": {
+      "id": "senshu",
+      "shortName": "専修",
+      "domain": "@senshu-u.jp",
+      "file": "/data/universities/senshu.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 8
+    },
+    "近畿大学": {
+      "id": "kindai",
+      "shortName": "近大",
+      "domain": "@kindai.ac.jp",
+      "file": "/data/universities/kindai.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 16
+    },
+    "東海大学": {
+      "id": "tokai",
+      "shortName": "東海",
+      "domain": "@mail.u-tokai.ac.jp",
+      "file": "/data/universities/tokai.json",
+      "courseCount": 15,
+      "professorCount": 8,
+      "facultyCount": 23
+    },
+    "新潟大学": {
+      "id": "niigata",
+      "shortName": "新大",
+      "domain": "@mail.cc.niigata-u.ac.jp",
+      "file": "/data/universities/niigata.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 10
+    },
+    "信州大学": {
+      "id": "shinshu",
+      "shortName": "信大",
+      "domain": "@shinshu-u.ac.jp",
+      "file": "/data/universities/shinshu.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 8
+    },
+    "熊本大学": {
+      "id": "kumamoto",
+      "shortName": "熊大",
+      "domain": "@st.kumamoto-u.ac.jp",
+      "file": "/data/universities/kumamoto.json",
+      "courseCount": 18,
+      "professorCount": 8,
+      "facultyCount": 9
+    },
+    "千葉工業大学": {
+      "id": "chibatech",
+      "shortName": "千葉工大",
+      "domain": "@s.chibakoudai.jp",
+      "file": "/data/universities/chibatech.json",
+      "courseCount": 7,
+      "professorCount": 5,
+      "facultyCount": 5
+    },
+    "帝京大学": {
+      "id": "teikyo",
+      "shortName": "帝京",
+      "domain": "@stu.teikyo-u.ac.jp",
+      "file": "/data/universities/teikyo.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 10
+    },
+    "京都産業大学": {
+      "id": "kyotosangyo",
+      "shortName": "京産大",
+      "domain": "@cc.kyoto-su.ac.jp",
+      "file": "/data/universities/kyotosangyo.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 11
+    },
+    "龍谷大学": {
+      "id": "ryukoku",
+      "shortName": "龍大",
+      "domain": "@mail.ryukoku.ac.jp",
+      "file": "/data/universities/ryukoku.json",
+      "courseCount": 17,
+      "professorCount": 8,
+      "facultyCount": 10
+    },
+    "甲南大学": {
+      "id": "konan",
+      "shortName": "甲南",
+      "domain": "@s.konan-u.ac.jp",
+      "file": "/data/universities/konan.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 9
+    },
+    "福岡大学": {
+      "id": "fukuoka",
+      "shortName": "福大",
+      "domain": "@cis.fukuoka-u.ac.jp",
+      "file": "/data/universities/fukuoka.json",
+      "courseCount": 16,
+      "professorCount": 8,
+      "facultyCount": 10
+    },
+    "明治学院大学": {
+      "id": "meijigakuin",
+      "shortName": "明学",
+      "domain": "@meijigakuin.ac.jp",
+      "file": "/data/universities/meijigakuin.json",
+      "courseCount": 14,
+      "professorCount": 7,
+      "facultyCount": 7
+    }
+  }
+}

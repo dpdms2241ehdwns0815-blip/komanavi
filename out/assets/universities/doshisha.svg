@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<svg width="31.477" height="27.457" viewBox="0 0 31.477 27.457" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg">
+ <defs>
+  <clipPath id="clip-path">
+   <rect data-name="長方形 2121" fill="none" height="27.46" id="長方形_2121" width="141"/>
+  </clipPath>
+ </defs>
+ <g class="layer">
+  <title>Layer 1</title>
+  <path d="m28.49,0l7.8,13.39l7.8,-13.39l-15.6,0z" data-name="パス 465" fill="#606" id="パス_465" transform="translate(-20.634)"/>
+  <path d="m0,48.88l7.8,13.39l7.8,-13.39l-15.6,0z" data-name="パス 466" fill="#606" id="パス_466" transform="translate(0 -35.403)"/>
+  <path d="m56.68,48.88l15.6,0l-7.81,13.39l-7.79,-13.39z" data-name="パス 467" fill="#606" id="パス_467" transform="translate(-41.05 -35.403)"/>
+  <g data-name="グループ 4480" id="グループ_4480"/>
+ </g>
+</svg>

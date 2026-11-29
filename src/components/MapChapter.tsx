@@ -4,12 +4,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 import { computeCampusOuterCircle } from '@/lib/geo';
 import {
-  fetchLiveV6CoursesByUniversity,
   fetchLiveV6DirectoryData,
   getUniversityId,
   type LiveCampusV6,
   type LiveCourseV6,
-  type LiveUniversityV6,
 } from '@/lib/komanaviService';
 import { startCampusGeofenceWatch, type GeofenceWatchSnapshot } from '@/lib/native';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -70,66 +68,24 @@ function formatRadiusLabel(meters: MapRadiusMeters): string {
 }
 
 export function MapChapter(props: MapChapterProps) {
-  const [liveUniversities, setLiveUniversities] = useState<LiveUniversityV6[]>([]);
   const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
-  const [liveUniId, setLiveUniId] = useState<string>(() => getUniversityId(props.uni));
-  const [liveCourses, setLiveCourses] = useState<LiveCourseV6[]>([]);
-  const [liveCoursesCount, setLiveCoursesCount] = useState<number>(0);
-  const [utokyoCourses, setUtokyoCourses] = useState<LiveCourseV6[]>([]);
-  const [utokyoCoursesCount, setUtokyoCoursesCount] = useState<number>(0);
-  const [liveDbError, setLiveDbError] = useState<string | null>(null);
-  const [liveDbLoading, setLiveDbLoading] = useState<boolean>(false);
-
-  useEffect(() => {
-    setLiveUniId(getUniversityId(props.uni));
-  }, [props.uni]);
+  const ownUniId = getUniversityId(props.uni);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     let cancelled = false;
-    setLiveDbLoading(true);
-    const initialUniId = getUniversityId(props.uni);
-    void fetchLiveV6DirectoryData('utokyo').then(async (snap) => {
+    void fetchLiveV6DirectoryData(ownUniId).then((snap) => {
       if (cancelled) return;
-      if (snap.error) setLiveDbError(snap.error);
-      else setLiveDbError(null);
-      setLiveUniversities(snap.universities);
-      setLiveCampuses(snap.campuses);
-      setUtokyoCourses(snap.courses);
-      setUtokyoCoursesCount(snap.coursesCount);
-
-      if (initialUniId === 'utokyo') {
-        setLiveCourses(snap.courses);
-        setLiveCoursesCount(snap.coursesCount);
-      } else {
-        const currentRes = await fetchLiveV6CoursesByUniversity(initialUniId);
-        if (!cancelled) {
-          setLiveCourses(currentRes.courses);
-          setLiveCoursesCount(currentRes.count);
-        }
-      }
-      if (!cancelled) setLiveDbLoading(false);
+      // Strictly keep only campuses belonging to the user's own university
+      setLiveCampuses(snap.campuses.filter((c) => c.university_id === ownUniId));
     });
     return () => {
       cancelled = true;
     };
-  }, [props.uni]);
-
-  const handleSelectLiveUni = async (nextUniId: string) => {
-    setLiveUniId(nextUniId);
-    if (nextUniId === 'utokyo' && utokyoCourses.length > 0) {
-      setLiveCourses(utokyoCourses);
-      setLiveCoursesCount(utokyoCoursesCount);
-      return;
-    }
-    const res = await fetchLiveV6CoursesByUniversity(nextUniId);
-    setLiveCourses(res.courses);
-    setLiveCoursesCount(res.count);
-    if (res.error) setLiveDbError(res.error);
-  };
+  }, [ownUniId]);
 
   const mergedCampusData = useMemo<Record<CampusName, CampusMapData>>(() => {
-    const matchingDbCampuses = liveCampuses.filter((c) => c.university_id === liveUniId);
+    const matchingDbCampuses = liveCampuses.filter((c) => c.university_id === ownUniId);
     if (matchingDbCampuses.length === 0) return props.campusData;
 
     const result: Record<CampusName, CampusMapData> = {};
@@ -180,12 +136,11 @@ export function MapChapter(props: MapChapterProps) {
       };
     });
     return result;
-  }, [liveCampuses, liveUniId, props.campusData]);
+  }, [liveCampuses, ownUniId, props.campusData]);
 
   const campusKeys = Object.keys(mergedCampusData);
   const activeKey = mergedCampusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? '衣笠';
   const cInfo = mergedCampusData[activeKey];
-  const activeLiveUni = liveUniversities.find((u) => u.id === liveUniId) ?? null;
 
   const [selectedPinId, setSelectedPinId] = useState<string | null>(cInfo?.pins[0]?.id ?? null);
   const [statusCardExpanded, setStatusCardExpanded] = useState(true);
@@ -212,11 +167,16 @@ export function MapChapter(props: MapChapterProps) {
 
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
 
-  // Compute concentric PERFECT CIRCLES: green campus circle + outer perimeter ring max 1km
-  const outerCircle = useMemo(
-    () => (cInfo ? computeCampusOuterCircle(cInfo.boundary, props.radiusMeters, 72) : null),
-    [cInfo, props.radiusMeters]
-  );
+  // Anchor strictly on the Google Maps campus center coordinate with exact radius (500m / 1km / 1.5km)
+  const outerCircle = useMemo(() => {
+    if (!cInfo) return null;
+    const base = computeCampusOuterCircle(cInfo.boundary, props.radiusMeters, 72);
+    return {
+      ...base,
+      center: cInfo.center,
+      totalRadiusMeters: props.radiusMeters,
+    };
+  }, [cInfo, props.radiusMeters]);
 
   useEffect(() => {
     if (!props.locationSharing || !outerCircle) return;
@@ -224,10 +184,10 @@ export function MapChapter(props: MapChapterProps) {
       enabled: props.locationSharing,
       centerLat: outerCircle.center[0],
       centerLng: outerCircle.center[1],
-      totalRadiusMeters: outerCircle.totalRadiusMeters,
+      totalRadiusMeters: props.radiusMeters,
       onUpdate: (snap) => setGeofenceSnap(snap),
     });
-  }, [props.locationSharing, outerCircle]);
+  }, [props.locationSharing, outerCircle, props.radiusMeters]);
 
   // Google Maps JS API mode when NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is configured
   useEffect(() => {
@@ -344,9 +304,23 @@ export function MapChapter(props: MapChapterProps) {
         leafletMapRef.current = null;
       }
 
+      // Restrict pan & zoom-out strictly around the selected campus radius
+      const padMeters = Math.round(props.radiusMeters * 1.35);
+      const latDelta = padMeters / 111320;
+      const lngDelta = padMeters / (111320 * Math.max(0.25, Math.cos((outerCircle.center[0] * Math.PI) / 180)));
+      const campusBounds = L.latLngBounds(
+        [outerCircle.center[0] - latDelta, outerCircle.center[1] - lngDelta],
+        [outerCircle.center[0] + latDelta, outerCircle.center[1] + lngDelta]
+      );
+      const minAllowedZoom = props.radiusMeters <= 500 ? 15 : props.radiusMeters <= 1000 ? 14 : 13;
+
       const map = L.map(mapContainerRef.current, {
         center: outerCircle.center,
-        zoom: props.radiusMeters <= 500 ? 15 : 14,
+        zoom: minAllowedZoom,
+        minZoom: minAllowedZoom,
+        maxZoom: 18,
+        maxBounds: campusBounds,
+        maxBoundsViscosity: 1.0,
         zoomControl: false,
         attributionControl: true,
       });
@@ -358,23 +332,15 @@ export function MapChapter(props: MapChapterProps) {
       }).addTo(map);
 
       const outerCircleLayer = L.circle(outerCircle.center, {
-        radius: outerCircle.totalRadiusMeters,
+        radius: props.radiusMeters,
         color: '#111111',
         weight: 1.8,
         dashArray: '6 5',
         fillColor: '#10B981',
-        fillOpacity: 0.04,
+        fillOpacity: 0.05,
       }).addTo(map);
 
-      L.circle(outerCircle.center, {
-        radius: outerCircle.campusEdgeRadiusMeters,
-        color: '#16A34A',
-        weight: 2.4,
-        fillColor: '#22C55E',
-        fillOpacity: 0.22,
-      })
-        .bindTooltip(`${props.uni} ${activeKey}キャンパス`, { sticky: true })
-        .addTo(map);
+
 
       if (props.locationSharing) {
         for (const pin of cInfo.pins) {
@@ -431,9 +397,7 @@ export function MapChapter(props: MapChapterProps) {
           <h1 className="text-[16px] font-bold tracking-tight text-[#111111]">マップ</h1>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="font-num text-[9.5px] font-semibold px-2 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]">
-            {mapEngine === 'google' ? 'Google Maps' : 'Map · OSM'}
-          </span>
+
           <button
             onClick={props.onToggleLocation}
             className={`px-3 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1.5 ${
@@ -453,7 +417,7 @@ export function MapChapter(props: MapChapterProps) {
           doodleIdx={props.doodleIdx ?? 0}
           customPhotoUrl={props.customPhotoUrl ?? null}
           badge="マップ"
-          text="緑のキャンパス円と最大1kmの公開スペース設定により、入った瞬間から出るまで自動で位置を表示します。友だちのアイコンをタップすると状態メッセージも確認できます。"
+          text="位置共有ONでキャンパス周辺の友だちを表示します。アイコンをタップすると状態メッセージを見られます。"
           onDismiss={props.onDismissTip}
         />
       )}
@@ -479,7 +443,7 @@ export function MapChapter(props: MapChapterProps) {
         </div>
 
         <div className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7] shrink-0">
-          {([300, 500, 1000] as const).map((r) => (
+          {([500, 1000, 1500] as const).map((r) => (
             <button
               key={r}
               type="button"
@@ -488,61 +452,11 @@ export function MapChapter(props: MapChapterProps) {
                 props.radiusMeters === r ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
               }`}
             >
-              +{formatRadiusLabel(r)}
+              {formatRadiusLabel(r)}
             </button>
           ))}
         </div>
       </div>
-
-      {isSupabaseConfigured && (
-        <div
-          data-testid="live-v6-db-bar"
-          className="px-4 py-1.5 bg-[#FAFAFA] border-b border-[#E4E4E7] flex items-center justify-between gap-2 text-[10px] shrink-0"
-        >
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${liveDbError ? 'bg-[#EF4444]' : 'bg-[#10B981]'}`} />
-            <span className="font-num font-semibold text-[#111111] truncate">
-              {liveDbError
-                ? `DBエラー: ${liveDbError}`
-                : liveDbLoading
-                  ? 'Supabase 読込中...'
-                  : `Live DB: ${liveUniversities.length}大学 · ${liveCampuses.length}キャンパス · 講義${
-                      liveCoursesCount > 0 ? liveCoursesCount : utokyoCoursesCount
-                    }件`}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {liveUniversities.length > 0 && (
-              <select
-                aria-label="大学DB切替"
-                value={liveUniId}
-                onChange={(e) => void handleSelectLiveUni(e.target.value)}
-                className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-lg px-1.5 py-0.5 text-[10px] font-semibold text-[#111111] max-w-[115px]"
-              >
-                {liveUniversities.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {props.onOpenCourseSearchForUni && (utokyoCourses.length > 0 || liveCourses.length > 0) && (
-              <button
-                type="button"
-                onClick={() => {
-                  const targetCourses = liveCourses.length > 0 ? liveCourses : utokyoCourses;
-                  const targetUniName =
-                    liveCourses.length > 0 ? activeLiveUni?.name ?? props.uni : '東京大学';
-                  props.onOpenCourseSearchForUni?.(targetUniName, targetCourses);
-                }}
-                className="px-2 py-0.5 rounded-lg bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold smooth-tap"
-              >
-                {liveCourses.length > 0 ? `${activeLiveUni?.short_name ?? '講義'}(${liveCoursesCount})` : `東大(${utokyoCoursesCount})`}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Interactive Map Canvas */}
       <div
@@ -560,15 +474,9 @@ export function MapChapter(props: MapChapterProps) {
           }}
         />
 
-        <div className="pointer-events-none absolute top-3 left-3 right-3 z-[400] px-3 py-1.5 rounded-full bg-[#FFFFFF]/92 backdrop-blur-md border border-[#E4E4E7] flex items-center justify-center gap-2 text-[10px] font-medium text-[#111111] shadow-sm">
-          <span className="inline-flex items-center gap-1 shrink-0">
-            <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-            <span>緑円キャンパス</span>
-          </span>
-          <span className="text-[#71717A]">·</span>
-          <span className="truncate">
-            {props.locationSharing ? geofenceSnap.statusText : `外周+${radiusLabel} · 入域〜退出自動公開停止中`}
-          </span>
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] px-3.5 py-1.5 rounded-full bg-[#FFFFFF]/92 backdrop-blur-md border border-[#E4E4E7] inline-flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#111111] shadow-sm whitespace-nowrap">
+          <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
+          <span>{activeKey}中心 · 半径{radiusLabel}</span>
         </div>
 
         {mapEngine === 'osm' && (
@@ -596,7 +504,7 @@ export function MapChapter(props: MapChapterProps) {
           <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[400] p-4 rounded-2xl bg-[#FFFFFF]/94 backdrop-blur-md border border-[#E4E4E7] text-center shadow-sm anim-pop">
             <div className="text-[12.5px] font-bold text-[#111111]">位置共有がOFFになっています</div>
             <div className="text-[11px] text-[#71717A] mt-0.5 leading-[1.6]">
-              右上の「位置共有」をONにするとキャンパス外周+{radiusLabel}圏内の友だちが表示されます
+              位置共有をONにするとキャンパス中心から半径{radiusLabel}圏内の友だちが表示されます
             </div>
           </div>
         ) : (
@@ -628,7 +536,11 @@ export function MapChapter(props: MapChapterProps) {
             )}
 
             {activePin && (
-              <div className="p-3.5 rounded-3xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E4E4E7] shadow-[0_10px_28px_-10px_rgba(17,17,17,0.14)] space-y-2.5 anim-pop">
+              <div
+                data-allow-chapter-swipe="true"
+                style={{ touchAction: 'pan-y' }}
+                className="p-3.5 rounded-3xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E4E4E7] shadow-[0_10px_28px_-10px_rgba(17,17,17,0.14)] space-y-2.5 anim-pop"
+              >
                 <div className="flex items-center justify-between gap-2.5">
                   <button
                     type="button"

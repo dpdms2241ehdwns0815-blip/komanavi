@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge, getHotThresholdForUni } from '@/data/constants';
-import { triggerLightHaptic } from '@/lib/native';
+import { registerHardwareBackHandler, triggerLightHaptic } from '@/lib/native';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
@@ -51,6 +52,57 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const [drawerTab, setDrawerTab] = useState<'recent' | 'favorite'>('recent');
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [cardActionMenuId, setCardActionMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!cardActionMenuId) return;
+
+    // Push a lightweight history entry so mobile/browser back button closes option menu first
+    let pushedHistory = false;
+    if (typeof window !== 'undefined') {
+      try {
+        window.history.pushState({ komanaviOptionMenu: true }, '');
+        pushedHistory = true;
+      } catch {
+        // Ignore restricted history environments
+      }
+    }
+
+    const handlePopState = () => {
+      pushedHistory = false;
+      setCardActionMenuId(null);
+    };
+    window.addEventListener('popstate', handlePopState);
+
+    const unregisterBack = registerHardwareBackHandler(() => {
+      setCardActionMenuId(null);
+      return true;
+    });
+
+    // Capture-phase click blocker so tapping ANY other post ONLY closes the open menu
+    const handleOutsideClickCapture = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-card-action-menu]') || target?.closest('[data-card-action-trigger]')) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      setCardActionMenuId(null);
+    };
+    document.addEventListener('click', handleOutsideClickCapture, true);
+
+    return () => {
+      document.removeEventListener('click', handleOutsideClickCapture, true);
+      window.removeEventListener('popstate', handlePopState);
+      unregisterBack();
+      if (pushedHistory && typeof window !== 'undefined' && window.history.state?.komanaviOptionMenu) {
+        try {
+          window.history.back();
+        } catch {
+          // Ignore
+        }
+      }
+    };
+  }, [cardActionMenuId]);
 
   // FMKorea Poten-style HOT Board category ('話題' trending vs '最新' fresh poten) + pagination
   const [hotCategory, setHotCategory] = useState<'話題' | '最新'>('話題');
@@ -215,14 +267,14 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
     const rect = el.getBoundingClientRect();
     const relX = x - rect.left;
     const atTop = (sheetScrollRef.current?.scrollTop ?? 0) <= 2;
-    if (fromHandle && atTop) {
+    if (fromHandle) {
       sheetDrag.current = { mode: 'pulldown', locked: true, sx: x, sy: y, dx: 0, dy: 0 };
       el.style.animation = 'none';
       el.style.transition = 'none';
+    } else if (atTop) {
+      sheetDrag.current = { mode: 'pulldown', locked: false, sx: x, sy: y, dx: 0, dy: 0 };
     } else if (relX >= 0 && relX < 40) {
       sheetDrag.current = { mode: 'edgeswipe', locked: false, sx: x, sy: y, dx: 0, dy: 0 };
-      el.style.animation = 'none';
-      el.style.transition = 'none';
     } else {
       sheetDrag.current.mode = null;
       sheetDrag.current.locked = false;
@@ -237,8 +289,17 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
     const rawDy = y - d.sy;
     if (!d.locked) {
       if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
-      if (d.mode === 'edgeswipe' && rawDx > Math.abs(rawDy) * 1.25 && rawDx > 0) {
+      const atTop = (sheetScrollRef.current?.scrollTop ?? 0) <= 2;
+      if (atTop && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15) {
+        d.mode = 'pulldown';
         d.locked = true;
+        el.style.animation = 'none';
+        el.style.transition = 'none';
+      } else if (rawDx > Math.abs(rawDy) * 1.25 && rawDx > 0 && d.sx - el.getBoundingClientRect().left < 40) {
+        d.mode = 'edgeswipe';
+        d.locked = true;
+        el.style.animation = 'none';
+        el.style.transition = 'none';
       } else {
         d.mode = null;
         return;
@@ -288,7 +349,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               longPressFiredRef.current = false;
               return;
             }
-            if (cardActionMenuId === p.id) {
+            if (cardActionMenuId !== null) {
               setCardActionMenuId(null);
               return;
             }
@@ -386,6 +447,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               <span>· {p.time}</span>
               <button
                 type="button"
+                data-card-action-trigger="true"
                 aria-label="投稿メニュー"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -400,6 +462,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
 
           {cardActionMenuId === p.id && (
             <div
+              data-card-action-menu="true"
               onClick={(e) => e.stopPropagation()}
               className="absolute right-3 top-11 z-30 w-44 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] shadow-xl py-1 anim-pop divide-y divide-[#E4E4E7] text-[11px]"
             >
@@ -473,7 +536,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 コメント <span className="font-num">{p.comments.length}</span>
               </span>
             </div>
-            <span className="text-[9.5px] text-[#71717A] shrink-0">長押し / ⋮ で管理</span>
+
           </div>
         </article>
       )}
@@ -521,7 +584,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
           doodleIdx={props.doodleIdx}
           customPhotoUrl={props.customPhotoUrl}
           badge="掲示板ガイド"
-          text="HOT掲示板で話題の投稿を閲覧でき、各掲示板タブを開くと匿名番号制で投稿できます。投稿カードの管理は長押しまたは右上の⋮から行えます。"
+          text="話題の投稿や各掲示板を閲覧できます。投稿は長押し・⋮から管理できます。"
           onDismiss={props.onDismissTip}
         />
       )}
@@ -543,7 +606,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               setSearchQuery(e.target.value);
               setHotPage(1);
             }}
-            placeholder="掲示板・HOT投稿・講義・教授を検索"
+            placeholder="掲示板・投稿を検索"
             className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl pl-3.5 pr-8 py-2 text-[12.5px] text-[#111111] placeholder:text-[#71717A] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
           />
           {searchQuery && (
@@ -561,11 +624,11 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         {props.onOpenCourseSearch && (
           <button
             type="button"
-            onClick={() => props.onOpenCourseSearch?.(searchQuery)}
+            onClick={() => props.onOpenCourseSearch?.('')}
             className="w-full px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-[11px] hover:border-[#111111] smooth-tap"
           >
             <span className="font-semibold text-[#111111] truncate">
-              {q ? `「${searchQuery.trim()}」で講義・教授・過去問対策を検索` : '講義・教授・AI試験対策 / 授業評価を検索'}
+              '講義・教授・試験対策・授業評価を検索'
             </span>
             <span className="font-num text-[10px] font-bold text-[#71717A] shrink-0">開く ›</span>
           </button>
@@ -1081,6 +1144,17 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 if (e.touches.length === 1) handleSheetMove(e.touches[0].clientX, e.touches[0].clientY);
               }}
               onTouchEnd={handleSheetEnd}
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                const t = e.target as HTMLElement;
+                if (t.closest('button, input, textarea, select, a')) return;
+                if (!sheetDrag.current.mode) handleSheetStart(e.clientX, e.clientY, false);
+              }}
+              onMouseMove={(e) => {
+                if (sheetDrag.current.mode) handleSheetMove(e.clientX, e.clientY);
+              }}
+              onMouseUp={handleSheetEnd}
+              onMouseLeave={handleSheetEnd}
               className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up will-change-transform"
             >
               <div
@@ -1089,6 +1163,13 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     e.stopPropagation();
                     handleSheetStart(e.touches[0].clientX, e.touches[0].clientY, true);
                   }
+                }}
+                onMouseDown={(e) => {
+                  if (e.button !== 0) return;
+                  const t = e.target as HTMLElement;
+                  if (t.closest('button, input, textarea, select, a')) return;
+                  e.stopPropagation();
+                  handleSheetStart(e.clientX, e.clientY, true);
                 }}
                 className="pt-2.5 pb-2 px-4 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing"
               >

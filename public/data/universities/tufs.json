@@ -1,0 +1,323 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "東京外国語大学専用DB",
+  "universityId": "tufs",
+  "universityName": "東京外国語大学",
+  "shortName": "東京外大",
+  "domain": "@tufs.ac.jp",
+  "syllabusPublicUrl": "https://gakumu-web1.tufs.ac.jp/portal/Public/Syllabus/SylSearchMain.aspx",
+  "universityRules": {
+    "東京外国語大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 125,
+      "capLimit": 25,
+      "gpaFormulaNote": "東京外国語大学はS（4.0）・A+（3.7）・A（3.3）・A-（3.0）からC-（1.0）・F（0.0）までの細分化された4.0満点GPA制度を運用している。年間履修登録単位上限は50単位（半期換算25単位）であるが、前年度30単位以上修得かつGPA3.0以上の学生は54単位まで上限緩和申請が可能である。春・夏・秋・冬のクォーター制を採用し、全3学部で28言語と世界諸地域の専門教育を提供する。",
+      "faculties": [
+        "言語文化学部",
+        "国際社会学部",
+        "国際日本学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "言語文化学部",
+      "departments": [
+        "言語文化学科（27専攻言語）"
+      ],
+      "creditRuleNote": "卒業要件は125単位以上で、1〜2年次に専攻言語と地域基礎科目を集中的に履修し、3年次から3履修コース（言語・情報、グローバルコミュニケーション、総合文化）と卒業研究を修得する。"
+    },
+    {
+      "name": "国際社会学部",
+      "departments": [
+        "国際社会学科（14地域・27専攻言語）"
+      ],
+      "creditRuleNote": "卒業要件は125単位以上で、専攻言語の習得に加え、地域社会研究・現代世界論・国際関係コースの専門科目および卒業研究を必修とする。"
+    },
+    {
+      "name": "国際日本学部",
+      "departments": [
+        "国際日本学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、日本社会・日本文学文化・日本語学・日本語教育学の4分野を英語および日本語による共修科目で学ぶ。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "fuchu",
+      "name": "府中キャンパス",
+      "station": "多磨駅（西武多摩川線）・飛田給駅（京王線）",
+      "roadMain": "甲州街道（国道20号）",
+      "roadSub": "人見街道（東京都道110号）",
+      "riverName": "野川・武蔵野の森公園",
+      "center": [
+        35.6736,
+        139.5197
+      ],
+      "boundary": [
+        [
+          35.6776,
+          139.5152
+        ],
+        [
+          35.6776,
+          139.5242
+        ],
+        [
+          35.6696,
+          139.5242
+        ],
+        [
+          35.6696,
+          139.5152
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "言語文化学部 担当教員",
+      "faculty": "言語文化学部",
+      "specialty": "東京外国語大学 言語文化学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際社会学部 担当教員",
+      "faculty": "国際社会学部",
+      "specialty": "東京外国語大学 国際社会学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際日本学部 担当教員",
+      "faculty": "国際日本学部",
+      "specialty": "東京外国語大学 国際日本学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "tufs:TUFS-001",
+      "universityId": "tufs",
+      "universityName": "東京外国語大学",
+      "campusName": "府中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUFS-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "言語文化学部 担当教員",
+      "room": "府中キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "東京外国語大学 言語文化学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 言語文化学部 at 東京外国語大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京外国語大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tufs:TUFS-002",
+      "universityId": "tufs",
+      "universityName": "東京外国語大学",
+      "campusName": "府中キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TUFS-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "言語文化学部 担当教員",
+      "room": "府中キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "東京外国語大学 言語文化学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 言語文化学部 at 東京外国語大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京外国語大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tufs:TUFS-003",
+      "universityId": "tufs",
+      "universityName": "東京外国語大学",
+      "campusName": "府中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUFS-003",
+      "day": 2,
+      "period": 3,
+      "title": "国際関係論",
+      "professor": "国際社会学部 担当教員",
+      "room": "府中キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 60% / 討論参加 40%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#出席重視",
+        "#議論中心"
+      ],
+      "summary": {
+        "jp": "東京外国語大学 国際社会学部の開講科目「国際関係論」。期末レポート 60% / 討論参加 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "国際関係論 offered by 国際社会学部 at 東京外国語大学. Graded via 期末レポート 60% / 討論参加 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 討論参加 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京外国語大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tufs:TUFS-004",
+      "universityId": "tufs",
+      "universityName": "東京外国語大学",
+      "campusName": "府中キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TUFS-004",
+      "day": 3,
+      "period": 4,
+      "title": "Academic English Seminar",
+      "professor": "国際社会学部 担当教員",
+      "room": "府中キャンパス 140教室",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "発表 50% / 課題 50%",
+      "examInfo": "英語プレゼン",
+      "tags": [
+        "#英語開講",
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東京外国語大学 国際社会学部の開講科目「Academic English Seminar」。発表 50% / 課題 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "Academic English Seminar offered by 国際社会学部 at 東京外国語大学. Graded via 発表 50% / 課題 50%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "発表 50% / 課題 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "英語プレゼン — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京外国語大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tufs:TUFS-GEN05",
+      "universityId": "tufs",
+      "universityName": "東京外国語大学",
+      "campusName": "府中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUFS-GEN05",
+      "day": 4,
+      "period": 1,
+      "title": "Academic English I",
+      "professor": "東京外国語大学 全学共通担当教員",
+      "room": "府中キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東京外国語大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 東京外国語大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京外国語大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tufs:TUFS-GEN06",
+      "universityId": "tufs",
+      "universityName": "東京外国語大学",
+      "campusName": "府中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUFS-GEN06",
+      "day": 0,
+      "period": 2,
+      "title": "データリテラシー入門",
+      "professor": "東京外国語大学 全学共通担当教員",
+      "room": "府中キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東京外国語大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 東京外国語大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京外国語大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

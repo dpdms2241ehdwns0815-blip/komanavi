@@ -1,0 +1,745 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "上智大学専用DB",
+  "universityId": "sophia",
+  "universityName": "上智大学",
+  "shortName": "上智",
+  "domain": "@eagle.sophia.ac.jp",
+  "syllabusPublicUrl": "https://piloti.sophia.ac.jp/jpn/academic/syllabus/",
+  "universityRules": {
+    "上智大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 26,
+      "gpaFormulaNote": "成績評価はA（4.0）・B（3.0）・C（2.0）・D（1.0）・F（0.0）等のQPI（Quality Point Index）を用い、4.00満点でGPAを算出します。各評価のQPIに科目の単位数を乗じた合計を、不合格科目を含む履修登録科目の総単位数で除して計算します。年間最高履修限度は48単位（学期上限26単位）と定められています。連続する2か年で32単位以上修得できない場合は学則上の除籍・退学対象となるため計画的な履修が必須です。",
+      "faculties": [
+        "神学部",
+        "文学部",
+        "総合人間科学部",
+        "法学部",
+        "経済学部",
+        "外国語学部",
+        "総合グローバル学部",
+        "国際教養学部",
+        "理工学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "神学部",
+      "departments": [
+        "神学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。全学共通科目とキリスト教神学・宗教文化に関する学科専門科目を四谷キャンパスで履修。"
+    },
+    {
+      "name": "文学部",
+      "departments": [
+        "哲学科",
+        "史学科",
+        "国文学科",
+        "英文学科",
+        "ドイツ文学科",
+        "フランス文学科",
+        "新聞学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。各学科の必修演習・語学および卒業論文を修得。新聞学科には英語学位コース（SPSF）も設置。"
+    },
+    {
+      "name": "総合人間科学部",
+      "departments": [
+        "教育学科",
+        "心理学科",
+        "社会学科",
+        "社会福祉学科",
+        "看護学科"
+      ],
+      "creditRuleNote": "卒業要件124単位（看護学科は実習・資格要件を含む）。看護学科は主に目白聖母キャンパスで専門科目を履修。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科",
+        "国際関係法学科",
+        "地球環境法学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。年間上限48単位・学期上限26単位の範囲で法律基本科目と国際・環境法専門科目を履修。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "経営学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。経済学・経営学の基礎から応用まで体系的に履修し、SPSF英語コースも併設。"
+    },
+    {
+      "name": "外国語学部",
+      "departments": [
+        "英語学科",
+        "ドイツ語学科",
+        "フランス語学科",
+        "イスパニア語学科",
+        "ロシア語学科",
+        "ポルトガル語学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。各言語の徹底した運用能力養成に加え、地域研究・国際関係等の研究コース科目を履修。"
+    },
+    {
+      "name": "総合グローバル学部",
+      "departments": [
+        "総合グローバル学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。国際関係論と地域研究を軸に学際的な専門科目を履修し、SPSF英語コースにも対応。"
+    },
+    {
+      "name": "国際教養学部",
+      "departments": [
+        "国際教養学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。すべての授業を英語で実施し、比較文化・国際経営経済・社会科学の3領域から専攻を選択。"
+    },
+    {
+      "name": "理工学部",
+      "departments": [
+        "物質生命理工学科",
+        "機能創造理工学科",
+        "情報理工学科"
+      ],
+      "creditRuleNote": "卒業要件124単位以上。理系基礎と横断的専門科目・実験を四谷キャンパスで履修し、英語コースも展開。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "yotsuya",
+      "name": "四谷キャンパス",
+      "station": "四ツ谷駅",
+      "roadMain": "新宿通り",
+      "roadSub": "紀尾井町通り",
+      "riverName": "外濠公園",
+      "center": [
+        35.6836,
+        139.7324
+      ],
+      "boundary": [
+        [
+          35.6856,
+          139.7298
+        ],
+        [
+          35.6856,
+          139.735
+        ],
+        [
+          35.6816,
+          139.735
+        ],
+        [
+          35.6816,
+          139.7298
+        ]
+      ]
+    },
+    {
+      "code": "mejiroseibo",
+      "name": "目白聖母キャンパス",
+      "station": "下落合駅",
+      "roadMain": "目白通り",
+      "roadSub": "新目白通り",
+      "riverName": "神田川",
+      "center": [
+        35.7204,
+        139.6968
+      ],
+      "boundary": [
+        [
+          35.722,
+          139.6948
+        ],
+        [
+          35.722,
+          139.6988
+        ],
+        [
+          35.7188,
+          139.6988
+        ],
+        [
+          35.7188,
+          139.6948
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "神学部 担当教員",
+      "faculty": "神学部",
+      "specialty": "上智大学 神学部の基幹科目を担当。"
+    },
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "上智大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "総合人間科学部 担当教員",
+      "faculty": "総合人間科学部",
+      "specialty": "上智大学 総合人間科学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "上智大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "上智大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "外国語学部 担当教員",
+      "faculty": "外国語学部",
+      "specialty": "上智大学 外国語学部の基幹科目を担当。"
+    },
+    {
+      "name": "総合グローバル学部 担当教員",
+      "faculty": "総合グローバル学部",
+      "specialty": "上智大学 総合グローバル学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際教養学部 担当教員",
+      "faculty": "国際教養学部",
+      "specialty": "上智大学 国際教養学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "sophia:SOPH-001",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "四谷キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SOPH-001",
+      "day": 0,
+      "period": 1,
+      "title": "神学部基礎演習",
+      "professor": "神学部 担当教員",
+      "room": "四谷キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "上智大学 神学部の開講科目「神学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "神学部基礎演習 offered by 神学部 at 上智大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-002",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "目白聖母キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SOPH-002",
+      "day": 1,
+      "period": 2,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "目白聖母キャンパス 120教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "上智大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 上智大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-003",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "目白聖母キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SOPH-003",
+      "day": 2,
+      "period": 3,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "目白聖母キャンパス 130教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "上智大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 上智大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-004",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "四谷キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SOPH-004",
+      "day": 3,
+      "period": 4,
+      "title": "総合人間科学部基礎演習",
+      "professor": "総合人間科学部 担当教員",
+      "room": "四谷キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "上智大学 総合人間科学部の開講科目「総合人間科学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "総合人間科学部基礎演習 offered by 総合人間科学部 at 上智大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-005",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "目白聖母キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SOPH-005",
+      "day": 4,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "目白聖母キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "上智大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 上智大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-006",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "目白聖母キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SOPH-006",
+      "day": 0,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "目白聖母キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "上智大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 上智大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-007",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "四谷キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SOPH-007",
+      "day": 1,
+      "period": 3,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "四谷キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "上智大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 上智大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-008",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "四谷キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SOPH-008",
+      "day": 2,
+      "period": 4,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "四谷キャンパス 180教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "上智大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 上智大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-009",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "目白聖母キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SOPH-009",
+      "day": 3,
+      "period": 1,
+      "title": "外国語学部基礎演習",
+      "professor": "外国語学部 担当教員",
+      "room": "目白聖母キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "上智大学 外国語学部の開講科目「外国語学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "外国語学部基礎演習 offered by 外国語学部 at 上智大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-010",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "四谷キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SOPH-010",
+      "day": 4,
+      "period": 2,
+      "title": "総合グローバル学部基礎演習",
+      "professor": "総合グローバル学部 担当教員",
+      "room": "四谷キャンパス 200教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "上智大学 総合グローバル学部の開講科目「総合グローバル学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "総合グローバル学部基礎演習 offered by 総合グローバル学部 at 上智大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-011",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "目白聖母キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SOPH-011",
+      "day": 0,
+      "period": 3,
+      "title": "国際関係論",
+      "professor": "国際教養学部 担当教員",
+      "room": "目白聖母キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 60% / 討論参加 40%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#出席重視",
+        "#議論中心"
+      ],
+      "summary": {
+        "jp": "上智大学 国際教養学部の開講科目「国際関係論」。期末レポート 60% / 討論参加 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "国際関係論 offered by 国際教養学部 at 上智大学. Graded via 期末レポート 60% / 討論参加 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 討論参加 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-012",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "目白聖母キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SOPH-012",
+      "day": 1,
+      "period": 4,
+      "title": "Academic English Seminar",
+      "professor": "国際教養学部 担当教員",
+      "room": "目白聖母キャンパス 220教室",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "発表 50% / 課題 50%",
+      "examInfo": "英語プレゼン",
+      "tags": [
+        "#英語開講",
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "上智大学 国際教養学部の開講科目「Academic English Seminar」。発表 50% / 課題 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "Academic English Seminar offered by 国際教養学部 at 上智大学. Graded via 発表 50% / 課題 50%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "発表 50% / 課題 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "英語プレゼン — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-GEN13",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "四谷キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SOPH-GEN13",
+      "day": 2,
+      "period": 1,
+      "title": "Academic English I",
+      "professor": "上智大学 全学共通担当教員",
+      "room": "四谷キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "上智大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 上智大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "sophia:SOPH-GEN14",
+      "universityId": "sophia",
+      "universityName": "上智大学",
+      "campusName": "四谷キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SOPH-GEN14",
+      "day": 3,
+      "period": 2,
+      "title": "データリテラシー入門",
+      "professor": "上智大学 全学共通担当教員",
+      "room": "四谷キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "上智大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 上智大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "上智大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

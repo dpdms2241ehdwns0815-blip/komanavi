@@ -1,0 +1,941 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "大阪公立大学専用DB",
+  "universityId": "omu",
+  "universityName": "大阪公立大学",
+  "shortName": "大阪公大",
+  "domain": "@st.omu.ac.jp",
+  "syllabusPublicUrl": "https://www.omu.ac.jp/campus-life/academic-calendar",
+  "universityRules": {
+    "大阪公立大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "大阪公立大学は4.0満点のGPA制度を採用し、秀（4.0）・優（3.0）・良（2.0）・可（1.0）・不可（0.0）の5段階で学修成果を評価する。OMU UNIPA上で履修登録・シラバス確認・成績照会を一元管理し、学部・学域ごとに半期または年間の履修登録単位上限（CAP制）を定めている。2025年秋開設の森之宮キャンパスを基幹教育の拠点とし、複数キャンパス間で連携した総合教育を展開する。",
+      "faculties": [
+        "現代システム科学域",
+        "文学部",
+        "法学部",
+        "経済学部",
+        "商学部",
+        "理学部",
+        "工学部",
+        "農学部",
+        "獣医学部",
+        "医学部",
+        "看護学部",
+        "生活科学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "現代システム科学域",
+      "departments": [
+        "知識情報システム学類",
+        "環境社会システム学類",
+        "教育福祉学類",
+        "心理学類"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、文理融合の学域共通科目と4学類それぞれの専門演習・卒業研究を履修する。"
+    },
+    {
+      "name": "文学部",
+      "departments": [
+        "人間行動学科",
+        "言語文化学科",
+        "文化構想学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、哲学・歴史・心理・言語・文化の幅広いコースから専門を選び卒業論文を必修とする。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、法学・政治学の体系的履修と少人数演習を軸にリーガルマインドを養成する。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、理論・歴史・政策・統計の各分野からバランスよく履修し演習科目を重視する。"
+    },
+    {
+      "name": "商学部",
+      "departments": [
+        "商学科",
+        "公共経営学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、企業経営・会計・マーケティングおよび公共政策分野の実践的演習を必修とする。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数学科",
+        "物理学科",
+        "化学科",
+        "生物学科",
+        "地球学科",
+        "生物化学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、6学科ごとの専門講義・実験・野外実習および4年次の卒業研究を必修とする。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "航空宇宙工学科",
+        "海洋システム工学科",
+        "機械工学科",
+        "都市学科",
+        "建築学科",
+        "電子物理工学科",
+        "情報工学科",
+        "電気電子システム工学科",
+        "応用化学科",
+        "化学工学科",
+        "マテリアル工学科",
+        "化学バイオ工学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、12学科それぞれの工学基礎・実験実習・設計科目および卒業研究を必修とする。"
+    },
+    {
+      "name": "農学部",
+      "departments": [
+        "応用生物科学科",
+        "生命機能化学科",
+        "緑地環境科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、中百舌鳥キャンパスでの農場・植物工場実習、バイオ実験および卒業研究を必修とする。"
+    },
+    {
+      "name": "獣医学部",
+      "departments": [
+        "獣医学科"
+      ],
+      "creditRuleNote": "6年制課程としてりんくうキャンパスを中心に基礎獣医学・臨床獣医学・獣医臨床実習の所定単位をすべて修得する。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科",
+        "リハビリテーション学科"
+      ],
+      "creditRuleNote": "医学科は6年制（阿倍野キャンパス）、リハビリテーション学科（理学療法学・作業療法学専攻）は4年制124単位以上で臨床実習を必修とする。"
+    },
+    {
+      "name": "看護学部",
+      "departments": [
+        "看護学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、阿倍野キャンパス等での看護学専門科目・臨地実習と卒業研究を必修とする。"
+    },
+    {
+      "name": "生活科学部",
+      "departments": [
+        "食栄養学科",
+        "居住環境学科",
+        "人間福祉学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、管理栄養士・建築士・社会福祉士等の国家資格取得に対応する実習・演習を必修とする。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "morinomiya",
+      "name": "森之宮キャンパス",
+      "station": "森ノ宮駅（JR大阪環状線・Osaka Metro）",
+      "roadMain": "中央大通・城見通",
+      "roadSub": "玉造筋",
+      "riverName": "第二寝屋川・大阪城公園",
+      "center": [
+        34.6852,
+        135.5378
+      ],
+      "boundary": [
+        [
+          34.6887,
+          135.5333
+        ],
+        [
+          34.6887,
+          135.5423
+        ],
+        [
+          34.6817,
+          135.5423
+        ],
+        [
+          34.6817,
+          135.5333
+        ]
+      ]
+    },
+    {
+      "code": "nakamozu",
+      "name": "中百舌鳥キャンパス",
+      "station": "なかもず駅（Osaka Metro御堂筋線）・白鷺駅（南海高野線）",
+      "roadMain": "国道310号・府道35号",
+      "roadSub": "ときはま線",
+      "riverName": "百舌鳥古墳群（大仙古墳）",
+      "center": [
+        34.5467,
+        135.5056
+      ],
+      "boundary": [
+        [
+          34.5522,
+          135.4991
+        ],
+        [
+          34.5522,
+          135.5121
+        ],
+        [
+          34.5412,
+          135.5121
+        ],
+        [
+          34.5412,
+          135.4991
+        ]
+      ]
+    },
+    {
+      "code": "sugimoto",
+      "name": "杉本キャンパス",
+      "station": "杉本町駅（JR阪和線）・あびこ駅（Osaka Metro御堂筋線）",
+      "roadMain": "あびこ筋（大阪府道28号）",
+      "roadSub": "長居公園通",
+      "riverName": "大和川",
+      "center": [
+        34.5917,
+        135.5052
+      ],
+      "boundary": [
+        [
+          34.5962,
+          135.4997
+        ],
+        [
+          34.5962,
+          135.5107
+        ],
+        [
+          34.5872,
+          135.5107
+        ],
+        [
+          34.5872,
+          135.4997
+        ]
+      ]
+    },
+    {
+      "code": "abeno",
+      "name": "阿倍野キャンパス",
+      "station": "天王寺駅（JR線・Osaka Metro）・大阪阿部野橋駅",
+      "roadMain": "あびこ筋・あべの筋",
+      "roadSub": "松虫通",
+      "riverName": "天王寺公園",
+      "center": [
+        34.6458,
+        135.5092
+      ],
+      "boundary": [
+        [
+          34.6483,
+          135.5062
+        ],
+        [
+          34.6483,
+          135.5122
+        ],
+        [
+          34.6433,
+          135.5122
+        ],
+        [
+          34.6433,
+          135.5062
+        ]
+      ]
+    },
+    {
+      "code": "rinku",
+      "name": "りんくうキャンパス",
+      "station": "りんくうタウン駅（JR関西空港線・南海空港線）",
+      "roadMain": "大阪府道63号（泉佐野岩出線）",
+      "roadSub": "臨海北通",
+      "riverName": "大阪湾・りんくう公園",
+      "center": [
+        34.4126,
+        135.3016
+      ],
+      "boundary": [
+        [
+          34.4151,
+          135.2986
+        ],
+        [
+          34.4151,
+          135.3046
+        ],
+        [
+          34.4101,
+          135.3046
+        ],
+        [
+          34.4101,
+          135.2986
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "現代システム科学域 担当教員",
+      "faculty": "現代システム科学域",
+      "specialty": "大阪公立大学 現代システム科学域の基幹科目を担当。"
+    },
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "大阪公立大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "大阪公立大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "大阪公立大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "商学部 担当教員",
+      "faculty": "商学部",
+      "specialty": "大阪公立大学 商学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "大阪公立大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "工学部 担当教員",
+      "faculty": "工学部",
+      "specialty": "大阪公立大学 工学部の基幹科目を担当。"
+    },
+    {
+      "name": "農学部 担当教員",
+      "faculty": "農学部",
+      "specialty": "大阪公立大学 農学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "omu:OMU-001",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "森之宮キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-001",
+      "day": 0,
+      "period": 1,
+      "title": "現代システム科学域基礎演習",
+      "professor": "現代システム科学域 担当教員",
+      "room": "森之宮キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 現代システム科学域の開講科目「現代システム科学域基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "現代システム科学域基礎演習 offered by 現代システム科学域 at 大阪公立大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-002",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "中百舌鳥キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OMU-002",
+      "day": 1,
+      "period": 2,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "中百舌鳥キャンパス 120教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 大阪公立大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-003",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "中百舌鳥キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-003",
+      "day": 2,
+      "period": 3,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "中百舌鳥キャンパス 130教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 大阪公立大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-004",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "杉本キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OMU-004",
+      "day": 3,
+      "period": 4,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "杉本キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 大阪公立大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-005",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "杉本キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-005",
+      "day": 4,
+      "period": 1,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "杉本キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 大阪公立大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-006",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "阿倍野キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OMU-006",
+      "day": 0,
+      "period": 2,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "阿倍野キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 大阪公立大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-007",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "阿倍野キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-007",
+      "day": 1,
+      "period": 3,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "阿倍野キャンパス 170教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 大阪公立大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-008",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "りんくうキャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OMU-008",
+      "day": 2,
+      "period": 4,
+      "title": "マーケティング論",
+      "professor": "商学部 担当教員",
+      "room": "りんくうキャンパス 180教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "グループ発表 40% / レポート 60%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#発表あり",
+        "#実践重視"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 商学部の開講科目「マーケティング論」。グループ発表 40% / レポート 60%を軸に基礎概念と実践応用を学びます。",
+        "en": "マーケティング論 offered by 商学部 at 大阪公立大学. Graded via グループ発表 40% / レポート 60%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "グループ発表 40% / レポート 60% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-009",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "りんくうキャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-009",
+      "day": 3,
+      "period": 1,
+      "title": "簿記・会計基礎",
+      "professor": "商学部 担当教員",
+      "room": "りんくうキャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 商学部の開講科目「簿記・会計基礎」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "簿記・会計基礎 offered by 商学部 at 大阪公立大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-010",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "森之宮キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OMU-010",
+      "day": 4,
+      "period": 2,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "森之宮キャンパス 200教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 大阪公立大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-011",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "森之宮キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-011",
+      "day": 0,
+      "period": 3,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "森之宮キャンパス 210教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 大阪公立大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-012",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "中百舌鳥キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OMU-012",
+      "day": 1,
+      "period": 4,
+      "title": "微分積分学Ⅰ",
+      "professor": "工学部 担当教員",
+      "room": "中百舌鳥キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 工学部の開講科目「微分積分学Ⅰ」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "微分積分学Ⅰ offered by 工学部 at 大阪公立大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-013",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "中百舌鳥キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-013",
+      "day": 2,
+      "period": 1,
+      "title": "情報工学概論",
+      "professor": "工学部 担当教員",
+      "room": "中百舌鳥キャンパス 230教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 60% / 期末試験 40%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#課題中心"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 工学部の開講科目「情報工学概論」。レポート 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "情報工学概論 offered by 工学部 at 大阪公立大学. Graded via レポート 60% / 期末試験 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "オンライン課題 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-014",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "杉本キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OMU-014",
+      "day": 3,
+      "period": 2,
+      "title": "農学部基礎演習",
+      "professor": "農学部 担当教員",
+      "room": "杉本キャンパス 240教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "大阪公立大学 農学部の開講科目「農学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "農学部基礎演習 offered by 農学部 at 大阪公立大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-GEN15",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "森之宮キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "Academic English I",
+      "professor": "大阪公立大学 全学共通担当教員",
+      "room": "森之宮キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "大阪公立大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 大阪公立大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "omu:OMU-GEN16",
+      "universityId": "omu",
+      "universityName": "大阪公立大学",
+      "campusName": "森之宮キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OMU-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "データリテラシー入門",
+      "professor": "大阪公立大学 全学共通担当教員",
+      "room": "森之宮キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "大阪公立大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 大阪公立大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪公立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

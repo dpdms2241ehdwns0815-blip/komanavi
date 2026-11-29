@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
-import { GEMINI_FREE_KEY_URL, USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
+import { GEMINI_FREE_KEY_URL } from '@/lib/aiClient';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 
@@ -24,40 +24,34 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
   {
     id: 'board',
     chapterIdx: 0,
-    tag: '掲示板 · ランク',
-    title: '掲示板・投稿管理 & キャンパスランク',
-    whatIsIt:
-      '同じ大学で認証済みの学生専用コミュニティです。\nポイントはコミュニティでの投稿・コメント・共感でのみ増え、他の学生の活動に応じてランクが毎週自動昇格／降格します。',
+    tag: '掲示板',
+    title: '掲示板・投稿',
+    whatIsIt: '同じ大学の学生専用コミュニティです。',
     operations: [
       {
-        tap: '横並びの掲示板タブ 例: 履修・過去問 を左右にドラッグしてタップ',
-        result: '専用掲示板へ入り、右上の「+ 投稿」から匿名番号制 主/匿名1 で書き込めます',
+        tap: '掲示板タブをタップ',
+        result: '右上の「+ 投稿」から匿名で書き込めます',
       },
       {
-        tap: '投稿カードを「長押し」または右上の「⋮」ボタンをタップ',
-        result: 'スワイプ誤操作なしで非表示・通報 30件で自動非表示・ブロックが開きます',
-      },
-      {
-        tap: 'HOT 掲示板の下部ページ番号 1 / 2 / 3 をタップ',
-        result: '次ページを読み込むと同時に「HOT 掲示板」の見出し先頭へ自動スクロールします',
+        tap: '投稿を長押し または ⋮ をタップ',
+        result: '非表示・通報・ブロックができます',
       },
     ],
   },
   {
     id: 'timetable',
     chapterIdx: 1,
-    tag: '時間割 · AI対策',
-    title: '時間割・GPA計算 & 講義別AI試験対策',
-    whatIsIt:
-      'Plan A〜Dの履き分け、自動配色・同曜日重複ゼロ、GPA/卒業単位計算を1画面で完結できます。',
+    tag: '時間割',
+    title: '時間割・GPA',
+    whatIsIt: '時間割作成とGPA計算をまとめて管理できます。',
     operations: [
       {
-        tap: '右上の「管理・取込 ▾」→「時間割を取り込む」または「空きコマ比較」をタップ',
-        result: 'どの大学でも使える写真/PDF自動解析・PNG画像保存・OSカレンダー .ics 出力が開きます',
+        tap: '右上の「管理・取込 ▾」をタップ',
+        result: '写真・PDF取込や画像保存ができます',
       },
       {
-        tap: '時間割に登録された講義コマを1回タップ',
-        result: '教授多面評価★・欠席カウント・0円AIプロンプト複製・自分のAI分析パネルが開きます',
+        tap: '登録した講義をタップ',
+        result: '授業評価・欠席管理・AI試験対策を開けます',
       },
     ],
   },
@@ -65,71 +59,63 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     id: 'messages',
     chapterIdx: 2,
     tag: 'メッセージ',
-    title: '公式休講連動DM & ひと言ノート',
-    whatIsIt:
-      '大学公式連絡・サークル・友だちDMを1つにまとめ、休講通知から時間割を直接更新できます。',
+    title: 'DM・ひと言ノート',
+    whatIsIt: '友だちDMと大学の休講通知を確認できます。',
     operations: [
       {
-        tap: '上部の「自分のメモ +」をタップして状態を選択',
-        result: '未読ノートは白いキラキラ枠、期限10分以下は減っていく黒ゲージに変化します',
+        tap: '「自分のメモ +」をタップ',
+        result: '今のステータスを共有できます',
       },
       {
-        tap: '「〇〇大学 教務・学事通知」内の「時間割に反映」をタップ',
-        result: '該当授業が自動で赤字「休講」表示になり、見落としを防げます',
+        tap: '休講通知の「時間割に反映」をタップ',
+        result: '時間割に自動で休講が反映されます',
       },
     ],
   },
   {
     id: 'map',
     chapterIdx: 3,
-    tag: '緑円形マップ',
-    title: '入域〜退出自動公開マップ · 最大+1km',
-    whatIsIt:
-      '緑の真円キャンパス＋最大1kmの公開スペース設定に基づき、アプリを閉じていても範囲内に入った瞬間に表示・外に出た瞬間に自動で非表示になります。',
+    tag: 'マップ',
+    title: 'キャンパスマップ',
+    whatIsIt: '自分のキャンパス周辺にいる友だちを確認できます。',
     operations: [
       {
-        tap: '上部の「+300m / +500m / +1km」で公開スペースを切り替え',
-        result: '友だちは顔写真またはキャラ＋名前のピンで表示され、周辺の距離円は出ません',
+        tap: '上部の 500m / 1km / 1.5km を切替',
+        result: '公開する範囲を選べます',
       },
       {
-        tap: '公開スペース内の友だちのピンまたはプロフィールをタップ',
-        result: 'リアルタイムの状態メッセージ・ひと言ノートとマップ上の位置を確認できます',
+        tap: '友だちのピンをタップ',
+        result: '状態メッセージと位置を確認できます',
       },
     ],
   },
   {
     id: 'komatomo',
     chapterIdx: 4,
-    tag: 'コマ友 · ご縁',
-    title: '公式好みカード20種 & 1日10回無料いいね',
-    whatIsIt:
-      '友だち探し〜恋活まで目的バッジでミスマッチを防ぎ、公式好みカード20種と10条件で探せます。',
+    tag: 'コマ友',
+    title: 'コマ友・ご縁',
+    whatIsIt: '好みカードと条件で学内の友だちを探せます。',
     operations: [
       {
-        tap: '左上の「♥ 残10 · 無料10/10 +」をタップ',
-        result: '1日10回無料いいね上限の確認や、追加パック購入ショップを開けます',
+        tap: 'プロフィール写真を2枚以上登録',
+        result: 'コマ友を利用できるようになります',
       },
       {
-        tap: '「マイカード」→ 写真一覧の2枚目以降にある「代表にする」をタップ',
-        result: '1枚目に移動した写真がコマ友全体の丸型プロフィール画像へ即座に反映されます',
+        tap: '足あとボタンをタップ',
+        result: '自分を見た相手を確認できます',
       },
     ],
   },
   {
     id: 'byok_ai',
     chapterIdx: 1,
-    tag: '自分専用AI',
-    title: 'Gemini / ChatGPT API 連携と活用レシピ',
-    whatIsIt:
-      'マイページから自分の Gemini APIキー または OpenAI APIキーを設定すると、あなたのAPIで試験対策・講義ガイドを生成＆公開できます。\n未登録時はコマナビ標準のGemini AIで自動生成されます。',
+    tag: 'AI連携',
+    title: 'AI試験対策・API連携',
+    whatIsIt: '標準AIでシラバス要約・過去問対策が使えます。自分のAPIキー登録で拡張機能も開放されます。',
     operations: [
       {
-        tap: 'ホーム右上アイコン →「マイページ」→「マイAIチューター · Gemini / ChatGPT」でキーを保存',
-        result: '端末内にのみ安全保存され、講義検索や時間割AI対策があなた自身のAPIで生成・公開されます',
-      },
-      {
-        tap: 'APIキーがない場合：講義詳細で「📋 1タップ複製プロンプト」をタップ',
-        result: 'シラバス・評価割合・欠席数が整形コピーされ、そのままChatGPTやGeminiアプリに貼るだけで使えます',
+        tap: 'マイページからAPIキーを保存',
+        result: '自分専用のAI機能が使えます',
       },
     ],
   },
@@ -144,7 +130,7 @@ interface TutorialOverlayProps {
 }
 
 /**
- * Mandatory (skippable) interactive tutorial shown automatically after onboarding/signup.
+ * Skippable interactive tutorial shown automatically after onboarding/signup.
  */
 export function TutorialOverlay({
   nickname,
@@ -162,11 +148,11 @@ export function TutorialOverlay({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-center justify-center p-4">
-        <div className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px] anim-fade" />
-        <div className="relative w-full max-w-[395px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 shadow-xl anim-pop max-h-[90dvh] overflow-y-auto no-scrollbar">
+        <div onClick={onFinish} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px] anim-fade" />
+        <div className="relative w-full max-w-[380px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 shadow-xl anim-pop max-h-[88dvh] overflow-y-auto no-scrollbar">
           <div className="flex items-center justify-between">
-            <span className="font-num text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF]">
-              WELCOME GUIDE · はじめての方へ
+            <span className="font-num text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
+              GUIDE
             </span>
             <button
               type="button"
@@ -177,22 +163,17 @@ export function TutorialOverlay({
             </button>
           </div>
 
-          <div className="mt-3.5 flex items-center gap-3 text-left p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
-            <div className="relative shrink-0">
-              <UserAvatar doodleIdx={mascotIdx} sizeClass="w-14 h-14" />
-              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-full bg-[#111111] text-[#FFFFFF] text-[8px] font-bold whitespace-nowrap">
-                {mascot.name}
-              </span>
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="text-[13px] font-bold text-[#111111]">{displayName}さん、コマナビへようこそ！</div>
-              <p className="text-[11px] text-[#71717A] leading-[1.68] tracking-[0.015em]">
-                全機能の操作方法と、Gemini / ChatGPT APIの使い方をそのまま真似できる形でまとめています。
+          <div className="mt-3 flex items-center gap-3 text-left p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+            <UserAvatar doodleIdx={mascotIdx} sizeClass="w-12 h-12" />
+            <div className="min-w-0">
+              <div className="text-[13px] font-bold text-[#111111]">{displayName}さん、ようこそ</div>
+              <p className="text-[11px] text-[#71717A] mt-0.5">
+                {mascot.name}が基本操作をご案内します。
               </p>
             </div>
           </div>
 
-          <div className="mt-3.5 space-y-2.5">
+          <div className="mt-3 space-y-2.5">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {INTERACTIVE_TUTORIAL_STEPS.map((step, i) => {
                 const active = selectedQuest === i;
@@ -213,21 +194,19 @@ export function TutorialOverlay({
               })}
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
               <div>
-                <div className="text-[13px] font-bold text-[#111111] leading-snug">{activeStep.title}</div>
-                <p className="text-[11px] text-[#71717A] mt-1 whitespace-pre-line leading-[1.68] tracking-[0.015em]">
-                  {activeStep.whatIsIt}
-                </p>
+                <div className="text-[13px] font-bold text-[#111111]">{activeStep.title}</div>
+                <p className="text-[11px] text-[#71717A] mt-0.5 leading-[1.6]">{activeStep.whatIsIt}</p>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {activeStep.operations.map((op, idx) => (
                   <div
                     key={idx}
-                    className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] leading-[1.65] tracking-[0.015em]"
+                    className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] leading-[1.55]"
                   >
                     <div className="font-bold text-[#111111]">
-                      {idx === 0 ? '① ' : idx === 1 ? '② ' : '③ '}
+                      {idx === 0 ? '① ' : '② '}
                       {op.tap}
                     </div>
                     <div className="text-[#71717A] mt-0.5 pl-4">→ {op.result}</div>
@@ -235,24 +214,15 @@ export function TutorialOverlay({
                 ))}
               </div>
               {activeStep.id === 'byok_ai' && (
-                <div className="pt-1 border-t border-[#E4E4E7] space-y-1.5">
-                  <a
-                    href={GEMINI_FREE_KEY_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2 px-3 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold flex items-center justify-between"
-                  >
-                    <span>Gemini APIキーを無料で取得する</span>
-                    <span>↗</span>
-                  </a>
-                  <div className="text-[10.5px] font-bold text-[#111111]">自分用AI APIキーを入れると使える機能</div>
-                  {USER_BYOK_AI_CAPABILITIES.map((cap) => (
-                    <div key={cap.id} className="p-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] leading-[1.6]">
-                      <div className="font-bold text-[#111111]">{cap.title}</div>
-                      <div className="text-[#71717A] mt-0.5">{cap.summary}</div>
-                    </div>
-                  ))}
-                </div>
+                <a
+                  href={GEMINI_FREE_KEY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2 px-3 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold flex items-center justify-between"
+                >
+                  <span>Gemini APIキーを無料で取得</span>
+                  <span>↗</span>
+                </a>
               )}
             </div>
           </div>
@@ -261,16 +231,16 @@ export function TutorialOverlay({
             <button
               type="button"
               onClick={onFinish}
-              className="px-3.5 py-3 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-bold text-[#71717A] hover:text-[#111111] smooth-tap"
+              className="px-3.5 py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-bold text-[#71717A] smooth-tap"
             >
-              スキップ
+              閉じる
             </button>
             <button
               type="button"
               onClick={() => onStartLiveTour(selectedQuest)}
-              className="flex-1 py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+              className="flex-1 py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
             >
-              実画面で操作ガイドを開始 ›
+              ガイドを開始 ›
             </button>
           </div>
         </div>
@@ -290,7 +260,7 @@ interface TutorialLiveCoachHudProps {
 }
 
 /**
- * Interactive step-by-step Coach HUD driving real chapter transitions (0 points; reminder only).
+ * Interactive step-by-step Coach HUD driving real chapter transitions.
  */
 export function TutorialLiveCoachHud({
   stepIdx,
@@ -308,36 +278,32 @@ export function TutorialLiveCoachHud({
 
   return (
     <div className="pointer-events-auto px-3 pb-2 z-30 shrink-0 anim-up">
-      <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border-[1.5px] border-[#111111] shadow-[0_12px_30px_-10px_rgba(17,17,17,0.28)] space-y-2">
+      <div className="p-3 rounded-2xl bg-[#FFFFFF] border-[1.5px] border-[#111111] shadow-[0_12px_30px_-10px_rgba(17,17,17,0.28)] space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <UserAvatar doodleIdx={mascotIdx} sizeClass="w-8 h-8" />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
-                  GUIDE {stepIdx + 1} / {INTERACTIVE_TUTORIAL_STEPS.length}
+                <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] komanavi-step-label">
+                  {stepIdx + 1} / {INTERACTIVE_TUTORIAL_STEPS.length}
                 </span>
-                <span className="text-[11px] font-bold text-[#111111] truncate">{step.tag}</span>
+                <span className="text-[11.5px] font-bold text-[#111111] truncate">{step.title}</span>
               </div>
-              <div className="text-[11.5px] font-bold text-[#111111] truncate mt-0.5">{step.title}</div>
             </div>
           </div>
           <button
             type="button"
             onClick={onSkip}
-            className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-semibold text-[#71717A] hover:text-[#111111] shrink-0 smooth-tap"
+            className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-semibold text-[#71717A] shrink-0 smooth-tap"
           >
             スキップ
           </button>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           {step.operations.slice(0, 2).map((op, i) => (
-            <div key={i} className="px-2.5 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] leading-[1.6]">
-              <span className="font-bold text-[#111111]">
-                {i === 0 ? '① ' : '② '}
-                {op.tap}
-              </span>
+            <div key={i} className="px-2.5 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] leading-[1.5]">
+              <span className="font-bold text-[#111111]">{op.tap}</span>
               <span className="text-[#71717A]"> → {op.result}</span>
             </div>
           ))}
@@ -348,7 +314,7 @@ export function TutorialLiveCoachHud({
             <div
               key={s.id}
               className={`h-1 flex-1 rounded-full transition-all ${
-                idx <= stepIdx ? 'bg-[#111111]' : 'bg-[#E4E4E7]'
+                idx <= stepIdx ? 'bg-[#111111] komanavi-step-active' : 'bg-[#E4E4E7] komanavi-step-idle'
               }`}
             />
           ))}
@@ -368,7 +334,7 @@ export function TutorialLiveCoachHud({
             onClick={onCompleteStepAndNext}
             className="flex-1 py-1.5 px-3 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
           >
-            {isLast ? 'ガイド完了 ✓' : alreadyCompleted ? '次へ進む ›' : '理解して次へ ›'}
+            {isLast ? '完了 ✓' : alreadyCompleted ? '次へ ›' : '次へ ›'}
           </button>
         </div>
       </div>

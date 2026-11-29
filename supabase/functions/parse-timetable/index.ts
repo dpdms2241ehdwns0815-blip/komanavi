@@ -1,30 +1,63 @@
 // Supabase Edge Function: Universal University Timetable Image Vision Parser
-// Deploy: supabase functions deploy parse-timetable
-// Secrets: GEMINI_API_KEY
+// Enforces 5 calls/day per user rate limit via public.consume_ai_daily_quota
+// Deploy: npx supabase functions deploy parse-timetable
+// Secrets: npx supabase secrets set GEMINI_API_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...
 
-import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-serve(async (req) => {
+const DAILY_LIMIT = 5;
+
+Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
   try {
-    const { imageDataUrl } = (await req.json()) as { imageDataUrl?: string };
+    const { imageDataUrl, userKey } = (await req.json()) as { imageDataUrl?: string; userKey?: string };
     const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '';
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
     if (!geminiKey || !imageDataUrl) {
-      return new Response(JSON.stringify({ courses: [] }), {
+      return new Response(JSON.stringify({ ok: false, courses: [], error: 'GEMINI_API_KEY または画像が不足しています。' }), {
         headers: { ...CORS, 'Content-Type': 'application/json' },
       });
     }
 
+    // Enforce 5 calls/day per user rate limit
+    if (supabaseUrl && serviceRoleKey) {
+      const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+      const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
+      const key = (userKey ?? '').trim() || `ip:${ip}`;
+      try {
+        const { data: quota } = await admin.rpc('consume_ai_daily_quota', {
+          p_user_key: key,
+          p_feature: 'parse-timetable',
+          p_daily_limit: DAILY_LIMIT,
+        });
+        if (quota && quota.allowed === false) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              code: 'DAILY_LIMIT_EXCEEDED',
+              courses: [],
+              remaining: 0,
+              error: `本日の無料AI利用上限（1日${DAILY_LIMIT}回）に達しました。マイページで自分のAPIキーを登録すると無制限に利用できます。`,
+            }),
+            { status: 429, headers: { ...CORS, 'Content-Type': 'application/json' } }
+          );
+        }
+      } catch {
+        // Allow if migration not yet applied
+      }
+    }
+
     const match = imageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
     if (!match) {
-      return new Response(JSON.stringify({ courses: [] }), {
+      return new Response(JSON.stringify({ ok: false, courses: [] }), {
         headers: { ...CORS, 'Content-Type': 'application/json' },
       });
     }
@@ -51,7 +84,7 @@ serve(async (req) => {
               ],
             },
           ],
-          generationConfig: { responseMimeType: 'application/json' },
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
         }),
       }
     );
@@ -59,14 +92,13 @@ serve(async (req) => {
     const aiJson = (await aiRes.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
     };
-    const raw = aiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '{"courses":[]}';
-    const parsed = JSON.parse(raw);
-
-    return new Response(JSON.stringify(parsed), {
+    const raw = aiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
+    const parsed = JSON.parse(raw.replace(/```json\s*|```/gi, '').trim()) as { courses?: unknown[] };
+    return new Response(JSON.stringify({ ok: true, courses: Array.isArray(parsed.courses) ? parsed.courses : [] }), {
       headers: { ...CORS, 'Content-Type': 'application/json' },
     });
   } catch (err) {
-    return new Response(JSON.stringify({ courses: [], error: String(err) }), {
+    return new Response(JSON.stringify({ ok: false, courses: [], error: String(err) }), {
       status: 500,
       headers: { ...CORS, 'Content-Type': 'application/json' },
     });

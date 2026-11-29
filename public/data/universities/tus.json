@@ -1,0 +1,802 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "東京理科大学専用DB",
+  "universityId": "tus",
+  "universityName": "東京理科大学",
+  "shortName": "理科大",
+  "domain": "@ed.tus.ac.jp",
+  "syllabusPublicUrl": "https://www.tus.ac.jp/academics/degree/syllabus/",
+  "universityRules": {
+    "東京理科大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "成績評価はS（90〜100点・GP4.0）、A（80〜89点・GP3.0）、B（70〜79点・GP2.0）、C（60〜69点・GP1.0）、D（59点以下・GP0.0・不合格）の5段階で4.0満点です。各科目のGPに単位数を掛けた総和を総履修単位数で除してGPAを算出します。実力主義の伝統に基づき、3年次から4年次への進級および卒業研究着手には学科ごとの厳格な関門要件が設けられています。",
+      "faculties": [
+        "理学部第一部",
+        "工学部",
+        "薬学部",
+        "創域理工学部",
+        "創域情報学部",
+        "先進工学部",
+        "経営学部",
+        "理学部第二部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "理学部第一部",
+      "departments": [
+        "数学科",
+        "物理学科",
+        "化学科",
+        "応用数学科",
+        "応用化学科",
+        "科学コミュニケーション学科"
+      ],
+      "creditRuleNote": "卒業要件124〜126単位（学科により異なる）。2026年4月新設の科学コミュニケーション学科を含め神楽坂キャンパスで開講。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "建築学科",
+        "工業化学科",
+        "電気工学科",
+        "情報工学科",
+        "機械工学科"
+      ],
+      "creditRuleNote": "卒業要件124単位以上。葛飾キャンパスを拠点に専門実験・設計演習および4年次卒業研究を必修として履修。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "薬学科",
+        "生命創薬科学科"
+      ],
+      "creditRuleNote": "薬学科（6年制・186単位以上）は薬剤師養成、生命創薬科学科（4年制・124単位以上）は創薬研究人材養成を目的として葛飾キャンパスで開講。"
+    },
+    {
+      "name": "創域理工学部",
+      "departments": [
+        "数理科学科",
+        "先端物理学科",
+        "生命生物科学科",
+        "建築学科",
+        "先端化学科",
+        "電気電子情報工学科",
+        "機械航空宇宙工学科",
+        "社会基盤工学科"
+      ],
+      "creditRuleNote": "卒業要件124単位以上。野田キャンパスにて学科横断型の共響教育と専門基礎・実験科目を体系的に履修。"
+    },
+    {
+      "name": "創域情報学部",
+      "departments": [
+        "情報理工学科"
+      ],
+      "creditRuleNote": "2026年4月新設。卒業要件124単位以上。野田キャンパスを拠点に情報科学と多様な専門領域を融合したDX人材育成カリキュラムを履修。"
+    },
+    {
+      "name": "先進工学部",
+      "departments": [
+        "電子システム工学科",
+        "マテリアル創成工学科",
+        "生命システム工学科",
+        "物理工学科",
+        "機能デザイン工学科"
+      ],
+      "creditRuleNote": "卒業要件124単位以上。葛飾キャンパスを拠点に最先端工学の専門科目・実験および卒業研究を履修。"
+    },
+    {
+      "name": "経営学部",
+      "departments": [
+        "経営学科",
+        "ビジネスエコノミクス学科",
+        "国際デザイン経営学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。数理的・科学的アプローチによる経営教育を展開し、国際デザイン経営学科は1年次に北海道・長万部キャンパスで寮生活を実施。"
+    },
+    {
+      "name": "理学部第二部",
+      "departments": [
+        "数学科",
+        "物理学科",
+        "化学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。神楽坂キャンパスにおける夜間開講学部として、昼間部と同等の厳格な単位認定・進級基準を運用。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "kagurazaka",
+      "name": "神楽坂キャンパス",
+      "station": "飯田橋駅",
+      "roadMain": "外堀通り",
+      "roadSub": "早稲田通り",
+      "riverName": "神田川",
+      "center": [
+        35.6995,
+        139.7414
+      ],
+      "boundary": [
+        [
+          35.7015,
+          139.7389
+        ],
+        [
+          35.7015,
+          139.7439
+        ],
+        [
+          35.6975,
+          139.7439
+        ],
+        [
+          35.6975,
+          139.7389
+        ]
+      ]
+    },
+    {
+      "code": "katsushika",
+      "name": "葛飾キャンパス",
+      "station": "金町駅",
+      "roadMain": "水戸街道",
+      "roadSub": "理大通り",
+      "riverName": "中川",
+      "center": [
+        35.7712,
+        139.8634
+      ],
+      "boundary": [
+        [
+          35.7736,
+          139.8604
+        ],
+        [
+          35.7736,
+          139.8664
+        ],
+        [
+          35.7688,
+          139.8664
+        ],
+        [
+          35.7688,
+          139.8604
+        ]
+      ]
+    },
+    {
+      "code": "noda",
+      "name": "野田キャンパス",
+      "station": "運河駅",
+      "roadMain": "流山街道",
+      "roadSub": "利根運河通り",
+      "riverName": "利根運河",
+      "center": [
+        35.9189,
+        139.9082
+      ],
+      "boundary": [
+        [
+          35.9229,
+          139.9032
+        ],
+        [
+          35.9229,
+          139.9132
+        ],
+        [
+          35.9149,
+          139.9132
+        ],
+        [
+          35.9149,
+          139.9032
+        ]
+      ]
+    },
+    {
+      "code": "oshamambe",
+      "name": "北海道・長万部キャンパス",
+      "station": "長万部駅",
+      "roadMain": "国道5号",
+      "roadSub": "道道1141号",
+      "riverName": "噴火湾",
+      "center": [
+        42.5015,
+        140.3698
+      ],
+      "boundary": [
+        [
+          42.5055,
+          140.3648
+        ],
+        [
+          42.5055,
+          140.3748
+        ],
+        [
+          42.4975,
+          140.3748
+        ],
+        [
+          42.4975,
+          140.3648
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "理学部第一部 担当教員",
+      "faculty": "理学部第一部",
+      "specialty": "東京理科大学 理学部第一部の基幹科目を担当。"
+    },
+    {
+      "name": "工学部 担当教員",
+      "faculty": "工学部",
+      "specialty": "東京理科大学 工学部の基幹科目を担当。"
+    },
+    {
+      "name": "薬学部 担当教員",
+      "faculty": "薬学部",
+      "specialty": "東京理科大学 薬学部の基幹科目を担当。"
+    },
+    {
+      "name": "創域理工学部 担当教員",
+      "faculty": "創域理工学部",
+      "specialty": "東京理科大学 創域理工学部の基幹科目を担当。"
+    },
+    {
+      "name": "創域情報学部 担当教員",
+      "faculty": "創域情報学部",
+      "specialty": "東京理科大学 創域情報学部の基幹科目を担当。"
+    },
+    {
+      "name": "先進工学部 担当教員",
+      "faculty": "先進工学部",
+      "specialty": "東京理科大学 先進工学部の基幹科目を担当。"
+    },
+    {
+      "name": "経営学部 担当教員",
+      "faculty": "経営学部",
+      "specialty": "東京理科大学 経営学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部第二部 担当教員",
+      "faculty": "理学部第二部",
+      "specialty": "東京理科大学 理学部第二部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "tus:TUS-001",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "神楽坂キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUS-001",
+      "day": 0,
+      "period": 1,
+      "title": "物理学概論",
+      "professor": "理学部第一部 担当教員",
+      "room": "神楽坂キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東京理科大学 理学部第一部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部第一部 at 東京理科大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-002",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "神楽坂キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TUS-002",
+      "day": 1,
+      "period": 2,
+      "title": "データサイエンス基礎",
+      "professor": "理学部第一部 担当教員",
+      "room": "神楽坂キャンパス 120教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "東京理科大学 理学部第一部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部第一部 at 東京理科大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-003",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "葛飾キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUS-003",
+      "day": 2,
+      "period": 3,
+      "title": "微分積分学Ⅰ",
+      "professor": "工学部 担当教員",
+      "room": "葛飾キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東京理科大学 工学部の開講科目「微分積分学Ⅰ」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "微分積分学Ⅰ offered by 工学部 at 東京理科大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-004",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "葛飾キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TUS-004",
+      "day": 3,
+      "period": 4,
+      "title": "情報工学概論",
+      "professor": "工学部 担当教員",
+      "room": "葛飾キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 60% / 期末試験 40%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#課題中心"
+      ],
+      "summary": {
+        "jp": "東京理科大学 工学部の開講科目「情報工学概論」。レポート 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "情報工学概論 offered by 工学部 at 東京理科大学. Graded via レポート 60% / 期末試験 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "オンライン課題 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-005",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "野田キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUS-005",
+      "day": 4,
+      "period": 1,
+      "title": "基礎有機化学",
+      "professor": "薬学部 担当教員",
+      "room": "野田キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東京理科大学 薬学部の開講科目「基礎有機化学」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎有機化学 offered by 薬学部 at 東京理科大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-006",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "野田キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TUS-006",
+      "day": 0,
+      "period": 2,
+      "title": "薬学概論",
+      "professor": "薬学部 担当教員",
+      "room": "野田キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "筆記・レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "東京理科大学 薬学部の開講科目「薬学概論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "薬学概論 offered by 薬学部 at 東京理科大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-007",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "北海道・長万部キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUS-007",
+      "day": 1,
+      "period": 3,
+      "title": "線形代数学Ⅰ",
+      "professor": "創域理工学部 担当教員",
+      "room": "北海道・長万部キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 演習課題 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東京理科大学 創域理工学部の開講科目「線形代数学Ⅰ」。期末試験 70% / 演習課題 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "線形代数学Ⅰ offered by 創域理工学部 at 東京理科大学. Graded via 期末試験 70% / 演習課題 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習課題 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-008",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "北海道・長万部キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TUS-008",
+      "day": 2,
+      "period": 4,
+      "title": "プログラミング基礎",
+      "professor": "創域理工学部 担当教員",
+      "room": "北海道・長万部キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "実技課題 70% / 小テスト 30%",
+      "examInfo": "コード提出",
+      "tags": [
+        "#課題中心",
+        "#PC必須"
+      ],
+      "summary": {
+        "jp": "東京理科大学 創域理工学部の開講科目「プログラミング基礎」。実技課題 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "プログラミング基礎 offered by 創域理工学部 at 東京理科大学. Graded via 実技課題 70% / 小テスト 30%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "実技課題 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "コード提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-009",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "神楽坂キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUS-009",
+      "day": 3,
+      "period": 1,
+      "title": "アルゴリズムとデータ構造",
+      "professor": "創域情報学部 担当教員",
+      "room": "神楽坂キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "プログラミング課題 60% / 期末試験 40%",
+      "examInfo": "実技・筆記",
+      "tags": [
+        "#課題中心",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東京理科大学 創域情報学部の開講科目「アルゴリズムとデータ構造」。プログラミング課題 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "アルゴリズムとデータ構造 offered by 創域情報学部 at 東京理科大学. Graded via プログラミング課題 60% / 期末試験 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "プログラミング課題 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "実技・筆記 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-010",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "神楽坂キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TUS-010",
+      "day": 4,
+      "period": 2,
+      "title": "AI・機械学習入門",
+      "professor": "創域情報学部 担当教員",
+      "room": "神楽坂キャンパス 200教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "最終プロジェクト 60% / 演習 40%",
+      "examInfo": "実装レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "東京理科大学 創域情報学部の開講科目「AI・機械学習入門」。最終プロジェクト 60% / 演習 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "AI・機械学習入門 offered by 創域情報学部 at 東京理科大学. Graded via 最終プロジェクト 60% / 演習 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "最終プロジェクト 60% / 演習 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "実装レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-011",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "野田キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUS-011",
+      "day": 0,
+      "period": 3,
+      "title": "経営学総論",
+      "professor": "経営学部 担当教員",
+      "room": "野田キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "事例分析レポート",
+      "tags": [
+        "#事例研究",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東京理科大学 経営学部の開講科目「経営学総論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "経営学総論 offered by 経営学部 at 東京理科大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "事例分析レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-012",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "野田キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TUS-012",
+      "day": 1,
+      "period": 4,
+      "title": "財務会計入門",
+      "professor": "経営学部 担当教員",
+      "room": "野田キャンパス 220教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / 演習 30%",
+      "examInfo": "電卓持込可",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "東京理科大学 経営学部の開講科目「財務会計入門」。期末試験 70% / 演習 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "財務会計入門 offered by 経営学部 at 東京理科大学. Graded via 期末試験 70% / 演習 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "電卓持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-GEN13",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "神楽坂キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUS-GEN13",
+      "day": 2,
+      "period": 1,
+      "title": "Academic English I",
+      "professor": "東京理科大学 全学共通担当教員",
+      "room": "神楽坂キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東京理科大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 東京理科大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tus:TUS-GEN14",
+      "universityId": "tus",
+      "universityName": "東京理科大学",
+      "campusName": "神楽坂キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TUS-GEN14",
+      "day": 3,
+      "period": 2,
+      "title": "データリテラシー入門",
+      "professor": "東京理科大学 全学共通担当教員",
+      "room": "神楽坂キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東京理科大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 東京理科大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京理科大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

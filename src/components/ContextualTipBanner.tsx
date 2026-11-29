@@ -29,24 +29,24 @@ export function ContextualTipBanner({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
-        <div className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px] anim-fade" />
-        <div className="relative w-full max-w-[360px] rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] p-5 shadow-xl anim-pop space-y-3.5 text-center">
-          <div className="flex items-center justify-center gap-2">
-            <span className="font-num text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF]">
-              ガイド · {badge}
+        <div onClick={onDismiss} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px] anim-fade" />
+        <div className="relative w-full max-w-[340px] rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] p-5 shadow-xl anim-pop space-y-3 text-center">
+          <div className="flex items-center justify-center">
+            <span className="font-num text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
+              {badge}
             </span>
           </div>
-          <div className="flex flex-col items-center gap-2">
-            <UserAvatar doodleIdx={mascotIdx} sizeClass="w-14 h-14" />
-            <span className="text-[11px] font-bold text-[#71717A]">{mascot.name}からのご案内</span>
+          <div className="flex flex-col items-center gap-1.5">
+            <UserAvatar doodleIdx={mascotIdx} sizeClass="w-12 h-12" />
+            <span className="text-[11px] font-bold text-[#71717A]">{mascot.name}</span>
           </div>
-          <p className="text-[12px] text-[#111111] leading-[1.72] tracking-[0.015em] whitespace-pre-line">{text}</p>
+          <p className="text-[12px] text-[#111111] leading-[1.68] whitespace-pre-line">{text}</p>
           <button
             type="button"
             onClick={onDismiss}
-            className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+            className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
           >
-            OK · 次回から表示しない
+            OK
           </button>
         </div>
       </div>

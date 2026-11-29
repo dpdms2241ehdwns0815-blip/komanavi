@@ -1,0 +1,928 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "東洋大学専用DB",
+  "universityId": "toyo",
+  "universityName": "東洋大学",
+  "shortName": "東洋",
+  "domain": "@toyo.jp",
+  "syllabusPublicUrl": "https://g-sys.toyo.ac.jp/syllabus/category",
+  "universityRules": {
+    "東洋大学": {
+      "gpaScale": "4.3",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "東洋大学では4.3満点のGPA制度を採用しており、S評価を4.3、A評価を4.0、B評価を3.0、C評価を2.0、D・E評価（不合格）を0.0として換算します。計算式は各科目のGPに単位数を乗じた総和を総履修登録単位数で除した値となり、ToyoNet-G上で確認できます。1セメスター（2クォーター）あたりの履修登録単位数上限は24単位以内ですが、卒業要件外の教職課程科目等は制限対象外となります。授業は13週の対面授業と2回のオンデマンド授業等による「13+2」方式を基本としています。",
+      "faculties": [
+        "文学部",
+        "経済学部",
+        "経営学部",
+        "法学部",
+        "社会学部",
+        "国際学部",
+        "国際観光学部",
+        "情報連携学部",
+        "福祉社会デザイン学部",
+        "健康スポーツ科学部",
+        "理工学部",
+        "総合情報学部",
+        "生命科学部",
+        "食環境科学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "文学部",
+      "departments": [
+        "哲学科",
+        "東洋思想文化学科",
+        "日本文学文化学科",
+        "英米文学科",
+        "史学科",
+        "教育学科",
+        "国際文化コミュニケーション学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。白山キャンパス所属（一部イブニングコース併設）で、哲学・思想・文学・歴史・教育を体系的に履修する。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "国際経済学科",
+        "総合政策学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。白山キャンパス所属（経済学科イブニングコース併設）で、経済分析と公共政策の専門科目を履修する。"
+    },
+    {
+      "name": "経営学部",
+      "departments": [
+        "経営学科",
+        "マーケティング学科",
+        "会計ファイナンス学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。白山キャンパス所属（経営学科イブニングコース併設）で、企業経営・マーケティング・会計を実践的に修得する。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科",
+        "企業法学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。白山キャンパス所属（法律学科イブニングコース併設）で、リーガルマインドと企業法務を体系的に履修する。"
+    },
+    {
+      "name": "社会学部",
+      "departments": [
+        "社会学科",
+        "国際社会学科",
+        "メディアコミュニケーション学科",
+        "社会心理学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。白山キャンパス所属（社会学科イブニングコース併設）で、社会調査実習と専門演習を重視する。"
+    },
+    {
+      "name": "国際学部",
+      "departments": [
+        "グローバル・イノベーション学科",
+        "国際地域学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。白山キャンパス所属で、英語による専門授業や海外フィールドワークを通じて国際課題解決力を養う。"
+    },
+    {
+      "name": "国際観光学部",
+      "departments": [
+        "国際観光学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。白山キャンパス所属で、観光政策・ホスピタリティ・地域創生と実践的語学教育を履修する。"
+    },
+    {
+      "name": "情報連携学部",
+      "departments": [
+        "情報連携学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。赤羽台キャンパス（INIAD）所属で、コンピュータサイエンス・デザイン・ビジネス・シビルシステムの4コースを横断履修する。"
+    },
+    {
+      "name": "福祉社会デザイン学部",
+      "departments": [
+        "社会福祉学科",
+        "子ども支援学科",
+        "人間環境デザイン学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。赤羽台キャンパス（WELLB）所属で、福祉・保育・ユニバーサルデザインの実習と専門科目を履修する。"
+    },
+    {
+      "name": "健康スポーツ科学部",
+      "departments": [
+        "健康スポーツ科学科",
+        "栄養科学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。赤羽台キャンパス所属で、スポーツ科学とスポーツ栄養学の実験・実習科目を必修要件とする。"
+    },
+    {
+      "name": "理工学部",
+      "departments": [
+        "機械工学科",
+        "電気電子情報工学科",
+        "応用化学科",
+        "都市環境デザイン学科",
+        "建築学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。川越キャンパス所属で、5学科それぞれの専門実験・設計製図・卒業研究を必修とする。"
+    },
+    {
+      "name": "総合情報学部",
+      "departments": [
+        "総合情報学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。川越キャンパス所属で、システム情報・心理スポーツ情報・メディア文化の3コースから情報活用力を修得する。"
+    },
+    {
+      "name": "生命科学部",
+      "departments": [
+        "生命科学科",
+        "生体医工学科",
+        "生物資源学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。朝霞キャンパス所属で、バイオ・医工学・生物資源分野の実験科目と卒業研究を必修とする。"
+    },
+    {
+      "name": "食環境科学部",
+      "departments": [
+        "食環境科学科",
+        "フードデータサイエンス学科",
+        "健康栄養学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。朝霞キャンパス所属で、食品科学・データサイエンス・管理栄養士養成の実習科目を体系的に履修する。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "hakusan",
+      "name": "白山キャンパス",
+      "station": "白山駅（都営三田線）・本駒込駅（東京メトロ南北線）",
+      "roadMain": "白山通り",
+      "roadSub": "本郷通り",
+      "riverName": "小石川植物園",
+      "center": [
+        35.7229,
+        139.7495
+      ],
+      "boundary": [
+        [
+          35.7251,
+          139.7469
+        ],
+        [
+          35.7251,
+          139.7521
+        ],
+        [
+          35.7207,
+          139.7521
+        ],
+        [
+          35.7207,
+          139.7469
+        ]
+      ]
+    },
+    {
+      "code": "akabanedai",
+      "name": "赤羽台キャンパス",
+      "station": "赤羽駅（JR京浜東北線・宇都宮線・高崎線・埼京線）",
+      "roadMain": "旧岩槻街道",
+      "roadSub": "赤羽台けやき公園通",
+      "riverName": "荒川・隅田川",
+      "center": [
+        35.7803,
+        139.7158
+      ],
+      "boundary": [
+        [
+          35.7825,
+          139.713
+        ],
+        [
+          35.7825,
+          139.7186
+        ],
+        [
+          35.7781,
+          139.7186
+        ],
+        [
+          35.7781,
+          139.713
+        ]
+      ]
+    },
+    {
+      "code": "kawagoe",
+      "name": "川越キャンパス",
+      "station": "鶴ヶ島駅（東武東上線）",
+      "roadMain": "国道407号",
+      "roadSub": "鯨井新田通",
+      "riverName": "小畔川",
+      "center": [
+        35.9324,
+        139.4426
+      ],
+      "boundary": [
+        [
+          35.9356,
+          139.4386
+        ],
+        [
+          35.9356,
+          139.4466
+        ],
+        [
+          35.9292,
+          139.4466
+        ],
+        [
+          35.9292,
+          139.4386
+        ]
+      ]
+    },
+    {
+      "code": "asaka",
+      "name": "朝霞キャンパス",
+      "station": "朝霞台駅（東武東上線）・北朝霞駅（JR武蔵野線）",
+      "roadMain": "国道254号（川越街道）",
+      "roadSub": "朝霞中央公園通",
+      "riverName": "黒目川",
+      "center": [
+        35.8135,
+        139.5914
+      ],
+      "boundary": [
+        [
+          35.816,
+          139.5884
+        ],
+        [
+          35.816,
+          139.5944
+        ],
+        [
+          35.811,
+          139.5944
+        ],
+        [
+          35.811,
+          139.5884
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "東洋大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "東洋大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "経営学部 担当教員",
+      "faculty": "経営学部",
+      "specialty": "東洋大学 経営学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "東洋大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "社会学部 担当教員",
+      "faculty": "社会学部",
+      "specialty": "東洋大学 社会学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際学部 担当教員",
+      "faculty": "国際学部",
+      "specialty": "東洋大学 国際学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際観光学部 担当教員",
+      "faculty": "国際観光学部",
+      "specialty": "東洋大学 国際観光学部の基幹科目を担当。"
+    },
+    {
+      "name": "情報連携学部 担当教員",
+      "faculty": "情報連携学部",
+      "specialty": "東洋大学 情報連携学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "toyo:TOYO-001",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "白山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "白山キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "東洋大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 東洋大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-002",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "白山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOYO-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "白山キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "東洋大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 東洋大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-003",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "赤羽台キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-003",
+      "day": 2,
+      "period": 3,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "赤羽台キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東洋大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 東洋大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-004",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "赤羽台キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOYO-004",
+      "day": 3,
+      "period": 4,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "赤羽台キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "東洋大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 東洋大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-005",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "川越キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-005",
+      "day": 4,
+      "period": 1,
+      "title": "経営学総論",
+      "professor": "経営学部 担当教員",
+      "room": "川越キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "事例分析レポート",
+      "tags": [
+        "#事例研究",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東洋大学 経営学部の開講科目「経営学総論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "経営学総論 offered by 経営学部 at 東洋大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "事例分析レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-006",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "川越キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOYO-006",
+      "day": 0,
+      "period": 2,
+      "title": "財務会計入門",
+      "professor": "経営学部 担当教員",
+      "room": "川越キャンパス 160教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / 演習 30%",
+      "examInfo": "電卓持込可",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "東洋大学 経営学部の開講科目「財務会計入門」。期末試験 70% / 演習 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "財務会計入門 offered by 経営学部 at 東洋大学. Graded via 期末試験 70% / 演習 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "電卓持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-007",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "朝霞キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-007",
+      "day": 1,
+      "period": 3,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "朝霞キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東洋大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 東洋大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-008",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "朝霞キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOYO-008",
+      "day": 2,
+      "period": 4,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "朝霞キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "東洋大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 東洋大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-009",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "白山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-009",
+      "day": 3,
+      "period": 1,
+      "title": "社会学概論",
+      "professor": "社会学部 担当教員",
+      "room": "白山キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / リアクション 30%",
+      "examInfo": "2500字レポート",
+      "tags": [
+        "#レポート中心",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東洋大学 社会学部の開講科目「社会学概論」。期末レポート 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "社会学概論 offered by 社会学部 at 東洋大学. Graded via 期末レポート 70% / リアクション 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2500字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-010",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "白山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOYO-010",
+      "day": 4,
+      "period": 2,
+      "title": "メディア論",
+      "professor": "社会学部 担当教員",
+      "room": "白山キャンパス 200教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 60% / 出席 40%",
+      "examInfo": "テーマ自由レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東洋大学 社会学部の開講科目「メディア論」。期末レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "メディア論 offered by 社会学部 at 東洋大学. Graded via 期末レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマ自由レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-011",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "赤羽台キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-011",
+      "day": 0,
+      "period": 3,
+      "title": "国際関係論",
+      "professor": "国際学部 担当教員",
+      "room": "赤羽台キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 60% / 討論参加 40%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#出席重視",
+        "#議論中心"
+      ],
+      "summary": {
+        "jp": "東洋大学 国際学部の開講科目「国際関係論」。期末レポート 60% / 討論参加 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "国際関係論 offered by 国際学部 at 東洋大学. Graded via 期末レポート 60% / 討論参加 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 討論参加 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-012",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "赤羽台キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOYO-012",
+      "day": 1,
+      "period": 4,
+      "title": "Academic English Seminar",
+      "professor": "国際学部 担当教員",
+      "room": "赤羽台キャンパス 220教室",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "発表 50% / 課題 50%",
+      "examInfo": "英語プレゼン",
+      "tags": [
+        "#英語開講",
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東洋大学 国際学部の開講科目「Academic English Seminar」。発表 50% / 課題 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "Academic English Seminar offered by 国際学部 at 東洋大学. Graded via 発表 50% / 課題 50%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "発表 50% / 課題 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "英語プレゼン — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-013",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "朝霞キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-013",
+      "day": 2,
+      "period": 1,
+      "title": "アルゴリズムとデータ構造",
+      "professor": "情報連携学部 担当教員",
+      "room": "朝霞キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "プログラミング課題 60% / 期末試験 40%",
+      "examInfo": "実技・筆記",
+      "tags": [
+        "#課題中心",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東洋大学 情報連携学部の開講科目「アルゴリズムとデータ構造」。プログラミング課題 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "アルゴリズムとデータ構造 offered by 情報連携学部 at 東洋大学. Graded via プログラミング課題 60% / 期末試験 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "プログラミング課題 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "実技・筆記 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-014",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "朝霞キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOYO-014",
+      "day": 3,
+      "period": 2,
+      "title": "AI・機械学習入門",
+      "professor": "情報連携学部 担当教員",
+      "room": "朝霞キャンパス 240教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "最終プロジェクト 60% / 演習 40%",
+      "examInfo": "実装レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "東洋大学 情報連携学部の開講科目「AI・機械学習入門」。最終プロジェクト 60% / 演習 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "AI・機械学習入門 offered by 情報連携学部 at 東洋大学. Graded via 最終プロジェクト 60% / 演習 40%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "最終プロジェクト 60% / 演習 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "実装レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-GEN15",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "白山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "Academic English I",
+      "professor": "東洋大学 全学共通担当教員",
+      "room": "白山キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東洋大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 東洋大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "toyo:TOYO-GEN16",
+      "universityId": "toyo",
+      "universityName": "東洋大学",
+      "campusName": "白山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOYO-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "データリテラシー入門",
+      "professor": "東洋大学 全学共通担当教員",
+      "room": "白山キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東洋大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 東洋大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東洋大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

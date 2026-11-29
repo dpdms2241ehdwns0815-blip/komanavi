@@ -1,0 +1,903 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "九州大学専用DB",
+  "universityId": "kyushu",
+  "universityName": "九州大学",
+  "shortName": "九大",
+  "domain": "@s.kyushu-u.ac.jp",
+  "syllabusPublicUrl": "https://syllabus.kyushu-u.ac.jp/",
+  "universityRules": {
+    "九州大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "S＝4.0、A＝3.0、B＝2.0、C＝1.0、F＝0.0の5段階評価による4.0満点のGPA制度を全学部で導入している。対象科目の「単位数×GP」の総和（GPT）を履修登録単位数の総和で除し、小数点第3位を四捨五入して算出する。GPA2.0以上が卒業の目安とされ、所定期間に履修中止手続きを行った科目や他大学単位互換・認定科目は算出から除外される。同一科目を再履修して合格した場合は、以前の評価が新しい評価に置き換えられる。",
+      "faculties": [
+        "共創学部",
+        "文学部",
+        "教育学部",
+        "法学部",
+        "経済学部",
+        "理学部",
+        "医学部",
+        "歯学部",
+        "薬学部",
+        "工学部",
+        "芸術工学部",
+        "農学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "共創学部",
+      "departments": [
+        "共創学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。基幹教育科目に加え、英語による専門科目、海外留学、および英語でのディグリープロジェクトを修了する。"
+    },
+    {
+      "name": "文学部",
+      "departments": [
+        "人文学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。基幹教育科目および哲学・歴史学・文学・人間科学の各専門分野の単位と卒業論文を修得する。"
+    },
+    {
+      "name": "教育学部",
+      "departments": [
+        "教育学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。教育学系・教育心理学系の専門講義・演習・実習および卒業論文を修得する。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。基幹教育科目と法学・政治学の専門科目および演習を履修する（年間CAP制あり）。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済・経営学科",
+        "経済工学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。経済学・経営学または数理的経済工学の専門科目と演習を体系的に修得する。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "物理学科",
+        "化学科",
+        "地球惑星科学科",
+        "数学科",
+        "生物学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。各学科の専門講義・実験実習科目および4年次の特別研究を修了する。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科",
+        "生命科学科",
+        "保健学科"
+      ],
+      "creditRuleNote": "医学科は6年制で基礎・臨床医学および臨床実習を修了。生命科学科・保健学科は4年制で所定の専門単位と卒業研究を修得する。"
+    },
+    {
+      "name": "歯学部",
+      "departments": [
+        "歯学科"
+      ],
+      "creditRuleNote": "6年制課程。基幹教育科目に加え、基礎歯学・臨床歯学および九州大学病院での臨床実習をすべて修了する。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "創薬科学科",
+        "臨床薬学科"
+      ],
+      "creditRuleNote": "臨床薬学科は6年制で実務実習を含む薬剤師養成課程を修了。創薬科学科は4年制で124単位以上を修得する。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "電気情報工学科",
+        "材料工学科",
+        "応用化学科",
+        "化学工学科",
+        "融合基礎工学科",
+        "機械工学科",
+        "航空宇宙工学科",
+        "量子物理工学科",
+        "船舶海洋工学科",
+        "地球資源システム工学科",
+        "土木工学科",
+        "建築学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。Ⅰ〜Ⅵ群で入学後、2年前期終了時に各学科へ配属され、専門講義・実験および卒業研究を修了する。"
+    },
+    {
+      "name": "芸術工学部",
+      "departments": [
+        "芸術工学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。環境設計・インダストリアルデザイン・未来構想デザイン・メディアデザイン・音響設計の各コースで専門単位と卒業研究を修得する。"
+    },
+    {
+      "name": "農学部",
+      "departments": [
+        "生物資源環境学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。生物資源生産科学・応用生物科学・地球森林科学・動物生産科学の各コースの専門科目と卒業論文を修得する。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "ito",
+      "name": "伊都キャンパス",
+      "station": "JR筑肥線 九大学研都市駅（昭和バス連絡）",
+      "roadMain": "福岡県道567号桜井太郎丸線",
+      "roadSub": "国道202号今宿バイパス",
+      "riverName": "瑞梅寺川・糸島半島",
+      "center": [
+        33.5964,
+        130.2183
+      ],
+      "boundary": [
+        [
+          33.6044,
+          130.2088
+        ],
+        [
+          33.6044,
+          130.2278
+        ],
+        [
+          33.5884,
+          130.2278
+        ],
+        [
+          33.5884,
+          130.2088
+        ]
+      ]
+    },
+    {
+      "code": "hospital",
+      "name": "病院キャンパス",
+      "station": "福岡市地下鉄箱崎線 馬出九大病院前駅",
+      "roadMain": "国道3号",
+      "roadSub": "福岡県道21号福岡直方線",
+      "riverName": "御笠川・東公園",
+      "center": [
+        33.6083,
+        130.415
+      ],
+      "boundary": [
+        [
+          33.6118,
+          130.411
+        ],
+        [
+          33.6118,
+          130.419
+        ],
+        [
+          33.6048,
+          130.419
+        ],
+        [
+          33.6048,
+          130.411
+        ]
+      ]
+    },
+    {
+      "code": "chikushi",
+      "name": "筑紫キャンパス",
+      "station": "JR鹿児島本線 大野城駅・西鉄天神大牟田線 白木原駅",
+      "roadMain": "福岡県道31号福岡筑紫野線",
+      "roadSub": "福岡県道112号福岡日田線",
+      "riverName": "御笠川・大野城跡",
+      "center": [
+        33.5214,
+        130.4767
+      ],
+      "boundary": [
+        [
+          33.5254,
+          130.4722
+        ],
+        [
+          33.5254,
+          130.4812
+        ],
+        [
+          33.5174,
+          130.4812
+        ],
+        [
+          33.5174,
+          130.4722
+        ]
+      ]
+    },
+    {
+      "code": "ohashi",
+      "name": "大橋キャンパス",
+      "station": "西鉄天神大牟田線 大橋駅",
+      "roadMain": "国道385号（みやけ通り）",
+      "roadSub": "日赤通り",
+      "riverName": "那珂川・南公園",
+      "center": [
+        33.5608,
+        130.43
+      ],
+      "boundary": [
+        [
+          33.5638,
+          130.4265
+        ],
+        [
+          33.5638,
+          130.4335
+        ],
+        [
+          33.5578,
+          130.4335
+        ],
+        [
+          33.5578,
+          130.4265
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "共創学部 担当教員",
+      "faculty": "共創学部",
+      "specialty": "九州大学 共創学部の基幹科目を担当。"
+    },
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "九州大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "教育学部 担当教員",
+      "faculty": "教育学部",
+      "specialty": "九州大学 教育学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "九州大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "九州大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "九州大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "医学部 担当教員",
+      "faculty": "医学部",
+      "specialty": "九州大学 医学部の基幹科目を担当。"
+    },
+    {
+      "name": "歯学部 担当教員",
+      "faculty": "歯学部",
+      "specialty": "九州大学 歯学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "kyushu:KYUS-001",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "伊都キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-001",
+      "day": 0,
+      "period": 1,
+      "title": "共創学部基礎演習",
+      "professor": "共創学部 担当教員",
+      "room": "伊都キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "九州大学 共創学部の開講科目「共創学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "共創学部基礎演習 offered by 共創学部 at 九州大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-002",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "病院キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYUS-002",
+      "day": 1,
+      "period": 2,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "病院キャンパス 120教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "九州大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 九州大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-003",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "病院キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-003",
+      "day": 2,
+      "period": 3,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "病院キャンパス 130教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "九州大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 九州大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-004",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "筑紫キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYUS-004",
+      "day": 3,
+      "period": 4,
+      "title": "教育心理学",
+      "professor": "教育学部 担当教員",
+      "room": "筑紫キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / リアクション 40%",
+      "examInfo": "論述・選択",
+      "tags": [
+        "#出席重視",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "九州大学 教育学部の開講科目「教育心理学」。期末試験 60% / リアクション 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育心理学 offered by 教育学部 at 九州大学. Graded via 期末試験 60% / リアクション 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 60% / リアクション 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述・選択 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-005",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "筑紫キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-005",
+      "day": 4,
+      "period": 1,
+      "title": "教育社会学",
+      "professor": "教育学部 担当教員",
+      "room": "筑紫キャンパス 150教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "テーマレポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "九州大学 教育学部の開講科目「教育社会学」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育社会学 offered by 教育学部 at 九州大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマレポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-006",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "大橋キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYUS-006",
+      "day": 0,
+      "period": 2,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "大橋キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "九州大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 九州大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-007",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "大橋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-007",
+      "day": 1,
+      "period": 3,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "大橋キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "九州大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 九州大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-008",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "伊都キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYUS-008",
+      "day": 2,
+      "period": 4,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "伊都キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "九州大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 九州大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-009",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "伊都キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-009",
+      "day": 3,
+      "period": 1,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "伊都キャンパス 190教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "九州大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 九州大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-010",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "病院キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYUS-010",
+      "day": 4,
+      "period": 2,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "病院キャンパス 200教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "九州大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 九州大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-011",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "病院キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-011",
+      "day": 0,
+      "period": 3,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "病院キャンパス 210教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "九州大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 九州大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-012",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "筑紫キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYUS-012",
+      "day": 1,
+      "period": 4,
+      "title": "基礎生命科学",
+      "professor": "医学部 担当教員",
+      "room": "筑紫キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "九州大学 医学部の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医学部 at 九州大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-013",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "筑紫キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-013",
+      "day": 2,
+      "period": 1,
+      "title": "医療倫理学",
+      "professor": "医学部 担当教員",
+      "room": "筑紫キャンパス 230教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "九州大学 医学部の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医学部 at 九州大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-014",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "大橋キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KYUS-014",
+      "day": 3,
+      "period": 2,
+      "title": "歯学部基礎演習",
+      "professor": "歯学部 担当教員",
+      "room": "大橋キャンパス 240教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "九州大学 歯学部の開講科目「歯学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "歯学部基礎演習 offered by 歯学部 at 九州大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-GEN15",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "伊都キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "Academic English I",
+      "professor": "九州大学 全学共通担当教員",
+      "room": "伊都キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "九州大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 九州大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kyushu:KYUS-GEN16",
+      "universityId": "kyushu",
+      "universityName": "九州大学",
+      "campusName": "伊都キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KYUS-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "データリテラシー入門",
+      "professor": "九州大学 全学共通担当教員",
+      "room": "伊都キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "九州大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 九州大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "九州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

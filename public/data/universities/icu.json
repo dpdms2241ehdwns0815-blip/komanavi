@@ -1,0 +1,213 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "国際基督教大学専用DB",
+  "universityId": "icu",
+  "universityName": "国際基督教大学",
+  "shortName": "ICU",
+  "domain": "@icu.ac.jp",
+  "syllabusPublicUrl": "https://www.icu.ac.jp/academics/undergraduate/list_syllabi/",
+  "universityRules": {
+    "国際基督教大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 136,
+      "capLimit": 18,
+      "gpaFormulaNote": "成績評価はA（4.0）を最高点とする4.00満点のGPA制度を採用しており、A・B・C・D（合格）およびE（不合格・0.0）で評価されます。履修した科目の成績点数の合計を履修単位数で除して1単位あたりの成績平均点数を算出します。春・秋・冬の3学期制（トライメスター）を採用しており、各学期の標準履修上限は18単位前後で運用されます。卒業要件は136単位であり、2年次終了時に31メジャーから専攻を選択して卒業論文を執筆します。",
+      "faculties": [
+        "教養学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "教養学部",
+      "departments": [
+        "美術・文化財研究",
+        "音楽",
+        "文学",
+        "哲学・宗教学",
+        "経済学",
+        "経営学",
+        "歴史学",
+        "法学",
+        "公共政策",
+        "政治学",
+        "国際関係学",
+        "文化人類学",
+        "メディア・コミュニケーション・文化",
+        "社会学",
+        "生物学",
+        "化学",
+        "情報科学",
+        "数学",
+        "物理学",
+        "教育学",
+        "言語教育",
+        "言語学",
+        "心理学",
+        "アメリカ研究",
+        "アジア研究",
+        "開発研究",
+        "環境研究",
+        "ジェンダー・セクシュアリティ研究",
+        "グローバル研究",
+        "日本研究",
+        "平和研究"
+      ],
+      "creditRuleNote": "教養学部アーツ・サイエンス学科の1学部31メジャー制（2026年4月より人類学メジャーは文化人類学メジャーへ名称変更）。卒業要件136単位で、シングル・ダブル・メジャー＋マイナーの3方式から専攻を設計し卒業論文が必修。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "mitaka",
+      "name": "三鷹キャンパス",
+      "station": "武蔵境駅",
+      "roadMain": "人見街道",
+      "roadSub": "天文台通り",
+      "riverName": "野川",
+      "center": [
+        35.686,
+        139.5297
+      ],
+      "boundary": [
+        [
+          35.6905,
+          139.5242
+        ],
+        [
+          35.6905,
+          139.5352
+        ],
+        [
+          35.6815,
+          139.5352
+        ],
+        [
+          35.6815,
+          139.5242
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "教養学部 担当教員",
+      "faculty": "教養学部",
+      "specialty": "国際基督教大学 教養学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "icu:ICU-001",
+      "universityId": "icu",
+      "universityName": "国際基督教大学",
+      "campusName": "三鷹キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "ICU-001",
+      "day": 0,
+      "period": 1,
+      "title": "教養学部基礎演習",
+      "professor": "教養学部 担当教員",
+      "room": "三鷹キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "国際基督教大学 教養学部の開講科目「教養学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "教養学部基礎演習 offered by 教養学部 at 国際基督教大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "国際基督教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "icu:ICU-GEN02",
+      "universityId": "icu",
+      "universityName": "国際基督教大学",
+      "campusName": "三鷹キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "ICU-GEN02",
+      "day": 1,
+      "period": 2,
+      "title": "Academic English I",
+      "professor": "国際基督教大学 全学共通担当教員",
+      "room": "三鷹キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "国際基督教大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 国際基督教大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "国際基督教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "icu:ICU-GEN03",
+      "universityId": "icu",
+      "universityName": "国際基督教大学",
+      "campusName": "三鷹キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "ICU-GEN03",
+      "day": 2,
+      "period": 3,
+      "title": "データリテラシー入門",
+      "professor": "国際基督教大学 全学共通担当教員",
+      "room": "三鷹キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "国際基督教大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 国際基督教大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "国際基督教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

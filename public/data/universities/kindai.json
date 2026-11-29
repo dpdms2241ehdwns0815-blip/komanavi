@@ -1,0 +1,1048 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "近畿大学専用DB",
+  "universityId": "kindai",
+  "universityName": "近畿大学",
+  "shortName": "近大",
+  "domain": "@kindai.ac.jp",
+  "syllabusPublicUrl": "https://syllabus.itp.kindai.ac.jp/customer/Form/sy01000.aspx",
+  "universityRules": {
+    "近畿大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "近畿大学では4.0満点のGPA制度を採用しており、実点90〜100点をGP4、80〜89点をGP3、70〜79点をGP2、60〜69点をGP1、59点以下（不可・不受験）をGP0として算出します。不合格科目を再履修して合格した場合、通算GPAには過去のGP0を算入せず再履修後のGPのみが反映されますが、再履修でも不合格の場合は両方が算入されます。履修登録は学内ポータル「UNIVERSAL PASSPORT（近大UNIPA）」で実施し、年間履修制限単位数は学部ごとに概ね48〜49単位（半期24単位相当）に設定されています。実学教育の理念のもと全16学部で専門実践科目と資格取得支援を展開しています。",
+      "faculties": [
+        "法学部",
+        "経済学部",
+        "経営学部",
+        "理工学部",
+        "建築学部",
+        "薬学部",
+        "文芸学部",
+        "総合社会学部",
+        "国際学部",
+        "情報学部",
+        "農学部",
+        "医学部",
+        "看護学部",
+        "生物理工学部",
+        "工学部",
+        "産業理工学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、司法・行政・企業法務の各コースと演習科目を履修する。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "国際経済学科",
+        "総合経済政策学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、年間履修制限49単位を上限に理論・国際・政策の経済専門科目を修得する。"
+    },
+    {
+      "name": "経営学部",
+      "departments": [
+        "商学科",
+        "経営学科",
+        "キャリア・マネジメント学科",
+        "会計学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、4学科の専門科目に加えIIP（国際）やIAP（会計）の特別プログラムを設置する。"
+    },
+    {
+      "name": "理工学部",
+      "departments": [
+        "理学科",
+        "生命科学科",
+        "応用化学科",
+        "機械工学科",
+        "電気電子通信工学科",
+        "社会環境工学科",
+        "エネルギー物質学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、7学科（理学科は数学・物理・化学コース）の実験実習と卒業研究を必修とする。"
+    },
+    {
+      "name": "建築学部",
+      "departments": [
+        "建築学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、建築工学・建築デザイン・住宅建築・企画マネジメントの4専攻に分かれ製図と実習を履修する。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "医療薬学科",
+        "創薬科学科"
+      ],
+      "creditRuleNote": "医療薬学科（6年制）は186単位以上、創薬科学科（4年制）は124単位以上。東大阪キャンパス所属で実務実習・卒業研究を必修とする。"
+    },
+    {
+      "name": "文芸学部",
+      "departments": [
+        "文学科",
+        "芸術学科",
+        "文化・歴史学科",
+        "文化デザイン学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、文学・舞台芸術・造型芸術・歴史・文化デザインの創作と研究を履修する。"
+    },
+    {
+      "name": "総合社会学部",
+      "departments": [
+        "総合社会学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、社会・マスメディア系、心理系、環境・まちづくり系の3専攻で調査実習を行う。"
+    },
+    {
+      "name": "国際学部",
+      "departments": [
+        "国際学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、グローバル専攻・東アジア専攻に分かれ1年次後期からの海外留学を必修とする。"
+    },
+    {
+      "name": "情報学部",
+      "departments": [
+        "情報学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。東大阪キャンパス所属で、知能システム・サイバーセキュリティ・実世界コンピューティングの3コースを履修する。"
+    },
+    {
+      "name": "農学部",
+      "departments": [
+        "農業生産科学科",
+        "水産学科",
+        "応用生命化学科",
+        "食品栄養学科",
+        "環境管理学科",
+        "生物機能科学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。奈良キャンパス所属で、農学・水産養殖・食品栄養・環境科学のフィールド実習と卒業研究を必修とする。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科"
+      ],
+      "creditRuleNote": "6年制一貫教育。おおさかメディカルキャンパス（2025年11月移転）所属で、近畿大学病院と直結した臨床医学実習を修了要件とする。"
+    },
+    {
+      "name": "看護学部",
+      "departments": [
+        "看護学科"
+      ],
+      "creditRuleNote": "2026年4月開設。卒業必要単位数は124単位以上。おおさかメディカルキャンパス所属で、看護師・保健師国家試験対応の臨地実習を必修とする。"
+    },
+    {
+      "name": "生物理工学部",
+      "departments": [
+        "生物工学科",
+        "遺伝子工学科",
+        "食品安全工学科",
+        "生命情報工学科",
+        "人間環境デザイン工学科",
+        "医用工学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。和歌山キャンパス所属で、生物学と理工学を融合した6学科の専門実験および卒業研究を履修する。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "化学生命工学科",
+        "機械工学科",
+        "ロボティクス学科",
+        "電子情報工学科",
+        "情報学科",
+        "建築学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。広島キャンパス所属で、ものづくり実践教育と6学科それぞれの実験・卒業研究を必修とする。"
+    },
+    {
+      "name": "産業理工学部",
+      "departments": [
+        "生物環境化学科",
+        "電気電子工学科",
+        "建築デザイン学科",
+        "情報学科",
+        "経営ビジネス学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。福岡キャンパス所属で、文理融合5学科の専門科目と地域産業連携プロジェクトを履修する。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "higashiosaka",
+      "name": "東大阪キャンパス",
+      "station": "長瀬駅・八戸ノ里駅（近鉄大阪線・奈良線）",
+      "roadMain": "府道2号大阪中央環状線",
+      "roadSub": "近大通り",
+      "riverName": "長瀬川",
+      "center": [
+        34.6512,
+        135.5882
+      ],
+      "boundary": [
+        [
+          34.6544,
+          135.5844
+        ],
+        [
+          34.6544,
+          135.592
+        ],
+        [
+          34.648,
+          135.592
+        ],
+        [
+          34.648,
+          135.5844
+        ]
+      ]
+    },
+    {
+      "code": "osaka_medical",
+      "name": "おおさかメディカルキャンパス",
+      "station": "泉ケ丘駅（南海泉北線）",
+      "roadMain": "府道38号富田林泉大津線",
+      "roadSub": "三原台通",
+      "riverName": "大蓮公園・石津川上流",
+      "center": [
+        34.4875,
+        135.5152
+      ],
+      "boundary": [
+        [
+          34.4899,
+          135.5122
+        ],
+        [
+          34.4899,
+          135.5182
+        ],
+        [
+          34.4851,
+          135.5182
+        ],
+        [
+          34.4851,
+          135.5122
+        ]
+      ]
+    },
+    {
+      "code": "nara",
+      "name": "奈良キャンパス",
+      "station": "富雄駅（近鉄奈良線）よりバス",
+      "roadMain": "県道7号枚方大和郡山線",
+      "roadSub": "中町通",
+      "riverName": "富雄川",
+      "center": [
+        34.6695,
+        135.7336
+      ],
+      "boundary": [
+        [
+          34.673,
+          135.7294
+        ],
+        [
+          34.673,
+          135.7378
+        ],
+        [
+          34.666,
+          135.7378
+        ],
+        [
+          34.666,
+          135.7294
+        ]
+      ]
+    },
+    {
+      "code": "wakayama",
+      "name": "和歌山キャンパス",
+      "station": "紀伊駅（JR阪和線）・粉河駅（JR和歌山線）よりバス",
+      "roadMain": "広域農道紀の川線",
+      "roadSub": "西三谷通",
+      "riverName": "紀の川",
+      "center": [
+        34.2804,
+        135.3358
+      ],
+      "boundary": [
+        [
+          34.2834,
+          135.3322
+        ],
+        [
+          34.2834,
+          135.3394
+        ],
+        [
+          34.2774,
+          135.3394
+        ],
+        [
+          34.2774,
+          135.3322
+        ]
+      ]
+    },
+    {
+      "code": "hiroshima",
+      "name": "広島キャンパス",
+      "station": "西高屋駅（JR山陽本線）よりバス",
+      "roadMain": "県道59号東広島本郷忠海線",
+      "roadSub": "高屋うめの辺通",
+      "riverName": "黒瀬川",
+      "center": [
+        34.4472,
+        132.7905
+      ],
+      "boundary": [
+        [
+          34.4502,
+          132.7869
+        ],
+        [
+          34.4502,
+          132.7941
+        ],
+        [
+          34.4442,
+          132.7941
+        ],
+        [
+          34.4442,
+          132.7869
+        ]
+      ]
+    },
+    {
+      "code": "fukuoka",
+      "name": "福岡キャンパス",
+      "station": "新飯塚駅（JR福北ゆたか線）よりバス",
+      "roadMain": "国道201号",
+      "roadSub": "柏の森通",
+      "riverName": "遠賀川",
+      "center": [
+        33.6352,
+        130.7224
+      ],
+      "boundary": [
+        [
+          33.6382,
+          130.7188
+        ],
+        [
+          33.6382,
+          130.726
+        ],
+        [
+          33.6322,
+          130.726
+        ],
+        [
+          33.6322,
+          130.7188
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "近畿大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "近畿大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "経営学部 担当教員",
+      "faculty": "経営学部",
+      "specialty": "近畿大学 経営学部の基幹科目を担当。"
+    },
+    {
+      "name": "理工学部 担当教員",
+      "faculty": "理工学部",
+      "specialty": "近畿大学 理工学部の基幹科目を担当。"
+    },
+    {
+      "name": "建築学部 担当教員",
+      "faculty": "建築学部",
+      "specialty": "近畿大学 建築学部の基幹科目を担当。"
+    },
+    {
+      "name": "薬学部 担当教員",
+      "faculty": "薬学部",
+      "specialty": "近畿大学 薬学部の基幹科目を担当。"
+    },
+    {
+      "name": "文芸学部 担当教員",
+      "faculty": "文芸学部",
+      "specialty": "近畿大学 文芸学部の基幹科目を担当。"
+    },
+    {
+      "name": "総合社会学部 担当教員",
+      "faculty": "総合社会学部",
+      "specialty": "近畿大学 総合社会学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "kindai:KIND-001",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "東大阪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-001",
+      "day": 0,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "東大阪キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "近畿大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 近畿大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-002",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "東大阪キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KIND-002",
+      "day": 1,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "東大阪キャンパス 120教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "近畿大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 近畿大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-003",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "おおさかメディカルキャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-003",
+      "day": 2,
+      "period": 3,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "おおさかメディカルキャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "近畿大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 近畿大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-004",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "おおさかメディカルキャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KIND-004",
+      "day": 3,
+      "period": 4,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "おおさかメディカルキャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "近畿大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 近畿大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-005",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "奈良キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-005",
+      "day": 4,
+      "period": 1,
+      "title": "経営学総論",
+      "professor": "経営学部 担当教員",
+      "room": "奈良キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "事例分析レポート",
+      "tags": [
+        "#事例研究",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "近畿大学 経営学部の開講科目「経営学総論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "経営学総論 offered by 経営学部 at 近畿大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "事例分析レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-006",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "奈良キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KIND-006",
+      "day": 0,
+      "period": 2,
+      "title": "財務会計入門",
+      "professor": "経営学部 担当教員",
+      "room": "奈良キャンパス 160教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / 演習 30%",
+      "examInfo": "電卓持込可",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "近畿大学 経営学部の開講科目「財務会計入門」。期末試験 70% / 演習 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "財務会計入門 offered by 経営学部 at 近畿大学. Graded via 期末試験 70% / 演習 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "電卓持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-007",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "和歌山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-007",
+      "day": 1,
+      "period": 3,
+      "title": "線形代数学Ⅰ",
+      "professor": "理工学部 担当教員",
+      "room": "和歌山キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 演習課題 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "近畿大学 理工学部の開講科目「線形代数学Ⅰ」。期末試験 70% / 演習課題 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "線形代数学Ⅰ offered by 理工学部 at 近畿大学. Graded via 期末試験 70% / 演習課題 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習課題 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-008",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "和歌山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KIND-008",
+      "day": 2,
+      "period": 4,
+      "title": "プログラミング基礎",
+      "professor": "理工学部 担当教員",
+      "room": "和歌山キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "実技課題 70% / 小テスト 30%",
+      "examInfo": "コード提出",
+      "tags": [
+        "#課題中心",
+        "#PC必須"
+      ],
+      "summary": {
+        "jp": "近畿大学 理工学部の開講科目「プログラミング基礎」。実技課題 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "プログラミング基礎 offered by 理工学部 at 近畿大学. Graded via 実技課題 70% / 小テスト 30%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "実技課題 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "コード提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-009",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "広島キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-009",
+      "day": 3,
+      "period": 1,
+      "title": "建築学部基礎演習",
+      "professor": "建築学部 担当教員",
+      "room": "広島キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "近畿大学 建築学部の開講科目「建築学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "建築学部基礎演習 offered by 建築学部 at 近畿大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-010",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "福岡キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KIND-010",
+      "day": 4,
+      "period": 2,
+      "title": "基礎有機化学",
+      "professor": "薬学部 担当教員",
+      "room": "福岡キャンパス 200教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "近畿大学 薬学部の開講科目「基礎有機化学」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎有機化学 offered by 薬学部 at 近畿大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-011",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "福岡キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-011",
+      "day": 0,
+      "period": 3,
+      "title": "薬学概論",
+      "professor": "薬学部 担当教員",
+      "room": "福岡キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "筆記・レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "近畿大学 薬学部の開講科目「薬学概論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "薬学概論 offered by 薬学部 at 近畿大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-012",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "東大阪キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KIND-012",
+      "day": 1,
+      "period": 4,
+      "title": "日本文学概論",
+      "professor": "文芸学部 担当教員",
+      "room": "東大阪キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "近畿大学 文芸学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文芸学部 at 近畿大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-013",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "東大阪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-013",
+      "day": 2,
+      "period": 1,
+      "title": "西洋史特講",
+      "professor": "文芸学部 担当教員",
+      "room": "東大阪キャンパス 230教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "近畿大学 文芸学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文芸学部 at 近畿大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-014",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "おおさかメディカルキャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KIND-014",
+      "day": 3,
+      "period": 2,
+      "title": "社会学概論",
+      "professor": "総合社会学部 担当教員",
+      "room": "おおさかメディカルキャンパス 240教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / リアクション 30%",
+      "examInfo": "2500字レポート",
+      "tags": [
+        "#レポート中心",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "近畿大学 総合社会学部の開講科目「社会学概論」。期末レポート 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "社会学概論 offered by 総合社会学部 at 近畿大学. Graded via 期末レポート 70% / リアクション 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2500字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-015",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "おおさかメディカルキャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-015",
+      "day": 4,
+      "period": 3,
+      "title": "メディア論",
+      "professor": "総合社会学部 担当教員",
+      "room": "おおさかメディカルキャンパス 250教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 60% / 出席 40%",
+      "examInfo": "テーマ自由レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "近畿大学 総合社会学部の開講科目「メディア論」。期末レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "メディア論 offered by 総合社会学部 at 近畿大学. Graded via 期末レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマ自由レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-GEN16",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "東大阪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "Academic English I",
+      "professor": "近畿大学 全学共通担当教員",
+      "room": "東大阪キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "近畿大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 近畿大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kindai:KIND-GEN17",
+      "universityId": "kindai",
+      "universityName": "近畿大学",
+      "campusName": "東大阪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KIND-GEN17",
+      "day": 1,
+      "period": 1,
+      "title": "データリテラシー入門",
+      "professor": "近畿大学 全学共通担当教員",
+      "room": "東大阪キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "近畿大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 近畿大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "近畿大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

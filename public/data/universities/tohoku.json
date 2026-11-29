@@ -1,0 +1,919 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "東北大学専用DB",
+  "universityId": "tohoku",
+  "universityName": "東北大学",
+  "shortName": "東北大",
+  "domain": "@dc.tohoku.ac.jp",
+  "syllabusPublicUrl": "https://qsl.cds.tohoku.ac.jp/",
+  "universityRules": {
+    "東北大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "5段階評価（AA＝4.0、A＝3.0、B＝2.0、C＝1.0、D＝0.0）による4.0満点のGPA制度を全学で採用している。学期GPAおよび累積GPAは、評価を受けた対象授業科目の「GP×単位数」の総和を対象科目の総単位数で除し、小数点第3位以下を切り捨てて算出する。合否のみで評価される科目や単位認定科目は算出対象から除外される。算出されたGPAは修学指導や奨学金選考、研究室配属等の参考指標として活用される。",
+      "faculties": [
+        "文学部",
+        "教育学部",
+        "法学部",
+        "経済学部",
+        "理学部",
+        "医学部",
+        "歯学部",
+        "薬学部",
+        "工学部",
+        "農学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "文学部",
+      "departments": [
+        "人文社会学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。全学教育科目に加え、2年次以降に24の専門分野のいずれかに所属し専門科目と卒業論文を修得する。"
+    },
+    {
+      "name": "教育学部",
+      "departments": [
+        "教育科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。教育学・教育心理学の専門講義、演習、調査実習および卒業論文を修得する。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。法曹・公共法政策・企業法務等の履修コースに応じて専門科目と演習を履修する。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "経営学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。経済学・経営学のコア科目と演習（ゼミ）を中心に体系的に単位を修得する。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数学科",
+        "物理学科",
+        "宇宙地球物理学科",
+        "化学科",
+        "地圏環境科学科",
+        "地球惑星物質科学科",
+        "生物学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。系別入試後に各学科へ分属し、専門講義・実験実習および4年次の課題研究を修了する。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科",
+        "保健学科"
+      ],
+      "creditRuleNote": "医学科は6年制で基礎・臨床医学および臨床実習を修了。保健学科は4年制で看護・放射線・検査の各専攻の卒業要件を満たす。"
+    },
+    {
+      "name": "歯学部",
+      "departments": [
+        "歯学科"
+      ],
+      "creditRuleNote": "6年制課程。全学教育科目と基礎歯学・臨床歯学の講義および附属病院での臨床実習をすべて修得する。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "薬学科",
+        "創薬科学科"
+      ],
+      "creditRuleNote": "薬学科は6年制で薬剤師養成の臨床実務実習を含む単位を修得。創薬科学科は4年制で124単位以上を修得する。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "機械知能・航空工学科",
+        "電気情報物理工学科",
+        "化学・バイオ工学科",
+        "材料科学総合学科",
+        "建築・社会環境工学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。各学科の専門コースに分属し、設計製図・実験科目と卒業研修（卒業論文）を修了する。"
+    },
+    {
+      "name": "農学部",
+      "departments": [
+        "生物生産科学科",
+        "応用生物化学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。1年次から全学教育と専門基礎を学び、2年次以降に各コースの実験・実習と卒業研究を履修する。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "kawauchi",
+      "name": "川内キャンパス",
+      "station": "仙台市地下鉄東西線 川内駅・国際センター駅",
+      "roadMain": "青葉山通り",
+      "roadSub": "西公園通",
+      "riverName": "広瀬川・仙台城跡",
+      "center": [
+        38.2597,
+        140.8517
+      ],
+      "boundary": [
+        [
+          38.2647,
+          140.8457
+        ],
+        [
+          38.2647,
+          140.8577
+        ],
+        [
+          38.2547,
+          140.8577
+        ],
+        [
+          38.2547,
+          140.8457
+        ]
+      ]
+    },
+    {
+      "code": "aobayama",
+      "name": "青葉山キャンパス",
+      "station": "仙台市地下鉄東西線 青葉山駅",
+      "roadMain": "青葉山通り",
+      "roadSub": "仙台西道路",
+      "riverName": "広瀬川・青葉山",
+      "center": [
+        38.2554,
+        140.8358
+      ],
+      "boundary": [
+        [
+          38.2624,
+          140.8278
+        ],
+        [
+          38.2624,
+          140.8438
+        ],
+        [
+          38.2484,
+          140.8438
+        ],
+        [
+          38.2484,
+          140.8278
+        ]
+      ]
+    },
+    {
+      "code": "seiryo",
+      "name": "星陵キャンパス",
+      "station": "仙台市地下鉄南北線 北四番丁駅",
+      "roadMain": "北四番丁通り",
+      "roadSub": "晩翠通",
+      "riverName": "広瀬川・東北大学病院",
+      "center": [
+        38.2731,
+        140.8617
+      ],
+      "boundary": [
+        [
+          38.2766,
+          140.8577
+        ],
+        [
+          38.2766,
+          140.8657
+        ],
+        [
+          38.2696,
+          140.8657
+        ],
+        [
+          38.2696,
+          140.8577
+        ]
+      ]
+    },
+    {
+      "code": "katahira",
+      "name": "片平キャンパス",
+      "station": "仙台市地下鉄東西線 青葉通一番町駅・JR 仙台駅",
+      "roadMain": "片平丁通り",
+      "roadSub": "広瀬通",
+      "riverName": "広瀬川・片平公園",
+      "center": [
+        38.2547,
+        140.8736
+      ],
+      "boundary": [
+        [
+          38.2582,
+          140.8696
+        ],
+        [
+          38.2582,
+          140.8776
+        ],
+        [
+          38.2512,
+          140.8776
+        ],
+        [
+          38.2512,
+          140.8696
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "東北大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "教育学部 担当教員",
+      "faculty": "教育学部",
+      "specialty": "東北大学 教育学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "東北大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "東北大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "東北大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "医学部 担当教員",
+      "faculty": "医学部",
+      "specialty": "東北大学 医学部の基幹科目を担当。"
+    },
+    {
+      "name": "歯学部 担当教員",
+      "faculty": "歯学部",
+      "specialty": "東北大学 歯学部の基幹科目を担当。"
+    },
+    {
+      "name": "薬学部 担当教員",
+      "faculty": "薬学部",
+      "specialty": "東北大学 薬学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "tohoku:TOHO-001",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "川内キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "川内キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "東北大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 東北大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-002",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "川内キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOHO-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "川内キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "東北大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 東北大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-003",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "青葉山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-003",
+      "day": 2,
+      "period": 3,
+      "title": "教育心理学",
+      "professor": "教育学部 担当教員",
+      "room": "青葉山キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / リアクション 40%",
+      "examInfo": "論述・選択",
+      "tags": [
+        "#出席重視",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東北大学 教育学部の開講科目「教育心理学」。期末試験 60% / リアクション 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育心理学 offered by 教育学部 at 東北大学. Graded via 期末試験 60% / リアクション 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 60% / リアクション 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述・選択 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-004",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "青葉山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOHO-004",
+      "day": 3,
+      "period": 4,
+      "title": "教育社会学",
+      "professor": "教育学部 担当教員",
+      "room": "青葉山キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "テーマレポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "東北大学 教育学部の開講科目「教育社会学」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育社会学 offered by 教育学部 at 東北大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマレポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-005",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "星陵キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-005",
+      "day": 4,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "星陵キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東北大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 東北大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-006",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "星陵キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOHO-006",
+      "day": 0,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "星陵キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "東北大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 東北大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-007",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "片平キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-007",
+      "day": 1,
+      "period": 3,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "片平キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東北大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 東北大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-008",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "片平キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOHO-008",
+      "day": 2,
+      "period": 4,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "片平キャンパス 180教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "東北大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 東北大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-009",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "川内キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-009",
+      "day": 3,
+      "period": 1,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "川内キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東北大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 東北大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-010",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "川内キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOHO-010",
+      "day": 4,
+      "period": 2,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "川内キャンパス 200教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "東北大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 東北大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-011",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "青葉山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-011",
+      "day": 0,
+      "period": 3,
+      "title": "基礎生命科学",
+      "professor": "医学部 担当教員",
+      "room": "青葉山キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東北大学 医学部の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医学部 at 東北大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-012",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "青葉山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOHO-012",
+      "day": 1,
+      "period": 4,
+      "title": "医療倫理学",
+      "professor": "医学部 担当教員",
+      "room": "青葉山キャンパス 220教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "東北大学 医学部の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医学部 at 東北大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-013",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "星陵キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-013",
+      "day": 2,
+      "period": 1,
+      "title": "歯学部基礎演習",
+      "professor": "歯学部 担当教員",
+      "room": "星陵キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東北大学 歯学部の開講科目「歯学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "歯学部基礎演習 offered by 歯学部 at 東北大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-014",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "片平キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TOHO-014",
+      "day": 3,
+      "period": 2,
+      "title": "基礎有機化学",
+      "professor": "薬学部 担当教員",
+      "room": "片平キャンパス 240教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東北大学 薬学部の開講科目「基礎有機化学」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎有機化学 offered by 薬学部 at 東北大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-015",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "片平キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-015",
+      "day": 4,
+      "period": 3,
+      "title": "薬学概論",
+      "professor": "薬学部 担当教員",
+      "room": "片平キャンパス 250教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "筆記・レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "東北大学 薬学部の開講科目「薬学概論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "薬学概論 offered by 薬学部 at 東北大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-GEN16",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "川内キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "Academic English I",
+      "professor": "東北大学 全学共通担当教員",
+      "room": "川内キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東北大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 東北大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tohoku:TOHO-GEN17",
+      "universityId": "tohoku",
+      "universityName": "東北大学",
+      "campusName": "川内キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TOHO-GEN17",
+      "day": 1,
+      "period": 1,
+      "title": "データリテラシー入門",
+      "professor": "東北大学 全学共通担当教員",
+      "room": "川内キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東北大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 東北大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東北大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

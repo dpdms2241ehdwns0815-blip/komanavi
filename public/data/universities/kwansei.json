@@ -1,0 +1,886 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "関西学院大学専用DB",
+  "universityId": "kwansei",
+  "universityName": "関西学院大学",
+  "shortName": "関学",
+  "domain": "@kwansei.ac.jp",
+  "syllabusPublicUrl": "https://syllabus.kwansei.ac.jp/",
+  "universityRules": {
+    "関西学院大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "関西学院大学では4.0満点の細分化GPA制度を採用しており、S（90点以上）を4.0、A+（85〜89点）を3.5、A（80〜84点）を3.0、B+（75〜79点）を2.5、B（70〜74点）を2.0、C+（65〜69点）を1.5、C（60〜64点）を1.0、F（59点以下）を0.0と換算します。各科目のGPに単位数を掛けた合計を履修登録単位総数で除して算出され、小数点第3位以下を四捨五入します。履修単位上限は原則として1セメスター24単位以内ですが、優秀者や特定プログラムでは緩和措置が適用されます。キリスト教主義教育科目および語学教育科目が全学共通の基盤となっています。",
+      "faculties": [
+        "神学部",
+        "文学部",
+        "社会学部",
+        "法学部",
+        "経済学部",
+        "商学部",
+        "人間福祉学部",
+        "国際学部",
+        "教育学部",
+        "総合政策学部",
+        "理学部",
+        "工学部",
+        "生命環境学部",
+        "建築学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "神学部",
+      "departments": [
+        "神学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮上ケ原キャンパス所属で、聖書学・キリスト教思想・実践神学を基礎から専門まで履修する。"
+    },
+    {
+      "name": "文学部",
+      "departments": [
+        "文化歴史学科",
+        "総合心理科学科",
+        "文学言語学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮上ケ原キャンパス所属で、3学科11専修に分かれ文献研究・実験演習・卒業論文を修得する。"
+    },
+    {
+      "name": "社会学部",
+      "departments": [
+        "社会学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮上ケ原キャンパス所属で、社会学・社会心理学・文化学・メディア学の4専攻を軸に調査実習を行う。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科",
+        "政治学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮上ケ原キャンパス所属で、法解釈・公共政策・国際政治の専門科目と演習を履修する。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮上ケ原キャンパス所属で、理論・計量・政策・国際経済の体系的履修とゼミナールを重視する。"
+    },
+    {
+      "name": "商学部",
+      "departments": [
+        "商学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮上ケ原キャンパス所属で、経営・会計・マーケティング・ファイナンス・国際ビジネスの6コースを展開する。"
+    },
+    {
+      "name": "人間福祉学部",
+      "departments": [
+        "社会福祉学科",
+        "社会起業学科",
+        "人間科学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮上ケ原キャンパス所属で、福祉実践・ソーシャルビジネス・心身の健康科学を実習中心に学ぶ。"
+    },
+    {
+      "name": "国際学部",
+      "departments": [
+        "国際学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮上ケ原キャンパス所属で、英語による専門講義や海外留学・国際フィールドワークを履修要件に含む。"
+    },
+    {
+      "name": "教育学部",
+      "departments": [
+        "教育学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。西宮聖和キャンパス所属で、幼児教育・初等教育・教育科学の3コースにより教員・保育士養成を行う。"
+    },
+    {
+      "name": "総合政策学部",
+      "departments": [
+        "総合政策学科",
+        "メディア情報学科",
+        "都市政策学科",
+        "国際政策学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。神戸三田キャンパス所属で、4学科それぞれの政策分析・リサーチメソッド・フィールドワークを履修する。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数理科学科",
+        "物理・宇宙学科",
+        "化学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。神戸三田キャンパス所属で、3学科の少人数実験・理論演習と4年次卒業研究を必修とする。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "物質工学課程",
+        "電気電子応用工学課程",
+        "情報工学課程",
+        "知能・機械工学課程"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。神戸三田キャンパス所属で、4課程別に専門実験・設計演習および卒業研究を必修要件とする。"
+    },
+    {
+      "name": "生命環境学部",
+      "departments": [
+        "生物科学科",
+        "生命医科学科",
+        "環境応用化学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。神戸三田キャンパス所属で、生命科学・医科学・環境化学の先端実験科目と卒業研究を修得する。"
+    },
+    {
+      "name": "建築学部",
+      "departments": [
+        "建築学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。神戸三田キャンパス所属で、設計製図・構造・環境設備・都市計画の一級建築士受験資格対応科目を履修する。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "uegahara",
+      "name": "西宮上ケ原キャンパス",
+      "station": "甲東園駅・仁川駅（阪急今津線）",
+      "roadMain": "関西学院前通",
+      "roadSub": "上ケ原一番町通",
+      "riverName": "仁川・甲山",
+      "center": [
+        34.7667,
+        135.3461
+      ],
+      "boundary": [
+        [
+          34.7695,
+          135.3427
+        ],
+        [
+          34.7695,
+          135.3495
+        ],
+        [
+          34.7639,
+          135.3495
+        ],
+        [
+          34.7639,
+          135.3427
+        ]
+      ]
+    },
+    {
+      "code": "seiwa",
+      "name": "西宮聖和キャンパス",
+      "station": "門戸厄神駅（阪急今津線）",
+      "roadMain": "岡田山通",
+      "roadSub": "中津浜線",
+      "riverName": "武庫川",
+      "center": [
+        34.7568,
+        135.3524
+      ],
+      "boundary": [
+        [
+          34.7588,
+          135.35
+        ],
+        [
+          34.7588,
+          135.3548
+        ],
+        [
+          34.7548,
+          135.3548
+        ],
+        [
+          34.7548,
+          135.35
+        ]
+      ]
+    },
+    {
+      "code": "ksc",
+      "name": "神戸三田キャンパス（KSC）",
+      "station": "新三田駅（JR宝塚線）・南ウッディタウン駅（神戸電鉄）",
+      "roadMain": "県道720号テクノパーク三田線",
+      "roadSub": "学園上ケ原通",
+      "riverName": "有馬富士・武庫川上流",
+      "center": [
+        34.9042,
+        135.1642
+      ],
+      "boundary": [
+        [
+          34.9077,
+          135.16
+        ],
+        [
+          34.9077,
+          135.1684
+        ],
+        [
+          34.9007,
+          135.1684
+        ],
+        [
+          34.9007,
+          135.16
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "神学部 担当教員",
+      "faculty": "神学部",
+      "specialty": "関西学院大学 神学部の基幹科目を担当。"
+    },
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "関西学院大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "社会学部 担当教員",
+      "faculty": "社会学部",
+      "specialty": "関西学院大学 社会学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "関西学院大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "関西学院大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "商学部 担当教員",
+      "faculty": "商学部",
+      "specialty": "関西学院大学 商学部の基幹科目を担当。"
+    },
+    {
+      "name": "人間福祉学部 担当教員",
+      "faculty": "人間福祉学部",
+      "specialty": "関西学院大学 人間福祉学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際学部 担当教員",
+      "faculty": "国際学部",
+      "specialty": "関西学院大学 国際学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "kwansei:KWAN-001",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮上ケ原キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-001",
+      "day": 0,
+      "period": 1,
+      "title": "神学部基礎演習",
+      "professor": "神学部 担当教員",
+      "room": "西宮上ケ原キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "関西学院大学 神学部の開講科目「神学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "神学部基礎演習 offered by 神学部 at 関西学院大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-002",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮聖和キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KWAN-002",
+      "day": 1,
+      "period": 2,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "西宮聖和キャンパス 120教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "関西学院大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 関西学院大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-003",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮聖和キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-003",
+      "day": 2,
+      "period": 3,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "西宮聖和キャンパス 130教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "関西学院大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 関西学院大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-004",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "神戸三田キャンパス（KSC）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KWAN-004",
+      "day": 3,
+      "period": 4,
+      "title": "社会学概論",
+      "professor": "社会学部 担当教員",
+      "room": "神戸三田キャンパス（KSC） 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / リアクション 30%",
+      "examInfo": "2500字レポート",
+      "tags": [
+        "#レポート中心",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "関西学院大学 社会学部の開講科目「社会学概論」。期末レポート 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "社会学概論 offered by 社会学部 at 関西学院大学. Graded via 期末レポート 70% / リアクション 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2500字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-005",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "神戸三田キャンパス（KSC）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-005",
+      "day": 4,
+      "period": 1,
+      "title": "メディア論",
+      "professor": "社会学部 担当教員",
+      "room": "神戸三田キャンパス（KSC） 150教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 60% / 出席 40%",
+      "examInfo": "テーマ自由レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "関西学院大学 社会学部の開講科目「メディア論」。期末レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "メディア論 offered by 社会学部 at 関西学院大学. Graded via 期末レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマ自由レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-006",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮上ケ原キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KWAN-006",
+      "day": 0,
+      "period": 2,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "西宮上ケ原キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "関西学院大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 関西学院大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-007",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮上ケ原キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-007",
+      "day": 1,
+      "period": 3,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "西宮上ケ原キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "関西学院大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 関西学院大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-008",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮聖和キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KWAN-008",
+      "day": 2,
+      "period": 4,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "西宮聖和キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "関西学院大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 関西学院大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-009",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮聖和キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-009",
+      "day": 3,
+      "period": 1,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "西宮聖和キャンパス 190教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "関西学院大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 関西学院大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-010",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "神戸三田キャンパス（KSC）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KWAN-010",
+      "day": 4,
+      "period": 2,
+      "title": "マーケティング論",
+      "professor": "商学部 担当教員",
+      "room": "神戸三田キャンパス（KSC） 200教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "グループ発表 40% / レポート 60%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#発表あり",
+        "#実践重視"
+      ],
+      "summary": {
+        "jp": "関西学院大学 商学部の開講科目「マーケティング論」。グループ発表 40% / レポート 60%を軸に基礎概念と実践応用を学びます。",
+        "en": "マーケティング論 offered by 商学部 at 関西学院大学. Graded via グループ発表 40% / レポート 60%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "グループ発表 40% / レポート 60% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-011",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "神戸三田キャンパス（KSC）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-011",
+      "day": 0,
+      "period": 3,
+      "title": "簿記・会計基礎",
+      "professor": "商学部 担当教員",
+      "room": "神戸三田キャンパス（KSC） 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "関西学院大学 商学部の開講科目「簿記・会計基礎」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "簿記・会計基礎 offered by 商学部 at 関西学院大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-012",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮上ケ原キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KWAN-012",
+      "day": 1,
+      "period": 4,
+      "title": "人間福祉学部基礎演習",
+      "professor": "人間福祉学部 担当教員",
+      "room": "西宮上ケ原キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "関西学院大学 人間福祉学部の開講科目「人間福祉学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "人間福祉学部基礎演習 offered by 人間福祉学部 at 関西学院大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-013",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮聖和キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-013",
+      "day": 2,
+      "period": 1,
+      "title": "国際関係論",
+      "professor": "国際学部 担当教員",
+      "room": "西宮聖和キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 60% / 討論参加 40%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#出席重視",
+        "#議論中心"
+      ],
+      "summary": {
+        "jp": "関西学院大学 国際学部の開講科目「国際関係論」。期末レポート 60% / 討論参加 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "国際関係論 offered by 国際学部 at 関西学院大学. Graded via 期末レポート 60% / 討論参加 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 討論参加 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-014",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮聖和キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KWAN-014",
+      "day": 3,
+      "period": 2,
+      "title": "Academic English Seminar",
+      "professor": "国際学部 担当教員",
+      "room": "西宮聖和キャンパス 240教室",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "発表 50% / 課題 50%",
+      "examInfo": "英語プレゼン",
+      "tags": [
+        "#英語開講",
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "関西学院大学 国際学部の開講科目「Academic English Seminar」。発表 50% / 課題 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "Academic English Seminar offered by 国際学部 at 関西学院大学. Graded via 発表 50% / 課題 50%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "発表 50% / 課題 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "英語プレゼン — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-GEN15",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮上ケ原キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "Academic English I",
+      "professor": "関西学院大学 全学共通担当教員",
+      "room": "西宮上ケ原キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "関西学院大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 関西学院大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kwansei:KWAN-GEN16",
+      "universityId": "kwansei",
+      "universityName": "関西学院大学",
+      "campusName": "西宮上ケ原キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KWAN-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "データリテラシー入門",
+      "professor": "関西学院大学 全学共通担当教員",
+      "room": "西宮上ケ原キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "関西学院大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 関西学院大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "関西学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

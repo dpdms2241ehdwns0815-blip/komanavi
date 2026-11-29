@@ -1,0 +1,892 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "信州大学専用DB",
+  "universityId": "shinshu",
+  "universityName": "信州大学",
+  "shortName": "信大",
+  "domain": "@shinshu-u.ac.jp",
+  "syllabusPublicUrl": "https://campus-3.shinshu-u.ac.jp/syllabusj/Top",
+  "universityRules": {
+    "信州大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "信州大学では成績評定Sを4.0、Aを3.0、Bを2.0、Cを1.0、Fを0.0とする4.0満点のGPA制度を採用しています。各科目のGPに単位数を乗じた総和を総履修登録単位数で除してGPAを算出します。合否評価科目や既修得単位の認定科目は計算から除外されますが、履修取消期間後の取消科目は算入対象となります。全学でCAP制を導入しており、優秀な成績を修めた学生には履修登録上限の緩和措置が設けられています。",
+      "faculties": [
+        "人文学部",
+        "教育学部",
+        "経法学部",
+        "理学部",
+        "医学部",
+        "工学部",
+        "農学部",
+        "繊維学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "人文学部",
+      "departments": [
+        "人文学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、1年次の共通教育と2年次以降の各分野専門科目・卒業論文を修得します。"
+    },
+    {
+      "name": "教育学部",
+      "departments": [
+        "学校教育教員養成課程"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、1年次は松本、2年次以降は長野（教育）キャンパスで教職専門科目を履修します。"
+    },
+    {
+      "name": "経法学部",
+      "departments": [
+        "応用経済学科",
+        "総合法律学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、共通教育科目と経済・法律の専門科目および演習科目を計画的に履修します。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数学科",
+        "理学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、各コースの専門実験・演習科目および卒業研究の単位修得が必修です。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科",
+        "保健学科"
+      ],
+      "creditRuleNote": "医学科は6年制で臨床実習を含む所定単位を修得し、保健学科は4年制で124単位以上と国家試験受験要件を満たします。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "物質化学科",
+        "電子情報システム工学科",
+        "水環境・土木工学科",
+        "機械システム工学科",
+        "建築学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、1年次は松本、2年次以降は長野（工学）キャンパスで専門実験・卒業研究を履修します。"
+    },
+    {
+      "name": "農学部",
+      "departments": [
+        "農学生命科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、2年次以降は伊那キャンパスにて農場・森林実習および専門科目を修得します。"
+    },
+    {
+      "name": "繊維学部",
+      "departments": [
+        "先進繊維・感性工学科",
+        "機械・ロボット学科",
+        "化学・材料学科",
+        "応用生物科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、2年次以降は上田キャンパスにて繊維・材料系専門実験と卒業研究を修得します。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "matsumoto",
+      "name": "松本キャンパス",
+      "station": "JR篠ノ井線・大糸線 松本駅",
+      "roadMain": "こまくさ道路（長野県道284号）",
+      "roadSub": "国道143号・浅間温泉通り",
+      "riverName": "女鳥羽川・松本城",
+      "center": [
+        36.2484,
+        137.9793
+      ],
+      "boundary": [
+        [
+          36.2514,
+          137.9755
+        ],
+        [
+          36.2514,
+          137.9831
+        ],
+        [
+          36.2454,
+          137.9831
+        ],
+        [
+          36.2454,
+          137.9755
+        ]
+      ]
+    },
+    {
+      "code": "nagano_edu",
+      "name": "長野（教育）キャンパス",
+      "station": "JR長野駅",
+      "roadMain": "国道406号（鬼無里街道）",
+      "roadSub": "中央通り（善光寺表参道）",
+      "riverName": "裾花川・善光寺",
+      "center": [
+        36.6552,
+        138.1815
+      ],
+      "boundary": [
+        [
+          36.6572,
+          138.179
+        ],
+        [
+          36.6572,
+          138.184
+        ],
+        [
+          36.6532,
+          138.184
+        ],
+        [
+          36.6532,
+          138.179
+        ]
+      ]
+    },
+    {
+      "code": "nagano_eng",
+      "name": "長野（工学）キャンパス",
+      "station": "JR長野駅",
+      "roadMain": "国道117号（県庁通り）",
+      "roadSub": "長野大通り",
+      "riverName": "犀川",
+      "center": [
+        36.6305,
+        138.1886
+      ],
+      "boundary": [
+        [
+          36.6327,
+          138.1858
+        ],
+        [
+          36.6327,
+          138.1914
+        ],
+        [
+          36.6283,
+          138.1914
+        ],
+        [
+          36.6283,
+          138.1858
+        ]
+      ]
+    },
+    {
+      "code": "ina",
+      "name": "伊那キャンパス",
+      "station": "JR飯田線 伊那市駅",
+      "roadMain": "国道361号（権兵衛峠道路）",
+      "roadSub": "伊那西部広域農道",
+      "riverName": "天竜川・中央アルプス",
+      "center": [
+        35.8647,
+        137.9347
+      ],
+      "boundary": [
+        [
+          35.8682,
+          137.9302
+        ],
+        [
+          35.8682,
+          137.9392
+        ],
+        [
+          35.8612,
+          137.9392
+        ],
+        [
+          35.8612,
+          137.9302
+        ]
+      ]
+    },
+    {
+      "code": "ueda",
+      "name": "上田キャンパス",
+      "station": "JR北陸新幹線・しなの鉄道 上田駅",
+      "roadMain": "国道18号",
+      "roadSub": "国道141号（中央通り）",
+      "riverName": "千曲川・上田城跡公園",
+      "center": [
+        36.3917,
+        138.2618
+      ],
+      "boundary": [
+        [
+          36.3942,
+          138.2588
+        ],
+        [
+          36.3942,
+          138.2648
+        ],
+        [
+          36.3892,
+          138.2648
+        ],
+        [
+          36.3892,
+          138.2588
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "人文学部 担当教員",
+      "faculty": "人文学部",
+      "specialty": "信州大学 人文学部の基幹科目を担当。"
+    },
+    {
+      "name": "教育学部 担当教員",
+      "faculty": "教育学部",
+      "specialty": "信州大学 教育学部の基幹科目を担当。"
+    },
+    {
+      "name": "経法学部 担当教員",
+      "faculty": "経法学部",
+      "specialty": "信州大学 経法学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "信州大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "医学部 担当教員",
+      "faculty": "医学部",
+      "specialty": "信州大学 医学部の基幹科目を担当。"
+    },
+    {
+      "name": "工学部 担当教員",
+      "faculty": "工学部",
+      "specialty": "信州大学 工学部の基幹科目を担当。"
+    },
+    {
+      "name": "農学部 担当教員",
+      "faculty": "農学部",
+      "specialty": "信州大学 農学部の基幹科目を担当。"
+    },
+    {
+      "name": "繊維学部 担当教員",
+      "faculty": "繊維学部",
+      "specialty": "信州大学 繊維学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "shinshu:SHIN-001",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "松本キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "人文学部 担当教員",
+      "room": "松本キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "信州大学 人文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 人文学部 at 信州大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-002",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "松本キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SHIN-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "人文学部 担当教員",
+      "room": "松本キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "信州大学 人文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 人文学部 at 信州大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-003",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "長野（教育）キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-003",
+      "day": 2,
+      "period": 3,
+      "title": "教育心理学",
+      "professor": "教育学部 担当教員",
+      "room": "長野（教育）キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / リアクション 40%",
+      "examInfo": "論述・選択",
+      "tags": [
+        "#出席重視",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "信州大学 教育学部の開講科目「教育心理学」。期末試験 60% / リアクション 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育心理学 offered by 教育学部 at 信州大学. Graded via 期末試験 60% / リアクション 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 60% / リアクション 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述・選択 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-004",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "長野（教育）キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SHIN-004",
+      "day": 3,
+      "period": 4,
+      "title": "教育社会学",
+      "professor": "教育学部 担当教員",
+      "room": "長野（教育）キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "テーマレポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "信州大学 教育学部の開講科目「教育社会学」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育社会学 offered by 教育学部 at 信州大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマレポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-005",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "長野（工学）キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-005",
+      "day": 4,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "経法学部 担当教員",
+      "room": "長野（工学）キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "信州大学 経法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 経法学部 at 信州大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-006",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "長野（工学）キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SHIN-006",
+      "day": 0,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "経法学部 担当教員",
+      "room": "長野（工学）キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "信州大学 経法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 経法学部 at 信州大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-007",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "伊那キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-007",
+      "day": 1,
+      "period": 3,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "伊那キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "信州大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 信州大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-008",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "伊那キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SHIN-008",
+      "day": 2,
+      "period": 4,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "伊那キャンパス 180教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "信州大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 信州大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-009",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "上田キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-009",
+      "day": 3,
+      "period": 1,
+      "title": "基礎生命科学",
+      "professor": "医学部 担当教員",
+      "room": "上田キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "信州大学 医学部の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医学部 at 信州大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-010",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "上田キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SHIN-010",
+      "day": 4,
+      "period": 2,
+      "title": "医療倫理学",
+      "professor": "医学部 担当教員",
+      "room": "上田キャンパス 200教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "信州大学 医学部の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医学部 at 信州大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-011",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "松本キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-011",
+      "day": 0,
+      "period": 3,
+      "title": "微分積分学Ⅰ",
+      "professor": "工学部 担当教員",
+      "room": "松本キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "信州大学 工学部の開講科目「微分積分学Ⅰ」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "微分積分学Ⅰ offered by 工学部 at 信州大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-012",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "松本キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SHIN-012",
+      "day": 1,
+      "period": 4,
+      "title": "情報工学概論",
+      "professor": "工学部 担当教員",
+      "room": "松本キャンパス 220教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 60% / 期末試験 40%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#課題中心"
+      ],
+      "summary": {
+        "jp": "信州大学 工学部の開講科目「情報工学概論」。レポート 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "情報工学概論 offered by 工学部 at 信州大学. Graded via レポート 60% / 期末試験 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "オンライン課題 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-013",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "長野（教育）キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-013",
+      "day": 2,
+      "period": 1,
+      "title": "農学部基礎演習",
+      "professor": "農学部 担当教員",
+      "room": "長野（教育）キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "信州大学 農学部の開講科目「農学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "農学部基礎演習 offered by 農学部 at 信州大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-014",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "長野（工学）キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "SHIN-014",
+      "day": 3,
+      "period": 2,
+      "title": "繊維学部基礎演習",
+      "professor": "繊維学部 担当教員",
+      "room": "長野（工学）キャンパス 240教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "信州大学 繊維学部の開講科目「繊維学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "繊維学部基礎演習 offered by 繊維学部 at 信州大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-GEN15",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "松本キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "Academic English I",
+      "professor": "信州大学 全学共通担当教員",
+      "room": "松本キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "信州大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 信州大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "shinshu:SHIN-GEN16",
+      "universityId": "shinshu",
+      "universityName": "信州大学",
+      "campusName": "松本キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "SHIN-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "データリテラシー入門",
+      "professor": "信州大学 全学共通担当教員",
+      "room": "松本キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "信州大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 信州大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "信州大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

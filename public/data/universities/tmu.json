@@ -1,0 +1,712 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "東京都立大学専用DB",
+  "universityId": "tmu",
+  "universityName": "東京都立大学",
+  "shortName": "都立大",
+  "domain": "@ed.tmu.ac.jp",
+  "syllabusPublicUrl": "https://kyouikujouhou.eas.tmu.ac.jp/syllabus/flame.html",
+  "universityRules": {
+    "東京都立大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "東京都立大学は5点法の成績表示を4.0満点のGP（5秀：4.0・4優：3.0・3良：2.0・2可：1.0・1不可：0.0）へ換算してGPAを算出する。各学部・学科で年間履修登録単位数の上限（CAP制、標準年間48単位・半期24単位程度）と2年次修了判定などの進級基準を厳格に運用している。履修申請はCAMPUSSQUAREで行い、kibacoと連携して授業資料や課題管理を行う。",
+      "faculties": [
+        "人文社会学部",
+        "法学部",
+        "経済経営学部",
+        "理学部",
+        "都市環境学部",
+        "システムデザイン学部",
+        "健康福祉学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "人文社会学部",
+      "departments": [
+        "人間社会学科",
+        "人文学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、2年次修了判定を通過し15教室の専門演習・卒業論文を必修とする。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、法律学コース・政治学コースに分かれ2年次修了判定と専門演習を重視する。"
+    },
+    {
+      "name": "経済経営学部",
+      "departments": [
+        "経済経営学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、経済学コース・経営学コースの基礎・応用科目および少人数ゼミナールを体系的に履修する。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数理科学科",
+        "物理学科",
+        "化学科",
+        "生命科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、各学科の特別研究（卒業研究）履修申請条件（例：物理学科106単位以上）を満たして卒業研究を修得する。"
+    },
+    {
+      "name": "都市環境学部",
+      "departments": [
+        "地理環境学科",
+        "都市基盤環境学科",
+        "建築学科",
+        "環境応用化学科",
+        "観光科学科",
+        "都市政策科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、文理にまたがる6学科それぞれの実験・製図・フィールドワークと卒業研究を必修とする。"
+    },
+    {
+      "name": "システムデザイン学部",
+      "departments": [
+        "情報科学科",
+        "電子情報システム工学科",
+        "機械システム工学科",
+        "航空宇宙システム工学科",
+        "インダストリアルアート学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、2年次・3年次修了判定が設けられ、3年次以降は主に日野キャンパスで専門実験・特別研究を履修する。"
+    },
+    {
+      "name": "健康福祉学部",
+      "departments": [
+        "看護学科",
+        "理学療法学科",
+        "作業療法学科",
+        "放射線学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、2年次以降は荒川キャンパスを中心に各医療国家資格の臨地実習・卒業研究を必修とする。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "minamiosawa",
+      "name": "南大沢キャンパス",
+      "station": "南大沢駅（京王相模原線）",
+      "roadMain": "多摩ニュータウン通り（東京都道158号）",
+      "roadSub": "柚木街道（東京都道20号）",
+      "riverName": "大栗川・長池公園",
+      "center": [
+        35.6197,
+        139.3812
+      ],
+      "boundary": [
+        [
+          35.6252,
+          139.3747
+        ],
+        [
+          35.6252,
+          139.3877
+        ],
+        [
+          35.6142,
+          139.3877
+        ],
+        [
+          35.6142,
+          139.3747
+        ]
+      ]
+    },
+    {
+      "code": "hino",
+      "name": "日野キャンパス",
+      "station": "豊田駅（JR中央線）・北八王子駅（JR八高線）",
+      "roadMain": "甲州街道（国道20号）",
+      "roadSub": "北野街道",
+      "riverName": "浅川",
+      "center": [
+        35.6612,
+        139.3666
+      ],
+      "boundary": [
+        [
+          35.6647,
+          139.3621
+        ],
+        [
+          35.6647,
+          139.3711
+        ],
+        [
+          35.6577,
+          139.3711
+        ],
+        [
+          35.6577,
+          139.3621
+        ]
+      ]
+    },
+    {
+      "code": "arakawa",
+      "name": "荒川キャンパス",
+      "station": "熊野前駅（日暮里・舎人ライナー／都電荒川線）",
+      "roadMain": "尾久橋通り（東京都道58号）",
+      "roadSub": "尾竹橋通り",
+      "riverName": "隅田川・尾久の原公園",
+      "center": [
+        35.7517,
+        139.7728
+      ],
+      "boundary": [
+        [
+          35.7542,
+          139.7698
+        ],
+        [
+          35.7542,
+          139.7758
+        ],
+        [
+          35.7492,
+          139.7758
+        ],
+        [
+          35.7492,
+          139.7698
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "人文社会学部 担当教員",
+      "faculty": "人文社会学部",
+      "specialty": "東京都立大学 人文社会学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "東京都立大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済経営学部 担当教員",
+      "faculty": "経済経営学部",
+      "specialty": "東京都立大学 経済経営学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "東京都立大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "都市環境学部 担当教員",
+      "faculty": "都市環境学部",
+      "specialty": "東京都立大学 都市環境学部の基幹科目を担当。"
+    },
+    {
+      "name": "システムデザイン学部 担当教員",
+      "faculty": "システムデザイン学部",
+      "specialty": "東京都立大学 システムデザイン学部の基幹科目を担当。"
+    },
+    {
+      "name": "健康福祉学部 担当教員",
+      "faculty": "健康福祉学部",
+      "specialty": "東京都立大学 健康福祉学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "tmu:TMU-001",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "南大沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TMU-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "人文社会学部 担当教員",
+      "room": "南大沢キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "東京都立大学 人文社会学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 人文社会学部 at 東京都立大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-002",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "南大沢キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TMU-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "人文社会学部 担当教員",
+      "room": "南大沢キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "東京都立大学 人文社会学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 人文社会学部 at 東京都立大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-003",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "日野キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TMU-003",
+      "day": 2,
+      "period": 3,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "日野キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東京都立大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 東京都立大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-004",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "日野キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TMU-004",
+      "day": 3,
+      "period": 4,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "日野キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "東京都立大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 東京都立大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-005",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "荒川キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TMU-005",
+      "day": 4,
+      "period": 1,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済経営学部 担当教員",
+      "room": "荒川キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東京都立大学 経済経営学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済経営学部 at 東京都立大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-006",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "荒川キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TMU-006",
+      "day": 0,
+      "period": 2,
+      "title": "マクロ経済学概論",
+      "professor": "経済経営学部 担当教員",
+      "room": "荒川キャンパス 160教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "東京都立大学 経済経営学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済経営学部 at 東京都立大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-007",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "南大沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TMU-007",
+      "day": 1,
+      "period": 3,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "南大沢キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "東京都立大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 東京都立大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-008",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "南大沢キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TMU-008",
+      "day": 2,
+      "period": 4,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "南大沢キャンパス 180教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "東京都立大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 東京都立大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-009",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "日野キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TMU-009",
+      "day": 3,
+      "period": 1,
+      "title": "都市環境学部基礎演習",
+      "professor": "都市環境学部 担当教員",
+      "room": "日野キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東京都立大学 都市環境学部の開講科目「都市環境学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "都市環境学部基礎演習 offered by 都市環境学部 at 東京都立大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-010",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "荒川キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TMU-010",
+      "day": 4,
+      "period": 2,
+      "title": "システムデザイン学部基礎演習",
+      "professor": "システムデザイン学部 担当教員",
+      "room": "荒川キャンパス 200教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東京都立大学 システムデザイン学部の開講科目「システムデザイン学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "システムデザイン学部基礎演習 offered by システムデザイン学部 at 東京都立大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-011",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "南大沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TMU-011",
+      "day": 0,
+      "period": 3,
+      "title": "健康福祉学部基礎演習",
+      "professor": "健康福祉学部 担当教員",
+      "room": "南大沢キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東京都立大学 健康福祉学部の開講科目「健康福祉学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "健康福祉学部基礎演習 offered by 健康福祉学部 at 東京都立大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-GEN12",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "南大沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TMU-GEN12",
+      "day": 1,
+      "period": 4,
+      "title": "Academic English I",
+      "professor": "東京都立大学 全学共通担当教員",
+      "room": "南大沢キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "東京都立大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 東京都立大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "tmu:TMU-GEN13",
+      "universityId": "tmu",
+      "universityName": "東京都立大学",
+      "campusName": "南大沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TMU-GEN13",
+      "day": 2,
+      "period": 1,
+      "title": "データリテラシー入門",
+      "professor": "東京都立大学 全学共通担当教員",
+      "room": "南大沢キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "東京都立大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 東京都立大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "東京都立大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

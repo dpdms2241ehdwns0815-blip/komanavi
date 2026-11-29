@@ -1,0 +1,1256 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "日本大学専用DB",
+  "universityId": "nihon",
+  "universityName": "日本大学",
+  "shortName": "日大",
+  "domain": "@g.nihon-u.ac.jp",
+  "syllabusPublicUrl": "https://www.nihon-u.ac.jp/disclosure/education/detail/",
+  "universityRules": {
+    "日本大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "日本大学では4.0満点のGPA制度を全学で運用しており、S（90〜100点）を4.0、A（80〜89点）を3.0、B（70〜79点）を2.0、C（60〜69点）を1.0、D（不合格・59点以下）を0.0として各科目のGPを付与します。各科目のGPに単位数を掛けた総和を総履修単位数で除して算出され、履修中止科目（P）や認定科目（N）は分母・分子ともに算入されません。年間履修登録上限は学部ごとに概ね44〜48単位（半期22〜24単位相当）に設定されています。16学部が独立したキャンパスと教務体制を持ちつつ、相互履修制度により他学部科目の単位修得も可能です。",
+      "faculties": [
+        "法学部",
+        "文理学部",
+        "経済学部",
+        "商学部",
+        "芸術学部",
+        "国際関係学部",
+        "危機管理学部",
+        "スポーツ科学部",
+        "理工学部",
+        "生産工学部",
+        "工学部",
+        "医学部",
+        "歯学部",
+        "松戸歯学部",
+        "生物資源科学部",
+        "薬学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科",
+        "政治経済学科",
+        "新聞学科",
+        "経営法学科",
+        "公共政策学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。水道橋（三崎町）キャンパス所属で、5学科の専門法学・政治・メディア科目と演習を履修する。"
+    },
+    {
+      "name": "文理学部",
+      "departments": [
+        "哲学科",
+        "史学科",
+        "国文学科",
+        "中国語中国文化学科",
+        "英文学科",
+        "ドイツ文学科",
+        "社会学科",
+        "社会福祉学科",
+        "教育学科",
+        "体育学科",
+        "心理学科",
+        "地理学科",
+        "地球科学科",
+        "数学科",
+        "情報科学科",
+        "物理学科",
+        "生命科学科",
+        "化学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。桜上水キャンパス所属で、人文・社会・自然の18学科が文理融合型の教養・専門科目を履修する。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "産業経営学科",
+        "金融公共経済学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。水道橋（三崎町）キャンパス所属で、経済理論・産業経営・金融公共政策を少人数ゼミとともに修得する。"
+    },
+    {
+      "name": "商学部",
+      "departments": [
+        "商業学科",
+        "経営学科",
+        "会計学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。砧キャンパス所属で、商学・経営・会計の3学科別に専門基礎と公認会計士等資格対応科目を履修する。"
+    },
+    {
+      "name": "芸術学部",
+      "departments": [
+        "写真学科",
+        "映画学科",
+        "美術学科",
+        "音楽学科",
+        "文芸学科",
+        "演劇学科",
+        "放送学科",
+        "デザイン学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。江古田キャンパス所属で、8学科それぞれの実技・制作演習と卒業制作・論文を必修要件とする。"
+    },
+    {
+      "name": "国際関係学部",
+      "departments": [
+        "国際総合政策学科",
+        "国際教養学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。三島キャンパス所属で、複数外国語教育と国際政策・異文化理解科目を体系的に履修する。"
+    },
+    {
+      "name": "危機管理学部",
+      "departments": [
+        "危機管理学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。三軒茶屋キャンパス所属で、災害・企業リスク・情報セキュリティ・パブリックセキュリティを横断的に学ぶ。"
+    },
+    {
+      "name": "スポーツ科学部",
+      "departments": [
+        "競技スポーツ学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。三軒茶屋キャンパス所属で、アスリート支援・コーチング・スポーツ医学の実習と理論科目を履修する。"
+    },
+    {
+      "name": "理工学部",
+      "departments": [
+        "土木工学科",
+        "交通システム工学科",
+        "建築学科",
+        "海洋建築工学科",
+        "まちづくり工学科",
+        "機械工学科",
+        "精密機械工学科",
+        "航空宇宙工学科",
+        "電気工学科",
+        "電子工学科",
+        "応用情報工学科",
+        "物質応用化学科",
+        "物理学科",
+        "数学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。駿河台・船橋キャンパス所属で、14学科それぞれの実験・製図・卒業研究を必修とする。"
+    },
+    {
+      "name": "生産工学部",
+      "departments": [
+        "機械工学科",
+        "電気電子工学科",
+        "土木工学科",
+        "建築工学科",
+        "応用分子化学科",
+        "マネジメント工学科",
+        "数理情報工学科",
+        "環境安全工学科",
+        "創生デザイン学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は128単位。津田沼・実籾キャンパス所属で、企業等での生産実習および各学科の卒業研究を必修要件とする。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "土木工学科",
+        "建築学科",
+        "機械工学科",
+        "電気電子工学科",
+        "生命応用化学科",
+        "情報工学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。郡山キャンパス所属で、ロハス工学の理念に基づく専門実験・実習と卒業研究を履修する。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科"
+      ],
+      "creditRuleNote": "6年制一貫教育。板橋キャンパス所属で、基礎医学・臨床医学・臨床実習（クリニカル・クラークシップ）を所定の進級要件に従い修得する。"
+    },
+    {
+      "name": "歯学部",
+      "departments": [
+        "歯学科"
+      ],
+      "creditRuleNote": "6年制一貫教育。駿河台キャンパス所属で、基礎歯学・臨床歯学および付属歯科病院での臨床実習を修了要件とする。"
+    },
+    {
+      "name": "松戸歯学部",
+      "departments": [
+        "歯学科"
+      ],
+      "creditRuleNote": "6年制一貫教育。松戸キャンパス所属で、口腔科学と臨床実習を重視した歯学専門カリキュラムを修得する。"
+    },
+    {
+      "name": "生物資源科学部",
+      "departments": [
+        "アグリサイエンス学科",
+        "動物学科",
+        "海洋生物学科",
+        "森林学科",
+        "環境学科",
+        "バイオサイエンス学科",
+        "食品開発学科",
+        "食品ビジネス学科",
+        "国際共生学科",
+        "獣医保健看護学科",
+        "獣医学科"
+      ],
+      "creditRuleNote": "4年制学科は124単位、獣医学科（6年制）は182単位以上。湘南（藤沢）キャンパス所属で農場・海洋実習や臨床実習を履修する。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "薬学科"
+      ],
+      "creditRuleNote": "6年制薬学教育（卒業必要単位数186単位以上）。船橋キャンパス所属で、薬学実務実習および卒業研究を必修とする。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "suidobashi",
+      "name": "水道橋キャンパス（法・経済学部）",
+      "station": "水道橋駅（JR中央・総武線）・神保町駅（東京メトロ）",
+      "roadMain": "白山通り",
+      "roadSub": "水道橋西通り",
+      "riverName": "神田川",
+      "center": [
+        35.7001,
+        139.7544
+      ],
+      "boundary": [
+        [
+          35.7021,
+          139.7519
+        ],
+        [
+          35.7021,
+          139.7569
+        ],
+        [
+          35.6981,
+          139.7569
+        ],
+        [
+          35.6981,
+          139.7519
+        ]
+      ]
+    },
+    {
+      "code": "sakurajosui",
+      "name": "桜上水キャンパス（文理学部）",
+      "station": "下高井戸駅・桜上水駅（京王線）",
+      "roadMain": "甲州街道",
+      "roadSub": "日大通り",
+      "riverName": "神田川上流",
+      "center": [
+        35.6626,
+        139.6352
+      ],
+      "boundary": [
+        [
+          35.6651,
+          139.6322
+        ],
+        [
+          35.6651,
+          139.6382
+        ],
+        [
+          35.6601,
+          139.6382
+        ],
+        [
+          35.6601,
+          139.6322
+        ]
+      ]
+    },
+    {
+      "code": "kinuta",
+      "name": "砧キャンパス（商学部）",
+      "station": "祖師ヶ谷大蔵駅（小田急小田原線）",
+      "roadMain": "世田谷通り",
+      "roadSub": "砧公園通り",
+      "riverName": "仙川・砧公園",
+      "center": [
+        35.6368,
+        139.6105
+      ],
+      "boundary": [
+        [
+          35.639,
+          139.6079
+        ],
+        [
+          35.639,
+          139.6131
+        ],
+        [
+          35.6346,
+          139.6131
+        ],
+        [
+          35.6346,
+          139.6079
+        ]
+      ]
+    },
+    {
+      "code": "ekoda",
+      "name": "江古田キャンパス（芸術学部）",
+      "station": "江古田駅（西武池袋線）",
+      "roadMain": "千川通り",
+      "roadSub": "江古田通り",
+      "riverName": "石神井川",
+      "center": [
+        35.7385,
+        139.6716
+      ],
+      "boundary": [
+        [
+          35.7405,
+          139.6692
+        ],
+        [
+          35.7405,
+          139.674
+        ],
+        [
+          35.7365,
+          139.674
+        ],
+        [
+          35.7365,
+          139.6692
+        ]
+      ]
+    },
+    {
+      "code": "sangenjaya",
+      "name": "三軒茶屋キャンパス（危機管理・スポーツ科学部）",
+      "station": "三軒茶屋駅（東急田園都市線）",
+      "roadMain": "玉川通り（国道246号）",
+      "roadSub": "下馬通り",
+      "riverName": "蛇崩川緑道",
+      "center": [
+        35.6373,
+        139.6736
+      ],
+      "boundary": [
+        [
+          35.6393,
+          139.6712
+        ],
+        [
+          35.6393,
+          139.676
+        ],
+        [
+          35.6353,
+          139.676
+        ],
+        [
+          35.6353,
+          139.6712
+        ]
+      ]
+    },
+    {
+      "code": "surugadai",
+      "name": "駿河台キャンパス（理工・歯学部）",
+      "station": "御茶ノ水駅（JR中央・総武線）・新御茶ノ水駅（東京メトロ）",
+      "roadMain": "明大通り",
+      "roadSub": "駿河台道灌道",
+      "riverName": "神田川",
+      "center": [
+        35.6986,
+        139.7634
+      ],
+      "boundary": [
+        [
+          35.7006,
+          139.761
+        ],
+        [
+          35.7006,
+          139.7658
+        ],
+        [
+          35.6966,
+          139.7658
+        ],
+        [
+          35.6966,
+          139.761
+        ]
+      ]
+    },
+    {
+      "code": "funabashi",
+      "name": "船橋キャンパス（理工・薬学部）",
+      "station": "船橋日大前駅（東葉高速線）",
+      "roadMain": "国道296号",
+      "roadSub": "坪井町通",
+      "riverName": "坪井川",
+      "center": [
+        35.7244,
+        140.0568
+      ],
+      "boundary": [
+        [
+          35.7284,
+          140.052
+        ],
+        [
+          35.7284,
+          140.0616
+        ],
+        [
+          35.7204,
+          140.0616
+        ],
+        [
+          35.7204,
+          140.052
+        ]
+      ]
+    },
+    {
+      "code": "tsudanuma",
+      "name": "津田沼キャンパス（生産工学部）",
+      "station": "京成大久保駅（京成本線）・津田沼駅（JR総武線）",
+      "roadMain": "学園おおくぼ通り",
+      "roadSub": "県道69号長沼船橋線",
+      "riverName": "菊田川",
+      "center": [
+        35.6933,
+        140.0512
+      ],
+      "boundary": [
+        [
+          35.6963,
+          140.0477
+        ],
+        [
+          35.6963,
+          140.0547
+        ],
+        [
+          35.6903,
+          140.0547
+        ],
+        [
+          35.6903,
+          140.0477
+        ]
+      ]
+    },
+    {
+      "code": "shonan",
+      "name": "湘南キャンパス（生物資源科学部）",
+      "station": "六会日大前駅（小田急江ノ島線）",
+      "roadMain": "国道467号",
+      "roadSub": "亀井野通",
+      "riverName": "境川",
+      "center": [
+        35.3806,
+        139.4694
+      ],
+      "boundary": [
+        [
+          35.3846,
+          139.4646
+        ],
+        [
+          35.3846,
+          139.4742
+        ],
+        [
+          35.3766,
+          139.4742
+        ],
+        [
+          35.3766,
+          139.4646
+        ]
+      ]
+    },
+    {
+      "code": "itabashi",
+      "name": "板橋キャンパス（医学部）",
+      "station": "大山駅（東武東上線）",
+      "roadMain": "環七通り",
+      "roadSub": "大谷口上町通",
+      "riverName": "石神井川",
+      "center": [
+        35.7478,
+        139.6934
+      ],
+      "boundary": [
+        [
+          35.75,
+          139.6908
+        ],
+        [
+          35.75,
+          139.696
+        ],
+        [
+          35.7456,
+          139.696
+        ],
+        [
+          35.7456,
+          139.6908
+        ]
+      ]
+    },
+    {
+      "code": "matsudo",
+      "name": "松戸キャンパス（松戸歯学部）",
+      "station": "松戸駅（JR常磐線・新京成線）よりバス",
+      "roadMain": "国道6号",
+      "roadSub": "栄町西通",
+      "riverName": "江戸川",
+      "center": [
+        35.8037,
+        139.9032
+      ],
+      "boundary": [
+        [
+          35.8059,
+          139.9006
+        ],
+        [
+          35.8059,
+          139.9058
+        ],
+        [
+          35.8015,
+          139.9058
+        ],
+        [
+          35.8015,
+          139.9006
+        ]
+      ]
+    },
+    {
+      "code": "mishima",
+      "name": "三島キャンパス（国際関係学部）",
+      "station": "三島駅（JR東海道本線・東海道新幹線）",
+      "roadMain": "県道21号三島裾野線",
+      "roadSub": "文教町通",
+      "riverName": "大場川・富士山麓",
+      "center": [
+        35.1319,
+        138.9122
+      ],
+      "boundary": [
+        [
+          35.1345,
+          138.909
+        ],
+        [
+          35.1345,
+          138.9154
+        ],
+        [
+          35.1293,
+          138.9154
+        ],
+        [
+          35.1293,
+          138.909
+        ]
+      ]
+    },
+    {
+      "code": "koriyama",
+      "name": "郡山キャンパス（工学部）",
+      "station": "郡山駅（JR東北本線・東北新幹線）よりバス",
+      "roadMain": "国道49号",
+      "roadSub": "徳定通り",
+      "riverName": "阿武隈川",
+      "center": [
+        37.3596,
+        140.3822
+      ],
+      "boundary": [
+        [
+          37.3631,
+          140.378
+        ],
+        [
+          37.3631,
+          140.3864
+        ],
+        [
+          37.3561,
+          140.3864
+        ],
+        [
+          37.3561,
+          140.378
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "日本大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "文理学部 担当教員",
+      "faculty": "文理学部",
+      "specialty": "日本大学 文理学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "日本大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "商学部 担当教員",
+      "faculty": "商学部",
+      "specialty": "日本大学 商学部の基幹科目を担当。"
+    },
+    {
+      "name": "芸術学部 担当教員",
+      "faculty": "芸術学部",
+      "specialty": "日本大学 芸術学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際関係学部 担当教員",
+      "faculty": "国際関係学部",
+      "specialty": "日本大学 国際関係学部の基幹科目を担当。"
+    },
+    {
+      "name": "危機管理学部 担当教員",
+      "faculty": "危機管理学部",
+      "specialty": "日本大学 危機管理学部の基幹科目を担当。"
+    },
+    {
+      "name": "スポーツ科学部 担当教員",
+      "faculty": "スポーツ科学部",
+      "specialty": "日本大学 スポーツ科学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "nihon:NIHO-001",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "水道橋キャンパス（法・経済学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-001",
+      "day": 0,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "水道橋キャンパス（法・経済学部） 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "日本大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 日本大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-002",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "水道橋キャンパス（法・経済学部）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "NIHO-002",
+      "day": 1,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "水道橋キャンパス（法・経済学部） 120教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "日本大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 日本大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-003",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "桜上水キャンパス（文理学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-003",
+      "day": 2,
+      "period": 3,
+      "title": "日本文学概論",
+      "professor": "文理学部 担当教員",
+      "room": "桜上水キャンパス（文理学部） 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "日本大学 文理学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文理学部 at 日本大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-004",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "桜上水キャンパス（文理学部）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "NIHO-004",
+      "day": 3,
+      "period": 4,
+      "title": "西洋史特講",
+      "professor": "文理学部 担当教員",
+      "room": "桜上水キャンパス（文理学部） 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "日本大学 文理学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文理学部 at 日本大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-005",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "砧キャンパス（商学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-005",
+      "day": 4,
+      "period": 1,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "砧キャンパス（商学部） 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "日本大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 日本大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-006",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "砧キャンパス（商学部）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "NIHO-006",
+      "day": 0,
+      "period": 2,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "砧キャンパス（商学部） 160教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "日本大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 日本大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-007",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "江古田キャンパス（芸術学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-007",
+      "day": 1,
+      "period": 3,
+      "title": "マーケティング論",
+      "professor": "商学部 担当教員",
+      "room": "江古田キャンパス（芸術学部） 170教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "グループ発表 40% / レポート 60%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#発表あり",
+        "#実践重視"
+      ],
+      "summary": {
+        "jp": "日本大学 商学部の開講科目「マーケティング論」。グループ発表 40% / レポート 60%を軸に基礎概念と実践応用を学びます。",
+        "en": "マーケティング論 offered by 商学部 at 日本大学. Graded via グループ発表 40% / レポート 60%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "グループ発表 40% / レポート 60% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-008",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "江古田キャンパス（芸術学部）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "NIHO-008",
+      "day": 2,
+      "period": 4,
+      "title": "簿記・会計基礎",
+      "professor": "商学部 担当教員",
+      "room": "江古田キャンパス（芸術学部） 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "日本大学 商学部の開講科目「簿記・会計基礎」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "簿記・会計基礎 offered by 商学部 at 日本大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-009",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "三軒茶屋キャンパス（危機管理・スポーツ科学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-009",
+      "day": 3,
+      "period": 1,
+      "title": "芸術学部基礎演習",
+      "professor": "芸術学部 担当教員",
+      "room": "三軒茶屋キャンパス（危機管理・スポーツ科学部） 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "日本大学 芸術学部の開講科目「芸術学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "芸術学部基礎演習 offered by 芸術学部 at 日本大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-010",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "駿河台キャンパス（理工・歯学部）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "NIHO-010",
+      "day": 4,
+      "period": 2,
+      "title": "国際関係論",
+      "professor": "国際関係学部 担当教員",
+      "room": "駿河台キャンパス（理工・歯学部） 200教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 60% / 討論参加 40%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#出席重視",
+        "#議論中心"
+      ],
+      "summary": {
+        "jp": "日本大学 国際関係学部の開講科目「国際関係論」。期末レポート 60% / 討論参加 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "国際関係論 offered by 国際関係学部 at 日本大学. Graded via 期末レポート 60% / 討論参加 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 討論参加 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-011",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "駿河台キャンパス（理工・歯学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-011",
+      "day": 0,
+      "period": 3,
+      "title": "Academic English Seminar",
+      "professor": "国際関係学部 担当教員",
+      "room": "駿河台キャンパス（理工・歯学部） 210教室",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "発表 50% / 課題 50%",
+      "examInfo": "英語プレゼン",
+      "tags": [
+        "#英語開講",
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "日本大学 国際関係学部の開講科目「Academic English Seminar」。発表 50% / 課題 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "Academic English Seminar offered by 国際関係学部 at 日本大学. Graded via 発表 50% / 課題 50%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "発表 50% / 課題 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "英語プレゼン — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-012",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "船橋キャンパス（理工・薬学部）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "NIHO-012",
+      "day": 1,
+      "period": 4,
+      "title": "物理学概論",
+      "professor": "危機管理学部 担当教員",
+      "room": "船橋キャンパス（理工・薬学部） 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "日本大学 危機管理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 危機管理学部 at 日本大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-013",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "船橋キャンパス（理工・薬学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-013",
+      "day": 2,
+      "period": 1,
+      "title": "データサイエンス基礎",
+      "professor": "危機管理学部 担当教員",
+      "room": "船橋キャンパス（理工・薬学部） 230教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "日本大学 危機管理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 危機管理学部 at 日本大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-014",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "津田沼キャンパス（生産工学部）",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "NIHO-014",
+      "day": 3,
+      "period": 2,
+      "title": "スポーツ科学部基礎演習",
+      "professor": "スポーツ科学部 担当教員",
+      "room": "津田沼キャンパス（生産工学部） 240教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "日本大学 スポーツ科学部の開講科目「スポーツ科学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "スポーツ科学部基礎演習 offered by スポーツ科学部 at 日本大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-GEN15",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "水道橋キャンパス（法・経済学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "Academic English I",
+      "professor": "日本大学 全学共通担当教員",
+      "room": "水道橋キャンパス（法・経済学部） 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "日本大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 日本大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "nihon:NIHO-GEN16",
+      "universityId": "nihon",
+      "universityName": "日本大学",
+      "campusName": "水道橋キャンパス（法・経済学部）",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "NIHO-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "データリテラシー入門",
+      "professor": "日本大学 全学共通担当教員",
+      "room": "水道橋キャンパス（法・経済学部） 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "日本大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 日本大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "日本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

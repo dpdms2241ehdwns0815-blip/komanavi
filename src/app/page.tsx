@@ -16,6 +16,7 @@ import { detectByokProviderFromKey } from '@/lib/aiClient';
 import { loadAndMergeUniversityDatabase } from '@/lib/universityDbSync';
 import {
   applyRemoteOfficialAccount,
+  recordAccountDeletionCooldown,
   submitRemoteCourseReview,
   submitRemoteTakedownReport,
 } from '@/lib/komanaviService';
@@ -225,10 +226,8 @@ export default function KomaNaviAppPage() {
     meetPref: 'まずはカフェでお茶したい',
     bio: '空きコマにカフェで作業したり散歩するのが好きです！よろしくお願いします。',
   });
-  const [myPhotos, setMyPhotos] = useState<KomaPhotoItem[]>([
-    { scene: 'campus_coffee', caption: '空きコマの一杯' },
-    { scene: 'kyoto_walk', caption: '放課後の散歩' },
-  ]);
+  const [myPhotos, setMyPhotos] = useState<KomaPhotoItem[]>([]);
+  const [asiatoNotifEnabled, setAsiatoNotifEnabled] = useState<boolean>(false);
 
   const [hydrated, setHydrated] = useState(false);
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
@@ -296,10 +295,10 @@ export default function KomaNaviAppPage() {
       if (typeof saved.permCamera === 'boolean') setPermCamera(saved.permCamera);
       if (typeof saved.permCalendar === 'boolean') setPermCalendar(saved.permCalendar);
       if (typeof saved.firstPeriodReminder === 'boolean') setFirstPeriodReminder(saved.firstPeriodReminder);
-      if (saved.mapRadiusMeters === 300 || saved.mapRadiusMeters === 500 || saved.mapRadiusMeters === 1000) {
+      if (saved.mapRadiusMeters === 500 || saved.mapRadiusMeters === 1000 || saved.mapRadiusMeters === 1500) {
         setMapRadiusMeters(saved.mapRadiusMeters);
       } else if (saved.mapRadiusMeters) {
-        setMapRadiusMeters(1000);
+        setMapRadiusMeters(500);
       }
       if (typeof saved.purchasedLikes === 'number') setPurchasedLikes(saved.purchasedLikes);
       if (typeof saved.peerDriftPts === 'number') setPeerDriftPts(saved.peerDriftPts);
@@ -432,12 +431,15 @@ export default function KomaNaviAppPage() {
     let cancelled = false;
     void loadAndMergeUniversityDatabase(ALL_INITIAL_COURSE_CATALOG, RITSUMEI_SYLLABUS, uni).then(async (merged) => {
       if (cancelled) return;
-      let nextCatalog = merged.updatedAt ? merged.catalog : ALL_INITIAL_COURSE_CATALOG;
-      if (merged.updatedAt) {
-        setSyllabusCourses(merged.syllabus);
-        if (merged.uniRule?.capLimit) {
-          setGraduationSettings((prev) => ({ ...prev, capLimit: merged.uniRule?.capLimit ?? prev.capLimit }));
-        }
+      let nextCatalog = merged.catalog;
+      setSyllabusCourses(merged.syllabus);
+      if (merged.uniRule) {
+        setGraduationSettings((prev) => ({
+          ...prev,
+          capLimit: merged.uniRule?.capLimit ?? prev.capLimit,
+          requiredTotalCredits: merged.uniRule?.requiredTotalCredits ?? prev.requiredTotalCredits,
+          gpaScale: merged.uniRule?.gpaScale ?? prev.gpaScale,
+        }));
       }
 
       if (isSupabaseConfigured) {
@@ -882,7 +884,8 @@ export default function KomaNaviAppPage() {
                 return;
               }
               const target = e.target as HTMLElement;
-              if (target.closest('[data-no-chapter-swipe="strict"], .leaflet-container, .gm-style, input, textarea, select, option')) {
+              const allowChapterSwipe = Boolean(target.closest('[data-allow-chapter-swipe="true"]'));
+              if (!allowChapterSwipe && target.closest('[data-no-chapter-swipe="strict"], .leaflet-container, .gm-style, input, textarea, select, option')) {
                 return;
               }
               const hScroll = target.closest('[data-no-chapter-swipe]') as HTMLElement | null;
@@ -922,7 +925,8 @@ export default function KomaNaviAppPage() {
               // Guard screen left/right 12px edges for Android system back gesture
               if (relX < 12 || relX > rect.width - 12) return;
               const target = e.target as HTMLElement;
-              if (target.closest('input, textarea, select, option, [data-no-chapter-swipe="strict"], .leaflet-container, .gm-style')) return;
+              const allowChapterSwipe = Boolean(target.closest('[data-allow-chapter-swipe="true"]'));
+              if (!allowChapterSwipe && target.closest('input, textarea, select, option, [data-no-chapter-swipe="strict"], .leaflet-container, .gm-style')) return;
               const noSwipeEl = target.closest('[data-no-chapter-swipe]') as HTMLElement | null;
               if (noSwipeEl && noSwipeEl.scrollWidth > noSwipeEl.clientWidth + 2) return;
               swipeState.current = {
@@ -1000,7 +1004,8 @@ export default function KomaNaviAppPage() {
               const relX = e.clientX - rect.left;
               if (relX < 12 || relX > rect.width - 12) return;
               const target = e.target as HTMLElement;
-              if (target.closest('input, textarea, select, option, [data-no-chapter-swipe="strict"], .leaflet-container, .gm-style')) return;
+              const allowChapterSwipe = Boolean(target.closest('[data-allow-chapter-swipe="true"]'));
+              if (!allowChapterSwipe && target.closest('input, textarea, select, option, [data-no-chapter-swipe="strict"], .leaflet-container, .gm-style')) return;
               swipeState.current = {
                 mode: 'pending',
                 sx: e.clientX,
@@ -1604,6 +1609,14 @@ export default function KomaNaviAppPage() {
                   myKonomiCards={myKonomiCards}
                   mySpecs={mySpecs}
                   myPhotos={myPhotos}
+                  asiatoNotifEnabled={asiatoNotifEnabled}
+                  onToggleAsiatoNotif={() => {
+                    setAsiatoNotifEnabled((prev) => {
+                      const next = !prev;
+                      showToast(next ? '🐾 足あと通知をONにしました' : '足あと通知をOFFにしました');
+                      return next;
+                    });
+                  }}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
                   showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 4 && !dismissedTips.includes('komatomo_modal_v1')}
@@ -2150,7 +2163,8 @@ export default function KomaNaviAppPage() {
             setTutorialCompletedSteps([]);
             setShowMyPage(false);
             setOnboarded(false);
-            showToast('アカウントを削除しました');
+            if (email) void recordAccountDeletionCooldown(email);
+            showToast('アカウントを初期化しました（30日間は再登録制限・復旧可能）');
           }}
           onStartInteractiveTutorial={() => {
             setShowMyPage(false);

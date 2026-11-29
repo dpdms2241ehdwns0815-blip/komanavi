@@ -1,0 +1,803 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "立教大学専用DB",
+  "universityId": "rikkyo",
+  "universityName": "立教大学",
+  "shortName": "立教",
+  "domain": "@rikkyo.ac.jp",
+  "syllabusPublicUrl": "https://sy.rikkyo.ac.jp/",
+  "universityRules": {
+    "立教大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "成績評価はS（4点）・A（3点）・B（2点）・C（1点）を合格、D（0点）を不合格とする5段階で、4.00満点のGPAを算出します。S〜Cの修得単位数に各グレードポイントを乗じた合計を、不合格科目を含む総履修登録単位数で除して計算します。大学設置基準に基づく単位実質化のため、学部・学年ごとに学期および年間の履修登録上限単位が設定されています。全学共通科目によるリベラルアーツ教育と各学部の専門科目を組み合わせて124単位以上を修得します。",
+      "faculties": [
+        "文学部",
+        "異文化コミュニケーション学部",
+        "経済学部",
+        "経営学部",
+        "理学部",
+        "環境学部",
+        "社会学部",
+        "法学部",
+        "観光学部",
+        "コミュニティ福祉学部",
+        "現代心理学部",
+        "スポーツウエルネス学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "文学部",
+      "departments": [
+        "キリスト教学科",
+        "文学科",
+        "史学科",
+        "教育学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。池袋キャンパスで全学共通科目と各学科・専修の専門演習および卒業論文を履修。"
+    },
+    {
+      "name": "異文化コミュニケーション学部",
+      "departments": [
+        "異文化コミュニケーション学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。池袋キャンパスで多言語教育および海外留学プログラムを組み込んだ専門科目を履修。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "経済政策学科",
+        "会計ファイナンス学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。池袋キャンパスで経済理論・データ分析・会計ファイナンス科目と少人数演習を履修。"
+    },
+    {
+      "name": "経営学部",
+      "departments": [
+        "経営学科",
+        "国際経営学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。池袋キャンパスでリーダーシップ教育プログラム（BLP）および専門科目を履修。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数学科",
+        "物理学科",
+        "化学科",
+        "生命理学科"
+      ],
+      "creditRuleNote": "卒業要件124単位以上。池袋キャンパスで少人数実験・演習および4年次の卒業研究を必修として履修。"
+    },
+    {
+      "name": "環境学部",
+      "departments": [
+        "環境学科"
+      ],
+      "creditRuleNote": "2026年4月新設。卒業要件124単位。池袋キャンパスで自然科学と人文・社会科学を融合した環境リーダー育成科目を履修。"
+    },
+    {
+      "name": "社会学部",
+      "departments": [
+        "社会学科",
+        "現代文化学科",
+        "メディア社会学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。池袋キャンパスで社会調査・メディア分析などの実習科目と専門演習を履修。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法学科",
+        "国際ビジネス法学科",
+        "政治学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。池袋キャンパスで法律・政治専門科目を履修（法学科法曹コースは3年早期卒業制度にも対応）。"
+    },
+    {
+      "name": "観光学部",
+      "departments": [
+        "観光学科",
+        "交流文化学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。新座キャンパスで観光ビジネス・地域政策・異文化交流に関する専門科目および実習を履修。"
+    },
+    {
+      "name": "コミュニティ福祉学部",
+      "departments": [
+        "コミュニティ政策学科",
+        "福祉学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。新座キャンパスで地域政策・社会福祉の理論と現場実習科目を履修。"
+    },
+    {
+      "name": "現代心理学部",
+      "departments": [
+        "心理学科",
+        "映像身体学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。新座キャンパスで心理学実験・臨床領域や映像・身体表現の専門実習科目を履修。"
+    },
+    {
+      "name": "スポーツウエルネス学部",
+      "departments": [
+        "スポーツウエルネス学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。新座キャンパスでスポーツ科学・健康科学の講義・実技・演習科目を履修。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "ikebukuro",
+      "name": "池袋キャンパス",
+      "station": "池袋駅",
+      "roadMain": "立教通り",
+      "roadSub": "要町通り",
+      "riverName": "谷端川緑道",
+      "center": [
+        35.7295,
+        139.7031
+      ],
+      "boundary": [
+        [
+          35.7317,
+          139.7003
+        ],
+        [
+          35.7317,
+          139.7059
+        ],
+        [
+          35.7273,
+          139.7059
+        ],
+        [
+          35.7273,
+          139.7003
+        ]
+      ]
+    },
+    {
+      "code": "niiza",
+      "name": "新座キャンパス",
+      "station": "志木駅",
+      "roadMain": "志木街道",
+      "roadSub": "川越街道",
+      "riverName": "柳瀬川",
+      "center": [
+        35.8141,
+        139.5666
+      ],
+      "boundary": [
+        [
+          35.8171,
+          139.5628
+        ],
+        [
+          35.8171,
+          139.5704
+        ],
+        [
+          35.8111,
+          139.5704
+        ],
+        [
+          35.8111,
+          139.5628
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "立教大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "異文化コミュニケーション学部 担当教員",
+      "faculty": "異文化コミュニケーション学部",
+      "specialty": "立教大学 異文化コミュニケーション学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "立教大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "経営学部 担当教員",
+      "faculty": "経営学部",
+      "specialty": "立教大学 経営学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "立教大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "環境学部 担当教員",
+      "faculty": "環境学部",
+      "specialty": "立教大学 環境学部の基幹科目を担当。"
+    },
+    {
+      "name": "社会学部 担当教員",
+      "faculty": "社会学部",
+      "specialty": "立教大学 社会学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "立教大学 法学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "rikkyo:RIKK-001",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "池袋キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "立教大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 立教大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-002",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "RIKK-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "池袋キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "立教大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 立教大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-003",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-003",
+      "day": 2,
+      "period": 3,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "池袋キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "立教大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 立教大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-004",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "RIKK-004",
+      "day": 3,
+      "period": 4,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "池袋キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "立教大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 立教大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-005",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "新座キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-005",
+      "day": 4,
+      "period": 1,
+      "title": "経営学総論",
+      "professor": "経営学部 担当教員",
+      "room": "新座キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "事例分析レポート",
+      "tags": [
+        "#事例研究",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "立教大学 経営学部の開講科目「経営学総論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "経営学総論 offered by 経営学部 at 立教大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "事例分析レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-006",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "新座キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "RIKK-006",
+      "day": 0,
+      "period": 2,
+      "title": "財務会計入門",
+      "professor": "経営学部 担当教員",
+      "room": "新座キャンパス 160教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / 演習 30%",
+      "examInfo": "電卓持込可",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "立教大学 経営学部の開講科目「財務会計入門」。期末試験 70% / 演習 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "財務会計入門 offered by 経営学部 at 立教大学. Graded via 期末試験 70% / 演習 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "電卓持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-007",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-007",
+      "day": 1,
+      "period": 3,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "池袋キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "立教大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 立教大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-008",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "RIKK-008",
+      "day": 2,
+      "period": 4,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "池袋キャンパス 180教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "立教大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 立教大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-009",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "新座キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-009",
+      "day": 3,
+      "period": 1,
+      "title": "環境学部基礎演習",
+      "professor": "環境学部 担当教員",
+      "room": "新座キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "立教大学 環境学部の開講科目「環境学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "環境学部基礎演習 offered by 環境学部 at 立教大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-010",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "RIKK-010",
+      "day": 4,
+      "period": 2,
+      "title": "社会学概論",
+      "professor": "社会学部 担当教員",
+      "room": "池袋キャンパス 200教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / リアクション 30%",
+      "examInfo": "2500字レポート",
+      "tags": [
+        "#レポート中心",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "立教大学 社会学部の開講科目「社会学概論」。期末レポート 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "社会学概論 offered by 社会学部 at 立教大学. Graded via 期末レポート 70% / リアクション 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2500字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-011",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-011",
+      "day": 0,
+      "period": 3,
+      "title": "メディア論",
+      "professor": "社会学部 担当教員",
+      "room": "池袋キャンパス 210教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 60% / 出席 40%",
+      "examInfo": "テーマ自由レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "立教大学 社会学部の開講科目「メディア論」。期末レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "メディア論 offered by 社会学部 at 立教大学. Graded via 期末レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマ自由レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-012",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "新座キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "RIKK-012",
+      "day": 1,
+      "period": 4,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "新座キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "立教大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 立教大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-013",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "新座キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-013",
+      "day": 2,
+      "period": 1,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "新座キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "立教大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 立教大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-GEN14",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-GEN14",
+      "day": 3,
+      "period": 2,
+      "title": "Academic English I",
+      "professor": "立教大学 全学共通担当教員",
+      "room": "池袋キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "立教大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 立教大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "rikkyo:RIKK-GEN15",
+      "universityId": "rikkyo",
+      "universityName": "立教大学",
+      "campusName": "池袋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "RIKK-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "データリテラシー入門",
+      "professor": "立教大学 全学共通担当教員",
+      "room": "池袋キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "立教大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 立教大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "立教大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

@@ -1,0 +1,820 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "大阪大学専用DB",
+  "universityId": "osaka",
+  "universityName": "大阪大学",
+  "shortName": "阪大",
+  "domain": "@ecs.osaka-u.ac.jp",
+  "syllabusPublicUrl": "https://koan.osaka-u.ac.jp/syllabus_ex/campus",
+  "universityRules": {
+    "大阪大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "2026年度以降入学者より9段階評価（A+＝4.0、A＝3.7、A-＝3.3、B+＝3.0、B＝2.7、C+＝2.3、C＝2.0、C-＝1.0、F＝0.0）による4.0満点のGPA制度を採用している。学期GPAおよび通算GPAは、対象科目の「単位数×GP」の総和を履修登録単位数の総和で除して算出する。履修取消期間内にKOANで申請した科目は算出から除外されるが、履修放棄した科目や不正行為により無効となった科目はF（GP＝0.0）として算入される。不合格科目を再履修して合格した場合でも、過去の不合格評価は通算GPAの算出対象に残る。",
+      "faculties": [
+        "文学部",
+        "人間科学部",
+        "外国語学部",
+        "法学部",
+        "経済学部",
+        "理学部",
+        "医学部",
+        "歯学部",
+        "薬学部",
+        "工学部",
+        "基礎工学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "文学部",
+      "departments": [
+        "人文学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。全学共通教育科目と人文学科の専門科目および卒業論文を修得する。"
+    },
+    {
+      "name": "人間科学部",
+      "departments": [
+        "人間科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。行動学・社会学・教育学・共生学の4学科目群から専門科目と卒業研究を履修する。"
+    },
+    {
+      "name": "外国語学部",
+      "departments": [
+        "外国語学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。25の専攻語に分属し、高度な言語運用科目と地域文化・言語学の専門科目を修得する。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法学科",
+        "国際公共政策学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。共通教育科目に加え、法律・政治・国際公共政策の基幹および展開科目を履修する。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済・経営学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。経済学・経営学の基礎科目と少人数演習（ゼミナール）および卒業論文等を修得する。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "数学科",
+        "物理学科",
+        "化学科",
+        "生物科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。自然科学系の専門基礎・実験実習科目を段階的に履修し、4年次に特別研究を行う。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科",
+        "保健学科"
+      ],
+      "creditRuleNote": "医学科は6年制で基礎医学・臨床医学および臨床実習の全必修単位を修得。保健学科は4年制で124単位以上を要する。"
+    },
+    {
+      "name": "歯学部",
+      "departments": [
+        "歯学科"
+      ],
+      "creditRuleNote": "6年制課程。全学共通教育科目に加え、基礎歯学・臨床歯学の講義・実習および臨床実習を修了する必要がある。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "薬学科"
+      ],
+      "creditRuleNote": "全6年制課程。薬学専門科目、実務実習および卒業研究を含め所定の卒業要件単位を修得し、薬剤師国家試験受験資格を得る。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "応用自然科学科",
+        "応用理工学科",
+        "電子情報工学科",
+        "環境・エネルギー工学科",
+        "地球総合工学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。1〜2年次に共通教育と専門基礎を学び、各学科目の専門講義・実験および卒業研究を修了する。"
+    },
+    {
+      "name": "基礎工学部",
+      "departments": [
+        "電子物理科学科",
+        "化学応用科学科",
+        "システム科学科",
+        "情報科学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上。理学と工学の融合カリキュラムにより専門基礎・実験科目と特別研究を修得する。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "toyonaka",
+      "name": "豊中キャンパス",
+      "station": "阪急宝塚線 石橋阪大前駅・大阪モノレール 柴原阪大前駅",
+      "roadMain": "国道176号",
+      "roadSub": "大阪府道2号大阪中央環状線",
+      "riverName": "千里川・待兼山",
+      "center": [
+        34.8056,
+        135.4556
+      ],
+      "boundary": [
+        [
+          34.8111,
+          135.4491
+        ],
+        [
+          34.8111,
+          135.4621
+        ],
+        [
+          34.8001,
+          135.4621
+        ],
+        [
+          34.8001,
+          135.4491
+        ]
+      ]
+    },
+    {
+      "code": "suita",
+      "name": "吹田キャンパス",
+      "station": "大阪モノレール 阪大病院前駅・阪急千里線 北千里駅",
+      "roadMain": "大阪府道2号大阪中央環状線",
+      "roadSub": "万博外周道路",
+      "riverName": "山田川・万博記念公園",
+      "center": [
+        34.8224,
+        135.524
+      ],
+      "boundary": [
+        [
+          34.8289,
+          135.5165
+        ],
+        [
+          34.8289,
+          135.5315
+        ],
+        [
+          34.8159,
+          135.5315
+        ],
+        [
+          34.8159,
+          135.5165
+        ]
+      ]
+    },
+    {
+      "code": "minoh",
+      "name": "箕面キャンパス",
+      "station": "北大阪急行線 箕面船場阪大前駅",
+      "roadMain": "国道423号（新御堂筋）",
+      "roadSub": "国道171号",
+      "riverName": "千里川・箕面船場",
+      "center": [
+        34.8195,
+        135.4892
+      ],
+      "boundary": [
+        [
+          34.8225,
+          135.4857
+        ],
+        [
+          34.8225,
+          135.4927
+        ],
+        [
+          34.8165,
+          135.4927
+        ],
+        [
+          34.8165,
+          135.4857
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "大阪大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "人間科学部 担当教員",
+      "faculty": "人間科学部",
+      "specialty": "大阪大学 人間科学部の基幹科目を担当。"
+    },
+    {
+      "name": "外国語学部 担当教員",
+      "faculty": "外国語学部",
+      "specialty": "大阪大学 外国語学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "大阪大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "大阪大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "大阪大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "医学部 担当教員",
+      "faculty": "医学部",
+      "specialty": "大阪大学 医学部の基幹科目を担当。"
+    },
+    {
+      "name": "歯学部 担当教員",
+      "faculty": "歯学部",
+      "specialty": "大阪大学 歯学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "osaka:OSAK-001",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "豊中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "豊中キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "大阪大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 大阪大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-002",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "豊中キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OSAK-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "豊中キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "大阪大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 大阪大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-003",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "吹田キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-003",
+      "day": 2,
+      "period": 3,
+      "title": "人間科学部基礎演習",
+      "professor": "人間科学部 担当教員",
+      "room": "吹田キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "大阪大学 人間科学部の開講科目「人間科学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "人間科学部基礎演習 offered by 人間科学部 at 大阪大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-004",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "箕面キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OSAK-004",
+      "day": 3,
+      "period": 4,
+      "title": "外国語学部基礎演習",
+      "professor": "外国語学部 担当教員",
+      "room": "箕面キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "大阪大学 外国語学部の開講科目「外国語学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "外国語学部基礎演習 offered by 外国語学部 at 大阪大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-005",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "豊中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-005",
+      "day": 4,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "豊中キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "大阪大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 大阪大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-006",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "豊中キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OSAK-006",
+      "day": 0,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "豊中キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "大阪大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 大阪大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-007",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "吹田キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-007",
+      "day": 1,
+      "period": 3,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "吹田キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "大阪大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 大阪大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-008",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "吹田キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OSAK-008",
+      "day": 2,
+      "period": 4,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "吹田キャンパス 180教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "大阪大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 大阪大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-009",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "箕面キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-009",
+      "day": 3,
+      "period": 1,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "箕面キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "大阪大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 大阪大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-010",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "箕面キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OSAK-010",
+      "day": 4,
+      "period": 2,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "箕面キャンパス 200教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "大阪大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 大阪大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-011",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "豊中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-011",
+      "day": 0,
+      "period": 3,
+      "title": "基礎生命科学",
+      "professor": "医学部 担当教員",
+      "room": "豊中キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "大阪大学 医学部の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医学部 at 大阪大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-012",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "豊中キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "OSAK-012",
+      "day": 1,
+      "period": 4,
+      "title": "医療倫理学",
+      "professor": "医学部 担当教員",
+      "room": "豊中キャンパス 220教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "大阪大学 医学部の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医学部 at 大阪大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-013",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "吹田キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-013",
+      "day": 2,
+      "period": 1,
+      "title": "歯学部基礎演習",
+      "professor": "歯学部 担当教員",
+      "room": "吹田キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "大阪大学 歯学部の開講科目「歯学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "歯学部基礎演習 offered by 歯学部 at 大阪大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-GEN14",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "豊中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-GEN14",
+      "day": 3,
+      "period": 2,
+      "title": "Academic English I",
+      "professor": "大阪大学 全学共通担当教員",
+      "room": "豊中キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "大阪大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 大阪大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "osaka:OSAK-GEN15",
+      "universityId": "osaka",
+      "universityName": "大阪大学",
+      "campusName": "豊中キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "OSAK-GEN15",
+      "day": 4,
+      "period": 3,
+      "title": "データリテラシー入門",
+      "professor": "大阪大学 全学共通担当教員",
+      "room": "豊中キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "大阪大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 大阪大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "大阪大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

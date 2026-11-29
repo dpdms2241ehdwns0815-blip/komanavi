@@ -1,0 +1,957 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "帝京大学専用DB",
+  "universityId": "teikyo",
+  "universityName": "帝京大学",
+  "shortName": "帝京",
+  "domain": "@stu.teikyo-u.ac.jp",
+  "syllabusPublicUrl": "https://www.teikyo-u.ac.jp/student",
+  "universityRules": {
+    "帝京大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 22,
+      "gpaFormulaNote": "帝京大学ではS（90点以上）を4.0、A（80点台）を3.0、B（70点台）を2.0、C（60点台）を1.0、不合格を0.0とする4.0満点のGPA制度を導入しています。各評価の修得単位数にGPを乗じた総和を履修登録単位数の総和で除して算出されます。原則として授業時間数の3分の2以上の出席と60点以上の評価で単位が認定されます。履修制限単位数が設定されており、2年次以上でGPAが3.2を超える学生には各学期2単位の追加履修が認められる制度があります。",
+      "faculties": [
+        "医学部",
+        "薬学部",
+        "経済学部",
+        "法学部",
+        "文学部",
+        "外国語学部",
+        "教育学部",
+        "理工学部",
+        "医療技術学部",
+        "福岡医療技術学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科"
+      ],
+      "creditRuleNote": "6年制一貫教育で所定の教養・基礎医学・臨床医学および臨床実習単位をすべて修得する必要があります。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "薬学科"
+      ],
+      "creditRuleNote": "6年制課程で薬学専門科目および病院・薬局での実務実習を含む卒業要件単位を修得します。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "国際経済学科",
+        "地域経済学科",
+        "経営学科",
+        "観光経営学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、共通基礎科目・専門必修および展開総合科目を体系的に履修します。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科",
+        "政治学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、法律・政治分野の基礎から実践演習までを段階的に修得します。"
+    },
+    {
+      "name": "文学部",
+      "departments": [
+        "日本文化学科",
+        "史学科",
+        "社会学科",
+        "心理学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、各学科の専門演習および卒業論文または卒業研究の修得が求められます。"
+    },
+    {
+      "name": "外国語学部",
+      "departments": [
+        "外国語学科",
+        "国際日本学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、専攻言語の運用科目と留学・異文化理解関連科目を組み合わせて履修します。"
+    },
+    {
+      "name": "教育学部",
+      "departments": [
+        "教育文化学科",
+        "初等教育学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、教員免許・保育士資格の取得に対応した教育実習・演習単位を含みます。"
+    },
+    {
+      "name": "理工学部",
+      "departments": [
+        "総合理工学科",
+        "データサイエンス学科",
+        "情報科学科（通信教育課程）"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、宇都宮キャンパスまたは通信教育課程で所定の実験・演習・卒業研究を修得します。"
+    },
+    {
+      "name": "医療技術学部",
+      "departments": [
+        "視能矯正学科",
+        "看護学科",
+        "診療放射線学科",
+        "臨床検査学科",
+        "スポーツ医療学科",
+        "柔道整復学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、各医療系国家資格の受験資格に必要な専門講義・臨地実習単位を修得します。"
+    },
+    {
+      "name": "福岡医療技術学部",
+      "departments": [
+        "理学療法学科",
+        "作業療法学科",
+        "看護学科",
+        "診療放射線学科",
+        "医療技術学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、福岡キャンパスにて医療専門科目と病院・施設での臨床実習を修得します。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "itabashi",
+      "name": "板橋キャンパス",
+      "station": "JR埼京線 十条駅",
+      "roadMain": "環七通り（東京都道318号）",
+      "roadSub": "中山道（国道17号）",
+      "riverName": "石神井川",
+      "center": [
+        35.7606,
+        139.7176
+      ],
+      "boundary": [
+        [
+          35.7628,
+          139.715
+        ],
+        [
+          35.7628,
+          139.7202
+        ],
+        [
+          35.7584,
+          139.7202
+        ],
+        [
+          35.7584,
+          139.715
+        ]
+      ]
+    },
+    {
+      "code": "hachioji",
+      "name": "八王子キャンパス",
+      "station": "多摩モノレール 大塚・帝京大学駅",
+      "roadMain": "野猿街道（東京都道20号）",
+      "roadSub": "多摩モノレール通り",
+      "riverName": "大栗川",
+      "center": [
+        35.6366,
+        139.4237
+      ],
+      "boundary": [
+        [
+          35.6398,
+          139.4197
+        ],
+        [
+          35.6398,
+          139.4277
+        ],
+        [
+          35.6334,
+          139.4277
+        ],
+        [
+          35.6334,
+          139.4197
+        ]
+      ]
+    },
+    {
+      "code": "utsunomiya",
+      "name": "宇都宮キャンパス",
+      "station": "JR東北本線 宇都宮駅",
+      "roadMain": "国道119号（宇都宮環状道路）",
+      "roadSub": "豊郷台通り",
+      "riverName": "田川",
+      "center": [
+        36.6079,
+        139.9038
+      ],
+      "boundary": [
+        [
+          36.6109,
+          139.9002
+        ],
+        [
+          36.6109,
+          139.9074
+        ],
+        [
+          36.6049,
+          139.9074
+        ],
+        [
+          36.6049,
+          139.9002
+        ]
+      ]
+    },
+    {
+      "code": "fukuoka",
+      "name": "福岡キャンパス",
+      "station": "JR鹿児島本線・西鉄天神大牟田線 大牟田駅",
+      "roadMain": "国道208号",
+      "roadSub": "国道389号",
+      "riverName": "大牟田川・有明海",
+      "center": [
+        33.0297,
+        130.4408
+      ],
+      "boundary": [
+        [
+          33.0317,
+          130.4383
+        ],
+        [
+          33.0317,
+          130.4433
+        ],
+        [
+          33.0277,
+          130.4433
+        ],
+        [
+          33.0277,
+          130.4383
+        ]
+      ]
+    },
+    {
+      "code": "kasumigaseki",
+      "name": "霞ヶ関キャンパス",
+      "station": "東京メトロ丸ノ内線・日比谷線・千代田線 霞ケ関駅",
+      "roadMain": "日比谷通り（国道1号）",
+      "roadSub": "内堀通り",
+      "riverName": "日比谷公園・皇居外苑",
+      "center": [
+        35.6752,
+        139.7523
+      ],
+      "boundary": [
+        [
+          35.6764,
+          139.7508
+        ],
+        [
+          35.6764,
+          139.7538
+        ],
+        [
+          35.674,
+          139.7538
+        ],
+        [
+          35.674,
+          139.7508
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "医学部 担当教員",
+      "faculty": "医学部",
+      "specialty": "帝京大学 医学部の基幹科目を担当。"
+    },
+    {
+      "name": "薬学部 担当教員",
+      "faculty": "薬学部",
+      "specialty": "帝京大学 薬学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "帝京大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "帝京大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "帝京大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "外国語学部 担当教員",
+      "faculty": "外国語学部",
+      "specialty": "帝京大学 外国語学部の基幹科目を担当。"
+    },
+    {
+      "name": "教育学部 担当教員",
+      "faculty": "教育学部",
+      "specialty": "帝京大学 教育学部の基幹科目を担当。"
+    },
+    {
+      "name": "理工学部 担当教員",
+      "faculty": "理工学部",
+      "specialty": "帝京大学 理工学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "teikyo:TEIK-001",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "板橋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-001",
+      "day": 0,
+      "period": 1,
+      "title": "基礎生命科学",
+      "professor": "医学部 担当教員",
+      "room": "板橋キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "帝京大学 医学部の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医学部 at 帝京大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-002",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "板橋キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TEIK-002",
+      "day": 1,
+      "period": 2,
+      "title": "医療倫理学",
+      "professor": "医学部 担当教員",
+      "room": "板橋キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "帝京大学 医学部の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医学部 at 帝京大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-003",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "八王子キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-003",
+      "day": 2,
+      "period": 3,
+      "title": "基礎有機化学",
+      "professor": "薬学部 担当教員",
+      "room": "八王子キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "帝京大学 薬学部の開講科目「基礎有機化学」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎有機化学 offered by 薬学部 at 帝京大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-004",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "八王子キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TEIK-004",
+      "day": 3,
+      "period": 4,
+      "title": "薬学概論",
+      "professor": "薬学部 担当教員",
+      "room": "八王子キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "筆記・レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "帝京大学 薬学部の開講科目「薬学概論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "薬学概論 offered by 薬学部 at 帝京大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-005",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "宇都宮キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-005",
+      "day": 4,
+      "period": 1,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "宇都宮キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "帝京大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 帝京大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-006",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "宇都宮キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TEIK-006",
+      "day": 0,
+      "period": 2,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "宇都宮キャンパス 160教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "帝京大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 帝京大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-007",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "福岡キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-007",
+      "day": 1,
+      "period": 3,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "福岡キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "帝京大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 帝京大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-008",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "福岡キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TEIK-008",
+      "day": 2,
+      "period": 4,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "福岡キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "帝京大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 帝京大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-009",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "霞ヶ関キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-009",
+      "day": 3,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "霞ヶ関キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "帝京大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 帝京大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-010",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "霞ヶ関キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TEIK-010",
+      "day": 4,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "霞ヶ関キャンパス 200教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "帝京大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 帝京大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-011",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "板橋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-011",
+      "day": 0,
+      "period": 3,
+      "title": "外国語学部基礎演習",
+      "professor": "外国語学部 担当教員",
+      "room": "板橋キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "帝京大学 外国語学部の開講科目「外国語学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "外国語学部基礎演習 offered by 外国語学部 at 帝京大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-012",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "八王子キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TEIK-012",
+      "day": 1,
+      "period": 4,
+      "title": "教育心理学",
+      "professor": "教育学部 担当教員",
+      "room": "八王子キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / リアクション 40%",
+      "examInfo": "論述・選択",
+      "tags": [
+        "#出席重視",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "帝京大学 教育学部の開講科目「教育心理学」。期末試験 60% / リアクション 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育心理学 offered by 教育学部 at 帝京大学. Graded via 期末試験 60% / リアクション 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 60% / リアクション 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述・選択 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-013",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "八王子キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-013",
+      "day": 2,
+      "period": 1,
+      "title": "教育社会学",
+      "professor": "教育学部 担当教員",
+      "room": "八王子キャンパス 230教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "テーマレポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "帝京大学 教育学部の開講科目「教育社会学」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育社会学 offered by 教育学部 at 帝京大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマレポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-014",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "宇都宮キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "TEIK-014",
+      "day": 3,
+      "period": 2,
+      "title": "線形代数学Ⅰ",
+      "professor": "理工学部 担当教員",
+      "room": "宇都宮キャンパス 240教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 演習課題 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "帝京大学 理工学部の開講科目「線形代数学Ⅰ」。期末試験 70% / 演習課題 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "線形代数学Ⅰ offered by 理工学部 at 帝京大学. Graded via 期末試験 70% / 演習課題 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習課題 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-015",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "宇都宮キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-015",
+      "day": 4,
+      "period": 3,
+      "title": "プログラミング基礎",
+      "professor": "理工学部 担当教員",
+      "room": "宇都宮キャンパス 250教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "実技課題 70% / 小テスト 30%",
+      "examInfo": "コード提出",
+      "tags": [
+        "#課題中心",
+        "#PC必須"
+      ],
+      "summary": {
+        "jp": "帝京大学 理工学部の開講科目「プログラミング基礎」。実技課題 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "プログラミング基礎 offered by 理工学部 at 帝京大学. Graded via 実技課題 70% / 小テスト 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "実技課題 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "コード提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-GEN16",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "板橋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-GEN16",
+      "day": 0,
+      "period": 4,
+      "title": "Academic English I",
+      "professor": "帝京大学 全学共通担当教員",
+      "room": "板橋キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "帝京大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 帝京大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "teikyo:TEIK-GEN17",
+      "universityId": "teikyo",
+      "universityName": "帝京大学",
+      "campusName": "板橋キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "TEIK-GEN17",
+      "day": 1,
+      "period": 1,
+      "title": "データリテラシー入門",
+      "professor": "帝京大学 全学共通担当教員",
+      "room": "板橋キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "帝京大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 帝京大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "帝京大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

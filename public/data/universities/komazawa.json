@@ -1,0 +1,745 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "駒澤大学専用DB",
+  "universityId": "komazawa",
+  "universityName": "駒澤大学",
+  "shortName": "駒澤",
+  "domain": "@komazawa-u.ac.jp",
+  "syllabusPublicUrl": "https://www.komazawa-u.ac.jp/campuslife/studies/undergraduate/registration/syllabus.html",
+  "universityRules": {
+    "駒澤大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "駒澤大学では4.0満点のGPA制度を導入しており、S（90〜100点）を4.0、A（80〜89点）を3.0、B（70〜79点）を2.0、C（60〜69点）を1.0、F（59点以下）を0.0のグレードポイントとして換算します。各科目のGPに単位数を乗じた総計を総履修単位数で除して算出され、進級規程の判定や奨学金選考の基準となります。年間履修制限単位数は学科ごとに標準48単位（半期24単位相当）ですが、前年度GPAが一定基準（3.6以上等）を満たす優秀者には上限緩和が認められます。全7学部が世田谷区の駒沢キャンパスに集結し、仏教・禅の精神に基づく教養教育と専門教育を一体的に展開しています。",
+      "faculties": [
+        "仏教学部",
+        "文学部",
+        "経済学部",
+        "法学部",
+        "経営学部",
+        "医療健康科学部",
+        "グローバル・メディア・スタディーズ学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "仏教学部",
+      "departments": [
+        "禅学科",
+        "仏教学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。駒沢キャンパス所属で、宗教学概論・仏教学演習・卒業論文を必修とし禅学および仏教学を修得する。"
+    },
+    {
+      "name": "文学部",
+      "departments": [
+        "国文学科",
+        "英米文学科",
+        "地理学科",
+        "歴史学科",
+        "社会学科",
+        "心理学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。駒沢キャンパス所属で、6学科（地理2専攻・歴史3専攻・社会2専攻を含む）の専門演習と卒業論文を履修する。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "商学科",
+        "現代応用経済学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。駒沢キャンパス所属で、1年次新入生セミナーと2年次以降の少人数専門演習を軸に学科横断履修を行う。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法律学科（フレックスA）",
+        "法律学科（フレックスB）",
+        "政治学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。駒沢キャンパス所属で、昼間主体のフレックスAと夕方・夜間活用型のフレックスBおよび政治学科を編成する。"
+    },
+    {
+      "name": "経営学部",
+      "departments": [
+        "経営学科",
+        "市場戦略学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。駒沢キャンパス所属で、経営・会計・経済・経営科学・マーケティングの5領域を実践的に修得する。"
+    },
+    {
+      "name": "医療健康科学部",
+      "departments": [
+        "診療放射線技術科学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。駒沢キャンパス所属で、診療放射線技師国家試験受験資格に対応する専門実験・臨床実習を必修とする。"
+    },
+    {
+      "name": "グローバル・メディア・スタディーズ学部",
+      "departments": [
+        "グローバル・メディア学科"
+      ],
+      "creditRuleNote": "卒業必要単位数は124単位。駒沢キャンパス所属で、高度な英語運用能力とデジタルメディア・グローバル社会の学際科目を履修する。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "komazawa",
+      "name": "駒沢キャンパス",
+      "station": "駒沢大学駅（東急田園都市線）",
+      "roadMain": "玉川通り（国道246号）",
+      "roadSub": "駒沢公園通り",
+      "riverName": "駒沢オリンピック公園",
+      "center": [
+        35.6295,
+        139.6606
+      ],
+      "boundary": [
+        [
+          35.6317,
+          139.658
+        ],
+        [
+          35.6317,
+          139.6632
+        ],
+        [
+          35.6273,
+          139.6632
+        ],
+        [
+          35.6273,
+          139.658
+        ]
+      ]
+    },
+    {
+      "code": "fukasawa",
+      "name": "深沢キャンパス",
+      "station": "駒沢大学駅（東急田園都市線）",
+      "roadMain": "駒沢通り",
+      "roadSub": "駒八通り",
+      "riverName": "呑川緑道",
+      "center": [
+        35.6194,
+        139.6552
+      ],
+      "boundary": [
+        [
+          35.6212,
+          139.653
+        ],
+        [
+          35.6212,
+          139.6574
+        ],
+        [
+          35.6176,
+          139.6574
+        ],
+        [
+          35.6176,
+          139.653
+        ]
+      ]
+    },
+    {
+      "code": "tamagawa",
+      "name": "玉川キャンパス",
+      "station": "二子玉川駅（東急田園都市線・大井町線）よりバス",
+      "roadMain": "多摩堤通り",
+      "roadSub": "宇奈根通り",
+      "riverName": "多摩川",
+      "center": [
+        35.6213,
+        139.6079
+      ],
+      "boundary": [
+        [
+          35.6237,
+          139.6051
+        ],
+        [
+          35.6237,
+          139.6107
+        ],
+        [
+          35.6189,
+          139.6107
+        ],
+        [
+          35.6189,
+          139.6051
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "仏教学部 担当教員",
+      "faculty": "仏教学部",
+      "specialty": "駒澤大学 仏教学部の基幹科目を担当。"
+    },
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "駒澤大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "駒澤大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "駒澤大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経営学部 担当教員",
+      "faculty": "経営学部",
+      "specialty": "駒澤大学 経営学部の基幹科目を担当。"
+    },
+    {
+      "name": "医療健康科学部 担当教員",
+      "faculty": "医療健康科学部",
+      "specialty": "駒澤大学 医療健康科学部の基幹科目を担当。"
+    },
+    {
+      "name": "グローバル・メディア・スタディーズ学部 担当教員",
+      "faculty": "グローバル・メディア・スタディーズ学部",
+      "specialty": "駒澤大学 グローバル・メディア・スタディーズ学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "komazawa:KOMA-001",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "駒沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KOMA-001",
+      "day": 0,
+      "period": 1,
+      "title": "仏教学部基礎演習",
+      "professor": "仏教学部 担当教員",
+      "room": "駒沢キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "駒澤大学 仏教学部の開講科目「仏教学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "仏教学部基礎演習 offered by 仏教学部 at 駒澤大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-002",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "深沢キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KOMA-002",
+      "day": 1,
+      "period": 2,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "深沢キャンパス 120教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "駒澤大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 駒澤大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-003",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "深沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KOMA-003",
+      "day": 2,
+      "period": 3,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "深沢キャンパス 130教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "駒澤大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 駒澤大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-004",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "玉川キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KOMA-004",
+      "day": 3,
+      "period": 4,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "玉川キャンパス 140教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "駒澤大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 駒澤大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-005",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "玉川キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KOMA-005",
+      "day": 4,
+      "period": 1,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "玉川キャンパス 150教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "駒澤大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 駒澤大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-006",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "駒沢キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KOMA-006",
+      "day": 0,
+      "period": 2,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "駒沢キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "駒澤大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 駒澤大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-007",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "駒沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KOMA-007",
+      "day": 1,
+      "period": 3,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "駒沢キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "駒澤大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 駒澤大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-008",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "深沢キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KOMA-008",
+      "day": 2,
+      "period": 4,
+      "title": "経営学総論",
+      "professor": "経営学部 担当教員",
+      "room": "深沢キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "事例分析レポート",
+      "tags": [
+        "#事例研究",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "駒澤大学 経営学部の開講科目「経営学総論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "経営学総論 offered by 経営学部 at 駒澤大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "事例分析レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-009",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "深沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KOMA-009",
+      "day": 3,
+      "period": 1,
+      "title": "財務会計入門",
+      "professor": "経営学部 担当教員",
+      "room": "深沢キャンパス 190教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / 演習 30%",
+      "examInfo": "電卓持込可",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "駒澤大学 経営学部の開講科目「財務会計入門」。期末試験 70% / 演習 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "財務会計入門 offered by 経営学部 at 駒澤大学. Graded via 期末試験 70% / 演習 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "電卓持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-010",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "玉川キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KOMA-010",
+      "day": 4,
+      "period": 2,
+      "title": "基礎生命科学",
+      "professor": "医療健康科学部 担当教員",
+      "room": "玉川キャンパス 200教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "駒澤大学 医療健康科学部の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医療健康科学部 at 駒澤大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-011",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "玉川キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KOMA-011",
+      "day": 0,
+      "period": 3,
+      "title": "医療倫理学",
+      "professor": "医療健康科学部 担当教員",
+      "room": "玉川キャンパス 210教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "駒澤大学 医療健康科学部の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医療健康科学部 at 駒澤大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-012",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "駒沢キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KOMA-012",
+      "day": 1,
+      "period": 4,
+      "title": "グローバル・メディア・スタディーズ学部基礎演習",
+      "professor": "グローバル・メディア・スタディーズ学部 担当教員",
+      "room": "駒沢キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 60% / 出席 40%",
+      "examInfo": "期末レポート",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "駒澤大学 グローバル・メディア・スタディーズ学部の開講科目「グローバル・メディア・スタディーズ学部基礎演習」。レポート 60% / 出席 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "グローバル・メディア・スタディーズ学部基礎演習 offered by グローバル・メディア・スタディーズ学部 at 駒澤大学. Graded via レポート 60% / 出席 40%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "レポート 60% / 出席 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "期末レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-GEN13",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "駒沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KOMA-GEN13",
+      "day": 2,
+      "period": 1,
+      "title": "Academic English I",
+      "professor": "駒澤大学 全学共通担当教員",
+      "room": "駒沢キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "駒澤大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 駒澤大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "komazawa:KOMA-GEN14",
+      "universityId": "komazawa",
+      "universityName": "駒澤大学",
+      "campusName": "駒沢キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KOMA-GEN14",
+      "day": 3,
+      "period": 2,
+      "title": "データリテラシー入門",
+      "professor": "駒澤大学 全学共通担当教員",
+      "room": "駒沢キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "駒澤大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 駒澤大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "駒澤大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

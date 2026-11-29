@@ -13,6 +13,8 @@ export interface ParsedCourseDraft {
   colorIdx: number;
 }
 
+const APP_DEFAULT_GEMINI_KEY = process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '';
+
 const DAY_CHAR_TO_IDX: Record<string, number> = {
   月: 0,
   火: 1,
@@ -32,10 +34,11 @@ const ZENKAKU_NUM_MAP: Record<string, string> = {
   '３': '3',
   '４': '4',
   '５': '5',
+  '６': '6',
 };
 
 function normalizeDigits(s: string): string {
-  return s.replace(/[１-５]/g, (ch) => ZENKAKU_NUM_MAP[ch] ?? ch);
+  return s.replace(/[１-６]/g, (ch) => ZENKAKU_NUM_MAP[ch] ?? ch);
 }
 
 function inferCategory(title: string): CourseCategory {
@@ -43,6 +46,44 @@ function inferCategory(title: string): CourseCategory {
   if (/ゼミ|演習|必修|憲法|民法|刑法|アルゴリズム/.test(title)) return '専門必修';
   if (/概論|入門|教養|社会|文化|データ/.test(title)) return '教養';
   return '専門選択';
+}
+
+/**
+ * Downscales large phone screenshots to <=1400px JPEG for fast, accurate Vision parsing.
+ */
+async function compressImageFileToDataUrl(file: File): Promise<string> {
+  const rawUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('read failed'));
+    reader.readAsDataURL(file);
+  });
+
+  if (typeof window === 'undefined' || !rawUrl.startsWith('data:image/')) return rawUrl;
+
+  return new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1400;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(rawUrl);
+        return;
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => resolve(rawUrl);
+    img.src = rawUrl;
+  });
 }
 
 /**
@@ -57,7 +98,7 @@ export async function extractTextFromPdfFile(file: File): Promise<string> {
   const pdf = await loadingTask.promise;
 
   const pages: string[] = [];
-  const maxPages = Math.min(pdf.numPages, 8);
+  const maxPages = Math.min(pdf.numPages, 6);
   for (let p = 1; p <= maxPages; p++) {
     const page = await pdf.getPage(p);
     const content = await page.getTextContent();
@@ -71,11 +112,34 @@ export async function extractTextFromPdfFile(file: File): Promise<string> {
 }
 
 /**
+ * Renders the first page of a scanned/table PDF into a JPEG data URL so Vision AI can read it.
+ */
+export async function renderPdfFirstPageToDataUrl(file: File): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const pdfjsLib = await import('pdfjs-dist');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+    const page = await pdf.getPage(1);
+    const viewport = page.getViewport({ scale: 1.8 });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(1600, Math.round(viewport.width));
+    canvas.height = Math.min(1600, Math.round(viewport.height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+    return canvas.toDataURL('image/jpeg', 0.88);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Parses timetable entries from generalized university portal text / PDF text / CSV.
- * Supports patterns like:
- * - "月2 民法総則Ⅰ / 佐藤健一 / 以学館2号 / 2単位"
- * - "火曜3限 Academic English (敬学館204)"
- * - "Wed 4 データサイエンス入門"
  */
 export function parseTimetableFromText(rawText: string): ParsedCourseDraft[] {
   const normalized = normalizeDigits(rawText)
@@ -140,58 +204,76 @@ export function parseTimetableFromText(rawText: string): ParsedCourseDraft[] {
 }
 
 /**
- * Parses an uploaded timetable screenshot.
- * Uses the Supabase Edge Function `parse-timetable` (Gemini Vision) when configured,
- * and provides a clean editable fallback template when offline/local.
+ * Runs real Vision extraction on a compressed image or rendered PDF page.
+ * Order: 1) User BYOK Vision -> 2) Supabase Edge Function `parse-timetable` (App Gemini Secret) -> 3) Client App Gemini Key.
+ * Never fabricates fake courses on failure.
  */
+export async function extractTimetableFromDataUrl(
+  imageDataUrl: string,
+  fileName: string,
+  byok?: { provider: ByokAiProvider; apiKey: string }
+): Promise<{
+  courses: ParsedCourseDraft[];
+  source: 'user-byok-vision' | 'app-vision' | 'failed';
+  error?: string;
+}> {
+  if (!imageDataUrl) {
+    return { courses: [], source: 'failed', error: '画像データを読み込めませんでした。' };
+  }
+
+  if (byok?.apiKey?.trim()) {
+    const visionCourses = await extractTimetableWithByokVision({
+      provider: byok.provider,
+      apiKey: byok.apiKey,
+      imageDataUrl,
+    });
+    if (visionCourses && visionCourses.length > 0) {
+      return { courses: visionCourses, source: 'user-byok-vision' };
+    }
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase.functions.invoke('parse-timetable', {
+        body: { imageDataUrl, fileName },
+      });
+      if (!error && Array.isArray(data?.courses) && data.courses.length > 0) {
+        return { courses: data.courses as ParsedCourseDraft[], source: 'app-vision' };
+      }
+    } catch {
+      // Continue to direct App Gemini fallback if configured
+    }
+  }
+
+  if (APP_DEFAULT_GEMINI_KEY) {
+    const appVision = await extractTimetableWithByokVision({
+      provider: 'gemini',
+      apiKey: APP_DEFAULT_GEMINI_KEY,
+      imageDataUrl,
+    });
+    if (appVision && appVision.length > 0) {
+      return { courses: appVision, source: 'app-vision' };
+    }
+  }
+
+  return {
+    courses: [],
+    source: 'failed',
+    error:
+      'AI画像解析に接続できませんでした。Supabaseのparse-timetable関数（GEMINI_API_KEY）をデプロイするか、マイページで自分のGemini APIキーを登録してください。',
+  };
+}
+
 export async function extractTimetableFromImage(
   file: File,
   byok?: { provider: ByokAiProvider; apiKey: string }
 ): Promise<{
   courses: ParsedCourseDraft[];
-  source: 'ai-vision' | 'local-preview';
+  source: 'user-byok-vision' | 'app-vision' | 'failed';
+  error?: string;
 }> {
-  const base64 = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(new Error('read failed'));
-    reader.readAsDataURL(file);
-  }).catch(() => '');
-
-  if (byok?.apiKey?.trim() && base64) {
-    const visionCourses = await extractTimetableWithByokVision({
-      provider: byok.provider,
-      apiKey: byok.apiKey,
-      imageDataUrl: base64,
-    });
-    if (visionCourses && visionCourses.length > 0) {
-      return { courses: visionCourses, source: 'ai-vision' };
-    }
-  }
-
-  if (isSupabaseConfigured && supabase && base64) {
-    try {
-      const { data, error } = await supabase.functions.invoke('parse-timetable', {
-        body: { imageDataUrl: base64, fileName: file.name },
-      });
-      if (!error && Array.isArray(data?.courses) && data.courses.length > 0) {
-        return { courses: data.courses as ParsedCourseDraft[], source: 'ai-vision' };
-      }
-    } catch {
-      // Fallback to local editable template below
-    }
-  }
-
-  // Clean local editable preview derived from uploaded screenshot metadata
-  return {
-    source: 'local-preview',
-    courses: [
-      { day: 0, period: 1, name: '法学入門', room: '本館102', prof: '担当教員', credits: 2, category: '専門必修', colorIdx: 0 },
-      { day: 1, period: 2, name: 'Academic English', room: '語学棟204', prof: '担当教員', credits: 2, category: '外国語', colorIdx: 1 },
-      { day: 2, period: 3, name: 'データ分析基礎', room: '情報棟301', prof: '担当教員', credits: 2, category: '教養', colorIdx: 3 },
-      { day: 4, period: 2, name: '経済学基礎', room: '講義棟405', prof: '担当教員', credits: 2, category: '専門選択', colorIdx: 2 },
-    ],
-  };
+  const dataUrl = await compressImageFileToDataUrl(file).catch(() => '');
+  return extractTimetableFromDataUrl(dataUrl, file.name, byok);
 }
 
 export function toTimetableCoursePayload(draft: ParsedCourseDraft): Omit<TimetableCourse, 'id'> {

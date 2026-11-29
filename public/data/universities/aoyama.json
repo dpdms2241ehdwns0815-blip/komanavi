@@ -1,0 +1,758 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "青山学院大学専用DB",
+  "universityId": "aoyama",
+  "universityName": "青山学院大学",
+  "shortName": "青学",
+  "domain": "@aoyama.jp",
+  "syllabusPublicUrl": "https://syllabus.aoyama.ac.jp/",
+  "universityRules": {
+    "青山学院大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "成績は100点法に基づきAA（4点）・A（3点）・B（2点）・C（1点）を合格、XX（0点）を不合格として4.00満点のGPAを算出します。履修登録科目の単位数に評点を乗じた総和を、不合格を含む履修登録総単位数で除して計算します。全学共通教育システム「青山スタンダード」の履修が全学部生に義務付けられています。各年次に最高履修制限単位が定められており、給付奨学金や大学院進学選考等にGPAが活用されます。",
+      "faculties": [
+        "文学部",
+        "教育人間科学部",
+        "経済学部",
+        "法学部",
+        "経営学部",
+        "国際政治経済学部",
+        "総合文化政策学部",
+        "理工学部",
+        "社会情報学部",
+        "地球社会共生学部",
+        "コミュニティ人間科学部"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "文学部",
+      "departments": [
+        "英米文学科",
+        "フランス文学科",
+        "日本文学科",
+        "史学科",
+        "比較芸術学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。青山キャンパスで青山スタンダード科目と各学科の語学・文学・史学専門科目を履修。"
+    },
+    {
+      "name": "教育人間科学部",
+      "departments": [
+        "教育学科",
+        "心理学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。青山キャンパスで教育学・心理学の専門科目および実験・実習科目を履修。"
+    },
+    {
+      "name": "経済学部",
+      "departments": [
+        "経済学科",
+        "現代経済デザイン学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。青山キャンパスで経済理論・統計・政策系科目とゼミナールを体系的に履修。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法学科",
+        "ヒューマンライツ学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。青山キャンパスで法律専門科目や人権・国際法領域の専門科目を履修。"
+    },
+    {
+      "name": "経営学部",
+      "departments": [
+        "経営学科",
+        "マーケティング学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。青山キャンパスで経営学・会計・マーケティングの実践科目およびゼミを履修。"
+    },
+    {
+      "name": "国際政治経済学部",
+      "departments": [
+        "国際政治学科",
+        "国際経済学科",
+        "国際コミュニケーション学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。青山キャンパスで高度な英語運用科目と国際政治・経済・コミュニケーション専門科目を履修。"
+    },
+    {
+      "name": "総合文化政策学部",
+      "departments": [
+        "総合文化政策学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。青山キャンパスで文化・メディア・都市政策に関するラボ演習と専門科目を履修。"
+    },
+    {
+      "name": "理工学部",
+      "departments": [
+        "物理・数理学科",
+        "化学・生命科学科",
+        "電気電子工学科",
+        "機械創造工学科",
+        "経営システム工学科",
+        "情報テクノロジー学科"
+      ],
+      "creditRuleNote": "卒業要件138単位前後（学科により異なる）。相模原キャンパスで実験・演習および卒業研究着手条件を満たして履修。"
+    },
+    {
+      "name": "社会情報学部",
+      "departments": [
+        "社会情報学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。相模原キャンパスで社会・情報・人間の3領域を横断する文理融合カリキュラムを履修。"
+    },
+    {
+      "name": "地球社会共生学部",
+      "departments": [
+        "地球社会共生学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。相模原キャンパスで英語集中履修および東南アジア等への海外留学を組み込んだ専門科目を履修。"
+    },
+    {
+      "name": "コミュニティ人間科学部",
+      "departments": [
+        "コミュニティ人間科学科"
+      ],
+      "creditRuleNote": "卒業要件124単位。相模原キャンパスで地域実習・フィールドワークを重視したコミュニティ関連専門科目を履修。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "aoyama",
+      "name": "青山キャンパス",
+      "station": "表参道駅",
+      "roadMain": "青山通り",
+      "roadSub": "六本木通り",
+      "riverName": "渋谷川",
+      "center": [
+        35.6606,
+        139.7102
+      ],
+      "boundary": [
+        [
+          35.6628,
+          139.7074
+        ],
+        [
+          35.6628,
+          139.713
+        ],
+        [
+          35.6584,
+          139.713
+        ],
+        [
+          35.6584,
+          139.7074
+        ]
+      ]
+    },
+    {
+      "code": "sagamihara",
+      "name": "相模原キャンパス",
+      "station": "淵野辺駅",
+      "roadMain": "国道16号",
+      "roadSub": "県道57号",
+      "riverName": "境川",
+      "center": [
+        35.567,
+        139.4024
+      ],
+      "boundary": [
+        [
+          35.5702,
+          139.3984
+        ],
+        [
+          35.5702,
+          139.4064
+        ],
+        [
+          35.5638,
+          139.4064
+        ],
+        [
+          35.5638,
+          139.3984
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "青山学院大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "教育人間科学部 担当教員",
+      "faculty": "教育人間科学部",
+      "specialty": "青山学院大学 教育人間科学部の基幹科目を担当。"
+    },
+    {
+      "name": "経済学部 担当教員",
+      "faculty": "経済学部",
+      "specialty": "青山学院大学 経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "青山学院大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "経営学部 担当教員",
+      "faculty": "経営学部",
+      "specialty": "青山学院大学 経営学部の基幹科目を担当。"
+    },
+    {
+      "name": "国際政治経済学部 担当教員",
+      "faculty": "国際政治経済学部",
+      "specialty": "青山学院大学 国際政治経済学部の基幹科目を担当。"
+    },
+    {
+      "name": "総合文化政策学部 担当教員",
+      "faculty": "総合文化政策学部",
+      "specialty": "青山学院大学 総合文化政策学部の基幹科目を担当。"
+    },
+    {
+      "name": "理工学部 担当教員",
+      "faculty": "理工学部",
+      "specialty": "青山学院大学 理工学部の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "aoyama:AOYA-001",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "青山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "AOYA-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "青山キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "青山学院大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 青山学院大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-002",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "青山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "AOYA-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "青山キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "青山学院大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 青山学院大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-003",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "相模原キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "AOYA-003",
+      "day": 2,
+      "period": 3,
+      "title": "教育心理学",
+      "professor": "教育人間科学部 担当教員",
+      "room": "相模原キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / リアクション 40%",
+      "examInfo": "論述・選択",
+      "tags": [
+        "#出席重視",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "青山学院大学 教育人間科学部の開講科目「教育心理学」。期末試験 60% / リアクション 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育心理学 offered by 教育人間科学部 at 青山学院大学. Graded via 期末試験 60% / リアクション 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 60% / リアクション 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述・選択 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-004",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "相模原キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "AOYA-004",
+      "day": 3,
+      "period": 4,
+      "title": "教育社会学",
+      "professor": "教育人間科学部 担当教員",
+      "room": "相模原キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "テーマレポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "青山学院大学 教育人間科学部の開講科目「教育社会学」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育社会学 offered by 教育人間科学部 at 青山学院大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマレポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-005",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "青山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "AOYA-005",
+      "day": 4,
+      "period": 1,
+      "title": "ミクロ経済学基礎",
+      "professor": "経済学部 担当教員",
+      "room": "青山キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / 課題 40%",
+      "examInfo": "計算・グラフ記述",
+      "tags": [
+        "#計算問題",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "青山学院大学 経済学部の開講科目「ミクロ経済学基礎」。期末試験 60% / 課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "ミクロ経済学基礎 offered by 経済学部 at 青山学院大学. Graded via 期末試験 60% / 課題 40%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 60% / 課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "計算・グラフ記述 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-006",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "青山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "AOYA-006",
+      "day": 0,
+      "period": 2,
+      "title": "マクロ経済学概論",
+      "professor": "経済学部 担当教員",
+      "room": "青山キャンパス 160教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / リアクション 30%",
+      "examInfo": "マーク・記述併用",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "青山学院大学 経済学部の開講科目「マクロ経済学概論」。期末試験 70% / リアクション 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "マクロ経済学概論 offered by 経済学部 at 青山学院大学. Graded via 期末試験 70% / リアクション 30%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / リアクション 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "マーク・記述併用 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-007",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "相模原キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "AOYA-007",
+      "day": 1,
+      "period": 3,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "相模原キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "青山学院大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 青山学院大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-008",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "相模原キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "AOYA-008",
+      "day": 2,
+      "period": 4,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "相模原キャンパス 180教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "青山学院大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 青山学院大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-009",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "青山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "AOYA-009",
+      "day": 3,
+      "period": 1,
+      "title": "経営学総論",
+      "professor": "経営学部 担当教員",
+      "room": "青山キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "事例分析レポート",
+      "tags": [
+        "#事例研究",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "青山学院大学 経営学部の開講科目「経営学総論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "経営学総論 offered by 経営学部 at 青山学院大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "事例分析レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-010",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "青山キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "AOYA-010",
+      "day": 4,
+      "period": 2,
+      "title": "財務会計入門",
+      "professor": "経営学部 担当教員",
+      "room": "青山キャンパス 200教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末試験 70% / 演習 30%",
+      "examInfo": "電卓持込可",
+      "tags": [
+        "#演習重視"
+      ],
+      "summary": {
+        "jp": "青山学院大学 経営学部の開講科目「財務会計入門」。期末試験 70% / 演習 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "財務会計入門 offered by 経営学部 at 青山学院大学. Graded via 期末試験 70% / 演習 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "電卓持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-011",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "相模原キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "AOYA-011",
+      "day": 0,
+      "period": 3,
+      "title": "線形代数学Ⅰ",
+      "professor": "理工学部 担当教員",
+      "room": "相模原キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 演習課題 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "青山学院大学 理工学部の開講科目「線形代数学Ⅰ」。期末試験 70% / 演習課題 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "線形代数学Ⅰ offered by 理工学部 at 青山学院大学. Graded via 期末試験 70% / 演習課題 30%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 演習課題 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-012",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "相模原キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "AOYA-012",
+      "day": 1,
+      "period": 4,
+      "title": "プログラミング基礎",
+      "professor": "理工学部 担当教員",
+      "room": "相模原キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "実技課題 70% / 小テスト 30%",
+      "examInfo": "コード提出",
+      "tags": [
+        "#課題中心",
+        "#PC必須"
+      ],
+      "summary": {
+        "jp": "青山学院大学 理工学部の開講科目「プログラミング基礎」。実技課題 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "プログラミング基礎 offered by 理工学部 at 青山学院大学. Graded via 実技課題 70% / 小テスト 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "実技課題 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "コード提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-GEN13",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "青山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "AOYA-GEN13",
+      "day": 2,
+      "period": 1,
+      "title": "Academic English I",
+      "professor": "青山学院大学 全学共通担当教員",
+      "room": "青山キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "青山学院大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 青山学院大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "aoyama:AOYA-GEN14",
+      "universityId": "aoyama",
+      "universityName": "青山学院大学",
+      "campusName": "青山キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "AOYA-GEN14",
+      "day": 3,
+      "period": 2,
+      "title": "データリテラシー入門",
+      "professor": "青山学院大学 全学共通担当教員",
+      "room": "青山キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "青山学院大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 青山学院大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "青山学院大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}

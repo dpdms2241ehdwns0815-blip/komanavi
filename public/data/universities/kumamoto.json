@@ -1,0 +1,914 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-11-29",
+  "sourcePolicy": "熊本大学専用DB",
+  "universityId": "kumamoto",
+  "universityName": "熊本大学",
+  "shortName": "熊大",
+  "domain": "@st.kumamoto-u.ac.jp",
+  "syllabusPublicUrl": "https://syllabus.kumamoto-u.ac.jp/",
+  "universityRules": {
+    "熊本大学": {
+      "gpaScale": "4.0",
+      "requiredTotalCredits": 124,
+      "capLimit": 24,
+      "gpaFormulaNote": "熊本大学では秀（100〜90点）を4.0、優（89〜80点）を3.0、良（79〜70点）を2.0、可（69〜60点）を1.0、不可・放棄を0.0とする4.0満点のGPA制度を導入しています。各科目の単位数とGPの積の合計を未修得科目を含む総履修登録単位数で除して算出します。合格および認定科目には原則2.5が設定されますが、学部や学環の規定により算定から除外される場合があります。算出されたGPAは学務情報システム（SOSEKI）で確認でき、CAP制の解除や奨学金審査等に活用されます。",
+      "faculties": [
+        "文学部",
+        "教育学部",
+        "法学部",
+        "理学部",
+        "医学部",
+        "薬学部",
+        "工学部",
+        "情報融合学環",
+        "共創学環"
+      ]
+    }
+  },
+  "facultiesDetail": [
+    {
+      "name": "文学部",
+      "departments": [
+        "総合人間学科",
+        "歴史学科",
+        "文学科",
+        "コミュニケーション情報学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、教養教育科目と各学科の専門講義・演習および卒業論文を修得します。"
+    },
+    {
+      "name": "教育学部",
+      "departments": [
+        "学校教育教員養成課程"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、教員免許状取得に必要な教科専門・教職科目および教育実習を含みます。"
+    },
+    {
+      "name": "法学部",
+      "departments": [
+        "法学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、GPA基準を満たす優秀者はCAP制の上限を超えて履修登録が可能です。"
+    },
+    {
+      "name": "理学部",
+      "departments": [
+        "理学科"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、2年次以降のコース選択に基づき理学専門科目および卒業研究を修得します。"
+    },
+    {
+      "name": "医学部",
+      "departments": [
+        "医学科",
+        "保健学科"
+      ],
+      "creditRuleNote": "医学科は6年制で所定の医学専門・臨床実習単位を修得し、保健学科は4年制で看護・放射線・検査各専攻の専門単位を要します。"
+    },
+    {
+      "name": "薬学部",
+      "departments": [
+        "薬学科",
+        "創薬・生命薬科学科"
+      ],
+      "creditRuleNote": "薬学科は6年制で実務実習を含む所定単位を修得し、創薬・生命薬科学科は4年制で124単位以上を要します。"
+    },
+    {
+      "name": "工学部",
+      "departments": [
+        "土木建築学科",
+        "機械数理工学科",
+        "情報電気工学科",
+        "材料・応用化学科",
+        "半導体デバイス工学課程"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、各学科・課程の専門実験科目および卒業研究の単位修得が必須です。"
+    },
+    {
+      "name": "情報融合学環",
+      "departments": [
+        "情報融合学環"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、データサイエンス・AIと社会科学・自然科学を融合した横断カリキュラムを履修します。"
+    },
+    {
+      "name": "共創学環",
+      "departments": [
+        "共創学環"
+      ],
+      "creditRuleNote": "卒業要件は124単位以上で、文理横断型の課題解決プロジェクト科目と専門群科目を体系的に修得します。"
+    }
+  ],
+  "campuses": [
+    {
+      "code": "kurokami",
+      "name": "黒髪キャンパス",
+      "station": "JR豊肥本線 東海学園前駅",
+      "roadMain": "県道337号熊本菊陽線（子飼通り）",
+      "roadSub": "国道3号",
+      "riverName": "白川・立田山",
+      "center": [
+        32.8147,
+        130.7277
+      ],
+      "boundary": [
+        [
+          32.8182,
+          130.7237
+        ],
+        [
+          32.8182,
+          130.7317
+        ],
+        [
+          32.8112,
+          130.7317
+        ],
+        [
+          32.8112,
+          130.7237
+        ]
+      ]
+    },
+    {
+      "code": "honjo",
+      "name": "本荘キャンパス",
+      "station": "熊本市電 味噌天神前停留場",
+      "roadMain": "産業道路（県道28号）",
+      "roadSub": "国道266号",
+      "riverName": "白川",
+      "center": [
+        32.7945,
+        130.713
+      ],
+      "boundary": [
+        [
+          32.7967,
+          130.7102
+        ],
+        [
+          32.7967,
+          130.7158
+        ],
+        [
+          32.7923,
+          130.7158
+        ],
+        [
+          32.7923,
+          130.7102
+        ]
+      ]
+    },
+    {
+      "code": "oe",
+      "name": "大江キャンパス",
+      "station": "熊本市電 味噌天神前停留場",
+      "roadMain": "電車通り（県道28号）",
+      "roadSub": "産業道路",
+      "riverName": "白川・水前寺成趣園",
+      "center": [
+        32.7989,
+        130.7224
+      ],
+      "boundary": [
+        [
+          32.8007,
+          130.7202
+        ],
+        [
+          32.8007,
+          130.7246
+        ],
+        [
+          32.7971,
+          130.7246
+        ],
+        [
+          32.7971,
+          130.7202
+        ]
+      ]
+    }
+  ],
+  "professors": [
+    {
+      "name": "文学部 担当教員",
+      "faculty": "文学部",
+      "specialty": "熊本大学 文学部の基幹科目を担当。"
+    },
+    {
+      "name": "教育学部 担当教員",
+      "faculty": "教育学部",
+      "specialty": "熊本大学 教育学部の基幹科目を担当。"
+    },
+    {
+      "name": "法学部 担当教員",
+      "faculty": "法学部",
+      "specialty": "熊本大学 法学部の基幹科目を担当。"
+    },
+    {
+      "name": "理学部 担当教員",
+      "faculty": "理学部",
+      "specialty": "熊本大学 理学部の基幹科目を担当。"
+    },
+    {
+      "name": "医学部 担当教員",
+      "faculty": "医学部",
+      "specialty": "熊本大学 医学部の基幹科目を担当。"
+    },
+    {
+      "name": "薬学部 担当教員",
+      "faculty": "薬学部",
+      "specialty": "熊本大学 薬学部の基幹科目を担当。"
+    },
+    {
+      "name": "工学部 担当教員",
+      "faculty": "工学部",
+      "specialty": "熊本大学 工学部の基幹科目を担当。"
+    },
+    {
+      "name": "情報融合学環 担当教員",
+      "faculty": "情報融合学環",
+      "specialty": "熊本大学 情報融合学環の基幹科目を担当。"
+    }
+  ],
+  "courses": [
+    {
+      "id": "kumamoto:KUMA-001",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "黒髪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-001",
+      "day": 0,
+      "period": 1,
+      "title": "日本文学概論",
+      "professor": "文学部 担当教員",
+      "room": "黒髪キャンパス 110教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "2000字レポート",
+      "tags": [
+        "#出席重視",
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "熊本大学 文学部の開講科目「日本文学概論」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "日本文学概論 offered by 文学部 at 熊本大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.2,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "2000字レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-002",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "黒髪キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KUMA-002",
+      "day": 1,
+      "period": 2,
+      "title": "西洋史特講",
+      "professor": "文学部 担当教員",
+      "room": "黒髪キャンパス 120教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 80% / リアクション 20%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#資料配布あり"
+      ],
+      "summary": {
+        "jp": "熊本大学 文学部の開講科目「西洋史特講」。期末レポート 80% / リアクション 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "西洋史特講 offered by 文学部 at 熊本大学. Graded via 期末レポート 80% / リアクション 20%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 80% / リアクション 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-003",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "本荘キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-003",
+      "day": 2,
+      "period": 3,
+      "title": "教育心理学",
+      "professor": "教育学部 担当教員",
+      "room": "本荘キャンパス 130教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 60% / リアクション 40%",
+      "examInfo": "論述・選択",
+      "tags": [
+        "#出席重視",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "熊本大学 教育学部の開講科目「教育心理学」。期末試験 60% / リアクション 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育心理学 offered by 教育学部 at 熊本大学. Graded via 期末試験 60% / リアクション 40%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.1,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 60% / リアクション 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述・選択 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-004",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "本荘キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KUMA-004",
+      "day": 3,
+      "period": 4,
+      "title": "教育社会学",
+      "professor": "教育学部 担当教員",
+      "room": "本荘キャンパス 140教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "期末レポート 70% / 出席 30%",
+      "examInfo": "テーマレポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "熊本大学 教育学部の開講科目「教育社会学」。期末レポート 70% / 出席 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "教育社会学 offered by 教育学部 at 熊本大学. Graded via 期末レポート 70% / 出席 30%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末レポート 70% / 出席 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "テーマレポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-005",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "大江キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-005",
+      "day": 4,
+      "period": 1,
+      "title": "憲法総論",
+      "professor": "法学部 担当教員",
+      "room": "大江キャンパス 150教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記・六法持込可",
+      "tags": [
+        "#六法持込可",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "熊本大学 法学部の開講科目「憲法総論」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "憲法総論 offered by 法学部 at 熊本大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・六法持込可 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-006",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "大江キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KUMA-006",
+      "day": 0,
+      "period": 2,
+      "title": "民法総則",
+      "professor": "法学部 担当教員",
+      "room": "大江キャンパス 160教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 平常点 20%",
+      "examInfo": "論述試験",
+      "tags": [
+        "#論述対策",
+        "#レジュメ重視"
+      ],
+      "summary": {
+        "jp": "熊本大学 法学部の開講科目「民法総則」。期末試験 80% / 平常点 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "民法総則 offered by 法学部 at 熊本大学. Graded via 期末試験 80% / 平常点 20%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 平常点 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-007",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "黒髪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-007",
+      "day": 1,
+      "period": 3,
+      "title": "物理学概論",
+      "professor": "理学部 担当教員",
+      "room": "黒髪キャンパス 170教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 75% / レポート 25%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "熊本大学 理学部の開講科目「物理学概論」。期末試験 75% / レポート 25%を軸に基礎概念と実践応用を学びます。",
+        "en": "物理学概論 offered by 理学部 at 熊本大学. Graded via 期末試験 75% / レポート 25%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 75% / レポート 25% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-008",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "黒髪キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KUMA-008",
+      "day": 2,
+      "period": 4,
+      "title": "データサイエンス基礎",
+      "professor": "理学部 担当教員",
+      "room": "黒髪キャンパス 180教室",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "演習課題 60% / 最終課題 40%",
+      "examInfo": "データ分析提出",
+      "tags": [
+        "#PC必須",
+        "#実務直結"
+      ],
+      "summary": {
+        "jp": "熊本大学 理学部の開講科目「データサイエンス基礎」。演習課題 60% / 最終課題 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "データサイエンス基礎 offered by 理学部 at 熊本大学. Graded via 演習課題 60% / 最終課題 40%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.3,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "演習課題 60% / 最終課題 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "データ分析提出 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-009",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "本荘キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-009",
+      "day": 3,
+      "period": 1,
+      "title": "基礎生命科学",
+      "professor": "医学部 担当教員",
+      "room": "本荘キャンパス 190教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 実習 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#出席重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "熊本大学 医学部の開講科目「基礎生命科学」。期末試験 80% / 実習 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎生命科学 offered by 医学部 at 熊本大学. Graded via 期末試験 80% / 実習 20%."
+      },
+      "overallRating": 4.3,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.8,
+      "attendancePolicy": "出席重視",
+      "aiStudyTips": [
+        "期末試験 80% / 実習 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-010",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "本荘キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KUMA-010",
+      "day": 4,
+      "period": 2,
+      "title": "医療倫理学",
+      "professor": "医学部 担当教員",
+      "room": "本荘キャンパス 200教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 70% / 討論 30%",
+      "examInfo": "論述レポート",
+      "tags": [
+        "#レポート中心"
+      ],
+      "summary": {
+        "jp": "熊本大学 医学部の開講科目「医療倫理学」。レポート 70% / 討論 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "医療倫理学 offered by 医学部 at 熊本大学. Graded via レポート 70% / 討論 30%."
+      },
+      "overallRating": 4.6,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.6,
+      "workloadRating": 4.2,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 70% / 討論 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "論述レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-011",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "大江キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-011",
+      "day": 0,
+      "period": 3,
+      "title": "基礎有機化学",
+      "professor": "薬学部 担当教員",
+      "room": "大江キャンパス 210教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 80% / 小テスト 20%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "熊本大学 薬学部の開講科目「基礎有機化学」。期末試験 80% / 小テスト 20%を軸に基礎概念と実践応用を学びます。",
+        "en": "基礎有機化学 offered by 薬学部 at 熊本大学. Graded via 期末試験 80% / 小テスト 20%."
+      },
+      "overallRating": 4.1,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.1,
+      "workloadRating": 4.6,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 80% / 小テスト 20% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-012",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "大江キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KUMA-012",
+      "day": 1,
+      "period": 4,
+      "title": "薬学概論",
+      "professor": "薬学部 担当教員",
+      "room": "大江キャンパス 220教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "レポート 50% / 期末試験 50%",
+      "examInfo": "筆記・レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "熊本大学 薬学部の開講科目「薬学概論」。レポート 50% / 期末試験 50%を軸に基礎概念と実践応用を学びます。",
+        "en": "薬学概論 offered by 薬学部 at 熊本大学. Graded via レポート 50% / 期末試験 50%."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.3,
+      "workloadRating": 4.1,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 50% / 期末試験 50% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記・レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-013",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "黒髪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-013",
+      "day": 2,
+      "period": 1,
+      "title": "微分積分学Ⅰ",
+      "professor": "工学部 担当教員",
+      "room": "黒髪キャンパス 230教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "期末試験 70% / 小テスト 30%",
+      "examInfo": "筆記試験",
+      "tags": [
+        "#演習重視",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "熊本大学 工学部の開講科目「微分積分学Ⅰ」。期末試験 70% / 小テスト 30%を軸に基礎概念と実践応用を学びます。",
+        "en": "微分積分学Ⅰ offered by 工学部 at 熊本大学. Graded via 期末試験 70% / 小テスト 30%."
+      },
+      "overallRating": 4.7,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.5,
+      "workloadRating": 4.5,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "期末試験 70% / 小テスト 30% — 比重の高い項目を優先して対策するのが効果的です。",
+        "筆記試験 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-014",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "黒髪キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KUMA-014",
+      "day": 3,
+      "period": 2,
+      "title": "情報工学概論",
+      "professor": "工学部 担当教員",
+      "room": "黒髪キャンパス 240教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "レポート 60% / 期末試験 40%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#課題中心"
+      ],
+      "summary": {
+        "jp": "熊本大学 工学部の開講科目「情報工学概論」。レポート 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "情報工学概論 offered by 工学部 at 熊本大学. Graded via レポート 60% / 期末試験 40%."
+      },
+      "overallRating": 4.2,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.0,
+      "workloadRating": 4.0,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "レポート 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "オンライン課題 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-015",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "本荘キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-015",
+      "day": 4,
+      "period": 3,
+      "title": "アルゴリズムとデータ構造",
+      "professor": "情報融合学環 担当教員",
+      "room": "本荘キャンパス 250教室",
+      "credits": 2,
+      "category": "専門必修",
+      "evalBreakdown": "プログラミング課題 60% / 期末試験 40%",
+      "examInfo": "実技・筆記",
+      "tags": [
+        "#課題中心",
+        "#過去問傾向あり"
+      ],
+      "summary": {
+        "jp": "熊本大学 情報融合学環の開講科目「アルゴリズムとデータ構造」。プログラミング課題 60% / 期末試験 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "アルゴリズムとデータ構造 offered by 情報融合学環 at 熊本大学. Graded via プログラミング課題 60% / 期末試験 40%."
+      },
+      "overallRating": 4.5,
+      "easinessRating": 4.2,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "プログラミング課題 60% / 期末試験 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "実技・筆記 — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-016",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "本荘キャンパス",
+      "academicYear": "2026",
+      "semester": "秋学期",
+      "courseCode": "KUMA-016",
+      "day": 0,
+      "period": 4,
+      "title": "AI・機械学習入門",
+      "professor": "情報融合学環 担当教員",
+      "room": "本荘キャンパス 260教室",
+      "credits": 2,
+      "category": "専門選択",
+      "evalBreakdown": "最終プロジェクト 60% / 演習 40%",
+      "examInfo": "実装レポート",
+      "tags": [
+        "#スライド充実"
+      ],
+      "summary": {
+        "jp": "熊本大学 情報融合学環の開講科目「AI・機械学習入門」。最終プロジェクト 60% / 演習 40%を軸に基礎概念と実践応用を学びます。",
+        "en": "AI・機械学習入門 offered by 情報融合学環 at 熊本大学. Graded via 最終プロジェクト 60% / 演習 40%."
+      },
+      "overallRating": 4.0,
+      "easinessRating": 3.7,
+      "fulfillmentRating": 4.4,
+      "workloadRating": 3.9,
+      "attendancePolicy": "試験・課題中心",
+      "aiStudyTips": [
+        "最終プロジェクト 60% / 演習 40% — 比重の高い項目を優先して対策するのが効果的です。",
+        "実装レポート — 講義資料のキーワードと論点整理を中心に復習してください。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-GEN17",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "黒髪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-GEN17",
+      "day": 1,
+      "period": 1,
+      "title": "Academic English I",
+      "professor": "熊本大学 全学共通担当教員",
+      "room": "黒髪キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "外国語",
+      "evalBreakdown": "平常点 50% / 期末テスト 50%",
+      "examInfo": "筆記・リスニング",
+      "tags": [
+        "#出席重視"
+      ],
+      "summary": {
+        "jp": "熊本大学の全学共通科目「Academic English I」。平常点 50% / 期末テスト 50%。",
+        "en": "General education course Academic English I at 熊本大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "平常点 50% / 期末テスト 50% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "筆記・リスニング — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    },
+    {
+      "id": "kumamoto:KUMA-GEN18",
+      "universityId": "kumamoto",
+      "universityName": "熊本大学",
+      "campusName": "黒髪キャンパス",
+      "academicYear": "2026",
+      "semester": "春学期",
+      "courseCode": "KUMA-GEN18",
+      "day": 2,
+      "period": 2,
+      "title": "データリテラシー入門",
+      "professor": "熊本大学 全学共通担当教員",
+      "room": "黒髪キャンパス 共通講義棟",
+      "credits": 2,
+      "category": "教養",
+      "evalBreakdown": "課題提出 70% / 小テスト 30%",
+      "examInfo": "オンライン課題",
+      "tags": [
+        "#PC必須",
+        "#楽単傾向"
+      ],
+      "summary": {
+        "jp": "熊本大学の全学共通科目「データリテラシー入門」。課題提出 70% / 小テスト 30%。",
+        "en": "General education course データリテラシー入門 at 熊本大学."
+      },
+      "overallRating": 4.4,
+      "easinessRating": 4.5,
+      "fulfillmentRating": 4.2,
+      "workloadRating": 4.4,
+      "attendancePolicy": "出席・課題中心",
+      "aiStudyTips": [
+        "課題提出 70% / 小テスト 30% — 毎回の課題提出を落とさないことが高評価の近道です。",
+        "オンライン課題 — 基礎演習の反復で安定して単位を取得できます。"
+      ],
+      "lastAiSyncedAt": "2026-11-29",
+      "copyrightSafeNotice": "熊本大学 公式シラバス準拠・独自要約",
+      "userReviews": []
+    }
+  ]
+}
