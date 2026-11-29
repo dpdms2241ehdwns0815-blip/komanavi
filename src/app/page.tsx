@@ -15,6 +15,14 @@ import type { LegalDocTab } from '@/data/legalDocuments';
 import { detectByokProviderFromKey } from '@/lib/aiClient';
 import { loadAndMergeUniversityDatabase } from '@/lib/universityDbSync';
 import {
+  fetchLiveBoardPosts,
+  fetchLiveFriendNotes,
+  fetchLiveKomaProfiles,
+  subscribeUniversityRealtime,
+  syncKomaPhotosToStorage,
+  upsertLiveKomaProfile,
+} from '@/lib/liveSocialService';
+import {
   applyRemoteOfficialAccount,
   recordAccountDeletionCooldown,
   submitRemoteCourseReview,
@@ -66,7 +74,21 @@ import {
 import { CourseSearchSheet } from '@/components/CourseSearchSheet';
 import { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import { KomaTomoChapter } from '@/components/KomaTomoChapter';
+import { AttConsentModal } from '@/components/AttConsentModal';
 import { LegalCenterModal } from '@/components/LegalCenterModal';
+import {
+  hideNativeBannerAd,
+  initializeNativeAdMob,
+  markIosAttPrompted,
+  requestIosAttAndInitAdMob,
+  shouldShowIosAttPrePrompt,
+} from '@/lib/admobService';
+import {
+  clearCampusLocationPing,
+  recordLikePackPurchase,
+  registerNativePushToken,
+  syncPushPreferences,
+} from '@/lib/liveLocationAndPush';
 import { MapChapter, type MapRadiusMeters } from '@/components/MapChapter';
 import { MessagesChapter } from '@/components/MessagesChapter';
 import { MyPageOverlay, RankSheet } from '@/components/MyPageOverlay';
@@ -228,6 +250,7 @@ export default function KomaNaviAppPage() {
   });
   const [myPhotos, setMyPhotos] = useState<KomaPhotoItem[]>([]);
   const [asiatoNotifEnabled, setAsiatoNotifEnabled] = useState<boolean>(false);
+  const [showAttModal, setShowAttModal] = useState<boolean>(false);
 
   const [hydrated, setHydrated] = useState(false);
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
@@ -426,6 +449,84 @@ export default function KomaNaviAppPage() {
     }
     prevRankLvRef.current = nextLv;
   }, [exp, uni, peerDriftPts]);
+
+  // Phase 2: Load live university-isolated Board / KomaTomo / Friend Notes + Realtime subscription
+  useEffect(() => {
+    if (!isSupabaseConfigured || !onboarded) return;
+    let cancelled = false;
+    const activeUniId = getUniversityId(uni);
+    const activeUid = sessionUserId || email || 'local-student';
+
+    const refreshLiveSocial = async () => {
+      const [livePosts, liveKoma, liveNotes] = await Promise.all([
+        fetchLiveBoardPosts(activeUniId),
+        fetchLiveKomaProfiles(activeUniId, activeUid),
+        fetchLiveFriendNotes(activeUniId),
+      ]);
+      if (cancelled) return;
+      if (livePosts.length > 0) setPosts(livePosts);
+      if (liveKoma.length > 0) setKomaProfiles(liveKoma);
+      if (liveNotes.length > 0) setFriendNotes(liveNotes);
+    };
+    void refreshLiveSocial();
+
+    const unsubscribe = subscribeUniversityRealtime({
+      universityId: activeUniId,
+      myUserId: activeUid,
+      onNewFootprint: (viewerNickname) => {
+        if (asiatoNotifEnabled) {
+          showToast(`🐾 ${viewerNickname}さんが足あとをつけました`);
+        }
+      },
+      onBoardChanged: () => {
+        void fetchLiveBoardPosts(activeUniId).then((list) => {
+          if (!cancelled && list.length > 0) setPosts(list);
+        });
+      },
+      onNoteChanged: () => {
+        void fetchLiveFriendNotes(activeUniId).then((list) => {
+          if (!cancelled && list.length > 0) setFriendNotes(list);
+        });
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [uni, onboarded, sessionUserId, email, asiatoNotifEnabled]);
+
+  // Phase 3: Native iOS ATT Pre-Prompt, Google AdMob Banner, & Native Push Token Registration
+  useEffect(() => {
+    if (!onboarded || showTutorial) return;
+    if (shouldShowIosAttPrePrompt()) {
+      const t = setTimeout(() => setShowAttModal(true), 700);
+      return () => clearTimeout(t);
+    }
+    void initializeNativeAdMob(adFreeContributor);
+  }, [onboarded, showTutorial, adFreeContributor]);
+
+  useEffect(() => {
+    if (!onboarded) return;
+    const activeUid = sessionUserId || email || '';
+    if (!activeUid) return;
+    void registerNativePushToken({
+      userId: activeUid,
+      universityId: getUniversityId(uni),
+      asiatoEnabled: asiatoNotifEnabled,
+      firstPeriodEnabled: firstPeriodReminder,
+    });
+  }, [onboarded, sessionUserId, email, uni]);
+
+  useEffect(() => {
+    const activeUid = sessionUserId || email || '';
+    if (!activeUid) return;
+    void syncPushPreferences({
+      userId: activeUid,
+      asiatoEnabled: asiatoNotifEnabled,
+      firstPeriodEnabled: firstPeriodReminder,
+    });
+  }, [asiatoNotifEnabled, firstPeriodReminder, sessionUserId, email]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1545,6 +1646,9 @@ export default function KomaNaviAppPage() {
                   onToggleLocation={() => {
                     const next = !permLocation;
                     setPermLocation(next);
+                    if (!next && (sessionUserId || email)) {
+                      void clearCampusLocationPing(sessionUserId || email);
+                    }
                     if (sessionUserId) {
                       void updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: next });
                     }
@@ -1603,6 +1707,12 @@ export default function KomaNaviAppPage() {
                   purchasedLikes={purchasedLikes}
                   onPurchaseLikePack={(cnt) => {
                     setPurchasedLikes((n) => n + cnt);
+                    const activeUid = sessionUserId || email || 'local-student';
+                    void recordLikePackPurchase({
+                      userId: activeUid,
+                      productId: `koma_likes_${cnt}`,
+                      likesGranted: cnt,
+                    });
                   }}
                   profiles={komaProfiles}
                   threads={komaThreads}
@@ -1656,7 +1766,31 @@ export default function KomaNaviAppPage() {
                     setKomaShowGender(next.showGender);
                     setKomaShowFaculty(next.showFaculty);
                     setKomaShowGrade(next.showGrade);
-                    showToast('マイマチアプカードを保存しました');
+                    showToast('マイコマ友プロフィールを保存しました');
+
+                    const activeUid = sessionUserId || email || 'local-student';
+                    const activeUniId = getUniversityId(uni);
+                    const yearNum = Number(year.match(/^(\d)/)?.[1] ?? '2');
+                    void syncKomaPhotosToStorage(activeUid, next.photos).then((uploadedPhotos) => {
+                      setMyPhotos(uploadedPhotos);
+                      void upsertLiveKomaProfile({
+                        userId: activeUid,
+                        universityId: activeUniId,
+                        nickname: nickname || '学生',
+                        faculty,
+                        yearNum,
+                        gender: next.gender,
+                        showGender: next.showGender,
+                        showFaculty: next.showFaculty,
+                        showGrade: next.showGrade,
+                        purposeBadge: next.purposeBadge,
+                        konomiCards: next.konomiCards,
+                        specs: next.specs,
+                        photos: uploadedPhotos,
+                        freeSlots: [],
+                        asiatoNotifEnabled,
+                      });
+                    });
                   }}
                   onToast={showToast}
                   onStartChat={(profileId) => {
@@ -2190,6 +2324,24 @@ export default function KomaNaviAppPage() {
           onClose={() => setShowRankSheet(false)}
         />
       )}
+      {showAttModal && (
+        <AttConsentModal
+          onContinue={() => {
+            setShowAttModal(false);
+            void requestIosAttAndInitAdMob(adFreeContributor);
+          }}
+          onLater={() => {
+            markIosAttPrompted();
+            setShowAttModal(false);
+            if (!adFreeContributor) {
+              void initializeNativeAdMob(false);
+            } else {
+              void hideNativeBannerAd();
+            }
+          }}
+        />
+      )}
+
       {showTutorial && (
         <TutorialOverlay
           nickname={nickname}

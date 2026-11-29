@@ -11,6 +11,7 @@
     "cap:sync": "next build && npx cap sync"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^8.5.1",
     "@capacitor/android": "^6.2.0",
     "@capacitor/app": "6.0.0",
     "@capacitor/camera": "^6.1.2",

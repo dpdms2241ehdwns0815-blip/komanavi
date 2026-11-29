@@ -1,0 +1,50 @@
+'use client';
+
+import React from 'react';
+import { ModalPortal } from '@/components/ModalPortal';
+
+interface AttConsentModalProps {
+  onContinue: () => void;
+  onLater: () => void;
+}
+
+/**
+ * Minimalist, Komanavi-unified iOS App Tracking Transparency (ATT) pre-prompt.
+ * Shown once on iOS before Apple's official system ATT dialog for clean UX & higher opt-in clarity.
+ */
+export function AttConsentModal({ onContinue, onLater }: AttConsentModalProps) {
+  return (
+    <ModalPortal>
+      <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
+        <div onClick={onLater} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px] anim-fade" />
+        <div className="relative w-full max-w-[340px] rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] p-5 shadow-xl anim-pop space-y-4 text-center">
+          <div className="w-11 h-11 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] mx-auto flex items-center justify-center text-[20px]">
+            ✨
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-[15.5px] font-bold text-[#111111]">大学生活に合う情報を表示</h3>
+            <p className="text-[11.5px] text-[#71717A] leading-[1.65]">
+              次の画面でトラッキングを許可すると、学割や就活など大学生向けの案内が表示されやすくなります。
+            </p>
+          </div>
+          <div className="space-y-2 pt-1">
+            <button
+              type="button"
+              onClick={onContinue}
+              className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+            >
+              次へ進む
+            </button>
+            <button
+              type="button"
+              onClick={onLater}
+              className="w-full py-2 rounded-2xl text-[11.5px] font-semibold text-[#71717A] hover:text-[#111111] smooth-tap"
+            >
+              あとで設定する
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}

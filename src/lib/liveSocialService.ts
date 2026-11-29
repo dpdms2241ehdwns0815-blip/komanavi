@@ -1,0 +1,447 @@
+﻿'use client';
+
+import { getRankForExp } from '@/data/constants';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import type {
+  FriendNote,
+  KomaPhotoItem,
+  KomaProfile,
+  KomaPurposeBadge,
+  KomaSpecs,
+  PostItem,
+} from '@/types/komanavi';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const KOMA_PHOTO_BUCKET = 'komatomo-photos';
+
+export interface UniversityRealtimeParams {
+  universityId: string;
+  myUserId: string;
+  onNewFootprint?: (viewerNickname: string) => void;
+  onBoardChanged?: () => void;
+  onNoteChanged?: () => void;
+}
+
+export interface UpsertLiveKomaProfileInput {
+  userId: string;
+  universityId: string;
+  nickname: string;
+  faculty: string;
+  yearNum: number;
+  gender: '男性' | '女性' | '非公開';
+  showGender: boolean;
+  showFaculty: boolean;
+  showGrade: boolean;
+  purposeBadge: KomaPurposeBadge;
+  konomiCards: string[];
+  specs: KomaSpecs;
+  photos: KomaPhotoItem[];
+  freeSlots: string[];
+  asiatoNotifEnabled: boolean;
+}
+
+function formatRelativeJa(iso?: string | null): string {
+  if (!iso) return 'たった今';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'たった今';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}分前`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}時間前`;
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function parseDataUrlToBlob(dataUrl: string): { blob: Blob; ext: string } | null {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return null;
+  const mimeType = match[1];
+  const base64 = match[2];
+  const byteStr = atob(base64);
+  const bytes = new Uint8Array(byteStr.length);
+  for (let i = 0; i < byteStr.length; i++) {
+    bytes[i] = byteStr.charCodeAt(i);
+  }
+  const rawExt = mimeType.split('/')[1] ?? 'jpg';
+  const ext = rawExt.replace('jpeg', 'jpg').replace(/[^a-zA-Z0-9]/g, '') || 'jpg';
+  return { blob: new Blob([bytes], { type: mimeType }), ext };
+}
+
+export async function fetchLiveBoardPosts(universityId: string): Promise<PostItem[]> {
+  if (!isSupabaseConfigured || !supabase || !universityId) return [];
+  try {
+    const [boardsRes, postsRes, authRes] = await Promise.all([
+      supabase.from('boards').select('id, name').eq('university_id', universityId),
+      supabase
+        .from('posts')
+        .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+        .eq('university_id', universityId)
+        .eq('is_blinded', false)
+        .order('created_at', { ascending: false })
+        .limit(50),
+      supabase.auth.getUser(),
+    ]);
+
+    if (postsRes.error || !postsRes.data || postsRes.data.length === 0) return [];
+
+    const boardNameById = new Map<string, string>();
+    for (const b of boardsRes.data ?? []) {
+      boardNameById.set(b.id, b.name);
+    }
+
+    const rawPosts = postsRes.data;
+    const postIds = rawPosts.map((p) => p.id);
+    const currentUserId = authRes.data.user?.id ?? null;
+
+    const [commentsRes, likesRes, reportsRes] = await Promise.all([
+      supabase
+        .from('post_comments')
+        .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+        .in('post_id', postIds)
+        .order('created_at', { ascending: true }),
+      currentUserId
+        ? supabase.from('post_likes').select('post_id').eq('user_id', currentUserId).in('post_id', postIds)
+        : Promise.resolve({ data: [] as { post_id: string }[] }),
+      currentUserId
+        ? supabase.from('post_reports').select('post_id').eq('reporter_id', currentUserId).in('post_id', postIds)
+        : Promise.resolve({ data: [] as { post_id: string }[] }),
+    ]);
+
+    const authorIds = Array.from(
+      new Set([
+        ...rawPosts.map((p) => p.author_id),
+        ...(commentsRes.data ?? []).map((c) => c.author_id),
+      ])
+    ).filter((id): id is string => Boolean(id));
+
+    const authorMap = new Map<string, { nickname: string; exp: number }>();
+    if (authorIds.length > 0) {
+      const { data: authorsData } = await supabase
+        .from('users')
+        .select('id, nickname, exp_points')
+        .in('id', authorIds);
+      for (const a of authorsData ?? []) {
+        authorMap.set(a.id, { nickname: a.nickname, exp: a.exp_points ?? 0 });
+      }
+    }
+
+    const likedSet = new Set((likesRes.data ?? []).map((l) => l.post_id));
+    const reportedSet = new Set((reportsRes.data ?? []).map((r) => r.post_id));
+    const commentsByPost = new Map<string, PostItem['comments']>();
+
+    for (const c of commentsRes.data ?? []) {
+      const aInfo = authorMap.get(c.author_id);
+      const rank = getRankForExp(aInfo?.exp ?? 0);
+      const list = commentsByPost.get(c.post_id) ?? [];
+      list.push({
+        id: c.id,
+        author: c.is_anonymous ? c.anon_label || '匿名' : aInfo?.nickname ?? '在学生',
+        authorRankBadge: `Lv.${rank.lv} ${rank.label}`,
+        text: c.body,
+        time: formatRelativeJa(c.created_at),
+      });
+      commentsByPost.set(c.post_id, list);
+    }
+
+    return rawPosts.map((p) => {
+      const aInfo = authorMap.get(p.author_id);
+      const rank = getRankForExp(aInfo?.exp ?? 0);
+      const minutesAgo = Math.max(0, Math.floor((Date.now() - new Date(p.created_at).getTime()) / 60_000));
+      return {
+        id: p.id,
+        board: boardNameById.get(p.board_id) ?? '何でも板',
+        author: p.is_anonymous ? '匿名' : aInfo?.nickname ?? '在学生',
+        authorRankBadge: `Lv.${rank.lv} ${rank.label}`,
+        anon: Boolean(p.is_anonymous),
+        isMine: currentUserId ? p.author_id === currentUserId : false,
+        time: formatRelativeJa(p.created_at),
+        createdMinutesAgo: minutesAgo,
+        title: p.title,
+        body: p.body,
+        likes: p.like_count ?? 0,
+        liked: likedSet.has(p.id),
+        reports: p.report_count ?? 0,
+        reportedByMe: reportedSet.has(p.id),
+        blinded: Boolean(p.is_blinded),
+        hidden: false,
+        comments: commentsByPost.get(p.id) ?? [],
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchLiveFriendNotes(universityId: string): Promise<FriendNote[]> {
+  if (!isSupabaseConfigured || !supabase || !universityId) return [];
+  try {
+    const nowIso = new Date().toISOString();
+    const [notesRes, authRes] = await Promise.all([
+      supabase
+        .from('status_notes')
+        .select('id, user_id, body, expires_at, created_at')
+        .eq('university_id', universityId)
+        .gt('expires_at', nowIso)
+        .order('created_at', { ascending: false })
+        .limit(30),
+      supabase.auth.getUser(),
+    ]);
+
+    if (notesRes.error || !notesRes.data || notesRes.data.length === 0) return [];
+
+    const userIds = Array.from(new Set(notesRes.data.map((n) => n.user_id).filter(Boolean)));
+    const noteIds = notesRes.data.map((n) => n.id);
+    const currentUserId = authRes.data.user?.id ?? null;
+
+    const [usersRes, readsRes] = await Promise.all([
+      userIds.length > 0
+        ? supabase.from('users').select('id, nickname, doodle_no').in('id', userIds)
+        : Promise.resolve({ data: [] as { id: string; nickname: string; doodle_no: number | null }[] }),
+      currentUserId
+        ? supabase.from('status_note_reads').select('note_id').eq('reader_id', currentUserId).in('note_id', noteIds)
+        : Promise.resolve({ data: [] as { note_id: string }[] }),
+    ]);
+
+    const userMap = new Map<string, { nickname: string; doodleIdx: number }>();
+    for (const u of usersRes.data ?? []) {
+      userMap.set(u.id, {
+        nickname: u.nickname || '学生',
+        doodleIdx: Math.max(0, Math.min(34, (u.doodle_no ?? 1) - 1)),
+      });
+    }
+    const readSet = new Set((readsRes.data ?? []).map((r) => r.note_id));
+
+    return notesRes.data.map((n) => {
+      const u = userMap.get(n.user_id);
+      const remainingMin = Math.max(
+        1,
+        Math.min(60, Math.ceil((new Date(n.expires_at).getTime() - Date.now()) / 60_000))
+      );
+      return {
+        id: n.id,
+        threadId: n.user_id,
+        name: u?.nickname ?? '学生',
+        doodleIdx: u?.doodleIdx ?? 0,
+        text: n.body,
+        remaining: remainingMin,
+        unread: !readSet.has(n.id),
+        friendsOnly: true,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchLiveKomaProfiles(
+  universityId: string,
+  myUserId: string
+): Promise<KomaProfile[]> {
+  if (!isSupabaseConfigured || !supabase || !universityId) return [];
+  try {
+    let query = supabase
+      .from('v_komatomo_discovery')
+      .select('user_id, university_id, nickname, faculty, grade, doodle_no, photos, qa_answers, tags')
+      .eq('university_id', universityId)
+      .limit(50);
+
+    if (UUID_RE.test(myUserId)) {
+      query = query.neq('user_id', myUserId);
+    }
+
+    const [discRes, likesRes, footprintsRes] = await Promise.all([
+      query,
+      UUID_RE.test(myUserId)
+        ? supabase.from('komatomo_likes').select('to_user_id, like_message').eq('from_user_id', myUserId)
+        : Promise.resolve({ data: [] as { to_user_id: string; like_message: string | null }[] }),
+      UUID_RE.test(myUserId)
+        ? supabase.from('komatomo_footprints').select('visitor_id, visited_at').eq('target_id', myUserId)
+        : Promise.resolve({ data: [] as { visitor_id: string; visited_at: string }[] }),
+    ]);
+
+    if (discRes.error || !discRes.data || discRes.data.length === 0) return [];
+
+    const likeMap = new Map<string, string | undefined>();
+    for (const l of likesRes.data ?? []) {
+      likeMap.set(l.to_user_id, l.like_message ?? undefined);
+    }
+
+    const footprintMap = new Map<string, string>();
+    for (const fp of footprintsRes.data ?? []) {
+      footprintMap.set(fp.visitor_id, formatRelativeJa(fp.visited_at));
+    }
+
+    return discRes.data.map((kp, idx) => {
+      const rawPhotos = Array.isArray(kp.photos)
+        ? (kp.photos as { scene?: KomaPhotoItem['scene']; caption?: string; customUrl?: string }[])
+        : [];
+      const rawQa = Array.isArray(kp.qa_answers)
+        ? (kp.qa_answers as { q?: string; a?: string }[])
+        : [];
+      const gradeStr = String(kp.grade ?? '2回生');
+      const yearNum = Number(gradeStr.match(/^(\d)/)?.[1] ?? '2');
+      const tags = Array.isArray(kp.tags) ? (kp.tags as string[]) : [];
+
+      return {
+        id: kp.user_id,
+        name: kp.nickname,
+        ageOrYear: gradeStr,
+        sub: `${kp.faculty} · ${gradeStr}`,
+        faculty: kp.faculty,
+        yearNum,
+        showGender: false,
+        showFaculty: true,
+        showGrade: true,
+        purposeBadge: '友だち探し',
+        doodleIdx: Math.max(0, Math.min(34, (kp.doodle_no ?? 1) - 1)),
+        liked: likeMap.has(kp.user_id),
+        likeMessage: likeMap.get(kp.user_id),
+        promotedToMap: false,
+        footprintAt: footprintMap.get(kp.user_id),
+        createdOrder: idx + 1,
+        freeMatch: [],
+        konomiCards: tags,
+        specs: {
+          height: '非公開',
+          birthplace: '日本',
+          bloodType: '非公開',
+          mbti: '非公開',
+          alcohol: 'ときどき飲む',
+          smoking: '吸わない',
+          holiday: '土日休み',
+          replyPace: '1日に数回',
+          meetPref: 'まずはメッセージから',
+          bio: `${kp.faculty} ${gradeStr}のキャンパスメンバーです。`,
+        },
+        photos: rawPhotos.map((ph) => ({
+          scene: ph.scene ?? 'campus_coffee',
+          caption: ph.caption ?? '',
+          ...(ph.customUrl ? { customUrl: ph.customUrl } : {}),
+        })),
+        qa: rawQa.map((q) => ({ q: q.q ?? '', a: q.a ?? '' })),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function syncKomaPhotosToStorage(
+  userId: string,
+  photos: KomaPhotoItem[]
+): Promise<KomaPhotoItem[]> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId) || photos.length === 0) {
+    return photos;
+  }
+
+  const client = supabase;
+  return Promise.all(
+    photos.map(async (photo, idx) => {
+      if (!photo.customUrl || !photo.customUrl.startsWith('data:')) {
+        return photo;
+      }
+      try {
+        const parsed = parseDataUrlToBlob(photo.customUrl);
+        if (!parsed) return photo;
+        const objectPath = `${userId}/koma_${Date.now()}_${idx}.${parsed.ext}`;
+        const { error: uploadErr } = await client.storage
+          .from(KOMA_PHOTO_BUCKET)
+          .upload(objectPath, parsed.blob, { upsert: true, contentType: parsed.blob.type });
+        if (uploadErr) return photo;
+        const { data } = client.storage.from(KOMA_PHOTO_BUCKET).getPublicUrl(objectPath);
+        if (!data?.publicUrl) return photo;
+        return { ...photo, customUrl: data.publicUrl };
+      } catch {
+        return photo;
+      }
+    })
+  );
+}
+
+export async function upsertLiveKomaProfile(
+  profile: UpsertLiveKomaProfileInput
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(profile.userId)) {
+    return { ok: false };
+  }
+  try {
+    const { error } = await supabase.from('komatomo_profiles').upsert({
+      user_id: profile.userId,
+      university_id: profile.universityId,
+      is_active: true,
+      photos: profile.photos,
+      tags: profile.konomiCards,
+      konomi_cards: profile.konomiCards,
+      specs: {
+        ...profile.specs,
+        gender: profile.gender,
+        showGender: profile.showGender,
+        showFaculty: profile.showFaculty,
+        showGrade: profile.showGrade,
+        purposeBadge: profile.purposeBadge,
+        freeSlots: profile.freeSlots,
+        asiatoNotifEnabled: profile.asiatoNotifEnabled,
+        yearNum: profile.yearNum,
+      },
+      updated_at: new Date().toISOString(),
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export function subscribeUniversityRealtime(params: UniversityRealtimeParams): () => void {
+  if (!isSupabaseConfigured || !supabase || !params.universityId) return () => {};
+  const client = supabase;
+
+  let channel = client
+    .channel(`komanavi-uni-social-${params.universityId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'posts', filter: `university_id=eq.${params.universityId}` },
+      () => {
+        params.onBoardChanged?.();
+      }
+    )
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'post_comments' }, () => {
+      params.onBoardChanged?.();
+    })
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'status_notes', filter: `university_id=eq.${params.universityId}` },
+      () => {
+        params.onNoteChanged?.();
+      }
+    );
+
+  if (UUID_RE.test(params.myUserId)) {
+    channel = channel.on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'komatomo_footprints',
+        filter: `target_id=eq.${params.myUserId}`,
+      },
+      (payload) => {
+        const visitorId = (payload.new as { visitor_id?: string } | null)?.visitor_id;
+        if (!visitorId || !params.onNewFootprint) return;
+        void client
+          .from('users')
+          .select('nickname')
+          .eq('id', visitorId)
+          .maybeSingle()
+          .then(({ data }) => {
+            params.onNewFootprint?.(data?.nickname || 'キャンパスメンバー');
+          });
+      }
+    );
+  }
+
+  channel.subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}

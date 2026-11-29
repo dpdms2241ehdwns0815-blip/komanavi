@@ -1,8 +1,11 @@
+node_modules/
+.next/
+out/
 .env
 .env.local
+android/
+ios/
+.DS_Store
 __pycache__/
 *.pyc
 *.jsonl
-.venv/
-node_modules/
-.DS_Store
