@@ -1,0 +1,2390 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>コマナビ (KomaNavi) — Ver.1 Unified</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      --bg-pure: #FFFFFF;
+      --bg-paper: #FAFAFA;
+      --bg-zinc: #F4F4F5;
+      --border-hairline: #E4E4E7;
+      --ink-obsidian: #111111;
+      --ink-muted: #71717A;
+      --accent-crimson: #EF4444;
+      --accent-amber: #F59E0B;
+      --accent-emerald: #10B981;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: #F4F4F5;
+      color: #111111;
+      margin: 0;
+      letter-spacing: -0.015em;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-num { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .glass-bar {
+      background-color: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    #chapter-track {
+      display: flex;
+      width: 500%;
+      height: 100%;
+      will-change: transform;
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .chapter-pane {
+      width: 20%;
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior-y: contain;
+    }
+
+    @keyframes sheetUp {
+      from { transform: translate3d(0, 100%, 0); }
+      to { transform: translate3d(0, 0, 0); }
+    }
+    @keyframes screenSlide {
+      from { transform: translate3d(100%, 0, 0); }
+      to { transform: translate3d(0, 0, 0); }
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.55; }
+      70% { transform: scale(1.85); opacity: 0; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+
+    .anim-up { animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-slide { animation: screenSlide 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .ping-emerald { animation: pulseRing 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center sm:p-6 select-none">
+
+  <div id="app-shell" class="relative w-full max-w-[430px] h-[100dvh] sm:h-[852px] bg-[#FFFFFF] text-[#111111] sm:rounded-[44px] sm:border sm:border-[#E4E4E7] sm:shadow-[0_24px_60px_-18px_rgba(17,17,17,0.10)] overflow-hidden flex flex-col">
+
+    <!-- Desktop Preview Status Bar -->
+    <div class="hidden sm:flex items-center justify-between px-7 pt-3 pb-1.5 bg-[#FFFFFF] text-[11.5px] font-num font-semibold text-[#111111] shrink-0 z-30">
+      <span>9:41</span>
+      <div class="w-20 h-4 bg-[#111111] rounded-full"></div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-[10px]">5G</span>
+        <div class="w-5 h-2.5 rounded-[3px] border border-[#111111] p-[1.5px]">
+          <div class="w-full h-full bg-[#111111] rounded-[1px]"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Non-intrusive Toast Layer -->
+    <div id="toast-box" class="pointer-events-none absolute top-14 left-4 right-4 z-50 flex flex-col items-center gap-1.5"></div>
+
+    <!-- Onboarding View (Steps 1–3) -->
+    <div id="onboarding-view" class="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar bg-[#FFFFFF]"></div>
+
+    <!-- Main 5-Chapter Horizontal Swipe View -->
+    <main id="main-view" class="hidden flex-1 overflow-hidden bg-[#FFFFFF] relative">
+      <div id="chapter-track">
+        <section id="chapter-0" class="chapter-pane no-scrollbar"></section>
+        <section id="chapter-1" class="chapter-pane no-scrollbar"></section>
+        <section id="chapter-2" class="chapter-pane no-scrollbar"></section>
+        <section id="chapter-3" class="chapter-pane no-scrollbar flex flex-col"></section>
+        <section id="chapter-4" class="chapter-pane no-scrollbar"></section>
+      </div>
+    </main>
+
+    <!-- Frosted Glass Bottom Navigation: 5 Soft-Rounded Icons (No Text Labels) -->
+    <nav id="bottom-nav" class="hidden glass-bar border-t border-[#E4E4E7] px-3 py-2 flex items-center justify-around shrink-0 z-30">
+      <button onclick="switchChapter(0)" id="nav-0" aria-label="ホーム・掲示板" class="relative p-2.5 rounded-2xl transition-all duration-200 active:scale-90"></button>
+      <button onclick="switchChapter(1)" id="nav-1" aria-label="時間割" class="relative p-2.5 rounded-2xl transition-all duration-200 active:scale-90"></button>
+      <button onclick="switchChapter(2)" id="nav-2" aria-label="メッセージ" class="relative p-2.5 rounded-2xl transition-all duration-200 active:scale-90"></button>
+      <button onclick="switchChapter(3)" id="nav-3" aria-label="マップ" class="relative p-2.5 rounded-2xl transition-all duration-200 active:scale-90"></button>
+      <button onclick="switchChapter(4)" id="nav-4" aria-label="コマ友" class="relative p-2.5 rounded-2xl transition-all duration-200 active:scale-90"></button>
+    </nav>
+
+    <!-- Desktop Preview Home Indicator -->
+    <div class="hidden sm:flex justify-center pb-2 pt-0.5 bg-[#FFFFFF] shrink-0">
+      <div class="w-28 h-1 bg-[#111111]/15 rounded-full"></div>
+    </div>
+
+    <!-- Overlay Layer (Post Detail, Course Detail, MyPage, Rank Sheet, DM, KomaTomo Inbox/Profile/10s Photo) -->
+    <div id="overlay-layer" class="hidden absolute inset-0 z-40"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS: FONTS, RANKS (Lv.1-15), UNIVERSITIES, 35 DOODLES, 10 OFFICIAL BOARDS
+    // =========================================================================
+    const FONT_PRESETS = [
+      { id: 'standard', label: '標準', stack: '-apple-system, BlinkMacSystemFont, "Inter", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif' },
+      { id: 'gothic',   label: 'ゴシック', stack: '"Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif' },
+      { id: 'maru',     label: '丸ゴシック', stack: '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif' }
+    ];
+
+    const RANKS = [
+      { lv: 1, label: '園児', exp: 0 }, { lv: 2, label: '小学生', exp: 60 },
+      { lv: 3, label: '中学生', exp: 130 }, { lv: 4, label: '高校生', exp: 210 },
+      { lv: 5, label: '浪人生', exp: 300 }, { lv: 6, label: '新入生', exp: 400 },
+      { lv: 7, label: '2回生', exp: 510 }, { lv: 8, label: '3回生', exp: 630 },
+      { lv: 9, label: '4回生', exp: 760 }, { lv: 10, label: '留年', exp: 900 },
+      { lv: 11, label: '院生', exp: 1050 }, { lv: 12, label: '博士', exp: 1220 },
+      { lv: 13, label: '助教', exp: 1400 }, { lv: 14, label: '教授', exp: 1600 },
+      { lv: 15, label: '総長', exp: 1850 }
+    ];
+
+    const UNIS = {
+      '立命館大学':   { domain: '@ed.ritsumei.ac.jp', mono: 'R', svg: '../public/assets/universities/ritsumei.svg' },
+      '同志社大学':   { domain: '@mail.doshisha.ac.jp', mono: 'D', svg: '../public/assets/universities/doshisha.svg' },
+      '関西学院大学': { domain: '@kwansei.ac.jp', mono: 'K', svg: '../public/assets/universities/kwangaku.svg' },
+      '関西大学':     { domain: '@kansai-u.ac.jp', mono: 'K', svg: '../public/assets/universities/kansai.svg' }
+    };
+
+    const DOODLE_LIST = [
+      { no: '01', name: 'もこもこ雲' }, { no: '02', name: 'おやすみ雲' }, { no: '03', name: 'ぽつぽつ雲' },
+      { no: '04', name: 'ぷかぷか雲' }, { no: '05', name: 'おめめ星' },   { no: '06', name: 'びっくり星' },
+      { no: '07', name: 'ながれ星' },   { no: '08', name: 'ぼうし星' },   { no: '09', name: 'ふたご星' },
+      { no: '10', name: 'にっこり月' }, { no: '11', name: 'うたたね月' }, { no: '12', name: 'ほっぺ月' },
+      { no: '13', name: 'ほし抱き月' }, { no: '14', name: 'ぽかぽか太陽' },{ no: '15', name: 'めがね太陽' },
+      { no: '16', name: 'ぷくぷく太陽' },{ no: '17', name: 'かくれんぼ太陽' },{ no: '18', name: 'ひまわり' },
+      { no: '19', name: 'コスモス' },   { no: '20', name: 'マーガレット' },{ no: '21', name: 'さくら' },
+      { no: '22', name: 'よつば' },     { no: '23', name: 'わすれな草' }, { no: '24', name: 'ラベンダー' },
+      { no: '25', name: 'さぼてん' },   { no: '26', name: 'すずらん' },   { no: '27', name: 'うさぎ' },
+      { no: '28', name: 'ねこ' },       { no: '29', name: 'いぬ' },       { no: '30', name: 'くま' },
+      { no: '31', name: 'ひよこ' },     { no: '32', name: 'パンダ' },     { no: '33', name: 'あざらし' },
+      { no: '34', name: 'かえる' },     { no: '35', name: 'ぺんぎん' }
+    ];
+
+    // Finalized 10 Official Boards (Master Specification)
+    const OFFICIAL_BOARDS = [
+      '何でも板', '新入生板', '履修・過去問', 'サークル・部活', 'フリマ・譲ります',
+      '留学生板', '就活・院試', 'バイト・生活', '落とし物・情報', '運営・要望'
+    ];
+
+    const TT_COLORS = [
+      { id: 0, name: 'Dusty Rose',    bg: '#F6E6E8', ink: '#7F2D36' },
+      { id: 1, name: 'Sage Mint',     bg: '#E4EFE9', ink: '#26543D' },
+      { id: 2, name: 'Sand Beige',    bg: '#F3ECE1', ink: '#665032' },
+      { id: 3, name: 'Slate Blue',    bg: '#E5ECF4', ink: '#2B496B' },
+      { id: 4, name: 'Mist Lavender', bg: '#ECE8F4', ink: '#47396B' },
+      { id: 5, name: 'Warm Oat',      bg: '#F4EFE6', ink: '#5E4E34' },
+      { id: 6, name: 'Clay Peach',    bg: '#F6EAE3', ink: '#754026' },
+      { id: 7, name: 'Cloud Gray',    bg: '#ECEEF0', ink: '#374151' }
+    ];
+
+    const GRADE_SCALE = [
+      { label: 'A+', pts: 5.0 },
+      { label: 'A',  pts: 4.0 },
+      { label: 'B',  pts: 3.0 },
+      { label: 'C',  pts: 2.0 },
+      { label: 'F',  pts: 0.0 }
+    ];
+
+    const DAYS = ['月', '火', '水', '木', '金'];
+    const PERIODS = [
+      { num: 1, time: '09:00' },
+      { num: 2, time: '10:40' },
+      { num: 3, time: '13:00' },
+      { num: 4, time: '14:40' },
+      { num: 5, time: '16:20' }
+    ];
+
+    const INITIAL_DOODLE_IDX = Math.floor(Math.random() * 35);
+
+    // =========================================================================
+    // 2. UNIFIED APPLICATION STATE (5 Chapters + Onboarding + MyPage)
+    // =========================================================================
+    const state = {
+      onboarded: false,
+      obStep: 1,
+      obPickerExpanded: false,
+      uni: '立命館大学',
+      email: '',
+      otp: '',
+      otpSent: false,
+      doodleIdx: INITIAL_DOODLE_IDX,
+      customPhotoUrl: null,
+      nickname: '法学部生K',
+      faculty: '法学部',
+      year: '3回生',
+      permPush: true,
+      permLocation: true,
+
+      activeChapter: 0, // 0: ホーム・掲示板, 1: 時間割, 2: メッセージ, 3: マップ, 4: コマ友
+      fontId: 'standard',
+      customFontName: null,
+      userExp: 650, // Lv.8 3回生
+      adFreeContributor: false,
+
+      // Chapter 0: ホーム・掲示板統合
+      searchQuery: '',
+      selectedBoardChip: 'すべて (HOT)',
+      boardDrawerTab: 'recent',
+      boardDrawerOpen: true,
+      postSwipeActions: false,
+      boardDirectory: [
+        { id: 'b1',  name: '何でも板',         minor: false, fav: true },
+        { id: 'b2',  name: '新入生板',         minor: false, fav: true },
+        { id: 'b3',  name: '履修・過去問',     minor: false, fav: true },
+        { id: 'b4',  name: 'サークル・部活',   minor: false, fav: false },
+        { id: 'b5',  name: 'フリマ・譲ります', minor: false, fav: false },
+        { id: 'b6',  name: '留学生板',         minor: false, fav: false },
+        { id: 'b7',  name: 'バイト・生活',     minor: false, fav: true },
+        { id: 'b8',  name: '落とし物・情報',   minor: false, fav: false },
+        { id: 'b9',  name: '法学部・院試',     minor: true,  fav: true },
+        { id: 'b10', name: '衣笠カフェ部',     minor: true,  fav: false }
+      ],
+      notices: [
+        { id: 'n1', important: true,  tag: '重要 · 交通', title: 'JR嵯峨野線 ダイヤ乱れ（遅延証明発行中）', time: '08:25', detail: '嵯峨嵐山〜二条駅間の信号確認により約15分の遅れが発生しています。1限遅刻時はJR遅延証明書をmanaba+Rから提出してください。' },
+        { id: 'n2', important: false, tag: '大学公式',    title: '2027年度春学期 履修登録確認・取消期間（5/1締切）', time: '本日', detail: 'Web履修システムにて登録科目の最終確認および履修取消申請が可能です。CAP上限（22単位）を超過していないか必ず確認してください。' },
+        { id: 'n3', important: false, tag: '履修中',      title: '憲法Ⅰ 第4回レジュメPDF公開のお知らせ', time: '昨日', detail: '来週火曜2限「憲法Ⅰ（以学館1号ホール）」の配布レジュメがmanaba+Rにアップロードされました。' }
+      ],
+      posts: [
+        {
+          id: 'p1', board: '履修・過去問', author: '匿名 (Lv.9 4回生)', anon: true, time: '12分前',
+          title: '憲法Ⅰのレジュメ、第3回だけ印刷し忘れた人いる？',
+          body: '以学館のコピー機が10:35時点で長蛇の列で間に合わなかった…。第3回の重要判例3つだけ要点教えてくれると本当に助かります！',
+          likes: 38, liked: false, reports: 0, reportedByMe: false, blinded: false, hidden: false,
+          comments: [
+            { id: 'c1', author: '匿名 (Lv.7 2回生)', text: 'マクリーン事件と薬事法違憲判決の2つがメインでしたよ！', time: '8分前' },
+            { id: 'c2', author: '匿名 (Lv.11 院生)', text: 'manaba+Rのコンテンツ欄にまだPDF残ってるから昼休みに刷れるはず。', time: '3分前' }
+          ]
+        },
+        {
+          id: 'p2', board: 'バイト・生活', author: '匿名 (Lv.6 新入生)', anon: true, time: '34分前',
+          title: '衣笠キャンパスの昼休み、12:15に並ばず入れる穴場どこ？',
+          body: '存心館食堂が毎日激混みで3限にギリギリになります。北野白梅町方面や西門周辺で回転早いお店があれば教えてください。',
+          likes: 54, liked: true, reports: 1, reportedByMe: false, blinded: false, hidden: false,
+          comments: [
+            { id: 'c3', author: '匿名 (Lv.8 3回生)', text: '西門出てすぐの定食屋は12:20過ぎると一気に空きます！', time: '19分前' }
+          ]
+        },
+        {
+          id: 'p3', board: 'サークル・部活', author: '新歓実行委員 [非公式・任意団体]', anon: false, time: '51分前',
+          title: '[非公式・任意団体] 今夜20時から学外交流パーティー参加者募集！',
+          body: 'インカレ団体主催の交流イベントです。外部SNSアカウントから詳細を送るのでDMください。',
+          likes: 3, liked: false, reports: 29, reportedByMe: false, blinded: false, hidden: false,
+          comments: [
+            { id: 'c4', author: '匿名 (Lv.10 留年)', text: '大学非公認の外部勧誘っぽいので注意。通報29件まで来てる。', time: '14分前' }
+          ]
+        },
+        {
+          id: 'p4', board: '履修・過去問', author: '匿名 (Lv.12 博士)', anon: true, time: '2時間前',
+          title: '民法総則 中間レポートの出題傾向と参考文献まとめ',
+          body: '例年通り、意思表示の瑕疵（93条〜96条）の事例問題が1問出ます。判例百選Ⅰの該当箇所と教科書第4章を押さえておけばA評価は堅いです。',
+          likes: 91, liked: false, reports: 0, reportedByMe: false, blinded: false, hidden: false,
+          comments: [
+            { id: 'c5', author: '匿名 (Lv.6 新入生)', text: '神すぎる…保存しました！ありがとうございます！', time: '1時間前' }
+          ]
+        },
+        {
+          id: 'p5', board: '留学生板', author: '匿名 (Lv.7 2回生)', anon: true, time: '3時間前',
+          title: '北区役所での国民健康保険・減免申請の持ち物チェックリスト',
+          body: '4月入学の留学生向けに学生証・在留カード・パスポートの3点セットと窓口の混雑時間帯をまとめました（한/中/EN要約あり）。',
+          likes: 47, liked: false, reports: 0, reportedByMe: false, blinded: false, hidden: false,
+          comments: []
+        }
+      ],
+
+      // Chapter 1: 時間割 (Plan A~D)
+      activePlan: 'A',
+      examMode: false,
+      plans: {
+        A: [
+          { id: 't1', day: 0, period: 2, name: '民法総則Ⅰ', room: '以学館2号', prof: '佐藤 健一', credits: 2, colorIdx: 0, grade: 'A+', absences: 1, examInfo: '7/21(火) 2限 · 筆記(六法持込可)', reviews: ['出席はリアクションペーパー形式。過去問通り事例問題が出題。', 'レジュメの太字部分を覚えれば単位は安定。'] },
+          { id: 't2', day: 1, period: 2, name: '憲法Ⅰ', room: '以学館1号', prof: '高橋 誠', credits: 2, colorIdx: 3, grade: 'A', absences: 2, examInfo: '7/22(水) 2限 · 論述試験', reviews: ['判例百選の結論と理由付けを簡潔に書くと高評価。'] },
+          { id: 't3', day: 1, period: 3, name: 'Academic English', room: '敬学館204', prof: 'M. Miller', credits: 2, colorIdx: 1, grade: 'A+', absences: 0, examInfo: '最終週プレゼン発表', reviews: ['ペアワーク中心で雰囲気◎。4回欠席で即アウトなので注意。'] },
+          { id: 't4', day: 2, period: 3, name: '基礎演習ゼミ', room: '修学館301', prof: '中村 裕子', credits: 2, colorIdx: 4, grade: 'A+', absences: 0, examInfo: '期末レポート 3,000字', reviews: ['少人数で先輩とも仲良くなれる必修ゼミ。'] },
+          { id: 't5', day: 3, period: 2, name: 'データサイエンス入門', room: '諒友館402', prof: '鈴木 翔太', credits: 2, colorIdx: 2, grade: 'A', absences: 3, examInfo: '7/24(金) 2限 · CBT選択式', reviews: ['オンデマンド小テストを毎週忘れずに解けばA+狙える。'] },
+          { id: 't6', day: 4, period: 3, name: '日本経済史', room: '存心館305', prof: '山本 隆', credits: 2, colorIdx: 6, grade: 'B', absences: 1, examInfo: '7/25(土) 3限 · 持込不可筆記', reviews: ['板書量が多いのでノート共有がおすすめ。'] }
+        ],
+        B: [
+          { id: 'tb1', day: 0, period: 1, name: '情報社会論', room: '以学館3号', prof: '伊藤 博文', credits: 2, colorIdx: 3, grade: 'A', absences: 0, examInfo: 'Webレポート提出', reviews: ['1限だがテストなしで人気が高い。'] },
+          { id: 'tb2', day: 1, period: 2, name: '憲法Ⅰ', room: '以学館1号', prof: '高橋 誠', credits: 2, colorIdx: 0, grade: 'A', absences: 0, examInfo: '7/22(水) 2限 · 論述試験', reviews: ['判例百選の結論と理由付けが重要。'] },
+          { id: 'tb3', day: 2, period: 3, name: '基礎演習ゼミ', room: '修学館301', prof: '中村 裕子', credits: 2, colorIdx: 4, grade: 'A+', absences: 0, examInfo: '期末レポート 3,000字', reviews: ['必修ゼミ。'] },
+          { id: 'tb4', day: 3, period: 4, name: '心理学概論', room: '清心館201', prof: '小林 美咲', credits: 2, colorIdx: 1, grade: 'A+', absences: 0, examInfo: '期末マークシート', reviews: ['楽単として有名。配布プリントから9割出題。'] }
+        ],
+        C: [
+          { id: 'tc1', day: 1, period: 3, name: 'メディア文化論', room: '充光館102', prof: '渡辺 直樹', credits: 2, colorIdx: 5, grade: 'A+', absences: 0, examInfo: '期末エッセイ提出', reviews: ['映画・SNS分析が面白く出席点比率が高い。'] },
+          { id: 'tc2', day: 3, period: 2, name: '国際関係入門', room: '恒心館401', prof: '加藤 玲奈', credits: 2, colorIdx: 6, grade: 'A', absences: 0, examInfo: '記述試験（レジュメ持込可）', reviews: ['レジュメ持ち込み可なので安心。'] }
+        ],
+        D: []
+      },
+
+      // Chapter 2: メッセージ
+      myNote: '3限空きコマ ☕',
+      myNoteRemaining: 54,
+      msgFilter: 'すべて',
+      friendNotes: [
+        { id: 'fn1', threadId: 'dm1', name: 'はるか', doodleIdx: 26, text: '生協食堂で昼ごはん', remaining: 42 },
+        { id: 'fn2', threadId: 'dm2', name: 'けんじ', doodleIdx: 27, text: '憲法Ⅰレジュメ募集中', remaining: 31 },
+        { id: 'fn3', threadId: 'dm4', name: 'みんそ', doodleIdx: 30, text: '白梅町でカフェ作業中', remaining: 49 },
+        { id: 'fn4', threadId: 'dm3', name: 'りょう', doodleIdx: 34, text: '5限終わり駅まで歩く人', remaining: 18 }
+      ],
+      dmThreads: [
+        {
+          id: 'dm1', category: '友だち', name: 'はるか', sub: '法学部 3回生', doodleIdx: 26, unread: true, time: '2分前',
+          messages: [
+            { from: 'them', text: '2限終わった！今どこにいる？', time: '12:14' },
+            { from: 'me',   text: '以学館出たところ！生協向かう？', time: '12:15' },
+            { from: 'them', text: 'うん、1階の窓側席空いてたから先座ってるね', time: '12:16' }
+          ]
+        },
+        {
+          id: 'dm2', category: '友だち', name: 'けんじ', sub: '経営学部 3回生', doodleIdx: 27, unread: true, time: '14分前',
+          messages: [
+            { from: 'them', text: '来週のゼミ発表、スライド構成だけ今日夜確認しない？', time: '12:04' }
+          ]
+        },
+        {
+          id: 'dm3', category: 'サークル', name: '写真同好会 (衣笠)', sub: '公認サークル · 42名', doodleIdx: 4, unread: false, time: '1時間前',
+          messages: [
+            { from: 'them', text: '今週末の嵐山フォトウォーク、集合は9:30北野白梅町駅改札前です！', time: '11:05' },
+            { from: 'me',   text: '了解です！フィルムカメラ持っていきます', time: '11:12' }
+          ]
+        },
+        {
+          id: 'dm4', category: '友だち', name: 'みんそ', sub: '国際関係学部 2回生', doodleIdx: 30, unread: false, time: '昨日',
+          messages: [
+            { from: 'them', text: '明日の3限空きコマ、図書館のグループ学習室予約しといたよ！', time: '昨日' }
+          ]
+        },
+        {
+          id: 'dm5', category: '公式・通知', name: '立命館大学 教務・学事通知', sub: '大学公式アカウント', doodleIdx: 9, unread: false, time: '昨日',
+          messages: [
+            { from: 'them', text: '【重要】2027年度春学期 履修登録確認・取消期間（5/1 17:00締切）のお知らせ', time: '昨日' }
+          ]
+        }
+      ],
+
+      // Chapter 3: マップ (1km Radius Monochrome Campus Map — NO Building Zone Blocks)
+      selectedCampus: '衣笠',
+      selectedPinId: 'mp1',
+      campusData: {
+        '衣笠': {
+          station: '北野白梅町駅', roadMain: 'きぬかけの路', roadSub: '馬代通', riverName: '紙屋川',
+          pins: [
+            { id: 'mp1', threadId: 'dm1', name: 'はるか', sub: '法学部 3回生', doodleIdx: 26, x: 175, y: 185, dist: '180m', status: '生協食堂1F' },
+            { id: 'mp2', threadId: 'dm2', name: 'けんじ', sub: '経営学部 3回生', doodleIdx: 27, x: 268, y: 232, dist: '320m', status: '憲法Ⅰ空き' },
+            { id: 'mp3', threadId: 'dm4', name: 'みんそ', sub: '国際関係 2回生', doodleIdx: 30, x: 142, y: 278, dist: '410m', status: '図書館2F' }
+          ]
+        },
+        'BKC': {
+          station: '南草津駅方面バス停', roadMain: 'かがやき通り', roadSub: '笠山線', riverName: '狼川',
+          pins: [
+            { id: 'mp_bkc1', threadId: 'dm2', name: 'けんじ', sub: '情報理工 3回生', doodleIdx: 27, x: 245, y: 192, dist: '210m', status: 'ユニオンスクエア' },
+            { id: 'mp_bkc2', threadId: 'dm4', name: 'みんそ', sub: '経済学部 2回生', doodleIdx: 30, x: 158, y: 256, dist: '390m', status: 'メディアセンター' }
+          ]
+        },
+        'OIC': {
+          station: 'JR茨木駅', roadMain: 'エキスポロード', roadSub: '中央環状側道', riverName: '元茨木川緑地',
+          pins: [
+            { id: 'mp_oic1', threadId: 'dm1', name: 'はるか', sub: '経営学部 3回生', doodleIdx: 26, x: 232, y: 178, dist: '150m', status: 'OICカフェテラス' },
+            { id: 'mp_oic2', threadId: 'dm4', name: 'みんそ', sub: '映像学部 2回生', doodleIdx: 30, x: 154, y: 262, dist: '290m', status: 'ライブラリ3F' }
+          ]
+        }
+      },
+
+      // Chapter 4: コマ友 (Isolated Instagram 4:5 Editorial Discovery + Inbox)
+      komaFreeFilter: false,
+      komaPhotoIdx: { kt1: 0, kt2: 0, kt3: 0 },
+      komaProfiles: [
+        {
+          id: 'kt1', name: 'あおい', sub: '文学部 · 3回生', doodleIdx: 21, liked: false, promotedToMap: false,
+          freeMatch: ['火曜 2限', '木曜 3限'],
+          photos: [
+            { scene: 'matcha_film', caption: '白梅町の静かな喫茶店' },
+            { scene: 'kyoto_walk', caption: '夕方17時の鴨川さんぽ' },
+            { scene: 'library_desk', caption: '3限空きコマの読書時間' }
+          ],
+          qa: [
+            { q: '空きコマの過ごし方', a: 'キャンパス近くの喫茶店でアイス抹茶ラテを飲みながら課題を片付けるのが好きです。' },
+            { q: '一緒にやってみたいこと', a: 'フィルムカメラを持って嵐山や北野天満宮周辺をゆっくり歩いてみたいです！' }
+          ]
+        },
+        {
+          id: 'kt2', name: 'そうた', sub: '映像学部 · 2回生', doodleIdx: 29, liked: true, promotedToMap: false,
+          freeMatch: ['水曜 3限'],
+          photos: [
+            { scene: 'vinyl_corner', caption: '週末のレコード整理' },
+            { scene: 'evening_sky', caption: '授業終わりのキャンパス西側' }
+          ],
+          qa: [
+            { q: '最近ハマっていること', a: 'シティポップとジャズのレコード集め。おすすめの喫茶店も開拓中です。' },
+            { q: 'キャンパスでよくいる場所', a: '充光館のラウンジか図書館の窓際席によくいます。' }
+          ]
+        },
+        {
+          id: 'kt3', name: 'ななみ', sub: '産業社会学部 · 3回生', doodleIdx: 32, liked: false, promotedToMap: false,
+          freeMatch: [],
+          photos: [
+            { scene: 'campus_coffee', caption: 'ハンドドリップ練習中' },
+            { scene: 'library_desk', caption: 'ゼミ発表の資料まとめ' }
+          ],
+          qa: [
+            { q: '休日の過ごし方', a: '京都のパン屋巡りと美術館の展示を見に行くこと。' },
+            { q: 'ひとこと', a: '学部の違う友だちも増やしたくて始めました！気軽に話しかけてください。' }
+          ]
+        }
+      ],
+      komaThreads: [
+        {
+          id: 'kth1', profileId: 'kt2', name: 'そうた', sub: '映像学部 · 2回生', doodleIdx: 29, unread: true, time: '5分前',
+          messages: [
+            { id: 'km1', from: 'them', type: 'text', text: '写真いいねありがとうございます！水曜3限空きコマ同じですね', time: '12:10' },
+            { id: 'km2', from: 'them', type: 'onetime', scene: 'vinyl_corner', label: '1回表示の写真 (10秒)', opened: false, time: '12:11' }
+          ]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // 3. UTILITIES, FONT LOADER & ASSET RENDERERS (Real PNG + Inline Fallback)
+    // =========================================================================
+    function esc(s) {
+      return String(s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function applyUserFont(fontId) {
+      const f = FONT_PRESETS.find(x => x.id === fontId) || FONT_PRESETS[0];
+      state.fontId = f.id;
+      document.documentElement.style.setProperty('--font-sans', f.stack);
+      document.body.style.fontFamily = f.stack;
+    }
+
+    async function handleCustomFontUpload(inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      try {
+        const buffer = await file.arrayBuffer();
+        const familyName = 'KomaNaviUserCustomFont';
+        const fontFace = new FontFace(familyName, buffer);
+        const loaded = await fontFace.load();
+        document.fonts.add(loaded);
+
+        const customStack = `"${familyName}", -apple-system, BlinkMacSystemFont, "Inter", "Hiragino Sans", "Noto Sans JP", sans-serif`;
+        state.fontId = 'custom';
+        state.customFontName = file.name.replace(/\.(ttf|otf|woff2?)$/i, '');
+        document.documentElement.style.setProperty('--font-sans', customStack);
+        document.body.style.fontFamily = customStack;
+
+        openMyPage();
+        renderAllChapters();
+        toast(`フォント「${state.customFontName}」を適用しました`);
+      } catch (err) {
+        toast('フォントの読み込みに失敗しました');
+      }
+    }
+
+    function getRank() {
+      let current = RANKS[0];
+      for (const r of RANKS) {
+        if (state.userExp >= r.exp) current = r;
+      }
+      return current;
+    }
+
+    function toast(msg) {
+      const box = document.getElementById('toast-box');
+      if (!box) return;
+      const el = document.createElement('div');
+      el.className = 'bg-[#111111]/92 text-[#FFFFFF] px-4 py-2 rounded-full text-[11.5px] font-medium shadow-sm transition-all duration-200 opacity-0 -translate-y-2';
+      el.textContent = msg;
+      box.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('opacity-0', '-translate-y-2'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => el.remove(), 200);
+      }, 2100);
+    }
+
+    let oneTimeTimerRef = null;
+    function closeOverlay() {
+      if (oneTimeTimerRef) {
+        clearInterval(oneTimeTimerRef);
+        oneTimeTimerRef = null;
+      }
+      const layer = document.getElementById('overlay-layer');
+      if (!layer) return;
+      layer.classList.add('hidden');
+      layer.innerHTML = '';
+    }
+
+    function renderUniversityEmblem(uniName) {
+      const info = UNIS[uniName] || UNIS['立命館大学'];
+      return `
+        <div class="w-7 h-7 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 overflow-hidden p-0.5">
+          <img src="${info.svg}" alt="${esc(uniName)}" class="w-full h-full object-contain"
+            onerror="this.outerHTML='<span class=\\'text-[11.5px] font-bold tracking-tighter\\'>${esc(info.mono)}</span>';" />
+        </div>
+      `;
+    }
+
+    // Inline fallback SVG renderer for standalone preview safety
+    function renderDoodleFallbackSvg(idx = 0) {
+      const i = ((idx % 35) + 35) % 35;
+      const colors = ['#FEF9C3', '#E0F2FE', '#DCFCE7', '#FCE7F3', '#F3E8FF', '#FFEDD5'];
+      const bg = colors[i % colors.length];
+      return `<svg viewBox="0 0 64 64" class="w-full h-full"><rect width="64" height="64" fill="#FAFAFA"/><circle cx="32" cy="32" r="18" fill="${bg}" stroke="#18181B" stroke-width="1.9"/><circle cx="26" cy="30" r="1.6" fill="#18181B"/><circle cx="38" cy="30" r="1.6" fill="#18181B"/><path d="M29 35 Q32 38 35 35" fill="none" stroke="#18181B" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+    }
+
+    // Renders real normalized 512x512 transparent PNG doodles (with inline fallback)
+    function renderAvatar(idx = 0, allowCustomPhoto = false, cls = 'w-full h-full') {
+      if (allowCustomPhoto && state.customPhotoUrl) {
+        return `<img src="${state.customPhotoUrl}" alt="profile" class="${cls} object-cover" />`;
+      }
+      const d = DOODLE_LIST[((idx % 35) + 35) % 35];
+      const src = `../public/assets/doodles/doodle_${d.no}.png`;
+      return `
+        <div class="${cls} bg-[#FAFAFA] flex items-center justify-center overflow-hidden">
+          <img src="${src}" alt="No.${d.no} ${esc(d.name)}" class="w-[88%] h-[88%] object-contain select-none"
+            onerror="this.parentElement.innerHTML = renderDoodleFallbackSvg(${idx});" />
+        </div>
+      `;
+    }
+
+    function rollRandomDoodle(context) {
+      let next = Math.floor(Math.random() * 35);
+      if (next === state.doodleIdx) next = (next + 1) % 35;
+      state.doodleIdx = next;
+      state.customPhotoUrl = null;
+      if (context === 'onboarding') renderOnboarding();
+      else { openMyPage(); renderAllChapters(); }
+    }
+
+    function selectDoodle(idx, context) {
+      state.doodleIdx = idx;
+      state.customPhotoUrl = null;
+      if (context === 'onboarding') renderOnboarding();
+      else { openMyPage(); renderAllChapters(); }
+    }
+
+    function handlePhotoUpload(inputEl, context) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        state.customPhotoUrl = ev.target.result;
+        if (context === 'onboarding') renderOnboarding();
+        else { openMyPage(); renderAllChapters(); }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeCustomPhoto(context) {
+      state.customPhotoUrl = null;
+      if (context === 'onboarding') renderOnboarding();
+      else { openMyPage(); renderAllChapters(); }
+    }
+
+    function renderDoodleGrid7x5(context) {
+      return `
+        <div class="grid grid-cols-5 gap-1.5">
+          ${DOODLE_LIST.map((d, idx) => {
+            const isSel = !state.customPhotoUrl && state.doodleIdx === idx;
+            return `
+              <button type="button" onclick="selectDoodle(${idx}, '${context}')"
+                class="p-1 rounded-xl border flex flex-col items-center transition ${
+                  isSel ? 'border-[#111111] border-[1.5px] bg-[#FFFFFF]' : 'border-[#E4E4E7] bg-[#FAFAFA] hover:bg-[#FFFFFF]'
+                }">
+                <div class="w-9 h-9 rounded-lg overflow-hidden">${renderAvatar(idx, false)}</div>
+                <span class="font-num text-[8px] ${isSel ? 'font-bold text-[#111111]' : 'text-[#71717A]'} mt-0.5">No.${d.no}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    // Editorial Lifestyle Artwork Generator for コマ友 4:5 Feed
+    function renderEditorialPhoto(sceneId, caption) {
+      const scenes = {
+        matcha_film: `<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" class="w-full h-full"><defs><linearGradient id="g-mf" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECEBE6"/><stop offset="100%" stop-color="#DCD9D0"/></linearGradient></defs><rect width="400" height="500" fill="url(#g-mf)"/><polygon points="0,0 260,0 400,260 400,500 120,500 0,240" fill="#FFFFFF" opacity="0.34"/><ellipse cx="165" cy="315" rx="88" ry="30" fill="#F8F8F6" stroke="#D4D4D8" stroke-width="2"/><ellipse cx="165" cy="296" rx="58" ry="22" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="2"/><ellipse cx="165" cy="296" rx="48" ry="17" fill="#C9D8C5"/><path d="M148 295 Q165 286 182 295 Q165 304 148 295" fill="#F4F6F0" opacity="0.85"/><rect x="218" y="210" width="118" height="74" rx="14" fill="#27272A"/><rect x="218" y="210" width="118" height="22" rx="8" fill="#E4E4E7"/><circle cx="277" cy="252" r="24" fill="#18181B" stroke="#A1A1AA" stroke-width="4"/><circle cx="277" cy="252" r="12" fill="#3F3F46"/><circle cx="272" cy="247" r="3.5" fill="#FFFFFF" opacity="0.5"/><rect x="304" y="216" width="18" height="10" rx="3" fill="#71717A"/><rect x="64" y="138" width="115" height="92" rx="8" transform="rotate(-8 64 138)" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="2"/><line x1="82" y1="164" x2="154" y2="154" stroke="#A1A1AA" stroke-width="2" stroke-linecap="round"/><line x1="85" y1="182" x2="142" y2="174" stroke="#D4D4D8" stroke-width="2" stroke-linecap="round"/></svg>`,
+        kyoto_walk: `<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" class="w-full h-full"><defs><linearGradient id="g-kw" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#E7ECF2"/><stop offset="58%" stop-color="#F5EFEA"/><stop offset="100%" stop-color="#E3E6E8"/></linearGradient></defs><rect width="400" height="500" fill="url(#g-kw)"/><circle cx="290" cy="145" r="46" fill="#FEF3C7" opacity="0.8"/><path d="M0 265 Q110 215 215 255 T400 245 V330 H0 Z" fill="#CBD5E1" opacity="0.55"/><path d="M0 315 Q190 295 400 325 V500 H0 Z" fill="#DDE5ED"/><path d="M40 355 Q180 345 340 365" fill="none" stroke="#FFFFFF" stroke-width="2.5" opacity="0.65" stroke-linecap="round"/><ellipse cx="120" cy="395" rx="26" ry="10" fill="#F4F4F5" stroke="#D4D4D8" stroke-width="1.5"/><ellipse cx="205" cy="410" rx="28" ry="11" fill="#F4F4F5" stroke="#D4D4D8" stroke-width="1.5"/><ellipse cx="290" cy="398" rx="25" ry="9.5" fill="#F4F4F5" stroke="#D4D4D8" stroke-width="1.5"/></svg>`,
+        library_desk: `<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" class="w-full h-full"><rect width="400" height="500" fill="#F3F2EE"/><rect x="48" y="54" width="304" height="230" rx="18" fill="#FFFFFF" opacity="0.72"/><line x1="200" y1="54" x2="200" y2="284" stroke="#E4E4E7" stroke-width="3"/><line x1="48" y1="168" x2="352" y2="168" stroke="#E4E4E7" stroke-width="3"/><path d="M88 340 Q144 328 200 344 Q256 328 312 340 L304 422 Q252 410 200 426 Q148 410 96 422 Z" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="2"/><line x1="200" y1="344" x2="200" y2="426" stroke="#E4E4E7" stroke-width="2"/><path d="M150 265 A50 48 0 0 1 250 265" fill="none" stroke="#27272A" stroke-width="8" stroke-linecap="round"/><rect x="136" y="255" width="22" height="38" rx="11" fill="#18181B"/><rect x="242" y="255" width="22" height="38" rx="11" fill="#18181B"/></svg>`,
+        vinyl_corner: `<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" class="w-full h-full"><rect width="400" height="500" fill="#EAE8E3"/><rect x="74" y="135" width="190" height="190" rx="12" fill="#FAFAFA" stroke="#D4D4D8" stroke-width="2"/><circle cx="135" cy="195" r="28" fill="#FDE68A" opacity="0.8"/><line x1="96" y1="275" x2="195" y2="275" stroke="#18181B" stroke-width="3" stroke-linecap="round"/><line x1="96" y1="292" x2="162" y2="292" stroke="#A1A1AA" stroke-width="2.5" stroke-linecap="round"/><circle cx="265" cy="245" r="88" fill="#18181B"/><circle cx="265" cy="245" r="64" fill="none" stroke="#3F3F46" stroke-width="1.2"/><circle cx="265" cy="245" r="44" fill="none" stroke="#3F3F46" stroke-width="1.2"/><circle cx="265" cy="245" r="26" fill="#E0F2FE"/><circle cx="265" cy="245" r="5" fill="#18181B"/></svg>`,
+        campus_coffee: `<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" class="w-full h-full"><rect width="400" height="500" fill="#EFECE6"/><polygon points="155,180 245,180 232,360 168,360" fill="#FFFFFF" opacity="0.7" stroke="#D4D4D8" stroke-width="2"/><polygon points="161,235 239,235 230,356 170,356" fill="#C29B70" opacity="0.75"/><rect x="176" y="218" width="24" height="24" rx="5" transform="rotate(14 176 218)" fill="#FFFFFF" opacity="0.75"/><rect x="202" y="226" width="22" height="22" rx="5" transform="rotate(-10 202 226)" fill="#FFFFFF" opacity="0.7"/><path d="M90 500 Q110 340 140 320" fill="none" stroke="#D6D3CB" stroke-width="18" stroke-linecap="round"/></svg>`,
+        evening_sky: `<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" class="w-full h-full"><defs><linearGradient id="g-es" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D8E2EE"/><stop offset="65%" stop-color="#F6E8E5"/><stop offset="100%" stop-color="#E5E5E7"/></linearGradient></defs><rect width="400" height="500" fill="url(#g-es)"/><path d="M75 185 Q130 165 185 182 Q235 172 285 190" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.65"/><path d="M0 375 L400 355 V500 H0 Z" fill="#27272A" opacity="0.82"/><line x1="0" y1="342" x2="400" y2="326" stroke="#52525B" stroke-width="1.5"/><line x1="0" y1="352" x2="400" y2="336" stroke="#52525B" stroke-width="1.2"/></svg>`
+      };
+      return `
+        <div class="relative w-full h-full bg-[#F4F4F5] overflow-hidden">
+          ${scenes[sceneId] || scenes.matcha_film}
+          ${caption ? `
+            <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-[#FFFFFF]/85 backdrop-blur-md border border-[#E4E4E7] text-[10.5px] font-medium text-[#111111]">
+              ${esc(caption)}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 4. ONBOARDING 3-STEP FUNNEL + 'デモスキップ'
+    // =========================================================================
+    function demoSkipOnboarding() {
+      const domain = (UNIS[state.uni] || UNIS['立命館大学']).domain;
+      if (!state.email) state.email = `is0482kr${domain}`;
+      enterAppShell();
+    }
+
+    function enterAppShell() {
+      state.onboarded = true;
+      state.activeChapter = 0;
+      document.getElementById('onboarding-view').classList.add('hidden');
+      document.getElementById('main-view').classList.remove('hidden');
+      document.getElementById('bottom-nav').classList.remove('hidden');
+      renderAllChapters();
+      renderBottomNav();
+      snapTrackTo(0, false);
+    }
+
+    function autofillOtpDemo() {
+      const domain = (UNIS[state.uni] || UNIS['立命館大学']).domain;
+      state.email = `is0482kr${domain}`;
+      state.otpSent = true;
+      state.otp = '202704';
+      renderOnboarding();
+    }
+
+    function verifyOtpAndNext() {
+      if (!state.email.includes('@')) { toast('大学メールアドレスを入力してください'); return; }
+      if (!state.otpSent) { state.otpSent = true; renderOnboarding(); toast('6桁の認証コードを送信しました'); return; }
+      if (state.otp.trim().length < 4) { toast('認証コードを入力してください'); return; }
+      state.obStep = 2;
+      renderOnboarding();
+    }
+
+    function renderOnboarding() {
+      const box = document.getElementById('onboarding-view');
+      if (!box) return;
+      const domain = (UNIS[state.uni] || UNIS['立命館大学']).domain;
+      const curDoodle = DOODLE_LIST[state.doodleIdx];
+
+      box.innerHTML = `
+        <div class="min-h-full flex flex-col justify-between p-5 bg-[#FFFFFF]">
+          <div>
+            <div class="flex items-center justify-between pt-1">
+              <div class="flex items-baseline gap-2.5">
+                <span class="text-[20px] font-bold tracking-tight text-[#111111]">コマナビ</span>
+                <span class="font-num text-[10.5px] font-medium text-[#71717A]">STEP ${state.obStep} / 3</span>
+              </div>
+              <button type="button" onclick="demoSkipOnboarding()"
+                class="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#71717A] hover:text-[#111111] transition">
+                デモスキップ
+              </button>
+            </div>
+
+            <div class="mt-3.5 flex items-center gap-1.5">
+              ${[1, 2, 3].map(s => `<div class="h-1 flex-1 rounded-full transition-all ${s <= state.obStep ? 'bg-[#111111]' : 'bg-[#E4E4E7]'}"></div>`).join('')}
+            </div>
+
+            ${state.obStep === 1 ? `
+              <div class="mt-6">
+                <h1 class="text-[19px] font-bold tracking-tight text-[#111111]">大学メール認証</h1>
+                <p class="text-[12px] text-[#71717A] mt-1 leading-relaxed">
+                  在学生専用のキャンパス環境を保つため、大学発行メールで認証します。
+                </p>
+                <div class="mt-5 space-y-4">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-[#71717A] mb-1.5">所属大学</label>
+                    <div class="grid grid-cols-2 gap-2">
+                      ${Object.keys(UNIS).map(u => {
+                        const isSel = state.uni === u;
+                        return `
+                          <button type="button" onclick="state.uni='${u}'; state.email=''; state.otpSent=false; renderOnboarding();"
+                            class="py-2.5 px-3 rounded-2xl text-[12px] text-left transition ${
+                              isSel ? 'border-[1.5px] border-[#111111] bg-[#FFFFFF] font-bold text-[#111111]' : 'border border-[#E4E4E7] bg-[#F4F4F5] font-medium text-[#71717A]'
+                            }">
+                            ${u}
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-[#71717A] mb-1.5">大学メールアドレス (${domain})</label>
+                    <input type="email" value="${esc(state.email)}" oninput="state.email = this.value"
+                      placeholder="is0482kr${domain}"
+                      class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-num text-[#111111] placeholder:text-[#71717A]/60 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+                  </div>
+                  ${state.otpSent ? `
+                    <div>
+                      <label class="block text-[11px] font-semibold text-[#111111] mb-1.5">認証コード (6桁)</label>
+                      <input type="text" maxlength="6" value="${esc(state.otp)}" oninput="state.otp = this.value"
+                        placeholder="202704"
+                        class="w-full bg-[#F4F4F5] border border-[#111111] rounded-2xl px-3.5 py-2.5 text-[14px] font-num tracking-widest focus:outline-none focus:bg-[#FFFFFF]" />
+                    </div>
+                  ` : ''}
+                  <div class="flex justify-end">
+                    <button type="button" onclick="autofillOtpDemo()"
+                      class="text-[11.5px] font-medium text-[#71717A] hover:text-[#111111] underline underline-offset-4 transition">
+                      テストコード自動入力
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ` : state.obStep === 2 ? `
+              <div class="mt-6">
+                <h1 class="text-[19px] font-bold tracking-tight text-[#111111]">プロフィール設定</h1>
+                <p class="text-[12px] text-[#71717A] mt-1">初期アイコンは全35種の落書きからランダムに設定されています。</p>
+                <div class="mt-4 p-4 rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-col items-center">
+                  <div class="w-20 h-20 rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF]">
+                    ${renderAvatar(state.doodleIdx, true)}
+                  </div>
+                  <div class="mt-2 font-num text-[11px] font-medium text-[#71717A]">
+                    ${state.customPhotoUrl ? 'アップロード写真' : `No.${curDoodle.no} ${curDoodle.name}`}
+                  </div>
+                  <div class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                    <button type="button" onclick="rollRandomDoodle('onboarding')"
+                      class="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[11px] font-semibold active:scale-95 transition">
+                      ランダム
+                    </button>
+                    <button type="button" onclick="state.obPickerExpanded = !state.obPickerExpanded; renderOnboarding();"
+                      class="px-3 py-1.5 rounded-full border text-[11px] font-semibold transition ${
+                        state.obPickerExpanded ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                      }">
+                      35種から選ぶ ${state.obPickerExpanded ? '∧' : '∨'}
+                    </button>
+                    <label class="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[11px] font-semibold cursor-pointer">
+                      写真アップロード
+                      <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(this, 'onboarding')" />
+                    </label>
+                  </div>
+                  ${state.obPickerExpanded ? `
+                    <div class="mt-3.5 pt-3 border-t border-[#E4E4E7] w-full max-h-[190px] overflow-y-auto no-scrollbar">
+                      ${renderDoodleGrid7x5('onboarding')}
+                    </div>
+                  ` : ''}
+                </div>
+
+                <div class="mt-4 space-y-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-[#71717A] mb-1">ニックネーム</label>
+                    <input type="text" maxlength="12" value="${esc(state.nickname)}" oninput="state.nickname = this.value"
+                      class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <label class="block text-[11px] font-semibold text-[#71717A] mb-1">学部</label>
+                      <select onchange="state.faculty = this.value" class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF]">
+                        ${['法学部', '経営学部', '国際関係学部', '情報理工学部', '映像学部', '文学部'].map(f => `<option value="${f}" ${state.faculty === f ? 'selected' : ''}>${f}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-semibold text-[#71717A] mb-1">回生</label>
+                      <select onchange="state.year = this.value" class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF]">
+                        ${['1回生', '2回生', '3回生', '4回生'].map(y => `<option value="${y}" ${state.year === y ? 'selected' : ''}>${y}</option>`).join('')}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ` : `
+              <div class="mt-6">
+                <h1 class="text-[19px] font-bold tracking-tight text-[#111111]">権限設定</h1>
+                <p class="text-[12px] text-[#71717A] mt-1">利用する機能に合わせていつでもマイページから変更できます。</p>
+                <div class="mt-5 space-y-3">
+                  <div class="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-3">
+                    <div>
+                      <div class="text-[13px] font-bold text-[#111111]">お知らせ・メッセージ通知</div>
+                      <div class="text-[11px] text-[#71717A] mt-0.5">休講連絡や新着メッセージを受け取ります</div>
+                    </div>
+                    <button type="button" onclick="state.permPush = !state.permPush; renderOnboarding();"
+                      class="px-3.5 py-1.5 rounded-full text-[11px] font-semibold shrink-0 transition ${state.permPush ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'}">
+                      ${state.permPush ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+
+                  <div class="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <div class="flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-[13px] font-bold text-[#111111]">キャンパス半径1km 位置共有</div>
+                        <div class="text-[11px] text-[#71717A] mt-0.5">同じキャンパスの友だちと空きコマ合流に使います</div>
+                      </div>
+                      <button type="button" onclick="state.permLocation = !state.permLocation; renderOnboarding();"
+                        class="px-3.5 py-1.5 rounded-full text-[11px] font-semibold shrink-0 transition ${state.permLocation ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'}">
+                        ${state.permLocation ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                    <div class="mt-3 pt-2.5 border-t border-[#E4E4E7] flex items-center gap-2 text-[11px] font-medium text-[#111111]">
+                      <span class="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0"></span>
+                      <span>キャンパス半径1km外では位置情報は一切保存・公開されません</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `}
+          </div>
+
+          <div class="pt-4">
+            ${state.obStep === 1 ? `
+              <button type="button" onclick="verifyOtpAndNext()" class="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold transition active:scale-[0.99]">
+                ${state.otpSent ? '認証して次へ' : '認証コードを送信'}
+              </button>
+            ` : state.obStep === 2 ? `
+              <button type="button" onclick="if(!state.nickname.trim()){toast('ニックネームを入力してください');return;} state.obStep=3; renderOnboarding();" class="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold transition active:scale-[0.99]">
+                次へ
+              </button>
+            ` : `
+              <button type="button" onclick="enterAppShell();" class="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold transition active:scale-[0.99]">
+                はじめる
+              </button>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. RANK SHEET (Lv.1-15) & COMPLETE マイページ
+    // =========================================================================
+    function openRankModal(returnToMyPage = false) {
+      const curr = getRank();
+      const next = RANKS.find(r => r.lv === curr.lv + 1);
+      const pct = next ? Math.min(100, Math.round(((state.userExp - curr.exp) / (next.exp - curr.exp)) * 100)) : 100;
+
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div onclick="${returnToMyPage ? 'openMyPage()' : 'closeOverlay()'}" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 max-h-[85%] overflow-y-auto no-scrollbar anim-up">
+          <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3"></div>
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-[15px] font-bold text-[#111111]">キャンパスランク (全15段階)</h3>
+              <p class="text-[11px] text-[#71717A]">Lv.1 園児 〜 Lv.15 総長 · 投稿・共感でEXP獲得</p>
+            </div>
+            <button onclick="${returnToMyPage ? 'openMyPage()' : 'closeOverlay()'}" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">✕</button>
+          </div>
+          <div class="mt-3.5 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="font-num text-[10px] font-semibold text-[#71717A]">CURRENT RANK</div>
+                <div class="text-[16px] font-bold text-[#111111] mt-0.5 flex items-center gap-1.5">
+                  <span>Lv.${curr.lv} ${curr.label}</span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B]"></span>
+                </div>
+              </div>
+              <div class="text-right font-num">
+                <div class="text-[13px] font-bold text-[#111111]">${state.userExp} EXP</div>
+                <div class="text-[10px] text-[#71717A]">${next ? `次まで ${next.exp - state.userExp}` : 'MAX'}</div>
+              </div>
+            </div>
+            <div class="mt-2.5 w-full h-1.5 bg-[#E4E4E7] rounded-full overflow-hidden">
+              <div class="h-full bg-[#111111] rounded-full" style="width:${pct}%"></div>
+            </div>
+          </div>
+          <div class="mt-3.5 grid grid-cols-3 gap-1.5">
+            ${RANKS.map(r => {
+              const active = r.lv === curr.lv;
+              const unlocked = state.userExp >= r.exp;
+              return `
+                <div class="p-2 rounded-xl border ${active ? 'border-[#111111] border-[1.5px] bg-[#FFFFFF]' : 'border-[#E4E4E7] bg-[#FAFAFA]'} text-center ${unlocked ? '' : 'opacity-40'}">
+                  <div class="font-num text-[10.5px] font-bold text-[#111111]">Lv.${r.lv} ${r.label}</div>
+                  <div class="font-num text-[9px] text-[#71717A] mt-0.5">${r.exp} EXP</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function selectUserFont(fontId) {
+      applyUserFont(fontId);
+      openMyPage();
+      renderAllChapters();
+    }
+
+    function openMyPage() {
+      const rank = getRank();
+      const domain = (UNIS[state.uni] || UNIS['立命館大学']).domain;
+      const verifiedEmail = state.email || `is0482kr${domain}`;
+      const curDoodle = DOODLE_LIST[state.doodleIdx];
+
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div class="absolute inset-0 bg-[#FFFFFF] flex flex-col anim-slide">
+          <header class="glass-bar px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2">
+              <button onclick="closeOverlay(); renderAllChapters();" class="p-1.5 rounded-full hover:bg-[#F4F4F5]">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <h2 class="text-[15.5px] font-bold text-[#111111]">マイページ</h2>
+            </div>
+            <button onclick="openRankModal(true)" class="font-num text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] inline-flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B]"></span>
+              <span>Lv.${rank.lv} ${rank.label}</span>
+            </button>
+          </header>
+
+          <div class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+            <div class="p-4 rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7]">
+              <div class="flex items-center gap-3.5">
+                <div class="w-16 h-16 rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] shrink-0">
+                  ${renderAvatar(state.doodleIdx, true)}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[15px] font-bold text-[#111111] truncate">${esc(state.nickname)}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-num text-[9.5px] font-semibold inline-flex items-center gap-1 shrink-0">
+                      <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
+                      在学認証済
+                    </span>
+                  </div>
+                  <div class="text-[11.5px] text-[#71717A] mt-0.5">${esc(state.uni)} · ${esc(state.faculty)} ${esc(state.year)}</div>
+                  <div class="font-num text-[10px] text-[#71717A] truncate mt-0.5">${esc(verifiedEmail)}</div>
+                </div>
+              </div>
+
+              <div class="mt-3.5 flex items-center gap-1.5">
+                <button onclick="rollRandomDoodle('mypage')" class="px-3.5 py-2 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[11px] font-semibold shrink-0 active:scale-95 transition">
+                  ランダム
+                </button>
+                <label class="flex-1 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[11px] font-semibold text-center cursor-pointer">
+                  写真アップロード
+                  <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(this, 'mypage')" />
+                </label>
+                ${state.customPhotoUrl ? `<button onclick="removeCustomPhoto('mypage')" class="px-3 py-2 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] text-[#EF4444] text-[11px] font-semibold shrink-0">写真削除</button>` : ''}
+              </div>
+
+              <div class="mt-3 flex items-center gap-2">
+                <input id="mp-nick-input" type="text" maxlength="12" value="${esc(state.nickname)}"
+                  class="flex-1 bg-[#FFFFFF] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12.5px] font-semibold focus:outline-none focus:border-[#111111]" />
+                <button onclick="const v=document.getElementById('mp-nick-input').value.trim(); if(v){state.nickname=v; toast('ニックネームを保存しました'); openMyPage(); renderAllChapters();}"
+                  class="px-3.5 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-semibold shrink-0">保存</button>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7]">
+              <div class="flex items-center justify-between mb-2.5">
+                <div>
+                  <div class="text-[12.5px] font-bold text-[#111111]">落書きアバター (No.01〜No.35)</div>
+                  <div class="text-[10.5px] text-[#71717A]">現在: ${state.customPhotoUrl ? 'アップロード写真' : `No.${curDoodle.no} ${curDoodle.name}`}</div>
+                </div>
+                <button onclick="rollRandomDoodle('mypage')" class="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111]">
+                  ランダム切替
+                </button>
+              </div>
+              <div class="max-h-[210px] overflow-y-auto no-scrollbar pr-0.5">
+                ${renderDoodleGrid7x5('mypage')}
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7]">
+              <div class="flex items-center justify-between">
+                <div class="text-[12.5px] font-bold text-[#111111]">フォント設定</div>
+                ${state.fontId === 'custom' && state.customFontName ? `<span class="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[9.5px] font-semibold truncate max-w-[160px]">${esc(state.customFontName)}</span>` : ''}
+              </div>
+              <div class="mt-2 grid grid-cols-3 gap-1.5">
+                ${FONT_PRESETS.map(f => {
+                  const active = state.fontId === f.id;
+                  return `<button onclick="selectUserFont('${f.id}')" style="font-family:${f.stack}" class="py-2 px-2 rounded-2xl border text-center transition ${active ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#111111]'}"><div class="text-[11px] font-bold truncate">${esc(f.label)}</div></button>`;
+                }).join('')}
+              </div>
+              <label class="mt-2 w-full py-2.5 px-3 rounded-2xl border border-dashed ${state.fontId === 'custom' ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'} text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:border-[#111111] transition">
+                <span>マイフォントを読み込む (.ttf / .otf / .woff2)</span>
+                <input type="file" accept=".ttf,.otf,.woff,.woff2" class="hidden" onchange="handleCustomFontUpload(this)" />
+              </label>
+            </div>
+
+            <button onclick="openRankModal(true)" class="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-left hover:bg-[#F4F4F5]/70 transition">
+              <div>
+                <div class="text-[12.5px] font-bold text-[#111111]">キャンパスランク: Lv.${rank.lv} ${rank.label}</div>
+                <div class="font-num text-[10.5px] text-[#71717A] mt-0.5">${state.userExp} EXP · 全15段階を確認 ›</div>
+              </div>
+            </button>
+
+            <div class="rounded-2xl border border-[#E4E4E7] divide-y divide-[#E4E4E7] bg-[#FFFFFF]">
+              <div class="p-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-1.5 text-[13px] font-semibold text-[#111111]">
+                    <span>半径1km位置共有</span>
+                    ${state.permLocation ? `<span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>` : ''}
+                  </div>
+                  <div class="text-[10.5px] text-[#71717A]">半径1km圏内でのみ友だちに共有されます</div>
+                </div>
+                <button onclick="state.permLocation = !state.permLocation; openMyPage(); renderAllChapters();" class="px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition ${state.permLocation ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'}">
+                  ${state.permLocation ? 'ON' : 'OFF'}
+                </button>
+              </div>
+              <div class="p-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-[13px] font-semibold text-[#111111]">プッシュ通知</div>
+                  <div class="text-[10.5px] text-[#71717A]">休講・新着メッセージ通知</div>
+                </div>
+                <button onclick="state.permPush = !state.permPush; openMyPage();" class="px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition ${state.permPush ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'}">
+                  ${state.permPush ? 'ON' : 'OFF'}
+                </button>
+              </div>
+              <div class="p-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-[13px] font-semibold text-[#111111]">貢献者広告オフ</div>
+                  <div class="text-[10.5px] text-[#71717A]">ONにするとPR広告・バナーを非表示にします</div>
+                </div>
+                <button onclick="state.adFreeContributor = !state.adFreeContributor; openMyPage(); renderAllChapters();" class="px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition ${state.adFreeContributor ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'}">
+                  ${state.adFreeContributor ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-[#E4E4E7] divide-y divide-[#E4E4E7] bg-[#FFFFFF] text-[13px]">
+              <button onclick="openLegalSheet('利用規約')" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]"><span class="font-medium text-[#111111]">利用規約</span><span class="text-[#71717A]">›</span></button>
+              <button onclick="openLegalSheet('プライバシーポリシー')" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]"><span class="font-medium text-[#111111]">プライバシーポリシー</span><span class="text-[#71717A]">›</span></button>
+              <button onclick="logoutToOnboarding()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]"><span class="font-semibold text-[#111111]">ログアウト</span><span class="text-[#71717A]">›</span></button>
+              <button onclick="openDeleteAccountConfirm()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]"><span class="font-semibold text-[#EF4444]">アカウント削除</span><span class="text-[#EF4444]">›</span></button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function logoutToOnboarding() {
+      state.obStep = 1;
+      state.onboarded = false;
+      closeOverlay();
+      document.getElementById('main-view').classList.add('hidden');
+      document.getElementById('bottom-nav').classList.add('hidden');
+      document.getElementById('onboarding-view').classList.remove('hidden');
+      renderOnboarding();
+    }
+
+    function openLegalSheet(title) {
+      const body = title === '利用規約'
+        ? '第1条（適用）コマナビは大学メール認証済みの在学生専用プラットフォームです。他者の個人情報掲載や外部勧誘行為は禁止されており、通報30件到達で自動非表示となります。'
+        : '第1条（位置情報保護）位置情報はキャンパス中心から半径1km圏内でのみ処理され、キャンパス半径1km外では位置情報は一切保存・公開されません。';
+      const layer = document.getElementById('overlay-layer');
+      layer.innerHTML = `
+        <div onclick="openMyPage()" class="absolute inset-0 bg-[#111111]/25"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 anim-up">
+          <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3"></div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-[15px] font-bold text-[#111111]">${title}</h3>
+            <button onclick="openMyPage()" class="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold">戻る</button>
+          </div>
+          <p class="text-[12.5px] text-[#71717A] leading-relaxed">${body}</p>
+        </div>
+      `;
+    }
+
+    function openDeleteAccountConfirm() {
+      const layer = document.getElementById('overlay-layer');
+      layer.innerHTML = `
+        <div onclick="openMyPage()" class="absolute inset-0 bg-[#111111]/30"></div>
+        <div class="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[#FFFFFF] rounded-3xl p-5 border border-[#E4E4E7] shadow-lg">
+          <h3 class="text-[15px] font-bold text-[#111111]">アカウントを削除しますか？</h3>
+          <p class="text-[12px] text-[#71717A] mt-1.5 leading-relaxed">退会すると保存した時間割・ランク（EXP）・プロフィール設定がすべて削除されます。</p>
+          <div class="mt-4 grid grid-cols-2 gap-2">
+            <button onclick="openMyPage()" class="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#111111]">キャンセル</button>
+            <button onclick="state.userExp=0; state.email=''; state.otp=''; state.otpSent=false; state.customPhotoUrl=null; logoutToOnboarding(); toast('アカウントを削除しました');" class="py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-semibold">削除する</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. CHAPTER 0 — ホーム・掲示板統合
+    // =========================================================================
+    function selectBoardFromDrawer(name) {
+      state.selectedBoardChip = name;
+      const idx = state.boardDirectory.findIndex(b => b.name === name);
+      if (idx > 0) {
+        const [moved] = state.boardDirectory.splice(idx, 1);
+        state.boardDirectory.unshift(moved);
+      }
+      renderChapter0();
+    }
+
+    function toggleBoardFav(id, e) {
+      if (e) e.stopPropagation();
+      const item = state.boardDirectory.find(b => b.id === id);
+      if (!item) return;
+      item.fav = !item.fav;
+      renderChapter0();
+    }
+
+    function openCreateMiniBoardModal() {
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div onclick="closeOverlay()" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 anim-up">
+          <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3"></div>
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-[15px] font-bold text-[#111111]">ミニ掲示板 (Ⓜ) を作成</h3>
+            <button onclick="closeOverlay()" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">✕</button>
+          </div>
+          <p class="text-[11.5px] text-[#71717A] mb-3">学部・ゼミ・趣味などのサブ掲示板を作成して最近訪問・お気に入りに追加します。</p>
+          <input id="mini-board-name" type="text" maxlength="16" placeholder="例: 経営学部2回生 / 衣笠ラーメン部"
+            class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+          <button onclick="submitCreateMiniBoard()" class="mt-3.5 w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold">作成する</button>
+        </div>
+      `;
+    }
+
+    function submitCreateMiniBoard() {
+      const input = document.getElementById('mini-board-name');
+      const val = input ? input.value.trim() : '';
+      if (!val) { toast('掲示板名を入力してください'); return; }
+      state.boardDirectory.unshift({ id: 'bm_' + Date.now(), name: val, minor: true, fav: true });
+      state.selectedBoardChip = val;
+      state.boardDrawerOpen = true;
+      state.userExp += 15;
+      closeOverlay();
+      renderChapter0();
+      toast(`ミニ掲示板「${val} Ⓜ」を作成しました (+15 EXP)`);
+    }
+
+    function togglePostLike(id, e) {
+      if (e) e.stopPropagation();
+      const p = state.posts.find(x => x.id === id);
+      if (!p) return;
+      p.liked = !p.liked;
+      p.likes += p.liked ? 1 : -1;
+      if (p.liked) state.userExp += 2;
+      renderChapter0();
+    }
+
+    function reportPost(id, e) {
+      if (e) e.stopPropagation();
+      const p = state.posts.find(x => x.id === id);
+      if (!p || p.reportedByMe) return;
+      p.reportedByMe = true;
+      p.reports += 1;
+      if (p.reports >= 30) {
+        p.blinded = true;
+        toast('通報が30件に達したため自動非表示になりました');
+      } else {
+        toast(`通報を受け付けました (${p.reports}/30)`);
+      }
+      renderChapter0();
+    }
+
+    function openNoticeDetail(id) {
+      const n = state.notices.find(x => x.id === id);
+      if (!n) return;
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div onclick="closeOverlay()" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 anim-up">
+          <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3"></div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#111111]">
+              <span class="w-1.5 h-1.5 rounded-full ${n.important ? 'bg-[#EF4444]' : 'bg-[#111111]'}"></span>
+              ${esc(n.tag)} · ${esc(n.time)}
+            </span>
+            <button onclick="closeOverlay()" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">✕</button>
+          </div>
+          <h3 class="text-[15.5px] font-bold text-[#111111] leading-snug">${esc(n.title)}</h3>
+          <p class="text-[12.5px] text-[#71717A] mt-2.5 leading-relaxed">${esc(n.detail)}</p>
+        </div>
+      `;
+    }
+
+    function openComposePostModal() {
+      const defaultBoard = OFFICIAL_BOARDS.includes(state.selectedBoardChip) ? state.selectedBoardChip : OFFICIAL_BOARDS[0];
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div onclick="closeOverlay()" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 anim-up">
+          <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3"></div>
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-[15px] font-bold text-[#111111]">新規投稿</h3>
+            <button onclick="closeOverlay()" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">✕</button>
+          </div>
+          <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10.5px] font-semibold text-[#71717A] mb-1">掲示板</label>
+                <select id="compose-board" class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold">
+                  ${[...OFFICIAL_BOARDS, ...state.boardDirectory.filter(b => b.minor).map(b => b.name)].map(b =>
+                    `<option value="${esc(b)}" ${b === defaultBoard ? 'selected' : ''}>${esc(b)}</option>`
+                  ).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10.5px] font-semibold text-[#71717A] mb-1">投稿者表示</label>
+                <select id="compose-anon" class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold">
+                  <option value="anon">匿名 (ランク表示)</option>
+                  <option value="nick">${esc(state.nickname)}</option>
+                </select>
+              </div>
+            </div>
+            <input id="compose-title" type="text" maxlength="48" placeholder="タイトル"
+              class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-bold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+            <textarea id="compose-body" rows="4" placeholder="講義の質問、食堂情報、サークル募集などを共有..."
+              class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] resize-none"></textarea>
+            <button onclick="submitNewPost()" class="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold">投稿する (+20 EXP)</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function submitNewPost() {
+      const board = document.getElementById('compose-board').value;
+      const anon = document.getElementById('compose-anon').value === 'anon';
+      const title = document.getElementById('compose-title').value.trim();
+      const body = document.getElementById('compose-body').value.trim();
+      if (!title || !body) { toast('タイトルと本文を入力してください'); return; }
+      const r = getRank();
+      state.posts.unshift({
+        id: 'p_' + Date.now(), board,
+        author: anon ? `匿名 (Lv.${r.lv} ${r.label})` : `${state.nickname} (Lv.${r.lv})`,
+        anon, time: 'たった今', title, body,
+        likes: 1, liked: true, reports: 0, reportedByMe: false, blinded: false, hidden: false, comments: []
+      });
+      state.userExp += 20;
+      closeOverlay();
+      renderChapter0();
+      toast('投稿しました (+20 EXP)');
+    }
+
+    function openPostDetailSheet(postId) {
+      const p = state.posts.find(x => x.id === postId);
+      if (!p || p.blinded) return;
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div id="pd-backdrop" onclick="closeOverlay()" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] transition-opacity"></div>
+        <div id="post-detail-sheet" class="absolute inset-x-0 bottom-0 top-10 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] flex flex-col anim-up will-change-transform">
+          <div id="pd-handle-zone" class="pt-2.5 pb-2 px-4 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing">
+            <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5"></div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2.5 py-0.5 rounded-full bg-[#F4F4F5] text-[#111111] text-[10.5px] font-semibold shrink-0">${esc(p.board)}</span>
+                <span class="font-num text-[10.5px] text-[#71717A] truncate">${esc(p.author)} · ${esc(p.time)}</span>
+              </div>
+              <button onclick="closeOverlay()" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0">✕</button>
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+            <div>
+              <h2 class="text-[16.5px] font-bold text-[#111111] leading-snug">${esc(p.title)}</h2>
+              <p class="text-[13px] text-[#111111]/85 mt-2.5 leading-relaxed whitespace-pre-line">${esc(p.body)}</p>
+              <div class="mt-4 pt-3 border-t border-[#E4E4E7] flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <button onclick="togglePostLike('${p.id}'); openPostDetailSheet('${p.id}');"
+                    class="px-3 py-1.5 rounded-full text-[11.5px] font-semibold border transition inline-flex items-center gap-1.5 ${p.liked ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'}">
+                    <span class="${p.liked ? 'text-[#EF4444]' : ''}">♥</span>
+                    <span>共感 <span class="font-num">${p.likes}</span></span>
+                  </button>
+                  <span class="px-3 py-1.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[11.5px] font-medium text-[#71717A]">コメント <span class="font-num">${p.comments.length}</span></span>
+                </div>
+                <button onclick="reportPost('${p.id}'); if(state.posts.find(x=>x.id==='${p.id}').blinded){closeOverlay();}else{openPostDetailSheet('${p.id}');}"
+                  class="px-2.5 py-1 rounded-full border text-[10.5px] font-num font-semibold ${p.reports >= 25 ? 'border-[#EF4444]/40 text-[#EF4444] bg-[#EF4444]/5' : 'border-[#E4E4E7] text-[#71717A] bg-[#FAFAFA]'}">
+                  通報 ${p.reports}/30
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-[11px] font-bold text-[#71717A]">コメント (${p.comments.length})</div>
+              ${p.comments.length === 0 ? `<div class="py-6 text-center text-[11.5px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">最初のコメントを残してみましょう</div>`
+                : p.comments.map(c => `
+                  <div class="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <div class="flex items-center justify-between text-[10px] text-[#71717A] font-num">
+                      <span class="font-semibold text-[#111111]">${esc(c.author)}</span>
+                      <span>${esc(c.time)}</span>
+                    </div>
+                    <p class="text-[12px] text-[#111111] mt-1 leading-relaxed">${esc(c.text)}</p>
+                  </div>
+                `).join('')}
+            </div>
+          </div>
+
+          <div class="p-3 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0">
+            <input id="pd-comment-input" type="text" placeholder="匿名でコメントを入力..."
+              onkeydown="if(event.key==='Enter') submitPostComment('${p.id}')"
+              class="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[12px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+            <button onclick="submitPostComment('${p.id}')" class="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0">送信</button>
+          </div>
+        </div>
+      `;
+      bindPostDetailGestures();
+    }
+
+    function submitPostComment(postId) {
+      const inp = document.getElementById('pd-comment-input');
+      const txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      const p = state.posts.find(x => x.id === postId);
+      if (!p) return;
+      const r = getRank();
+      p.comments.push({ id: 'c_' + Date.now(), author: `匿名 (Lv.${r.lv} ${r.label})`, text: txt, time: 'たった今' });
+      state.userExp += 5;
+      renderChapter0();
+      openPostDetailSheet(postId);
+    }
+
+    function bindPostDetailGestures() {
+      const sheet = document.getElementById('post-detail-sheet');
+      const handle = document.getElementById('pd-handle-zone');
+      if (!sheet || !handle) return;
+
+      let mode = null, sx = 0, sy = 0, curX = 0, curY = 0;
+      const startGesture = (x, y, fromHandle) => {
+        const rect = sheet.getBoundingClientRect();
+        const relX = x - rect.left;
+        if (fromHandle) { mode = 'pulldown'; sx = x; sy = y; curY = 0; sheet.style.animation = 'none'; sheet.style.transition = 'none'; }
+        else if (relX >= 0 && relX < 44) { mode = 'edgeswipe'; sx = x; sy = y; curX = 0; sheet.style.animation = 'none'; sheet.style.transition = 'none'; }
+        else { mode = null; }
+      };
+      const moveGesture = (x, y, e) => {
+        if (!mode) return;
+        if (mode === 'pulldown') {
+          curY = Math.max(0, y - sy);
+          if (curY > 4 && e && e.cancelable) e.preventDefault();
+          sheet.style.transform = `translate3d(0, ${curY}px, 0)`;
+        } else if (mode === 'edgeswipe') {
+          curX = Math.max(0, x - sx);
+          if (curX > 6 && e && e.cancelable) e.preventDefault();
+          sheet.style.transform = `translate3d(${curX}px, 0, 0)`;
+        }
+      };
+      const endGesture = () => {
+        if (!mode) return;
+        const m = mode; mode = null;
+        if ((m === 'pulldown' && curY > 90) || (m === 'edgeswipe' && curX > 90)) {
+          sheet.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+          sheet.style.transform = m === 'pulldown' ? 'translate3d(0, 100%, 0)' : 'translate3d(100%, 0, 0)';
+          setTimeout(closeOverlay, 200);
+        } else {
+          sheet.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
+          sheet.style.transform = 'translate3d(0, 0, 0)';
+        }
+      };
+      handle.addEventListener('touchstart', e => { if (e.touches.length === 1) startGesture(e.touches[0].clientX, e.touches[0].clientY, true); }, { passive: true });
+      sheet.addEventListener('touchstart', e => { if (!mode && e.touches.length === 1) startGesture(e.touches[0].clientX, e.touches[0].clientY, false); }, { passive: true });
+      sheet.addEventListener('touchmove', e => { if (e.touches.length === 1) moveGesture(e.touches[0].clientX, e.touches[0].clientY, e); }, { passive: false });
+      sheet.addEventListener('touchend', endGesture);
+      sheet.addEventListener('touchcancel', endGesture);
+      handle.addEventListener('mousedown', e => startGesture(e.clientX, e.clientY, true));
+      sheet.addEventListener('mousedown', e => { if (!mode) startGesture(e.clientX, e.clientY, false); });
+      window.addEventListener('mousemove', e => { if (mode) moveGesture(e.clientX, e.clientY, e); });
+      window.addEventListener('mouseup', endGesture);
+    }
+
+    function bindPostCardSwipes() {
+      if (!state.postSwipeActions) return;
+      document.querySelectorAll('.post-swipe-card').forEach(card => {
+        const id = card.getAttribute('data-post-id');
+        let sx = 0, dx = 0, active = false;
+        card.addEventListener('touchstart', e => {
+          if (e.touches.length !== 1) return;
+          sx = e.touches[0].clientX; dx = 0; active = true; card.style.transition = 'none';
+        }, { passive: true });
+        card.addEventListener('touchmove', e => {
+          if (!active || e.touches.length !== 1) return;
+          dx = e.touches[0].clientX - sx;
+          if (Math.abs(dx) > 8) card.style.transform = `translate3d(${Math.max(-96, Math.min(96, dx))}px, 0, 0)`;
+        }, { passive: true });
+        card.addEventListener('touchend', () => {
+          if (!active) return; active = false;
+          card.style.transition = 'transform 0.22s ease'; card.style.transform = 'translate3d(0, 0, 0)';
+          if (dx > 68) { togglePostLike(id); toast('+1 共感しました'); }
+          else if (dx < -68) { const p = state.posts.find(x => x.id === id); if (p) { p.hidden = true; renderChapter0(); toast('投稿を非表示にしました'); } }
+        });
+      });
+    }
+
+    function renderChapter0() {
+      const box = document.getElementById('chapter-0');
+      if (!box) return;
+      const rank = getRank();
+      const q = state.searchQuery.trim().toLowerCase();
+      const drawerItems = state.boardDrawerTab === 'favorite' ? state.boardDirectory.filter(b => b.fav) : state.boardDirectory.slice(0, 10);
+      const visiblePosts = state.posts.filter(p => {
+        if (p.hidden) return false;
+        const matchChip = state.selectedBoardChip === 'すべて (HOT)' || p.board === state.selectedBoardChip;
+        const matchQ = !q || p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q) || p.board.toLowerCase().includes(q);
+        return matchChip && matchQ;
+      });
+      const hiddenCount = state.posts.filter(p => p.hidden).length;
+
+      box.innerHTML = `
+        <div class="pb-16">
+          <header class="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              ${renderUniversityEmblem(state.uni)}
+              <span class="text-[14.5px] font-bold tracking-tight text-[#111111] truncate">${esc(state.uni)}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="openRankModal(false)" class="font-num text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] transition inline-flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B]"></span>
+                <span>Lv.${rank.lv} ${rank.label}</span>
+              </button>
+              <button onclick="openMyPage()" aria-label="マイページ" class="w-8 h-8 rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FAFAFA]">
+                ${renderAvatar(state.doodleIdx, true)}
+              </button>
+            </div>
+          </header>
+
+          <div class="px-4 pt-3 pb-2.5">
+            <div class="relative">
+              <input type="text" value="${esc(state.searchQuery)}" oninput="state.searchQuery=this.value; renderChapter0();" placeholder="掲示板名・投稿を検索"
+                class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl pl-3.5 pr-8 py-2 text-[12.5px] text-[#111111] placeholder:text-[#71717A] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+              ${state.searchQuery ? `<button onclick="state.searchQuery=''; renderChapter0();" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-[#71717A]">✕</button>` : ''}
+            </div>
+          </div>
+
+          <div data-no-chapter-swipe class="px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            ${['すべて (HOT)', ...OFFICIAL_BOARDS].map(chip => {
+              const active = state.selectedBoardChip === chip;
+              return `<button onclick="state.selectedBoardChip='${esc(chip)}'; renderChapter0();" class="px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 transition ${active ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] hover:text-[#111111]'}">${esc(chip)}</button>`;
+            }).join('')}
+            <button onclick="openCreateMiniBoardModal()" class="px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 bg-[#FFFFFF] border border-dashed border-[#E4E4E7] text-[#111111] hover:border-[#111111] transition">+ ミニ板作成</button>
+          </div>
+
+          <div class="mx-4 mb-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
+            <div class="px-3 py-2 flex items-center justify-between border-b border-[#E4E4E7]">
+              <div class="flex items-center gap-1.5">
+                <button onclick="state.boardDrawerTab='recent'; state.boardDrawerOpen=true; renderChapter0();" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition ${state.boardDrawerTab === 'recent' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'}">最近訪問</button>
+                <button onclick="state.boardDrawerTab='favorite'; state.boardDrawerOpen=true; renderChapter0();" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition ${state.boardDrawerTab === 'favorite' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'}">お気に入り</button>
+              </div>
+              <button onclick="state.boardDrawerOpen = !state.boardDrawerOpen; renderChapter0();" class="w-7 h-7 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-bold text-[#71717A]">${state.boardDrawerOpen ? '∧' : '∨'}</button>
+            </div>
+            ${state.boardDrawerOpen ? `
+              <div class="grid grid-cols-2 divide-x divide-y divide-[#E4E4E7] bg-[#FFFFFF]">
+                ${drawerItems.length === 0 ? `<div class="col-span-2 py-4 text-center text-[11px] text-[#71717A]">お気に入り登録された掲示板はありません</div>`
+                  : drawerItems.map(b => `
+                    <div onclick="selectBoardFromDrawer('${esc(b.name)}')" class="px-3 py-2 flex items-center justify-between gap-1 cursor-pointer hover:bg-[#FAFAFA]">
+                      <div class="min-w-0 flex items-center gap-1">
+                        <span class="text-[11.5px] truncate ${state.selectedBoardChip === b.name ? 'font-bold text-[#111111]' : 'font-medium text-[#111111]'}">${esc(b.name)}</span>
+                        ${b.minor ? `<span class="font-num text-[9px] px-1 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] font-semibold shrink-0">Ⓜ</span>` : ''}
+                      </div>
+                      <button onclick="toggleBoardFav('${b.id}', event)" class="text-[13px] leading-none shrink-0 ${b.fav ? 'text-[#F59E0B]' : 'text-[#E4E4E7]'}">★</button>
+                    </div>
+                  `).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <div data-no-chapter-swipe class="px-4 pb-3 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar">
+            ${state.notices.map(n => `
+              <div onclick="openNoticeDetail('${n.id}')" class="w-[264px] shrink-0 p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA] transition">
+                <div class="flex items-center justify-between">
+                  <span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#EF4444]">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#EF4444]"></span>
+                    お知らせ · ${esc(n.tag)}
+                  </span>
+                  <span class="font-num text-[9.5px] text-[#71717A]">${esc(n.time)}</span>
+                </div>
+                <div class="text-[12px] font-bold text-[#111111] mt-1.5 truncate">${esc(n.title)}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="px-4 pb-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-[11.5px] font-bold text-[#111111] truncate">${esc(state.selectedBoardChip)}</span>
+              <button onclick="state.postSwipeActions = !state.postSwipeActions; renderChapter0();" class="px-2 py-0.5 rounded-full text-[9.5px] font-semibold border shrink-0 transition ${state.postSwipeActions ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'}">
+                スワイプ操作 ${state.postSwipeActions ? 'ON' : 'OFF'}
+              </button>
+            </div>
+            <button onclick="openComposePostModal()" class="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 active:scale-95 transition">+ 投稿</button>
+          </div>
+
+          <div class="px-4 space-y-2.5">
+            ${visiblePosts.length === 0 ? `<div class="py-10 text-center rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] text-[#71717A]">該当する投稿がありません</div>`
+              : visiblePosts.map((p, idx) => {
+                const cardHtml = p.blinded ? `
+                  <div class="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 text-[11.5px] text-[#71717A]"><span class="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0"></span><span>通報30件到達のため自動非表示になりました (${esc(p.board)})</span></div>
+                    <span class="font-num text-[10px] font-semibold text-[#EF4444] shrink-0">30/30</span>
+                  </div>
+                ` : `
+                  <article onclick="openPostDetailSheet('${p.id}')" data-post-id="${p.id}" ${state.postSwipeActions ? 'data-no-chapter-swipe' : ''} class="post-swipe-card p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA]/60 transition">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#111111] text-[10px] font-semibold shrink-0">${esc(p.board)}</span>
+                      <span class="font-num text-[10px] text-[#71717A] truncate">${esc(p.author)} · ${esc(p.time)}</span>
+                    </div>
+                    <h3 class="text-[13.5px] font-bold text-[#111111] mt-1.5 leading-snug">${esc(p.title)}</h3>
+                    <p class="text-[12px] text-[#71717A] mt-1 line-clamp-2 leading-relaxed">${esc(p.body)}</p>
+                    <div class="mt-2.5 pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1.5">
+                        <button onclick="togglePostLike('${p.id}', event)" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition inline-flex items-center gap-1 ${p.liked ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'}">
+                          <span class="${p.liked ? 'text-[#EF4444]' : ''}">♥</span><span class="font-num">${p.likes}</span>
+                        </button>
+                        <span class="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-medium text-[#71717A]">コメント <span class="font-num">${p.comments.length}</span></span>
+                      </div>
+                      <button onclick="reportPost('${p.id}', event)" class="px-2 py-1 rounded-full border text-[10px] font-num font-semibold transition ${p.reports >= 25 ? 'bg-[#EF4444]/8 border-[#EF4444]/35 text-[#EF4444]' : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A] hover:text-[#111111]'}">通報 ${p.reports}/30</button>
+                    </div>
+                  </article>
+                `;
+                const prCardHtml = (!state.adFreeContributor && idx === 1) ? `
+                  <div class="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <div class="flex items-center justify-between"><span class="text-[10.5px] font-semibold text-[#71717A]">学生向けノート・PDF管理アプリ</span><span class="font-num text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E4E4E7] text-[#71717A]">PR</span></div>
+                    <div class="text-[12.5px] font-bold text-[#111111] mt-1">大学メール認証で学割プラン50%OFF · レジュメ整理をスマートに</div>
+                  </div>
+                ` : '';
+                return cardHtml + prCardHtml;
+              }).join('')}
+            ${hiddenCount > 0 ? `<button onclick="state.posts.forEach(x=>x.hidden=false); renderChapter0();" class="w-full py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-semibold text-[#71717A]">非表示にした投稿 (${hiddenCount}件) を戻す</button>` : ''}
+          </div>
+        </div>
+      `;
+      bindPostCardSwipes();
+    }
+
+    // =========================================================================
+    // 7. CHAPTER 1 — 時間割 (Plan A~D + 8 Muted Colors + 5.0 GPA + 欠席 + Banner)
+    // =========================================================================
+    function computePlanStats(planCourses) {
+      let totalCredits = 0, weightedSum = 0;
+      for (const c of planCourses) {
+        const cr = Number(c.credits) || 2;
+        const gObj = GRADE_SCALE.find(g => g.label === c.grade) || GRADE_SCALE[0];
+        totalCredits += cr;
+        weightedSum += cr * gObj.pts;
+      }
+      return { totalCredits, gpa: totalCredits > 0 ? (weightedSum / totalCredits).toFixed(2) : '0.00' };
+    }
+
+    function autoFillManabaDemo() {
+      const p = state.activePlan;
+      if (state.plans[p].length > 0 && p === 'A') { toast('Plan A はすでにmanaba+Rと同期済みです'); return; }
+      state.plans[p] = [
+        { id: 'm1_' + Date.now(), day: 0, period: 2, name: '民法総則Ⅰ', room: '以学館2号', prof: '佐藤 健一', credits: 2, colorIdx: 0, grade: 'A+', absences: 0, examInfo: '7/21(火) 2限 · 筆記', reviews: ['過去問通り事例問題が出題されます。'] },
+        { id: 'm2_' + Date.now(), day: 1, period: 2, name: '憲法Ⅰ', room: '以学館1号', prof: '高橋 誠', credits: 2, colorIdx: 3, grade: 'A', absences: 0, examInfo: '7/22(水) 2限 · 論述', reviews: ['判例百選の要約が有効。'] },
+        { id: 'm3_' + Date.now(), day: 2, period: 3, name: '基礎演習ゼミ', room: '修学館301', prof: '中村 裕子', credits: 2, colorIdx: 4, grade: 'A+', absences: 0, examInfo: '期末レポート', reviews: ['少人数必修ゼミ。'] },
+        { id: 'm4_' + Date.now(), day: 3, period: 2, name: 'データサイエンス', room: '諒友館402', prof: '鈴木 翔太', credits: 2, colorIdx: 1, grade: 'A+', absences: 0, examInfo: 'CBT選択式', reviews: ['小テスト満点でA+確定。'] },
+        { id: 'm5_' + Date.now(), day: 4, period: 3, name: '経済学入門', room: '存心館201', prof: '森田 健', credits: 2, colorIdx: 2, grade: 'A', absences: 0, examInfo: '持込不可筆記', reviews: ['レジュメ穴埋めから出題。'] }
+      ];
+      renderChapter1();
+      toast(`Plan ${p} にmanaba+R時間割を自動登録しました`);
+    }
+
+    function openCourseDetailSheet(courseId) {
+      const c = state.plans[state.activePlan].find(x => x.id === courseId);
+      if (!c) return;
+      const col = TT_COLORS[c.colorIdx] || TT_COLORS[0];
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div onclick="closeOverlay()" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 max-h-[86%] overflow-y-auto no-scrollbar anim-up">
+          <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3"></div>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="font-num text-[10.5px] font-bold px-2.5 py-0.5 rounded-full" style="background:${col.bg}; color:${col.ink};">${DAYS[c.day]}曜 ${c.period}限 · ${c.credits}単位</span>
+              <h3 class="text-[17px] font-bold text-[#111111] mt-1.5">${esc(c.name)}</h3>
+              <div class="text-[11.5px] text-[#71717A] mt-0.5">${esc(c.room)} · ${esc(c.prof)}</div>
+            </div>
+            <button onclick="closeOverlay()" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0">✕</button>
+          </div>
+          <div class="mt-4 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+            <div class="flex items-center justify-between mb-2"><span class="text-[11.5px] font-bold text-[#111111]">目標成績 (5.0満点GPA反映)</span><span class="font-num text-[11px] font-bold text-[#111111]">現在: ${c.grade}</span></div>
+            <div class="grid grid-cols-5 gap-1.5">
+              ${GRADE_SCALE.map(g => {
+                const active = c.grade === g.label;
+                return `<button onclick="updateCourseField('${c.id}', 'grade', '${g.label}')" class="py-2 rounded-xl border text-center transition ${active ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'}"><div class="font-num text-[12px] font-bold">${g.label}</div><div class="font-num text-[9px] ${active ? 'text-[#FFFFFF]/80' : 'text-[#71717A]'}">${g.pts.toFixed(1)}</div></button>`;
+              }).join('')}
+            </div>
+          </div>
+          <div class="mt-3 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+            <div>
+              <div class="flex items-center gap-1.5"><span class="text-[12px] font-bold text-[#111111]">欠席カウンター</span>${c.absences >= 3 ? `<span class="px-2 py-0.5 rounded-full bg-[#EF4444]/10 text-[#EF4444] text-[9.5px] font-bold">落単注意</span>` : ''}</div>
+              <div class="text-[10.5px] text-[#71717A] mt-0.5">5回欠席で原則自動F評価となります</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="changeCourseAbsence('${c.id}', -1)" class="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] font-bold text-[14px] text-[#111111]">−</button>
+              <span class="font-num text-[13px] font-bold ${c.absences >= 3 ? 'text-[#EF4444]' : 'text-[#111111]'} min-w-[44px] text-center">${c.absences} / 4回</span>
+              <button onclick="changeCourseAbsence('${c.id}', 1)" class="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] font-bold text-[14px]">＋</button>
+            </div>
+          </div>
+          <div class="mt-3 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+            <div class="text-[11.5px] font-bold text-[#111111] mb-2">ブロックカラー (8色)</div>
+            <div class="grid grid-cols-8 gap-1.5">
+              ${TT_COLORS.map(sw => `<button onclick="updateCourseField('${c.id}', 'colorIdx', ${sw.id})" aria-label="${sw.name}" class="h-7 rounded-full border transition ${c.colorIdx === sw.id ? 'border-[#111111] border-[2px] scale-105' : 'border-[#E4E4E7]'}" style="background:${sw.bg};"></button>`).join('')}
+            </div>
+          </div>
+          <div class="mt-3 p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7]">
+            <div class="flex items-center justify-between mb-2"><span class="text-[12px] font-bold text-[#111111]">授業評価・過去問メモ</span><span class="font-num text-[10px] text-[#71717A]">試験: ${esc(c.examInfo)}</span></div>
+            <div class="space-y-1.5">${c.reviews.map(r => `<div class="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11.5px] text-[#111111] leading-relaxed">${esc(r)}</div>`).join('')}</div>
+            <div class="mt-2.5 flex items-center gap-1.5">
+              <input id="course-review-input" type="text" placeholder="出題傾向・評価メモを追記..." onkeydown="if(event.key==='Enter') addCourseReview('${c.id}')" class="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+              <button onclick="addCourseReview('${c.id}')" class="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-semibold shrink-0">追加</button>
+            </div>
+          </div>
+          <button onclick="deleteCourse('${c.id}')" class="mt-3.5 w-full py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#EF4444] text-[12px] font-semibold">この講義を削除</button>
+        </div>
+      `;
+    }
+
+    function updateCourseField(courseId, key, val) {
+      const c = state.plans[state.activePlan].find(x => x.id === courseId);
+      if (!c) return;
+      c[key] = val; renderChapter1(); openCourseDetailSheet(courseId);
+    }
+
+    function changeCourseAbsence(courseId, delta) {
+      const c = state.plans[state.activePlan].find(x => x.id === courseId);
+      if (!c) return;
+      c.absences = Math.max(0, Math.min(5, c.absences + delta)); renderChapter1(); openCourseDetailSheet(courseId);
+    }
+
+    function addCourseReview(courseId) {
+      const inp = document.getElementById('course-review-input');
+      const txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      const c = state.plans[state.activePlan].find(x => x.id === courseId);
+      if (!c) return;
+      c.reviews.push(txt); state.userExp += 10; renderChapter1(); openCourseDetailSheet(courseId); toast('授業メモを共有しました (+10 EXP)');
+    }
+
+    function deleteCourse(courseId) {
+      state.plans[state.activePlan] = state.plans[state.activePlan].filter(x => x.id !== courseId);
+      closeOverlay(); renderChapter1(); toast('講義を削除しました');
+    }
+
+    function openAddCourseSheet(dayIdx, periodNum) {
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div onclick="closeOverlay()" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 anim-up">
+          <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3"></div>
+          <div class="flex items-center justify-between mb-3">
+            <div><h3 class="text-[15px] font-bold text-[#111111]">講義を追加 (Plan ${state.activePlan})</h3><p class="font-num text-[11px] text-[#71717A]">${DAYS[dayIdx]}曜 ${periodNum}限</p></div>
+            <button onclick="closeOverlay()" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">✕</button>
+          </div>
+          <div class="space-y-3">
+            <input id="add-c-name" type="text" placeholder="講義名 (例: 商法総則)" class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-bold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+            <div class="grid grid-cols-3 gap-2">
+              <input id="add-c-room" type="text" placeholder="教室 (以学館2号)" class="bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold focus:outline-none focus:bg-[#FFFFFF]" />
+              <input id="add-c-prof" type="text" placeholder="担当教員" class="bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold focus:outline-none focus:bg-[#FFFFFF]" />
+              <select id="add-c-credits" class="bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-num font-semibold"><option value="2" selected>2単位</option><option value="1">1単位</option><option value="4">4単位</option></select>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-[#71717A] mb-1.5">ブロックカラー</div>
+              <div class="grid grid-cols-8 gap-1.5" id="add-c-colors">
+                ${TT_COLORS.map((sw, idx) => `<button type="button" onclick="document.querySelectorAll('#add-c-colors button').forEach(b=>b.classList.remove('border-[#111111]','border-[2px]')); this.classList.add('border-[#111111]','border-[2px]'); document.getElementById('add-c-color-val').value=${sw.id};" class="h-7 rounded-full border ${idx === 0 ? 'border-[#111111] border-[2px]' : 'border-[#E4E4E7]'}" style="background:${sw.bg};"></button>`).join('')}
+              </div>
+              <input type="hidden" id="add-c-color-val" value="0" />
+            </div>
+            <button onclick="submitAddCourse(${dayIdx}, ${periodNum})" class="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold">時間割に登録</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function submitAddCourse(dayIdx, periodNum) {
+      const name = document.getElementById('add-c-name').value.trim();
+      if (!name) { toast('講義名を入力してください'); return; }
+      const room = document.getElementById('add-c-room').value.trim() || '未定';
+      const prof = document.getElementById('add-c-prof').value.trim() || '担当教員';
+      const credits = Number(document.getElementById('add-c-credits').value) || 2;
+      const colorIdx = Number(document.getElementById('add-c-color-val').value) || 0;
+      state.plans[state.activePlan].push({ id: 'tc_' + Date.now(), day: dayIdx, period: periodNum, name, room, prof, credits, colorIdx, grade: 'A+', absences: 0, examInfo: '期末試験・レポート', reviews: ['新規追加された講義です。'] });
+      closeOverlay(); renderChapter1(); toast(`「${name}」を追加しました`);
+    }
+
+    function renderChapter1() {
+      const box = document.getElementById('chapter-1');
+      if (!box) return;
+      const courses = state.plans[state.activePlan] || [];
+      const stats = computePlanStats(courses);
+
+      box.innerHTML = `
+        <div class="pb-16">
+          <header class="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
+            <h1 class="text-[16px] font-bold tracking-tight text-[#111111]">時間割</h1>
+            <div class="flex items-center gap-1.5">
+              <button onclick="autoFillManabaDemo()" class="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] hover:border-[#111111] transition">manaba+R 自動登録</button>
+              <button onclick="state.examMode = !state.examMode; renderChapter1();" class="px-2.5 py-1 rounded-full border text-[10.5px] font-semibold transition ${state.examMode ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'}">試験モード</button>
+            </div>
+          </header>
+
+          <div class="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
+              ${['A', 'B', 'C', 'D'].map(p => `<button onclick="state.activePlan='${p}'; renderChapter1();" class="px-2.5 py-1 rounded-xl font-num text-[11px] font-bold transition ${state.activePlan === p ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'}">Plan ${p}</button>`).join('')}
+            </div>
+            <div class="flex items-center gap-2 font-num text-[11px]">
+              <div class="px-2.5 py-1 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]"><span class="text-[#71717A]">GPA</span><span class="font-bold text-[#111111] ml-1">${stats.gpa}</span><span class="text-[#71717A] text-[9.5px]">/5.0</span></div>
+              <div class="px-2.5 py-1 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]"><span class="text-[#71717A]">CAP</span><span class="font-bold text-[#111111] ml-1">${stats.totalCredits}</span><span class="text-[#71717A] text-[9.5px]">/22</span></div>
+            </div>
+          </div>
+
+          <div class="px-3 pt-1">
+            <div class="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] overflow-hidden">
+              <div class="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] border-b border-[#E4E4E7] bg-[#FAFAFA]">
+                <div class="py-2 text-center font-num text-[9.5px] font-semibold text-[#71717A]">限</div>
+                ${DAYS.map(d => `<div class="py-2 text-center text-[11px] font-bold text-[#111111] border-l border-[#E4E4E7]">${d}</div>`).join('')}
+              </div>
+              ${PERIODS.map(per => `
+                <div class="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] border-b last:border-b-0 border-[#E4E4E7] min-h-[82px]">
+                  <div class="py-2 flex flex-col items-center justify-center bg-[#FAFAFA]">
+                    <span class="font-num text-[11px] font-bold text-[#111111]">${per.num}</span>
+                    <span class="font-num text-[8px] text-[#71717A] mt-0.5">${per.time}</span>
+                  </div>
+                  ${DAYS.map((_, dayIdx) => {
+                    const c = courses.find(x => x.day === dayIdx && x.period === per.num);
+                    if (!c) {
+                      return `<button onclick="openAddCourseSheet(${dayIdx}, ${per.num})" aria-label="${DAYS[dayIdx]}曜${per.num}限に講義追加" class="border-l border-[#E4E4E7] flex items-center justify-center text-[#E4E4E7] hover:text-[#111111] hover:bg-[#FAFAFA] transition"><span class="text-[14px] font-medium">+</span></button>`;
+                    }
+                    const col = TT_COLORS[c.colorIdx] || TT_COLORS[0];
+                    return `
+                      <div onclick="openCourseDetailSheet('${c.id}')" class="border-l border-[#E4E4E7] p-1 cursor-pointer">
+                        <div class="w-full h-full rounded-xl p-1.5 flex flex-col justify-between transition active:scale-95" style="background:${col.bg}; color:${col.ink};">
+                          <div class="text-[10.5px] font-bold leading-tight line-clamp-2">${esc(c.name)}</div>
+                          <div class="mt-1">
+                            ${state.examMode ? `<div class="text-[8.5px] font-semibold leading-tight opacity-90 line-clamp-2">${esc(c.examInfo)}</div>` : `
+                              <div class="flex items-center justify-between gap-0.5">
+                                <span class="text-[8.5px] font-medium truncate opacity-85">${esc(c.room)}</span>
+                                ${c.absences >= 3 ? `<span class="font-num text-[8px] font-bold px-1 rounded bg-[#EF4444] text-[#FFFFFF] shrink-0">欠${c.absences}</span>` : ''}
+                              </div>
+                            `}
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Subtle Bottom Slim Banner (Hidden when 貢献者広告オフ is ON) -->
+            ${!state.adFreeContributor ? `
+              <div class="mt-3 p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[11px] font-bold text-[#111111] truncate">春学期 教科書・ポケット六法 学内買取キャンペーン</div>
+                  <div class="text-[10px] text-[#71717A] truncate">衣笠・BKC周辺ピックアップ対応</div>
+                </div>
+                <span class="font-num text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E4E4E7] text-[#71717A] shrink-0">PR</span>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. CHAPTER 2 — メッセージ (60m Notes + 4 Filter Pills + 1:1 DM Sheet)
+    // =========================================================================
+    function openMyNoteEditor() {
+      const presets = ['3限空きコマ ☕', '図書館2Fで課題中 📚', '生協食堂います 🍛', '5限終わり駅向かう 🚶'];
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div onclick="closeOverlay()" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 anim-up">
+          <div class="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3"></div>
+          <div class="flex items-center justify-between mb-3">
+            <div><h3 class="text-[15px] font-bold text-[#111111]">自分のメモ (60分間表示)</h3><p class="text-[11px] text-[#71717A]">友だちのメッセージ上部に60分間だけ表示されます</p></div>
+            <button onclick="closeOverlay()" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">✕</button>
+          </div>
+          <input id="my-note-input" type="text" maxlength="20" value="${esc(state.myNote)}" placeholder="今の気分や居場所をひとこと (20文字以内)"
+            class="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+          <div class="mt-2.5 flex flex-wrap gap-1.5">
+            ${presets.map(pr => `<button type="button" onclick="document.getElementById('my-note-input').value='${esc(pr)}'" class="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-medium text-[#111111] hover:border-[#111111]">${esc(pr)}</button>`).join('')}
+          </div>
+          <div class="mt-4 flex items-center gap-2">
+            ${state.myNote ? `<button onclick="state.myNote=''; closeOverlay(); renderChapter2(); toast('メモを削除しました');" class="px-4 py-3 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#71717A]">削除</button>` : ''}
+            <button onclick="const v=document.getElementById('my-note-input').value.trim(); state.myNote=v; state.myNoteRemaining=v?60:0; closeOverlay(); renderChapter2(); if(v) toast('60分メモを更新しました');" class="flex-1 py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold">メモをシェアする</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function openDmThread(threadId) {
+      const th = state.dmThreads.find(x => x.id === threadId);
+      if (!th) return;
+      th.unread = false; renderChapter2(); renderBottomNav();
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div class="absolute inset-0 bg-[#FFFFFF] flex flex-col anim-slide">
+          <header class="glass-bar px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <button onclick="closeOverlay()" class="p-1.5 rounded-full hover:bg-[#F4F4F5] shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+              <div class="w-8 h-8 rounded-full border border-[#E4E4E7] overflow-hidden shrink-0">${renderAvatar(th.doodleIdx)}</div>
+              <div class="min-w-0"><div class="text-[13.5px] font-bold text-[#111111] truncate">${esc(th.name)}</div><div class="text-[10px] text-[#71717A] truncate">${esc(th.sub)}</div></div>
+            </div>
+            <button onclick="closeOverlay(); switchChapter(3);" class="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] shrink-0">マップを見る</button>
+          </header>
+          <div id="dm-scroll-body" class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5 bg-[#FAFAFA]">
+            ${th.messages.map(m => m.from === 'me' ? `
+              <div class="flex flex-col items-end"><div class="max-w-[78%] px-3.5 py-2.5 rounded-2xl rounded-br-sm bg-[#111111] text-[#FFFFFF] text-[12.5px] leading-relaxed">${esc(m.text)}</div><span class="font-num text-[9.5px] text-[#71717A] mt-1">${esc(m.time)}</span></div>
+            ` : `
+              <div class="flex items-end gap-2"><div class="w-6 h-6 rounded-full border border-[#E4E4E7] overflow-hidden shrink-0 mb-4">${renderAvatar(th.doodleIdx)}</div><div class="max-w-[76%]"><div class="px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[12.5px] leading-relaxed">${esc(m.text)}</div><span class="font-num text-[9.5px] text-[#71717A] mt-1 block">${esc(m.time)}</span></div></div>
+            `).join('')}
+          </div>
+          <div class="p-3 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0">
+            <input id="dm-chat-input" type="text" placeholder="メッセージを入力..." onkeydown="if(event.key==='Enter') sendDmMessage('${th.id}')" class="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+            <button onclick="sendDmMessage('${th.id}')" class="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0">送信</button>
+          </div>
+        </div>
+      `;
+      const sb = document.getElementById('dm-scroll-body'); if (sb) sb.scrollTop = sb.scrollHeight;
+    }
+
+    function sendDmMessage(threadId) {
+      const inp = document.getElementById('dm-chat-input');
+      const txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      const th = state.dmThreads.find(x => x.id === threadId);
+      if (!th) return;
+      th.messages.push({ from: 'me', text: txt, time: 'たった今' });
+      th.time = 'たった今';
+      renderChapter2(); openDmThread(threadId);
+    }
+
+    function renderChapter2() {
+      const box = document.getElementById('chapter-2');
+      if (!box) return;
+      const filters = ['すべて', '友だち', 'サークル', '公式・通知'];
+      const filtered = state.dmThreads.filter(t => state.msgFilter === 'すべて' || t.category === state.msgFilter);
+
+      box.innerHTML = `
+        <div class="pb-16">
+          <header class="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between">
+            <h1 class="text-[16px] font-bold tracking-tight text-[#111111]">メッセージ</h1>
+          </header>
+
+          <div data-no-chapter-swipe class="px-4 pt-3.5 pb-3 border-b border-[#E4E4E7] flex items-start gap-3.5 overflow-x-auto no-scrollbar">
+            <button onclick="openMyNoteEditor()" class="w-[74px] shrink-0 flex flex-col items-center text-center">
+              <div class="px-2 py-1 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-medium text-[#111111] truncate max-w-[74px] mb-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">${state.myNote ? esc(state.myNote) : '+ メモ'}</div>
+              <div class="relative w-14 h-14 rounded-full p-[2px] ${state.myNote ? 'border-[2px] border-[#F59E0B]' : 'border border-[#E4E4E7]'}">
+                <div class="w-full h-full rounded-full overflow-hidden bg-[#FAFAFA]">${renderAvatar(state.doodleIdx, true)}</div>
+                <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center border-2 border-[#FFFFFF]">+</span>
+              </div>
+              <span class="text-[11px] font-bold text-[#111111] mt-1.5 truncate w-full">自分のメモ</span>
+              <span class="font-num text-[9.5px] text-[#71717A]">${state.myNote ? `残り${state.myNoteRemaining}m` : '60分限定'}</span>
+            </button>
+            ${state.friendNotes.map(fn => `
+              <button onclick="openDmThread('${fn.threadId}')" class="w-[74px] shrink-0 flex flex-col items-center text-center">
+                <div class="px-2 py-1 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-medium text-[#111111] truncate max-w-[74px] mb-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">${esc(fn.text)}</div>
+                <div class="w-14 h-14 rounded-full p-[2px] border-[2px] border-[#F59E0B]"><div class="w-full h-full rounded-full overflow-hidden bg-[#FAFAFA]">${renderAvatar(fn.doodleIdx)}</div></div>
+                <span class="text-[11px] font-semibold text-[#111111] mt-1.5 truncate w-full">${esc(fn.name)}</span>
+                <span class="font-num text-[9.5px] text-[#71717A]">残り${fn.remaining}m</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <div data-no-chapter-swipe class="px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            ${filters.map(f => `<button onclick="state.msgFilter='${f}'; renderChapter2();" class="px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 transition ${state.msgFilter === f ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] hover:text-[#111111]'}">${esc(f)}</button>`).join('')}
+          </div>
+
+          <div class="divide-y divide-[#E4E4E7]">
+            ${filtered.map(th => {
+              const lastMsg = th.messages[th.messages.length - 1];
+              return `
+                <div onclick="openDmThread('${th.id}')" class="px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-[#FAFAFA] transition">
+                  <div class="relative w-12 h-12 rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FAFAFA] shrink-0">${renderAvatar(th.doodleIdx)}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-[13.5px] ${th.unread ? 'font-bold text-[#111111]' : 'font-semibold text-[#111111]'} truncate">${esc(th.name)}</span>
+                        ${th.category !== '友だち' ? `<span class="px-1.5 py-0.5 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[9px] font-semibold text-[#71717A] shrink-0">${esc(th.category)}</span>` : ''}
+                      </div>
+                      <span class="font-num text-[10px] text-[#71717A] shrink-0">${esc(th.time)}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 mt-0.5">
+                      <p class="text-[12px] ${th.unread ? 'font-semibold text-[#111111]' : 'text-[#71717A]'} truncate">${lastMsg ? esc(lastMsg.text) : ''}</p>
+                      ${th.unread ? `<span class="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読"></span>` : ''}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. CHAPTER 3 — マップ (Monochrome 1km Radius Map — NO Building Zone Blocks)
+    // =========================================================================
+    function switchCampus(cName) {
+      state.selectedCampus = cName;
+      const pins = state.campusData[cName].pins;
+      state.selectedPinId = pins[0] ? pins[0].id : null;
+      renderChapter3();
+    }
+
+    function sendMessageFromMap(threadId, friendName) {
+      switchChapter(2);
+      setTimeout(() => {
+        if (state.dmThreads.some(t => t.id === threadId)) openDmThread(threadId);
+        else toast(`${friendName}へのトークを開きました`);
+      }, 220);
+    }
+
+    function renderChapter3() {
+      const box = document.getElementById('chapter-3');
+      if (!box) return;
+      const cInfo = state.campusData[state.selectedCampus];
+      const activePin = state.permLocation ? (cInfo.pins.find(p => p.id === state.selectedPinId) || cInfo.pins[0]) : null;
+
+      box.innerHTML = `
+        <header class="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+          <h1 class="text-[16px] font-bold tracking-tight text-[#111111]">マップ</h1>
+          <button onclick="state.permLocation = !state.permLocation; renderChapter3();" class="px-3 py-1 rounded-full text-[11px] font-semibold border transition inline-flex items-center gap-1.5 ${state.permLocation ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'}">
+            <span class="w-1.5 h-1.5 rounded-full ${state.permLocation ? 'bg-[#10B981]' : 'bg-[#71717A]'}"></span>
+            <span>位置共有 ${state.permLocation ? 'ON' : 'OFF'}</span>
+          </button>
+        </header>
+
+        <div class="px-4 py-2.5 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
+            ${['衣笠', 'BKC', 'OIC'].map(camp => `<button onclick="switchCampus('${camp}')" class="px-3 py-1 rounded-xl text-[11px] font-bold transition ${state.selectedCampus === camp ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'}">${camp}</button>`).join('')}
+          </div>
+          <span class="font-num text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] inline-flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>半径 1km
+          </span>
+        </div>
+
+        <div class="relative flex-1 min-h-[420px] bg-[#FAFAFA] overflow-hidden">
+          <svg viewBox="0 0 400 440" preserveAspectRatio="xMidYMid slice" class="w-full h-full">
+            <rect width="400" height="440" fill="#F8F8F8"/>
+            <path d="M24 38 Q78 24 106 68 Q94 114 40 105 Q14 78 24 38 Z" fill="#F0F2F0"/>
+            <path d="M294 310 Q352 296 376 348 Q356 396 300 382 Q278 348 294 310 Z" fill="#F0F2F0"/>
+            <path d="M335 0 Q312 135 344 265 T324 440" fill="none" stroke="#E9ECEF" stroke-width="14" stroke-linecap="round"/>
+            <g stroke="#FFFFFF" stroke-width="6" fill="none" stroke-linecap="round"><path d="M0 130 L400 108"/><path d="M0 315 L400 338"/><path d="M112 0 L95 440"/><path d="M285 0 L302 440"/></g>
+            <g stroke="#E4E4E7" stroke-width="13" fill="none" stroke-linecap="round"><path d="M0 218 Q200 206 400 226"/><path d="M202 0 Q196 220 208 440"/></g>
+            <g stroke="#FFFFFF" stroke-width="10" fill="none" stroke-linecap="round"><path d="M0 218 Q200 206 400 226"/><path d="M202 0 Q196 220 208 440"/></g>
+            <text x="26" y="205" fill="#A1A1AA" font-size="9" font-weight="600">${esc(cInfo.roadMain)}</text>
+            <text x="216" y="42" fill="#A1A1AA" font-size="9" font-weight="600">${esc(cInfo.roadSub)}</text>
+            <text x="300" y="75" fill="#A1A1AA" font-size="8.5" font-weight="500">${esc(cInfo.riverName)}</text>
+            <g transform="translate(52, 344)"><rect x="0" y="0" width="88" height="18" rx="6" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/><text x="44" y="12" text-anchor="middle" fill="#71717A" font-size="8.5" font-weight="700">${esc(cInfo.station)}</text></g>
+            <circle cx="200" cy="220" r="142" fill="#10B981" fill-opacity="0.035" stroke="#10B981" stroke-width="1.5" stroke-dasharray="5 5"/>
+            <rect x="158" y="70" width="84" height="17" rx="8.5" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/><text x="200" y="81.5" text-anchor="middle" fill="#111111" font-size="8.5" font-weight="700">半径 1km 圏内</text>
+          </svg>
+
+          <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none flex flex-col items-center">
+            <div class="relative flex items-center justify-center">
+              ${state.permLocation ? `<span class="absolute w-8 h-8 rounded-full bg-[#10B981]/30 ping-emerald"></span>` : ''}
+              <div class="w-4 h-4 rounded-full ${state.permLocation ? 'bg-[#10B981]' : 'bg-[#71717A]'} border-[2.5px] border-[#FFFFFF] shadow-sm"></div>
+            </div>
+            <span class="mt-1 px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9px] font-bold">自分</span>
+          </div>
+
+          ${state.permLocation ? cInfo.pins.map(pin => {
+            const isSel = activePin && activePin.id === pin.id;
+            return `
+              <button onclick="state.selectedPinId='${pin.id}'; renderChapter3();" style="left:${(pin.x / 400) * 100}%; top:${(pin.y / 440) * 100}%;"
+                class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center transition-transform duration-200 ${isSel ? 'scale-110 z-10' : 'hover:scale-105 z-0'}">
+                <div class="px-2 py-0.5 rounded-full bg-[#FFFFFF] border ${isSel ? 'border-[#111111] font-bold' : 'border-[#E4E4E7] font-medium'} text-[9.5px] text-[#111111] shadow-sm whitespace-nowrap mb-1">${esc(pin.status)}</div>
+                <div class="w-11 h-11 rounded-full p-[2px] bg-[#FFFFFF] border-[2px] ${isSel ? 'border-[#111111]' : 'border-[#F59E0B]'} shadow-sm"><div class="w-full h-full rounded-full overflow-hidden">${renderAvatar(pin.doodleIdx)}</div></div>
+                <span class="mt-0.5 px-1.5 py-0.2 rounded bg-[#FFFFFF]/90 text-[9.5px] font-bold text-[#111111]">${esc(pin.name)}</span>
+              </button>
+            `;
+          }).join('') : `
+            <div class="absolute inset-x-6 top-1/2 -translate-y-1/2 p-4 rounded-2xl bg-[#FFFFFF]/92 backdrop-blur-md border border-[#E4E4E7] text-center">
+              <div class="text-[12.5px] font-bold text-[#111111]">位置共有がOFFになっています</div>
+              <div class="text-[11px] text-[#71717A] mt-0.5">右上の「位置共有」をONにすると半径1km圏内の友だちが表示されます</div>
+            </div>
+          `}
+
+          <div class="absolute top-3 left-3 right-3 px-3 py-1.5 rounded-full bg-[#FFFFFF]/90 backdrop-blur-md border border-[#E4E4E7] flex items-center justify-center gap-1.5 text-[10px] font-medium text-[#111111]">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0"></span>
+            <span class="truncate">キャンパス半径1km外では位置情報は一切保存・公開されません</span>
+          </div>
+
+          ${activePin ? `
+            <div class="absolute bottom-3 left-3 right-3 p-3.5 rounded-3xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E4E4E7] shadow-[0_10px_28px_-10px_rgba(17,17,17,0.12)] flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FAFAFA] shrink-0">${renderAvatar(activePin.doodleIdx)}</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5"><span class="text-[13.5px] font-bold text-[#111111] truncate">${esc(activePin.name)}</span><span class="font-num text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#F4F4F5] text-[#71717A] shrink-0">約${esc(activePin.dist)}</span></div>
+                  <div class="text-[11px] text-[#71717A] truncate mt-0.5">${esc(activePin.sub)} · ${esc(activePin.status)}</div>
+                </div>
+              </div>
+              <button onclick="sendMessageFromMap('${activePin.threadId}', '${esc(activePin.name)}')" class="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 active:scale-95 transition">メッセージを送る</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. CHAPTER 4 — コマ友 (4:5 Editorial Feed + Isolated Inbox + 10s Photo)
+    // =========================================================================
+    function handleKomaCardTap(profileId, event) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const relX = (event.clientX - rect.left) / rect.width;
+      const prof = state.komaProfiles.find(p => p.id === profileId);
+      if (!prof) return;
+      const total = prof.photos.length;
+      const cur = state.komaPhotoIdx[profileId] || 0;
+      if (relX < 0.22 && total > 1) { state.komaPhotoIdx[profileId] = (cur - 1 + total) % total; renderChapter4(); }
+      else if (relX > 0.78 && total > 1) { state.komaPhotoIdx[profileId] = (cur + 1) % total; renderChapter4(); }
+      else { openKomaProfileSheet(profileId); }
+    }
+
+    function toggleKomaLike(profileId, e) {
+      if (e) e.stopPropagation();
+      const prof = state.komaProfiles.find(p => p.id === profileId);
+      if (!prof) return;
+      prof.liked = !prof.liked;
+      renderChapter4();
+      if (prof.liked) toast(`${prof.name}にいいねしました`);
+    }
+
+    function openKomaProfileSheet(profileId) {
+      const prof = state.komaProfiles.find(p => p.id === profileId);
+      if (!prof) return;
+      const photoIdx = state.komaPhotoIdx[profileId] || 0;
+      const curPhoto = prof.photos[photoIdx] || prof.photos[0];
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div onclick="closeOverlay()" class="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]"></div>
+        <div class="absolute inset-x-0 bottom-0 top-8 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] flex flex-col anim-up">
+          <div class="pt-2.5 pb-2 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2">
+              <div class="w-7 h-7 rounded-full border border-[#E4E4E7] overflow-hidden">${renderAvatar(prof.doodleIdx)}</div>
+              <div><div class="text-[13.5px] font-bold text-[#111111]">${esc(prof.name)}</div><div class="text-[10px] text-[#71717A]">${esc(prof.sub)}</div></div>
+            </div>
+            <button onclick="closeOverlay()" class="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">✕</button>
+          </div>
+          <div class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+            <div class="relative aspect-[4/5] w-full rounded-3xl overflow-hidden border border-[#E4E4E7]">
+              ${renderEditorialPhoto(curPhoto.scene, curPhoto.caption)}
+              ${prof.photos.length > 1 ? `<div class="absolute top-3 inset-x-3 flex gap-1.5">${prof.photos.map((_, idx) => `<button onclick="state.komaPhotoIdx['${prof.id}']=${idx}; openKomaProfileSheet('${prof.id}');" class="h-1 flex-1 rounded-full transition ${idx === photoIdx ? 'bg-[#111111]' : 'bg-[#FFFFFF]/75'}"></button>`).join('')}</div>` : ''}
+            </div>
+            <div class="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+              <div class="text-[11px] font-bold text-[#71717A]">時間割 空きコマ比較</div>
+              ${prof.freeMatch.length > 0 ? `<div class="mt-2 flex flex-wrap gap-1.5">${prof.freeMatch.map(slot => `<span class="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] font-num text-[11px] font-semibold">一致: ${esc(slot)}</span>`).join('')}</div>`
+                : `<div class="text-[12px] text-[#71717A] mt-1">現在一致する空きコマはありません（放課後・昼休み合流可能）</div>`}
+            </div>
+            <div class="space-y-2.5">
+              ${prof.qa.map(item => `<div class="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7]"><div class="text-[10.5px] font-bold text-[#71717A]">Q. ${esc(item.q)}</div><div class="text-[12.5px] text-[#111111] mt-1 leading-relaxed">${esc(item.a)}</div></div>`).join('')}
+            </div>
+          </div>
+          <div class="p-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0">
+            <button onclick="toggleKomaLike('${prof.id}'); openKomaProfileSheet('${prof.id}');" class="px-4 py-3 rounded-2xl border text-[12.5px] font-bold inline-flex items-center gap-1.5 transition ${prof.liked ? 'bg-[#FFFFFF] border-[#111111] text-[#111111]' : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'}"><span class="${prof.liked ? 'text-[#EF4444]' : ''}">♥</span><span>いいね</span></button>
+            <button onclick="startKomaChat('${prof.id}')" class="flex-1 py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold active:scale-[0.99] transition">コマ友メッセージを送る</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function startKomaChat(profileId) {
+      const prof = state.komaProfiles.find(p => p.id === profileId);
+      if (!prof) return;
+      let kth = state.komaThreads.find(t => t.profileId === profileId);
+      if (!kth) {
+        kth = { id: 'kth_' + Date.now(), profileId: prof.id, name: prof.name, sub: prof.sub, doodleIdx: prof.doodleIdx, unread: false, time: 'たった今', messages: [{ id: 'km_init_' + Date.now(), from: 'me', type: 'text', text: 'プロフィール見ました！よかったらお話ししましょう', time: 'たった今' }] };
+        state.komaThreads.unshift(kth);
+      }
+      renderChapter4(); openKomaChatThread(kth.id);
+    }
+
+    function openKomaInbox() {
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div class="absolute inset-0 bg-[#FFFFFF] flex flex-col anim-slide">
+          <header class="glass-bar px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2">
+              <button onclick="closeOverlay(); renderChapter4();" class="p-1.5 rounded-full hover:bg-[#F4F4F5]"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+              <h2 class="text-[15.5px] font-bold text-[#111111]">コマ友メッセージ</h2>
+            </div>
+            <span class="font-num text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]">専用受信箱</span>
+          </header>
+          <div class="flex-1 overflow-y-auto no-scrollbar divide-y divide-[#E4E4E7]">
+            ${state.komaThreads.map(kth => {
+              const last = kth.messages[kth.messages.length - 1];
+              const preview = last ? (last.type === 'onetime' ? (last.opened ? '1回表示の写真 · 開封済み' : '1回表示の写真 (未確認)') : last.text) : '';
+              return `
+                <div onclick="openKomaChatThread('${kth.id}')" class="px-4 py-3.5 flex items-center gap-3 cursor-pointer hover:bg-[#FAFAFA] transition">
+                  <div class="w-12 h-12 rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FAFAFA] shrink-0">${renderAvatar(kth.doodleIdx)}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between"><span class="text-[13.5px] font-bold text-[#111111] truncate">${esc(kth.name)}</span><span class="font-num text-[10px] text-[#71717A]">${esc(kth.time)}</span></div>
+                    <div class="flex items-center justify-between gap-2 mt-0.5"><span class="text-[12px] ${kth.unread ? 'font-bold text-[#111111]' : 'text-[#71717A]'} truncate">${esc(preview)}</span>${kth.unread ? `<span class="w-2 h-2 rounded-full bg-[#EF4444] shrink-0"></span>` : ''}</div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function openKomaChatThread(kthId) {
+      const kth = state.komaThreads.find(t => t.id === kthId);
+      if (!kth) return;
+      kth.unread = false; renderChapter4(); renderBottomNav();
+      const prof = state.komaProfiles.find(p => p.id === kth.profileId);
+      const isPromoted = prof && prof.promotedToMap;
+      const layer = document.getElementById('overlay-layer');
+      layer.classList.remove('hidden');
+      layer.innerHTML = `
+        <div class="absolute inset-0 bg-[#FFFFFF] flex flex-col anim-slide">
+          <header class="glass-bar px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <button onclick="openKomaInbox()" class="p-1.5 rounded-full hover:bg-[#F4F4F5] shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+              <div class="w-8 h-8 rounded-full border border-[#E4E4E7] overflow-hidden shrink-0">${renderAvatar(kth.doodleIdx)}</div>
+              <div class="min-w-0"><div class="text-[13.5px] font-bold text-[#111111] truncate">${esc(kth.name)}</div><div class="text-[10px] text-[#71717A] truncate">${esc(kth.sub)}</div></div>
+            </div>
+            <button onclick="promoteKomaFriendToMap('${kth.id}')" class="px-2.5 py-1.5 rounded-full text-[10.5px] font-bold border shrink-0 transition inline-flex items-center gap-1 ${isPromoted ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#111111]' : 'bg-[#111111] border-[#111111] text-[#FFFFFF]'}">
+              ${isPromoted ? `<span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span><span>マップ追加済</span>` : 'マップ友だちに追加'}
+            </button>
+          </header>
+          <div id="koma-chat-body" class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5 bg-[#FAFAFA]">
+            ${kth.messages.map(m => {
+              if (m.type === 'onetime') {
+                return `
+                  <div class="flex flex-col ${m.from === 'me' ? 'items-end' : 'items-start'}">
+                    <button onclick="openOneTimePhotoViewer('${kth.id}', '${m.id}')" ${m.opened ? 'disabled' : ''} class="px-3.5 py-2.5 rounded-2xl border flex items-center gap-2.5 text-left transition ${m.opened ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A] cursor-default' : 'bg-[#FFFFFF] border-[#111111] text-[#111111] active:scale-95'}">
+                      <span class="w-7 h-7 rounded-full ${m.opened ? 'bg-[#E4E4E7]' : 'bg-[#111111] text-[#FFFFFF]'} flex items-center justify-center font-num text-[11px] font-bold shrink-0">${m.opened ? '✓' : '1'}</span>
+                      <div><div class="text-[12px] font-bold">${m.opened ? '開封済み' : '1回表示の写真'}</div><div class="font-num text-[10px] text-[#71717A]">${m.opened ? '閲覧終了しました' : 'タップで10秒間表示'}</div></div>
+                    </button>
+                    <span class="font-num text-[9.5px] text-[#71717A] mt-1">${esc(m.time)}</span>
+                  </div>
+                `;
+              }
+              return m.from === 'me' ? `<div class="flex flex-col items-end"><div class="max-w-[78%] px-3.5 py-2.5 rounded-2xl rounded-br-sm bg-[#111111] text-[#FFFFFF] text-[12.5px] leading-relaxed">${esc(m.text)}</div><span class="font-num text-[9.5px] text-[#71717A] mt-1">${esc(m.time)}</span></div>`
+                : `<div class="flex flex-col items-start"><div class="max-w-[78%] px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[12.5px] leading-relaxed">${esc(m.text)}</div><span class="font-num text-[9.5px] text-[#71717A] mt-1">${esc(m.time)}</span></div>`;
+            }).join('')}
+          </div>
+          <div class="p-3 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-1.5 shrink-0">
+            <button onclick="sendKomaOneTimePhoto('${kth.id}')" class="px-2.5 py-2 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] shrink-0">1回写真</button>
+            <input id="koma-msg-input" type="text" placeholder="コマ友メッセージ..." onkeydown="if(event.key==='Enter') sendKomaText('${kth.id}')" class="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]" />
+            <button onclick="sendKomaText('${kth.id}')" class="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0">送信</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function sendKomaText(kthId) {
+      const inp = document.getElementById('koma-msg-input'); const txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      const kth = state.komaThreads.find(t => t.id === kthId); if (!kth) return;
+      kth.messages.push({ id: 'km_' + Date.now(), from: 'me', type: 'text', text: txt, time: 'たった今' });
+      kth.time = 'たった今'; openKomaChatThread(kthId);
+    }
+
+    function sendKomaOneTimePhoto(kthId) {
+      const kth = state.komaThreads.find(t => t.id === kthId); if (!kth) return;
+      kth.messages.push({ id: 'km_ot_' + Date.now(), from: 'me', type: 'onetime', scene: 'campus_coffee', label: '1回表示の写真 (10秒)', opened: false, time: 'たった今' });
+      kth.time = 'たった今'; openKomaChatThread(kthId); toast('1回表示の写真（10秒）を送信しました');
+    }
+
+    function openOneTimePhotoViewer(kthId, msgId) {
+      const kth = state.komaThreads.find(t => t.id === kthId); if (!kth) return;
+      const msg = kth.messages.find(m => m.id === msgId); if (!msg || msg.opened) return;
+      msg.opened = true; let secLeft = 10;
+      const layer = document.getElementById('overlay-layer');
+      layer.innerHTML = `
+        <div class="absolute inset-0 bg-[#111111] text-[#FFFFFF] flex flex-col justify-between p-4 z-50">
+          <div class="flex items-center justify-between pt-1">
+            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#EF4444]"></span><span class="font-num text-[12px] font-bold">1回表示の写真 · 残り <span id="ot-sec-num">10</span>s</span></div>
+            <button onclick="finishOneTimeViewer('${kthId}')" class="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[13px] font-bold">✕</button>
+          </div>
+          <div class="w-full h-1 bg-[#FFFFFF]/20 rounded-full overflow-hidden my-2"><div id="ot-progress-bar" class="h-full bg-[#EF4444] transition-all duration-1000 ease-linear" style="width:100%"></div></div>
+          <div class="flex-1 my-2 rounded-3xl overflow-hidden border border-[#FFFFFF]/15">${renderEditorialPhoto(msg.scene || 'vinyl_corner', '1回限定シェア')}</div>
+          <div class="text-center text-[11px] text-[#FFFFFF]/70 pb-2">閉じると「開封済み」になり再表示できません</div>
+        </div>
+      `;
+      oneTimeTimerRef = setInterval(() => {
+        secLeft -= 1;
+        const numEl = document.getElementById('ot-sec-num');
+        const barEl = document.getElementById('ot-progress-bar');
+        if (numEl) numEl.textContent = String(Math.max(0, secLeft));
+        if (barEl) barEl.style.width = `${Math.max(0, secLeft * 10)}%`;
+        if (secLeft <= 0) finishOneTimeViewer(kthId);
+      }, 1000);
+    }
+
+    function finishOneTimeViewer(kthId) {
+      if (oneTimeTimerRef) { clearInterval(oneTimeTimerRef); oneTimeTimerRef = null; }
+      openKomaChatThread(kthId);
+    }
+
+    function promoteKomaFriendToMap(kthId) {
+      const kth = state.komaThreads.find(t => t.id === kthId); if (!kth) return;
+      const prof = state.komaProfiles.find(p => p.id === kth.profileId); if (!prof) return;
+      if (prof.promotedToMap) { toast(`${prof.name}はすでにマップ友だちに追加済みです`); return; }
+      prof.promotedToMap = true;
+      const newDmId = 'dm_promoted_' + prof.id;
+      if (!state.dmThreads.some(t => t.id === newDmId)) {
+        state.dmThreads.unshift({ id: newDmId, category: '友だち', name: prof.name, sub: prof.sub, doodleIdx: prof.doodleIdx, unread: true, time: 'たった今', messages: [{ from: 'them', text: 'マップ友だち承認しました！キャンパスにいるとき合流しよう〜', time: 'たった今' }] });
+      }
+      const campPins = state.campusData[state.selectedCampus].pins;
+      if (!campPins.some(p => p.threadId === newDmId)) {
+        const newPinId = 'mp_promoted_' + prof.id;
+        campPins.push({ id: newPinId, threadId: newDmId, name: prof.name, sub: prof.sub, doodleIdx: prof.doodleIdx, x: 226, y: 288, dist: '260m', status: 'キャンパス内' });
+        state.selectedPinId = newPinId;
+      }
+      renderChapter2(); renderChapter3(); renderBottomNav(); openKomaChatThread(kthId);
+      toast(`${prof.name}をマップ友だち＆メインDMに追加しました`);
+    }
+
+    function renderChapter4() {
+      const box = document.getElementById('chapter-4');
+      if (!box) return;
+      const unreadKomaCount = state.komaThreads.filter(t => t.unread).length;
+      const visibleProfiles = state.komaFreeFilter ? state.komaProfiles.filter(p => p.freeMatch.length > 0) : state.komaProfiles;
+
+      box.innerHTML = `
+        <div class="pb-16">
+          <header class="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
+            <h1 class="text-[16px] font-bold tracking-tight text-[#111111]">コマ友</h1>
+            <div class="flex items-center gap-1.5">
+              <button onclick="state.komaFreeFilter = !state.komaFreeFilter; renderChapter4();" class="px-2.5 py-1.5 rounded-full text-[11px] font-semibold border transition ${state.komaFreeFilter ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A] hover:text-[#111111]'}">空きコマ一致</button>
+              <button onclick="openKomaInbox()" class="relative px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold inline-flex items-center gap-1.5 active:scale-95 transition">
+                <span>コマ友メッセージ</span>
+                ${unreadKomaCount > 0 ? `<span class="w-2 h-2 rounded-full bg-[#EF4444]"></span>` : ''}
+              </button>
+            </div>
+          </header>
+
+          <div class="p-4 space-y-5">
+            ${visibleProfiles.map(prof => {
+              const pIdx = state.komaPhotoIdx[prof.id] || 0;
+              const activePhoto = prof.photos[pIdx] || prof.photos[0];
+              return `
+                <article class="rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] overflow-hidden">
+                  <div onclick="openKomaProfileSheet('${prof.id}')" class="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div class="w-8 h-8 rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FAFAFA] shrink-0">${renderAvatar(prof.doodleIdx)}</div>
+                      <div class="min-w-0"><div class="text-[13px] font-bold text-[#111111] truncate">${esc(prof.name)}</div><div class="text-[10.5px] text-[#71717A] truncate">${esc(prof.sub)}</div></div>
+                    </div>
+                    ${prof.freeMatch.length > 0 ? `<span class="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] font-num text-[10px] font-bold text-[#111111] shrink-0">空きコマ一致 ${esc(prof.freeMatch[0])}</span>` : ''}
+                  </div>
+                  <div onclick="handleKomaCardTap('${prof.id}', event)" class="relative aspect-[4/5] w-full bg-[#F4F4F5] cursor-pointer overflow-hidden">
+                    ${renderEditorialPhoto(activePhoto.scene, activePhoto.caption)}
+                    ${prof.photos.length > 1 ? `<div class="absolute top-3 inset-x-3 flex items-center gap-1.5 pointer-events-none">${prof.photos.map((_, idx) => `<div class="h-1 flex-1 rounded-full transition-all ${idx === pIdx ? 'bg-[#111111]' : 'bg-[#FFFFFF]/75'}"></div>`).join('')}</div>` : ''}
+                  </div>
+                  <div class="p-3.5 flex items-center justify-between gap-3">
+                    <div onclick="openKomaProfileSheet('${prof.id}')" class="min-w-0 flex-1 cursor-pointer"><div class="text-[10px] font-semibold text-[#71717A]">${esc(prof.qa[0].q)}</div><div class="text-[12px] font-medium text-[#111111] truncate mt-0.5">${esc(prof.qa[0].a)}</div></div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button onclick="toggleKomaLike('${prof.id}', event)" aria-label="いいね" class="w-9 h-9 rounded-full border flex items-center justify-center transition active:scale-90 ${prof.liked ? 'bg-[#FFFFFF] border-[#111111] text-[#EF4444]' : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'}"><span class="text-[14px]">♥</span></button>
+                      <button onclick="openKomaProfileSheet('${prof.id}')" class="px-3 py-2 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111]">プロフィール</button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 11. 5-CHAPTER RENDERER, SWIPE ENGINE & SOFT ROUNDED BOTTOM NAV
+    // =========================================================================
+    function renderAllChapters() {
+      renderChapter0();
+      renderChapter1();
+      renderChapter2();
+      renderChapter3();
+      renderChapter4();
+    }
+
+    function snapTrackTo(idx, animate = true) {
+      const track = document.getElementById('chapter-track');
+      if (!track) return;
+      track.style.transition = animate ? 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      track.style.transform = `translate3d(${-idx * 20}%, 0, 0)`;
+    }
+
+    function switchChapter(idx) {
+      state.activeChapter = Math.max(0, Math.min(4, idx));
+      snapTrackTo(state.activeChapter, true);
+      renderBottomNav();
+    }
+
+    function renderBottomNav() {
+      const nav = document.getElementById('bottom-nav');
+      if (!nav || !state.onboarded) return;
+      const t = state.activeChapter;
+      const hasUnreadDm = state.dmThreads.some(x => x.unread);
+      const hasUnreadKoma = state.komaThreads.some(x => x.unread);
+
+      const items = [
+        { dot: false, svg: `<svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="${t === 0 ? 'rgba(17,17,17,0.10)' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5"/><path d="M6 9.5V18a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9.5"/><path d="M10 20v-4a2 2 0 0 1 4 0v4"/></svg>` },
+        { dot: false, svg: `<svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="${t === 1 ? 'rgba(17,17,17,0.10)' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="4"/><path d="M4 10h16"/><path d="M9.5 10v10"/><path d="M14.5 10v10"/></svg>` },
+        { dot: hasUnreadDm, svg: `<svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="${t === 2 ? 'rgba(17,17,17,0.10)' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18l-2 2v-4.5A7.5 7.5 0 0 1 11.5 5h1A7.5 7.5 0 0 1 20 12.5 7.5 7.5 0 0 1 12.5 20H8"/><circle cx="10" cy="12.5" r="0.8" fill="currentColor" stroke="none"/><circle cx="14" cy="12.5" r="0.8" fill="currentColor" stroke="none"/></svg>` },
+        { dot: false, svg: `<svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="${t === 3 ? 'rgba(17,17,17,0.10)' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-6-5.2-6-10.2a6 6 0 1 1 12 0c0 5-6 10.2-6 10.2Z"/><circle cx="12" cy="10.2" r="2.2"/></svg>` },
+        { dot: hasUnreadKoma, svg: `<svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="${t === 4 ? 'rgba(17,17,17,0.10)' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 15.2s-3.2-2-3.2-4.1a1.8 1.8 0 0 1 3.2-1.1 1.8 1.8 0 0 1 3.2 1.1c0 2.1-3.2 4.1-3.2 4.1Z"/></svg>` }
+      ];
+
+      items.forEach((item, i) => {
+        const btn = document.getElementById(`nav-${i}`);
+        btn.innerHTML = `${item.svg}${item.dot ? `<span class="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#EF4444]"></span>` : ''}`;
+        btn.className = `relative p-2.5 rounded-2xl transition-all duration-200 active:scale-90 ${t === i ? 'text-[#111111] bg-[#F4F4F5]' : 'text-[#71717A] hover:text-[#111111]'}`;
+      });
+    }
+
+    function bindChapterSwipe() {
+      const vp = document.getElementById('main-view');
+      const track = document.getElementById('chapter-track');
+      if (!vp || !track) return;
+
+      let sx = 0, sy = 0, dx = 0, gestureState = 'idle';
+      const onStart = (x, y, target) => {
+        if (!state.onboarded) return;
+        const overlayOpen = !document.getElementById('overlay-layer').classList.contains('hidden');
+        if (overlayOpen || target.closest('[data-no-chapter-swipe]') || target.closest('input, textarea, select')) { gestureState = 'idle'; return; }
+        sx = x; sy = y; dx = 0; gestureState = 'pending';
+      };
+      const onMove = (x, y, e) => {
+        if (gestureState === 'idle' || gestureState === 'vertical') return;
+        const deltaX = x - sx, deltaY = y - sy;
+        if (gestureState === 'pending') {
+          if (Math.abs(deltaX) < 7 && Math.abs(deltaY) < 7) return;
+          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.15) { gestureState = 'horizontal'; sx = x; track.style.transition = 'none'; }
+          else { gestureState = 'vertical'; return; }
+        }
+        if (gestureState === 'horizontal') {
+          if (e && e.cancelable) e.preventDefault();
+          const rawDx = x - sx;
+          dx = ((state.activeChapter === 0 && rawDx > 0) || (state.activeChapter === 4 && rawDx < 0)) ? rawDx * 0.28 : rawDx;
+          const frameW = vp.clientWidth || 430;
+          track.style.transform = `translate3d(${(-state.activeChapter * frameW) + dx}px, 0, 0)`;
+        }
+      };
+      const onEnd = () => {
+        if (gestureState !== 'horizontal') { gestureState = 'idle'; return; }
+        gestureState = 'idle';
+        const frameW = vp.clientWidth || 430;
+        const threshold = frameW * 0.21;
+        let nextIdx = state.activeChapter;
+        if (dx < -threshold && state.activeChapter < 4) nextIdx += 1;
+        else if (dx > threshold && state.activeChapter > 0) nextIdx -= 1;
+        switchChapter(nextIdx);
+      };
+
+      vp.addEventListener('touchstart', e => { if (e.touches.length === 1) onStart(e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true });
+      vp.addEventListener('touchmove', e => { if (e.touches.length === 1) onMove(e.touches[0].clientX, e.touches[0].clientY, e); }, { passive: false });
+      vp.addEventListener('touchend', onEnd);
+      vp.addEventListener('touchcancel', onEnd);
+      vp.addEventListener('mousedown', e => { if (e.button === 0) onStart(e.clientX, e.clientY, e.target); });
+      window.addEventListener('mousemove', e => { if (gestureState === 'pending' || gestureState === 'horizontal') onMove(e.clientX, e.clientY, e); });
+      window.addEventListener('mouseup', onEnd);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      applyUserFont('standard');
+      bindChapterSwipe();
+      renderOnboarding();
+    });
+  </script>
+</body>
+</html>

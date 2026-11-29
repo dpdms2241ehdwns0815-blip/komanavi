@@ -1,0 +1,921 @@
+import type { Session } from '@supabase/supabase-js';
+import { UNIS, getRankForExp } from '@/data/constants';
+import { getUniversityMeta } from '@/data/universities';
+import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import type {
+  AccountRoleMode,
+  BoardDirectoryItem,
+  ByokAiProvider,
+  CampusMapData,
+  CampusName,
+  DmThread,
+  FontPresetId,
+  GradeLabel,
+  GraduationSettings,
+  KomaPhotoItem,
+  KomaProfile,
+  KomaPurposeBadge,
+  KomaSpecs,
+  KomaThread,
+  MapRadiusMeters,
+  NoticeItem,
+  PlanCode,
+  PostItem,
+  ThemeMode,
+  TimetableCourse,
+  UniversityName,
+} from '@/types/komanavi';
+
+const STORAGE_KEY = 'komanavi_state_v1';
+const SEMESTER_CURRENT = '2027-spring';
+
+export interface PersistedAppState {
+  onboarded: boolean;
+  uni: UniversityName;
+  email: string;
+  doodleIdx: number;
+  customPhotoUrl: string | null;
+  nickname: string;
+  faculty: string;
+  year: string;
+  permPush: boolean;
+  permLocation: boolean;
+  permClipboard?: boolean;
+  permCamera?: boolean;
+  permCalendar?: boolean;
+  firstPeriodReminder?: boolean;
+  mapRadiusMeters?: MapRadiusMeters;
+  fontId: FontPresetId;
+  themeMode?: ThemeMode;
+  accountRoleMode?: AccountRoleMode;
+  exp: number;
+  peerDriftPts?: number;
+  purchasedLikes?: number;
+  byokAiProvider?: ByokAiProvider;
+  adFreeContributor: boolean;
+  boardDirectory: BoardDirectoryItem[];
+  posts: PostItem[];
+  activePlan: PlanCode;
+  plans: Record<PlanCode, TimetableCourse[]>;
+  graduationSettings?: GraduationSettings;
+  myNote: string;
+  myNoteRemaining: number;
+  readNoteIds?: string[];
+  tutorialSeen?: boolean;
+  dismissedTips?: string[];
+  blockedAuthors?: string[];
+  officialAccountVerified?: boolean;
+  publicKonomiCards?: string[];
+  myPrivateCustomCards?: string[];
+  komaPurposeBadge?: KomaPurposeBadge;
+  dailyLikesUsed?: number;
+  komaGenderSelf?: '男性' | '女性' | '非公開';
+  komaShowGender?: boolean;
+  komaShowFaculty?: boolean;
+  komaShowGrade?: boolean;
+  dmThreads: DmThread[];
+  selectedCampus: CampusName;
+  campusData: Record<CampusName, CampusMapData>;
+  komaProfiles: KomaProfile[];
+  komaThreads: KomaThread[];
+  myKonomiCards?: string[];
+  mySpecs?: KomaSpecs;
+  myPhotos?: KomaPhotoItem[];
+}
+
+export interface RemoteWorkspaceSnapshot {
+  profile: {
+    uni: UniversityName;
+    nickname: string;
+    faculty: string;
+    year: string;
+    doodleIdx: number;
+    exp: number;
+    permLocation: boolean;
+    permPush: boolean;
+    adFreeContributor: boolean;
+  } | null;
+  boardDirectory: BoardDirectoryItem[];
+  notices: NoticeItem[];
+  posts: PostItem[];
+  syllabusCourses: SyllabusCourseEntry[];
+  planIds: Partial<Record<PlanCode, string>>;
+  plans: Record<PlanCode, TimetableCourse[]>;
+  dmThreads: DmThread[];
+  komaProfiles: KomaProfile[];
+}
+
+export function loadPersistedState(): Partial<PersistedAppState> | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as Partial<PersistedAppState>;
+  } catch {
+    return null;
+  }
+}
+
+export function savePersistedState(snapshot: PersistedAppState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage quota errors (e.g., oversized custom avatar upload)
+  }
+}
+
+export function clearPersistedState(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // No-op
+  }
+}
+
+export function getUniversityId(uni: UniversityName): string {
+  return (UNIS[uni] ?? getUniversityMeta(uni)).id;
+}
+
+export function getUniversityNameById(id: string): UniversityName {
+  return getUniversityMeta(id).name;
+}
+
+function mapCampusCode(code: string): CampusName {
+  if (code === 'bkc') return 'BKC';
+  if (code === 'oic') return 'OIC';
+  return '衣笠';
+}
+
+function mapNoticeCategory(category: string, isImportant: boolean): string {
+  if (category === 'transit') return isImportant ? '重要 · 交通' : '交通';
+  if (category === 'university') return '大学公式';
+  if (category === 'course') return '履修中';
+  if (category === 'circle') return 'サークル';
+  return 'お知らせ';
+}
+
+function formatRelativeJa(iso?: string | null): string {
+  if (!iso) return 'たった今';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'たった今';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}分前`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}時間前`;
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function formatClockJa(iso?: string | null): string {
+  if (!iso) return 'たった今';
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export async function getActiveSession(): Promise<Session | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session ?? null;
+}
+
+export function subscribeAuthState(cb: (session: Session | null) => void): () => void {
+  if (!isSupabaseConfigured || !supabase) return () => {};
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    cb(session ?? null);
+  });
+  return () => data.subscription.unsubscribe();
+}
+
+export async function requestUniversityEmailOtp(
+  email: string,
+  universityName?: string
+): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo'; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: true, mode: 'demo' }; // Offline demo fallback when .env.local is unconfigured
+  }
+  // Prefer dedicated university email verification Edge Function (branded mail via Resend)
+  try {
+    const { data, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
+      body: { action: 'send', email, universityName },
+    });
+    if (!fnErr && data?.ok) {
+      return { ok: true, mode: 'edge-resend' };
+    }
+  } catch {
+    // Fall back to Supabase built-in Auth OTP
+  }
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true },
+  });
+  return error ? { ok: false, error: error.message } : { ok: true, mode: 'supabase-auth' };
+}
+
+export async function verifyUniversityEmailOtp(
+  email: string,
+  token: string
+): Promise<{ ok: boolean; session?: Session | null; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: true, session: null };
+  }
+  try {
+    const { data: fnData } = await supabase.functions.invoke('send-university-otp', {
+      body: { action: 'verify', email, code: token },
+    });
+    if (fnData?.ok) {
+      return { ok: true, session: null };
+    }
+  } catch {
+    // Fallback to Supabase auth.verifyOtp
+  }
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: 'email',
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, session: data.session ?? null };
+}
+
+export async function signOutSupabase(): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.auth.signOut();
+}
+
+export async function upsertRemoteProfile(params: {
+  uni: UniversityName;
+  nickname: string;
+  faculty: string;
+  year: string;
+  doodleIdx: number;
+  permLocation: boolean;
+  permPush: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) return { ok: false };
+  const uniId = getUniversityId(params.uni);
+  const { error } = await supabase.rpc('upsert_my_profile', {
+    p_university_id: uniId,
+    p_nickname: params.nickname.trim() || 'コマナビ生',
+    p_faculty: params.faculty,
+    p_grade: params.year,
+    p_doodle_no: Math.max(1, Math.min(35, params.doodleIdx + 1)),
+    p_location_sharing: params.permLocation,
+    p_push_enabled: params.permPush,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function updateRemoteUserSettings(
+  userId: string,
+  patch: Partial<{
+    nickname: string;
+    doodle_no: number;
+    location_sharing_enabled: boolean;
+    push_enabled: boolean;
+    ad_free_until: string | null;
+  }>
+): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('users').update(patch).eq('id', userId);
+}
+
+export async function deleteRemoteUserAccount(userId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('users').delete().eq('id', userId);
+  await supabase.auth.signOut();
+}
+
+export async function fetchRemoteWorkspace(
+  userId: string,
+  fallbackUni: UniversityName
+): Promise<RemoteWorkspaceSnapshot | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+
+  const { data: userRow } = await supabase
+    .from('users')
+    .select(
+      'university_id, nickname, faculty, grade, doodle_no, exp_points, location_sharing_enabled, push_enabled, ad_free_until'
+    )
+    .eq('id', userId)
+    .maybeSingle();
+
+  const uniId = userRow?.university_id ?? getUniversityId(fallbackUni);
+  const resolvedUni = getUniversityNameById(uniId);
+
+  const [
+    boardsRes,
+    favsRes,
+    noticesRes,
+    postsRes,
+    likesRes,
+    reportsRes,
+    coursesRes,
+    plansRes,
+    roomsRes,
+    komaRes,
+    komaLikesRes,
+  ] = await Promise.all([
+    supabase
+      .from('boards')
+      .select('id, name, is_official, is_minor, sort_order')
+      .eq('university_id', uniId)
+      .order('sort_order', { ascending: true }),
+    supabase.from('board_favorites').select('board_id, is_favorite, last_visited_at').eq('user_id', userId),
+    supabase
+      .from('university_notices')
+      .select('id, category, is_important, title, body, published_at')
+      .eq('university_id', uniId)
+      .order('published_at', { ascending: false })
+      .limit(10),
+    supabase
+      .from('posts')
+      .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+      .eq('university_id', uniId)
+      .eq('is_blinded', false)
+      .order('created_at', { ascending: false })
+      .limit(50),
+    supabase.from('post_likes').select('post_id').eq('user_id', userId),
+    supabase.from('post_reports').select('post_id').eq('reporter_id', userId),
+    supabase
+      .from('courses')
+      .select(
+        'id, course_code, title, professor, campus_code, room, day_of_week, period, credits, eval_breakdown, ai_summary_ko, ai_summary_en, ai_tags, exam_info'
+      )
+      .eq('university_id', uniId)
+      .eq('semester', SEMESTER_CURRENT),
+    supabase
+      .from('timetable_plans')
+      .select('id, plan_code')
+      .eq('user_id', userId)
+      .eq('semester', SEMESTER_CURRENT),
+    supabase
+      .from('chat_rooms')
+      .select('id, room_type, title, circle_badge, created_at')
+      .eq('university_id', uniId)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    supabase.from('v_komatomo_discovery').select('user_id, nickname, faculty, grade, doodle_no, photos, qa_answers, tags'),
+    supabase.from('komatomo_likes').select('to_user_id').eq('from_user_id', userId),
+  ]);
+
+  const favMap = new Map<string, { is_favorite: boolean; last_visited_at: string }>();
+  for (const f of favsRes.data ?? []) {
+    favMap.set(f.board_id, { is_favorite: f.is_favorite, last_visited_at: f.last_visited_at });
+  }
+
+  const boardNameById = new Map<string, string>();
+  const boardDirectory: BoardDirectoryItem[] = (boardsRes.data ?? []).map((b) => {
+    boardNameById.set(b.id, b.name);
+    const favEntry = favMap.get(b.id);
+    return {
+      id: b.id,
+      name: b.name,
+      minor: Boolean(b.is_minor),
+      fav: favEntry ? Boolean(favEntry.is_favorite) : !b.is_minor && b.sort_order <= 3,
+    };
+  });
+
+  const notices: NoticeItem[] = (noticesRes.data ?? []).map((n) => ({
+    id: n.id,
+    important: Boolean(n.is_important),
+    tag: mapNoticeCategory(n.category, Boolean(n.is_important)),
+    title: n.title,
+    time: formatClockJa(n.published_at),
+    detail: n.body,
+  }));
+
+  const rawPosts = postsRes.data ?? [];
+  const postIds = rawPosts.map((p) => p.id);
+
+  const commentsRes =
+    postIds.length > 0
+      ? await supabase
+          .from('post_comments')
+          .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+          .in('post_id', postIds)
+          .order('created_at', { ascending: true })
+      : { data: [] as { id: string; post_id: string; author_id: string; is_anonymous: boolean; anon_label: string; body: string; created_at: string }[] };
+
+  const authorIds = Array.from(
+    new Set([
+      ...rawPosts.map((p) => p.author_id),
+      ...(commentsRes.data ?? []).map((c) => c.author_id),
+    ])
+  );
+
+  const authorMap = new Map<string, { nickname: string; exp: number }>();
+  if (authorIds.length > 0) {
+    const { data: authorsData } = await supabase
+      .from('users')
+      .select('id, nickname, exp_points')
+      .in('id', authorIds);
+    for (const a of authorsData ?? []) {
+      authorMap.set(a.id, { nickname: a.nickname, exp: a.exp_points });
+    }
+  }
+
+  const likedPostSet = new Set((likesRes.data ?? []).map((l) => l.post_id));
+  const reportedPostSet = new Set((reportsRes.data ?? []).map((r) => r.post_id));
+  const commentsByPost = new Map<string, PostItem['comments']>();
+
+  for (const c of commentsRes.data ?? []) {
+    const aInfo = authorMap.get(c.author_id);
+    const rank = getRankForExp(aInfo?.exp ?? 0);
+    const authorLabel = c.is_anonymous
+      ? `${c.anon_label || '匿名'} (Lv.${rank.lv} ${rank.label})`
+      : `${aInfo?.nickname ?? '在学生'} (Lv.${rank.lv})`;
+    const list = commentsByPost.get(c.post_id) ?? [];
+    list.push({
+      id: c.id,
+      author: authorLabel,
+      text: c.body,
+      time: formatRelativeJa(c.created_at),
+    });
+    commentsByPost.set(c.post_id, list);
+  }
+
+  const posts: PostItem[] = rawPosts.map((p) => {
+    const aInfo = authorMap.get(p.author_id);
+    const rank = getRankForExp(aInfo?.exp ?? 0);
+    const authorLabel = p.is_anonymous
+      ? `匿名 (Lv.${rank.lv} ${rank.label})`
+      : `${aInfo?.nickname ?? '在学生'} (Lv.${rank.lv})`;
+    return {
+      id: p.id,
+      board: boardNameById.get(p.board_id) ?? '何でも板',
+      author: authorLabel,
+      anon: Boolean(p.is_anonymous),
+      time: formatRelativeJa(p.created_at),
+      title: p.title,
+      body: p.body,
+      likes: p.like_count ?? 0,
+      liked: likedPostSet.has(p.id),
+      reports: p.report_count ?? 0,
+      reportedByMe: reportedPostSet.has(p.id),
+      blinded: Boolean(p.is_blinded),
+      hidden: false,
+      comments: commentsByPost.get(p.id) ?? [],
+    };
+  });
+
+  const syllabusCourses: SyllabusCourseEntry[] =
+    (coursesRes.data ?? []).length > 0
+      ? (coursesRes.data ?? []).map((c) => {
+          const evalObj = (c.eval_breakdown ?? {}) as { summary?: string; jp?: string };
+          return {
+            courseCode: c.course_code,
+            day: c.day_of_week,
+            period: c.period,
+            campus: mapCampusCode(c.campus_code),
+            title: c.title,
+            room: c.room,
+            professor: c.professor,
+            credits: Number(c.credits) || 2,
+            evalBreakdown: evalObj.summary ?? 'シラバス基準',
+            examInfo: c.exam_info ?? '期末試験・レポート',
+            tags: c.ai_tags ?? [],
+            summary: {
+              jp: evalObj.jp ?? `${c.title}（${c.professor}）の講義です。`,
+              ko: c.ai_summary_ko ?? `${c.title} 강의 요약입니다.`,
+              en: c.ai_summary_en ?? `Course summary for ${c.title}.`,
+            },
+            sampleReview: '在学生レビューを募集中です。',
+          };
+        })
+      : RITSUMEI_SYLLABUS;
+
+  const planIds: Partial<Record<PlanCode, string>> = {};
+  const plans: Record<PlanCode, TimetableCourse[]> = { A: [], B: [], C: [], D: [] };
+  const planIdToCode = new Map<string, PlanCode>();
+  for (const pl of plansRes.data ?? []) {
+    const code = pl.plan_code as PlanCode;
+    if (code === 'A' || code === 'B' || code === 'C' || code === 'D') {
+      planIds[code] = pl.id;
+      planIdToCode.set(pl.id, code);
+    }
+  }
+
+  const remotePlanUuidList = Object.values(planIds).filter((v): v is string => Boolean(v));
+  if (remotePlanUuidList.length > 0) {
+    const { data: itemsData } = await supabase
+      .from('timetable_items')
+      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, absences')
+      .in('plan_id', remotePlanUuidList);
+
+    for (const item of itemsData ?? []) {
+      const code = planIdToCode.get(item.plan_id);
+      if (!code) continue;
+      plans[code].push({
+        id: item.id,
+        day: item.day_of_week,
+        period: item.period,
+        name: item.custom_title,
+        room: item.custom_room,
+        prof: item.custom_prof,
+        credits: Number(item.credits) || 2,
+        colorIdx: item.color_idx ?? 0,
+        grade: (item.target_grade as GradeLabel) ?? 'A+',
+        absences: item.absences ?? 0,
+        examInfo: '期末試験・レポート',
+        reviews: [],
+      });
+    }
+  }
+
+  const roomsData = roomsRes.data ?? [];
+  const roomIds = roomsData.map((r) => r.id);
+  const msgsRes =
+    roomIds.length > 0
+      ? await supabase
+          .from('messages')
+          .select('id, room_id, sender_id, body, created_at')
+          .in('room_id', roomIds)
+          .order('created_at', { ascending: true })
+      : { data: [] as { id: string; room_id: string; sender_id: string; body: string | null; created_at: string }[] };
+
+  const msgsByRoom = new Map<string, DmThread['messages']>();
+  for (const m of msgsRes.data ?? []) {
+    const list = msgsByRoom.get(m.room_id) ?? [];
+    list.push({
+      from: m.sender_id === userId ? 'me' : 'them',
+      text: m.body ?? '',
+      time: formatClockJa(m.created_at),
+    });
+    msgsByRoom.set(m.room_id, list);
+  }
+
+  const dmThreads: DmThread[] = roomsData
+    .filter((r) => r.room_type !== 'komatomo')
+    .map((r, idx) => {
+      const msgs = msgsByRoom.get(r.id) ?? [];
+      const cat: DmThread['category'] =
+        r.room_type === 'circle' ? 'サークル' : r.room_type === 'notice' ? '公式・通知' : '友だち';
+      return {
+        id: r.id,
+        category: cat,
+        name: r.title ?? 'キャンパスチャット',
+        sub: r.circle_badge === 'official' ? '大学公認' : cat,
+        doodleIdx: (idx * 5) % 35,
+        unread: false,
+        time: msgs.length > 0 ? msgs[msgs.length - 1].time : formatClockJa(r.created_at),
+        messages: msgs,
+      };
+    });
+
+  const komaLikedSet = new Set((komaLikesRes.data ?? []).map((l) => l.to_user_id));
+  const komaProfiles: KomaProfile[] = (komaRes.data ?? []).map((kp) => {
+    const rawPhotos = Array.isArray(kp.photos) ? (kp.photos as { scene?: KomaProfile['photos'][number]['scene']; caption?: string }[]) : [];
+    const rawQa = Array.isArray(kp.qa_answers) ? (kp.qa_answers as { q?: string; a?: string }[]) : [];
+    return {
+      id: kp.user_id,
+      name: kp.nickname,
+      ageOrYear: kp.grade,
+      sub: `${kp.faculty} · ${kp.grade}`,
+      doodleIdx: Math.max(0, Math.min(34, (kp.doodle_no ?? 1) - 1)),
+      liked: komaLikedSet.has(kp.user_id),
+      promotedToMap: false,
+      freeMatch: Array.isArray(kp.tags) ? kp.tags : [],
+      konomiCards: Array.isArray(kp.tags) ? kp.tags : [],
+      specs: {
+        height: '非公開',
+        birthplace: '日本',
+        bloodType: '非公開',
+        mbti: '非公開',
+        alcohol: 'ときどき飲む',
+        smoking: '吸わない',
+        holiday: '土日休み',
+        replyPace: '1日に数回',
+        meetPref: 'まずはメッセージから',
+        bio: `${kp.faculty} ${kp.grade}のキャンパスメンバーです。`,
+      },
+      photos: rawPhotos.map((ph) => ({
+        scene: ph.scene ?? 'campus_coffee',
+        caption: ph.caption ?? '',
+      })),
+      qa: rawQa.map((q) => ({ q: q.q ?? '', a: q.a ?? '' })),
+    };
+  });
+
+  return {
+    profile: userRow
+      ? {
+          uni: resolvedUni,
+          nickname: userRow.nickname,
+          faculty: userRow.faculty,
+          year: userRow.grade,
+          doodleIdx: Math.max(0, Math.min(34, (userRow.doodle_no ?? 1) - 1)),
+          exp: userRow.exp_points ?? 0,
+          permLocation: Boolean(userRow.location_sharing_enabled),
+          permPush: Boolean(userRow.push_enabled),
+          adFreeContributor: Boolean(userRow.ad_free_until && new Date(userRow.ad_free_until) > new Date()),
+        }
+      : null,
+    boardDirectory,
+    notices,
+    posts,
+    syllabusCourses,
+    planIds,
+    plans,
+    dmThreads,
+    komaProfiles,
+  };
+}
+
+export async function createRemoteMinorBoard(
+  uni: UniversityName,
+  userId: string,
+  name: string
+): Promise<BoardDirectoryItem | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const uniId = getUniversityId(uni);
+  const slug = `m-${Date.now().toString(36)}`;
+  const { data, error } = await supabase
+    .from('boards')
+    .insert({
+      university_id: uniId,
+      slug,
+      name,
+      is_official: false,
+      is_minor: true,
+      sort_order: 200,
+      manager_user_id: userId,
+    })
+    .select('id, name, is_minor')
+    .single();
+  if (error || !data) return null;
+
+  await supabase.from('board_favorites').upsert({
+    user_id: userId,
+    board_id: data.id,
+    is_favorite: true,
+    last_visited_at: new Date().toISOString(),
+  });
+
+  return { id: data.id, name: data.name, minor: true, fav: true };
+}
+
+export async function setRemoteBoardFavorite(userId: string, boardId: string, isFav: boolean): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('board_favorites').upsert({
+    user_id: userId,
+    board_id: boardId,
+    is_favorite: isFav,
+    last_visited_at: new Date().toISOString(),
+  });
+}
+
+export async function createRemotePost(params: {
+  uni: UniversityName;
+  userId: string;
+  boardId: string;
+  isAnonymous: boolean;
+  title: string;
+  body: string;
+}): Promise<{ id: string } | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('posts')
+    .insert({
+      university_id: getUniversityId(params.uni),
+      board_id: params.boardId,
+      author_id: params.userId,
+      is_anonymous: params.isAnonymous,
+      title: params.title,
+      body: params.body,
+      like_count: 1,
+    })
+    .select('id')
+    .single();
+  if (error || !data) return null;
+
+  await supabase.from('post_likes').insert({ post_id: data.id, user_id: params.userId });
+  return { id: data.id };
+}
+
+export async function setRemotePostLike(postId: string, userId: string, liked: boolean): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  if (liked) {
+    await supabase.from('post_likes').upsert({ post_id: postId, user_id: userId });
+  } else {
+    await supabase.from('post_likes').delete().eq('post_id', postId).eq('user_id', userId);
+  }
+}
+
+export async function addRemotePostComment(params: {
+  postId: string;
+  userId: string;
+  isAnonymous: boolean;
+  anonLabel: string;
+  body: string;
+}): Promise<{ id: string } | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('post_comments')
+    .insert({
+      post_id: params.postId,
+      author_id: params.userId,
+      is_anonymous: params.isAnonymous,
+      anon_label: params.anonLabel,
+      body: params.body,
+    })
+    .select('id')
+    .single();
+  return error || !data ? null : { id: data.id };
+}
+
+export async function submitRemotePostReport(
+  postId: string,
+  userId: string
+): Promise<{ reportCount: number; blinded: boolean } | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  await supabase.from('post_reports').insert({
+    post_id: postId,
+    reporter_id: userId,
+    ip_hash: `web-${userId.slice(0, 12)}`,
+    reason: 'community_report',
+  });
+  const { data } = await supabase
+    .from('posts')
+    .select('report_count, is_blinded')
+    .eq('id', postId)
+    .maybeSingle();
+  return data ? { reportCount: data.report_count, blinded: Boolean(data.is_blinded) } : null;
+}
+
+export async function addRemoteTimetableCourse(
+  planId: string,
+  course: Omit<TimetableCourse, 'id'>
+): Promise<{ id: string } | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('timetable_items')
+    .upsert(
+      {
+        plan_id: planId,
+        day_of_week: course.day,
+        period: course.period,
+        custom_title: course.name,
+        custom_room: course.room,
+        custom_prof: course.prof,
+        credits: course.credits,
+        color_idx: course.colorIdx,
+        target_grade: course.grade,
+        absences: course.absences,
+      },
+      { onConflict: 'plan_id,day_of_week,period' }
+    )
+    .select('id')
+    .single();
+  return error || !data ? null : { id: data.id };
+}
+
+export async function updateRemoteTimetableCourse(
+  itemId: string,
+  patch: Partial<TimetableCourse>
+): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  const dbPatch: Record<string, unknown> = {};
+  if (patch.name !== undefined) dbPatch.custom_title = patch.name;
+  if (patch.room !== undefined) dbPatch.custom_room = patch.room;
+  if (patch.prof !== undefined) dbPatch.custom_prof = patch.prof;
+  if (patch.credits !== undefined) dbPatch.credits = patch.credits;
+  if (patch.colorIdx !== undefined) dbPatch.color_idx = patch.colorIdx;
+  if (patch.grade !== undefined) dbPatch.target_grade = patch.grade;
+  if (patch.absences !== undefined) dbPatch.absences = patch.absences;
+  if (Object.keys(dbPatch).length === 0) return;
+  await supabase.from('timetable_items').update(dbPatch).eq('id', itemId);
+}
+
+export async function deleteRemoteTimetableCourse(itemId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('timetable_items').delete().eq('id', itemId);
+}
+
+export async function sendRemoteDmMessage(roomId: string, senderId: string, body: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('messages').insert({
+    room_id: roomId,
+    sender_id: senderId,
+    msg_type: 'text',
+    body,
+  });
+}
+
+export async function toggleRemoteKomaLike(fromUserId: string, toUserId: string, liked: boolean): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  if (liked) {
+    await supabase.from('komatomo_likes').upsert({ from_user_id: fromUserId, to_user_id: toUserId });
+  } else {
+    await supabase.from('komatomo_likes').delete().eq('from_user_id', fromUserId).eq('to_user_id', toUserId);
+  }
+}
+
+export async function submitRemoteCourseReview(params: {
+  uni: UniversityName;
+  courseId?: string;
+  userId: string;
+  overall: number;
+  easiness: number;
+  fulfillment: number;
+  workload: number;
+  attendance: string;
+  examFormat: string;
+  comment: string;
+}): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !params.courseId) return;
+  await supabase.from('course_reviews').insert({
+    university_id: getUniversityId(params.uni),
+    course_id: params.courseId,
+    author_id: params.userId,
+    overall_rating: params.overall,
+    easiness_rating: params.easiness,
+    fulfillment_rating: params.fulfillment,
+    workload_rating: params.workload,
+    attendance_policy: params.attendance,
+    exam_format: params.examFormat,
+    key_topics: '構造化レビュー',
+    comment: params.comment,
+  });
+}
+
+export function subscribeRemoteUpdates(
+  uni: UniversityName,
+  onRefreshNeeded: () => void
+): () => void {
+  if (!isSupabaseConfigured || !supabase) return () => {};
+  const client = supabase;
+  const uniId = getUniversityId(uni);
+  const channel = client
+    .channel(`komanavi-live-${uniId}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'posts', filter: `university_id=eq.${uniId}` },
+      () => onRefreshNeeded()
+    )
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'post_comments' }, () => onRefreshNeeded())
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => onRefreshNeeded())
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'course_reviews' }, () => onRefreshNeeded())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'course_ai_insights' }, () => onRefreshNeeded())
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+export async function submitRemoteTakedownReport(params: {
+  userId: string | null;
+  uni: UniversityName;
+  category: string;
+  target: string;
+  detail: string;
+  contactEmail?: string;
+}): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('content_takedown_reports').insert({
+    reporter_user_id: params.userId,
+    university_id: getUniversityId(params.uni),
+    category: params.category,
+    target_ref: params.target,
+    detail: params.detail,
+    contact_email: params.contactEmail || null,
+  });
+}
+
+export async function applyRemoteOfficialAccount(params: {
+  userId: string | null;
+  uni: UniversityName;
+  organizationName: string;
+  departmentRole: string;
+  officialEmail: string;
+  badgeTier: 'official_verified' | 'club_certified';
+}): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('university_official_accounts').insert({
+    university_id: getUniversityId(params.uni),
+    admin_user_id: params.userId,
+    organization_name: params.organizationName,
+    department_role: params.departmentRole,
+    official_email: params.officialEmail,
+    badge_tier: params.badgeTier,
+  });
+}
+
+export async function publishRemoteKonomiCard(label: string, userId: string | null): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('public_konomi_cards').upsert(
+    { label, creator_user_id: userId },
+    { onConflict: 'label', ignoreDuplicates: true }
+  );
+}
+
+export async function submitUniversityUpdateRequest(requestedName: string, requesterEmail?: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.from('university_update_requests').insert({
+    requested_name: requestedName,
+    requester_email: requesterEmail || null,
+  });
+}

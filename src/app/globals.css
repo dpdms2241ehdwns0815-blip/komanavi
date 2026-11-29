@@ -1,0 +1,325 @@
+@import 'leaflet/dist/leaflet.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Sans JP", serif;
+  --bg-pure: #FFFFFF;
+  --bg-paper: #FAFAFA;
+  --bg-zinc: #F4F4F5;
+  --border-hairline: #E4E4E7;
+  --ink-obsidian: #111111;
+  --ink-muted: #71717A;
+  --accent-crimson: #EF4444;
+  --accent-amber: #F59E0B;
+  --accent-emerald: #10B981;
+  --expiring-stroke: #111111;
+}
+
+html[data-theme="dark"] {
+  --bg-pure: #0D0D10;
+  --bg-paper: #16161B;
+  --bg-zinc: #1E1E25;
+  --border-hairline: #2B2B34;
+  --ink-obsidian: #F4F4F5;
+  --ink-muted: #A1A1AA;
+  --expiring-stroke: #E4E4E7;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-zinc);
+  color: var(--ink-obsidian);
+  margin: 0;
+  letter-spacing: 0.015em;
+  line-height: 1.64;
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+p,
+li {
+  letter-spacing: 0.015em;
+  line-height: 1.68;
+}
+
+.font-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.glass-bar {
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+html[data-theme="dark"] .glass-bar {
+  background-color: rgba(13, 13, 16, 0.88);
+}
+
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes screenSlide {
+  from {
+    opacity: 0.7;
+    transform: translate3d(32px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes fadeInSoft {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.anim-up {
+  animation: sheetUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-slide {
+  animation: screenSlide 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-pop {
+  animation: modalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-fade {
+  animation: fadeInSoft 0.24s ease-out forwards;
+}
+
+.smooth-tap {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.smooth-tap:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-up,
+  .anim-slide,
+  .anim-pop,
+  .anim-fade,
+  .note-ring-sparkle,
+  .note-twinkle-1,
+  .note-twinkle-2,
+  .ping-emerald {
+    animation: none !important;
+  }
+}
+
+.ping-emerald {
+  animation: pulseRing 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes whiteSparkleRing {
+  0%, 100% {
+    box-shadow:
+      0 0 0 3px #FFFFFF,
+      0 0 0 4.5px rgba(17, 17, 17, 0.24),
+      0 0 14px 3px rgba(255, 255, 255, 1),
+      0 2px 10px rgba(17, 17, 17, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3.8px #FFFFFF,
+      0 0 0 5.5px rgba(17, 17, 17, 0.34),
+      0 0 22px 6px rgba(255, 255, 255, 1),
+      0 3px 14px rgba(17, 17, 17, 0.22);
+  }
+}
+
+@keyframes twinkleStar {
+  0%, 100% {
+    transform: scale(0.85) rotate(0deg);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.28) rotate(24deg);
+    opacity: 1;
+  }
+}
+
+.note-ring-sparkle {
+  background: linear-gradient(135deg, #FFFFFF 0%, #E4E4E7 45%, #FFFFFF 100%);
+  animation: whiteSparkleRing 1.9s ease-in-out infinite;
+}
+
+.note-twinkle-1 {
+  animation: twinkleStar 1.8s ease-in-out infinite;
+}
+
+.note-twinkle-2 {
+  animation: twinkleStar 1.8s ease-in-out 0.9s infinite;
+}
+
+/* Editorial monochrome styling for Leaflet map panes */
+.komanavi-leaflet .leaflet-tile-pane {
+  filter: grayscale(0.72) contrast(0.96) brightness(1.03);
+}
+
+.komanavi-leaflet .leaflet-control-attribution {
+  font-size: 8px !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+  padding: 0 4px !important;
+}
+
+/* Refined High-Contrast 4-Layer OLED Charcoal Dark Mode */
+html[data-theme="dark"] body {
+  background-color: #050507 !important;
+  color: #FFFFFF !important;
+}
+html[data-theme="dark"] .glass-bar {
+  background-color: rgba(12, 13, 17, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+html[data-theme="dark"] .bg-\[\#FFFFFF\] {
+  background-color: #101116 !important;
+}
+html[data-theme="dark"] .bg-\[\#FFFFFF\]\/95,
+html[data-theme="dark"] .bg-\[\#FFFFFF\]\/94,
+html[data-theme="dark"] .bg-\[\#FFFFFF\]\/92,
+html[data-theme="dark"] .bg-\[\#FFFFFF\]\/85 {
+  background-color: rgba(22, 24, 32, 0.96) !important;
+}
+html[data-theme="dark"] .bg-\[\#FAFAFA\] {
+  background-color: #181A22 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html[data-theme="dark"] .bg-\[\#F4F4F5\],
+html[data-theme="dark"] .bg-\[\#F4F4F5\]\/75 {
+  background-color: #232530 !important;
+}
+html[data-theme="dark"] .border-\[\#E4E4E7\] {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+html[data-theme="dark"] .border-\[\#D4D4D8\] {
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+html[data-theme="dark"] .divide-\[\#E4E4E7\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html[data-theme="dark"] .text-\[\#111111\],
+html[data-theme="dark"] .text-\[\#111111\]\/90,
+html[data-theme="dark"] .text-\[\#111111\]\/85,
+html[data-theme="dark"] .text-\[\#111111\]\/80 {
+  color: #FFFFFF !important;
+}
+html[data-theme="dark"] .text-\[\#71717A\],
+html[data-theme="dark"] .text-\[\#71717A\]\/80,
+html[data-theme="dark"] .text-\[\#71717A\]\/70 {
+  color: #D4D4D8 !important;
+}
+html[data-theme="dark"] .text-\[\#065F46\] {
+  color: #6EE7B7 !important;
+}
+html[data-theme="dark"] .text-\[\#92400E\] {
+  color: #FCD34D !important;
+}
+html[data-theme="dark"] .text-\[\#EF4444\] {
+  color: #FCA5A5 !important;
+}
+html[data-theme="dark"] .bg-\[\#111111\]:not(.keep-obsidian),
+html[data-theme="dark"] .bg-\[\#111111\]:not(.keep-obsidian).text-\[\#FFFFFF\] {
+  background-color: #FFFFFF !important;
+  border-color: #FFFFFF !important;
+  color: #09090B !important;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.1);
+}
+html[data-theme="dark"] .bg-\[\#111111\]:not(.keep-obsidian) *:not(.bg-\[\#EF4444\]):not(.bg-\[\#10B981\]):not(.text-\[\#EF4444\]):not(.text-\[\#10B981\]) {
+  color: #09090B !important;
+}
+html[data-theme="dark"] button,
+html[data-theme="dark"] a {
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.25);
+}
+html[data-theme="dark"] ::placeholder {
+  color: #A1A1AA !important;
+}
+html[data-theme="dark"] input,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] select {
+  background-color: #1A1C24;
+  color: #FFFFFF !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color-scheme: dark;
+}
+/* Turn cutout university crests & character doodles crisp luminous white in Dark Mode */
+html[data-theme="dark"] .komanavi-cutout-white-dark {
+  filter: brightness(0) invert(1) drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.6)) !important;
+}
+html[data-theme="dark"] .komanavi-photo-frame svg {
+  filter: brightness(0.92) contrast(1.04);
+}
+html[data-theme="dark"] .komanavi-leaflet .leaflet-tile-pane {
+  filter: grayscale(1) invert(0.92) contrast(1.1) brightness(0.86);
+}
+html[data-theme="dark"] .komanavi-leaflet .leaflet-control-attribution {
+  background: rgba(16, 17, 22, 0.92) !important;
+  color: #D4D4D8 !important;
+}
+html[data-theme="dark"] svg[aria-label*="消滅"] circle:nth-of-type(2) {
+  stroke: #FFFFFF !important;
+}

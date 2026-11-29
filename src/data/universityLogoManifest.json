@@ -1,0 +1,498 @@
+{
+  "ritsumei": {
+    "path": "/assets/universities/ritsumei.svg",
+    "source": "wikimedia-commons"
+  },
+  "doshisha": {
+    "path": "/assets/universities/doshisha.svg",
+    "source": "wikimedia-commons"
+  },
+  "kwangaku": {
+    "path": "/assets/universities/kwangaku.svg",
+    "source": "wikimedia-commons"
+  },
+  "kansai": {
+    "path": "/assets/universities/kansai.svg",
+    "source": "wikimedia-commons"
+  },
+  "kyoto": {
+    "path": "/assets/universities/kyoto.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kyoto University emblem.svg"
+  },
+  "osaka": {
+    "path": "/assets/universities/osaka.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:University of Osaka logo, B (2009-2025).svg"
+  },
+  "kobe": {
+    "path": "/assets/universities/kobe.png",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kobe University logo.png"
+  },
+  "omu": {
+    "path": "/assets/universities/omu.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:大阪公立大学.svg"
+  },
+  "kindai": {
+    "path": "/assets/universities/kindai.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kindai University Logo.svg"
+  },
+  "ryukoku": {
+    "path": "/assets/universities/ryukoku.png",
+    "source": "official-site-icon",
+    "host": "www.ryukoku.ac.jp"
+  },
+  "kyotosangyo": {
+    "path": "/assets/universities/kyotosangyo.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kyoto Sangyo Univ.svg"
+  },
+  "konan": {
+    "path": "/assets/universities/konan.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kōnan-Universität Logo.svg"
+  },
+  "kit": {
+    "path": "/assets/universities/kit.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kyoto Institute of Technology Logo.svg"
+  },
+  "kufs": {
+    "path": "/assets/universities/kufs.png",
+    "source": "official-site-icon",
+    "host": "www.kufs.ac.jp"
+  },
+  "kansaigaidai": {
+    "path": "/assets/universities/kansaigaidai.svg",
+    "source": "school-color-crest",
+    "color": "#003B73"
+  },
+  "setsunan": {
+    "path": "/assets/universities/setsunan.png",
+    "source": "official-site-icon",
+    "host": "www.setsunan.ac.jp"
+  },
+  "mukogawa": {
+    "path": "/assets/universities/mukogawa.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Mukogawa Women's University Logo.svg"
+  },
+  "hyogo": {
+    "path": "/assets/universities/hyogo.svg",
+    "source": "school-color-crest",
+    "color": "#004B87"
+  },
+  "narawomen": {
+    "path": "/assets/universities/narawomen.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Nara Women's University Logo.svg"
+  },
+  "shiga": {
+    "path": "/assets/universities/shiga.png",
+    "source": "official-site-icon",
+    "host": "www.shiga-u.ac.jp"
+  },
+  "utokyo": {
+    "path": "/assets/universities/utokyo.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:University of Tokyo logo (2024).svg"
+  },
+  "isct": {
+    "path": "/assets/universities/isct.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Institute of Science Tokyo symbol.svg"
+  },
+  "hitotsubashi": {
+    "path": "/assets/universities/hitotsubashi.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Hitotsubashi University logo, 6.svg"
+  },
+  "waseda": {
+    "path": "/assets/universities/waseda.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Waseda university logo.svg"
+  },
+  "keio": {
+    "path": "/assets/universities/keio.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Keio University logo, ja and en 3.svg"
+  },
+  "sophia": {
+    "path": "/assets/universities/sophia.png",
+    "source": "official-site-icon",
+    "host": "www.sophia.ac.jp"
+  },
+  "tus": {
+    "path": "/assets/universities/tus.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:東京理科大学.svg"
+  },
+  "icu": {
+    "path": "/assets/universities/icu.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:ICU Logo.svg"
+  },
+  "meiji": {
+    "path": "/assets/universities/meiji.png",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Meijiu logo2.png"
+  },
+  "aogaku": {
+    "path": "/assets/universities/aogaku.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:青山学院.svg"
+  },
+  "rikkyo": {
+    "path": "/assets/universities/rikkyo.png",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Rikkyo University Coat of arms 01.png"
+  },
+  "chuo": {
+    "path": "/assets/universities/chuo.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Chuo University.svg"
+  },
+  "hosei": {
+    "path": "/assets/universities/hosei.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:法政大学ロゴ.svg"
+  },
+  "gakushuin": {
+    "path": "/assets/universities/gakushuin.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Gakushuin uni.svg"
+  },
+  "nihon": {
+    "path": "/assets/universities/nihon.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Nihon university logo.svg"
+  },
+  "toyo": {
+    "path": "/assets/universities/toyo.png",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Toyo University logo.png"
+  },
+  "komazawa": {
+    "path": "/assets/universities/komazawa.png",
+    "source": "official-site-icon",
+    "host": "www.komazawa-u.ac.jp"
+  },
+  "senshu": {
+    "path": "/assets/universities/senshu.png",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Senshulogo.png"
+  },
+  "tokai": {
+    "path": "/assets/universities/tokai.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Tokaidai.svg"
+  },
+  "teikyo": {
+    "path": "/assets/universities/teikyo.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Logo of teikyo univ.svg"
+  },
+  "kanagawa": {
+    "path": "/assets/universities/kanagawa.svg",
+    "source": "school-color-crest",
+    "color": "#00549E"
+  },
+  "kokushikan": {
+    "path": "/assets/universities/kokushikan.svg",
+    "source": "school-color-crest",
+    "color": "#8C1D40"
+  },
+  "meijigakuin": {
+    "path": "/assets/universities/meijigakuin.svg",
+    "source": "school-color-crest",
+    "color": "#B48300"
+  },
+  "seikei": {
+    "path": "/assets/universities/seikei.svg",
+    "source": "school-color-crest",
+    "color": "#003F7D"
+  },
+  "seijo": {
+    "path": "/assets/universities/seijo.png",
+    "source": "official-site-icon",
+    "host": "www.seijo.ac.jp"
+  },
+  "musashi": {
+    "path": "/assets/universities/musashi.png",
+    "source": "official-site-icon",
+    "host": "www.musashi.ac.jp"
+  },
+  "kokugakuin": {
+    "path": "/assets/universities/kokugakuin.png",
+    "source": "official-site-icon",
+    "host": "www.kokugakuin.ac.jp"
+  },
+  "shibaura": {
+    "path": "/assets/universities/shibaura.png",
+    "source": "official-site-icon",
+    "host": "www.shibaura-it.ac.jp"
+  },
+  "tcu": {
+    "path": "/assets/universities/tcu.svg",
+    "source": "school-color-crest",
+    "color": "#0068B7"
+  },
+  "kogakuin": {
+    "path": "/assets/universities/kogakuin.png",
+    "source": "official-site-icon",
+    "host": "www.kogakuin.ac.jp"
+  },
+  "dendai": {
+    "path": "/assets/universities/dendai.svg",
+    "source": "school-color-crest",
+    "color": "#0055A2"
+  },
+  "chibatech": {
+    "path": "/assets/universities/chibatech.png",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Chibatech logo.png"
+  },
+  "tsukuba": {
+    "path": "/assets/universities/tsukuba.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Logo of University of Tsukuba.svg"
+  },
+  "chiba": {
+    "path": "/assets/universities/chiba.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Chiba Univ. Logo.svg"
+  },
+  "ynu": {
+    "path": "/assets/universities/ynu.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:YNU Simbol.svg"
+  },
+  "tmu": {
+    "path": "/assets/universities/tmu.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:東京都立大学ロゴ.svg"
+  },
+  "yokohamacu": {
+    "path": "/assets/universities/yokohamacu.png",
+    "source": "official-site-icon",
+    "host": "www.yokohama-cu.ac.jp"
+  },
+  "tufs": {
+    "path": "/assets/universities/tufs.png",
+    "source": "official-site-icon",
+    "host": "www.tufs.ac.jp"
+  },
+  "ocha": {
+    "path": "/assets/universities/ocha.svg",
+    "source": "school-color-crest",
+    "color": "#662D91"
+  },
+  "uec": {
+    "path": "/assets/universities/uec.png",
+    "source": "official-site-icon",
+    "host": "www.uec.ac.jp"
+  },
+  "tuat": {
+    "path": "/assets/universities/tuat.svg",
+    "source": "school-color-crest",
+    "color": "#006940"
+  },
+  "saitama": {
+    "path": "/assets/universities/saitama.svg",
+    "source": "school-color-crest",
+    "color": "#00693E"
+  },
+  "ibaraki": {
+    "path": "/assets/universities/ibaraki.svg",
+    "source": "school-color-crest",
+    "color": "#004B8D"
+  },
+  "gunma": {
+    "path": "/assets/universities/gunma.svg",
+    "source": "school-color-crest",
+    "color": "#004986"
+  },
+  "daito": {
+    "path": "/assets/universities/daito.png",
+    "source": "official-site-icon",
+    "host": "www.daito.ac.jp"
+  },
+  "obirin": {
+    "path": "/assets/universities/obirin.svg",
+    "source": "school-color-crest",
+    "color": "#8C1D40"
+  },
+  "tamagawa": {
+    "path": "/assets/universities/tamagawa.png",
+    "source": "official-site-icon",
+    "host": "www.tamagawa.jp"
+  },
+  "tsuda": {
+    "path": "/assets/universities/tsuda.svg",
+    "source": "school-color-crest",
+    "color": "#004986"
+  },
+  "twcu": {
+    "path": "/assets/universities/twcu.png",
+    "source": "official-site-icon",
+    "host": "www.twcu.ac.jp"
+  },
+  "jwu": {
+    "path": "/assets/universities/jwu.png",
+    "source": "official-site-icon",
+    "host": "www.jwu.ac.jp"
+  },
+  "hokudai": {
+    "path": "/assets/universities/hokudai.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Hokkaido University logo, 1.svg"
+  },
+  "tohoku": {
+    "path": "/assets/universities/tohoku.png",
+    "source": "official-site-icon",
+    "host": "www.tohoku.ac.jp"
+  },
+  "aiu": {
+    "path": "/assets/universities/aiu.svg",
+    "source": "school-color-crest",
+    "color": "#006B54"
+  },
+  "tohokugakuin": {
+    "path": "/assets/universities/tohokugakuin.png",
+    "source": "official-site-icon",
+    "host": "www.tohoku-gakuin.ac.jp"
+  },
+  "hgu": {
+    "path": "/assets/universities/hgu.svg",
+    "source": "school-color-crest",
+    "color": "#005A3C"
+  },
+  "nagoya": {
+    "path": "/assets/universities/nagoya.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Nagoya University symbol.svg"
+  },
+  "kanazawa": {
+    "path": "/assets/universities/kanazawa.png",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kanazawa University logo.png"
+  },
+  "niigata": {
+    "path": "/assets/universities/niigata.png",
+    "source": "official-site-icon",
+    "host": "www.niigata-u.ac.jp"
+  },
+  "nitech": {
+    "path": "/assets/universities/nitech.svg",
+    "source": "school-color-crest",
+    "color": "#00468C"
+  },
+  "shinshu": {
+    "path": "/assets/universities/shinshu.svg",
+    "source": "school-color-crest",
+    "color": "#006A4E"
+  },
+  "shizuoka": {
+    "path": "/assets/universities/shizuoka.png",
+    "source": "official-site-icon",
+    "host": "www.shizuoka.ac.jp"
+  },
+  "nanzan": {
+    "path": "/assets/universities/nanzan.svg",
+    "source": "school-color-crest",
+    "color": "#00338D"
+  },
+  "meijo": {
+    "path": "/assets/universities/meijo.svg",
+    "source": "school-color-crest",
+    "color": "#C60C30"
+  },
+  "chukyo": {
+    "path": "/assets/universities/chukyo.png",
+    "source": "official-site-icon",
+    "host": "www.chukyo-u.ac.jp"
+  },
+  "aichigakuin": {
+    "path": "/assets/universities/aichigakuin.svg",
+    "source": "school-color-crest",
+    "color": "#7D1D2E"
+  },
+  "mie": {
+    "path": "/assets/universities/mie.png",
+    "source": "official-site-icon",
+    "host": "www.mie-u.ac.jp"
+  },
+  "gifu": {
+    "path": "/assets/universities/gifu.svg",
+    "source": "school-color-crest",
+    "color": "#005BAC"
+  },
+  "hiroshima": {
+    "path": "/assets/universities/hiroshima.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Emblem of Hiroshima University.svg"
+  },
+  "okayama": {
+    "path": "/assets/universities/okayama.svg",
+    "source": "school-color-crest",
+    "color": "#005BAC"
+  },
+  "yamaguchi": {
+    "path": "/assets/universities/yamaguchi.svg",
+    "source": "school-color-crest",
+    "color": "#005A3C"
+  },
+  "ehime": {
+    "path": "/assets/universities/ehime.svg",
+    "source": "school-color-crest",
+    "color": "#006837"
+  },
+  "kyushu": {
+    "path": "/assets/universities/kyushu.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kyushu University symbol.svg"
+  },
+  "kumamoto": {
+    "path": "/assets/universities/kumamoto.png",
+    "source": "official-site-icon",
+    "host": "www.kumamoto-u.ac.jp"
+  },
+  "nagasaki": {
+    "path": "/assets/universities/nagasaki.png",
+    "source": "official-site-icon",
+    "host": "www.nagasaki-u.ac.jp"
+  },
+  "kagoshima": {
+    "path": "/assets/universities/kagoshima.svg",
+    "source": "school-color-crest",
+    "color": "#8D1C2B"
+  },
+  "ryukyu": {
+    "path": "/assets/universities/ryukyu.png",
+    "source": "official-site-icon",
+    "host": "www.u-ryukyu.ac.jp"
+  },
+  "kyutech": {
+    "path": "/assets/universities/kyutech.svg",
+    "source": "wikimedia-commons",
+    "fileTitle": "File:Kyutech icon.svg"
+  },
+  "fukuoka": {
+    "path": "/assets/universities/fukuoka.png",
+    "source": "official-site-icon",
+    "host": "www.fukuoka-u.ac.jp"
+  },
+  "seinan": {
+    "path": "/assets/universities/seinan.png",
+    "source": "official-site-icon",
+    "host": "www.seinan-gu.ac.jp"
+  },
+  "apu": {
+    "path": "/assets/universities/apu.png",
+    "source": "official-site-icon",
+    "host": "www.apu.ac.jp"
+  }
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="津田塾大学">
+  <defs>
+    <linearGradient id="g-tsuda" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#004986" />
+      <stop offset="100%" stop-color="#004986" stop-opacity="0.82" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="88" height="88" rx="22" fill="#FFFFFF" stroke="#004986" stroke-width="2.5" />
+  <path d="M22 19H74V48C74 63.5 60.5 74.5 48 79.5C35.5 74.5 22 63.5 22 48V19Z" fill="url(#g-tsuda)" opacity="0.11" stroke="#004986" stroke-width="1.8" />
+  <circle cx="48" cy="44" r="21" fill="none" stroke="#004986" stroke-width="1.4" stroke-dasharray="3 2.5" opacity="0.55" />
+  <text x="48" y="54" text-anchor="middle" font-family="'Noto Serif JP', 'Yu Mincho', serif" font-weight="700" font-size="32" fill="#004986">津</text>
+  <text x="48" y="84" text-anchor="middle" font-family="'Noto Serif JP', sans-serif" font-weight="700" font-size="9" letter-spacing="0.4" fill="#004986">津田塾</text>
+</svg>

@@ -1,0 +1,30 @@
+'use client';
+
+import React, { useState } from 'react';
+import { getUniversityMeta } from '@/data/universities';
+import type { UniversityName } from '@/types/komanavi';
+
+interface UniversityLogoProps {
+  uni: UniversityName;
+  sizeClass?: string;
+}
+
+export function UniversityLogo({ uni, sizeClass = 'w-7 h-7' }: UniversityLogoProps) {
+  const [failed, setFailed] = useState(false);
+  const info = getUniversityMeta(uni);
+
+  return (
+    <div className={`${sizeClass} rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center shrink-0 overflow-hidden p-0.5`}>
+      {info.logoPath && !failed ? (
+        <img
+          src={info.logoPath}
+          alt={uni}
+          className="w-full h-full object-contain select-none komanavi-cutout-white-dark"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="text-[11px] font-bold tracking-tighter text-[#111111] leading-none">{info.mono}</span>
+      )}
+    </div>
+  );
+}

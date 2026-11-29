@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "KomaNavi BYOD Timetable Importer (JP)",
+  "version": "1.0.0",
+  "description": "在学生がログイン済みの大学ポータル（keio.jp / UTAS / KULASIS等）から自分の個人時間割のみをローカル解析してKomaNavi JSONへ出力します（自動大量取得なし）。",
+  "permissions": ["activeTab"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://gslbs.keio.jp/*",
+        "https://utas.adm.u-tokyo.ac.jp/*",
+        "https://student.iimc.kyoto-u.ac.jp/*",
+        "https://risyu.jmk.ynu.ac.jp/*",
+        "https://portal.chibatech.ac.jp/*",
+        "https://porthepburn.meijigakuin.ac.jp/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

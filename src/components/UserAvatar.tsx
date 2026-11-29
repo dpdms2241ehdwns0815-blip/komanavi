@@ -1,0 +1,39 @@
+'use client';
+
+import React, { useState } from 'react';
+import { DOODLE_LIST } from '@/data/constants';
+
+interface UserAvatarProps {
+  doodleIdx: number;
+  customPhotoUrl?: string | null;
+  sizeClass?: string;
+}
+
+export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' }: UserAvatarProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const safeIdx = ((doodleIdx % 35) + 35) % 35;
+  const doodle = DOODLE_LIST[safeIdx];
+
+  if (customPhotoUrl) {
+    return (
+      <div className={`${sizeClass} rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FAFAFA] shrink-0`}>
+        <img src={customPhotoUrl} alt="プロフィール写真" className="w-full h-full object-cover" />
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${sizeClass} rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FAFAFA] flex items-center justify-center shrink-0`}>
+      {!imgFailed ? (
+        <img
+          src={`/assets/doodles/doodle_${doodle.no}.png`}
+          alt={`No.${doodle.no} ${doodle.name}`}
+          className="w-[88%] h-[88%] object-contain select-none komanavi-cutout-white-dark"
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        <span className="font-num text-[10px] font-bold text-[#71717A]">{doodle.no}</span>
+      )}
+    </div>
+  );
+}

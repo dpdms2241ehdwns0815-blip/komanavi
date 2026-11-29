@@ -1,0 +1,98 @@
+name: KomaNavi Weekly Syllabus Auto-Sync & Health Check
+
+on:
+  schedule:
+    # 毎週日曜 03:00 JST (土曜 18:00 UTC) に自動実行
+    - cron: "0 18 * * 6"
+    # 毎年4月1日 00:05 JST (3月31日 15:05 UTC) に在学生メール再認証フラグ切替
+    - cron: "5 15 31 3 *"
+  workflow_dispatch:
+    inputs:
+      academic_year:
+        description: "対象年度 (例: 2026 / 2027)"
+        required: true
+        default: "2026"
+      target_univs:
+        description: "対象大学ID（カンマ区切り、空欄なら自動収集可能な公開大学すべて）"
+        required: false
+        default: "utokyo,osaka,waseda,meiji,doshisha"
+      max_pages:
+        description: "1大学あたりの最大巡回ページ数"
+        required: false
+        default: "50"
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  weekly-syllabus-sync:
+    if: github.event.schedule != '5 15 31 3 *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run polite syllabus sync & health monitor
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          YEAR="${{ github.event.inputs.academic_year || '2026' }}"
+          UNIVS="${{ github.event.inputs.target_univs || 'utokyo,osaka,waseda,meiji,doshisha' }}"
+          MAX_PAGES="${{ github.event.inputs.max_pages || '50' }}"
+          python3 scripts/run_weekly_sync.py --year "$YEAR" --univs "$UNIVS" --max-pages "$MAX_PAGES"
+
+      - name: Commit updated sync counts snapshot
+        run: |
+          if [ -f data/last_sync_counts.json ]; then
+            git config user.name "komanavi-bot"
+            git config user.email "komanavi-bot@users.noreply.github.com"
+            git add data/last_sync_counts.json
+            git diff --staged --quiet || git commit -m "chore: update weekly syllabus sync counts"
+            git push
+          fi
+
+      - name: Open GitHub Issue on selector drift (>=20% drop) or error
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const reportPath = "sync_alert_report.md";
+            if (!fs.existsSync(reportPath)) return;
+            const body = fs.readFileSync(reportPath, "utf8").trim();
+            if (!body) return;
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `[KomaNavi Alert] シラバス収集件数急減・構造変更検知 (${new Date().toISOString().slice(0, 10)})`,
+              body,
+              labels: ["crawler-alert"],
+            });
+
+  annual-april-reverify:
+    if: github.event.schedule == '5 15 31 3 *'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Supabase annual April student reverification RPC
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          curl -fsS -X POST "${SUPABASE_URL}/rest/v1/rpc/run_annual_april_reverification" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{}'
