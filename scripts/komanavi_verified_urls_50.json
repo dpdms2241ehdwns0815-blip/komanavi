@@ -1,12 +1,12 @@
 {
-  "verifiedAt": "2026-11-29",
+  "verifiedAt": "2026-11-30",
   "summary": {
     "total": 50,
-    "crawlable": 45,
-    "gradeA_requests": 16,
-    "gradeB_playwright": 28,
+    "crawlable": 47,
+    "gradeA_requests": 17,
+    "gradeB_playwright": 29,
     "gradeC_official_excel": 1,
-    "gradeD_excluded": 5
+    "gradeD_excluded": 3
   },
   "universities": [
     {"id": "utokyo", "name": "東京大学", "grade": "A", "engine": "static_ssr_get", "allows_auto_crawl": true, "url": "https://catalog.he.u-tokyo.ac.jp/"},
@@ -49,15 +49,15 @@
     {"id": "senshu", "name": "専修大学", "grade": "B", "engine": "campussquare", "allows_auto_crawl": true, "url": "https://syllabus.acc.senshu-u.ac.jp/syllsenshu/slbssrch.do"},
     {"id": "kindai", "name": "近畿大学", "grade": "B", "engine": "aspnet_webforms", "allows_auto_crawl": true, "url": "https://syllabus.itp.kindai.ac.jp/customer/Form/sy01000.aspx"},
     {"id": "tokai", "name": "東海大学", "grade": "D", "engine": "excluded_login_tips", "allows_auto_crawl": false, "url": "https://www.u-tokai.ac.jp/tokai-tips/"},
-    {"id": "niigata", "name": "新潟大学", "grade": "B", "engine": "portal_session_form", "allows_auto_crawl": true, "url": "https://syllabus.niigata-u.ac.jp/"},
-    {"id": "shinshu", "name": "信州大学", "grade": "B", "engine": "portal_session_form", "allows_auto_crawl": true, "url": "https://campus-3.shinshu-u.ac.jp/syllabusj/Top"},
+    {"id": "niigata", "name": "新潟大学", "grade": "B", "engine": "campussquare", "allows_auto_crawl": true, "url": "https://syllabus.niigata-u.ac.jp/"},
+    {"id": "shinshu", "name": "信州大学", "grade": "B", "engine": "ealps_js", "allows_auto_crawl": true, "url": "https://lms.ealps.shinshu-u.ac.jp/syllabus/"},
     {"id": "kumamoto", "name": "熊本大学", "grade": "A", "engine": "static_ssr_get", "allows_auto_crawl": true, "url": "https://syllabus.kumamoto-u.ac.jp/"},
-    {"id": "chibatech", "name": "千葉工業大学", "grade": "B", "engine": "unipa_guest", "allows_auto_crawl": true, "url": "https://portal.chibatech.ac.jp/"},
-    {"id": "teikyo", "name": "帝京大学", "grade": "B", "engine": "campussquare", "allows_auto_crawl": true, "url": "https://www.teikyo-u.ac.jp/student"},
-    {"id": "kyotosangyo", "name": "京都産業大学", "grade": "B", "engine": "portal_session_form", "allows_auto_crawl": true, "url": "https://syllabus.kyoto-su.ac.jp/syllabus_search/"},
-    {"id": "ryukoku", "name": "龍谷大学", "grade": "B", "engine": "portal_session_form", "allows_auto_crawl": true, "url": "https://rishu.ryukoku.ac.jp/"},
+    {"id": "chibatech", "name": "千葉工業大学", "grade": "B", "engine": "unipa_guest", "allows_auto_crawl": true, "url": "https://portal.chibatech.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml"},
+    {"id": "teikyo", "name": "帝京大学", "grade": "B", "engine": "campussquare", "allows_auto_crawl": true, "url": "https://syllabus.cs.teikyo-u.ac.jp/syllabus/campussquare.do"},
+    {"id": "kyotosangyo", "name": "京都産業大学", "grade": "B", "engine": "jsp_session", "allows_auto_crawl": true, "url": "https://syllabus.kyoto-su.ac.jp/syllabus_search/"},
+    {"id": "ryukoku", "name": "龍谷大学", "grade": "B", "engine": "acrsw_guest", "allows_auto_crawl": true, "url": "https://syllabus.ws.ryukoku.ac.jp/acrsw/CSylNoSSO/CNoSSO.do"},
     {"id": "konan", "name": "甲南大学", "grade": "B", "engine": "unipa_guest", "allows_auto_crawl": true, "url": "https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml"},
-    {"id": "fukuoka", "name": "福岡大学", "grade": "D", "engine": "excluded_login_fu", "allows_auto_crawl": false, "url": "https://www.fukuoka-u.ac.jp/support/institution/class/index2.html"},
-    {"id": "meijigakuin", "name": "明治学院大学", "grade": "D", "engine": "excluded_login_porthepburn", "allows_auto_crawl": false, "url": "https://www.meijigakuin.ac.jp/campuslife/educational/web/"}
+    {"id": "fukuoka", "name": "福岡大学", "grade": "A", "engine": "php_post_form", "allows_auto_crawl": true, "url": "https://acex.jsysneo.fukuoka-u.ac.jp/kyogaku/syllabus/syllabus/public_html/index.php"},
+    {"id": "meijigakuin", "name": "明治学院大学", "grade": "B", "engine": "unias_v2", "allows_auto_crawl": true, "url": "https://askyomu.meijigakuin.ac.jp/unias/UnSSOLoginControlFree"}
   ]
 }

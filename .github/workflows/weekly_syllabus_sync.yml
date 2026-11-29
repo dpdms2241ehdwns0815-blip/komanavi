@@ -1,48 +1,27 @@
-name: KomaNavi Weekly Syllabus Auto-Sync (50 Universities Matrix)
+name: KomaNavi Weekly Incremental Syllabus Sync (v6.5 Hybrid)
 
 on:
   schedule:
-    # 毎週日曜 03:00 JST (土曜 18:00 UTC) に43校並列 + 7校インポート自動実行
+    # 매주 일요일 03:00 JST (토요일 18:00 UTC) 증분 동기화
     - cron: "0 18 * * 6"
-    # 毎年4月1日 00:05 JST (3月31日 15:05 UTC) に在学生メール再認証フラグ切替
-    - cron: "5 15 31 3 *"
   workflow_dispatch:
     inputs:
-      academic_year:
-        description: "対象年度 (例: 2026 / 2027)"
+      target:
+        description: "실행 대상: ritsumeikan | grade_a | all_top15"
+        required: true
+        default: "ritsumeikan"
+      year:
+        description: "대상 학년도"
         required: true
         default: "2026"
-      max_pages:
-        description: "1大学あたりの最大巡回ページ数"
-        required: false
-        default: "50"
 
 permissions:
-  contents: write
-  issues: write
+  contents: read
 
 jobs:
-  weekly-syllabus-matrix:
-    if: github.event.schedule != '5 15 31 3 *'
+  weekly-incremental:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - batch: 1
-            univs: "utokyo,kyoto,osaka,tohoku,nagoya,kyushu,hokudai,isct,hitotsubashi"
-          - batch: 2
-            univs: "kobe,tsukuba,chiba,hiroshima,tmu,omu,ocha,tufs,okayama"
-          - batch: 3
-            univs: "kanazawa,waseda,sophia,tus,meiji,aoyama,rikkyo,chuo,hosei"
-          - batch: 4
-            univs: "doshisha,ritsumeikan,kwansei,kansai,nihon,toyo,komazawa,senshu"
-          - batch: 5
-            univs: "kindai,tokai,niigata,shinshu,kumamoto,kyotosangyo,ryukoku,fukuoka"
-    defaults:
-      run:
-        working-directory: komanavi-v6-pro
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,118 +30,27 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
-          cache-dependency-path: komanavi-v6-pro/requirements.txt
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Install dependencies + Playwright Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4 lxml playwright
+          python -m playwright install chromium
 
-      - name: Run batch ${{ matrix.batch }} syllabus sync (43 public universities)
+      - name: Run weekly incremental hybrid sync (skips unchanged courses)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KOMANAVI_STORAGE_BUCKET: syllabus-raw
         run: |
-          YEAR="${{ github.event.inputs.academic_year || '2026' }}"
-          MAX_PAGES="${{ github.event.inputs.max_pages || '50' }}"
-          python3 scripts/run_weekly_sync.py --year "$YEAR" --univs "${{ matrix.univs }}" --max-pages "$MAX_PAGES"
+          TARGET="${{ github.event.inputs.target || 'ritsumeikan' }}"
+          YEAR="${{ github.event.inputs.year || '2026' }}"
 
-      - name: Open GitHub Issue on selector drift (>=20% drop) or error
-        if: always()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require("fs");
-            const reportPath = "komanavi-v6-pro/sync_alert_report.md";
-            if (!fs.existsSync(reportPath)) return;
-            const body = fs.readFileSync(reportPath, "utf8").trim();
-            if (!body) return;
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `[KomaNavi Alert] Batch ${{ matrix.batch }} シラバス収集異常検知 (${new Date().toISOString().slice(0, 10)})`,
-              body,
-              labels: ["crawler-alert"],
-            });
-
-  import-local-7-univs:
-    if: github.event.schedule != '5 15 31 3 *'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: komanavi-v6-pro
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
-          cache-dependency-path: komanavi-v6-pro/requirements.txt
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Auto-import 7 login-required/manual universities from data/imports/
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          python3 - << 'PY'
-          import json, os, urllib.request
-          from pathlib import Path
-
-          import_dir = Path("data/imports")
-          if not import_dir.exists():
-              print("No data/imports directory found; skipping 7-univ auto import.")
-              raise SystemExit(0)
-
-          url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-          key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-          if not url or not key:
-              print("Supabase credentials not set; skipping.")
-              raise SystemExit(0)
-
-          target_ids = {"keio", "ynu", "chibatech", "teikyo", "konan", "meijigakuin", "icu"}
-          imported_total = 0
-          for jf in sorted(import_dir.glob("*.json")):
-              rows = json.loads(jf.read_text(encoding="utf-8"))
-              if isinstance(rows, dict):
-                  rows = rows.get("courses", [])
-              valid = [r for r in rows if isinstance(r, dict) and r.get("university_id") in target_ids]
-              if not valid:
-                  continue
-              req = urllib.request.Request(
-                  f"{url}/rest/v1/courses?on_conflict=university_id,academic_year,course_code",
-                  data=json.dumps(valid, ensure_ascii=False).encode("utf-8"),
-                  headers={
-                      "apikey": key,
-                      "Authorization": f"Bearer {key}",
-                      "Content-Type": "application/json",
-                      "Prefer": "resolution=merge-duplicates",
-                  },
-                  method="POST",
-              )
-              with urllib.request.urlopen(req, timeout=30) as resp:
-                  print(f"Imported {len(valid)} rows from {jf.name} (HTTP {resp.status})")
-                  imported_total += len(valid)
-          print(f"Total auto-imported rows across 7 universities: {imported_total}")
-          PY
-
-  annual-april-reverify:
-    if: github.event.schedule == '5 15 31 3 *'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Trigger Supabase annual April student reverification RPC
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          curl -fsS -X POST "${SUPABASE_URL}/rest/v1/rpc/run_annual_april_reverification" \
-            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Content-Type: application/json" \
-            -d '{}'
+          if [ "$TARGET" = "ritsumeikan" ]; then
+            python scripts/ritsumeikan_playwright_sync.py --mode incremental --year "$YEAR" --max-faculties 0 --weekdays ALL --max-pages 30 --no-details --delay 1.0
+          elif [ "$TARGET" = "grade_a" ]; then
+            python scripts/komanavi_grade_a_sync.py --mode incremental --univs ALL_A --year "$YEAR" --max-pages 40 --max-details 50 --delay 1.2
+          else
+            python scripts/ritsumeikan_playwright_sync.py --mode incremental --year "$YEAR" --max-faculties 0 --weekdays ALL --max-pages 30 --no-details --delay 1.0
+            python scripts/komanavi_grade_a_sync.py --mode incremental --univs utokyo,waseda,meiji,aoyama,rikkyo,chuo,hosei,kansai --year "$YEAR" --max-pages 40 --max-details 50 --delay 1.2
+          fi
