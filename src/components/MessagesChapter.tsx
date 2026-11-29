@@ -319,7 +319,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                 maxLength={20}
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
-                placeholder="今の気分や居場所をひとこと (20文字以内)"
+                placeholder="今の気分や居場所をひとこと · 20文字以内"
                 className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
               />
               <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -519,7 +519,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                 type="text"
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
-                placeholder="組織名 (例: 立命館大学 教務課)"
+                placeholder="組織名 例: 立命館大学 教務課"
                 className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] font-semibold"
               />
               <div className="grid grid-cols-2 gap-2">

@@ -106,7 +106,7 @@ export function GpaSimulatorModal({
             {/* Summary KPI Cards */}
             <div className="grid grid-cols-3 gap-2">
               <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center">
-                <div className="text-[9.5px] text-[#71717A]">今期予想 (Plan {activePlan})</div>
+                <div className="text-[9.5px] text-[#71717A]">今期予想 · Plan {activePlan}</div>
                 <div className="font-num text-[17px] font-bold text-[#111111] mt-0.5">
                   {termGpa.toFixed(2)}
                 </div>
@@ -156,7 +156,7 @@ export function GpaSimulatorModal({
                   <div>
                     <span className="text-[12px] font-bold text-[#111111] block">卒業要件進捗</span>
                     <span className="font-num text-[11px] font-bold text-[#111111]">
-                      {projectedTotal} / {settings.requiredTotalCredits}単位 ({progressPct}%)
+                      {projectedTotal} / {settings.requiredTotalCredits}単位 · {progressPct}%
                     </span>
                     <div className="text-[10px] text-[#71717A] mt-0.5">
                       修得 {earnedTotal} + 今期 {registeredCredits} · 残{' '}
@@ -251,7 +251,7 @@ export function GpaSimulatorModal({
                   }`}
                 >
                   {neededTermGpa > scaleSpec.max
-                    ? `${neededTermGpa.toFixed(2)} (今期のみでは上限超)`
+                    ? `${neededTermGpa.toFixed(2)} · 今期のみでは上限超`
                     : `${Math.max(0, neededTermGpa).toFixed(2)} / ${scaleSpec.max.toFixed(1)}`}
                 </span>
               </div>

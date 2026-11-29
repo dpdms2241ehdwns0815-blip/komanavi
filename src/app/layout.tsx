@@ -6,7 +6,7 @@ import '@fontsource/noto-serif-jp/700.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'コマナビ (KomaNavi)',
+  title: 'コマナビ',
   description: '在学生専用キャンパススーパーアプリ',
 };
 

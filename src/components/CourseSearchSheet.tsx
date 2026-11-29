@@ -3,9 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { DAYS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { generateAndPublishCourseTips } from '@/lib/aiClient';
 import { ModalPortal } from '@/components/ModalPortal';
-import type { PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
+import type { ByokAiProvider, PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 interface CourseSearchSheetProps {
   uni: UniversityName;
@@ -13,6 +13,8 @@ interface CourseSearchSheetProps {
   initialQuery?: string;
   initialCourseCode?: string | null;
   catalog: CourseCatalogItem[];
+  byokAiProvider?: ByokAiProvider;
+  byokApiKey?: string;
   onClose: () => void;
   onAddToTimetable: (course: Omit<TimetableCourse, 'id'>) => void;
   onAddCourseReview: (
@@ -27,7 +29,7 @@ interface CourseSearchSheetProps {
       comment: string;
     }
   ) => void;
-  onUpdateCourseTips?: (courseCode: string, aiStudyTips: string[]) => void;
+  onUpdateCourseTips?: (courseCode: string, aiStudyTips: string[], attribution?: string) => void;
   onOpenLegalReport?: (target: string) => void;
 }
 
@@ -47,6 +49,8 @@ export function CourseSearchSheet({
   initialQuery = '',
   initialCourseCode = null,
   catalog,
+  byokAiProvider = 'gemini',
+  byokApiKey = '',
   onClose,
   onAddToTimetable,
   onAddCourseReview,
@@ -63,7 +67,7 @@ export function CourseSearchSheet({
   const [revFulfillment, setRevFulfillment] = useState(5);
   const [revWorkload, setRevWorkload] = useState(4);
   const [revAttendance, setRevAttendance] = useState('毎回確認');
-  const [revExamFormat, setRevExamFormat] = useState('筆記（持込可）');
+  const [revExamFormat, setRevExamFormat] = useState('筆記 · 持込可');
   const [revComment, setRevComment] = useState('');
   const [crawling, setCrawling] = useState(false);
   const [crawlNotice, setCrawlNotice] = useState<string | null>(null);
@@ -90,28 +94,16 @@ export function CourseSearchSheet({
   const handleRefreshAiSummary = async (course: CourseCatalogItem) => {
     setCrawling(true);
     setCrawlNotice(null);
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { data, error } = await supabase.functions.invoke('crawl-syllabus-tips', {
-          body: {
-            universityName: course.universityName || uni,
-            courseTitle: course.title,
-            professor: course.professor,
-          },
-        });
-        if (!error && Array.isArray(data?.aiStudyTips) && data.aiStudyTips.length > 0) {
-          onUpdateCourseTips?.(course.courseCode, data.aiStudyTips as string[]);
-          setCrawlNotice('公開シラバス・検索結果からAI対策サマリーを更新しました（著作物転載なし）。');
-          setCrawling(false);
-          return;
-        }
-      } catch {
-        // Fallback info below
-      }
-    }
-    setCrawlNotice(
-      '著作権保護ポリシーに準拠し、公開シラバス・学生評価の構造化要点のみを表示しています（定期クロール Edge Function 接続時に自動更新可）。'
-    );
+    const result = await generateAndPublishCourseTips({
+      universityName: course.universityName || uni,
+      courseTitle: course.title,
+      professor: course.professor,
+      evalBreakdown: course.evalBreakdown,
+      userProvider: byokAiProvider,
+      userApiKey: byokApiKey,
+    });
+    onUpdateCourseTips?.(course.courseCode, result.tips, result.attribution);
+    setCrawlNotice(`${result.attribution}：全ユーザー向けガイドへ反映しました。`);
     setCrawling(false);
   };
 
@@ -157,7 +149,7 @@ export function CourseSearchSheet({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="講義名・教授名・コード・大学名 (例: 松田 / 憲法 / 早稲田)"
+                  placeholder="講義名・教授名・コード・大学名 例: 松田 / 憲法 / 早稲田"
                   className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
                 />
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -258,7 +250,7 @@ export function CourseSearchSheet({
                 {/* Bilingual AI Summary (Japanese / English Only) */}
                 <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-bold text-[#111111]">シラバス AI 要約 (JP / EN)</span>
+                    <span className="text-[11.5px] font-bold text-[#111111]">シラバス AI 要約 · JP / EN</span>
                     <div className="flex items-center gap-1 bg-[#F4F4F5] p-0.5 rounded-xl border border-[#E4E4E7]">
                       {(['jp', 'en'] as const).map((l) => (
                         <button
@@ -317,7 +309,7 @@ export function CourseSearchSheet({
                 {/* Reviews + Multi-Criteria Rating Form */}
                 <div className="space-y-2">
                   <div className="text-[11.5px] font-bold text-[#111111]">
-                    在学生レビュー・過去問メモ ({activeCourse.userReviews.length})
+                    在学生レビュー・過去問メモ · {activeCourse.userReviews.length}件
                   </div>
                   {activeCourse.userReviews.map((rev) => (
                     <div key={rev.id} className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1">
@@ -332,7 +324,7 @@ export function CourseSearchSheet({
                   ))}
 
                   <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
-                    <div className="text-[11px] font-bold text-[#111111]">授業評価・対策メモを投稿 (リアルタイム反映)</div>
+                    <div className="text-[11px] font-bold text-[#111111]">授業評価・対策メモを投稿 · リアルタイム反映</div>
                     <div className="grid grid-cols-2 gap-2">
                       {[
                         { label: '総合評価', val: revOverall, set: setRevOverall },
@@ -374,7 +366,7 @@ export function CourseSearchSheet({
                         type="text"
                         value={revExamFormat}
                         onChange={(e) => setRevExamFormat(e.target.value)}
-                        placeholder="試験形式 (例: 六法持込可)"
+                        placeholder="試験形式 例: 六法持込可"
                         className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[10.5px]"
                       />
                     </div>
@@ -434,7 +426,7 @@ export function CourseSearchSheet({
                 }}
                 className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold"
               >
-                Plan {activePlan} ({DAYS[activeCourse.day] ?? '月'}{activeCourse.period}限) に追加
+                Plan {activePlan} · {DAYS[activeCourse.day] ?? '月'}{activeCourse.period}限 に追加
               </button>
             </div>
           )}

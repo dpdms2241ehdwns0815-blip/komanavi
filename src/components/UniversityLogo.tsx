@@ -14,12 +14,12 @@ export function UniversityLogo({ uni, sizeClass = 'w-7 h-7' }: UniversityLogoPro
   const info = getUniversityMeta(uni);
 
   return (
-    <div className={`${sizeClass} rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center shrink-0 overflow-hidden p-0.5`}>
+    <div className={`${sizeClass} rounded-xl bg-[#FFFFFF] komanavi-white-surface-dark border border-[#E4E4E7] flex items-center justify-center shrink-0 overflow-hidden p-0.5`}>
       {info.logoPath && !failed ? (
         <img
           src={info.logoPath}
           alt={uni}
-          className="w-full h-full object-contain select-none komanavi-cutout-white-dark"
+          className="w-full h-full object-contain select-none"
           onError={() => setFailed(true)}
         />
       ) : (

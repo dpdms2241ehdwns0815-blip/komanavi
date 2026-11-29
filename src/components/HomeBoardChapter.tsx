@@ -274,7 +274,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-[11.5px] text-[#71717A] leading-[1.6]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
-            <span>通報30件到達のため自動非表示になりました ({p.board})</span>
+            <span>通報30件到達のため自動非表示になりました · {p.board}</span>
           </div>
           <span className="font-num text-[10px] font-semibold text-[#EF4444] shrink-0">30/30</span>
         </div>
@@ -374,7 +374,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               )}
               {(p.authorRankBadge || p.isMine) && (
                 <span className="px-1.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[9px] font-bold shrink-0">
-                  {p.isMine ? rankBadge.pctOnly : p.authorRankBadge}
+                  {p.isMine ? rankBadge.communityLabel : p.authorRankBadge}
                 </span>
               )}
               <span>· {p.time}</span>
@@ -415,7 +415,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 }}
                 className="w-full px-3.5 py-2 text-left font-semibold text-[#EF4444] hover:bg-[#FAFAFA]"
               >
-                通報する ({p.reports}/30)
+                通報する {p.reports}/30
               </button>
               {!p.isMine && props.onBlockAuthor && (
                 <button
@@ -502,9 +502,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             className="font-num text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] smooth-tap inline-flex items-center gap-1"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
-            <span>
-              Lv.{rankBadge.lv} {rankBadge.label} · {rankBadge.pctOnly}
-            </span>
+            <span>{rankBadge.communityLabel}</span>
           </button>
           <button onClick={props.onOpenMyPage} aria-label="マイページ" className="rounded-full smooth-tap">
             <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-8 h-8" />
@@ -576,7 +574,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         className="px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing"
       >
         <span className="px-3 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 bg-[#111111] text-[#FFFFFF]">
-          HOT (話題)
+          HOT · 話題
         </span>
         {OFFICIAL_BOARDS.map((boardName) => (
           <button
@@ -791,7 +789,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             onClick={props.onRestoreHiddenPosts}
             className="w-full py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-semibold text-[#71717A]"
           >
-            非表示にした投稿 ({hiddenCount}件) を戻す
+            非表示にした投稿 {hiddenCount}件を戻す
           </button>
         )}
       </div>
@@ -820,7 +818,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                       </span>
                     )}
                   </div>
-                  <div className="text-[9.5px] text-[#71717A]">エタ式匿名番号制 (匿名1 / 主) · 在学生限定</div>
+                  <div className="text-[9.5px] text-[#71717A]">エタ式匿名番号制 · 匿名1 / 主 · 在学生限定</div>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -905,7 +903,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
               <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-[15px] font-bold text-[#111111]">ミニ掲示板 (Ⓜ) を作成</h3>
+                <h3 className="text-[15px] font-bold text-[#111111]">ミニ掲示板 Ⓜ を作成</h3>
                 <button onClick={() => setShowMiniModal(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
                   ✕
                 </button>
@@ -987,14 +985,14 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     onChange={(e) => setComposeAnon(e.target.value === 'anon')}
                     className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold"
                   >
-                    <option value="anon">匿名 (エタ式 · コメント時は「主」)</option>
+                    <option value="anon">匿名 · エタ式コメント時は主</option>
                     <option value="nick">{props.nickname || 'ゲスト'}</option>
                   </select>
                 </div>
                 {composeBoard === 'フリマ・譲ります' && (
                   <div>
                     <label className="block text-[10.5px] font-semibold text-[#71717A] mb-1">
-                      キャンパス内手渡し指定スポット (安全取引)
+                      キャンパス内手渡し指定スポット
                     </label>
                     <select
                       value={composeFleaSpot}
@@ -1093,9 +1091,9 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     </button>
                     <span className="font-num text-[10.5px] text-[#71717A] truncate">
                       {activePost.anon ? '匿名' : activePost.author}
-                      {activePost.isMine ? ' (主)' : ''}
+                      {activePost.isMine ? ' 主' : ''}
                       {(activePost.authorRankBadge || activePost.isMine) &&
-                        ` · ${activePost.isMine ? rankBadge.pctOnly : activePost.authorRankBadge}`}{' '}
+                        ` · ${activePost.isMine ? rankBadge.communityLabel : activePost.authorRankBadge}`}{' '}
                       · {activePost.time}
                     </span>
                   </div>
@@ -1174,7 +1172,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 {/* Everytime-style comments with 主 badge, sequential 匿名1..N, @匿名N reply-to & my-comments filter */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#71717A]">コメント ({activePost.comments.length})</span>
+                    <span className="text-[11px] font-bold text-[#71717A]">コメント {activePost.comments.length}件</span>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -1202,7 +1200,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                         return false;
                       })
                       .map((c) => {
-                        const displayAuthor = c.isOp ? '匿名 (主)' : c.anonNum ? `匿名${c.anonNum}` : c.author;
+                        const displayAuthor = c.isOp ? '匿名 · 主' : c.anonNum ? `匿名${c.anonNum}` : c.author;
                         return (
                           <div
                             key={c.id}
@@ -1273,7 +1271,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                         setReplyToLabel(null);
                       }
                     }}
-                    placeholder={activePost.isMine ? '主 (投稿者) として返信...' : 'スレッド固定の匿名IDでコメント...'}
+                    placeholder={activePost.isMine ? '主として返信...' : 'スレッド固定の匿名IDでコメント...'}
                     className="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[12px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
                   />
                   <button

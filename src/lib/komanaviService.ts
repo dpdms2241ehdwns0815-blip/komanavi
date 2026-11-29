@@ -425,8 +425,8 @@ export async function fetchRemoteWorkspace(
     const aInfo = authorMap.get(c.author_id);
     const rank = getRankForExp(aInfo?.exp ?? 0);
     const authorLabel = c.is_anonymous
-      ? `${c.anon_label || '匿名'} (Lv.${rank.lv} ${rank.label})`
-      : `${aInfo?.nickname ?? '在学生'} (Lv.${rank.lv})`;
+      ? `${c.anon_label || '匿名'} · Lv.${rank.lv} ${rank.label}`
+      : `${aInfo?.nickname ?? '在学生'} · Lv.${rank.lv}`;
     const list = commentsByPost.get(c.post_id) ?? [];
     list.push({
       id: c.id,
@@ -441,8 +441,8 @@ export async function fetchRemoteWorkspace(
     const aInfo = authorMap.get(p.author_id);
     const rank = getRankForExp(aInfo?.exp ?? 0);
     const authorLabel = p.is_anonymous
-      ? `匿名 (Lv.${rank.lv} ${rank.label})`
-      : `${aInfo?.nickname ?? '在学生'} (Lv.${rank.lv})`;
+      ? `匿名 · Lv.${rank.lv} ${rank.label}`
+      : `${aInfo?.nickname ?? '在学生'} · Lv.${rank.lv}`;
     return {
       id: p.id,
       board: boardNameById.get(p.board_id) ?? '何でも板',
@@ -478,7 +478,7 @@ export async function fetchRemoteWorkspace(
             examInfo: c.exam_info ?? '期末試験・レポート',
             tags: c.ai_tags ?? [],
             summary: {
-              jp: evalObj.jp ?? `${c.title}（${c.professor}）の講義です。`,
+              jp: evalObj.jp ?? `${c.title} · ${c.professor}の講義です。`,
               ko: c.ai_summary_ko ?? `${c.title} 강의 요약입니다.`,
               en: c.ai_summary_en ?? `Course summary for ${c.title}.`,
             },

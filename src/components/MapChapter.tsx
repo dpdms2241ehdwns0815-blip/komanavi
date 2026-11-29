@@ -1,18 +1,16 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { DOODLE_LIST, FLEA_MEETUP_SPOTS } from '@/data/constants';
+import { DOODLE_LIST } from '@/data/constants';
 import { computeCampusOuterCircle } from '@/lib/geo';
 import { startCampusGeofenceWatch, type GeofenceWatchSnapshot } from '@/lib/native';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
-import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import type {
-  CampusCrowdSpot,
   CampusMapData,
   CampusName,
+  FriendNote,
   MapRadiusMeters,
-  MiniGatherCard,
   UniversityName,
 } from '@/types/komanavi';
 
@@ -24,8 +22,7 @@ interface MapChapterProps {
   selectedCampus: CampusName;
   campusData: Record<CampusName, CampusMapData>;
   radiusMeters: MapRadiusMeters;
-  crowdSpots: CampusCrowdSpot[];
-  miniGathers: MiniGatherCard[];
+  friendNotes?: FriendNote[];
   doodleIdx?: number;
   customPhotoUrl?: string | null;
   showDelayedTip?: boolean;
@@ -33,9 +30,6 @@ interface MapChapterProps {
   onChangeRadius: (r: MapRadiusMeters) => void;
   onToggleLocation: () => void;
   onSelectCampus: (c: CampusName) => void;
-  onVoteCrowdSpot: (spotId: string) => void;
-  onJoinMiniGather: (gatherId: string) => void;
-  onCreateMiniGather: (spot: string, title: string) => void;
   onSendMessageFromMap: (threadId: string, friendName: string) => void;
 }
 
@@ -71,16 +65,13 @@ export function MapChapter(props: MapChapterProps) {
   const cInfo = props.campusData[activeKey];
 
   const [selectedPinId, setSelectedPinId] = useState<string | null>(cInfo?.pins[0]?.id ?? null);
+  const [statusCardExpanded, setStatusCardExpanded] = useState(true);
   const [mapEngine, setMapEngine] = useState<'google' | 'osm'>(GOOGLE_MAPS_KEY ? 'google' : 'osm');
-  const [gatherModalOpen, setGatherModalOpen] = useState(false);
-  const [gatherSpotDraft, setGatherSpotDraft] = useState<string>(FLEA_MEETUP_SPOTS[2]);
-  const [gatherTitleDraft, setGatherTitleDraft] = useState('');
-  const [navConfirmTarget, setNavConfirmTarget] = useState<{ label: string; lat: number; lng: number } | null>(null);
   const [geofenceSnap, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
     insideSpace: true,
     distanceMeters: null,
     nativeBackgroundCapable: false,
-    statusText: 'アプリ閉鎖中も公開スペース入域〜退出まで自動表示ON',
+    statusText: '公開スペース入域中のみ自動で位置表示',
   });
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -90,9 +81,15 @@ export function MapChapter(props: MapChapterProps) {
     ? cInfo?.pins.find((p) => p.id === selectedPinId) ?? cInfo?.pins[0] ?? null
     : null;
 
+  const matchedFriendNote = activePin
+    ? (props.friendNotes ?? []).find(
+        (fn) => fn.threadId === activePin.threadId || fn.name === activePin.name
+      ) ?? null
+    : null;
+
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
 
-  // Compute concentric PERFECT CIRCLES: approximate green campus circle + outer perimeter ring (max 1km)
+  // Compute concentric PERFECT CIRCLES: green campus circle + outer perimeter ring max 1km
   const outerCircle = useMemo(
     () => (cInfo ? computeCampusOuterCircle(cInfo.boundary, props.radiusMeters, 72) : null),
     [cInfo, props.radiusMeters]
@@ -108,11 +105,6 @@ export function MapChapter(props: MapChapterProps) {
       onUpdate: (snap) => setGeofenceSnap(snap),
     });
   }, [props.locationSharing, outerCircle]);
-
-  const activeGathers = useMemo(
-    () => props.miniGathers.filter((g) => g.campus === activeKey || !campusKeys.includes(g.campus)),
-    [props.miniGathers, activeKey, campusKeys]
-  );
 
   // Google Maps JS API mode when NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is configured
   useEffect(() => {
@@ -136,7 +128,6 @@ export function MapChapter(props: MapChapterProps) {
         styles: GOOGLE_MONO_STYLE,
       });
 
-      // Outer Perfect Circle boundary (+500m / +1km / +1.5km from campus edge)
       new g.Circle({
         map,
         center: { lat, lng },
@@ -148,7 +139,6 @@ export function MapChapter(props: MapChapterProps) {
         fillOpacity: 0.04,
       });
 
-      // Approximate Campus Core Rendered Strictly as a GREEN PERFECT CIRCLE
       new g.Circle({
         map,
         center: { lat, lng },
@@ -178,7 +168,10 @@ export function MapChapter(props: MapChapterProps) {
               scaledSize: { width: 32, height: 32 },
             },
           }) as { addListener?: (ev: string, fn: () => void) => void };
-          gMarker.addListener?.('click', () => setSelectedPinId(pin.id));
+          gMarker.addListener?.('click', () => {
+            setSelectedPinId(pin.id);
+            setStatusCardExpanded(true);
+          });
         }
       }
     };
@@ -241,7 +234,6 @@ export function MapChapter(props: MapChapterProps) {
         maxZoom: 18,
       }).addTo(map);
 
-      // Outer Perfect Geodesic Circle enclosing campus edge + bufferMeters
       const outerCircleLayer = L.circle(outerCircle.center, {
         radius: outerCircle.totalRadiusMeters,
         color: '#111111',
@@ -251,7 +243,6 @@ export function MapChapter(props: MapChapterProps) {
         fillOpacity: 0.04,
       }).addTo(map);
 
-      // Inner Green Perfect Circle approximating the campus boundary
       L.circle(outerCircle.center, {
         radius: outerCircle.campusEdgeRadiusMeters,
         color: '#16A34A',
@@ -259,7 +250,7 @@ export function MapChapter(props: MapChapterProps) {
         fillColor: '#22C55E',
         fillOpacity: 0.22,
       })
-        .bindTooltip(`${props.uni} ${activeKey}キャンパス (緑円領域)`, { sticky: true })
+        .bindTooltip(`${props.uni} ${activeKey}キャンパス`, { sticky: true })
         .addTo(map);
 
       if (props.locationSharing) {
@@ -272,7 +263,7 @@ export function MapChapter(props: MapChapterProps) {
               <div style="width:32px;height:32px;border-radius:9999px;background:#ffffff;border:2px solid ${
                 isSel ? '#111111' : '#10B981'
               };box-shadow:0 3px 8px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-                <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${pin.name}" class="komanavi-cutout-white-dark" style="width:24px;height:24px;object-fit:contain;" />
+                <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${pin.name}" style="width:24px;height:24px;object-fit:contain;" />
               </div>
               <div style="margin-top:3px;padding:1px 7px;border-radius:9999px;background:${
                 isSel ? '#111111' : '#ffffff'
@@ -288,7 +279,10 @@ export function MapChapter(props: MapChapterProps) {
           });
 
           const marker = L.marker([pin.lat, pin.lng], { icon }).addTo(map);
-          marker.on('click', () => setSelectedPinId(pin.id));
+          marker.on('click', () => {
+            setSelectedPinId(pin.id);
+            setStatusCardExpanded(true);
+          });
         }
       }
 
@@ -336,12 +330,12 @@ export function MapChapter(props: MapChapterProps) {
           doodleIdx={props.doodleIdx ?? 0}
           customPhotoUrl={props.customPhotoUrl ?? null}
           badge="マップ"
-          text="緑のキャンパス円＋最大1km公開スペースへ入ると自動でピン表示、出ると自動非表示。気になる友だちのカードから行き先案内も可能です。"
+          text="緑のキャンパス円と最大1kmの公開スペース設定により、入った瞬間から出るまで自動で位置を表示します。友だちのアイコンをタップすると状態メッセージも確認できます。"
           onDismiss={props.onDismissTip}
         />
       )}
 
-      {/* Campus Switcher + Perimeter Distance Switcher (300m / 500m / 1km max) */}
+      {/* Campus Switcher + Perimeter Distance Switcher */}
       <div className="px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7] overflow-x-auto no-scrollbar">
           {campusKeys.map((camp) => (
@@ -350,6 +344,7 @@ export function MapChapter(props: MapChapterProps) {
               onClick={() => {
                 props.onSelectCampus(camp);
                 setSelectedPinId(props.campusData[camp]?.pins[0]?.id ?? null);
+                setStatusCardExpanded(true);
               }}
               className={`px-2.5 py-1 rounded-xl text-[11px] font-bold smooth-tap shrink-0 ${
                 activeKey === camp ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
@@ -376,47 +371,11 @@ export function MapChapter(props: MapChapterProps) {
         </div>
       </div>
 
-      {/* Campus Facility Real-Time Crowd Poll + Mini Gather Launch */}
-      <div
-        data-no-chapter-swipe
-        className="px-4 py-1.5 bg-[#FAFAFA] border-b border-[#E4E4E7] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
-      >
-        <span className="text-[9.5px] font-bold text-[#71717A] shrink-0">学内混雑:</span>
-        {props.crowdSpots.map((sp) => (
-          <button
-            key={sp.id}
-            type="button"
-            onClick={() => props.onVoteCrowdSpot(sp.id)}
-            title="タップで混雑状況を報告・更新"
-            className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold inline-flex items-center gap-1 shrink-0 hover:border-[#111111] smooth-tap"
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                sp.level === '余裕'
-                  ? 'bg-[#10B981]'
-                  : sp.level === '普通'
-                    ? 'bg-[#F59E0B]'
-                    : 'bg-[#EF4444]'
-              }`}
-            />
-            <span className="text-[#111111]">{sp.name}</span>
-            <span className="font-num text-[9.5px] text-[#71717A]">{sp.level}</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setGatherModalOpen(true)}
-          className="ml-auto px-2.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0 smooth-tap"
-        >
-          + 即席募集
-        </button>
-      </div>
-
       {/* Interactive Map Canvas */}
       <div
         data-no-chapter-swipe="strict"
         style={{ touchAction: 'none' }}
-        className="relative flex-1 min-h-[340px] bg-[#F4F4F5] overflow-hidden"
+        className="relative flex-1 min-h-[360px] bg-[#F4F4F5] overflow-hidden"
       >
         <div
           ref={mapContainerRef}
@@ -431,7 +390,7 @@ export function MapChapter(props: MapChapterProps) {
         <div className="pointer-events-none absolute top-3 left-3 right-3 z-[400] px-3 py-1.5 rounded-full bg-[#FFFFFF]/92 backdrop-blur-md border border-[#E4E4E7] flex items-center justify-center gap-2 text-[10px] font-medium text-[#111111] shadow-sm">
           <span className="inline-flex items-center gap-1 shrink-0">
             <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-            <span>キャンパス(緑円)</span>
+            <span>緑円キャンパス</span>
           </span>
           <span className="text-[#71717A]">·</span>
           <span className="truncate">
@@ -463,39 +422,12 @@ export function MapChapter(props: MapChapterProps) {
         {!props.locationSharing ? (
           <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[400] p-4 rounded-2xl bg-[#FFFFFF]/94 backdrop-blur-md border border-[#E4E4E7] text-center shadow-sm anim-pop">
             <div className="text-[12.5px] font-bold text-[#111111]">位置共有がOFFになっています</div>
-            <div className="text-[11px] text-[#71717A] mt-0.5">
+            <div className="text-[11px] text-[#71717A] mt-0.5 leading-[1.6]">
               右上の「位置共有」をONにするとキャンパス外周+{radiusLabel}圏内の友だちが表示されます
             </div>
           </div>
         ) : (
           <div className="absolute bottom-3 left-3 right-3 z-[400] space-y-2">
-            {/* Ephemeral 45-min Mini Gathering Banner */}
-            {activeGathers[0] && (
-              <div className="px-3 py-2 rounded-2xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E4E4E7] shadow-sm flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <UserAvatar doodleIdx={activeGathers[0].doodleIdx} sizeClass="w-7 h-7" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1 text-[10px] font-bold text-[#111111]">
-                      <span className="px-1.5 py-0.2 rounded bg-[#10B981]/15 text-[#065F46]">即席</span>
-                      <span className="truncate">{activeGathers[0].spot} · 残{activeGathers[0].remainingMin}分</span>
-                    </div>
-                    <div className="text-[11px] text-[#71717A] truncate">{activeGathers[0].title}</div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => props.onJoinMiniGather(activeGathers[0].id)}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 smooth-tap ${
-                    activeGathers[0].joined
-                      ? 'bg-[#10B981] text-[#FFFFFF]'
-                      : 'bg-[#111111] text-[#FFFFFF]'
-                  }`}
-                >
-                  {activeGathers[0].joined ? '参加中 ✓' : `行く (残${activeGathers[0].spotsLeft})`}
-                </button>
-              </div>
-            )}
-
             {cInfo && cInfo.pins.length > 0 && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {cInfo.pins.map((pin) => {
@@ -505,6 +437,7 @@ export function MapChapter(props: MapChapterProps) {
                       key={pin.id}
                       onClick={() => {
                         setSelectedPinId(pin.id);
+                        setStatusCardExpanded(true);
                         leafletMapRef.current?.panTo([pin.lat, pin.lng]);
                       }}
                       className={`px-2.5 py-1 rounded-full border text-[10.5px] font-semibold shrink-0 inline-flex items-center gap-1.5 shadow-sm smooth-tap ${
@@ -522,34 +455,25 @@ export function MapChapter(props: MapChapterProps) {
             )}
 
             {activePin && (
-              <div className="p-3.5 rounded-3xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E4E4E7] shadow-[0_10px_28px_-10px_rgba(17,17,17,0.12)] flex items-center justify-between gap-2.5 anim-pop">
-                <div className="flex items-center gap-3 min-w-0">
-                  <UserAvatar doodleIdx={activePin.doodleIdx} sizeClass="w-11 h-11" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[13.5px] font-bold text-[#111111] truncate">{activePin.name}</span>
-                      <span className="text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#111111] shrink-0">
-                        現在地ピン
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-[#71717A] truncate mt-0.5">
-                      {activePin.sub} · {activeKey}エリア
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+              <div className="p-3.5 rounded-3xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E4E4E7] shadow-[0_10px_28px_-10px_rgba(17,17,17,0.14)] space-y-2.5 anim-pop">
+                <div className="flex items-center justify-between gap-2.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setNavConfirmTarget({
-                        label: `${activePin.name}の合流エリア (${activeKey})`,
-                        lat: activePin.lat,
-                        lng: activePin.lng,
-                      })
-                    }
-                    className="px-3 py-2 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[11px] font-bold shrink-0 smooth-tap"
+                    onClick={() => setStatusCardExpanded((v) => !v)}
+                    className="flex items-center gap-3 min-w-0 text-left flex-1 smooth-tap"
                   >
-                    行く
+                    <UserAvatar doodleIdx={activePin.doodleIdx} sizeClass="w-11 h-11" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[13.5px] font-bold text-[#111111] truncate">{activePin.name}</span>
+                        <span className="text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#111111] shrink-0">
+                          現在地ピン
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#71717A] truncate mt-0.5">
+                        {activePin.sub} · {activeKey}エリア
+                      </div>
+                    </div>
                   </button>
                   <button
                     onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name)}
@@ -558,102 +482,27 @@ export function MapChapter(props: MapChapterProps) {
                     メッセージ
                   </button>
                 </div>
+
+                {statusCardExpanded && (
+                  <div className="px-3 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[11.5px] anim-fade">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[9.5px] font-bold text-[#71717A]">状態メッセージ</div>
+                      <div className="font-semibold text-[#111111] leading-[1.5]">
+                        {matchedFriendNote ? matchedFriendNote.text : `${activeKey}エリア周辺にいます`}
+                      </div>
+                    </div>
+                    {matchedFriendNote && (
+                      <span className="font-num text-[10px] font-semibold text-[#71717A] shrink-0">
+                        残{matchedFriendNote.remaining}m
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
         )}
       </div>
-
-      {/* Confirm Before Opening External Route Navigation */}
-      {navConfirmTarget && (
-        <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
-            <div onClick={() => setNavConfirmTarget(null)} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px] anim-fade" />
-            <div className="relative w-full max-w-[350px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 shadow-xl anim-pop space-y-3 text-center">
-              <h3 className="text-[15.5px] font-bold text-[#111111] leading-snug">目的地へ向かいますか？</h3>
-              <p className="text-[12px] text-[#71717A] whitespace-pre-line leading-[1.7] tracking-[0.015em]">
-                {`「${navConfirmTarget.label}」までの\n経路案内（Google マップ）を開きます。\nよろしいですか？`}
-              </p>
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setNavConfirmTarget(null)}
-                  className="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#71717A] smooth-tap"
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const url = `https://www.google.com/maps/dir/?api=1&destination=${navConfirmTarget.lat},${navConfirmTarget.lng}`;
-                    window.open(url, '_blank', 'noopener,noreferrer');
-                    setNavConfirmTarget(null);
-                  }}
-                  className="py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
-                >
-                  マップを開く
-                </button>
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* Create Ephemeral 45m Mini Gathering Modal */}
-      {gatherModalOpen && (
-        <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-            <div onClick={() => setGatherModalOpen(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto" />
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-[15px] font-bold text-[#111111]">空きコマ即席ミニ募集 (45分で自動消滅)</h3>
-                  <p className="text-[10.5px] text-[#71717A]">ご縁やごはん・勉強仲間をマップ上でライトに募集</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGatherModalOpen(false)}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
-                >
-                  ✕
-                </button>
-              </div>
-              <select
-                value={gatherSpotDraft}
-                onChange={(e) => setGatherSpotDraft(e.target.value)}
-                className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] font-semibold"
-              >
-                {FLEA_MEETUP_SPOTS.map((s) => (
-                  <option key={s} value={s}>
-                    合流スポット: {s}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                maxLength={40}
-                value={gatherTitleDraft}
-                onChange={(e) => setGatherTitleDraft(e.target.value)}
-                placeholder="例: 3限空きコマ、生協カフェで作業しよ〜 (1〜2名)"
-                className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const t = gatherTitleDraft.trim() || 'いま空きコマ！軽くコーヒー飲みながら雑談しませんか';
-                  props.onCreateMiniGather(gatherSpotDraft, t);
-                  setGatherTitleDraft('');
-                  setGatherModalOpen(false);
-                }}
-                className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
-              >
-                45分限定で募集を出す
-              </button>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
     </div>
   );
 }

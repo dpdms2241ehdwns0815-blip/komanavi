@@ -14,7 +14,7 @@ import {
 import { findCatalogEntryForCourse, type CourseCatalogItem } from '@/data/courseCatalog';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { getUniversityMeta } from '@/data/universities';
-import { USER_BYOK_AI_CAPABILITIES, callUserByokAi } from '@/lib/aiClient';
+import { USER_BYOK_AI_CAPABILITIES, generateWithPreferredAi } from '@/lib/aiClient';
 import { exportTimetableIcs } from '@/lib/native';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { GpaSimulatorModal } from '@/components/GpaSimulatorModal';
@@ -54,13 +54,14 @@ interface TimetableChapterProps {
   onAddCourse: (course: Omit<TimetableCourse, 'id'>) => void;
   onUpdateGraduationSettings: (patch: Partial<GraduationSettings>) => void;
   onOpenCourseSearch: (initialQuery?: string, courseCode?: string | null) => void;
+  onPublishCourseAiTip?: (courseCode: string, tipText: string, attribution: string) => void;
   onOpenLegalReport?: (target: string) => void;
   onToast?: (msg: string) => void;
 }
 
 const FRIEND_TIMETABLE_PRESETS = [
-  { id: 'haruka', name: 'はるか (法学)', busyKeys: ['0-1', '0-2', '1-1', '2-1', '2-4', '3-1', '4-2'] },
-  { id: 'kenji', name: 'けんじ (経営)', busyKeys: ['0-2', '0-3', '1-2', '1-4', '2-2', '3-2', '4-1', '4-3'] },
+  { id: 'haruka', name: 'はるか · 法学', busyKeys: ['0-1', '0-2', '1-1', '2-1', '2-4', '3-1', '4-2'] },
+  { id: 'kenji', name: 'けんじ · 経営', busyKeys: ['0-2', '0-3', '1-2', '1-4', '2-2', '3-2', '4-1', '4-3'] },
 ] as const;
 
 export function TimetableChapter(props: TimetableChapterProps) {
@@ -271,9 +272,9 @@ export function TimetableChapter(props: TimetableChapterProps) {
     return [
       `あなたは${props.uni}の成績A+攻略に強い大学生メンターです。`,
       `以下の講義情報をもとに「${modeLabel}」を作成してください。`,
-      `- 科目: ${activeCourse.name} (${activeCourse.prof})`,
+      `- 科目: ${activeCourse.name} · ${activeCourse.prof}`,
       `- 評価・試験形式: ${evalInfo}`,
-      `- 現在の欠席状況: ${activeCourse.absences}/4回 (目標評価: ${activeCourse.grade})`,
+      `- 現在の欠席状況: ${activeCourse.absences}/4回 · 目標評価: ${activeCourse.grade}`,
       `- シラバス・在学生知見: ${tips || '標準シラバス基準'}`,
       `出力条件: 1) 最優先アクション 2) 配点に沿った時間配分 3) 落単回避チェックリスト`,
     ].join('\n');
@@ -284,9 +285,9 @@ export function TimetableChapter(props: TimetableChapterProps) {
     const prompt = buildStructuredPromptForCourse('テスト・レポート完全対策プラン');
     try {
       await navigator.clipboard.writeText(prompt);
-      props.onToast?.('ChatGPT / Gemini用プロンプトをコピーしました (0円利用可)');
+      props.onToast?.('ChatGPT / Gemini用プロンプトをコピーしました · 0円利用可');
     } catch {
-      setAiOutput(`【1タップ複製用プロンプト (コピーしてChatGPT/Geminiへ)】\n${prompt}`);
+      setAiOutput(`【1タップ複製用プロンプト · コピーしてChatGPT/Geminiへ】\n${prompt}`);
     }
   };
 
@@ -310,57 +311,53 @@ export function TimetableChapter(props: TimetableChapterProps) {
       (typeof window !== 'undefined' ? localStorage.getItem('komanavi_byok_api_key')?.trim() ?? '' : '');
 
     const weeklySummary = courses
-      .map((c) => `${DAYS[c.day]}${c.period} ${c.name} (${c.credits}単位/${c.examInfo})`)
+      .map((c) => `${DAYS[c.day]}${c.period} ${c.name} · ${c.credits}単位 · ${c.examInfo}`)
       .join(' / ');
 
-    if (byokKey) {
-      setAiLoading(true);
-      const userPrompt =
-        mode === 'weekly'
-          ? `現在の履修Plan ${props.activePlan}(合計${totalCredits}/${props.graduationSettings.capLimit}単位, 現GPA ${gpa}): ${weeklySummary}\nテスト集中・空きコマ活用・落単リスクの観点で日本語で診断してください。`
-          : buildStructuredPromptForCourse(modeTitle);
-      const res = await callUserByokAi({
-        provider,
-        apiKey: byokKey,
-        systemPrompt: `${props.uni}の成績A+攻略・履修管理に詳しい大学生メンターとして、見やすい改行・箇条書きで簡潔に回答してください。`,
-        userPrompt,
-      });
-      setAiLoading(false);
-      if (res.ok && res.text) {
-        setAiOutput(`【${res.modelUsed ?? provider.toUpperCase()} 回答】\n${res.text}`);
-        if (mode === 'ask') setAiPrompt('');
-        return;
-      }
-      setAiOutput(`【APIエラー】${res.error ?? '応答取得に失敗'}（キー未設定相当のローカル補助要約も下記参照可）`);
+    setAiLoading(true);
+    const userPrompt =
+      mode === 'weekly'
+        ? `現在の履修Plan ${props.activePlan} 合計${totalCredits}/${props.graduationSettings.capLimit}単位 現GPA ${gpa}: ${weeklySummary}\nテスト集中・空きコマ活用・落単リスクの観点で日本語で診断してください。`
+        : buildStructuredPromptForCourse(modeTitle);
+    const res = await generateWithPreferredAi({
+      userProvider: provider,
+      userApiKey: byokKey,
+      systemPrompt: `${props.uni}の成績A+攻略・履修管理に詳しい大学生メンターとして、見やすい改行・箇条書きで簡潔に回答してください。`,
+      userPrompt,
+    });
+    setAiLoading(false);
+    if (res.ok && res.text) {
+      setAiOutput(`【${res.attributionLabel}】\n${res.text}`);
+      if (mode === 'ask') setAiPrompt('');
       return;
     }
 
     // Zero-cost deterministic structured tutor synthesis
     if (mode === 'report') {
       setAiOutput(
-        `【レポート構成案 · ${activeCourse.name}】\n1. 序論: 「${linkedCatalog?.summary.jp?.slice(0, 45) ?? activeCourse.name}」の中心命題を定義\n2. 本論①: 評価基準(${linkedCatalog?.evalBreakdown ?? activeCourse.examInfo})に沿う一次資料2点の対比\n3. 結論: 講義キーワードを引用した総括`
+        `【レポート構成案 · ${activeCourse.name}】\n1. 序論: 「${linkedCatalog?.summary.jp?.slice(0, 45) ?? activeCourse.name}」の中心命題を定義\n2. 本論①: 評価基準 ${linkedCatalog?.evalBreakdown ?? activeCourse.examInfo} に沿う一次資料2点の対比\n3. 結論: 講義キーワードを引用した総括`
       );
     } else if (mode === 'pass_plan') {
       const safeLeft = Math.max(0, 4 - activeCourse.absences);
       setAiOutput(
-        `【F回避・単位防衛プラン】\n・残り欠席許容: あと ${safeLeft}回（現在 ${activeCourse.absences}/4回）\n・最優先配点: ${linkedCatalog?.evalBreakdown ?? activeCourse.examInfo}\n・戦略: ${
+        `【F回避・単位防衛プラン】\n・残り欠席許容: あと ${safeLeft}回 · 現在 ${activeCourse.absences}/4回\n・最優先配点: ${linkedCatalog?.evalBreakdown ?? activeCourse.examInfo}\n・戦略: ${
           linkedCatalog?.aiStudyTips[0] ?? 'レジュメ章末キーワードと締切課題の期限内提出を最優先してください。'
         }`
       );
     } else if (mode === 'weekly') {
       const byDayCount = DAYS.map((d, di) => `${d}:${courses.filter((c) => c.day === di).length}コマ`).join(' / ');
       setAiOutput(
-        `【週間履修バランス診断 · Plan ${props.activePlan}】\n・履修負荷: ${totalCredits}/${props.graduationSettings.capLimit}単位 (試算GPA ${gpa})\n・曜日分布: ${byDayCount}\n・提案: マイページから Gemini / ChatGPT APIキーを連携すると全科目の試験日程重複まで自動分析できます。`
+        `【週間履修バランス診断 · Plan ${props.activePlan}】\n・履修負荷: ${totalCredits}/${props.graduationSettings.capLimit}単位 · 試算GPA ${gpa}\n・曜日分布: ${byDayCount}\n・提案: マイページから Gemini / ChatGPT APIキーを連携すると全科目の試験日程重複まで自動分析できます。`
       );
     } else if (mode === 'summary') {
       const tip = linkedCatalog
         ? `${linkedCatalog.summary.jp}\n評価: ${linkedCatalog.evalBreakdown}\n・${linkedCatalog.aiStudyTips.join('\n・')}`
-        : `${activeCourse.name}（${activeCourse.prof}）の試験形式は「${activeCourse.examInfo}」です。`;
+        : `${activeCourse.name} · ${activeCourse.prof} の試験形式は「${activeCourse.examInfo}」です。`;
       setAiOutput(`【AI要点整理】\n${tip}`);
     } else {
       const q = aiPrompt.trim();
       const contextTip = linkedCatalog?.aiStudyTips[0] ?? `${activeCourse.examInfo} に沿った対策を優先してください。`;
-      setAiOutput(`【ローカル補助回答】「${q}」:\n${activeCourse.name}（${activeCourse.prof}）では、${contextTip}`);
+      setAiOutput(`【ローカル補助回答】「${q}」:\n${activeCourse.name} · ${activeCourse.prof} では、${contextTip}`);
       setAiPrompt('');
     }
   };
@@ -423,7 +420,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
         <div className="mx-4 mt-2 px-3 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] flex items-center justify-between gap-2 anim-pop">
           <div>
             <div className="font-num text-[10px] font-bold">期末テスト D-14 · テスト対策パックON</div>
-            <div className="text-[10.5px] opacity-85">各コマに試験・レポート形式を表示中（全{courses.length}科目）</div>
+            <div className="text-[10.5px] opacity-85">各コマに試験・レポート形式を表示中 · 全{courses.length}科目</div>
           </div>
           <span className="font-num text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFFFFF]/15">集中モード</span>
         </div>
@@ -639,7 +636,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
               <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <h3 className="text-[15px] font-bold text-[#111111]">時間割シェア画像 (X / IG)</h3>
+                  <h3 className="text-[15px] font-bold text-[#111111]">時間割シェア画像 · X / IG</h3>
                   <p className="text-[11px] text-[#71717A]">#春から{uniMeta.shortName} 用の画像を生成します</p>
                 </div>
                 <button onClick={() => setShareOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
@@ -694,7 +691,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                         : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
                     }`}
                   >
-                    {activeCourse.status === 'cancelled' ? '休講中 (解除)' : '休講マーク'}
+                    {activeCourse.status === 'cancelled' ? '休講中 · 解除' : '休講マーク'}
                   </button>
                 </div>
               </div>
@@ -705,7 +702,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
             <div className="mt-4 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11.5px] font-bold text-[#111111]">目標成績 ({scaleSpec.label}反映)</span>
+                <span className="text-[11.5px] font-bold text-[#111111]">目標成績 · {scaleSpec.label}反映</span>
                 <span className="font-num text-[11px] font-bold text-[#111111]">現在: {activeCourse.grade}</span>
               </div>
               <div className="grid grid-cols-6 gap-1">
@@ -782,9 +779,9 @@ export function TimetableChapter(props: TimetableChapterProps) {
             <div className="mt-3 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11.5px] font-bold text-[#111111]">ブロックカラー (8色)</span>
+                  <span className="text-[11.5px] font-bold text-[#111111]">ブロックカラー · 8色</span>
                   <span className="font-num text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]">
-                    {activeCourse.colorLocked ? '🔒 固定中' : '自動(同曜日重複なし)'}
+                    {activeCourse.colorLocked ? '🔒 固定中' : '自動 · 同曜日重複なし'}
                   </span>
                 </div>
                 <button
@@ -825,7 +822,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
             <div className="mt-3 p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[12px] font-bold text-[#111111]">教授評価・過去問対策 (自動連携)</div>
+                  <div className="text-[12px] font-bold text-[#111111]">教授評価・過去問対策</div>
                   <div className="font-num text-[10px] text-[#71717A] truncate">
                     {linkedCatalog
                       ? `${linkedCatalog.academicYear ?? '2026年度'}基準 · レビュー${linkedCatalog.userReviews.length}件 + AI要約`
@@ -893,8 +890,8 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   <span className="text-[11px] font-bold text-[#111111]">
                     マイAIチューター{' '}
                     {props.byokGeminiKey
-                      ? `(${(props.byokAiProvider ?? 'gemini') === 'openai' ? 'ChatGPT API連携' : 'Gemini API連携'})`
-                      : '(API未連携 · 0円モード)'}
+                      ? `· ${(props.byokAiProvider ?? 'gemini') === 'openai' ? 'ChatGPT API連携' : 'Gemini API連携'}`
+                      : '· API未連携 0円モード'}
                   </span>
                   <div className="flex items-center gap-1">
                     <button
@@ -979,8 +976,25 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   </button>
                 </div>
                 {aiOutput && (
-                  <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] text-[#111111] whitespace-pre-line leading-relaxed">
-                    {aiOutput}
+                  <div className="space-y-1.5">
+                    <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] text-[#111111] whitespace-pre-line leading-[1.68]">
+                      {aiOutput}
+                    </div>
+                    {props.onPublishCourseAiTip && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const code = linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name;
+                          const attribution = props.byokGeminiKey
+                            ? `ユーザー登録${(props.byokAiProvider ?? 'gemini') === 'openai' ? 'ChatGPT' : 'Gemini'} APIで生成・公開`
+                            : '公式Gemini APIで生成・公開';
+                          props.onPublishCourseAiTip?.(code, aiOutput, attribution);
+                        }}
+                        className="w-full py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold smooth-tap"
+                      >
+                        このAI対策を公開講義ガイドに登録・公開する
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -1043,7 +1057,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
             <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h3 className="text-[15px] font-bold text-[#111111]">講義を追加 (Plan {props.activePlan})</h3>
+                <h3 className="text-[15px] font-bold text-[#111111]">講義を追加 · Plan {props.activePlan}</h3>
                 <p className="font-num text-[11px] text-[#71717A]">
                   {DAYS[addSlot.day]}曜 {addSlot.period}限
                 </p>
@@ -1134,7 +1148,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="講義名 (例: 商法総則)"
+                  placeholder="講義名 例: 商法総則"
                   className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-bold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
                 />
                 <div className="grid grid-cols-3 gap-2">

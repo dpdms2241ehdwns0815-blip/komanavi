@@ -48,7 +48,7 @@ export const RITSUMEI_SYLLABUS: SyllabusCourseEntry[] = [
     room: '存心館201',
     credits: 2,
     evalBreakdown: '期末筆記 100%',
-    examInfo: '7/21(火) 3限 · 筆記(六法持込可)',
+    examInfo: '7/21 火 3限 · 筆記 · 六法持込可',
     tags: ['#六法持込可', '#論述100%', '#レジュメ充実'],
     summary: {
       jp: '行政行為の効力と行政手続法を体系的に解説。レジュメの事例解説が分かりやすい。',
@@ -65,8 +65,8 @@ export const RITSUMEI_SYLLABUS: SyllabusCourseEntry[] = [
     professor: '藤原 直樹',
     room: '敬学館101',
     credits: 2,
-    evalBreakdown: '平常点 100% (リアクションペーパー)',
-    examInfo: '試験なし (毎時コメント提出)',
+    evalBreakdown: '平常点 100% · リアクションペーパー',
+    examInfo: '試験なし · 毎時コメント提出',
     tags: ['#テストなし', '#出席重視', '#留学生人気'],
     summary: {
       jp: '京都の歴史遺産と現代観光産業の課題をフィールド視点で学ぶ教養講義。',
@@ -102,7 +102,7 @@ export const RITSUMEI_SYLLABUS: SyllabusCourseEntry[] = [
     room: 'コラーニングハウスⅠ',
     credits: 2,
     evalBreakdown: 'オンライン小テスト 50% / 期末CBT 50%',
-    examInfo: '7/23(木) 4限 · CBT(資料持込可)',
+    examInfo: '7/23 木 4限 · CBT · 資料持込可',
     tags: ['#持込可', '#オンデマンド補助', '#理系基礎'],
     summary: {
       jp: 'RとExcelを用いた記述統計・仮説検定の基礎をハンズオンで習得。',
@@ -120,7 +120,7 @@ export const RITSUMEI_SYLLABUS: SyllabusCourseEntry[] = [
     room: '以学館2号',
     credits: 2,
     evalBreakdown: '中間小テスト 20% / 期末試験 80%',
-    examInfo: '7/24(金) 3限 · 筆記(六法持込可)',
+    examInfo: '7/24 金 3限 · 筆記 · 六法持込可',
     tags: ['#六法持込可', '#過去問重視'],
     summary: {
       jp: '財産犯を中心とした各論の判例・学説対立を丁寧に整理する法学部コア科目。',
@@ -156,7 +156,7 @@ export const RITSUMEI_SYLLABUS: SyllabusCourseEntry[] = [
     room: '存心館102',
     credits: 2,
     evalBreakdown: '小レポート 30% / 期末マークシート 70%',
-    examInfo: '7/25(土) 4限 · マークシート',
+    examInfo: '7/25 土 4限 · マークシート',
     tags: ['#楽単傾向', '#持込不可', '#教養推奨'],
     summary: {
       jp: '身近な金利・為替・資産形成の仕組みを初心者向けに解説する入門科目。',

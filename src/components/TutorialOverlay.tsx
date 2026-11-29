@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
-import { USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
+import { GEMINI_FREE_KEY_URL, USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 
@@ -25,20 +25,20 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     id: 'board',
     chapterIdx: 0,
     tag: '掲示板 · ランク',
-    title: '掲示板・投稿管理 & 学内上位%ランキング',
+    title: '掲示板・投稿管理 & キャンパスランク',
     whatIsIt:
-      '同じ大学で認証済みの学生専用コミュニティです。\nポイントはコミュニティでの投稿・コメント・共感でのみ増え、他の学生の活動に応じて上位%とランクが毎週自動昇格／降格します。',
+      '同じ大学で認証済みの学生専用コミュニティです。\nポイントはコミュニティでの投稿・コメント・共感でのみ増え、他の学生の活動に応じてランクが毎週自動昇格／降格します。',
     operations: [
       {
-        tap: '横並びの掲示板タブ (例: 履修・過去問) を左右にドラッグしてタップ',
-        result: '専用掲示板へ入り、右上の「+ 投稿」から匿名番号制(主/匿名1)で書き込めます',
+        tap: '横並びの掲示板タブ 例: 履修・過去問 を左右にドラッグしてタップ',
+        result: '専用掲示板へ入り、右上の「+ 投稿」から匿名番号制 主/匿名1 で書き込めます',
       },
       {
         tap: '投稿カードを「長押し」または右上の「⋮」ボタンをタップ',
-        result: 'スワイプ誤操作なしで非表示・通報(30件で自動非表示)・ブロックが開きます',
+        result: 'スワイプ誤操作なしで非表示・通報 30件で自動非表示・ブロックが開きます',
       },
       {
-        tap: 'HOT 掲示板の下部ページ番号 (1 / 2 / 3) をタップ',
+        tap: 'HOT 掲示板の下部ページ番号 1 / 2 / 3 をタップ',
         result: '次ページを読み込むと同時に「HOT 掲示板」の見出し先頭へ自動スクロールします',
       },
     ],
@@ -49,11 +49,11 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     tag: '時間割 · AI対策',
     title: '時間割・GPA計算 & 講義別AI試験対策',
     whatIsIt:
-      'Plan A〜Dの履き分け、自動配色(同曜日重複ゼロ)、GPA/卒業単位計算を1画面で完結できます。',
+      'Plan A〜Dの履き分け、自動配色・同曜日重複ゼロ、GPA/卒業単位計算を1画面で完結できます。',
     operations: [
       {
         tap: '右上の「管理・取込 ▾」→「時間割を取り込む」または「空きコマ比較」をタップ',
-        result: 'どの大学でも使える写真/PDF自動解析・PNG画像保存・OSカレンダー(.ics)出力が開きます',
+        result: 'どの大学でも使える写真/PDF自動解析・PNG画像保存・OSカレンダー .ics 出力が開きます',
       },
       {
         tap: '時間割に登録された講義コマを1回タップ',
@@ -75,7 +75,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
       },
       {
         tap: '「〇〇大学 教務・学事通知」内の「時間割に反映」をタップ',
-        result: '該当授業が自動で赤字[休講]表示になり、見落としを防げます',
+        result: '該当授業が自動で赤字「休講」表示になり、見落としを防げます',
       },
     ],
   },
@@ -83,17 +83,17 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     id: 'map',
     chapterIdx: 3,
     tag: '緑円形マップ',
-    title: '入域〜退出自動公開マップ (最大+1km)',
+    title: '入域〜退出自動公開マップ · 最大+1km',
     whatIsIt:
       '緑の真円キャンパス＋最大1kmの公開スペース設定に基づき、アプリを閉じていても範囲内に入った瞬間に表示・外に出た瞬間に自動で非表示になります。',
     operations: [
       {
         tap: '上部の「+300m / +500m / +1km」で公開スペースを切り替え',
-        result: '友だちは顔写真(キャラ)＋名前のピンで表示され、周辺の距離円は出ません',
+        result: '友だちは顔写真またはキャラ＋名前のピンで表示され、周辺の距離円は出ません',
       },
       {
-        tap: '友だちカード右の「行く」をタップ',
-        result: '「目的地へ向かいますか？」の確認ダイアログ後にGoogleマップ経路を開けます',
+        tap: '公開スペース内の友だちのピンまたはプロフィールをタップ',
+        result: 'リアルタイムの状態メッセージ・ひと言ノートとマップ上の位置を確認できます',
       },
     ],
   },
@@ -106,8 +106,8 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
       '友だち探し〜恋活まで目的バッジでミスマッチを防ぎ、公式好みカード20種と10条件で探せます。',
     operations: [
       {
-        tap: '左上の「♥ 残10 (無料10/10) +」をタップ',
-        result: '1日10回無料いいね上限の確認や、追加パック購入ショップ(BM)を開けます',
+        tap: '左上の「♥ 残10 · 無料10/10 +」をタップ',
+        result: '1日10回無料いいね上限の確認や、追加パック購入ショップを開けます',
       },
       {
         tap: '「マイカード」→ 写真一覧の2枚目以降にある「代表にする」をタップ',
@@ -121,15 +121,15 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     tag: '自分専用AI',
     title: 'Gemini / ChatGPT API 連携と活用レシピ',
     whatIsIt:
-      'マイページから自分の Gemini APIキー または ChatGPT (OpenAI) APIキーを設定すると、コマナビがあなたの履修データを読み取った専用AIアシスタントになります。\nAPIキーが無くても各講義から「1タップ複製プロンプト」で無料利用できます。',
+      'マイページから自分の Gemini APIキー または OpenAI APIキーを設定すると、あなたのAPIで試験対策・講義ガイドを生成＆公開できます。\n未登録時はコマナビ標準のGemini AIで自動生成されます。',
     operations: [
       {
-        tap: 'ホーム右上アイコン →「マイページ」→「マイAIチューター (Gemini / ChatGPT)」でキーを保存',
-        result: '端末内にのみ安全保存され、講義詳細の「レポート構成 / F回避 / 週間診断」が実AIで動作します',
+        tap: 'ホーム右上アイコン →「マイページ」→「マイAIチューター · Gemini / ChatGPT」でキーを保存',
+        result: '端末内にのみ安全保存され、講義検索や時間割AI対策があなた自身のAPIで生成・公開されます',
       },
       {
         tap: 'APIキーがない場合：講義詳細で「📋 1タップ複製プロンプト」をタップ',
-        result: 'シラバス・評価割合・欠席数が整形コピーされ、そのままChatGPT/Geminiアプリに貼るだけで使えます',
+        result: 'シラバス・評価割合・欠席数が整形コピーされ、そのままChatGPTやGeminiアプリに貼るだけで使えます',
       },
     ],
   },
@@ -236,7 +236,16 @@ export function TutorialOverlay({
               </div>
               {activeStep.id === 'byok_ai' && (
                 <div className="pt-1 border-t border-[#E4E4E7] space-y-1.5">
-                  <div className="text-[10.5px] font-bold text-[#111111]">自分用AI APIを入れると使える機能</div>
+                  <a
+                    href={GEMINI_FREE_KEY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2 px-3 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold flex items-center justify-between"
+                  >
+                    <span>Gemini APIキーを無料で取得する</span>
+                    <span>↗</span>
+                  </a>
+                  <div className="text-[10.5px] font-bold text-[#111111]">自分用AI APIキーを入れると使える機能</div>
                   {USER_BYOK_AI_CAPABILITIES.map((cap) => (
                     <div key={cap.id} className="p-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] leading-[1.6]">
                       <div className="font-bold text-[#111111]">{cap.title}</div>

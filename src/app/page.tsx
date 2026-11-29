@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FONT_PRESETS,
+  formatCommunityRankLabel,
   formatRankTopBadge,
   getRankForExp,
   getUniInfo,
@@ -48,14 +49,12 @@ import {
 } from '@/lib/komanaviService';
 import {
   INITIAL_BOARD_DIRECTORY,
-  INITIAL_CAMPUS_CROWD,
   INITIAL_CAMPUS_DATA,
   INITIAL_DM_THREADS,
   INITIAL_FRIEND_NOTES,
   INITIAL_GRADUATION_SETTINGS,
   INITIAL_KOMA_PROFILES,
   INITIAL_KOMA_THREADS,
-  INITIAL_MINI_GATHERS,
   INITIAL_NOTICES,
   INITIAL_PLANS,
   INITIAL_POSTS,
@@ -196,8 +195,6 @@ export default function KomaNaviAppPage() {
 
   const [selectedCampus, setSelectedCampus] = useState<CampusName>('衣笠');
   const [campusData, setCampusData] = useState(INITIAL_CAMPUS_DATA);
-  const [crowdSpots, setCrowdSpots] = useState(INITIAL_CAMPUS_CROWD);
-  const [miniGathers, setMiniGathers] = useState(INITIAL_MINI_GATHERS);
 
   const [komaProfiles, setKomaProfiles] = useState(INITIAL_KOMA_PROFILES);
   const [komaThreads, setKomaThreads] = useState(INITIAL_KOMA_THREADS);
@@ -733,8 +730,8 @@ export default function KomaNaviAppPage() {
   const syncStatusLabel = remoteSynced
     ? 'Supabase 同期中'
     : isSupabaseConfigured
-      ? 'Supabase 待機 (デモ表示)'
-      : 'ローカル保存モード (.env.local 未設定)';
+      ? 'Supabase 待機 · デモ表示'
+      : 'ローカル保存モード';
 
   return (
     <div className="relative w-full max-w-[430px] h-[100dvh] sm:h-[852px] bg-[#FFFFFF] text-[#111111] sm:rounded-[44px] sm:border sm:border-[#E4E4E7] sm:shadow-[0_24px_60px_-18px_rgba(17,17,17,0.10)] overflow-hidden flex flex-col">
@@ -1086,7 +1083,7 @@ export default function KomaNaviAppPage() {
                     const tempId = `bm_${Date.now()}`;
                     setBoardDirectory((prev) => [{ id: tempId, name, minor: true, fav: true }, ...prev]);
                     setExp((v) => v + 15);
-                    showToast(`ミニ掲示板「${name} Ⓜ」を作成しました (+15 EXP)`);
+                    showToast(`ミニ掲示板「${name} Ⓜ」を作成しました · +15 EXP`);
                     if (sessionUserId) {
                       void createRemoteMinorBoard(uni, sessionUserId, name).then((created) => {
                         if (!created) return;
@@ -1126,7 +1123,7 @@ export default function KomaNaviAppPage() {
                         if (p.id !== id || p.reportedByMe) return p;
                         const nextRep = p.reports + 1;
                         const blinded = nextRep >= 30;
-                        showToast(blinded ? '通報が30件に達したため自動非表示になりました' : `通報を受け付けました (${nextRep}/30)`);
+                        showToast(blinded ? '通報が30件に達したため自動非表示になりました' : `通報を受け付けました · ${nextRep}/30`);
                         return { ...p, reportedByMe: true, reports: nextRep, blinded };
                       })
                     );
@@ -1146,22 +1143,22 @@ export default function KomaNaviAppPage() {
                     let computedIsOp = false;
                     let computedLabel = '匿名';
                     const formattedBody = replyToLabel ? `@${replyToLabel} ${text}` : text;
-                    const myRankPct = formatRankTopBadge(exp, uni, peerDriftPts).pctOnly;
+                    const myRankLabel = formatCommunityRankLabel(exp, uni, peerDriftPts);
                     setPosts((prev) =>
                       prev.map((p) => {
                         if (p.id !== postId) return p;
                         const isOp = Boolean(p.isMine);
                         computedIsOp = isOp;
                         if (isOp) {
-                          computedLabel = '匿名 (主)';
+                          computedLabel = '匿名 · 主';
                           return {
                             ...p,
                             comments: [
                               ...p.comments,
                               {
                                 id: tempId,
-                                author: '匿名 (主)',
-                                authorRankBadge: myRankPct,
+                                author: '匿名 · 主',
+                                authorRankBadge: myRankLabel,
                                 isOp: true,
                                 ...(replyToLabel ? { replyToLabel } : {}),
                                 text,
@@ -1181,7 +1178,7 @@ export default function KomaNaviAppPage() {
                             {
                               id: tempId,
                               author: computedLabel,
-                              authorRankBadge: myRankPct,
+                              authorRankBadge: myRankLabel,
                               anonNum: myNum,
                               ...(replyToLabel ? { replyToLabel } : {}),
                               text,
@@ -1217,14 +1214,14 @@ export default function KomaNaviAppPage() {
                     }
                   }}
                   onCreatePost={(board, anon, title, body, fleaSpot) => {
-                    const rankBadge = formatRankTopBadge(exp, uni, peerDriftPts);
+                    const rankLabel = formatCommunityRankLabel(exp, uni, peerDriftPts);
                     const tempId = `p_${Date.now()}`;
                     setPosts((prev) => [
                       {
                         id: tempId,
                         board,
                         author: anon ? '匿名' : `${nickname || 'ゲスト'}`,
-                        authorRankBadge: rankBadge.compact,
+                        authorRankBadge: rankLabel,
                         anon,
                         isMine: true,
                         time: 'たった今',
@@ -1263,7 +1260,6 @@ export default function KomaNaviAppPage() {
                   }}
                   onHidePost={(id) => {
                     setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, hidden: true } : p)));
-                    showToast('投稿を非表示にしました');
                   }}
                   onRestoreHiddenPosts={() => setPosts((prev) => prev.map((p) => ({ ...p, hidden: false })))}
                   onToast={showToast}
@@ -1285,11 +1281,26 @@ export default function KomaNaviAppPage() {
                   onToast={showToast}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
-                  showDelayedTip={!dismissedTips.includes('timetable')}
+                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 1 && !dismissedTips.includes('timetable')}
                   onDismissTip={() => {
                     if (!dismissedTips.includes('timetable')) {
                       setDismissedTips((prev) => [...prev, 'timetable']);
                     }
+                  }}
+                  onPublishCourseAiTip={(courseCode, tipText, attribution) => {
+                    const summaryLine = tipText.replace(/\n+/g, ' ').slice(0, 120);
+                    setCourseCatalog((prev) =>
+                      prev.map((c) =>
+                        c.courseCode === courseCode || c.title === courseCode
+                          ? {
+                              ...c,
+                              aiStudyTips: [summaryLine, ...c.aiStudyTips.slice(0, 2)],
+                              copyrightSafeNotice: attribution,
+                              lastAiSyncedAt: 'たった今 公開更新済',
+                            }
+                          : c
+                      )
+                    );
                   }}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
                   onSelectPlan={setActivePlan}
@@ -1370,7 +1381,7 @@ export default function KomaNaviAppPage() {
                           ? {
                               ...t,
                               officialTier: 'official_verified',
-                              sub: `${payload.organizationName} (${payload.departmentRole}) · 公式認証済`,
+                              sub: `${payload.organizationName} · ${payload.departmentRole} · 公式認証済`,
                               messages: [
                                 ...t.messages,
                                 {
@@ -1457,11 +1468,10 @@ export default function KomaNaviAppPage() {
                   selectedCampus={selectedCampus}
                   campusData={campusData}
                   radiusMeters={mapRadiusMeters}
-                  crowdSpots={crowdSpots}
-                  miniGathers={miniGathers}
+                  friendNotes={friendNotes}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
-                  showDelayedTip={!dismissedTips.includes('map')}
+                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 3 && !dismissedTips.includes('map')}
                   onDismissTip={() => {
                     if (!dismissedTips.includes('map')) {
                       setDismissedTips((prev) => [...prev, 'map']);
@@ -1478,54 +1488,11 @@ export default function KomaNaviAppPage() {
                     }
                   }}
                   onSelectCampus={setSelectedCampus}
-                  onVoteCrowdSpot={(spotId) => {
-                    const levels: ('余裕' | '普通' | '混雑')[] = ['余裕', '普通', '混雑'];
-                    setCrowdSpots((prev) =>
-                      prev.map((sp) => {
-                        if (sp.id !== spotId) return sp;
-                        const nextLv = levels[(levels.indexOf(sp.level) + 1) % levels.length];
-                        return { ...sp, level: nextLv, votes: sp.votes + 1 };
-                      })
-                    );
-                  }}
-                  onJoinMiniGather={(gatherId) => {
-                    setMiniGathers((prev) =>
-                      prev.map((g) => {
-                        if (g.id !== gatherId) return g;
-                        const nextJoin = !g.joined;
-                        showToast(nextJoin ? `「${g.spot}」へ参加意思を送りました` : '参加を取り消しました');
-                        return {
-                          ...g,
-                          joined: nextJoin,
-                          spotsLeft: Math.max(0, g.spotsLeft + (nextJoin ? -1 : 1)),
-                        };
-                      })
-                    );
-                  }}
-                  onCreateMiniGather={(spot, title) => {
-                    setMiniGathers((prev) => [
-                      {
-                        id: `mg_${Date.now()}`,
-                        campus: selectedCampus,
-                        authorName: nickname || 'ゲスト',
-                        doodleIdx,
-                        spot,
-                        title,
-                        remainingMin: 45,
-                        spotsLeft: 2,
-                        joined: true,
-                      },
-                      ...prev,
-                    ]);
-                    showToast(`${selectedCampus}マップに45分限定の即席募集を公開しました`);
-                  }}
-                  onSendMessageFromMap={(threadId, friendName) => {
+                  onSendMessageFromMap={(threadId) => {
                     switchChapter(2);
                     setTimeout(() => {
                       if (dmThreads.some((t) => t.id === threadId)) {
                         setActiveDmId(threadId);
-                      } else {
-                        showToast(`${friendName}へのトークを開きました`);
                       }
                     }, 220);
                   }}
@@ -1545,11 +1512,12 @@ export default function KomaNaviAppPage() {
                   myPrivateCustomCards={myPrivateCustomCards}
                   myFreeSlotLabels={(() => {
                     const busy = new Set((plans[activePlan] ?? []).map((c) => `${c.day}-${c.period}`));
-                    const dayLabels = ['月曜', '火曜', '水曜', '木曜', '金曜'];
+                    const dayLabels = ['月曜', '火曜', '水曜', '金曜', '木曜'];
+                    const orderedDays = ['月曜', '火曜', '水曜', '木曜', '金曜'];
                     const free: string[] = [];
                     for (let d = 0; d < 5; d++) {
                       for (let p = 1; p <= 5; p++) {
-                        if (!busy.has(`${d}-${p}`)) free.push(`${dayLabels[d]} ${p}限`);
+                        if (!busy.has(`${d}-${p}`)) free.push(`${orderedDays[d] ?? dayLabels[d]} ${p}限`);
                       }
                     }
                     return free;
@@ -1567,7 +1535,7 @@ export default function KomaNaviAppPage() {
                   myPhotos={myPhotos}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
-                  showDelayedTip={!dismissedTips.includes('komatomo')}
+                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 4 && !dismissedTips.includes('komatomo')}
                   onDismissTip={() => {
                     if (!dismissedTips.includes('komatomo')) {
                       setDismissedTips((prev) => [...prev, 'komatomo']);
@@ -1593,7 +1561,7 @@ export default function KomaNaviAppPage() {
                   }}
                   onCreatePrivateKonomiCard={(label) => {
                     setMyPrivateCustomCards((prev) => (prev.includes(label) ? prev : [label, ...prev]));
-                    showToast(`個人メモ「${label}」を非公開で追加しました（他ユーザーには公開されません）`);
+                    showToast(`個人メモ「${label}」を非公開で追加しました`);
                   }}
                   onUpdateMyKomaProfile={(next) => {
                     setMyKonomiCards(next.konomiCards);
@@ -1664,7 +1632,7 @@ export default function KomaNaviAppPage() {
                                   from: 'me',
                                   type: 'onetime',
                                   scene: 'campus_coffee',
-                                  label: '1回表示の写真 (10秒)',
+                                  label: '1回表示の写真 · 10秒',
                                   opened: false,
                                   time: 'たった今',
                                 },
@@ -1673,7 +1641,7 @@ export default function KomaNaviAppPage() {
                           : t
                       )
                     );
-                    showToast('1回表示の写真（10秒）を送信しました');
+                    showToast('1回表示の写真 · 10秒を送信しました');
                   }}
                   onMarkOneTimeOpened={(kthId, msgId) =>
                     setKomaThreads((prev) =>
@@ -1772,7 +1740,7 @@ export default function KomaNaviAppPage() {
               onSkip={() => {
                 setTutorialLiveActive(false);
                 setTutorialSeen(true);
-                showToast('チュートリアルをスキップしました（マイページからいつでも再開可）');
+                showToast('チュートリアルをスキップしました · マイページからいつでも再開可');
               }}
             />
           )}
@@ -1870,20 +1838,22 @@ export default function KomaNaviAppPage() {
           initialQuery={courseSearchQuery}
           initialCourseCode={courseSearchTargetCode}
           catalog={courseCatalog}
+          byokAiProvider={byokAiProvider}
+          byokApiKey={byokGeminiKey}
           onClose={() => {
             setCourseSearchOpen(false);
             setCourseSearchTargetCode(null);
           }}
           onAddToTimetable={handleAddSingleCourse}
           onAddCourseReview={(courseCode, review) => {
-            const rankBadge = formatRankTopBadge(exp, uni, peerDriftPts);
+            const communityRank = formatCommunityRankLabel(exp, uni, peerDriftPts);
             setCourseCatalog((prev) =>
               prev.map((c) => {
                 if (c.courseCode !== courseCode) return c;
                 const nextReviews = [
                   {
                     id: `cr_${Date.now()}`,
-                    authorLabel: `匿名 (${rankBadge.compact})`,
+                    authorLabel: `匿名 · ${communityRank}`,
                     overall: review.overall,
                     easiness: review.easiness,
                     fulfillment: review.fulfillment,
@@ -1927,9 +1897,19 @@ export default function KomaNaviAppPage() {
               });
             }
           }}
-          onUpdateCourseTips={(courseCode, aiStudyTips) => {
+          onUpdateCourseTips={(courseCode, aiStudyTips, attribution) => {
             setCourseCatalog((prev) =>
-              prev.map((c) => (c.courseCode === courseCode ? { ...c, aiStudyTips } : c))
+              prev.map((c) =>
+                c.courseCode === courseCode
+                  ? {
+                      ...c,
+                      aiStudyTips,
+                      ...(attribution
+                        ? { copyrightSafeNotice: attribution, lastAiSyncedAt: 'たった今 公開更新済' }
+                        : {}),
+                    }
+                  : c
+              )
             );
           }}
           onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}

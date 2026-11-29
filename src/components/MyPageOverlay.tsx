@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile } from '@/data/constants';
-import { USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
+import { GEMINI_FREE_KEY_URL, USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import { UserAvatar } from '@/components/UserAvatar';
 import type { AccountRoleMode, ByokAiProvider, FontPresetId, ThemeMode, UniversityName } from '@/types/komanavi';
@@ -38,9 +38,9 @@ export function RankSheet({
         <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-[15px] font-bold text-[#111111]">キャンパスランク ({uni} 内上位%)</h3>
+            <h3 className="text-[15px] font-bold text-[#111111]">キャンパスランク · {uni}</h3>
             <p className="text-[11px] text-[#71717A] leading-[1.65] mt-0.5">
-              コミュニティ投稿・コメント・共感でのみ増える「{RANK_POINT_UNIT}」から上位%を自動算出し、学内順位の変動で自動昇格／降格します（総長は上位1%確定）。
+              コミュニティ投稿・コメント・共感でのみ増える「{RANK_POINT_UNIT}」から上位割合を自動算出し、学内順位の変動で自動昇格／降格します。総長は上位1%到達者が対象です。
             </p>
           </div>
           <button onClick={onClose} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0">
@@ -66,7 +66,7 @@ export function RankSheet({
                 {exp} {RANK_POINT_UNIT}
               </div>
               <div className="text-[10px] text-[#71717A]">
-                {next ? `次ランク(上位${next.topPct}%)まで ${Math.max(1, next.exp - exp)}` : '上位1%圏到達'}
+                {next ? `次ランク 上位${next.topPct}% まで ${Math.max(1, next.exp - exp)}` : '上位1%圏到達'}
               </div>
             </div>
           </div>
@@ -335,18 +335,18 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           </div>
         </div>
 
-        {/* AI Tutor BYOK Local API Key Card (Gemini & OpenAI ChatGPT Only) */}
+        {/* AI API Integration Card — User Registered API Priority / App Gemini Default */}
         <div className="p-3.5 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2.5">
           <div>
-            <div className="text-[12.5px] font-bold text-[#111111]">マイAI API 連携 (Gemini / ChatGPT)</div>
+            <div className="text-[12.5px] font-bold text-[#111111]">マイAI API 連携 · Gemini / ChatGPT</div>
             <p className="text-[10.5px] text-[#71717A] leading-[1.65] mt-0.5">
-              ご自身の Gemini または OpenAI(ChatGPT) APIキーを端末内に保存して時間割AIと接続します（利用料は各社へ直接課金・アプリ手数料ゼロ）。
+              通常は公式Gemini APIで公開AIガイドを生成します。ご自身のキーを登録すると、ご自身のAPIで生成・登録・公開できます。
             </p>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             {([
               { id: 'gemini' as const, label: 'Google Gemini' },
-              { id: 'openai' as const, label: 'ChatGPT (OpenAI)' },
+              { id: 'openai' as const, label: 'ChatGPT · OpenAI' },
             ]).map((prov) => {
               const active = (props.byokAiProvider ?? 'gemini') === prov.id;
               return (
@@ -363,12 +363,23 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               );
             })}
           </div>
+          {(props.byokAiProvider ?? 'gemini') === 'gemini' && (
+            <a
+              href={GEMINI_FREE_KEY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2 px-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[11px] font-bold flex items-center justify-between hover:border-[#111111] smooth-tap"
+            >
+              <span>Gemini APIキーを無料で取得する · Google AI Studio</span>
+              <span>↗</span>
+            </a>
+          )}
           <div className="flex items-center gap-2">
             <input
               type="password"
               value={byokDraft}
               onChange={(e) => setByokDraft(e.target.value)}
-              placeholder={(props.byokAiProvider ?? 'gemini') === 'openai' ? 'sk-... (OpenAI APIキー)' : 'AIza... (Gemini APIキー)'}
+              placeholder={(props.byokAiProvider ?? 'gemini') === 'openai' ? 'sk-... OpenAI APIキー' : 'AIza... Gemini APIキー'}
               className="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[11.5px] font-num"
             />
             <button
@@ -393,7 +404,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         <div className="p-3.5 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7]">
           <div className="flex items-center justify-between mb-2.5">
             <div>
-              <div className="text-[12.5px] font-bold text-[#111111]">落書きアバター (No.01〜No.35)</div>
+              <div className="text-[12.5px] font-bold text-[#111111]">落書きアバター · No.01〜No.35</div>
               <div className="text-[10.5px] text-[#71717A]">
                 現在: {props.customPhotoUrl ? 'アップロード写真' : `No.${curDoodle.no} ${curDoodle.name}`}
               </div>
@@ -460,7 +471,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               props.fontId === 'custom' ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
             }`}
           >
-            <span>マイフォントを読み込む (.ttf / .otf / .woff2)</span>
+            <span>マイフォントを読み込む · .ttf / .otf / .woff2</span>
             <input
               type="file"
               accept=".ttf,.otf,.woff,.woff2"
@@ -479,7 +490,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         >
           <div>
             <div className="text-[12.5px] font-bold text-[#111111]">
-              キャンパスランク: Lv.{rank.lv} {rank.label} (学内上位 {rankData.topPercent}%)
+              キャンパスランク: Lv.{rank.lv} {rank.label} · 学内上位 {rankData.topPercent}%
             </div>
             <div className="font-num text-[10.5px] text-[#71717A] mt-0.5 leading-[1.5]">
               推定 {rankData.estimatedRank.toLocaleString()}位/{rankData.activeUsers.toLocaleString()}人 · コミュニティ{RANK_POINT_UNIT}で自動昇格/降格 ›
@@ -542,7 +553,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />}
               </div>
               <div className="text-[10.5px] text-[#71717A] leading-[1.55]">
-                アプリ閉鎖中も公開スペース(+300m〜1km)入域〜退出まで自動公開（圏外時は自動非表示）
+                アプリ閉鎖中も公開スペース +300m〜1km 入域〜退出まで自動公開 · 圏外時は自動非表示
               </div>
             </div>
             <button
@@ -572,7 +583,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[#111111]">1限 15分前リマインド</div>
-                <div className="text-[10.5px] text-[#71717A]">授業開始15分前 (08:45) にローカル通知</div>
+                <div className="text-[10.5px] text-[#71717A]">授業開始15分前 · 08:45 にローカル通知</div>
               </div>
               <button
                 onClick={props.onToggleFirstPeriodReminder}
@@ -620,7 +631,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[#111111]">OSカレンダー連携</div>
-                <div className="text-[10.5px] text-[#71717A]">時間割・試験日を端末カレンダーへ同期 (.ics)</div>
+                <div className="text-[10.5px] text-[#71717A]">時間割・試験日を端末カレンダーへ同期 .ics</div>
               </div>
               <button
                 onClick={props.onToggleCalendar}
@@ -664,7 +675,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           )}
           {props.onClearBlockedAuthors && (props.blockedAuthorsCount ?? 0) > 0 && (
             <button onClick={props.onClearBlockedAuthors} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
-              <span className="font-medium text-[#111111]">ブロック中の投稿者を解除 ({props.blockedAuthorsCount})</span>
+              <span className="font-medium text-[#111111]">ブロック中の投稿者を解除 · {props.blockedAuthorsCount}名</span>
               <span className="text-[#71717A]">›</span>
             </button>
           )}
@@ -673,7 +684,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <span className="text-[#71717A]">›</span>
           </button>
           <button onClick={() => props.onOpenLegalCenter?.('privacy')} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
-            <span className="font-medium text-[#111111]">プライバシーポリシー (APPI準拠)</span>
+            <span className="font-medium text-[#111111]">プライバシーポリシー · APPI準拠</span>
             <span className="text-[#71717A]">›</span>
           </button>
           <button onClick={() => props.onOpenLegalCenter?.('copyright')} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
@@ -701,7 +712,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[#FFFFFF] rounded-3xl p-5 border border-[#E4E4E7] shadow-lg">
             <h3 className="text-[15px] font-bold text-[#111111]">アカウントを削除しますか？</h3>
             <p className="text-[12px] text-[#71717A] mt-1.5 leading-relaxed">
-              退会すると保存した時間割・ランク（EXP）・プロフィール設定がすべて削除されます。
+              退会すると保存した時間割・ランク・貢献Pt・プロフィール設定がすべて削除されます。
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#111111]">
@@ -745,7 +756,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               }}
               className="mt-4 w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold"
             >
-              スキャンして友だち追加 (+50 EXP)
+              スキャンして友だち追加 · +50 EXP
             </button>
           </div>
         </div>

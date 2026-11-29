@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { DOODLE_LIST } from '@/data/constants';
+import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 
 interface ContextualTipBannerProps {
@@ -13,7 +14,7 @@ interface ContextualTipBannerProps {
 }
 
 /**
- * One-time zero-point contextual reminder banner (permanently dismissed once acknowledged).
+ * One-time chapter modal guide popup. Once dismissed via OK, permanently recorded and never shown again.
  */
 export function ContextualTipBanner({
   doodleIdx,
@@ -26,28 +27,29 @@ export function ContextualTipBanner({
   const mascot = DOODLE_LIST[mascotIdx] ?? DOODLE_LIST[0];
 
   return (
-    <div className="mx-4 mt-2.5 mb-1 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center gap-3 anim-pop shadow-sm">
-      <div className="shrink-0">
-        <UserAvatar doodleIdx={mascotIdx} sizeClass="w-9 h-9" />
-      </div>
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="font-num text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
-            案内 · {badge}
-          </span>
-          <span className="text-[10px] font-semibold text-[#71717A] truncate">
-            {mascot.name}からの一度きり確認メモ
-          </span>
+    <ModalPortal>
+      <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
+        <div className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px] anim-fade" />
+        <div className="relative w-full max-w-[360px] rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] p-5 shadow-xl anim-pop space-y-3.5 text-center">
+          <div className="flex items-center justify-center gap-2">
+            <span className="font-num text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF]">
+              ガイド · {badge}
+            </span>
+          </div>
+          <div className="flex flex-col items-center gap-2">
+            <UserAvatar doodleIdx={mascotIdx} sizeClass="w-14 h-14" />
+            <span className="text-[11px] font-bold text-[#71717A]">{mascot.name}からのご案内</span>
+          </div>
+          <p className="text-[12px] text-[#111111] leading-[1.72] tracking-[0.015em] whitespace-pre-line">{text}</p>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+          >
+            OK · 次回から表示しない
+          </button>
         </div>
-        <p className="text-[11.5px] text-[#111111] leading-[1.68] tracking-[0.015em] whitespace-pre-line">{text}</p>
       </div>
-      <button
-        type="button"
-        onClick={onDismiss}
-        className="px-2.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[10px] font-bold shrink-0 hover:border-[#111111] smooth-tap"
-      >
-        確認済 ✓
-      </button>
-    </div>
+    </ModalPortal>
   );
 }

@@ -99,19 +99,19 @@ export async function scheduleFirstPeriodReminder(
         notifications: [
           {
             id: 101,
-            title: 'まもなく1限 (15分前)',
+            title: 'まもなく1限 · 15分前',
             body: `${label} の開始15分前です`,
             schedule: { on: { hour: 8, minute: 45 }, repeats: true },
           },
         ],
       });
-      return { ok: true, message: '1限15分前 (08:45) 通知をセットしました' };
+      return { ok: true, message: '1限15分前 · 08:45 通知をセットしました' };
     } catch {
       return { ok: false, message: 'ローカル通知のスケジュールに失敗しました' };
     }
   }
 
-  return { ok: true, message: `1限15分前リマインドをONにしました (${label})` };
+  return { ok: true, message: `1限15分前リマインドをONにしました · ${label}` };
 }
 
 /**
@@ -139,7 +139,7 @@ export function exportTimetableIcs(uniName: string, courses: TimetableCourse[]):
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//KomaNavi//Campus Timetable//JP',
-    `X-WR-CALNAME:${uniName} 時間割 (コマナビ)`,
+    `X-WR-CALNAME:${uniName} 時間割 コマナビ`,
   ];
 
   // Anchor to Monday 2027-04-12 + day offset
@@ -225,8 +225,8 @@ export function startCampusGeofenceWatch(params: {
           distanceMeters: dist,
           nativeBackgroundCapable: Capacitor.isNativePlatform(),
           statusText: inside
-            ? `公開スペース入域検知 (${dist}m圏内) · 在圏中のみ自動公開中`
-            : `公開スペース外 (${dist}m) · 範囲外のため位置表示を自動OFF中`,
+            ? `公開スペース入域検知 ${dist}m圏内 · 在圏中のみ自動公開中`
+            : `公開スペース外 ${dist}m · 範囲外のため位置表示を自動OFF中`,
         });
       },
       () => {
@@ -235,8 +235,8 @@ export function startCampusGeofenceWatch(params: {
           distanceMeters: null,
           nativeBackgroundCapable: Capacitor.isNativePlatform(),
           statusText: Capacitor.isNativePlatform()
-            ? '常時ジオフェンス待機中 (入域〜退出まで自動公開)'
-            : '自動ジオフェンス監視ON (入域〜退出で自動切替)',
+            ? '常時ジオフェンス待機中 · 入域〜退出まで自動公開'
+            : '自動ジオフェンス監視ON · 入域〜退出で自動切替',
         });
       },
       { enableHighAccuracy: true, maximumAge: 15_000, timeout: 10_000 }

@@ -1,5 +1,9 @@
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { ByokAiProvider } from '@/types/komanavi';
 import type { ParsedCourseDraft } from '@/lib/timetableParser';
+
+export const GEMINI_FREE_KEY_URL = 'https://aistudio.google.com/apikey';
+const APP_DEFAULT_GEMINI_KEY = process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '';
 
 export interface ByokAiCapabilityItem {
   id: string;
@@ -106,6 +110,171 @@ export async function callUserByokAi(params: {
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'ネットワーク接続に失敗しました' };
   }
+}
+
+/**
+ * Hybrid AI Generation Routing:
+ * 1) If user has registered their own Gemini or ChatGPT API key -> generate & publish via USER key.
+ * 2) Otherwise -> generate & publish via App Default Gemini API / Supabase `crawl-syllabus-tips`.
+ */
+export async function generateWithPreferredAi(params: {
+  userProvider?: ByokAiProvider;
+  userApiKey?: string;
+  systemPrompt: string;
+  userPrompt: string;
+}): Promise<{
+  ok: boolean;
+  text?: string;
+  source: 'user-byok' | 'app-gemini' | 'local-fallback';
+  attributionLabel: string;
+  error?: string;
+}> {
+  const userKey = params.userApiKey?.trim() ?? '';
+  if (userKey) {
+    const provider = params.userProvider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
+    const res = await callUserByokAi({
+      provider,
+      apiKey: userKey,
+      systemPrompt: params.systemPrompt,
+      userPrompt: params.userPrompt,
+    });
+    if (res.ok && res.text) {
+      return {
+        ok: true,
+        text: res.text,
+        source: 'user-byok',
+        attributionLabel: `${provider === 'openai' ? 'ユーザー登録ChatGPT' : 'ユーザー登録Gemini'} APIで生成・公開`,
+      };
+    }
+    return {
+      ok: false,
+      source: 'local-fallback',
+      attributionLabel: 'ローカル構造化要約',
+      error: res.error,
+    };
+  }
+
+  if (APP_DEFAULT_GEMINI_KEY) {
+    const appRes = await callUserByokAi({
+      provider: 'gemini',
+      apiKey: APP_DEFAULT_GEMINI_KEY,
+      systemPrompt: params.systemPrompt,
+      userPrompt: params.userPrompt,
+    });
+    if (appRes.ok && appRes.text) {
+      return {
+        ok: true,
+        text: appRes.text,
+        source: 'app-gemini',
+        attributionLabel: '公式Gemini APIで生成・公開',
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    source: 'local-fallback',
+    attributionLabel: '公式Gemini API連携待機 · ローカル構造化要約',
+  };
+}
+
+export async function generateAndPublishCourseTips(params: {
+  universityName: string;
+  courseTitle: string;
+  professor: string;
+  evalBreakdown: string;
+  userProvider?: ByokAiProvider;
+  userApiKey?: string;
+}): Promise<{
+  tips: string[];
+  attribution: string;
+  source: 'user-byok' | 'app-gemini' | 'local-fallback';
+}> {
+  const userKey = params.userApiKey?.trim() ?? '';
+  if (userKey) {
+    const provider = params.userProvider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
+    const prompt = `${params.universityName}「${params.courseTitle}」担当：${params.professor}、評価：${params.evalBreakdown}。著作権を侵害しない試験対策・履修攻略の要点を日本語3行のJSON {"aiStudyTips":["...","...","..."]} のみで出力してください。`;
+    const userRes = await callUserByokAi({
+      provider,
+      apiKey: userKey,
+      systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
+      userPrompt: prompt,
+    });
+    if (userRes.ok && userRes.text) {
+      try {
+        const cleaned = userRes.text.replace(/```json\s*|```/gi, '').trim();
+        const parsed = JSON.parse(cleaned) as { aiStudyTips?: string[] };
+        if (Array.isArray(parsed.aiStudyTips) && parsed.aiStudyTips.length > 0) {
+          return {
+            tips: parsed.aiStudyTips,
+            attribution: `ユーザー登録${provider === 'openai' ? 'ChatGPT' : 'Gemini'} APIで生成・登録公開`,
+            source: 'user-byok',
+          };
+        }
+      } catch {
+        return {
+          tips: userRes.text.split('\n').map((s) => s.replace(/^[-•\d.\s]+/, '').trim()).filter(Boolean).slice(0, 3),
+          attribution: `ユーザー登録${provider === 'openai' ? 'ChatGPT' : 'Gemini'} APIで生成・登録公開`,
+          source: 'user-byok',
+        };
+      }
+    }
+  }
+
+  if (APP_DEFAULT_GEMINI_KEY) {
+    const prompt = `${params.universityName}「${params.courseTitle}」担当：${params.professor}、評価：${params.evalBreakdown}。著作権を侵害しない履修・試験対策3箇条をJSON {"aiStudyTips":["...","...","..."]} のみで出力してください。`;
+    const defRes = await callUserByokAi({
+      provider: 'gemini',
+      apiKey: APP_DEFAULT_GEMINI_KEY,
+      systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
+      userPrompt: prompt,
+    });
+    if (defRes.ok && defRes.text) {
+      try {
+        const cleaned = defRes.text.replace(/```json\s*|```/gi, '').trim();
+        const parsed = JSON.parse(cleaned) as { aiStudyTips?: string[] };
+        if (Array.isArray(parsed.aiStudyTips) && parsed.aiStudyTips.length > 0) {
+          return {
+            tips: parsed.aiStudyTips,
+            attribution: '公式Gemini APIで生成・登録公開',
+            source: 'app-gemini',
+          };
+        }
+      } catch {
+        // continue to Edge Function fallback
+      }
+    }
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase.functions.invoke('crawl-syllabus-tips', {
+        body: {
+          universityName: params.universityName,
+          courseTitle: params.courseTitle,
+          professor: params.professor,
+        },
+      });
+      if (!error && Array.isArray(data?.aiStudyTips) && data.aiStudyTips.length > 0) {
+        return {
+          tips: data.aiStudyTips as string[],
+          attribution: '公式Gemini API · Supabase同期により生成・公開',
+          source: 'app-gemini',
+        };
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return {
+    tips: [
+      `${params.evalBreakdown}の配点比率を軸に、平常点・提出課題の締切管理を徹底すると評価が安定します。`,
+      `公開シラバス上の到達目標キーワードを中心に、論点ごとの要点を3行で整理するのが有効です。`,
+    ],
+    attribution: '公開シラバス構造化サマリー · 登録公開済',
+    source: 'local-fallback',
+  };
 }
 
 export async function extractTimetableWithByokVision(params: {

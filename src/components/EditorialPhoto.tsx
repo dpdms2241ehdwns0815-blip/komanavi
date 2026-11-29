@@ -132,7 +132,7 @@ export function KomaPhotoAvatar({
   sizeClass?: string;
 }) {
   return (
-    <div className={`${sizeClass} rounded-full overflow-hidden border border-[#E4E4E7] shrink-0 bg-[#F4F4F5]`}>
+    <div className={`${sizeClass} rounded-full overflow-hidden border border-[#E4E4E7] shrink-0 bg-[#FFFFFF] komanavi-white-surface-dark`}>
       <EditorialPhoto scene={photo?.scene ?? 'campus_coffee'} customUrl={photo?.customUrl} />
     </div>
   );

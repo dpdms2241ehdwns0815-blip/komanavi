@@ -300,7 +300,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
 
   const handleSaveMyCard = () => {
     if (draftSpecs.bio.trim().length < 30) {
-      props.onToast?.(`自己紹介文は最低30文字以上入力してください（現在 ${draftSpecs.bio.trim().length}文字）`);
+      props.onToast?.(`自己紹介文は最低30文字以上入力してください · 現在 ${draftSpecs.bio.trim().length}文字`);
       return;
     }
     props.onUpdateMyKomaProfile({
@@ -356,7 +356,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             title="1日10回無料 + 追加いいね購入"
             className="font-num text-[9.5px] font-bold px-2.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] shrink-0 smooth-tap"
           >
-            ♥ 残{likesLeft} (無料{freeLeft}/{dailyLimit}{bonusLikes > 0 ? `+${bonusLikes}` : ''}) +
+            ♥ 残{likesLeft} · 無料{freeLeft}/{dailyLimit}{bonusLikes > 0 ? `+${bonusLikes}` : ''} +
           </button>
         </div>
         <div className="flex items-center gap-1.5">
@@ -423,7 +423,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
               }`}
             >
-              絞り込み{activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
+              絞り込み{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
             </button>
           </div>
         </div>
@@ -432,7 +432,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         {filterDrawerOpen && (
           <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2 anim-pop">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-[#111111]">詳細検索条件 (10項目)</span>
+              <span className="text-[11px] font-bold text-[#111111]">詳細検索条件 · 10項目</span>
               {activeFilterCount > 0 && (
                 <button
                   type="button"
@@ -588,7 +588,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           {[
             { id: 'all' as const, label: 'すべて' },
             { id: 'konomi' as const, label: '好み一致' },
-            { id: 'footprints' as const, label: `足あと (${props.profiles.filter((p) => p.footprintAt).length})` },
+            { id: 'footprints' as const, label: `足あと ${props.profiles.filter((p) => p.footprintAt).length}` },
             { id: 'free' as const, label: '空きコマ合う' },
           ].map((tab) => (
             <button
@@ -739,7 +739,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   <div>
                     <h3 className="text-[14.5px] font-bold text-[#111111]">{msgLikeTarget.name}にメッセージ付きいいね</h3>
                     <p className="text-[10.5px] text-[#71717A]">
-                      共通の好みカードに触れると話しかけやすくなります (本日残 {likesLeft}/{dailyLimit}回)
+                      共通の好みカードに触れると話しかけやすくなります · 本日残 {likesLeft}/{dailyLimit}回
                     </p>
                   </div>
                 </div>
@@ -795,7 +795,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
               <div className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#111111]">マイコマ友カード</h3>
-                  <p className="text-[10.5px] text-[#71717A]">目的バッジ・公式好みカード20種・自己紹介(30字以上)</p>
+                  <p className="text-[10.5px] text-[#71717A]">目的バッジ・公式好みカード20種・自己紹介30字以上</p>
                 </div>
                 <button
                   onClick={() => setMyEditOpen(false)}
@@ -809,7 +809,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 {/* Purpose Badge Picker + Visibility & Gender Controls */}
                 <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
                   <div>
-                    <span className="block text-[11px] font-bold text-[#111111] mb-1.5">目的バッジ (ミスマッチ防止)</span>
+                    <span className="block text-[11px] font-bold text-[#111111] mb-1.5">目的バッジ · ミスマッチ防止</span>
                     <div className="flex flex-wrap gap-1.5">
                       {KOMA_PURPOSE_BADGES.map((badge) => (
                         <button
@@ -861,7 +861,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     <div className="flex items-center gap-2">
                       <KomaPhotoAvatar photo={draftPhotos[0]} sizeClass="w-7 h-7" />
                       <div>
-                        <span className="text-[12px] font-bold text-[#111111] block leading-tight">写真 ({draftPhotos.length}/5)</span>
+                        <span className="text-[12px] font-bold text-[#111111] block leading-tight">写真 · {draftPhotos.length}/5</span>
                         <span className="text-[9.5px] text-[#71717A]">1枚目が代表プロフィール画像になります</span>
                       </div>
                     </div>
@@ -910,7 +910,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 {/* Official 20 Konomi Cards (Strictly Official Displayed; Custom Creation Kept Private & Never Public) */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-bold text-[#111111]">公式好みカード 全20種 ({draftKonomi.length}枚選択)</span>
+                    <span className="text-[12px] font-bold text-[#111111]">公式好みカード 全20種 · {draftKonomi.length}枚選択</span>
                     <span className="text-[9.5px] text-[#71717A]">共通マッチは公式カード基準</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -940,7 +940,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   {/* Private User-Created Konomi Note (Strictly Non-Public) */}
                   <div className="p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
                     <div className="text-[10px] font-bold text-[#71717A]">
-                      オリジナル記録メモ（非公開 · 他ユーザー一覧には表示されません）
+                      オリジナル記録メモ · 非公開
                     </div>
                     <div className="flex items-center gap-1.5">
                       <input
@@ -954,7 +954,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                             handleCreatePrivateCard();
                           }
                         }}
-                        placeholder="個人用好みメモ (例: 深夜ドライブ)"
+                        placeholder="個人用好みメモ 例: 深夜ドライブ"
                         className="flex-1 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11px]"
                       />
                       <button
@@ -980,7 +980,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 {/* Self Intro (>= 30 characters enforced) */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-semibold text-[#71717A]">自己紹介文 (必須・最低30文字)</label>
+                    <label className="block text-[11px] font-semibold text-[#71717A]">自己紹介文 · 必須最低30文字</label>
                     <span
                       className={`font-num text-[10px] font-bold ${
                         draftSpecs.bio.trim().length >= 30 ? 'text-[#10B981]' : 'text-[#EF4444]'
@@ -1001,13 +1001,13 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 {/* Selectable Scroll Pickers for Specs; ONLY meetPref is Free Text */}
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { key: 'height' as const, label: '身長 (選択)', opts: HEIGHT_OPTIONS },
-                    { key: 'birthplace' as const, label: '出身地 (選択)', opts: PREFECTURES_47 },
-                    { key: 'mbti' as const, label: 'MBTI (選択)', opts: MBTI_OPTIONS },
-                    { key: 'alcohol' as const, label: 'お酒 (選択)', opts: ALCOHOL_OPTIONS },
-                    { key: 'smoking' as const, label: 'タバコ (選択)', opts: SMOKING_OPTIONS },
-                    { key: 'holiday' as const, label: '休日 (選択)', opts: HOLIDAY_OPTIONS },
-                    { key: 'replyPace' as const, label: '連絡頻度 (選択)', opts: REPLY_PACE_OPTIONS },
+                    { key: 'height' as const, label: '身長', opts: HEIGHT_OPTIONS },
+                    { key: 'birthplace' as const, label: '出身地', opts: PREFECTURES_47 },
+                    { key: 'mbti' as const, label: 'MBTI', opts: MBTI_OPTIONS },
+                    { key: 'alcohol' as const, label: 'お酒', opts: ALCOHOL_OPTIONS },
+                    { key: 'smoking' as const, label: 'タバコ', opts: SMOKING_OPTIONS },
+                    { key: 'holiday' as const, label: '休日', opts: HOLIDAY_OPTIONS },
+                    { key: 'replyPace' as const, label: '連絡頻度', opts: REPLY_PACE_OPTIONS },
                   ].map((f) => (
                     <div key={f.key}>
                       <label className="block text-[10.5px] font-semibold text-[#71717A] mb-1">{f.label}</label>
@@ -1029,7 +1029,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   ))}
                   <div className="col-span-2">
                     <label className="block text-[10.5px] font-semibold text-[#71717A] mb-1">
-                      会うまでの希望 (自由入力)
+                      会うまでの希望 · 自由入力
                     </label>
                     <input
                       type="text"
@@ -1231,7 +1231,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     ? last.type === 'onetime'
                       ? last.opened
                         ? '1回表示の写真 · 開封済み'
-                        : '1回表示の写真 (未確認)'
+                        : '1回表示の写真 · 未確認'
                       : last.text ?? ''
                     : '';
                   return (
@@ -1435,7 +1435,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 <div className="h-full bg-[#EF4444] transition-all duration-1000 ease-linear" style={{ width: `${viewer.secLeft * 10}%` }} />
               </div>
               <div className="flex-1 my-2 rounded-3xl overflow-hidden border border-[#FFFFFF]/15">
-                <EditorialPhoto scene={viewer.scene} caption="1回限定シェア (スクリーンショット禁止)" />
+                <EditorialPhoto scene={viewer.scene} caption="1回限定シェア · スクショ禁止" />
               </div>
               <div className="text-center text-[11px] text-[#FFFFFF]/70 pb-2">
                 プライバシー保護中 · 閉じると開封済みとなり再表示できません
@@ -1454,7 +1454,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
               <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto" />
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-[15.5px] font-bold text-[#111111]">追加いいねパック (BMショップ)</h3>
+                  <h3 className="text-[15.5px] font-bold text-[#111111]">追加いいねパック · BMショップ</h3>
                   <p className="text-[11px] text-[#71717A] whitespace-pre-line leading-[1.68] mt-1">
                     {`毎日無料で 10回 まで「いいね」できます。\n追加パックを購入すると、回数制限を超えてすぐアプローチできます。`}
                   </p>

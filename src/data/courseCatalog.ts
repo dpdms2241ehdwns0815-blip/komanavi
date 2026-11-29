@@ -31,20 +31,20 @@ export const INITIAL_COURSE_CATALOG: CourseCatalogItem[] = RITSUMEI_SYLLABUS.map
   easinessRating: [4.8, 3.3, 4.9, 4.4, 4.0, 3.1, 4.2, 4.7][idx % 8],
   fulfillmentRating: [4.4, 4.5, 4.6, 4.7, 4.3, 4.4, 4.8, 4.2][idx % 8],
   workloadRating: [4.1, 3.8, 4.7, 3.6, 4.2, 3.2, 4.0, 4.6][idx % 8],
-  attendancePolicy: item.tags.includes('#出席重視') ? '出席重視（リアクション提出）' : '試験・課題中心',
+  attendancePolicy: item.tags.includes('#出席重視') ? '出席重視 · リアクション提出' : '試験・課題中心',
   aiStudyTips: [
     `${item.evalBreakdown} — 公開シラバスの評価比率に沿った重点対策が有効です。`,
     `${item.examInfo} — 配布資料の章末キーワードと論点の整理を中心に復習推奨。`,
     item.tags.includes('#六法持込可')
-      ? '条文索引・インデックス貼付ルール（書き込み可否）を事前に確認しておくと安心。'
+      ? '条文索引・インデックス貼付ルールや書き込み可否を事前に確認しておくと安心。'
       : '過去問PDFの転載は行わず、構造化された出題傾向・評価ポイントのみを要約しています。',
   ],
   lastAiSyncedAt: '2026/11/29 定期AI更新済',
-  copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー（試験問題PDF等の著作物転載なし）',
+  copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 試験問題PDF等の著作物転載なし',
   userReviews: [
     {
       id: `cr_${item.courseCode}_1`,
-      authorLabel: '匿名 (Lv.8 3回生)',
+      authorLabel: '匿名 · Lv.8 3回生',
       overall: [5, 4, 5, 5, 4, 4, 5, 5][idx % 8],
       easiness: [5, 3, 5, 4, 4, 3, 4, 5][idx % 8],
       fulfillment: [4, 5, 5, 5, 4, 4, 5, 4][idx % 8],
@@ -70,7 +70,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     credits: 2,
     category: '専門必修',
     evalBreakdown: '期末筆記 70% / 平常点 30%',
-    examInfo: '7/21(火) 2限 · 筆記(六法持込可)',
+    examInfo: '7/21 火 2限 · 筆記 · 六法持込可',
     tags: ['#六法持込可', '#過去問重視', '#レジュメ充実'],
     summary: {
       jp: '意思表示の瑕疵・代理・時効を中心に民法総則の事例処理力を養う法学部コア講義。',
@@ -83,21 +83,21 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     workloadRating: 3.8,
     attendancePolicy: 'リアクションペーパー確認あり',
     aiStudyTips: [
-      '意思表示の瑕疵（93条〜96条）と第三者保護規定の適用関係が頻出論点です。',
+      '意思表示の瑕疵 93条〜96条 と第三者保護規定の適用関係が頻出論点です。',
       '六法持ち込み可のため、重要条文の準用関係だけ条文番号で整理しておくと効率的です。',
     ],
     lastAiSyncedAt: '2026/11/29 定期AI更新済',
-    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー（著作物転載なし）',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 著作物転載なし',
     userReviews: [
       {
         id: 'cr_law1010_1',
-        authorLabel: '匿名 (Lv.9 4回生)',
+        authorLabel: '匿名 · Lv.9 4回生',
         overall: 5,
         easiness: 4,
         fulfillment: 5,
         workload: 4,
         attendance: 'リアクション形式',
-        examFormat: '筆記（六法持込可）',
+        examFormat: '筆記 · 六法持込可',
         comment: '出席はリアクションペーパー形式。過去問通り事例問題が出題されるのでレジュメ中心で安定。',
         createdAt: '2026/11',
       },
@@ -115,28 +115,28 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     credits: 2,
     category: '専門必修',
     evalBreakdown: '期末論述 80% / 小課題 20%',
-    examInfo: '7/22(水) 2限 · 論述試験',
+    examInfo: '7/22 水 2限 · 論述試験',
     tags: ['#論述中心', '#判例百選必須'],
     summary: {
       jp: '基本的人権の保障と違憲審査基準の枠組みを主要最高裁判例から学ぶ基幹科目。',
       en: 'Constitutional rights & judicial review standards taught through landmark Supreme Court cases.',
     },
-    sampleReview: '判例百選の事実概要→争点→判旨（審査基準）の流れを200字でまとめる練習が効く。',
+    sampleReview: '判例百選の事実概要→争点→判旨と審査基準の流れを200字でまとめる練習が効く。',
     overallRating: 4.4,
     easinessRating: 3.5,
     fulfillmentRating: 4.8,
     workloadRating: 3.6,
     attendancePolicy: '小課題提出で確認',
     aiStudyTips: [
-      '表現の自由・法の下の平等・信教の自由における審査基準（厳格/中間/合理性）の使い分けが鍵。',
+      '表現の自由・法の下の平等・信教の自由における厳格・中間・合理性の審査基準の使い分けが鍵。',
       'マクリーン事件・薬事法違憲判決など頻出判例の規範部分を簡潔に言語化しておきましょう。',
     ],
     lastAiSyncedAt: '2026/11/29 定期AI更新済',
-    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー（著作物転載なし）',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 著作物転載なし',
     userReviews: [
       {
         id: 'cr_law1020_1',
-        authorLabel: '匿名 (Lv.8 3回生)',
+        authorLabel: '匿名 · Lv.8 3回生',
         overall: 4,
         easiness: 3,
         fulfillment: 5,
@@ -171,17 +171,17 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     easinessRating: 4.3,
     fulfillmentRating: 4.6,
     workloadRating: 4.0,
-    attendancePolicy: '出席厳格（4回欠席注意）',
+    attendancePolicy: '出席厳格 · 4回欠席注意',
     aiStudyTips: [
       'ペーパーテストがないため毎回の授業参加と期日内のショートプレゼン準備が直結します。',
-      'スライド構成（Hook → 3 Points → Conclusion）をテンプレート化すると時短になります。',
+      'スライド構成 Hook → 3 Points → Conclusion をテンプレート化すると時短になります。',
     ],
     lastAiSyncedAt: '2026/11/29 定期AI更新済',
-    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー（著作物転載なし）',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 著作物転載なし',
     userReviews: [
       {
         id: 'cr_eng1011_1',
-        authorLabel: '匿名 (Lv.7 2回生)',
+        authorLabel: '匿名 · Lv.7 2回生',
         overall: 5,
         easiness: 4,
         fulfillment: 5,
@@ -218,10 +218,10 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     workloadRating: 4.2,
     attendancePolicy: 'ゼミ出席必須',
     aiStudyTips: [
-      '先行研究の要約＋自分の問い（リサーチクエスチョン）を1つ立てると発表評価が上がります。',
+      '先行研究の要約と自分のリサーチクエスチョンを1つ立てると発表評価が上がります。',
     ],
     lastAiSyncedAt: '2026/11/29 定期AI更新済',
-    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー（著作物転載なし）',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 著作物転載なし',
     userReviews: [],
   },
   {
@@ -236,7 +236,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     credits: 2,
     category: '教養',
     evalBreakdown: 'オンライン小テスト 50% / 期末CBT 50%',
-    examInfo: '7/24(金) 2限 · CBT選択式',
+    examInfo: '7/24 金 2限 · CBT選択式',
     tags: ['#CBT試験', '#楽単傾向', '#オンデマンド補助'],
     summary: {
       jp: '相関・回帰・確率分布の基礎を身近な社会データで学ぶ文理共通データリテラシー科目。',
@@ -249,11 +249,11 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     workloadRating: 4.5,
     attendancePolicy: 'オンライン小テスト代替',
     aiStudyTips: [
-      '平均・分散・標準偏差と相関係数の解釈（疑似相関の区別）がCBT頻出です。',
+      '平均・分散・標準偏差と相関係数の解釈・疑似相関の区別がCBT頻出です。',
       '毎週の小テスト問題を復習用メモに残しておくと期末直前の見直しが5分で済みます。',
     ],
     lastAiSyncedAt: '2026/11/29 定期AI更新済',
-    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー（著作物転載なし）',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 著作物転載なし',
     userReviews: [],
   },
   {
@@ -268,7 +268,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     credits: 2,
     category: '専門選択',
     evalBreakdown: '期末筆記 100%',
-    examInfo: '7/25(土) 3限 · 持込不可筆記',
+    examInfo: '7/25 土 3限 · 持込不可筆記',
     tags: ['#持込不可', '#板書重視'],
     summary: {
       jp: '明治維新から高度経済成長期までの産業構造・金融制度の変遷を通史で解説。',
@@ -281,10 +281,10 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
     workloadRating: 3.5,
     attendancePolicy: '板書ノート重要',
     aiStudyTips: [
-      '年代ごとの政策転換（松方財政・傾斜生産方式・ドッジライン等）を因果関係で整理しましょう。',
+      '年代ごとの政策転換・松方財政・傾斜生産方式・ドッジライン等を因果関係で整理しましょう。',
     ],
     lastAiSyncedAt: '2026/11/29 定期AI更新済',
-    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー（著作物転載なし）',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 著作物転載なし',
     userReviews: [],
   },
 ];
@@ -302,7 +302,7 @@ export const NATIONAL_SAMPLE_COURSES: CourseCatalogItem[] = [
     credits: 2,
     category: '教養',
     evalBreakdown: '期末試験 80% / 小レポート 20%',
-    examInfo: '筆記試験（参照物不可）',
+    examInfo: '筆記試験 · 参照物不可',
     tags: ['#論述中心', '#人気教養'],
     summary: {
       jp: '現代社会の制度設計を法的視点から概観する総合科目。講義ノートの論点整理が重要。',
@@ -315,15 +315,15 @@ export const NATIONAL_SAMPLE_COURSES: CourseCatalogItem[] = [
     workloadRating: 3.9,
     attendancePolicy: '小レポート提出時のみ確認',
     aiStudyTips: [
-      '公開シラバス上の到達目標（基礎概念の対比説明）に沿った論述練習が有効です。',
+      '公開シラバス上の到達目標に沿った基礎概念の対比説明の論述練習が有効です。',
       '小レポートの加点を確実に取り、期末の負荷を下げるのが定石です。',
     ],
     lastAiSyncedAt: '2026/11/29 定期AI更新済',
-    copyrightSafeNotice: '公開シラバス＋AI構造化要約（著作物転載なし）',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約 · 著作物転載なし',
     userReviews: [
       {
         id: 'cr_ut_1',
-        authorLabel: '匿名 (Lv.7 2回生)',
+        authorLabel: '匿名 · Lv.7 2回生',
         overall: 5,
         easiness: 4,
         fulfillment: 5,
@@ -364,11 +364,11 @@ export const NATIONAL_SAMPLE_COURSES: CourseCatalogItem[] = [
       'オンライン小テストの締切管理が成績安定のポイントです。',
     ],
     lastAiSyncedAt: '2026/11/29 定期AI更新済',
-    copyrightSafeNotice: '公開シラバス＋AI構造化要約（著作物転載なし）',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約 · 著作物転載なし',
     userReviews: [
       {
         id: 'cr_was_1',
-        authorLabel: '匿名 (Lv.8 3回生)',
+        authorLabel: '匿名 · Lv.8 3回生',
         overall: 5,
         easiness: 4,
         fulfillment: 5,

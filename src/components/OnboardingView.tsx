@@ -56,9 +56,9 @@ const PERM_POPUP_CONFIG: Record<
 > = {
   location: {
     title: '位置情報アクセスを許可しますか？',
-    subtitle: 'キャンパス公開スペース (入域〜退出まで自動公開)',
-    detail: 'アプリを閉じている間も、設定したキャンパス公開スペース（+300m/+500m/+1km）へ入った瞬間から出るまで自動で位置を共有し、外へ出ると自動で非公開になります。',
-    safeNote: '公開スペース外では位置情報を一切表示・追跡しません（APPI準拠）。',
+    subtitle: 'キャンパス公開スペース · 入域〜退出まで自動公開',
+    detail: 'アプリを閉じている間も、設定したキャンパス公開スペースへ入った瞬間から出るまで自動で位置を共有し、外へ出ると自動で非公開になります。',
+    safeNote: '公開スペース外では位置情報を一切表示・追跡しません。APPI準拠。',
   },
   push: {
     title: '通知の送信を許可しますか？',
@@ -140,7 +140,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       setOtp(res.code);
       props.onToast(`クリップボードから認証コード「${res.code}」を自動入力しました`);
     } else if (res.ok) {
-      props.onToast('クリップボード権限を確認しました（6桁コードコピーで自動貼付）');
+      props.onToast('クリップボード権限を確認しました · 6桁コードコピーで自動貼付');
     } else {
       props.onToast('テストコード入力または6桁コードを手入力してください');
     }
@@ -160,8 +160,8 @@ export function OnboardingView(props: OnboardingViewProps) {
       setOtpSent(true);
       setOtpDeliveryHint(
         res.mode === 'demo'
-          ? 'デモモード：送信完了（「テストコード自動入力」または任意コードで次へ進めます）'
-          : `${props.email.trim()} 宛に6桁認証メールを送信しました（有効期限10分）`
+          ? 'デモモード：送信完了 · テストコード自動入力または任意コードで次へ進めます'
+          : `${props.email.trim()} 宛に6桁認証メールを送信しました · 有効期限10分`
       );
       props.onToast('大学メールへ6桁の認証コードを送信しました');
       if (!props.permClipboard) {
@@ -187,7 +187,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     props.onChangeEmail(`student${uniInfo.domain}`);
     setOtpSent(true);
     setOtp('202704');
-    setOtpDeliveryHint('確認用テストコード (202704) を入力しました');
+    setOtpDeliveryHint('確認用テストコード 202704 を入力しました');
   };
 
   const getPermGranted = (k: PermissionPopupKey): boolean => {
@@ -276,7 +276,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   setUniQuery(e.target.value);
                   setRequestedWaitlist(null);
                 }}
-                placeholder="大学名・エリアで絞り込み (例: 東京 / 早稲田 / 関西)"
+                placeholder="大学名・エリアで絞り込み 例: 東京 / 早稲田 / 関西"
                 className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] text-[#111111] placeholder:text-[#71717A]/70 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
               />
               {uniQuery && (
@@ -307,10 +307,10 @@ export function OnboardingView(props: OnboardingViewProps) {
                     {waitlisted ? (
                       <div className="mt-1.5 space-y-1.5">
                         <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] font-num text-[9.5px] font-bold text-[#111111]">
-                          事前登録済 ({waitlisted.domain} · GPA {waitlisted.gpaScale}制)
+                          事前登録済 · {waitlisted.domain} · GPA {waitlisted.gpaScale}制
                         </span>
                         <p className="text-[11px] text-[#71717A] leading-relaxed">
-                          先行30校の安定運用後、リクエストが一定数に達した事前登録大学から順次開放します（現在 38/50票）。
+                          先行30校の安定運用後、リクエストが一定数に達した事前登録大学から順次開放します · 現在 38/50票。
                         </p>
                       </div>
                     ) : (
@@ -423,7 +423,7 @@ export function OnboardingView(props: OnboardingViewProps) {
 
           <div>
             <label className="block text-[11px] font-semibold text-[#71717A] mb-1.5">
-              大学メールアドレス ({uniInfo.domain})
+              大学メールアドレス · {uniInfo.domain}
             </label>
             <input
               type="email"
@@ -443,7 +443,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           {otpSent && (
             <div className="space-y-2 anim-pop">
               <div className="flex items-center justify-between">
-                <label className="block text-[11px] font-semibold text-[#111111]">認証コード (6桁)</label>
+                <label className="block text-[11px] font-semibold text-[#111111]">認証コード · 6桁</label>
                 <button
                   type="button"
                   onClick={() => {
@@ -491,13 +491,13 @@ export function OnboardingView(props: OnboardingViewProps) {
         <div className="flex-1 pt-4 anim-fade overflow-y-auto no-scrollbar">
           <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">プロフィール設定</h1>
           <p className="text-[12px] text-[#71717A] mt-1">
-            お名前や普段お使いのニックネームを設定してください（写真設定時は雲マスコットが案内します）。
+            お名前や普段お使いのニックネームを設定してください。写真設定時は雲マスコットが案内します。
           </p>
 
           <div className="mt-3.5 p-4 rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-col items-center">
             <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-20 h-20" />
             <div className="mt-2 font-num text-[11px] font-medium text-[#71717A]">
-              {props.customPhotoUrl ? 'アップロード写真 (案内はNo.01雲が担当)' : `No.${curDoodle.no} ${curDoodle.name}`}
+              {props.customPhotoUrl ? 'アップロード写真 · 案内はNo.01雲が担当' : `No.${curDoodle.no} ${curDoodle.name}`}
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
@@ -578,7 +578,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                  学年 ({uniMeta.region === '関西' ? '関西基準・回生' : '標準・年生'})
+                  学年 · {uniMeta.region === '関西' ? '関西基準 回生' : '標準 年生'}
                 </label>
                 <select
                   value={props.year}
@@ -623,7 +623,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             {[
               {
                 key: 'location' as const,
-                title: '位置情報 (入域〜退出 自動公開 · 最大1km)',
+                title: '位置情報 · 入域〜退出 自動公開 最大1km',
                 desc: 'アプリ閉鎖中もキャンパス空間内に入った時点から出るまで自動公開',
                 granted: props.permLocation,
               },
@@ -636,7 +636,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               {
                 key: 'calendar' as const,
                 title: 'OSカレンダー連携',
-                desc: '時間割・試験日程の端末カレンダー同期 (.ics)',
+                desc: '時間割・試験日程の端末カレンダー同期 .ics',
                 granted: props.permCalendar,
               },
               {
@@ -680,7 +680,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           </div>
 
           <div className="mt-3 p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px] text-[#71717A]">
-            <span>すべて個人情報保護法 (APPI) に準拠</span>
+            <span>すべて個人情報保護法 APPI に準拠</span>
             <button
               type="button"
               onClick={() => setLegalModalTab('privacy')}
@@ -726,7 +726,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             }}
             className="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold smooth-tap"
           >
-            次へ (権限設定) ›
+            次へ · 権限設定 ›
           </button>
         )}
         {step === 4 && (

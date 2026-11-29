@@ -109,7 +109,7 @@ export const COURSE_CATEGORIES: CourseCategory[] = ['教養', '外国語', '専�
 
 export const GPA_SCALES: Record<GpaScaleId, { label: string; max: number; grades: { label: GradeLabel; pts: number | null }[] }> = {
   '5.0': {
-    label: '5.0制 (立命館型)',
+    label: '5.0制 · 立命館型',
     max: 5.0,
     grades: [
       { label: 'A+', pts: 5.0 },
@@ -121,7 +121,7 @@ export const GPA_SCALES: Record<GpaScaleId, { label: string; max: number; grades
     ],
   },
   '4.3': {
-    label: '4.3制 (S/A+型)',
+    label: '4.3制 · S/A+型',
     max: 4.3,
     grades: [
       { label: 'S', pts: 4.3 },
@@ -133,7 +133,7 @@ export const GPA_SCALES: Record<GpaScaleId, { label: string; max: number; grades
     ],
   },
   '4.0': {
-    label: '4.0制 (標準型)',
+    label: '4.0制 · 標準型',
     max: 4.0,
     grades: [
       { label: 'S', pts: 4.0 },
@@ -372,6 +372,7 @@ export function formatRankTopBadge(exp: number, uniName = '立命館大学', pee
   topPercent: number;
   pctOnly: string;
   compact: string;
+  communityLabel: string;
 } {
   const profile = computeCampusRankProfile(exp, uniName, peerDriftPts);
   return {
@@ -380,7 +381,13 @@ export function formatRankTopBadge(exp: number, uniName = '立命館大学', pee
     topPercent: profile.topPercent,
     pctOnly: `上位 ${profile.topPercent}%`,
     compact: `${profile.current.label} · 上位 ${profile.topPercent}%`,
+    communityLabel: `Lv.${profile.current.lv} ${profile.current.label}`,
   };
+}
+
+export function formatCommunityRankLabel(exp: number, uniName = '立命館大学', peerDriftPts = 0): string {
+  const r = getRankForExp(exp, uniName, peerDriftPts);
+  return `Lv.${r.lv} ${r.label}`;
 }
 
 /**

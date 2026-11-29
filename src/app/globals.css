@@ -306,9 +306,14 @@ html[data-theme="dark"] select {
   border-color: rgba(255, 255, 255, 0.24) !important;
   color-scheme: dark;
 }
-/* Turn cutout university crests & character doodles crisp luminous white in Dark Mode */
-html[data-theme="dark"] .komanavi-cutout-white-dark {
-  filter: brightness(0) invert(1) drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.6)) !important;
+/* Crisp #FFFFFF backing behind logos & characters in Dark Mode while keeping original artwork colors intact */
+html[data-theme="dark"] .komanavi-white-surface-dark {
+  background-color: #FFFFFF !important;
+  border-color: rgba(255, 255, 255, 0.5) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+}
+html[data-theme="dark"] .komanavi-white-surface-dark span {
+  color: #111111 !important;
 }
 html[data-theme="dark"] .komanavi-photo-frame svg {
   filter: brightness(0.92) contrast(1.04);

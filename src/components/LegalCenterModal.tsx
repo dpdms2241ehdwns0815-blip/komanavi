@@ -162,7 +162,7 @@ export function LegalCenterModal({
 
                 {submittedRef && (
                   <div className="p-3.5 rounded-2xl bg-[#10B981]/10 border border-[#10B981]/30 text-[11.5px] text-[#111111] space-y-1">
-                    <div className="font-bold">受付完了 ({submittedRef})</div>
+                    <div className="font-bold">受付完了 · {submittedRef}</div>
                     <div className="text-[#71717A]">
                       申告内容を記録しました。運営・法務確認の上、対象箇所の停止または訂正を行います。
                     </div>
@@ -209,7 +209,7 @@ export function LegalCenterModal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#71717A] mb-1">ご連絡先メール（任意・法人担当等）</label>
+                  <label className="block text-[11px] font-semibold text-[#71717A] mb-1">ご連絡先メール · 任意</label>
                   <input
                     type="email"
                     value={contactEmail}

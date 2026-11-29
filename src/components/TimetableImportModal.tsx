@@ -55,7 +55,7 @@ export function TimetableImportModal({
           setStatusNote(`PDF「${file.name}」から ${parsed.length}件の講義を抽出しました。内容を確認して反映してください。`);
         } else {
           setTab('text');
-          setStatusNote(`PDFからテキストを読み込みました。曜限形式(例: 月2 講義名)を整えて「解析する」を押してください。`);
+          setStatusNote(`PDFからテキストを読み込みました。曜限形式 例: 月2 講義名 を整えて「解析する」を押してください。`);
         }
       } else {
         const res = await extractTimetableFromImage(
@@ -66,7 +66,7 @@ export function TimetableImportModal({
         setStatusNote(
           res.source === 'ai-vision'
             ? `AI画像認識で「${file.name}」から ${res.courses.length}件抽出しました。`
-            : `画像「${file.name}」を読み込みました（ローカルプレビュー編集モード：科目名や曜限を調整して登録できます）。`
+            : `画像「${file.name}」を読み込みました · ローカルプレビュー編集モードで科目名や曜限を調整して登録できます`
         );
       }
     } catch {
@@ -95,7 +95,7 @@ export function TimetableImportModal({
             <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-[15.5px] font-bold text-[#111111]">時間割を取り込む (Plan {activePlan})</h3>
+                <h3 className="text-[15.5px] font-bold text-[#111111]">時間割を取り込む · Plan {activePlan}</h3>
                 <p className="text-[11px] text-[#71717A] mt-0.5">全国全大学対応 · 写真・PDF・ポータル文字から自動登録</p>
               </div>
               <button onClick={onClose} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
@@ -130,7 +130,7 @@ export function TimetableImportModal({
                   {busy ? 'ファイルを解析中...' : '時間割のスクリーンショット・PDFを選択'}
                 </div>
                 <div className="text-[11px] text-[#71717A] mt-1">
-                  対応形式: .pdf / .png / .jpg / .webp（どの大学ポータルでも利用可）
+                  対応形式: .pdf / .png / .jpg / .webp · 全国全大学対応
                 </div>
                 <input
                   type="file"
@@ -177,7 +177,7 @@ export function TimetableImportModal({
             {drafts.length > 0 && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-bold text-[#111111]">抽出プレビュー ({drafts.length}科目)</span>
+                  <span className="text-[12px] font-bold text-[#111111]">抽出プレビュー · {drafts.length}科目</span>
                   <button
                     type="button"
                     onClick={() =>
