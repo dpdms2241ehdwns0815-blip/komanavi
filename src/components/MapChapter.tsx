@@ -3,7 +3,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 import { computeCampusOuterCircle } from '@/lib/geo';
+import {
+  fetchLiveV6CoursesByUniversity,
+  fetchLiveV6DirectoryData,
+  getUniversityId,
+  type LiveCampusV6,
+  type LiveCourseV6,
+  type LiveUniversityV6,
+} from '@/lib/komanaviService';
 import { startCampusGeofenceWatch, type GeofenceWatchSnapshot } from '@/lib/native';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { UserAvatar } from '@/components/UserAvatar';
 import type {
@@ -31,6 +40,7 @@ interface MapChapterProps {
   onToggleLocation: () => void;
   onSelectCampus: (c: CampusName) => void;
   onSendMessageFromMap: (threadId: string, friendName: string) => void;
+  onOpenCourseSearchForUni?: (uniName: string, liveCourses: LiveCourseV6[]) => void;
 }
 
 const GOOGLE_MAPS_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
@@ -60,9 +70,122 @@ function formatRadiusLabel(meters: MapRadiusMeters): string {
 }
 
 export function MapChapter(props: MapChapterProps) {
-  const campusKeys = Object.keys(props.campusData);
-  const activeKey = props.campusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? '衣笠';
-  const cInfo = props.campusData[activeKey];
+  const [liveUniversities, setLiveUniversities] = useState<LiveUniversityV6[]>([]);
+  const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
+  const [liveUniId, setLiveUniId] = useState<string>(() => getUniversityId(props.uni));
+  const [liveCourses, setLiveCourses] = useState<LiveCourseV6[]>([]);
+  const [liveCoursesCount, setLiveCoursesCount] = useState<number>(0);
+  const [utokyoCourses, setUtokyoCourses] = useState<LiveCourseV6[]>([]);
+  const [utokyoCoursesCount, setUtokyoCoursesCount] = useState<number>(0);
+  const [liveDbError, setLiveDbError] = useState<string | null>(null);
+  const [liveDbLoading, setLiveDbLoading] = useState<boolean>(false);
+
+  useEffect(() => {
+    setLiveUniId(getUniversityId(props.uni));
+  }, [props.uni]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let cancelled = false;
+    setLiveDbLoading(true);
+    const initialUniId = getUniversityId(props.uni);
+    void fetchLiveV6DirectoryData('utokyo').then(async (snap) => {
+      if (cancelled) return;
+      if (snap.error) setLiveDbError(snap.error);
+      else setLiveDbError(null);
+      setLiveUniversities(snap.universities);
+      setLiveCampuses(snap.campuses);
+      setUtokyoCourses(snap.courses);
+      setUtokyoCoursesCount(snap.coursesCount);
+
+      if (initialUniId === 'utokyo') {
+        setLiveCourses(snap.courses);
+        setLiveCoursesCount(snap.coursesCount);
+      } else {
+        const currentRes = await fetchLiveV6CoursesByUniversity(initialUniId);
+        if (!cancelled) {
+          setLiveCourses(currentRes.courses);
+          setLiveCoursesCount(currentRes.count);
+        }
+      }
+      if (!cancelled) setLiveDbLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.uni]);
+
+  const handleSelectLiveUni = async (nextUniId: string) => {
+    setLiveUniId(nextUniId);
+    if (nextUniId === 'utokyo' && utokyoCourses.length > 0) {
+      setLiveCourses(utokyoCourses);
+      setLiveCoursesCount(utokyoCoursesCount);
+      return;
+    }
+    const res = await fetchLiveV6CoursesByUniversity(nextUniId);
+    setLiveCourses(res.courses);
+    setLiveCoursesCount(res.count);
+    if (res.error) setLiveDbError(res.error);
+  };
+
+  const mergedCampusData = useMemo<Record<CampusName, CampusMapData>>(() => {
+    const matchingDbCampuses = liveCampuses.filter((c) => c.university_id === liveUniId);
+    if (matchingDbCampuses.length === 0) return props.campusData;
+
+    const result: Record<CampusName, CampusMapData> = {};
+    matchingDbCampuses.forEach((c) => {
+      const existingFallback =
+        props.campusData[c.name] ??
+        Object.values(props.campusData).find((x) => x.campusCode.toLowerCase() === c.code.toLowerCase());
+      const center: [number, number] = [Number(c.center_lat), Number(c.center_lng)];
+      const boundary: [number, number][] =
+        Array.isArray(c.boundary) && c.boundary.length >= 3
+          ? c.boundary
+          : [
+              [center[0] + 0.0022, center[1] - 0.0028],
+              [center[0] + 0.0022, center[1] + 0.0028],
+              [center[0] - 0.0022, center[1] + 0.0028],
+              [center[0] - 0.0022, center[1] - 0.0028],
+            ];
+      result[c.name] = {
+        campusCode: c.code,
+        station: c.station || existingFallback?.station || '最寄り駅',
+        roadMain: c.road_main || existingFallback?.roadMain || 'メイン通り',
+        roadSub: c.road_sub || existingFallback?.roadSub || '駅前通り',
+        riverName: c.river_name || existingFallback?.riverName || 'キャンパス周辺',
+        center,
+        boundary,
+        pins: existingFallback?.pins ?? [
+          {
+            id: `mp_${c.code}_1`,
+            threadId: 'dm1',
+            name: 'はるか',
+            sub: '3年',
+            doodleIdx: 26,
+            lat: center[0] + 0.0014,
+            lng: center[1] - 0.0016,
+            zoneLabel: 'キャンパス外周 500m圏内',
+          },
+          {
+            id: `mp_${c.code}_2`,
+            threadId: 'dm2',
+            name: 'けんじ',
+            sub: '3年',
+            doodleIdx: 27,
+            lat: center[0] - 0.0016,
+            lng: center[1] + 0.0018,
+            zoneLabel: 'キャンパス外周 500m圏内',
+          },
+        ],
+      };
+    });
+    return result;
+  }, [liveCampuses, liveUniId, props.campusData]);
+
+  const campusKeys = Object.keys(mergedCampusData);
+  const activeKey = mergedCampusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? '衣笠';
+  const cInfo = mergedCampusData[activeKey];
+  const activeLiveUni = liveUniversities.find((u) => u.id === liveUniId) ?? null;
 
   const [selectedPinId, setSelectedPinId] = useState<string | null>(cInfo?.pins[0]?.id ?? null);
   const [statusCardExpanded, setStatusCardExpanded] = useState(true);
@@ -343,7 +466,7 @@ export function MapChapter(props: MapChapterProps) {
               key={camp}
               onClick={() => {
                 props.onSelectCampus(camp);
-                setSelectedPinId(props.campusData[camp]?.pins[0]?.id ?? null);
+                setSelectedPinId(mergedCampusData[camp]?.pins[0]?.id ?? null);
                 setStatusCardExpanded(true);
               }}
               className={`px-2.5 py-1 rounded-xl text-[11px] font-bold smooth-tap shrink-0 ${
@@ -370,6 +493,56 @@ export function MapChapter(props: MapChapterProps) {
           ))}
         </div>
       </div>
+
+      {isSupabaseConfigured && (
+        <div
+          data-testid="live-v6-db-bar"
+          className="px-4 py-1.5 bg-[#FAFAFA] border-b border-[#E4E4E7] flex items-center justify-between gap-2 text-[10px] shrink-0"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${liveDbError ? 'bg-[#EF4444]' : 'bg-[#10B981]'}`} />
+            <span className="font-num font-semibold text-[#111111] truncate">
+              {liveDbError
+                ? `DBエラー: ${liveDbError}`
+                : liveDbLoading
+                  ? 'Supabase 読込中...'
+                  : `Live DB: ${liveUniversities.length}大学 · ${liveCampuses.length}キャンパス · 講義${
+                      liveCoursesCount > 0 ? liveCoursesCount : utokyoCoursesCount
+                    }件`}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {liveUniversities.length > 0 && (
+              <select
+                aria-label="大学DB切替"
+                value={liveUniId}
+                onChange={(e) => void handleSelectLiveUni(e.target.value)}
+                className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-lg px-1.5 py-0.5 text-[10px] font-semibold text-[#111111] max-w-[115px]"
+              >
+                {liveUniversities.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {props.onOpenCourseSearchForUni && (utokyoCourses.length > 0 || liveCourses.length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targetCourses = liveCourses.length > 0 ? liveCourses : utokyoCourses;
+                  const targetUniName =
+                    liveCourses.length > 0 ? activeLiveUni?.name ?? props.uni : '東京大学';
+                  props.onOpenCourseSearchForUni?.(targetUniName, targetCourses);
+                }}
+                className="px-2 py-0.5 rounded-lg bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold smooth-tap"
+              >
+                {liveCourses.length > 0 ? `${activeLiveUni?.short_name ?? '講義'}(${liveCoursesCount})` : `東大(${utokyoCoursesCount})`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Interactive Map Canvas */}
       <div

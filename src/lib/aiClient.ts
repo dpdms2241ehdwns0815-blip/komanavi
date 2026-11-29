@@ -178,7 +178,80 @@ export async function generateWithPreferredAi(params: {
   };
 }
 
+export interface LiveCourseAiTipsResponse {
+  ok: boolean;
+  source?: 'cache' | 'syllabus' | 'rag_reviews' | 'batch_warmup' | 'pending';
+  modelUsed?: string;
+  summaryJp?: string;
+  tags?: string[];
+  aiStudyTips?: string[];
+  sampleReview?: string;
+  copyrightSafeNotice?: string;
+  lastAiSyncedAt?: string;
+  error?: string;
+}
+
+export async function fetchLiveCourseAiTips(
+  courseId: string,
+  forceRefresh = false
+): Promise<LiveCourseAiTipsResponse> {
+  if (!isSupabaseConfigured || !supabase || !courseId) {
+    return { ok: false, error: 'Supabase設定または講義IDが不足しています' };
+  }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, error } = await supabase.functions.invoke('course-ai-tips', {
+      body: { courseId, forceRefresh: forceRefresh && attempt === 0 },
+    });
+
+    if (error) {
+      return { ok: false, error: error.message || 'course-ai-tips 呼び出しに失敗しました' };
+    }
+
+    const payload = data as {
+      source?: LiveCourseAiTipsResponse['source'];
+      modelUsed?: string;
+      error?: string;
+      data?: {
+        summary_jp?: string;
+        tags?: string[];
+        ai_study_tips?: string[];
+        sample_review?: string | null;
+        model_name?: string;
+        copyright_safe_notice?: string;
+        last_ai_synced_at?: string;
+      };
+    } | null;
+
+    if (payload?.source === 'pending') {
+      await new Promise((r) => setTimeout(r, 2000));
+      continue;
+    }
+
+    const tips = payload?.data?.ai_study_tips;
+    if (Array.isArray(tips) && tips.length > 0) {
+      return {
+        ok: true,
+        source: payload?.source ?? 'cache',
+        modelUsed: payload?.modelUsed ?? payload?.data?.model_name ?? 'gemini-4-hydrogen',
+        summaryJp: payload?.data?.summary_jp,
+        tags: Array.isArray(payload?.data?.tags) ? payload.data.tags : undefined,
+        aiStudyTips: tips,
+        sampleReview: payload?.data?.sample_review ?? undefined,
+        copyrightSafeNotice: payload?.data?.copyright_safe_notice,
+        lastAiSyncedAt: payload?.data?.last_ai_synced_at,
+      };
+    }
+
+    return { ok: false, error: payload?.error ?? 'AI対策データが空で返却されました' };
+  }
+
+  return { ok: false, source: 'pending', error: '別リクエストがAI対策を生成中です。数秒後に再度お試しください。' };
+}
+
 export async function generateAndPublishCourseTips(params: {
+  courseId?: string;
+  forceRefresh?: boolean;
   universityName: string;
   courseTitle: string;
   professor: string;
@@ -189,8 +262,30 @@ export async function generateAndPublishCourseTips(params: {
   tips: string[];
   attribution: string;
   source: 'user-byok' | 'app-gemini' | 'local-fallback';
+  summaryJp?: string;
+  tags?: string[];
+  sampleReview?: string;
+  modelName?: string;
+  cacheSource?: string;
 }> {
   const userKey = params.userApiKey?.trim() ?? '';
+  if (!userKey && params.courseId && isSupabaseConfigured && supabase) {
+    const live = await fetchLiveCourseAiTips(params.courseId, Boolean(params.forceRefresh));
+    if (live.ok && live.aiStudyTips && live.aiStudyTips.length > 0) {
+      const cacheLabel = live.source === 'cache' ? 'キャッシュ即時取得' : 'AI新規生成·DB保存';
+      return {
+        tips: live.aiStudyTips,
+        attribution: `${live.modelUsed ?? 'Gemini 4'} · ${cacheLabel} (${live.aiStudyTips.length}項目)`,
+        source: 'app-gemini',
+        summaryJp: live.summaryJp,
+        tags: live.tags,
+        sampleReview: live.sampleReview,
+        modelName: live.modelUsed,
+        cacheSource: live.source,
+      };
+    }
+  }
+
   if (userKey) {
     const provider = params.userProvider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
     const prompt = `${params.universityName}「${params.courseTitle}」担当：${params.professor}、評価：${params.evalBreakdown}。著作権を侵害しない試験対策・履修攻略の要点を日本語3行のJSON {"aiStudyTips":["...","...","..."]} のみで出力してください。`;
@@ -246,24 +341,19 @@ export async function generateAndPublishCourseTips(params: {
     }
   }
 
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { data, error } = await supabase.functions.invoke('crawl-syllabus-tips', {
-        body: {
-          universityName: params.universityName,
-          courseTitle: params.courseTitle,
-          professor: params.professor,
-        },
-      });
-      if (!error && Array.isArray(data?.aiStudyTips) && data.aiStudyTips.length > 0) {
-        return {
-          tips: data.aiStudyTips as string[],
-          attribution: '公式Gemini API · Supabase同期により生成・公開',
-          source: 'app-gemini',
-        };
-      }
-    } catch {
-      // Fallback below
+  if (isSupabaseConfigured && supabase && params.courseId) {
+    const live = await fetchLiveCourseAiTips(params.courseId, Boolean(params.forceRefresh));
+    if (live.ok && live.aiStudyTips && live.aiStudyTips.length > 0) {
+      return {
+        tips: live.aiStudyTips,
+        attribution: `${live.modelUsed ?? 'Gemini 4'} · course-ai-tips (${live.aiStudyTips.length}項目)`,
+        source: 'app-gemini',
+        summaryJp: live.summaryJp,
+        tags: live.tags,
+        sampleReview: live.sampleReview,
+        modelName: live.modelUsed,
+        cacheSource: live.source,
+      };
     }
   }
 

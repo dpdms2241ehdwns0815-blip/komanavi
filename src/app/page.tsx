@@ -31,9 +31,12 @@ import {
   createRemotePost,
   deleteRemoteTimetableCourse,
   deleteRemoteUserAccount,
+  fetchLiveV6CoursesByUniversity,
   fetchRemoteWorkspace,
   getActiveSession,
+  getUniversityId,
   loadPersistedState,
+  mapLiveCoursesToCatalogItems,
   savePersistedState,
   sendRemoteDmMessage,
   setRemoteBoardFavorite,
@@ -311,17 +314,35 @@ export default function KomaNaviAppPage() {
       if (typeof saved.adFreeContributor === 'boolean') setAdFreeContributor(saved.adFreeContributor);
       if (saved.boardDirectory) setBoardDirectory(saved.boardDirectory);
       if (saved.posts) {
+        const cleanCommunityBadge = (b?: string) =>
+          b ? b.replace(/\s*·?\s*学内上位\s*[\d.]+%/g, '').replace(/\s*·?\s*上位\s*[\d.]+%/g, '').trim() : b;
         const seedById = new Map(INITIAL_POSTS.map((sp) => [sp.id, sp]));
         const savedIds = new Set(saved.posts.map((p) => p.id));
         const upgraded = saved.posts.map((p) => {
           const seedMatch = seedById.get(p.id);
-          if (!seedMatch) return p;
+          if (!seedMatch) {
+            return {
+              ...p,
+              authorRankBadge: cleanCommunityBadge(p.authorRankBadge),
+              comments: p.comments.map((c) => ({
+                ...c,
+                authorRankBadge: cleanCommunityBadge(c.authorRankBadge),
+              })),
+            };
+          }
           const seedCommentIds = new Set(seedMatch.comments.map((c) => c.id));
-          const extraComments = p.comments.filter((c) => !seedCommentIds.has(c.id));
+          const extraComments = p.comments
+            .filter((c) => !seedCommentIds.has(c.id))
+            .map((c) => ({
+              ...c,
+              authorRankBadge: cleanCommunityBadge(c.authorRankBadge),
+            }));
           return {
             ...p,
+            title: seedMatch.title,
+            body: seedMatch.body,
             author: seedMatch.author,
-            authorRankBadge: p.authorRankBadge ?? seedMatch.authorRankBadge,
+            authorRankBadge: seedMatch.authorRankBadge,
             createdMinutesAgo: p.createdMinutesAgo ?? seedMatch.createdMinutesAgo,
             comments: [...seedMatch.comments, ...extraComments],
           };
@@ -409,13 +430,37 @@ export default function KomaNaviAppPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadAndMergeUniversityDatabase(ALL_INITIAL_COURSE_CATALOG, RITSUMEI_SYLLABUS, uni).then((merged) => {
-      if (cancelled || !merged.updatedAt) return;
-      setCourseCatalog(merged.catalog);
-      setSyllabusCourses(merged.syllabus);
-      if (merged.uniRule?.capLimit) {
-        setGraduationSettings((prev) => ({ ...prev, capLimit: merged.uniRule?.capLimit ?? prev.capLimit }));
+    void loadAndMergeUniversityDatabase(ALL_INITIAL_COURSE_CATALOG, RITSUMEI_SYLLABUS, uni).then(async (merged) => {
+      if (cancelled) return;
+      let nextCatalog = merged.updatedAt ? merged.catalog : ALL_INITIAL_COURSE_CATALOG;
+      if (merged.updatedAt) {
+        setSyllabusCourses(merged.syllabus);
+        if (merged.uniRule?.capLimit) {
+          setGraduationSettings((prev) => ({ ...prev, capLimit: merged.uniRule?.capLimit ?? prev.capLimit }));
+        }
       }
+
+      if (isSupabaseConfigured) {
+        const activeUniId = getUniversityId(uni);
+        const targetId = activeUniId === 'utokyo' ? 'utokyo' : activeUniId;
+        const [activeRes, utokyoRes] = await Promise.all([
+          fetchLiveV6CoursesByUniversity(targetId),
+          targetId === 'utokyo' ? Promise.resolve(null) : fetchLiveV6CoursesByUniversity('utokyo'),
+        ]);
+        if (cancelled) return;
+        const liveItems: CourseCatalogItem[] = [
+          ...mapLiveCoursesToCatalogItems(activeRes.courses, uni),
+          ...(utokyoRes ? mapLiveCoursesToCatalogItems(utokyoRes.courses, '東京大学') : []),
+        ];
+        if (liveItems.length > 0) {
+          const byCode = new Map<string, CourseCatalogItem>();
+          for (const item of nextCatalog) byCode.set(item.courseCode, item);
+          for (const item of liveItems) byCode.set(item.courseCode, item);
+          nextCatalog = Array.from(byCode.values());
+        }
+      }
+
+      if (!cancelled) setCourseCatalog(nextCatalog);
     });
     return () => {
       cancelled = true;
@@ -1049,6 +1094,12 @@ export default function KomaNaviAppPage() {
                   notices={notices}
                   posts={posts}
                   blockedAuthors={blockedAuthors}
+                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 0 && !dismissedTips.includes('board_modal_v1')}
+                  onDismissTip={() => {
+                    if (!dismissedTips.includes('board_modal_v1')) {
+                      setDismissedTips((prev) => [...prev, 'board_modal_v1']);
+                    }
+                  }}
                   onOpenRank={() => setShowRankSheet(true)}
                   onOpenMyPage={() => setShowMyPage(true)}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
@@ -1281,10 +1332,10 @@ export default function KomaNaviAppPage() {
                   onToast={showToast}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
-                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 1 && !dismissedTips.includes('timetable')}
+                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 1 && !dismissedTips.includes('timetable_modal_v1')}
                   onDismissTip={() => {
-                    if (!dismissedTips.includes('timetable')) {
-                      setDismissedTips((prev) => [...prev, 'timetable']);
+                    if (!dismissedTips.includes('timetable_modal_v1')) {
+                      setDismissedTips((prev) => [...prev, 'timetable_modal_v1']);
                     }
                   }}
                   onPublishCourseAiTip={(courseCode, tipText, attribution) => {
@@ -1373,6 +1424,12 @@ export default function KomaNaviAppPage() {
                   dmThreads={dmThreads}
                   activeThreadId={activeDmId}
                   officialAccountVerified={officialAccountVerified}
+                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 2 && !dismissedTips.includes('messages_modal_v1')}
+                  onDismissTip={() => {
+                    if (!dismissedTips.includes('messages_modal_v1')) {
+                      setDismissedTips((prev) => [...prev, 'messages_modal_v1']);
+                    }
+                  }}
                   onApplyOfficialAccount={(payload) => {
                     setOfficialAccountVerified(true);
                     setDmThreads((prev) =>
@@ -1471,10 +1528,10 @@ export default function KomaNaviAppPage() {
                   friendNotes={friendNotes}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
-                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 3 && !dismissedTips.includes('map')}
+                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 3 && !dismissedTips.includes('map_modal_v1')}
                   onDismissTip={() => {
-                    if (!dismissedTips.includes('map')) {
-                      setDismissedTips((prev) => [...prev, 'map']);
+                    if (!dismissedTips.includes('map_modal_v1')) {
+                      setDismissedTips((prev) => [...prev, 'map_modal_v1']);
                     }
                   }}
                   onChangeRadius={(r) => {
@@ -1488,6 +1545,20 @@ export default function KomaNaviAppPage() {
                     }
                   }}
                   onSelectCampus={setSelectedCampus}
+                  onOpenCourseSearchForUni={(uniName, liveCourses) => {
+                    const mapped = mapLiveCoursesToCatalogItems(liveCourses, uniName);
+                    if (mapped.length > 0) {
+                      setCourseCatalog((prev) => {
+                        const byCode = new Map<string, CourseCatalogItem>();
+                        for (const item of prev) byCode.set(item.courseCode, item);
+                        for (const item of mapped) byCode.set(item.courseCode, item);
+                        return Array.from(byCode.values());
+                      });
+                    }
+                    setCourseSearchQuery(uniName);
+                    setCourseSearchTargetCode(null);
+                    setCourseSearchOpen(true);
+                  }}
                   onSendMessageFromMap={(threadId) => {
                     switchChapter(2);
                     setTimeout(() => {
@@ -1535,10 +1606,10 @@ export default function KomaNaviAppPage() {
                   myPhotos={myPhotos}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
-                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 4 && !dismissedTips.includes('komatomo')}
+                  showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 4 && !dismissedTips.includes('komatomo_modal_v1')}
                   onDismissTip={() => {
-                    if (!dismissedTips.includes('komatomo')) {
-                      setDismissedTips((prev) => [...prev, 'komatomo']);
+                    if (!dismissedTips.includes('komatomo_modal_v1')) {
+                      setDismissedTips((prev) => [...prev, 'komatomo_modal_v1']);
                     }
                   }}
                   onToggleLike={(profileId, likeMessage) => {
@@ -1897,13 +1968,16 @@ export default function KomaNaviAppPage() {
               });
             }
           }}
-          onUpdateCourseTips={(courseCode, aiStudyTips, attribution) => {
+          onUpdateCourseTips={(courseCode, aiStudyTips, attribution, extra) => {
             setCourseCatalog((prev) =>
               prev.map((c) =>
                 c.courseCode === courseCode
                   ? {
                       ...c,
                       aiStudyTips,
+                      ...(extra?.summaryJp ? { summary: { ...c.summary, jp: extra.summaryJp } } : {}),
+                      ...(extra?.tags && extra.tags.length > 0 ? { tags: extra.tags } : {}),
+                      ...(extra?.sampleReview ? { sampleReview: extra.sampleReview } : {}),
                       ...(attribution
                         ? { copyrightSafeNotice: attribution, lastAiSyncedAt: 'たった今 公開更新済' }
                         : {}),

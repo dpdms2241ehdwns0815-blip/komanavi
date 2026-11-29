@@ -328,3 +328,21 @@ html[data-theme="dark"] .komanavi-leaflet .leaflet-control-attribution {
 html[data-theme="dark"] svg[aria-label*="消滅"] circle:nth-of-type(2) {
   stroke: #FFFFFF !important;
 }
+
+/* ── Dark mode: global button press highlight ─────────────────────────────
+   All <button> elements in dark mode show a thin white outline + soft glow
+   on :active (finger press) and :focus-visible (keyboard nav).
+   Uses `outline` (not `border`) to avoid any layout shift.              */
+html[data-theme="dark"] button {
+  transition: outline 0.12s ease, box-shadow 0.12s ease;
+}
+html[data-theme="dark"] button:active {
+  outline: 1.5px solid rgba(255, 255, 255, 0.52);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.10);
+}
+html[data-theme="dark"] button:focus-visible {
+  outline: 1.5px solid rgba(255, 255, 255, 0.40);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}

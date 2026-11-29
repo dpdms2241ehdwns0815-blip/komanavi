@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { UNIVERSAL_STATUS_NOTE_PRESETS } from '@/data/constants';
+import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -17,6 +18,8 @@ interface MessagesChapterProps {
   dmThreads: DmThread[];
   activeThreadId: string | null;
   officialAccountVerified?: boolean;
+  showDelayedTip?: boolean;
+  onDismissTip?: () => void;
   onUpdateMyNote: (text: string) => void;
   onMarkNoteRead: (noteId: string) => void;
   onOpenThread: (id: string | null) => void;
@@ -151,6 +154,16 @@ export function MessagesChapter(props: MessagesChapterProps) {
       <header className="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
         <h1 className="text-[16px] font-bold tracking-tight text-[#111111]">メッセージ</h1>
       </header>
+
+      {props.showDelayedTip && props.onDismissTip && (
+        <ContextualTipBanner
+          doodleIdx={props.myDoodleIdx}
+          customPhotoUrl={props.myCustomPhotoUrl}
+          badge="メッセージガイド"
+          text="友だちの未読状態メッセージには白いキラキラ表示、残り10分以下は黒のカウントダウン枠が出ます。大学公式通知から休講情報を時間割へ直接反映できます。"
+          onDismiss={props.onDismissTip}
+        />
+      )}
 
       {/* Notes Tray with Unread White Sparkle + <=10m Shrinking Countdown Gauge */}
       <div

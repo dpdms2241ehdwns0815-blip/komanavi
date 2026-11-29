@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { UNIS, getRankForExp } from '@/data/constants';
+import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { getUniversityMeta } from '@/data/universities';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -9,6 +10,7 @@ import type {
   ByokAiProvider,
   CampusMapData,
   CampusName,
+  CourseCategory,
   DmThread,
   FontPresetId,
   GradeLabel,
@@ -917,5 +919,196 @@ export async function submitUniversityUpdateRequest(requestedName: string, reque
   await supabase.from('university_update_requests').insert({
     requested_name: requestedName,
     requester_email: requesterEmail || null,
+  });
+}
+
+export interface LiveUniversityV6 {
+  id: string;
+  name: string;
+  short_name: string;
+  domain: string;
+  mono: string;
+  region: string;
+  tier: string;
+  gpa_scale: string;
+  campus_radius_mode: string;
+}
+
+export interface LiveCampusV6 {
+  id: string;
+  university_id: string;
+  code: string;
+  name: string;
+  station: string;
+  road_main: string | null;
+  road_sub: string | null;
+  river_name: string | null;
+  center_lat: number;
+  center_lng: number;
+  boundary: [number, number][];
+}
+
+export interface LiveCourseAiTipsV6 {
+  summary_jp?: string;
+  tags?: string[];
+  ai_study_tips?: string[];
+  sample_review?: string | null;
+  model_name?: string;
+  copyright_safe_notice?: string;
+  last_ai_synced_at?: string;
+  status?: string;
+}
+
+export interface LiveCourseV6 {
+  id: string;
+  university_id: string;
+  academic_year: string;
+  semester: string;
+  course_code: string;
+  title: string;
+  faculty_name: string | null;
+  campus_name: string | null;
+  professor_name: string | null;
+  day: number | null;
+  period: number | null;
+  room: string | null;
+  credits: number;
+  category: string | null;
+  eval_breakdown: string | null;
+  exam_info: string | null;
+  attendance_policy: string | null;
+  overall_rating: number | null;
+  easiness_rating: number | null;
+  fulfillment_rating: number | null;
+  workload_rating: number | null;
+  course_ai_tips?: LiveCourseAiTipsV6 | LiveCourseAiTipsV6[] | null;
+}
+
+export interface LiveV6DirectorySnapshot {
+  universities: LiveUniversityV6[];
+  campuses: LiveCampusV6[];
+  courses: LiveCourseV6[];
+  coursesCount: number;
+  error?: string;
+}
+
+export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise<LiveV6DirectorySnapshot> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { universities: [], campuses: [], courses: [], coursesCount: 0, error: 'Supabase not configured' };
+  }
+
+  const [univRes, campusRes, courseRes] = await Promise.all([
+    supabase
+      .from('universities')
+      .select('id, name, short_name, domain, mono, region, tier, gpa_scale, campus_radius_mode')
+      .order('name', { ascending: true })
+      .range(0, 999),
+    supabase
+      .from('campuses')
+      .select('id, university_id, code, name, station, road_main, road_sub, river_name, center_lat, center_lng, boundary')
+      .range(0, 999),
+    supabase
+      .from('courses')
+      .select(
+        'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
+        { count: 'exact' }
+      )
+      .eq('university_id', universityId)
+      .order('course_code', { ascending: true })
+      .range(0, 999),
+  ]);
+
+  const errMsg = univRes.error?.message || campusRes.error?.message || courseRes.error?.message;
+  return {
+    universities: (univRes.data as LiveUniversityV6[] | null) ?? [],
+    campuses: (campusRes.data as LiveCampusV6[] | null) ?? [],
+    courses: (courseRes.data as LiveCourseV6[] | null) ?? [],
+    coursesCount: courseRes.count ?? (courseRes.data?.length ?? 0),
+    ...(errMsg ? { error: errMsg } : {}),
+  };
+}
+
+export async function fetchLiveV6CoursesByUniversity(
+  universityId: string
+): Promise<{ courses: LiveCourseV6[]; count: number; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { courses: [], count: 0, error: 'Supabase not configured' };
+  }
+  const { data, count, error } = await supabase
+    .from('courses')
+    .select(
+      'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
+      { count: 'exact' }
+    )
+    .eq('university_id', universityId)
+    .order('course_code', { ascending: true })
+    .range(0, 999);
+
+  return {
+    courses: (data as LiveCourseV6[] | null) ?? [],
+    count: count ?? (data?.length ?? 0),
+    ...(error ? { error: error.message } : {}),
+  };
+}
+
+export function mapLiveCoursesToCatalogItems(
+  courses: LiveCourseV6[],
+  universityName: string
+): CourseCatalogItem[] {
+  const validCategories: CourseCategory[] = ['教養', '外国語', '専門必修', '専門選択', '自由'];
+  return courses.map((c) => {
+    const rawTips = Array.isArray(c.course_ai_tips) ? c.course_ai_tips[0] : c.course_ai_tips;
+    const readyTips =
+      rawTips && rawTips.status === 'ready' && Array.isArray(rawTips.ai_study_tips)
+        ? rawTips.ai_study_tips
+        : [];
+    const category: CourseCategory = validCategories.includes(c.category as CourseCategory)
+      ? (c.category as CourseCategory)
+      : '専門選択';
+    const dayNum = typeof c.day === 'number' && c.day >= 0 && c.day <= 4 ? c.day : 0;
+    const periodNum = typeof c.period === 'number' && c.period >= 1 && c.period <= 5 ? c.period : 1;
+    const shortCampus = (c.campus_name ?? '本郷キャンパス').replace(/キャンパス$/, '');
+
+    return {
+      id: c.id,
+      universityId: c.university_id,
+      universityName,
+      campusName: c.campus_name ?? undefined,
+      academicYear: `${c.academic_year}年度`,
+      courseCode: c.course_code,
+      day: dayNum,
+      period: periodNum,
+      campus: shortCampus,
+      title: c.title,
+      room: c.room ?? '公開シラバス準拠',
+      professor: c.professor_name ?? '公開シラバス準拠',
+      credits: Number(c.credits) || 2,
+      category,
+      evalBreakdown: c.eval_breakdown ?? '公開シラバス準拠',
+      examInfo: c.exam_info ?? '公開シラバス準拠',
+      tags:
+        rawTips?.tags && rawTips.tags.length > 0
+          ? rawTips.tags
+          : [`#${c.semester}`, `#${c.faculty_name ?? 'シラバス'}`],
+      summary: {
+        jp:
+          rawTips?.summary_jp ??
+          `${universityName} ${c.faculty_name ?? ''}（${c.semester}）の公開シラバス講義です。「公開Web+AI更新」でGemini 4による8項目試験対策を取得できます。`,
+        en: `${universityName} ${c.title} (${c.academic_year} ${c.semester})`,
+      },
+      sampleReview: rawTips?.sample_review ?? '公開シラバス同期済 · AI対策またはレビューを取得できます。',
+      overallRating: Number(c.overall_rating ?? 4.2),
+      easinessRating: Number(c.easiness_rating ?? 4.0),
+      fulfillmentRating: Number(c.fulfillment_rating ?? 4.3),
+      workloadRating: Number(c.workload_rating ?? 3.8),
+      attendancePolicy: c.attendance_policy ?? '公開シラバス準拠',
+      aiStudyTips: readyTips,
+      lastAiSyncedAt: rawTips?.last_ai_synced_at
+        ? `${rawTips.last_ai_synced_at.slice(0, 10)} · ${rawTips.model_name ?? 'Gemini 4'}`
+        : '未生成 · 初回クリックでAI生成',
+      copyrightSafeNotice:
+        rawTips?.copyright_safe_notice ?? '公開シラバス構造化データ · 著作物転載なし',
+      userReviews: [],
+    };
   });
 }

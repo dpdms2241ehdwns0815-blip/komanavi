@@ -3,6 +3,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge, getHotThresholdForUni } from '@/data/constants';
 import { triggerLightHaptic } from '@/lib/native';
+import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -22,6 +23,8 @@ interface HomeBoardChapterProps {
   notices: NoticeItem[];
   posts: PostItem[];
   blockedAuthors?: string[];
+  showDelayedTip?: boolean;
+  onDismissTip?: () => void;
   onToggleTheme?: () => void;
   onOpenRank: () => void;
   onOpenMyPage: () => void;
@@ -374,7 +377,10 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               )}
               {(p.authorRankBadge || p.isMine) && (
                 <span className="px-1.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[9px] font-bold shrink-0">
-                  {p.isMine ? rankBadge.communityLabel : p.authorRankBadge}
+                  {(p.isMine ? rankBadge.communityLabel : (p.authorRankBadge ?? ''))
+                    .replace(/\s*·?\s*学内上位\s*[\d.]+%/g, '')
+                    .replace(/\s*·?\s*上位\s*[\d.]+%/g, '')
+                    .trim()}
                 </span>
               )}
               <span>· {p.time}</span>
@@ -509,6 +515,16 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
           </button>
         </div>
       </header>
+
+      {props.showDelayedTip && props.onDismissTip && (
+        <ContextualTipBanner
+          doodleIdx={props.doodleIdx}
+          customPhotoUrl={props.customPhotoUrl}
+          badge="掲示板ガイド"
+          text="HOT掲示板で話題の投稿を閲覧でき、各掲示板タブを開くと匿名番号制で投稿できます。投稿カードの管理は長押しまたは右上の⋮から行えます。"
+          onDismiss={props.onDismissTip}
+        />
+      )}
 
       {props.accountRoleMode === 'obog' && (
         <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px]">
@@ -1093,7 +1109,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                       {activePost.anon ? '匿名' : activePost.author}
                       {activePost.isMine ? ' 主' : ''}
                       {(activePost.authorRankBadge || activePost.isMine) &&
-                        ` · ${activePost.isMine ? rankBadge.communityLabel : activePost.authorRankBadge}`}{' '}
+                        ` · ${(activePost.isMine ? rankBadge.communityLabel : (activePost.authorRankBadge ?? '')).replace(/\s*·?\s*学内上位\s*[\d.]+%/g, '').replace(/\s*·?\s*上位\s*[\d.]+%/g, '').trim()}`}{' '}
                       · {activePost.time}
                     </span>
                   </div>

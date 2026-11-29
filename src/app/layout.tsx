@@ -4,6 +4,7 @@ import '@fontsource/noto-serif-jp/500.css';
 import '@fontsource/noto-serif-jp/600.css';
 import '@fontsource/noto-serif-jp/700.css';
 import './globals.css';
+import { VisualEditorHost } from '@/components/VisualEditorHost';
 
 export const metadata: Metadata = {
   title: 'コマナビ',
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ja">
       <body className="min-h-screen flex items-center justify-center sm:p-6 select-none">
         {children}
+        {process.env.NODE_ENV === 'development' && <VisualEditorHost />}
       </body>
     </html>
   );

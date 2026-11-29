@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DAYS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { generateAndPublishCourseTips } from '@/lib/aiClient';
@@ -29,7 +29,12 @@ interface CourseSearchSheetProps {
       comment: string;
     }
   ) => void;
-  onUpdateCourseTips?: (courseCode: string, aiStudyTips: string[], attribution?: string) => void;
+  onUpdateCourseTips?: (
+    courseCode: string,
+    aiStudyTips: string[],
+    attribution?: string,
+    extra?: { summaryJp?: string; tags?: string[]; sampleReview?: string }
+  ) => void;
   onOpenLegalReport?: (target: string) => void;
 }
 
@@ -71,6 +76,7 @@ export function CourseSearchSheet({
   const [revComment, setRevComment] = useState('');
   const [crawling, setCrawling] = useState(false);
   const [crawlNotice, setCrawlNotice] = useState<string | null>(null);
+  const autoRequestedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setSelectedCode(initialCourseCode);
@@ -91,10 +97,12 @@ export function CourseSearchSheet({
 
   const activeCourse = selectedCode ? catalog.find((c) => c.courseCode === selectedCode) ?? null : null;
 
-  const handleRefreshAiSummary = async (course: CourseCatalogItem) => {
+  const handleRefreshAiSummary = useCallback(async (course: CourseCatalogItem, forceRefresh = false) => {
     setCrawling(true);
     setCrawlNotice(null);
     const result = await generateAndPublishCourseTips({
+      courseId: course.id,
+      forceRefresh,
       universityName: course.universityName || uni,
       courseTitle: course.title,
       professor: course.professor,
@@ -102,10 +110,21 @@ export function CourseSearchSheet({
       userProvider: byokAiProvider,
       userApiKey: byokApiKey,
     });
-    onUpdateCourseTips?.(course.courseCode, result.tips, result.attribution);
+    onUpdateCourseTips?.(course.courseCode, result.tips, result.attribution, {
+      summaryJp: result.summaryJp,
+      tags: result.tags,
+      sampleReview: result.sampleReview,
+    });
     setCrawlNotice(`${result.attribution}：全ユーザー向けガイドへ反映しました。`);
     setCrawling(false);
-  };
+  }, [byokAiProvider, byokApiKey, onUpdateCourseTips, uni]);
+
+  useEffect(() => {
+    if (!activeCourse?.id || activeCourse.aiStudyTips.length > 0 || crawling) return;
+    if (autoRequestedIdsRef.current.has(activeCourse.id)) return;
+    autoRequestedIdsRef.current.add(activeCourse.id);
+    void handleRefreshAiSummary(activeCourse, false);
+  }, [activeCourse, crawling, handleRefreshAiSummary]);
 
   return (
     <ModalPortal>
@@ -274,20 +293,40 @@ export function CourseSearchSheet({
                 {/* Copyright-Safe Google Search + AI Study Tips */}
                 <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-bold text-[#111111]">過去問傾向・AI試験対策</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[11.5px] font-bold text-[#111111]">過去問傾向・AI試験対策</span>
+                      <span className="font-num text-[9.5px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-semibold">
+                        {activeCourse.aiStudyTips.length}項目
+                      </span>
+                    </div>
                     <button
-                      onClick={() => void handleRefreshAiSummary(activeCourse)}
+                      onClick={() => void handleRefreshAiSummary(activeCourse, false)}
                       disabled={crawling}
                       className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
                     >
-                      {crawling ? '更新中...' : '公開Web+AI更新'}
+                      {crawling ? 'AI取得中...' : '公開Web+AI更新'}
                     </button>
                   </div>
-                  <ul className="space-y-1.5 text-[11.5px] text-[#111111]/90 list-disc pl-4">
-                    {activeCourse.aiStudyTips.map((tip, idx) => (
-                      <li key={idx}>{tip}</li>
-                    ))}
-                  </ul>
+                  {activeCourse.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {activeCourse.tags.map((t) => (
+                        <span key={t} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {crawling && activeCourse.aiStudyTips.length === 0 ? (
+                    <div className="py-3 text-[11px] text-[#71717A]">
+                      course-ai-tips (Gemini 4) から8項目の試験対策を生成・取得しています...
+                    </div>
+                  ) : (
+                    <ul className="space-y-1.5 text-[11.5px] text-[#111111]/90 list-disc pl-4">
+                      {activeCourse.aiStudyTips.map((tip, idx) => (
+                        <li key={idx}>{tip}</li>
+                      ))}
+                    </ul>
+                  )}
                   <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2">
                     <div className="text-[9.5px] text-[#71717A] flex items-center gap-1.5 min-w-0">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />

@@ -2,7 +2,10 @@ import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import type { CourseCategory, CourseUserReview, TimetableCourse } from '@/types/komanavi';
 
 export interface CourseCatalogItem extends SyllabusCourseEntry {
+  id?: string;
+  universityId?: string;
   universityName: string;
+  campusName?: string;
   academicYear?: string;
   category: CourseCategory;
   overallRating: number;
