@@ -479,7 +479,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               type="button"
               onClick={handleAutofillDemo}
               className="text-[11.5px] font-medium text-[#71717A] hover:text-[#111111] underline underline-offset-4 transition"
-            >
+            style={{ display: 'none' }}>
               テストコード自動入力
             </button>
           </div>

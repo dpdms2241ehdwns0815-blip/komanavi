@@ -1454,7 +1454,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
               <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto" />
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-[15.5px] font-bold text-[#111111]">追加いいねパック · BMショップ</h3>
+                  <h3 className="text-[15.5px] font-bold text-[#111111]">追加いいねパック </h3>
                   <p className="text-[11px] text-[#71717A] whitespace-pre-line leading-[1.68] mt-1">
                     {`毎日無料で 10回 まで「いいね」できます。\n追加パックを購入すると、回数制限を超えてすぐアプローチできます。`}
                   </p>
