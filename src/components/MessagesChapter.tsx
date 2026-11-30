@@ -4,20 +4,23 @@ import React, { useState } from 'react';
 import { UNIVERSAL_STATUS_NOTE_PRESETS } from '@/data/constants';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
+import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
-import type { DmThread, FriendNote, MsgFilter, UniversityName } from '@/types/komanavi';
+import type { ChatMessage, DmThread, FriendNote, KomaProfile, MsgFilter, UniversityName } from '@/types/komanavi';
 
 interface MessagesChapterProps {
   uni: UniversityName;
+  userId?: string | null;
   myDoodleIdx: number;
   myCustomPhotoUrl: string | null;
   myNote: string;
   myNoteRemaining: number;
   friendNotes: FriendNote[];
   dmThreads: DmThread[];
+  komaProfiles?: KomaProfile[];
   activeThreadId: string | null;
   officialAccountVerified?: boolean;
   showDelayedTip?: boolean;
@@ -25,7 +28,7 @@ interface MessagesChapterProps {
   onUpdateMyNote: (text: string) => void;
   onMarkNoteRead: (noteId: string) => void;
   onOpenThread: (id: string | null) => void;
-  onSendDm: (threadId: string, text: string) => void;
+  onSendDm: (threadId: string, text: string, extra?: Partial<ChatMessage>) => void;
   onApplyOfficialAccount?: (payload: {
     organizationName: string;
     departmentRole: string;
@@ -134,6 +137,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
 
   // Official university portal onboarding modal
   const [officialPortalOpen, setOfficialPortalOpen] = useState(false);
+  const [partnerProfileOpen, setPartnerProfileOpen] = useState(false);
   const [orgName, setOrgName] = useState(`${props.uni} 教務課`);
   const [deptRole, setDeptRole] = useState('教務・学事課');
   const [officialEmail, setOfficialEmail] = useState('');
@@ -384,130 +388,176 @@ export function MessagesChapter(props: MessagesChapterProps) {
         </ModalPortal>
       )}
 
-      {/* Fullscreen DM Thread Modal */}
+      {/* Fullscreen DM Thread Modal (Instagram + Telegram Hybrid) */}
       {activeThread && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-center justify-center">
             <div className="relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide">
-              <header className="glass-bar px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <button onClick={() => props.onOpenThread(null)} className="p-1.5 rounded-full hover:bg-[#F4F4F5] shrink-0 smooth-tap">
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="15 18 9 12 15 6" />
-                    </svg>
-                  </button>
-                  {activeThread.category === '公式・通知' ? (
+              <RichChatThreadView
+                threadId={activeThread.id}
+                userId={props.userId}
+                partnerName={
+                  activeThread.category === '公式・通知'
+                    ? `${props.uni} 教務・学事通知`
+                    : activeThread.name
+                }
+                partnerSub={
+                  activeThread.category === '公式・通知'
+                    ? isThreadVerified(activeThread)
+                      ? '公式認証アカウント · 大学教務課直接連携'
+                      : '参考要約'
+                    : activeThread.sub
+                }
+                partnerAvatar={
+                  activeThread.category === '公式・通知' ? (
                     <UniversityLogo uni={props.uni} sizeClass="w-8 h-8 rounded-full" />
                   ) : (
                     <UserAvatar doodleIdx={activeThread.doodleIdx} sizeClass="w-8 h-8" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-[13.5px] font-bold text-[#111111] truncate">
-                      {activeThread.category === '公式・通知' ? `${props.uni} 教務・学事通知` : activeThread.name}
-                    </div>
-                    <div className="text-[10px] text-[#71717A] truncate">
-                      {activeThread.category === '公式・通知'
-                        ? isThreadVerified(activeThread)
-                          ? '公式認証アカウント · 大学教務課直接連携'
-                          : '参考要約'
-                        : activeThread.sub}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    props.onOpenThread(null);
-                    props.onJumpToMap();
-                  }}
-                  className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] shrink-0 smooth-tap"
-                >
-                  マップを見る
-                </button>
-              </header>
-
-              {/* University Official Onboarding / Direct Participation Banner */}
-              {activeThread.category === '公式・通知' && (
-                <div className="px-4 py-2 bg-[#FAFAFA] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
-                  <span className="text-[10.5px] text-[#71717A] truncate">
-                    {isThreadVerified(activeThread)
-                      ? `✓ ${props.uni} 公式組織として認証・直接運用中`
-                      : '自動要約'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setOfficialPortalOpen(true)}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] shrink-0 smooth-tap"
-                  >
-                    {isThreadVerified(activeThread) ? '公式管理' : '大学公式認証 ›'}
-                  </button>
-                </div>
-              )}
-
-              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5 bg-[#FAFAFA]">
-                {activeThread.messages.map((m, idx) =>
-                  m.from === 'me' ? (
-                    <div key={idx} className="flex flex-col items-end">
-                      <div className="max-w-[78%] px-3.5 py-2.5 rounded-2xl rounded-br-sm bg-[#111111] text-[#FFFFFF] text-[12.5px] leading-relaxed">
-                        {m.text}
-                      </div>
-                      <span className="font-num text-[9.5px] text-[#71717A] mt-1">{m.time}</span>
-                    </div>
-                  ) : (
-                    <div key={idx} className="flex items-end gap-2">
-                      <div className="mb-4 shrink-0">
-                        {activeThread.category === '公式・通知' ? (
-                          <UniversityLogo uni={props.uni} sizeClass="w-6 h-6 rounded-full" />
-                        ) : (
-                          <UserAvatar doodleIdx={activeThread.doodleIdx} sizeClass="w-6 h-6" />
-                        )}
-                      </div>
-                      <div className="max-w-[76%]">
-                        <div className="px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[12.5px] leading-relaxed">
-                          {m.text}
-                          {activeThread.category === '公式・通知' &&
-                            (m.text.includes('休講') || m.text.includes('補講')) &&
-                            props.onApplyCancelNoticeToTimetable && (
-                              <button
-                                type="button"
-                                onClick={() => props.onApplyCancelNoticeToTimetable?.(m.text)}
-                                className="mt-2 block px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold smooth-tap"
-                              >
-                                📅 時間割に休講・補講を反映
-                              </button>
-                            )}
-                        </div>
-                        <span className="font-num text-[9.5px] text-[#71717A] mt-1 block">{m.time}</span>
-                      </div>
-                    </div>
                   )
-                )}
-              </div>
+                }
+                onBack={() => {
+                  setPartnerProfileOpen(false);
+                  props.onOpenThread(null);
+                }}
+                onOpenPartnerProfile={
+                  activeThread.category !== '公式・通知'
+                    ? () => setPartnerProfileOpen(true)
+                    : undefined
+                }
+                headerRight={
+                  <button
+                    onClick={() => {
+                      props.onOpenThread(null);
+                      props.onJumpToMap();
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] shrink-0 smooth-tap"
+                  >
+                    マップを見る
+                  </button>
+                }
+                subBanner={
+                  activeThread.category === '公式・通知' ? (
+                    <div className="px-4 py-2 bg-[#FAFAFA] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+                      <span className="text-[10.5px] text-[#71717A] truncate">
+                        {isThreadVerified(activeThread)
+                          ? `✓ ${props.uni} 公式組織として認証・直接運用中`
+                          : '自動要約'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setOfficialPortalOpen(true)}
+                        className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] shrink-0 smooth-tap"
+                      >
+                        {isThreadVerified(activeThread) ? '公式管理' : '大学公式認証 ›'}
+                      </button>
+                    </div>
+                  ) : undefined
+                }
+                messages={activeThread.messages.map((m, idx): UnifiedChatMessage => ({
+                  id: m.id ?? `${activeThread.id}_${idx}`,
+                  from: m.from,
+                  text: m.text,
+                  time: m.time,
+                  mediaType: m.mediaType,
+                  mediaUrl: m.mediaUrl,
+                  scene: m.scene,
+                  fileName: m.fileName,
+                  fileSize: m.fileSize,
+                  voiceDurationSec: m.voiceDurationSec,
+                  viewMode: m.viewMode,
+                  maxViews: m.maxViews,
+                  viewCount: m.viewCount,
+                  replyToId: m.replyToId,
+                  replyPreview: m.replyPreview,
+                  reactions: m.reactions,
+                }))}
+                onSendMessage={(msg) => {
+                  props.onSendDm(activeThread.id, msg.text || 'メディアを送信しました', {
+                    mediaType: msg.mediaType,
+                    mediaUrl: msg.mediaUrl,
+                    scene: msg.scene,
+                    fileName: msg.fileName,
+                    fileSize: msg.fileSize,
+                    voiceDurationSec: msg.voiceDurationSec,
+                    viewMode: msg.viewMode,
+                    maxViews: msg.maxViews,
+                    viewCount: msg.viewCount,
+                    replyToId: msg.replyToId,
+                    replyPreview: msg.replyPreview,
+                  });
+                }}
+              />
+            </div>
+          </div>
+        </ModalPortal>
+      )}
 
-              <div className="p-3 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0">
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && chatInput.trim()) {
-                      props.onSendDm(activeThread.id, chatInput.trim());
-                      setChatInput('');
-                    }
-                  }}
-                  placeholder="メッセージを入力..."
-                  className="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                />
-                <button
-                  onClick={() => {
-                    if (!chatInput.trim()) return;
-                    props.onSendDm(activeThread.id, chatInput.trim());
-                    setChatInput('');
-                  }}
-                  className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
-                >
-                  送信
-                </button>
-              </div>
+      {/* Partner Detail Profile Modal from Chat Header Avatar */}
+      {partnerProfileOpen && activeThread && (
+        <ModalPortal>
+          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+            <div onClick={() => setPartnerProfileOpen(false)} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px] anim-fade" />
+            <div className="relative w-full max-w-[430px] max-h-[82dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3.5 overflow-y-auto no-scrollbar">
+              {(() => {
+                const matchedProf = (props.komaProfiles ?? []).find(
+                  (p) => p.name === activeThread.name || p.doodleIdx === activeThread.doodleIdx
+                );
+                return (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <UserAvatar doodleIdx={activeThread.doodleIdx} sizeClass="w-12 h-12" />
+                        <div className="min-w-0">
+                          <h3 className="text-[15.5px] font-bold text-[#111111] truncate">{activeThread.name}</h3>
+                          <p className="text-[11px] text-[#71717A] truncate">
+                            {matchedProf ? `${matchedProf.faculty ?? '学部'} · ${matchedProf.ageOrYear}` : activeThread.sub}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPartnerProfileOpen(false)}
+                        className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    {matchedProf ? (
+                      <>
+                        <p className="text-[12.5px] text-[#111111] leading-relaxed">{matchedProf.specs.bio}</p>
+                        {matchedProf.freeMatch.length > 0 && (
+                          <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                            <div className="text-[10.5px] font-bold text-[#71717A]">共通の空きコマ</div>
+                            <div className="flex flex-wrap gap-1">
+                              {matchedProf.freeMatch.map((slot) => (
+                                <span key={slot} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-semibold">
+                                  {slot}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {matchedProf.konomiCards.length > 0 && (
+                          <div className="space-y-1.5">
+                            <div className="text-[10.5px] font-bold text-[#71717A]">好み・趣味カード</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {matchedProf.konomiCards.map((card) => (
+                                <span key={card} className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111]">
+                                  {card}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] text-[#71717A]">
+                        {activeThread.sub}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
         </ModalPortal>

@@ -6,7 +6,7 @@ import { useOverlayLock } from '@/lib/overlayNavigation';
 import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { GEMINI_FREE_KEY_URL, USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
-import { loadLocalProRewardStatus, type ProRewardStatus } from '@/lib/iapService';
+import { loadLocalReviewRewardStatus } from '@/lib/iapService';
 import { isMasterUniversityEmail } from '@/lib/komanaviService';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
@@ -153,7 +153,6 @@ interface MyPageOverlayProps {
   permCamera?: boolean;
   permCalendar?: boolean;
   firstPeriodReminder?: boolean;
-  adFreeContributor: boolean;
   syncStatusLabel?: string;
   isRemoteSynced?: boolean;
   blockedAuthorsCount?: number;
@@ -179,7 +178,6 @@ interface MyPageOverlayProps {
   onToggleCamera?: () => void;
   onToggleCalendar?: () => void;
   onToggleFirstPeriodReminder?: () => void;
-  onToggleAdFree: () => void;
   onOpenLegalCenter?: (tab?: LegalDocTab) => void;
   onClearBlockedAuthors?: () => void;
   onLogout: () => void;
@@ -571,7 +569,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           </div>
         </button>
 
-        <ReviewBoostBanner status={loadLocalProRewardStatus()} />
+        <ReviewBoostBanner status={loadLocalReviewRewardStatus()} />
 
         <div className="space-y-1.5">
           <div className="px-1 text-[11px] font-bold tracking-wide text-[#71717A]">設定</div>
@@ -718,20 +716,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </button>
             </div>
           )}
-          <div className="p-3.5 flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[13px] font-semibold text-[#111111]">貢献者広告オフ</div>
-              <div className="text-[10.5px] text-[#71717A]">広告非表示</div>
-            </div>
-            <button
-              onClick={props.onToggleAdFree}
-              className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                props.adFreeContributor ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'
-              }`}
-            >
-              {props.adFreeContributor ? 'ON' : 'OFF'}
-            </button>
-          </div>
           </div>
         </div>
 

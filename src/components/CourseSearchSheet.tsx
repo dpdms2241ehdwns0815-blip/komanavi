@@ -17,7 +17,7 @@ import {
   type V10CourseSearchResult,
   type V10StructuredTags,
 } from '@/lib/komanaviClientV10';
-import { loadLocalProRewardStatus, type ProRewardStatus } from '@/lib/iapService';
+import { loadLocalReviewRewardStatus, type ReviewRewardStatus } from '@/lib/iapService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { ModalPortal } from '@/components/ModalPortal';
@@ -92,7 +92,7 @@ export function CourseSearchSheet({
   const [profProfileName, setProfProfileName] = useState<string | null>(null);
   const [lang, setLang] = useState<'jp' | 'en'>('jp');
   const [examTipsShowAll, setExamTipsShowAll] = useState(false);
-  const [proStatus, setProStatus] = useState<ProRewardStatus>(loadLocalProRewardStatus);
+  const [proStatus, setProStatus] = useState<ReviewRewardStatus>(loadLocalReviewRewardStatus);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const swipe = useSwipeToClose({ onClose });
 

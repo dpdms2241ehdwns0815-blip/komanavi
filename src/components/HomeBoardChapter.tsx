@@ -18,7 +18,6 @@ interface HomeBoardChapterProps {
   customPhotoUrl: string | null;
   exp: number;
   peerDriftPts?: number;
-  adFreeContributor: boolean;
   themeMode?: ThemeMode;
   accountRoleMode?: AccountRoleMode;
   boardDirectory: BoardDirectoryItem[];
@@ -522,7 +521,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         </article>
       )}
 
-      {!props.adFreeContributor && idx === 1 && (
+      {idx === 1 && (
         <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
           <div className="flex items-center justify-between">
             <span className="text-[10.5px] font-semibold text-[#71717A]">学生向けノート・PDF管理アプリ</span>

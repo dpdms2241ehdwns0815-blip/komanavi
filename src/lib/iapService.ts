@@ -6,52 +6,88 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 const RC_IOS_KEY = process.env.NEXT_PUBLIC_REVENUECAT_IOS_KEY ?? '';
 const RC_ANDROID_KEY = process.env.NEXT_PUBLIC_REVENUECAT_ANDROID_KEY ?? '';
-const LOCAL_REVIEW_STATUS_KEY = 'komanavi_review_pro_status_v1';
+const LOCAL_REVIEW_STATUS_KEY = 'komanavi_review_iine_reward_v2';
+const LOCAL_IINE_LEDGER_KEY = 'komanavi_iine_balance_v2';
 
-export interface ProRewardStatus {
-  isPro: boolean;
-  reviewCount: number;
-  rewardClaimed: boolean;
-  proExpiresAt: string | null;
-  remainingDays: number;
+export const DAILY_FREE_IINE_LIMIT = 10;
+export const SUPER_IINE_COST = 3;
+export const NORMAL_IINE_COST = 1;
+
+export interface LikePackItem {
+  productId: string;
+  count: number;
+  priceLabel: string;
+  tag: string;
+  welcomeOnly?: boolean;
 }
 
-export function loadLocalProRewardStatus(): ProRewardStatus {
+export const LIKE_PACK_CATALOG: LikePackItem[] = [
+  {
+    productId: 'komanavi_iine_welcome_15',
+    count: 15,
+    priceLabel: '¥160',
+    tag: '初回限定・1.5倍',
+    welcomeOnly: true,
+  },
+  {
+    productId: 'komanavi_iine_10',
+    count: 10,
+    priceLabel: '¥160',
+    tag: 'ライト',
+  },
+  {
+    productId: 'komanavi_iine_30',
+    count: 30,
+    priceLabel: '¥380',
+    tag: '人気・20%お得',
+  },
+  {
+    productId: 'komanavi_iine_100',
+    count: 100,
+    priceLabel: '¥980',
+    tag: 'まとめ買い・39%お得',
+  },
+];
+
+export interface ReviewRewardStatus {
+  reviewCount: number;
+  rewardClaimed: boolean;
+  paidIineStock: number;
+}
+
+export function getTokyoDateStr(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+export function loadLocalReviewRewardStatus(): ReviewRewardStatus {
   if (typeof window === 'undefined') {
-    return { isPro: false, reviewCount: 0, rewardClaimed: false, proExpiresAt: null, remainingDays: 0 };
+    return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
   }
   try {
     const raw = window.localStorage.getItem(LOCAL_REVIEW_STATUS_KEY);
-    if (!raw) return { isPro: false, reviewCount: 0, rewardClaimed: false, proExpiresAt: null, remainingDays: 0 };
-    const parsed = JSON.parse(raw) as Partial<ProRewardStatus>;
-    const expMs = parsed.proExpiresAt ? new Date(parsed.proExpiresAt).getTime() : 0;
-    const nowMs = Date.now();
-    const isPro = expMs > nowMs;
-    const remainingDays = isPro ? Math.max(1, Math.ceil((expMs - nowMs) / 86_400_000)) : 0;
+    if (!raw) return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
+    const parsed = JSON.parse(raw) as Partial<ReviewRewardStatus>;
     return {
-      isPro,
       reviewCount: Number(parsed.reviewCount ?? 0),
       rewardClaimed: Boolean(parsed.rewardClaimed),
-      proExpiresAt: parsed.proExpiresAt ?? null,
-      remainingDays,
+      paidIineStock: Number(parsed.paidIineStock ?? 0),
     };
   } catch {
-    return { isPro: false, reviewCount: 0, rewardClaimed: false, proExpiresAt: null, remainingDays: 0 };
+    return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
   }
 }
 
-export function saveLocalProRewardStatus(status: Partial<ProRewardStatus>): ProRewardStatus {
-  const prev = loadLocalProRewardStatus();
-  const mergedExpires = status.proExpiresAt !== undefined ? status.proExpiresAt : prev.proExpiresAt;
-  const expMs = mergedExpires ? new Date(mergedExpires).getTime() : 0;
-  const nowMs = Date.now();
-  const isPro = expMs > nowMs;
-  const next: ProRewardStatus = {
-    isPro,
+export function saveLocalReviewRewardStatus(status: Partial<ReviewRewardStatus>): ReviewRewardStatus {
+  const prev = loadLocalReviewRewardStatus();
+  const next: ReviewRewardStatus = {
     reviewCount: status.reviewCount ?? prev.reviewCount,
     rewardClaimed: status.rewardClaimed ?? prev.rewardClaimed,
-    proExpiresAt: mergedExpires,
-    remainingDays: isPro ? Math.max(1, Math.ceil((expMs - nowMs) / 86_400_000)) : 0,
+    paidIineStock: status.paidIineStock ?? prev.paidIineStock,
   };
   if (typeof window !== 'undefined') {
     try {
@@ -63,13 +99,8 @@ export function saveLocalProRewardStatus(status: Partial<ProRewardStatus>): ProR
   return next;
 }
 
-/**
- * Checks whether the current user has active Pro access via either:
- * 1) `student_profiles.pro_expires_at > now()` (3-review reward), or
- * 2) RevenueCat entitlement (when configured).
- */
-export async function fetchActiveProStatus(userId?: string | null): Promise<ProRewardStatus> {
-  const local = loadLocalProRewardStatus();
+export async function fetchReviewRewardStatus(userId?: string | null): Promise<ReviewRewardStatus> {
+  const local = loadLocalReviewRewardStatus();
   if (!isSupabaseConfigured || !supabase || !userId) {
     return local;
   }
@@ -79,18 +110,140 @@ export async function fetchActiveProStatus(userId?: string | null): Promise<ProR
       const row = data as {
         review_count?: number;
         review_reward_claimed?: boolean;
-        pro_expires_at?: string | null;
+        paid_iine_stock?: number;
       };
-      return saveLocalProRewardStatus({
+      return saveLocalReviewRewardStatus({
         reviewCount: Math.max(local.reviewCount, Number(row.review_count ?? 0)),
         rewardClaimed: Boolean(row.review_reward_claimed) || local.rewardClaimed,
-        proExpiresAt: row.pro_expires_at ?? local.proExpiresAt,
+        paidIineStock: Number(row.paid_iine_stock ?? local.paidIineStock),
       });
     }
   } catch {
-    // safe fallback to local
+    // safe fallback
   }
   return local;
+}
+
+export interface IineBalanceSnapshot {
+  dailyFreeUsed: number;
+  dailyFreeDate: string;
+  paidIineStock: number;
+  welcomePackPurchased: boolean;
+}
+
+export function loadLocalIineBalance(): IineBalanceSnapshot {
+  const today = getTokyoDateStr();
+  if (typeof window === 'undefined') {
+    return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
+  }
+  try {
+    const raw = window.localStorage.getItem(LOCAL_IINE_LEDGER_KEY);
+    if (!raw) return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
+    const parsed = JSON.parse(raw) as Partial<IineBalanceSnapshot>;
+    const isSameDay = parsed.dailyFreeDate === today;
+    return {
+      dailyFreeUsed: isSameDay ? Number(parsed.dailyFreeUsed ?? 0) : 0,
+      dailyFreeDate: today,
+      paidIineStock: Math.max(0, Number(parsed.paidIineStock ?? 0)),
+      welcomePackPurchased: Boolean(parsed.welcomePackPurchased),
+    };
+  } catch {
+    return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
+  }
+}
+
+export function saveLocalIineBalance(snap: Partial<IineBalanceSnapshot>): IineBalanceSnapshot {
+  const prev = loadLocalIineBalance();
+  const next: IineBalanceSnapshot = {
+    dailyFreeUsed: Math.max(0, snap.dailyFreeUsed ?? prev.dailyFreeUsed),
+    dailyFreeDate: getTokyoDateStr(),
+    paidIineStock: Math.max(0, snap.paidIineStock ?? prev.paidIineStock),
+    welcomePackPurchased: snap.welcomePackPurchased ?? prev.welcomePackPurchased,
+  };
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LOCAL_IINE_LEDGER_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }
+  return next;
+}
+
+export async function consumeIineAtomic(params: {
+  targetUserId: string;
+  message?: string;
+  currentFreeUsed: number;
+  currentPaidStock: number;
+}): Promise<{
+  ok: boolean;
+  needPack?: boolean;
+  dailyFreeUsed: number;
+  paidIineStock: number;
+  cost: number;
+}> {
+  const cleanMsg = (params.message ?? '').trim();
+  const cost = cleanMsg.length > 0 ? SUPER_IINE_COST : NORMAL_IINE_COST;
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase.rpc('consume_iine_v10', {
+        p_target_user_id: params.targetUserId,
+        p_message: cleanMsg || null,
+      });
+      if (!error && data && typeof data === 'object') {
+        const res = data as {
+          ok?: boolean;
+          need_pack?: boolean;
+          daily_free_iine_used?: number;
+          paid_iine_stock?: number;
+        };
+        if (res.need_pack || res.ok === false) {
+          return {
+            ok: false,
+            needPack: true,
+            dailyFreeUsed: Number(res.daily_free_iine_used ?? params.currentFreeUsed),
+            paidIineStock: Number(res.paid_iine_stock ?? params.currentPaidStock),
+            cost,
+          };
+        }
+        const nextSnap = saveLocalIineBalance({
+          dailyFreeUsed: Number(res.daily_free_iine_used ?? params.currentFreeUsed),
+          paidIineStock: Number(res.paid_iine_stock ?? params.currentPaidStock),
+        });
+        return {
+          ok: true,
+          dailyFreeUsed: nextSnap.dailyFreeUsed,
+          paidIineStock: nextSnap.paidIineStock,
+          cost,
+        };
+      }
+    } catch {
+      // Fall through to local atomic computation
+    }
+  }
+
+  const freeLeft = Math.max(0, DAILY_FREE_IINE_LIMIT - params.currentFreeUsed);
+  if (freeLeft + params.currentPaidStock < cost) {
+    return {
+      ok: false,
+      needPack: true,
+      dailyFreeUsed: params.currentFreeUsed,
+      paidIineStock: params.currentPaidStock,
+      cost,
+    };
+  }
+  const freeConsumed = Math.min(freeLeft, cost);
+  const stockConsumed = cost - freeConsumed;
+  const nextFreeUsed = params.currentFreeUsed + freeConsumed;
+  const nextPaidStock = params.currentPaidStock - stockConsumed;
+  saveLocalIineBalance({ dailyFreeUsed: nextFreeUsed, paidIineStock: nextPaidStock });
+  return {
+    ok: true,
+    dailyFreeUsed: nextFreeUsed,
+    paidIineStock: nextPaidStock,
+    cost,
+  };
 }
 
 let rcConfigured = false;
@@ -118,7 +271,7 @@ export async function initRevenueCat(appUserID?: string): Promise<void> {
     });
     rcConfigured = true;
   } catch {
-    // Ignore if StoreKit/Billing is not configured in local dev
+    // Safe fallback when StoreKit/Billing is not configured
   }
 }
 
@@ -126,7 +279,7 @@ export async function purchaseLikePackNative(params: {
   userId: string;
   productId: string;
   likesGranted: number;
-}): Promise<{ ok: boolean; transactionId?: string; error?: string }> {
+}): Promise<{ ok: boolean; transactionId?: string; paidIineStock?: number; error?: string }> {
   const Purchases = await getPurchasesModule();
 
   if (Purchases && rcConfigured) {
@@ -138,13 +291,25 @@ export async function purchaseLikePackNative(params: {
       if (pkg) {
         const res = await Purchases.purchasePackage({ aPackage: pkg });
         const txId = res.transaction?.transactionIdentifier || `rc_${Date.now()}`;
+        let nextStock: number | undefined;
+        if (isSupabaseConfigured && supabase) {
+          const { data } = await supabase.rpc('grant_paid_iine_stock_v10', {
+            p_product_id: params.productId,
+            p_delta: params.likesGranted,
+            p_reason: 'purchase',
+            p_store_tx_id: txId,
+          });
+          if (data && typeof data === 'object' && 'paid_iine_stock' in data) {
+            nextStock = Number((data as { paid_iine_stock?: number }).paid_iine_stock);
+          }
+        }
         await recordLikePackPurchase({
           userId: params.userId,
           productId: params.productId,
           likesGranted: params.likesGranted,
           transactionId: txId,
         });
-        return { ok: true, transactionId: txId };
+        return { ok: true, transactionId: txId, paidIineStock: nextStock };
       }
       return { ok: false, error: '対象の商品が見つかりませんでした。' };
     } catch (err) {
@@ -156,13 +321,35 @@ export async function purchaseLikePackNative(params: {
     }
   }
 
-  // Fallback for non-native / unconfigured dev preview
+  // Safe fallback for non-native / unconfigured dev preview
+  const txId = `dev_${params.productId}_${Date.now()}`;
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data } = await supabase.rpc('grant_paid_iine_stock_v10', {
+        p_product_id: params.productId,
+        p_delta: params.likesGranted,
+        p_reason: 'purchase',
+        p_store_tx_id: txId,
+      });
+      if (data && typeof data === 'object' && 'paid_iine_stock' in data) {
+        return {
+          ok: true,
+          transactionId: txId,
+          paidIineStock: Number((data as { paid_iine_stock?: number }).paid_iine_stock),
+        };
+      }
+    } catch {
+      // ignore and fall back to local
+    }
+  }
+
   const res = await recordLikePackPurchase({
     userId: params.userId,
     productId: params.productId,
     likesGranted: params.likesGranted,
+    transactionId: txId,
   });
-  return { ok: res.ok };
+  return { ok: res.ok, transactionId: txId };
 }
 
 export async function restorePurchasesNative(): Promise<{ ok: boolean }> {

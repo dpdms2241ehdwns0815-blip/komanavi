@@ -1,10 +1,10 @@
 'use client';
 
-import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 import type { MapRadiusMeters } from '@/types/komanavi';
 
-export type MapProvider = 'google' | 'osm';
+export type MapProvider = 'osm';
 
 export interface CampusMapPinItem {
   id: string;
@@ -33,43 +33,9 @@ export interface CampusMapAdapterProps {
   onEngineChange?: (engine: MapProvider) => void;
 }
 
-const GOOGLE_MAPS_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
-
-export function resolveConfiguredMapProvider(raw = process.env.NEXT_PUBLIC_MAP_PROVIDER): MapProvider {
-  const normalized = (raw ?? 'google').trim().toLowerCase();
-  if (normalized === 'osm' || normalized === 'openstreetmap' || normalized === 'leaflet') {
-    return 'osm';
-  }
-  return 'google';
+export function resolveConfiguredMapProvider(): MapProvider {
+  return 'osm';
 }
-
-const GOOGLE_MONO_STYLE = [
-  { elementType: 'geometry', stylers: [{ color: '#f5f5f5' }] },
-  { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#616161' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#f5f5f5' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#ffffff' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#e9ecef' }] },
-  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#edf2ee' }] },
-];
-
-interface GoogleMapInstance {
-  panTo?: (latLng: { lat: number; lng: number }) => void;
-  getZoom?: () => number | undefined;
-  setZoom?: (zoom: number) => void;
-}
-
-interface GoogleMapsApi {
-  Map: new (el: HTMLElement, opts: Record<string, unknown>) => GoogleMapInstance;
-  Circle: new (opts: Record<string, unknown>) => unknown;
-  Marker: new (opts: Record<string, unknown>) => { addListener?: (ev: string, fn: () => void) => void };
-}
-
-type GoogleMapsWin = Window & {
-  google?: {
-    maps?: GoogleMapsApi;
-  };
-};
 
 function escapeHtmlAttr(input: string): string {
   return input
@@ -82,14 +48,8 @@ function escapeHtmlAttr(input: string): string {
 
 export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdapterProps>(
   function CampusMapAdapter(props, ref) {
-    const requestedProvider = props.provider ?? resolveConfiguredMapProvider();
-    const initialEngine: MapProvider =
-      requestedProvider === 'google' && Boolean(GOOGLE_MAPS_KEY) ? 'google' : 'osm';
-
-    const [activeEngine, setActiveEngine] = useState<MapProvider>(initialEngine);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const leafletMapRef = useRef<import('leaflet').Map | null>(null);
-    const googleMapRef = useRef<GoogleMapInstance | null>(null);
 
     const onSelectPinRef = useRef(props.onSelectPin);
     onSelectPinRef.current = props.onSelectPin;
@@ -97,172 +57,32 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     onEngineChangeRef.current = props.onEngineChange;
 
     useEffect(() => {
-      const nextEngine: MapProvider =
-        requestedProvider === 'google' && Boolean(GOOGLE_MAPS_KEY) ? 'google' : 'osm';
-      setActiveEngine(nextEngine);
-    }, [requestedProvider]);
-
-    useEffect(() => {
-      onEngineChangeRef.current?.(activeEngine);
-    }, [activeEngine]);
+      onEngineChangeRef.current?.('osm');
+    }, []);
 
     useImperativeHandle(
       ref,
       () => ({
         panTo(lat: number, lng: number) {
-          if (activeEngine === 'google' && googleMapRef.current?.panTo) {
-            googleMapRef.current.panTo({ lat, lng });
-          } else if (leafletMapRef.current) {
-            leafletMapRef.current.panTo([lat, lng]);
-          }
+          leafletMapRef.current?.panTo([lat, lng]);
         },
         zoomIn() {
-          if (activeEngine === 'google' && googleMapRef.current?.getZoom && googleMapRef.current?.setZoom) {
-            const z = googleMapRef.current.getZoom() ?? 15;
-            googleMapRef.current.setZoom(Math.min(18, z + 1));
-          } else if (leafletMapRef.current) {
-            leafletMapRef.current.zoomIn();
-          }
+          leafletMapRef.current?.zoomIn();
         },
         zoomOut() {
-          if (activeEngine === 'google' && googleMapRef.current?.getZoom && googleMapRef.current?.setZoom) {
-            const z = googleMapRef.current.getZoom() ?? 15;
-            googleMapRef.current.setZoom(Math.max(12, z - 1));
-          } else if (leafletMapRef.current) {
-            leafletMapRef.current.zoomOut();
-          }
+          leafletMapRef.current?.zoomOut();
         },
       }),
-      [activeEngine]
+      []
     );
 
     const centerLat = props.center[0];
     const centerLng = props.center[1];
 
-    // Google Maps Provider
     useEffect(() => {
-      if (activeEngine !== 'google' || !GOOGLE_MAPS_KEY || !containerRef.current) return;
-      let cancelled = false;
-
-      if (leafletMapRef.current) {
-        leafletMapRef.current.remove();
-        leafletMapRef.current = null;
-      }
-
-      const initGoogle = () => {
-        if (cancelled || !containerRef.current) return;
-        const g = (window as GoogleMapsWin).google?.maps;
-        if (!g) {
-          setActiveEngine('osm');
-          return;
-        }
-        try {
-          const map = new g.Map(containerRef.current, {
-            center: { lat: centerLat, lng: centerLng },
-            zoom: props.radiusMeters <= 500 ? 15 : 14,
-            disableDefaultUI: true,
-            zoomControl: true,
-            styles: GOOGLE_MONO_STYLE,
-          });
-          googleMapRef.current = map;
-
-          new g.Circle({
-            map,
-            center: { lat: centerLat, lng: centerLng },
-            radius: props.totalRadiusMeters,
-            strokeColor: '#111111',
-            strokeOpacity: 0.72,
-            strokeWeight: 2,
-            fillColor: '#10B981',
-            fillOpacity: 0.04,
-          });
-
-          new g.Circle({
-            map,
-            center: { lat: centerLat, lng: centerLng },
-            radius: props.campusEdgeRadiusMeters,
-            strokeColor: '#16A34A',
-            strokeOpacity: 0.92,
-            strokeWeight: 2.2,
-            fillColor: '#22C55E',
-            fillOpacity: 0.22,
-          });
-
-          if (props.locationSharing) {
-            for (const pin of props.pins) {
-              const doodle = DOODLE_LIST[((pin.doodleIdx % 35) + 35) % 35] ?? DOODLE_LIST[0];
-              const gMarker = new g.Marker({
-                map,
-                position: { lat: pin.lat, lng: pin.lng },
-                title: pin.name,
-                label: {
-                  text: pin.name,
-                  color: '#111111',
-                  fontSize: '10px',
-                  fontWeight: '700',
-                },
-                icon: {
-                  url: `/assets/doodles/doodle_${doodle.no}.png`,
-                  scaledSize: { width: 32, height: 32 },
-                },
-              });
-              gMarker.addListener?.('click', () => {
-                onSelectPinRef.current(pin.id);
-              });
-            }
-          }
-        } catch {
-          if (!cancelled) setActiveEngine('osm');
-        }
-      };
-
-      const gWin = window as GoogleMapsWin;
-      if (gWin.google?.maps) {
-        initGoogle();
-        return () => {
-          cancelled = true;
-        };
-      }
-
-      const existing = document.getElementById('komanavi-gmaps-sdk') as HTMLScriptElement | null;
-      if (existing) {
-        existing.addEventListener('load', initGoogle, { once: true });
-        return () => {
-          cancelled = true;
-        };
-      }
-
-      const script = document.createElement('script');
-      script.id = 'komanavi-gmaps-sdk';
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_KEY)}`;
-      script.async = true;
-      script.onload = initGoogle;
-      script.onerror = () => {
-        if (!cancelled) setActiveEngine('osm');
-      };
-      document.head.appendChild(script);
-
-      return () => {
-        cancelled = true;
-      };
-    }, [
-      activeEngine,
-      centerLat,
-      centerLng,
-      props.totalRadiusMeters,
-      props.campusEdgeRadiusMeters,
-      props.radiusMeters,
-      props.locationSharing,
-      props.pins,
-      props.activePinId,
-    ]);
-
-    // OpenStreetMap / Leaflet Free Provider
-    useEffect(() => {
-      if (activeEngine !== 'osm' || !containerRef.current) return;
+      if (!containerRef.current) return;
       let disposed = false;
       let invalidateTimer: ReturnType<typeof setTimeout> | null = null;
-      googleMapRef.current = null;
 
       const mountLeaflet = async () => {
         try {
@@ -347,7 +167,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             }
           }, 120);
         } catch {
-          // Guard against non-DOM / SSR environments so switching providers never throws
+          // Guard against non-DOM / SSR environments
         }
       };
 
@@ -362,7 +182,6 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         }
       };
     }, [
-      activeEngine,
       centerLat,
       centerLng,
       props.radiusMeters,
@@ -374,7 +193,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     return (
       <div
         ref={containerRef}
-        data-map-provider={activeEngine}
+        data-map-provider="osm"
         className="komanavi-leaflet w-full h-full z-0"
         style={{
           backgroundImage:

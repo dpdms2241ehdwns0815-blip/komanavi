@@ -19,6 +19,8 @@ import { applyPrivacyCaptureProtection, triggerLightHaptic } from '@/lib/native'
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { ModalPortal } from '@/components/ModalPortal';
+import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichChatThreadView';
+import { LIKE_PACK_CATALOG, SUPER_IINE_COST } from '@/lib/iapService';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type {
@@ -44,7 +46,9 @@ interface KomaTomoChapterProps {
   dailyLikesUsed: number;
   dailyLikeLimit?: number;
   purchasedLikes?: number;
-  onPurchaseLikePack?: (count: number, priceLabel: string) => void;
+  welcomePackPurchased?: boolean;
+  onPurchaseLikePack?: (count: number, priceLabel: string, productId?: string) => void;
+  onOpenLegalCenter?: (tab?: 'terms' | 'privacy' | 'copyright') => void;
   profiles: KomaProfile[];
   threads: KomaThread[];
   myKonomiCards: string[];
@@ -106,8 +110,10 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [likeShopOpen, setLikeShopOpen] = useState(false);
   const [asiatoOpen, setAsiatoOpen] = useState(false);
+  const [receivedLikesOpen, setReceivedLikesOpen] = useState(false);
   const [gatePhotos, setGatePhotos] = useState<KomaPhotoItem[]>(() => props.myPhotos.filter((p) => Boolean(p.customUrl)));
   const asiatoSwipe = useSwipeToClose({ onClose: () => setAsiatoOpen(false) });
+  const receivedLikesSwipe = useSwipeToClose({ onClose: () => setReceivedLikesOpen(false) });
 
   // Symmetric 8-condition filter grid (4 rows x 2 columns; 目的・連絡頻度 removed)
   const [filterFaculty, setFilterFaculty] = useState('すべて');
@@ -154,13 +160,15 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
   useOverlayLock(myEditOpen, () => setMyEditOpen(false));
   useOverlayLock(asiatoOpen, () => setAsiatoOpen(false));
+  useOverlayLock(receivedLikesOpen, () => setReceivedLikesOpen(false));
   useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
   useOverlayLock(likeShopOpen, () => setLikeShopOpen(false));
   useOverlayLock(Boolean(viewer), () => setViewer(null));
+  const [viewerPaused, setViewerPaused] = useState(false);
 
   useEffect(() => {
     applyPrivacyCaptureProtection(Boolean(viewer));
-    if (!viewer) return;
+    if (!viewer || viewerPaused) return;
     if (viewer.secLeft <= 0) {
       setViewer(null);
       return;
@@ -172,7 +180,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       clearTimeout(timer);
       applyPrivacyCaptureProtection(false);
     };
-  }, [viewer]);
+  }, [viewer, viewerPaused]);
 
   const gradeLabels = getGradeLabelsForUni(props.uni);
   const myYearNum = Number(props.myYear.match(/^(\d)/)?.[1] ?? '3');
@@ -395,12 +403,17 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   };
 
   const attemptLike = (prof: KomaProfile, likeMsg?: string) => {
-    if (!prof.liked && likesLeft <= 0) {
+    const cleanMsg = likeMsg?.trim();
+    const cost = cleanMsg ? SUPER_IINE_COST : 1;
+    if (!prof.liked && likesLeft < cost) {
+      if (cost > 1) {
+        props.onToast?.(`メッセージ付きいいね（スーパーいいね）には${cost}回分が必要です`);
+      }
       setLikeShopOpen(true);
       return false;
     }
     void triggerLightHaptic();
-    props.onToggleLike(prof.id, likeMsg);
+    props.onToggleLike(prof.id, cleanMsg);
     return true;
   };
 
@@ -601,6 +614,14 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
               <span>🐾</span>
               <span>足あと</span>
               <span className="font-num">{footprintProfiles.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setReceivedLikesOpen(true)}
+              className="px-3 py-1.5 rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] text-[#111111] text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 smooth-tap hover:border-[#111111]"
+            >
+              <span className="text-[#EF4444]">♥</span>
+              <span>もらったいいね</span>
             </button>
 
           </div>
@@ -804,16 +825,13 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[13.5px] font-bold text-[#111111] truncate">{prof.name}</span>
-                        {prof.purposeBadge && (
-                          <span className="px-1.5 py-0.2 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9px] font-bold text-[#111111] shrink-0">
-                            {prof.purposeBadge}
+                        {prof.footprintAt && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#FEF9C3] border border-[#FDE047] font-num text-[9.5px] font-bold text-[#854D0E] shrink-0 komanavi-pastel-yellow">
+                            ・足あと {prof.footprintAt}
                           </span>
                         )}
-                        {prof.footprintAt && (
-                          <span className="font-num text-[9.5px] text-[#71717A] shrink-0">· 足あと {prof.footprintAt}</span>
-                        )}
                       </div>
-                      <div className="text-[10.5px] text-[#71717A] truncate">{formatProfileMetaLine(prof)}</div>
+                      <div className="text-[10.5px] text-[#71717A] truncate mt-0.5">{formatProfileMetaLine(prof)}</div>
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
@@ -833,20 +851,30 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 <div onClick={(e) => handleCardTap(prof, e)} className="relative aspect-[4/5] w-full bg-[#F4F4F5] cursor-pointer overflow-hidden">
                   <EditorialPhoto scene={activePhoto.scene} caption={activePhoto.caption} customUrl={activePhoto.customUrl} />
                   {prof.photos.length > 1 && (
-                    <div className="absolute top-3 inset-x-3 flex items-center gap-1.5 pointer-events-none">
+                    <div className="absolute top-3 inset-x-3 flex items-center gap-1.5 pointer-events-none z-10">
                       {prof.photos.map((_, idx) => (
                         <div key={idx} className={`h-1 flex-1 rounded-full transition-all ${idx === pIdx ? 'bg-[#111111]' : 'bg-[#FFFFFF]/75'}`} />
                       ))}
                     </div>
                   )}
-                  <div className="absolute bottom-2.5 right-2.5 pointer-events-none px-2.5 py-1 rounded-full bg-[#FFFFFF]/92 backdrop-blur-sm border border-[#E4E4E7] text-[10px] font-bold text-[#111111] shadow-sm">
-                    {[
-                      prof.showGender !== false && prof.gender && prof.gender !== '非公開' ? prof.gender : null,
-                      `${18 + (prof.yearNum ?? 2)}歳`,
-                      prof.showFaculty !== false && prof.faculty ? prof.faculty : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                  {/* Progressive Blur + Subtle Dark Scrim */}
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 backdrop-blur-[6px]"
+                    style={{
+                      WebkitMaskImage: 'linear-gradient(to top, black 0%, rgba(0,0,0,0.55) 45%, transparent 100%)',
+                      maskImage: 'linear-gradient(to top, black 0%, rgba(0,0,0,0.55) 45%, transparent 100%)',
+                    }}
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/20 to-transparent" />
+                  <div className="absolute bottom-3.5 right-4 text-right pointer-events-none select-none z-10">
+                    <div className="text-[20px] font-bold text-white leading-tight drop-shadow-sm">
+                      {prof.name}  {18 + (prof.yearNum ?? 2)}歳
+                    </div>
+                    {prof.showFaculty !== false && prof.faculty && (
+                      <div className="text-[13.5px] font-bold text-white/95 mt-0.5 drop-shadow-sm">
+                        {prof.faculty}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -923,9 +951,9 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 <div className="flex items-center gap-2">
                   <KomaPhotoAvatar photo={msgLikeTarget.photos[0]} sizeClass="w-8 h-8" />
                   <div>
-                    <h3 className="text-[14.5px] font-bold text-[#111111]">{msgLikeTarget.name}にメッセージ付きいいね</h3>
-                    <p className="text-[10.5px] text-[#71717A]">
-                      本日残 {likesLeft}/{dailyLimit}回
+                    <h3 className="text-[14.5px] font-bold text-[#111111]">{msgLikeTarget.name}にスーパーいいね</h3>
+                    <p className="text-[10.5px] text-[#71717A] font-num">
+                      {SUPER_IINE_COST}回分消費 · 無料 {freeLeft}/{dailyLimit} + ストック {bonusLikes}回
                     </p>
                   </div>
                 </div>
@@ -1607,7 +1635,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         </ModalPortal>
       )}
 
-      {/* Isolated Chat Thread with First-Message Topic Assist */}
+      {/* Isolated Chat Thread with Instagram + Telegram Hybrid Pill Bar */}
       {activeThread && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-center justify-center">
@@ -1616,27 +1644,30 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 const prof = props.profiles.find((p) => p.id === activeThread.profileId);
                 const isPromoted = prof?.promotedToMap ?? false;
                 const topicAssists = buildTopicAssists(prof);
+                const unifiedMsgs: UnifiedChatMessage[] = activeThread.messages.map((m) => ({
+                  id: m.id,
+                  from: m.from,
+                  text: m.text ?? '',
+                  time: m.time,
+                  mediaType: m.type === 'onetime' ? 'image' : 'text',
+                  scene: m.scene,
+                  viewMode: m.type === 'onetime' ? 'once' : undefined,
+                  maxViews: m.type === 'onetime' ? 1 : undefined,
+                  viewCount: m.opened ? 1 : 0,
+                }));
+
                 return (
-                  <>
-                    <header className="glass-bar px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <button
-                          onClick={() => {
-                            setActiveKthId(null);
-                            setInboxOpen(true);
-                          }}
-                          className="p-1.5 rounded-full hover:bg-[#F4F4F5] shrink-0"
-                        >
-                          <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="15 18 9 12 15 6" />
-                          </svg>
-                        </button>
-                        <KomaPhotoAvatar photo={prof?.photos[0]} sizeClass="w-8 h-8" />
-                        <div className="min-w-0">
-                          <div className="text-[13.5px] font-bold text-[#111111] truncate">{activeThread.name}</div>
-                          <div className="text-[10px] text-[#71717A] truncate">{activeThread.sub}</div>
-                        </div>
-                      </div>
+                  <RichChatThreadView
+                    threadId={activeThread.id}
+                    partnerName={activeThread.name}
+                    partnerSub={activeThread.sub}
+                    partnerAvatar={<KomaPhotoAvatar photo={prof?.photos[0]} sizeClass="w-8 h-8" />}
+                    onBack={() => {
+                      setActiveKthId(null);
+                      setInboxOpen(true);
+                    }}
+                    onOpenPartnerProfile={() => setSheetProfileId(activeThread.profileId)}
+                    headerRight={
                       <button
                         onClick={() => props.onPromoteToMap(activeThread.id)}
                         className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-bold border shrink-0 smooth-tap inline-flex items-center gap-1 ${
@@ -1652,106 +1683,37 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                           'マップ友だちに追加'
                         )}
                       </button>
-                    </header>
-
-                    {/* First-Message Topic Assist Bar */}
-                    <div className="px-3.5 py-2 bg-[#FAFAFA] border-b border-[#E4E4E7] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-                      <span className="text-[9.5px] font-bold text-[#71717A] shrink-0">話題アシスト:</span>
-                      {topicAssists.map((tip) => (
-                        <button
-                          key={tip}
-                          type="button"
-                          onClick={() => setChatInput(tip)}
-                          className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] text-[#111111] hover:border-[#111111] shrink-0 smooth-tap"
-                        >
-                          {tip.slice(0, 26)}…
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5 bg-[#FAFAFA]">
-                      {activeThread.messages.map((m) =>
-                        m.type === 'onetime' ? (
-                          <div key={m.id} className={`flex flex-col ${m.from === 'me' ? 'items-end' : 'items-start'}`}>
-                            <button
-                              disabled={m.opened}
-                              onClick={() => {
-                                if (m.opened) return;
-                                void triggerLightHaptic();
-                                props.onMarkOneTimeOpened(activeThread.id, m.id);
-                                setViewer({ kthId: activeThread.id, scene: m.scene ?? 'vinyl_corner', secLeft: 10 });
-                              }}
-                              className={`px-3.5 py-2.5 rounded-2xl border flex items-center gap-2.5 text-left smooth-tap ${
-                                m.opened
-                                  ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A] cursor-default'
-                                  : 'bg-[#FFFFFF] border-[#111111] text-[#111111]'
-                              }`}
-                            >
-                              <span
-                                className={`w-7 h-7 rounded-full flex items-center justify-center font-num text-[11px] font-bold shrink-0 ${
-                                  m.opened ? 'bg-[#E4E4E7]' : 'bg-[#111111] text-[#FFFFFF]'
-                                }`}
-                              >
-                                {m.opened ? '✓' : '1'}
-                              </span>
-                              <div>
-                                <div className="text-[12px] font-bold">{m.opened ? '開封済み' : '1回表示の写真'}</div>
-                                <div className="font-num text-[10px] text-[#71717A]">
-                                  {m.opened ? '閲覧終了しました' : 'タップで10秒間表示'}
-                                </div>
-                              </div>
-                            </button>
-                            <span className="font-num text-[9.5px] text-[#71717A] mt-1">{m.time}</span>
-                          </div>
-                        ) : (
-                          <div key={m.id} className={`flex flex-col ${m.from === 'me' ? 'items-end' : 'items-start'}`}>
-                            <div
-                              className={`max-w-[78%] px-3.5 py-2.5 rounded-2xl text-[12.5px] leading-relaxed ${
-                                m.from === 'me'
-                                  ? 'rounded-br-sm bg-[#111111] text-[#FFFFFF]'
-                                  : 'rounded-bl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]'
-                              }`}
-                            >
-                              {m.text}
-                            </div>
-                            <span className="font-num text-[9.5px] text-[#71717A] mt-1">{m.time}</span>
-                          </div>
-                        )
-                      )}
-                    </div>
-
-                    <div className="p-3 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => props.onSendOneTimePhoto(activeThread.id)}
-                        className="px-2.5 py-2 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] shrink-0"
-                      >
-                        1回写真
-                      </button>
-                      <input
-                        type="text"
-                        value={chatInput}
-                        onChange={(e) => setChatInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && chatInput.trim()) {
-                            props.onSendText(activeThread.id, chatInput.trim());
-                            setChatInput('');
-                          }
-                        }}
-                        placeholder="コマ友メッセージ..."
-                        className="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                      />
-                      <button
-                        onClick={() => {
-                          if (!chatInput.trim()) return;
-                          props.onSendText(activeThread.id, chatInput.trim());
-                          setChatInput('');
-                        }}
-                        className="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0"
-                      >
-                        送信
-                      </button>
-                    </div>
-                  </>
+                    }
+                    subBanner={
+                      <div className="px-3.5 py-2 bg-[#FAFAFA] border-b border-[#E4E4E7] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+                        <span className="text-[9.5px] font-bold text-[#71717A] shrink-0">話題アシスト:</span>
+                        {topicAssists.map((tip) => (
+                          <button
+                            key={tip}
+                            type="button"
+                            onClick={() => props.onSendText(activeThread.id, tip)}
+                            className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] text-[#111111] hover:border-[#111111] shrink-0 smooth-tap"
+                          >
+                            {tip.slice(0, 26)}…
+                          </button>
+                        ))}
+                      </div>
+                    }
+                    messages={unifiedMsgs}
+                    onSendMessage={(msg) => {
+                      if (msg.mediaType === 'image' && msg.viewMode === 'once') {
+                        props.onSendOneTimePhoto(activeThread.id);
+                      } else {
+                        props.onSendText(activeThread.id, msg.text || 'メディアを送信しました');
+                      }
+                    }}
+                    onUpdateMessage={(msgId, patch) => {
+                      if ((patch.viewCount ?? 0) > 0) {
+                        props.onMarkOneTimeOpened(activeThread.id, msgId);
+                      }
+                    }}
+                    onToast={props.onToast}
+                  />
                 );
               })()}
             </div>
@@ -1759,35 +1721,175 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         </ModalPortal>
       )}
 
-      {/* 10-Second Privacy-Protected 1-Time Photo Viewer */}
+      {/* Pure White Minimalist Media Viewer */}
       {viewer && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-center justify-center">
-            <div className="relative w-full h-full bg-[#111111] text-[#FFFFFF] flex flex-col justify-between p-4 select-none">
-              <div className="flex items-center justify-between pt-1">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#EF4444]" />
-                  <span className="font-num text-[12px] font-bold">1回表示の写真 · 残り {viewer.secLeft}s</span>
+            <div
+              onPointerDown={() => setViewerPaused(true)}
+              onPointerUp={() => setViewerPaused(false)}
+              onPointerLeave={() => setViewerPaused(false)}
+              onPointerCancel={() => setViewerPaused(false)}
+              className="relative w-full h-full bg-[#09090B] text-[#FFFFFF] flex flex-col justify-between p-4 select-none"
+            >
+              <div className="space-y-2 pt-1">
+                <div className="w-full h-[2px] rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(255,255,255,0.28)' }}>
+                  <div
+                    className="h-full bg-[#FFFFFF] transition-all duration-1000 ease-linear"
+                    style={{ width: `${Math.max(0, Math.min(100, viewer.secLeft * 10))}%` }}
+                  />
                 </div>
-                <button onClick={() => setViewer(null)} className="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[13px] font-bold">
+                <div className="flex items-center justify-between">
+                  <span className="font-num text-[11px] font-semibold text-[#FFFFFF]/85">
+                    1回表示{viewerPaused ? ' · 一時停止中' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setViewer(null)}
+                    className="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 my-3 rounded-3xl overflow-hidden">
+                <EditorialPhoto scene={viewer.scene} caption="" />
+              </div>
+              <div className="pb-1" />
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Received Likes Modal (Super Iines pinned at top with message bubble) */}
+      {receivedLikesOpen && (
+        <ModalPortal>
+          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+            <div onClick={() => setReceivedLikesOpen(false)} className="absolute inset-0 bg-[#111111]/30 backdrop-blur-[1px] anim-fade" />
+            <div
+              ref={receivedLikesSwipe.sheetRef}
+              {...receivedLikesSwipe.sheetHandlers}
+              className="relative w-full max-w-[430px] h-[80dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+            >
+              <div {...receivedLikesSwipe.handleHandlers} className="pt-2.5 pb-3 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0 cursor-grab">
+                <div>
+                  <h3 className="text-[15px] font-bold text-[#111111]">もらったいいね</h3>
+                  <p className="text-[10.5px] text-[#71717A]">メッセージ付きスーパーいいねを最上部に表示</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReceivedLikesOpen(false)}
+                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                >
                   ✕
                 </button>
               </div>
-              <div className="w-full h-1 bg-[#FFFFFF]/20 rounded-full overflow-hidden my-2">
-                <div className="h-full bg-[#EF4444] transition-all duration-1000 ease-linear" style={{ width: `${viewer.secLeft * 10}%` }} />
-              </div>
-              <div className="flex-1 my-2 rounded-3xl overflow-hidden border border-[#FFFFFF]/15">
-                <EditorialPhoto scene={viewer.scene} caption="1回限定シェア · スクショ禁止" />
-              </div>
-              <div className="text-center text-[11px] text-[#FFFFFF]/70 pb-2">
-                再表示不可
+              <div ref={receivedLikesSwipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+                {(() => {
+                  const receivedSuper = props.profiles.filter(
+                    (p) => p.receivedLike === 'super' || (p.receivedMessage && p.receivedMessage.trim().length > 0)
+                  );
+                  const fallbackSuper =
+                    receivedSuper.length > 0
+                      ? receivedSuper
+                      : props.profiles.slice(0, 1).map((p) => ({
+                          ...p,
+                          receivedLike: 'super' as const,
+                          receivedMessage: '空きコマが同じだったので気になりました！よかったらお話ししませんか？',
+                        }));
+                  const receivedNormal = props.profiles.filter(
+                    (p) => p.receivedLike === 'normal' || (!fallbackSuper.some((s) => s.id === p.id) && p.footprintAt)
+                  ).slice(0, 4);
+
+                  return (
+                    <>
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-bold text-[#111111] flex items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px]">スーパーいいね</span>
+                          <span>メッセージ付き</span>
+                        </div>
+                        {fallbackSuper.map((prof) => (
+                          <div
+                            key={prof.id}
+                            onClick={() => {
+                              setReceivedLikesOpen(false);
+                              setSheetProfileId(prof.id);
+                            }}
+                            className="p-3.5 rounded-2xl bg-[#FAFAFA] border-2 border-[#111111] space-y-2.5 cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <KomaPhotoAvatar photo={prof.photos[0]} sizeClass="w-11 h-11" />
+                                <div className="min-w-0">
+                                  <div className="text-[13px] font-bold text-[#111111] truncate">{prof.name}</div>
+                                  <div className="text-[10.5px] text-[#71717A] truncate">{formatProfileMetaLine(prof)}</div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  attemptLike(prof);
+                                }}
+                                className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
+                              >
+                                {prof.liked ? '♥ 済' : '♥ ありがとう'}
+                              </button>
+                            </div>
+                            <div className="px-3 py-2 rounded-2xl rounded-tl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[12px] text-[#111111] leading-relaxed">
+                              「{prof.receivedMessage || 'はじめまして！'}」
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {receivedNormal.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-bold text-[#71717A]">いいね</div>
+                          {receivedNormal.map((prof) => (
+                            <div
+                              key={prof.id}
+                              onClick={() => {
+                                setReceivedLikesOpen(false);
+                                setSheetProfileId(prof.id);
+                              }}
+                              className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <KomaPhotoAvatar photo={prof.photos[0]} sizeClass="w-10 h-10" />
+                                <div className="min-w-0">
+                                  <div className="text-[13px] font-bold text-[#111111] truncate">{prof.name}</div>
+                                  <div className="text-[10.5px] text-[#71717A] truncate">{formatProfileMetaLine(prof)}</div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  attemptLike(prof);
+                                }}
+                                className={`px-3 py-1.5 rounded-full text-[11px] font-bold border shrink-0 smooth-tap ${
+                                  prof.liked
+                                    ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                                    : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                                }`}
+                              >
+                                {prof.liked ? '♥ 済' : '♥ ありがとう'}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>
         </ModalPortal>
       )}
 
-      {/* KomaTomo BM Like Pack Purchase Shop (Over Daily 10 Free Likes) */}
+      {/* KomaTomo BM Like Pack Purchase Shop */}
       {likeShopOpen && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
@@ -1796,9 +1898,9 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
               <div {...likeShopSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-[15.5px] font-bold text-[#111111]">追加いいねパック </h3>
-                  <p className="text-[11px] text-[#71717A] whitespace-pre-line leading-[1.68] mt-1">
-                    1日10回まで送信できます
+                  <h3 className="text-[15.5px] font-bold text-[#111111]">追加いいねパック</h3>
+                  <p className="text-[11px] text-[#71717A] mt-0.5">
+                    通常いいねは1回・スーパーいいねは3回分消費します
                   </p>
                 </div>
                 <button
@@ -1816,16 +1918,12 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 </span>
               </div>
               <div className="space-y-2">
-                {[
-                  { count: 10, price: '¥160', tag: 'ライト' },
-                  { count: 30, price: '¥380', tag: '人気 · 20%お得' },
-                  { count: 100, price: '¥980', tag: '学期パス' },
-                ].map((pack) => (
+                {LIKE_PACK_CATALOG.filter((p) => !(p.welcomeOnly && props.welcomePackPurchased)).map((pack) => (
                   <button
-                    key={pack.count}
+                    key={pack.productId}
                     type="button"
                     onClick={() => {
-                      props.onPurchaseLikePack?.(pack.count, pack.price);
+                      props.onPurchaseLikePack?.(pack.count, pack.priceLabel, pack.productId);
                       setLikeShopOpen(false);
                     }}
                     className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between hover:border-[#111111] smooth-tap"
@@ -1839,9 +1937,25 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                       </div>
                       <div className="text-[10.5px] text-[#71717A] mt-0.5">翌日リセット対象外の永久ストック</div>
                     </div>
-                    <span className="font-num text-[13px] font-bold text-[#111111] shrink-0">{pack.price}</span>
+                    <span className="font-num text-[13px] font-bold text-[#111111] shrink-0">{pack.priceLabel}</span>
                   </button>
                 ))}
+              </div>
+              <div className="pt-1 border-t border-[#E4E4E7] text-center space-y-1.5">
+                <p className="text-[10px] text-[#71717A]">
+                  ※買い切り型パックです（月額課金・自動更新はありません）
+                </p>
+                <div className="flex items-center justify-center gap-3 text-[10px] text-[#71717A] underline">
+                  <button type="button" onClick={() => { setLikeShopOpen(false); props.onOpenLegalCenter?.('terms'); }}>
+                    利用規約
+                  </button>
+                  <button type="button" onClick={() => { setLikeShopOpen(false); props.onOpenLegalCenter?.('privacy'); }}>
+                    プライバシーポリシー
+                  </button>
+                  <button type="button" onClick={() => { setLikeShopOpen(false); props.onOpenLegalCenter?.('terms'); }}>
+                    特定商取引法に基づく表記
+                  </button>
+                </div>
               </div>
             </div>
           </div>

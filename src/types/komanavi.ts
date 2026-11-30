@@ -146,10 +146,26 @@ export interface FriendNote {
   friendsOnly?: boolean;
 }
 
+export type ChatMediaType = 'text' | 'image' | 'file' | 'voice';
+export type ChatViewMode = 'once' | 'replay' | 'keep';
+
 export interface ChatMessage {
+  id?: string;
   from: 'me' | 'them';
   text: string;
   time: string;
+  mediaType?: ChatMediaType;
+  mediaUrl?: string;
+  scene?: KomaPhotoItem['scene'];
+  fileName?: string;
+  fileSize?: number;
+  voiceDurationSec?: number;
+  viewMode?: ChatViewMode;
+  maxViews?: number | null;
+  viewCount?: number;
+  replyToId?: string;
+  replyPreview?: string;
+  reactions?: Record<string, number>;
 }
 
 export type OfficialVerificationTier = 'official_verified' | 'unverified_summary' | 'club_certified';
@@ -230,6 +246,8 @@ export interface KomaProfile {
   doodleIdx: number;
   liked: boolean;
   likeMessage?: string;
+  receivedLike?: 'normal' | 'super';
+  receivedMessage?: string;
   promotedToMap: boolean;
   footprintAt?: string;
   createdOrder?: number;

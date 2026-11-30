@@ -1,10 +1,10 @@
 'use client';
 
 import React from 'react';
-import type { ProRewardStatus } from '@/lib/iapService';
+import type { ReviewRewardStatus } from '@/lib/iapService';
 
 interface ReviewBoostBannerProps {
-  status: ProRewardStatus;
+  status: ReviewRewardStatus;
   onOpenWrite?: () => void;
 }
 
@@ -27,20 +27,18 @@ export function ReviewBoostBanner({ status, onOpenWrite }: ReviewBoostBannerProp
             />
           ))}
           <span className="text-[11px] font-bold text-[#111111] truncate">
-            {status.isPro
-              ? `Pro特典有効中 · 残り${status.remainingDays}日間無料`
-              : remainingNeeded === 0
-                ? 'Pro 30日間無料 達成済'
-                : `あと${remainingNeeded}件でPro 30日間無料`}
+            {status.rewardClaimed || remainingNeeded === 0
+              ? '購入ストック +10いいね 獲得済'
+              : `あと${remainingNeeded}件で購入ストック +10いいね`}
           </span>
         </div>
         <div className="text-[9.5px] text-[#71717A]">
-          {status.isPro
-            ? 'AI試験対策・広告非表示が有効です'
-            : '25文字以上の実体験レビューを3件投稿すると自動解放'}
+          {status.rewardClaimed || remainingNeeded === 0
+            ? '翌日リセット対象外の永久ストックとして加算済'
+            : '25文字以上の実体験レビューを3件投稿すると自動付与'}
         </div>
       </div>
-      {onOpenWrite && !status.rewardClaimed && (
+      {onOpenWrite && !status.rewardClaimed && remainingNeeded > 0 && (
         <button
           type="button"
           onClick={onOpenWrite}

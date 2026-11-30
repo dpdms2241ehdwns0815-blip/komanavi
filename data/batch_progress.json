@@ -71,6 +71,16 @@
       "failed": [
         "kyushu"
       ]
+    },
+    "5": {
+      "updated_at": "2026-11-30T17:33:31.770681+00:00",
+      "univs": [
+        "ocha"
+      ],
+      "passed": [
+        "ocha"
+      ],
+      "failed": []
     }
   },
   "universities": {
@@ -599,6 +609,192 @@
       "final_url": "https://risyu.jmk.ynu.ac.jp/gakumu_portal/Public/Syllabus/",
       "error": "",
       "elapsed_sec": 30.27
+    },
+    "tufs": {
+      "univ_id": "tufs",
+      "engine": "aspnet_webforms",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3148,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        85,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://gakumu-web1.tufs.ac.jp/portal/Public/Syllabus/SylSearchMain.aspx",
+      "error": "",
+      "elapsed_sec": 32.02
+    },
+    "hiroshima": {
+      "univ_id": "hiroshima",
+      "engine": "static_html",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 2632,
+      "sample_rakutan_scores": [
+        85,
+        85,
+        85,
+        85,
+        85
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 85
+      },
+      "http_status": 200,
+      "final_url": "https://momiji.hiroshima-u.ac.jp/syllabusHtml/2026_AA.html",
+      "error": "",
+      "elapsed_sec": 12.1
+    },
+    "okayama": {
+      "univ_id": "okayama",
+      "engine": "aspnet_webforms",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3550,
+      "sample_rakutan_scores": [
+        85,
+        85,
+        85,
+        85,
+        85
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 85
+      },
+      "http_status": 200,
+      "final_url": "https://kyomu.adm.okayama-u.ac.jp/Portal/Public/Syllabus/SearchMain.aspx",
+      "error": "",
+      "elapsed_sec": 32.23
+    },
+    "kanazawa": {
+      "univ_id": "kanazawa",
+      "engine": "aspnet_webforms",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3693,
+      "sample_rakutan_scores": [
+        85,
+        85,
+        90,
+        90,
+        50
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 85
+      },
+      "http_status": 200,
+      "final_url": "https://eduweb.sta.kanazawa-u.ac.jp/portal/Public/Syllabus/SearchMain.aspx",
+      "error": "",
+      "elapsed_sec": 42.36
+    },
+    "tmu": {
+      "univ_id": "tmu",
+      "engine": "static_html",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 1779,
+      "sample_rakutan_scores": [
+        70,
+        40,
+        50,
+        70,
+        35
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://kyouikujouhou.eas.tmu.ac.jp/syllabus/2026/YobiIchiran_08_1.html",
+      "error": "",
+      "elapsed_sec": 11.51
+    },
+    "ocha": {
+      "univ_id": "ocha",
+      "engine": "coldfusion_get",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 1763,
+      "sample_rakutan_scores": [
+        75,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": false,
+        "rakutan_score": 75
+      },
+      "http_status": 200,
+      "final_url": "https://tw.ao.ocha.ac.jp/Syllabus/index_kamoku.cfm?bunya=0011013",
+      "error": "",
+      "elapsed_sec": 11.56
     }
   }
 }

@@ -38,7 +38,7 @@ import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ReviewWriteModal } from '@/components/ReviewWriteModal';
 import { SyllabusFactCard } from '@/components/SyllabusFactCard';
 import { TimetableImportModal } from '@/components/TimetableImportModal';
-import { loadLocalProRewardStatus, type ProRewardStatus } from '@/lib/iapService';
+import { loadLocalReviewRewardStatus, type ReviewRewardStatus } from '@/lib/iapService';
 import type {
   ByokAiProvider,
   CourseCategory,
@@ -57,7 +57,6 @@ interface TimetableChapterProps {
   syllabusCourses?: SyllabusCourseEntry[];
   courseCatalog: CourseCatalogItem[];
   graduationSettings: GraduationSettings;
-  adFreeContributor: boolean;
   themeMode?: ThemeMode;
   byokAiProvider?: ByokAiProvider;
   byokGeminiKey?: string;
@@ -120,7 +119,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [revExamFormat, setRevExamFormat] = useState('筆記 · 持込可');
   const [reviewWriteOpen, setReviewWriteOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
-  const [proStatus, setProStatus] = useState<ProRewardStatus>(loadLocalProRewardStatus);
+  const [proStatus, setProStatus] = useState<ReviewRewardStatus>(loadLocalReviewRewardStatus);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiOutput, setAiOutput] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -740,7 +739,6 @@ export function TimetableChapter(props: TimetableChapterProps) {
           ))}
         </div>
 
-        {!props.adFreeContributor && (
           <div className="mt-3 p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[11px] font-bold text-[#111111] truncate">春学期 教科書・ポケット六法 学内買取キャンペーン</div>
@@ -750,7 +748,6 @@ export function TimetableChapter(props: TimetableChapterProps) {
               PR
             </span>
           </div>
-        )}
       </div>
 
       {/* Friend Timetable Draft Share & Common Free-Period Compare Modal (#5) */}
@@ -1883,7 +1880,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
               props.onAddReview(activeCourse.id, review.comment);
             }
             if (rewardUnlocked) {
-              props.onToast?.('レビュー3件達成！Pro機能30日間が自動解放されました');
+              props.onToast?.('レビュー3件達成！購入ストック +10いいねが加算されました');
             } else {
               props.onToast?.('在学生レビューを投稿しました');
             }

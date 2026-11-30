@@ -316,7 +316,7 @@ export function MapChapter(props: MapChapterProps) {
         </div>
       </div>
 
-      {/* Interactive Map Canvas via CampusMapAdapter (NEXT_PUBLIC_MAP_PROVIDER=google|osm) */}
+      {/* Interactive Map Canvas via CampusMapAdapter (OpenStreetMap / Leaflet) */}
       <div
         data-no-chapter-swipe="strict"
         style={{ touchAction: 'none' }}

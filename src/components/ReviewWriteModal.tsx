@@ -2,7 +2,11 @@
 
 import React, { useState } from 'react';
 import { ModalPortal } from '@/components/ModalPortal';
-import { saveLocalProRewardStatus, type ProRewardStatus } from '@/lib/iapService';
+import {
+  saveLocalIineBalance,
+  saveLocalReviewRewardStatus,
+  type ReviewRewardStatus,
+} from '@/lib/iapService';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
@@ -16,7 +20,7 @@ interface ReviewWriteModalProps {
   courseId?: string;
   userId?: string | null;
   authorLabel: string;
-  currentStatus: ProRewardStatus;
+  currentStatus: ReviewRewardStatus;
   onSuccess: (result: {
     review: {
       overall: number;
@@ -27,7 +31,7 @@ interface ReviewWriteModalProps {
       examFormat: string;
       comment: string;
     };
-    nextStatus: ProRewardStatus;
+    nextStatus: ReviewRewardStatus;
     rewardUnlocked: boolean;
   }) => void;
   onClose: () => void;
@@ -54,7 +58,7 @@ export function ReviewWriteModal({
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [celebrationExpires, setCelebrationExpires] = useState<string | null>(null);
+  const [celebrationStock, setCelebrationStock] = useState<number | null>(null);
 
   const trimmedLen = comment.trim().length;
   const hasRepeatSpam = /(.)\1{5,}/.test(comment.trim());
@@ -75,9 +79,7 @@ export function ReviewWriteModal({
 
     let nextCount = currentStatus.reviewCount + 1;
     let rewardUnlocked = !currentStatus.rewardClaimed && nextCount >= 3;
-    let proExpiresAt = rewardUnlocked
-      ? new Date(Date.now() + 30 * 86_400_000).toISOString()
-      : currentStatus.proExpiresAt;
+    let paidIineStock = currentStatus.paidIineStock + (rewardUnlocked ? 10 : 0);
 
     if (
       isSupabaseConfigured &&
@@ -107,22 +109,27 @@ export function ReviewWriteModal({
           const row = data as {
             reward_unlocked?: boolean;
             review_count?: number;
-            pro_expires_at?: string | null;
+            paid_iine_stock?: number;
           };
           nextCount = Number(row.review_count ?? nextCount);
           rewardUnlocked = Boolean(row.reward_unlocked);
-          proExpiresAt = row.pro_expires_at ?? proExpiresAt;
+          if (typeof row.paid_iine_stock === 'number') {
+            paidIineStock = row.paid_iine_stock;
+          }
         }
       } catch {
         // fallback local update
       }
     }
 
-    const nextStatus = saveLocalProRewardStatus({
+    const nextStatus = saveLocalReviewRewardStatus({
       reviewCount: nextCount,
       rewardClaimed: currentStatus.rewardClaimed || rewardUnlocked || nextCount >= 3,
-      proExpiresAt,
+      paidIineStock,
     });
+    if (rewardUnlocked) {
+      saveLocalIineBalance({ paidIineStock });
+    }
 
     setSubmitting(false);
     onSuccess({
@@ -132,7 +139,7 @@ export function ReviewWriteModal({
     });
 
     if (rewardUnlocked) {
-      setCelebrationExpires(nextStatus.proExpiresAt);
+      setCelebrationStock(paidIineStock);
     } else {
       onClose();
     }
@@ -152,10 +159,10 @@ export function ReviewWriteModal({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[15px] font-bold text-[#111111] truncate">
-                  {celebrationExpires ? '特典獲得のお知らせ' : `授業レビューを投稿 · ${courseTitle}`}
+                  {celebrationStock !== null ? '特典獲得のお知らせ' : `授業レビューを投稿 · ${courseTitle}`}
                 </h3>
                 <p className="text-[10.5px] text-[#71717A]">
-                  {celebrationExpires
+                  {celebrationStock !== null
                     ? '3件のレビュー投稿を達成しました'
                     : '星評価と1タップ条件を選んで15秒で投稿'}
                 </p>
@@ -174,16 +181,16 @@ export function ReviewWriteModal({
             ref={swipe.scrollRef}
             className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3"
           >
-            {celebrationExpires ? (
+            {celebrationStock !== null ? (
               <div className="p-5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-3 anim-pop">
-                <div className="text-[28px]">🎉</div>
+                <div className="text-[28px]">♥</div>
                 <div className="text-[15px] font-bold text-[#111111]">
-                  🎉 Pro機能 30日間が解放されました！
+                  購入ストック +10いいねを獲得しました
                 </div>
                 <p className="text-[11.5px] text-[#71717A] leading-relaxed">
-                  有効期限: {new Date(celebrationExpires).toLocaleDateString('ja-JP')} まで
+                  現在の購入ストック: <span className="font-num font-bold text-[#111111]">{celebrationStock}回</span>
                   <br />
-                  広告非表示・AI試験対策機能が自動で有効になります。
+                  翌日リセット対象外の永久ストックとして加算されました。
                 </p>
                 <button
                   type="button"

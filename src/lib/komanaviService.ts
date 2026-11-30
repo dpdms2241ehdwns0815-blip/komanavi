@@ -55,7 +55,6 @@ export interface PersistedAppState {
   peerDriftPts?: number;
   purchasedLikes?: number;
   byokAiProvider?: ByokAiProvider;
-  adFreeContributor: boolean;
   boardDirectory: BoardDirectoryItem[];
   posts: PostItem[];
   activePlan: PlanCode;

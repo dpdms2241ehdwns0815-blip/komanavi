@@ -492,9 +492,6 @@ export function OnboardingView(props: OnboardingViewProps) {
         <div className="flex-1 pt-5 anim-fade space-y-4 overflow-y-auto no-scrollbar">
           <div>
             <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">大学メール認証</h1>
-            <p className="text-[12px] text-[#71717A] mt-1 leading-relaxed">
-              大学メール宛に{OTP_LENGTH}桁の確認コードを送信します。
-            </p>
           </div>
 
           <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
@@ -637,19 +634,6 @@ export function OnboardingView(props: OnboardingViewProps) {
               )}
             </div>
           )}
-
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] text-[#71717A]">
-              クリップボード権限: {props.permClipboard ? '許可済' : '未設定'}
-            </span>
-            <button
-              type="button"
-              onClick={handleAutofillDemo}
-              className="text-[11.5px] font-medium text-[#71717A] hover:text-[#111111] underline underline-offset-4 transition"
-            style={{ display: 'none' }}>
-              テストコード自動入力
-            </button>
-          </div>
         </div>
       )}
 
@@ -658,7 +642,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         <div className="flex-1 pt-4 anim-fade overflow-y-auto no-scrollbar">
           <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">プロフィール設定</h1>
           <p className="text-[12px] text-[#71717A] mt-1">
-            お名前や普段お使いのニックネームを設定してください。写真設定時は雲マスコットが案内します。
+            お名前や普段お使いのニックネームを設定してください。
           </p>
 
           <div className="mt-3.5 p-4 rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-col items-center">
@@ -861,16 +845,13 @@ export function OnboardingView(props: OnboardingViewProps) {
             })}
           </div>
 
-          <div className="mt-3 p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px] text-[#71717A]">
-            <span className="leading-snug">
-              位置情報や画像データは大学別・個人情報保護方針に沿って最小限のみ利用します
-            </span>
+          <div className="mt-3 flex justify-end">
             <button
               type="button"
               onClick={() => setLegalModalTab('privacy')}
-              className="font-bold text-[#111111] underline shrink-0"
+              className="text-[11px] font-semibold text-[#71717A] hover:text-[#111111] underline underline-offset-4"
             >
-              詳細 ›
+              個人情報保護方針・詳細 ›
             </button>
           </div>
         </div>

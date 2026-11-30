@@ -52,7 +52,12 @@ import {
 } from '@/lib/komanaviService';
 import { scheduleFirstPeriodReminder } from '@/lib/native';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
-import { fetchActiveProStatus } from '@/lib/iapService';
+import {
+  consumeIineAtomic,
+  fetchReviewRewardStatus,
+  loadLocalIineBalance,
+  saveLocalIineBalance,
+} from '@/lib/iapService';
 import { getUniversityMeta } from '@/data/universities';
 import { normalizeFacultyForUniversity } from '@/data/universityFaculties';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -211,7 +216,7 @@ export default function KomaNaviAppPage() {
   const [lastRankDelta, setLastRankDelta] = useState<'promoted' | 'demoted' | 'steady'>('steady');
   const prevRankLvRef = useRef<number | null>(null);
   const [purchasedLikes, setPurchasedLikes] = useState(0);
-  const [adFreeContributor, setAdFreeContributor] = useState(false);
+  const [welcomePackPurchased, setWelcomePackPurchased] = useState(false);
 
   const [showRankSheet, setShowRankSheet] = useState(false);
   const [showMyPage, setShowMyPage] = useState(false);
@@ -311,7 +316,6 @@ export default function KomaNaviAppPage() {
       setExp(remote.profile.exp);
       setPermLocation(remote.profile.permLocation);
       setPermPush(remote.profile.permPush);
-      setAdFreeContributor(remote.profile.adFreeContributor);
       setOnboarded(true);
       const nextCampuses = buildCampusDataForUniversity(remote.profile.uni);
       setCampusData(nextCampuses);
@@ -366,7 +370,11 @@ export default function KomaNaviAppPage() {
       if (typeof saved.officialAccountVerified === 'boolean') setOfficialAccountVerified(saved.officialAccountVerified);
       if (saved.fontId && saved.fontId !== 'custom') setFontId(saved.fontId);
       if (typeof saved.exp === 'number') setExp(saved.exp);
-      if (typeof saved.adFreeContributor === 'boolean') setAdFreeContributor(saved.adFreeContributor);
+      const localBal = loadLocalIineBalance();
+      if (localBal.welcomePackPurchased) setWelcomePackPurchased(true);
+      if (localBal.paidIineStock > (saved.purchasedLikes ?? 0)) {
+        setPurchasedLikes(localBal.paidIineStock);
+      }
       if (saved.boardDirectory) setBoardDirectory(saved.boardDirectory);
       if (saved.posts) {
         const cleanCommunityBadge = (b?: string) =>
@@ -549,16 +557,16 @@ export default function KomaNaviAppPage() {
       const t = setTimeout(() => setShowAttModal(true), 700);
       return () => clearTimeout(t);
     }
-    void initializeNativeAdMob(adFreeContributor);
-  }, [onboarded, showTutorial, adFreeContributor]);
+    void initializeNativeAdMob();
+  }, [onboarded, showTutorial]);
 
   useEffect(() => {
     if (!onboarded) return;
     const activeUid = sessionUserId || email || '';
     if (!activeUid) return;
     void initRevenueCat(activeUid);
-    void fetchActiveProStatus(sessionUserId).then((st) => {
-      if (st.isPro) setAdFreeContributor(true);
+    void fetchReviewRewardStatus(sessionUserId).then((st) => {
+      if (st.paidIineStock > 0) setPurchasedLikes((prev) => Math.max(prev, st.paidIineStock));
     });
     void registerNativePushToken({
       userId: activeUid,
@@ -722,7 +730,6 @@ export default function KomaNaviAppPage() {
       peerDriftPts,
       purchasedLikes,
       byokAiProvider,
-      adFreeContributor,
       boardDirectory,
       posts,
       activePlan,
@@ -775,7 +782,6 @@ export default function KomaNaviAppPage() {
     peerDriftPts,
     purchasedLikes,
     byokAiProvider,
-    adFreeContributor,
     boardDirectory,
     posts,
     activePlan,
@@ -1359,7 +1365,6 @@ export default function KomaNaviAppPage() {
                   customPhotoUrl={customPhotoUrl}
                   exp={exp}
                   peerDriftPts={peerDriftPts}
-                  adFreeContributor={adFreeContributor}
                   accountRoleMode={accountRoleMode}
                   boardDirectory={boardDirectory}
                   notices={notices}
@@ -1597,7 +1602,6 @@ export default function KomaNaviAppPage() {
                   syllabusCourses={syllabusCourses}
                   courseCatalog={courseCatalog}
                   graduationSettings={graduationSettings}
-                  adFreeContributor={adFreeContributor}
                   byokAiProvider={byokAiProvider}
                   byokGeminiKey={byokGeminiKey}
                   userId={sessionUserId}
@@ -1732,12 +1736,14 @@ export default function KomaNaviAppPage() {
               <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar">
                 <MessagesChapter
                   uni={uni}
+                  userId={sessionUserId}
                   myDoodleIdx={doodleIdx}
                   myCustomPhotoUrl={customPhotoUrl}
                   myNote={myNote}
                   myNoteRemaining={myNoteRemaining}
                   friendNotes={friendNotes}
                   dmThreads={dmThreads}
+                  komaProfiles={komaProfiles}
                   activeThreadId={activeDmId}
                   officialAccountVerified={officialAccountVerified}
                   showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 2 && !dismissedTips.includes('messages_modal_v1')}
@@ -1795,11 +1801,24 @@ export default function KomaNaviAppPage() {
                     }
                     setActiveDmId(id);
                   }}
-                  onSendDm={(threadId, text) => {
+                  onSendDm={(threadId, text, extra) => {
                     setDmThreads((prev) =>
                       prev.map((t) =>
                         t.id === threadId
-                          ? { ...t, time: 'たった今', messages: [...t.messages, { from: 'me', text, time: 'たった今' }] }
+                          ? {
+                              ...t,
+                              time: 'たった今',
+                              messages: [
+                                ...t.messages,
+                                {
+                                  id: `dm_${Date.now()}`,
+                                  from: 'me',
+                                  text,
+                                  time: 'たった今',
+                                  ...(extra ?? {}),
+                                },
+                              ],
+                            }
                           : t
                       )
                     );
@@ -1921,14 +1940,28 @@ export default function KomaNaviAppPage() {
                   dailyLikesUsed={dailyLikesUsed}
                   dailyLikeLimit={10}
                   purchasedLikes={purchasedLikes}
-                  onPurchaseLikePack={(cnt) => {
+                  welcomePackPurchased={welcomePackPurchased}
+                  onOpenLegalCenter={(tab) => setLegalCenterState({ tab: tab ?? 'terms' })}
+                  onPurchaseLikePack={(cnt, _priceLabel, productId) => {
                     const activeUid = sessionUserId || email || 'local-student';
+                    const pid = productId || `komanavi_iine_${cnt}`;
                     void purchaseLikePackNative({
                       userId: activeUid,
-                      productId: `koma_likes_${cnt}`,
+                      productId: pid,
                       likesGranted: cnt,
                     }).then((res) => {
-                      if (res.ok) setPurchasedLikes((n) => n + cnt);
+                      if (res.ok) {
+                        const nextStock = typeof res.paidIineStock === 'number' ? res.paidIineStock : purchasedLikes + cnt;
+                        setPurchasedLikes(nextStock);
+                        if (pid === 'komanavi_iine_welcome_15') setWelcomePackPurchased(true);
+                        saveLocalIineBalance({
+                          paidIineStock: nextStock,
+                          welcomePackPurchased: welcomePackPurchased || pid === 'komanavi_iine_welcome_15',
+                        });
+                        showToast(`♥ +${cnt} いいねを購入ストックに追加しました`);
+                      } else if (res.error) {
+                        showToast(res.error);
+                      }
                     });
                   }}
                   profiles={komaProfiles}
@@ -1957,8 +1990,17 @@ export default function KomaNaviAppPage() {
                     const nextLiked = likeMessage ? true : target ? !target.liked : true;
                     const consumesQuota = Boolean(nextLiked && target && !target.liked);
                     if (consumesQuota) {
-                      if (dailyLikesUsed < 10) setDailyLikesUsed((n) => n + 1);
-                      else if (purchasedLikes > 0) setPurchasedLikes((n) => Math.max(0, n - 1));
+                      void consumeIineAtomic({
+                        targetUserId: profileId,
+                        message: likeMessage,
+                        currentFreeUsed: dailyLikesUsed,
+                        currentPaidStock: purchasedLikes,
+                      }).then((res) => {
+                        if (res.ok) {
+                          setDailyLikesUsed(res.dailyFreeUsed);
+                          setPurchasedLikes(res.paidIineStock);
+                        }
+                      });
                     }
                     setKomaProfiles((prev) =>
                       prev.map((p) => {
@@ -2396,7 +2438,6 @@ export default function KomaNaviAppPage() {
           permCamera={permCamera}
           permCalendar={permCalendar}
           firstPeriodReminder={firstPeriodReminder}
-          adFreeContributor={adFreeContributor}
           syncStatusLabel={syncStatusLabel}
           isRemoteSynced={remoteSynced}
           blockedAuthorsCount={blockedAuthors.length}
@@ -2492,15 +2533,6 @@ export default function KomaNaviAppPage() {
             setBlockedAuthors([]);
             if (sessionUserId) void clearBlockedAuthorsRemote(sessionUserId);
           }}
-          onToggleAdFree={() => {
-            const next = !adFreeContributor;
-            setAdFreeContributor(next);
-            if (sessionUserId) {
-              void updateRemoteUserSettings(sessionUserId, {
-                ad_free_until: next ? new Date(Date.now() + 30 * 86400_000).toISOString() : null,
-              });
-            }
-          }}
           onLogout={() => {
             setShowMyPage(false);
             setOnboarded(false);
@@ -2576,16 +2608,12 @@ export default function KomaNaviAppPage() {
         <AttConsentModal
           onContinue={() => {
             setShowAttModal(false);
-            void requestIosAttAndInitAdMob(adFreeContributor);
+            void requestIosAttAndInitAdMob();
           }}
           onLater={() => {
             markIosAttPrompted();
             setShowAttModal(false);
-            if (!adFreeContributor) {
-              void initializeNativeAdMob(false);
-            } else {
-              void hideNativeBannerAd();
-            }
+            void initializeNativeAdMob();
           }}
         />
       )}
