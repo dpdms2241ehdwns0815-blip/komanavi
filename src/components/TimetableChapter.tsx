@@ -29,6 +29,7 @@ import { getUniversityId } from '@/lib/komanaviService';
 import { exportTimetableIcs } from '@/lib/native';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { CourseArchiveSheet } from '@/components/CourseArchiveSheet';
 import { GpaSimulatorModal } from '@/components/GpaSimulatorModal';
@@ -739,15 +740,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
           ))}
         </div>
 
-          <div className="mt-3 p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[11px] font-bold text-[#111111] truncate">春学期 教科書・ポケット六法 学内買取キャンペーン</div>
-              <div className="text-[10px] text-[#71717A] truncate">キャンパス周辺ピックアップ対応</div>
-            </div>
-            <span className="font-num text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E4E4E7] text-[#71717A] shrink-0">
-              PR
-            </span>
-          </div>
+        <AdMobBannerPreview className="mt-3" />
       </div>
 
       {/* Friend Timetable Draft Share & Common Free-Period Compare Modal (#5) */}

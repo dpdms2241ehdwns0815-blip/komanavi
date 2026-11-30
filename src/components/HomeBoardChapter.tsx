@@ -5,6 +5,7 @@ import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge, getHotThresholdForUni } from '@/data/constants';
 import { triggerLightHaptic } from '@/lib/native';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
@@ -521,19 +522,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         </article>
       )}
 
-      {idx === 1 && (
-        <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] font-semibold text-[#71717A]">学生向けノート・PDF管理アプリ</span>
-            <span className="font-num text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E4E4E7] text-[#71717A]">
-              PR
-            </span>
-          </div>
-          <div className="text-[12.5px] font-bold text-[#111111] mt-1">
-            大学メール認証で学割プラン50%OFF · レジュメ整理をスマートに
-          </div>
-        </div>
-      )}
+      {idx === 1 && <AdMobBannerPreview />}
     </React.Fragment>
   );
 
