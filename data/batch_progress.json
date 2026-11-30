@@ -75,12 +75,43 @@
     "5": {
       "updated_at": "2026-11-30T17:33:31.770681+00:00",
       "univs": [
+        "tufs",
+        "hiroshima",
+        "okayama",
+        "kanazawa",
+        "tmu",
         "ocha"
       ],
       "passed": [
+        "tufs",
+        "hiroshima",
+        "okayama",
+        "kanazawa",
+        "tmu",
         "ocha"
       ],
       "failed": []
+    },
+    "6": {
+      "updated_at": "2026-11-30T17:43:51.135654+00:00",
+      "univs": [
+        "sophia",
+        "tus",
+        "icu",
+        "nihon",
+        "senshu",
+        "komazawa"
+      ],
+      "passed": [
+        "icu",
+        "nihon",
+        "senshu",
+        "komazawa"
+      ],
+      "failed": [
+        "sophia",
+        "tus"
+      ]
     }
   },
   "universities": {
@@ -795,6 +826,150 @@
       "final_url": "https://tw.ao.ocha.ac.jp/Syllabus/index_kamoku.cfm?bunya=0011013",
       "error": "",
       "elapsed_sec": 11.56
+    },
+    "sophia": {
+      "univ_id": "sophia",
+      "status": "blocked_3x",
+      "http_status": 200,
+      "final_url": "https://sso.sophia.ac.jp/auth/realms/sophia/protocol/saml?SAMLRequest=fZJNT4MwGMe%2FCukdWjqF2QwS3A4umboIevBiSlelprTYp%2Fjy7YXhzHbZ%2Bfn3939JF8Bb3bGi9415kB%2B9BB98t9oA2x8y1DvDLAcFzPBWAvOClcXthtGIsM5Zb4XVKCgApPPKmqU10LfSldJ9KiEfHzYZarzvgGEMAiKhI7Bdo3jERfTe4bJRdW219E0EYPGIpnh7X1YoWA1ZlOEj9YgB9hTAh%2BTYSa5bwNMBH2LhsQIK1qsMvVBK09eUkyRNyXxG6zqpqbi6IJQnhO%2F4fJAB9HJtwHPjM0QJTcI4DmekilM2u2QkfkbB9o98rcxOmbfz69STCNhNVW3DqdOTdLDvMwhQvhgDsr2xO1r9PJYfpkb5uWHhf9gQugU%2BcppsO3Y3oNerrdVK%2FASF1vZrOezoZYZihPPpyenPyH8B&RelayState=ss%3Amem%3A6877a24d2f786c9122219f3bbd521af7a8d6b4cfc6ecaa705263c5052ad7daac&SigAlg=http%3A%2F%2Fwww.w3.org%2F2001%2F04%2Fxmldsig-more%23rsa-sha256&Signature=pkPAs8thrBEtBUWcWvLEsg1wpiQHxdLEXMaplGfgrGBAV6yryrpcJY%2Fxq0f2I8JVdDKc8Z7lK7nE8bFnMxvoOU1LJYnRyzec6vBzrn0tkOxW%2BOi5hGAsbmkhDmq4HD0EOVjsTxaDn1d6XOsjSPBYIk0PoFm9YhOY7yxtThqvbcfSYbhpPvjh68j0jk0vsus2W2bOrFz8BPs4qCxNzDBoGAQb3ypNsmhNAhCyLYfoOvKYNvyBvFaMLdsnjNsW8GsH9xVHB7QMyve6MhDOXn5OJ4G3smj7Jxbrvt1RHeftTBoXOjPI%2FVYOnMsxoDaHk9wpOq2JwVbFTXl%2Fr1Bz1JDUXw%3D%3D",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "9YgB9hTAh%2BTYSa5bwNMBH2LhsQIK1qsMvVBK09eUkyRNyXxG6zqpqbi6IJQnhO%2F4fJAB9HJtwHPjM0QJTcI4DmekilM2u2QkfkbB9o98rcxOmbfz69STCNhNVW3DqdOTdLDvMwhQvhgDsr2xO1r9PJYfpkb5uWHhf9gQugU%2BcppsO3Y3oNerrdVK%2FASF1vZrOezoZYZihPPpyenPyH8B&RelayState=ss%3Amem%3A6877a24d2f786c9122219f3bbd521af7a8d6b4cfc6ecaa705263c5052ad7daac&SigAlg=http%3A%2F%2Fwww.w3.org%2F2001%2F04%2Fxmldsig-more%23rsa-sha256&Signature=pkPAs8thrBEtBUWcWvLEsg1wpiQHxdLEXMaplGfgrGBAV6yryrpcJY%2Fxq0f2I8JVdDKc8Z7lK7nE8bFnMxvoOU1LJYnRyzec6vBzrn0tkOxW%2BOi5hGAsbmkhDmq4HD0EOVjsTxaDn1d6XOsjSPBYIk0PoFm9YhOY7yxtThqvbcfSYbhpPvjh68j0jk0vsus2W2bOrFz8BPs4qCxNzDBoGAQb3ypNsmhNAhCyLYfoOvKYNvyBvFaMLdsnjNsW8GsH9xVHB7QMyve6MhDOXn5OJ4G3smj7Jxbrvt1RHeftTBoXOjPI%2FVYOnMsxoDaHk9wpOq2JwVbFTXl%2Fr1Bz1JDUXw%3D%3D\", \"error\": \"empty_course_list\", \"elapsed_sec\": 2.08}\n\n"
+    },
+    "tus": {
+      "univ_id": "tus",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "Page.goto: Timeout 20000ms exceeded.\nCall log:\n  - navigating to \"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\", waiting until \"domcontentloaded\"\n",
+      "dom_snippet": "[FAILED] univ=tus engine=unipa_guest reason=Page.goto: Timeout 20000ms exceeded.\nCall log:\n  - navigating to \"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\", waiting until \"domcontentloaded\"\n courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"tus\", \"engine\": \"unipa_guest\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"Page.goto: Timeout 20000ms exceeded.\\nCall log:\\n  - navigating to \\\"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\\\", waiting until \\\"domcontentloaded\\\"\\n\", \"elapsed_sec\": 21.42}\n\n"
+    },
+    "icu": {
+      "univ_id": "icu",
+      "engine": "aspnet_webforms",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 6522,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        50,
+        50
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://campus.icu.ac.jp/public/ehandbook/SearchCourseAndSyllabus.aspx",
+      "error": "",
+      "elapsed_sec": 34.23
+    },
+    "nihon": {
+      "univ_id": "nihon",
+      "engine": "faculty_decentralized",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 8000,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.law.nihon-u.ac.jp/law/SDT_SSC.aspx?n=4",
+      "error": "",
+      "elapsed_sec": 26.37
+    },
+    "senshu": {
+      "univ_id": "senshu",
+      "engine": "campussquare",
+      "status": "ok",
+      "crawled": 10,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3722,
+      "sample_rakutan_scores": [
+        90,
+        85,
+        85,
+        85,
+        85
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": 50,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": false,
+        "rakutan_score": 90
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.acc.senshu-u.ac.jp/syllsenshu/slbssrch.do",
+      "error": "",
+      "elapsed_sec": 39.8
+    },
+    "komazawa": {
+      "univ_id": "komazawa",
+      "engine": "static_html",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 4113,
+      "sample_rakutan_scores": [
+        65,
+        70,
+        65,
+        65,
+        65
+      ],
+      "sample_tags": {
+        "exam_ratio": 10,
+        "report_ratio": 30,
+        "participation_ratio": 30,
+        "has_final_exam": true,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 65
+      },
+      "http_status": 200,
+      "final_url": "https://www.komazawa-u.ac.jp/~kyoumu/syllabus_html2026/kamoku/1BR1_10_10.html",
+      "error": "",
+      "elapsed_sec": 11.26
     }
   }
 }

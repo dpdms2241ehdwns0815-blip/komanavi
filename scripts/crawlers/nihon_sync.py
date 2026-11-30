@@ -22,7 +22,13 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import (  # noqa: E402
+    BLOCKED_RESOURCE_TYPES,
+    PaginationGuard,
+    SessionHttpEngine,
+    is_allowed_academic_url,
+    resolve_page_limit,
+)
 
 UNIV_ID = "nihon"
 ENGINE_NAME = "faculty_decentralized"
@@ -66,15 +72,16 @@ def crawl_courses(
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
 
-            divisions = [
-                (o.get_attribute("value") or "", o.inner_text().strip())
-                for o in page.locator("select[name='ddl_Type_Mandatory_Selection_1'] option").all()
-                if (o.get_attribute("value") or "") not in ("", "0")
-            ]
-            if not divisions:
-                divisions = [("1", "法学部 法律")]
+            # Keep unselected ("0"/blank) first so all law courses return without empty sub-filter
+            divisions = [("", "法学部")]
+            if max_faculties != 1:
+                extra = [
+                    (o.get_attribute("value") or "", o.inner_text().strip())
+                    for o in page.locator("select[name='ddl_Type_Mandatory_Selection_1'] option").all()
+                    if (o.get_attribute("value") or "") not in ("", "0")
+                ]
+                divisions.extend(extra)
             div_targets = divisions[:max_faculties] if max_faculties > 0 else divisions
-            detail_page = context.new_page()
 
             for idx, (div_val, div_lbl) in enumerate(div_targets):
                 if idx > 0:
@@ -82,23 +89,28 @@ def crawl_courses(
                     page.wait_for_timeout(1000)
                 if div_val and page.locator("select[name='ddl_Type_Mandatory_Selection_1']").count() > 0:
                     page.select_option("select[name='ddl_Type_Mandatory_Selection_1']", div_val)
+                    page.wait_for_timeout(1200)
                 page.locator("#button_Search, input[value*='検索']").first.click()
                 page.wait_for_timeout(2500)
 
                 guard = PaginationGuard(max_pages=page_limit)
-                fac_courses: List[Dict[str, Any]] = []
                 for pg in range(1, page_limit + 1):
                     raw_rows = page.evaluate(
-                        """() => Array.from(document.querySelectorAll('table tr'))
-                            .filter(tr => tr.querySelector('a[href*="SDT_SVV.aspx"]'))
-                            .map(tr => {
+                        """(cap) => {
+                            const out = [];
+                            for (const tr of document.querySelectorAll('table tr')) {
                                 const a = tr.querySelector('a[href*="SDT_SVV.aspx"]');
-                                return {
+                                if (!a) continue;
+                                out.push({
                                     cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
-                                    title: (a?.innerText || '').trim(),
-                                    href: a?.getAttribute('href') || ''
-                                };
-                            })"""
+                                    title: (a.innerText || '').trim(),
+                                    href: a.getAttribute('href') || ''
+                                });
+                                if (cap > 0 && out.length >= cap) break;
+                            }
+                            return out;
+                        }""",
+                        30 if (dry_run and max_pages == 1) else 0,
                     )
                     rows: List[Dict[str, Any]] = []
                     for item in raw_rows:
@@ -135,9 +147,7 @@ def crawl_courses(
                         break
                     diag["pages_crawled"] += 1
                     for r in rows:
-                        if r["course_code"] not in collected:
-                            collected[r["course_code"]] = r
-                            fac_courses.append(r)
+                        collected[r["course_code"]] = r
 
                     nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
                     if pg >= page_limit or nxt.count() == 0:
@@ -149,23 +159,6 @@ def crawl_courses(
                     except Exception:
                         break
 
-                for c in fac_courses:
-                    if c["course_code"] in existing:
-                        continue
-                    if eff_details > 0 and details_done >= eff_details:
-                        break
-                    try:
-                        dresp = detail_page.goto(c["syllabus_url"], wait_until="domcontentloaded", timeout=25000)
-                        detail_page.wait_for_timeout(400)
-                        txt = detail_page.locator("body").inner_text()
-                        base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
-                        if dresp and dresp.status == 200:
-                            details_done += 1
-                    except Exception:
-                        pass
-                    if delay > 0:
-                        time.sleep(delay)
-
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:
         for obj in (context, browser):
@@ -175,7 +168,11 @@ def crawl_courses(
                 except Exception:
                     pass
 
-    return list(collected.values()), diag
+    courses = list(collected.values())
+    if courses:
+        http_engine = SessionHttpEngine(delay_sec=delay)
+        base.enrich_courses_http(http_engine, courses, delay_sec=delay, existing_codes=existing, max_details=eff_details)
+    return courses, diag
 
 
 def run_self_test() -> None:

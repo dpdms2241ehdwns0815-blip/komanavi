@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-30T17:33:31.777797+00:00",
+  "updated_at": "2026-11-30T17:43:51.141821+00:00",
   "blocked": [
     {
       "univ_id": "waseda",
@@ -30,6 +30,26 @@
       "avg_detail_chars": 0,
       "error": "HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))",
       "dom_snippet": "Connection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kyushu\", \"engine\": \"campusmate_do\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.04}\n\n"
+    },
+    {
+      "univ_id": "sophia",
+      "status": "blocked_3x",
+      "http_status": 200,
+      "final_url": "https://sso.sophia.ac.jp/auth/realms/sophia/protocol/saml?SAMLRequest=fZJNT4MwGMe%2FCukdWjqF2QwS3A4umboIevBiSlelprTYp%2Fjy7YXhzHbZ%2Bfn3939JF8Bb3bGi9415kB%2B9BB98t9oA2x8y1DvDLAcFzPBWAvOClcXthtGIsM5Zb4XVKCgApPPKmqU10LfSldJ9KiEfHzYZarzvgGEMAiKhI7Bdo3jERfTe4bJRdW219E0EYPGIpnh7X1YoWA1ZlOEj9YgB9hTAh%2BTYSa5bwNMBH2LhsQIK1qsMvVBK09eUkyRNyXxG6zqpqbi6IJQnhO%2F4fJAB9HJtwHPjM0QJTcI4DmekilM2u2QkfkbB9o98rcxOmbfz69STCNhNVW3DqdOTdLDvMwhQvhgDsr2xO1r9PJYfpkb5uWHhf9gQugU%2BcppsO3Y3oNerrdVK%2FASF1vZrOezoZYZihPPpyenPyH8B&RelayState=ss%3Amem%3A6877a24d2f786c9122219f3bbd521af7a8d6b4cfc6ecaa705263c5052ad7daac&SigAlg=http%3A%2F%2Fwww.w3.org%2F2001%2F04%2Fxmldsig-more%23rsa-sha256&Signature=pkPAs8thrBEtBUWcWvLEsg1wpiQHxdLEXMaplGfgrGBAV6yryrpcJY%2Fxq0f2I8JVdDKc8Z7lK7nE8bFnMxvoOU1LJYnRyzec6vBzrn0tkOxW%2BOi5hGAsbmkhDmq4HD0EOVjsTxaDn1d6XOsjSPBYIk0PoFm9YhOY7yxtThqvbcfSYbhpPvjh68j0jk0vsus2W2bOrFz8BPs4qCxNzDBoGAQb3ypNsmhNAhCyLYfoOvKYNvyBvFaMLdsnjNsW8GsH9xVHB7QMyve6MhDOXn5OJ4G3smj7Jxbrvt1RHeftTBoXOjPI%2FVYOnMsxoDaHk9wpOq2JwVbFTXl%2Fr1Bz1JDUXw%3D%3D",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "9YgB9hTAh%2BTYSa5bwNMBH2LhsQIK1qsMvVBK09eUkyRNyXxG6zqpqbi6IJQnhO%2F4fJAB9HJtwHPjM0QJTcI4DmekilM2u2QkfkbB9o98rcxOmbfz69STCNhNVW3DqdOTdLDvMwhQvhgDsr2xO1r9PJYfpkb5uWHhf9gQugU%2BcppsO3Y3oNerrdVK%2FASF1vZrOezoZYZihPPpyenPyH8B&RelayState=ss%3Amem%3A6877a24d2f786c9122219f3bbd521af7a8d6b4cfc6ecaa705263c5052ad7daac&SigAlg=http%3A%2F%2Fwww.w3.org%2F2001%2F04%2Fxmldsig-more%23rsa-sha256&Signature=pkPAs8thrBEtBUWcWvLEsg1wpiQHxdLEXMaplGfgrGBAV6yryrpcJY%2Fxq0f2I8JVdDKc8Z7lK7nE8bFnMxvoOU1LJYnRyzec6vBzrn0tkOxW%2BOi5hGAsbmkhDmq4HD0EOVjsTxaDn1d6XOsjSPBYIk0PoFm9YhOY7yxtThqvbcfSYbhpPvjh68j0jk0vsus2W2bOrFz8BPs4qCxNzDBoGAQb3ypNsmhNAhCyLYfoOvKYNvyBvFaMLdsnjNsW8GsH9xVHB7QMyve6MhDOXn5OJ4G3smj7Jxbrvt1RHeftTBoXOjPI%2FVYOnMsxoDaHk9wpOq2JwVbFTXl%2Fr1Bz1JDUXw%3D%3D\", \"error\": \"empty_course_list\", \"elapsed_sec\": 2.08}\n\n"
+    },
+    {
+      "univ_id": "tus",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "Page.goto: Timeout 20000ms exceeded.\nCall log:\n  - navigating to \"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\", waiting until \"domcontentloaded\"\n",
+      "dom_snippet": "[FAILED] univ=tus engine=unipa_guest reason=Page.goto: Timeout 20000ms exceeded.\nCall log:\n  - navigating to \"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\", waiting until \"domcontentloaded\"\n courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"tus\", \"engine\": \"unipa_guest\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"Page.goto: Timeout 20000ms exceeded.\\nCall log:\\n  - navigating to \\\"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\\\", waiting until \\\"domcontentloaded\\\"\\n\", \"elapsed_sec\": 21.42}\n\n"
     }
   ]
 }
