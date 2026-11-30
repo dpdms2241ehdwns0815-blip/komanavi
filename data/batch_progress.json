@@ -50,6 +50,27 @@
         "waseda",
         "toyo"
       ]
+    },
+    "4": {
+      "updated_at": "2026-11-30T17:20:52.650495+00:00",
+      "univs": [
+        "kyushu",
+        "isct",
+        "hitotsubashi",
+        "kobe",
+        "chiba",
+        "ynu"
+      ],
+      "passed": [
+        "isct",
+        "hitotsubashi",
+        "kobe",
+        "chiba",
+        "ynu"
+      ],
+      "failed": [
+        "kyushu"
+      ]
     }
   },
   "universities": {
@@ -413,6 +434,171 @@
       "final_url": "https://syllabus.adm.nagoya-u.ac.jp/data/2026/00_2026_W1100.html",
       "error": "",
       "elapsed_sec": 6.31
+    },
+    "kyushu": {
+      "univ_id": "kyushu",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))",
+      "dom_snippet": "Connection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kyushu\", \"engine\": \"campusmate_do\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.04}\n\n"
+    },
+    "isct": {
+      "univ_id": "isct",
+      "engine": "static_ssr_get",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3728,
+      "sample_rakutan_scores": [
+        50,
+        50,
+        50,
+        50,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": true,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 50
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.s.isct.ac.jp/courses/2026/1/0-901-311100-0-0",
+      "error": "",
+      "elapsed_sec": 14.41
+    },
+    "hitotsubashi": {
+      "univ_id": "hitotsubashi",
+      "engine": "campussquare",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3122,
+      "sample_rakutan_scores": [
+        70,
+        75,
+        70,
+        70,
+        65
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": 40,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.cels.hit-u.ac.jp/syllabus/campussquare.do?_flowExecutionKey=_c44ED4AB5-519A-7081-2DE8-5D8E09488B6A_k4A0ACDF8-0AB9-FB1D-10F1-DB9F44B8A8CA",
+      "error": "",
+      "elapsed_sec": 17.12
+    },
+    "kobe": {
+      "univ_id": "kobe",
+      "engine": "campussquare",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 1341,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://kym22-web.ofc.kobe-u.ac.jp/campussy/campussquare.do?_flowExecutionKey=_cF92E9CCB-E456-09F8-9551-E07F8567CAF7_kDEA656D9-FD77-7221-4BDD-EC832D25AED4",
+      "error": "",
+      "elapsed_sec": 16.67
+    },
+    "chiba": {
+      "univ_id": "chiba",
+      "engine": "custom_js_form",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 6814,
+      "sample_rakutan_scores": [
+        85,
+        85,
+        85,
+        90,
+        90
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 85
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.gs.chiba-u.jp/",
+      "error": "",
+      "elapsed_sec": 36.31
+    },
+    "ynu": {
+      "univ_id": "ynu",
+      "engine": "aspnet_webforms",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 5314,
+      "sample_rakutan_scores": [
+        65,
+        65,
+        65,
+        65,
+        65
+      ],
+      "sample_tags": {
+        "exam_ratio": 50,
+        "report_ratio": 50,
+        "participation_ratio": 50,
+        "has_final_exam": true,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 65
+      },
+      "http_status": 200,
+      "final_url": "https://risyu.jmk.ynu.ac.jp/gakumu_portal/Public/Syllabus/",
+      "error": "",
+      "elapsed_sec": 30.27
     }
   }
 }

@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-30T17:01:00.188843+00:00",
+  "updated_at": "2026-11-30T17:20:52.656246+00:00",
   "blocked": [
     {
       "univ_id": "waseda",
@@ -20,6 +20,16 @@
       "avg_detail_chars": 0,
       "error": "Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\nCall log:\n  - navigating to \"https://g-sys.toyo.ac.jp/syllabus/\", waiting until \"domcontentloaded\"\n",
       "dom_snippet": "[FAILED] univ=toyo engine=toyonet_g reason=Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\nCall log:\n  - navigating to \"https://g-sys.toyo.ac.jp/syllabus/\", waiting until \"domcontentloaded\"\n courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"toyo\", \"engine\": \"toyonet_g\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\\nCall log:\\n  - navigating to \\\"https://g-sys.toyo.ac.jp/syllabus/\\\", waiting until \\\"domcontentloaded\\\"\\n\", \"elapsed_sec\": 2.96}\n\n"
+    },
+    {
+      "univ_id": "kyushu",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))",
+      "dom_snippet": "Connection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kyushu\", \"engine\": \"campusmate_do\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.04}\n\n"
     }
   ]
 }
