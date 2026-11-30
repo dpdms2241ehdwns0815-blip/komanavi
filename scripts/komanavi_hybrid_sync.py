@@ -411,6 +411,21 @@ def sync_university_hybrid(
 # ---------------------------------------------------------------------------
 # 5. Built-in Self-Test
 # ---------------------------------------------------------------------------
+
+def extract_structured_tags_jp(
+    full_text: str,
+    eval_breakdown: str = "",
+    exam_info: str = "",
+    attendance_policy: str = "",
+) -> Dict[str, Any]:
+    """v10 Upgrade: Delegates to high-precision Japanese Rakutan(楽単) tagger."""
+    try:
+        import komanavi_rakutan_tagger as _rt
+        return _rt.extract_v10_tags_jp(full_text, eval_breakdown, exam_info, attendance_policy)
+    except Exception:
+        return {"exam_ratio": None, "report_ratio": None, "has_final_exam": False, "delivery_mode": "対面", "attendance_required": True}
+
+
 def run_self_test() -> None:
     sample_courses = []
     for i in range(1, 501):

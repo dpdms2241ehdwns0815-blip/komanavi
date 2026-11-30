@@ -793,7 +793,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             </span>
           </div>
           <div className="text-[10px] text-[#71717A] mt-0.5 leading-[1.5]">
-            各掲示板に入って匿名番号制で投稿できます
+            
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -897,7 +897,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                       </span>
                     )}
                   </div>
-                  <div className="text-[9.5px] text-[#71717A]">エタ式匿名番号制 · 匿名1 / 主 · 在学生限定</div>
+                  <div className="text-[9.5px] text-[#71717A]"></div>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">

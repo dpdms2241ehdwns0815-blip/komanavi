@@ -14,7 +14,7 @@ import {
 import { findCatalogEntryForCourse, type CourseCatalogItem } from '@/data/courseCatalog';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { getUniversityMeta } from '@/data/universities';
-import { USER_BYOK_AI_CAPABILITIES, generateWithPreferredAi } from '@/lib/aiClient';
+import { generateWithPreferredAi } from '@/lib/aiClient';
 import { exportTimetableIcs } from '@/lib/native';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { GpaSimulatorModal } from '@/components/GpaSimulatorModal';
@@ -79,7 +79,6 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [addSlot, setAddSlot] = useState<{ day: number; period: number } | null>(null);
   const [addMode, setAddMode] = useState<'syllabus' | 'manual'>('syllabus');
   const [summaryLang, setSummaryLang] = useState<'jp' | 'en'>('jp');
-  const [aiBenefitsOpen, setAiBenefitsOpen] = useState(false);
   const [examTipsOpen, setExamTipsOpen] = useState(true);
   const [newName, setNewName] = useState('');
   const [newRoom, setNewRoom] = useState('');
@@ -366,17 +365,17 @@ export function TimetableChapter(props: TimetableChapterProps) {
   return (
     <div className="pb-16">
       <header className="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
-        <h1 className="text-[16px] font-bold tracking-tight text-[#111111]">時間割</h1>
-        <div className="flex items-center gap-1.5">
+        <h1 className="text-[16px] font-bold tracking-tight text-[#111111] whitespace-nowrap shrink-0">時間割</h1>
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => props.onOpenCourseSearch()}
-            className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] hover:border-[#111111] shrink-0 transition"
+            className="px-2.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 transition"
           >
             講義検索
           </button>
           <button
             onClick={() => setExamMode(!examMode)}
-            className={`px-3 py-1.5 rounded-full border text-[10.5px] font-semibold shrink-0 smooth-tap ${
+            className={`px-2.5 py-1.5 rounded-full border text-[10.5px] font-semibold whitespace-nowrap shrink-0 smooth-tap ${
               examMode ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
             }`}
           >
@@ -385,7 +384,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
           <button
             type="button"
             onClick={() => setToolsMenuOpen(true)}
-            className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
+            className="px-2.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold whitespace-nowrap shrink-0 smooth-tap"
           >
             管理・取込 ▾
           </button>
@@ -418,22 +417,24 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
       {/* Exam D-Day Pack Summary Banner */}
       {examMode && (
-        <div className="mx-4 mt-2 px-3 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] flex items-center justify-between gap-2 anim-pop">
-          <div>
-            <div className="font-num text-[10px] font-bold">期末テスト D-14 · テスト対策パックON</div>
-            <div className="text-[10.5px] opacity-85">各コマに試験・レポート形式を表示中 · 全{courses.length}科目</div>
+        <div className="mx-4 mt-2 px-3 py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] flex items-center justify-between gap-2 anim-pop">
+          <div className="min-w-0 flex-1">
+            <div className="font-num text-[11px] font-bold truncate">期末テスト D-14 · 全{courses.length}科目</div>
           </div>
-          <span className="font-num text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFFFFF]/15">集中モード</span>
+          <span className="font-num text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#FFFFFF]/15 whitespace-nowrap shrink-0">
+            集中モード
+          </span>
         </div>
       )}
 
-      <div className="px-4 pt-2.5 pb-2.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
+      {/* 2-Row Split: Row 1 = Plan A~D, Row 2 = GPA & CAP */}
+      <div className="px-4 pt-2.5 pb-2.5 flex flex-col gap-2">
+        <div className="grid grid-cols-4 gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
           {(['A', 'B', 'C', 'D'] as PlanCode[]).map((p) => (
             <button
               key={p}
               onClick={() => props.onSelectPlan(p)}
-              className={`px-2.5 py-1 rounded-xl font-num text-[11px] font-bold transition ${
+              className={`py-1.5 px-2 rounded-xl font-num text-[11px] font-bold whitespace-nowrap shrink-0 text-center transition ${
                 props.activePlan === p ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
               }`}
             >
@@ -444,23 +445,23 @@ export function TimetableChapter(props: TimetableChapterProps) {
         <button
           type="button"
           onClick={() => setGpaModalOpen(true)}
-          className="flex items-center gap-1.5 font-num text-[10.5px] hover:opacity-80 transition"
+          className="w-full flex items-center gap-2 font-num text-[11px] hover:opacity-80 transition"
         >
-          <div className="px-2 py-1 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+          <div className="flex-1 px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-center whitespace-nowrap shrink-0">
             <span className="text-[#71717A]">GPA</span>
-            <span className="font-bold text-[#111111] ml-1">{gpa}</span>
-            <span className="text-[#71717A] text-[9px]">/{scaleSpec.max.toFixed(1)}</span>
+            <span className="font-bold text-[#111111] ml-1.5">{gpa}</span>
+            <span className="text-[#71717A] text-[9.5px]">/{scaleSpec.max.toFixed(1)}</span>
           </div>
-          <div className="px-2 py-1 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+          <div className="flex-1 px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-center whitespace-nowrap shrink-0">
             <span className="text-[#71717A]">CAP</span>
             <span
-              className={`font-bold ml-1 ${
+              className={`font-bold ml-1.5 ${
                 totalCredits > props.graduationSettings.capLimit ? 'text-[#EF4444]' : 'text-[#111111]'
               }`}
             >
               {totalCredits}
             </span>
-            <span className="text-[#71717A] text-[9px]">/{props.graduationSettings.capLimit}</span>
+            <span className="text-[#71717A] text-[9.5px]">/{props.graduationSettings.capLimit}</span>
           </div>
         </button>
       </div>
@@ -570,7 +571,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#111111]">履修ドラフト共有 · 共通空きコマ比較</h3>
-                  <p className="text-[11px] text-[#71717A]">友だちと完全に被っている空き時間を自動抽出します</p>
+                  
                 </div>
                 <button onClick={() => setDraftCompareOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
                   ✕
@@ -621,7 +622,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 }}
                 className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
               >
-                マイ時間割ドラフトコードをコピーして送る
+                ドラフトをコピー
               </button>
             </div>
           </div>
@@ -656,52 +657,60 @@ export function TimetableChapter(props: TimetableChapterProps) {
         </ModalPortal>
       )}
 
-      {/* Course Detail Modal with Hybrid BYOK + 1-Tap Copy AI Tutor */}
+      {/* Course Detail Modal with Unified 3-Part Flex Layout & Balanced AI Tutor */}
       {activeCourse && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
           <div onClick={() => setDetailCourseId(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-          <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 max-h-[85vh] overflow-y-auto no-scrollbar anim-up">
-            <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <span
-                  className="font-num text-[10.5px] font-bold px-2.5 py-0.5 rounded-full"
-                  style={{
-                    background: (palette[activeCourse.colorIdx] ?? palette[0]).bg,
-                    color: (palette[activeCourse.colorIdx] ?? palette[0]).ink,
-                  }}
-                >
-                  {DAYS[activeCourse.day]}曜 {activeCourse.period}限 · {activeCourse.credits}単位
-                </span>
-                <h3 className="text-[17px] font-bold text-[#111111] mt-1.5">{activeCourse.name}</h3>
-                <div className="text-[11.5px] text-[#71717A] mt-0.5 flex items-center gap-2 flex-wrap">
-                  <span>
-                    {activeCourse.room} · {activeCourse.prof}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      props.onUpdateCourse(activeCourse.id, {
-                        status: activeCourse.status === 'cancelled' ? 'normal' : 'cancelled',
-                      })
-                    }
-                    className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${
-                      activeCourse.status === 'cancelled'
-                        ? 'bg-[#EF4444] border-[#EF4444] text-[#FFFFFF]'
-                        : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
-                    }`}
+          <div className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
+            {/* Fixed Top Header (shrink-0) */}
+            <div className="shrink-0 px-5 pt-3 pb-3 border-b border-[#E4E4E7] bg-[#FFFFFF]">
+              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5" />
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span
+                    className="inline-block font-num text-[10.5px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0"
+                    style={{
+                      background: (palette[activeCourse.colorIdx] ?? palette[0]).bg,
+                      color: (palette[activeCourse.colorIdx] ?? palette[0]).ink,
+                    }}
                   >
-                    {activeCourse.status === 'cancelled' ? '休講中 · 解除' : '休講マーク'}
-                  </button>
+                    {DAYS[activeCourse.day]}曜 {activeCourse.period}限 · {activeCourse.credits}単位
+                  </span>
+                  <h3 className="text-[16.5px] font-bold text-[#111111] mt-1.5 leading-snug">{activeCourse.name}</h3>
+                  <div className="text-[11.5px] text-[#71717A] mt-0.5 flex items-center gap-2 flex-wrap">
+                    <span>
+                      {activeCourse.room} · {activeCourse.prof}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        props.onUpdateCourse(activeCourse.id, {
+                          status: activeCourse.status === 'cancelled' ? 'normal' : 'cancelled',
+                        })
+                      }
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border whitespace-nowrap shrink-0 ${
+                        activeCourse.status === 'cancelled'
+                          ? 'bg-[#EF4444] border-[#EF4444] text-[#FFFFFF]'
+                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
+                      }`}
+                    >
+                      {activeCourse.status === 'cancelled' ? '休講中 · 解除' : '休講マーク'}
+                    </button>
+                  </div>
                 </div>
+                <button
+                  onClick={() => setDetailCourseId(null)}
+                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] whitespace-nowrap shrink-0"
+                >
+                  ✕
+                </button>
               </div>
-              <button onClick={() => setDetailCourseId(null)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0">
-                ✕
-              </button>
             </div>
 
-            <div className="mt-4 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+            {/* Scrollable Body (flex-1 min-h-0 overflow-y-auto pt-3) */}
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pt-3 pb-4">
+            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11.5px] font-bold text-[#111111]">目標成績 · {scaleSpec.label}反映</span>
                 <span className="font-num text-[11px] font-bold text-[#111111]">現在: {activeCourse.grade}</span>
@@ -756,7 +765,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     <span className="px-2 py-0.5 rounded-full bg-[#EF4444]/10 text-[#EF4444] text-[9.5px] font-bold">落単注意</span>
                   )}
                 </div>
-                <div className="text-[10.5px] text-[#71717A] mt-0.5">5回欠席で原則自動F評価となります</div>
+                <div className="text-[10.5px] text-[#71717A] mt-0.5">5回で自動F</div>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -838,7 +847,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     setDetailCourseId(null);
                     props.onOpenCourseSearch(name, code);
                   }}
-                  className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0 smooth-tap"
+                  className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shrink-0 smooth-tap"
                 >
                   教授評価・詳細 ›
                 </button>
@@ -907,47 +916,32 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
               {/* Hybrid User AI Tutor (Gemini & ChatGPT BYOK + 0-Yen Prompt Export) */}
               <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#111111]">
-                    マイAIチューター{' '}
-                    {props.byokGeminiKey
-                      ? `· ${(props.byokAiProvider ?? 'gemini') === 'openai' ? 'ChatGPT API連携' : 'Gemini API連携'}`
-                      : '· API未連携 0円モード'}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setAiBenefitsOpen((v) => !v)}
-                      className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]"
-                    >
-                      {aiBenefitsOpen ? '効果閉じる' : 'API利点?'}
-                    </button>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold text-[#111111] truncate">マイAIチューター</span>
+                    
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-medium text-[#71717A] truncate">
+                      {props.byokGeminiKey
+                        ? `${(props.byokAiProvider ?? 'gemini') === 'openai' ? 'ChatGPT API連携' : 'Gemini API連携'}`
+                        : 'API未連携 · 0円モード'}
+                    </span>
                     <button
                       type="button"
                       onClick={() => void handleCopyOneTapPrompt()}
-                      className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold smooth-tap"
+                      className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shrink-0 smooth-tap"
                     >
                       📋 プロンプト複製
                     </button>
                   </div>
                 </div>
-                {aiBenefitsOpen && (
-                  <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5 text-[10px] leading-[1.6]">
-                    <div className="font-bold text-[#111111]">Gemini / ChatGPT APIキーを設定するとできること</div>
-                    {USER_BYOK_AI_CAPABILITIES.map((cap) => (
-                      <div key={cap.id}>
-                        <div className="font-bold text-[#111111]">{cap.title}</div>
-                        <div className="text-[#71717A]">{cap.summary}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
                 <div className="flex flex-wrap gap-1">
                   <button
                     type="button"
                     disabled={aiLoading}
                     onClick={() => void runHybridAiTutor('report')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
+                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
                   >
                     レポート構成
                   </button>
@@ -955,7 +949,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     type="button"
                     disabled={aiLoading}
                     onClick={() => void runHybridAiTutor('pass_plan')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
+                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
                   >
                     F回避・試験戦略
                   </button>
@@ -963,7 +957,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     type="button"
                     disabled={aiLoading}
                     onClick={() => void runHybridAiTutor('summary')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
+                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
                   >
                     要点整理
                   </button>
@@ -971,7 +965,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     type="button"
                     disabled={aiLoading}
                     onClick={() => void runHybridAiTutor('weekly')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
+                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
                   >
                     週間バランス診断
                   </button>
@@ -991,7 +985,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     type="button"
                     disabled={aiLoading}
                     onClick={() => void runHybridAiTutor('ask')}
-                    className="px-2.5 py-1 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0"
+                    className="px-2.5 py-1 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shrink-0"
                   >
                     {aiLoading ? '解析中' : 'AI質問'}
                   </button>
@@ -1013,7 +1007,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                         }}
                         className="w-full py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold smooth-tap"
                       >
-                        このAI対策を公開講義ガイドに登録・公開する
+                        公開ガイドへ登録
                       </button>
                     )}
                   </div>
@@ -1048,22 +1042,27 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     props.onAddReview(activeCourse.id, reviewInput.trim());
                     setReviewInput('');
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-semibold shrink-0"
+                  className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-semibold whitespace-nowrap shrink-0"
                 >
                   追加
                 </button>
               </div>
             </div>
 
-            <button
-              onClick={() => {
-                props.onDeleteCourse(activeCourse.id);
-                setDetailCourseId(null);
-              }}
-              className="mt-3.5 w-full py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#EF4444] text-[12px] font-semibold"
-            >
-              この講義を削除
-            </button>
+            </div>
+
+            {/* Fixed Bottom Footer (shrink-0 + Safe Area) */}
+            <div className="shrink-0 px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF]">
+              <button
+                onClick={() => {
+                  props.onDeleteCourse(activeCourse.id);
+                  setDetailCourseId(null);
+                }}
+                className="w-full py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#EF4444] text-[12px] font-semibold whitespace-nowrap shrink-0"
+              >
+                この講義を削除
+              </button>
+            </div>
           </div>
         </div>
         </ModalPortal>
@@ -1255,7 +1254,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#111111]">時間割管理・便利ツール</h3>
-                  <p className="text-[11px] text-[#71717A]">画像/PDF自動取込・シェア・カレンダー出力・友人比較</p>
+                  
                 </div>
                 <button onClick={() => setToolsMenuOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
                   ✕
@@ -1272,7 +1271,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 >
                   <div>
                     <div className="text-[13px] font-bold text-[#111111]">📷 時間割AI自動取込 (写真・PDF)</div>
-                    <div className="text-[10.5px] text-[#71717A]">ポータル画面スクショ・履修PDFを一括登録</div>
+                    
                   </div>
                   <span className="text-[#71717A]">›</span>
                 </button>
@@ -1286,7 +1285,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 >
                   <div>
                     <div className="text-[13px] font-bold text-[#111111]">👥 履修ドラフト共有・共通空きコマ比較</div>
-                    <div className="text-[10.5px] text-[#71717A]">友だちと被る空き時限を自動抽出</div>
+                    
                   </div>
                   <span className="text-[#71717A]">›</span>
                 </button>
@@ -1314,7 +1313,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 >
                   <div>
                     <div className="text-[13px] font-bold text-[#111111]">📅 端末OSカレンダーへ出力 (.ics)</div>
-                    <div className="text-[10.5px] text-[#71717A]">iPhone / Android 標準カレンダーと同期</div>
+                    
                   </div>
                   <span className="text-[#71717A]">›</span>
                 </button>

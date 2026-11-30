@@ -670,3 +670,33 @@ export const INITIAL_MINI_GATHERS: MiniGatherCard[] = [
     joined: false,
   },
 ];
+
+// Development-only demo seed toggle:
+// Production builds default to FALSE so fake demo posts/profiles/DMs never leak to real users.
+export const IS_DEMO_SEED_ENABLED: boolean =
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true' ||
+  (process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED !== 'false');
+
+export function getInitialDemoPosts(): PostItem[] {
+  return IS_DEMO_SEED_ENABLED ? INITIAL_POSTS : [];
+}
+
+export function getInitialDemoFriendNotes(): FriendNote[] {
+  return IS_DEMO_SEED_ENABLED ? INITIAL_FRIEND_NOTES : [];
+}
+
+export function getInitialDemoDmThreads(): DmThread[] {
+  return IS_DEMO_SEED_ENABLED ? INITIAL_DM_THREADS : [];
+}
+
+export function getInitialDemoKomaProfiles(): KomaProfile[] {
+  return IS_DEMO_SEED_ENABLED ? INITIAL_KOMA_PROFILES : [];
+}
+
+export function getInitialDemoKomaThreads(): KomaThread[] {
+  return IS_DEMO_SEED_ENABLED ? INITIAL_KOMA_THREADS : [];
+}
+
+export function getInitialDemoPlans(): Record<PlanCode, TimetableCourse[]> {
+  return IS_DEMO_SEED_ENABLED ? INITIAL_PLANS : { A: [], B: [], C: [], D: [] };
+}

@@ -42,7 +42,7 @@ export function RankSheet({
           <div>
             <h3 className="text-[15px] font-bold text-[#111111]">キャンパスランク · {uni}</h3>
             <p className="text-[11px] text-[#71717A] mt-0.5">
-              投稿・共感ポイントで学内ランクが自動更新されます。
+              
             </p>
           </div>
           <button onClick={onClose} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0">
@@ -342,7 +342,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <div>
             <div className="text-[12.5px] font-bold text-[#111111]">マイAI API 連携 · Gemini / ChatGPT</div>
             <p className="text-[10.5px] text-[#71717A] mt-0.5">
-              未登録時はアプリ標準AI、登録時は自分のAPIで生成します。
+              標準AI / 自分のAPI
             </p>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -533,7 +533,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div>
               <div className="text-[13px] font-semibold text-[#111111]">在学生 / OB・OG 分離モード</div>
               <div className="text-[10.5px] text-[#71717A]">
-                毎年4月の再認証に基づき卒業生を就活・OB/OG相談室へ分離運用
+                在学生 / OB・OG切替
               </div>
             </div>
             <button
@@ -555,7 +555,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />}
               </div>
               <div className="text-[10.5px] text-[#71717A] leading-[1.55]">
-                アプリ閉鎖中も公開スペース +300m〜1km 入域〜退出まで自動公開 · 圏外時は自動非表示
+                入域〜退出 自動公開
               </div>
             </div>
             <button
@@ -585,7 +585,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[#111111]">1限 15分前リマインド</div>
-                <div className="text-[10.5px] text-[#71717A]">授業開始15分前 · 08:45 にローカル通知</div>
+                <div className="text-[10.5px] text-[#71717A]">08:45 通知</div>
               </div>
               <button
                 onClick={props.onToggleFirstPeriodReminder}
@@ -601,7 +601,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[#111111]">クリップボード自動貼付</div>
-                <div className="text-[10.5px] text-[#71717A]">大学メール認証コードの自動入力に利用</div>
+                <div className="text-[10.5px] text-[#71717A]">認証コード自動入力</div>
               </div>
               <button
                 onClick={props.onToggleClipboard}
@@ -617,7 +617,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[#111111]">カメラ・写真アクセス</div>
-                <div className="text-[10.5px] text-[#71717A]">時間割OCR取込・プロフィール画像用</div>
+                <div className="text-[10.5px] text-[#71717A]">OCR・画像用</div>
               </div>
               <button
                 onClick={props.onToggleCamera}
@@ -633,7 +633,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[#111111]">OSカレンダー連携</div>
-                <div className="text-[10.5px] text-[#71717A]">時間割・試験日を端末カレンダーへ同期 .ics</div>
+                <div className="text-[10.5px] text-[#71717A]">.ics 同期</div>
               </div>
               <button
                 onClick={props.onToggleCalendar}
@@ -648,7 +648,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <div className="p-3.5 flex items-center justify-between gap-3">
             <div>
               <div className="text-[13px] font-semibold text-[#111111]">貢献者広告オフ</div>
-              <div className="text-[10.5px] text-[#71717A]">ONにするとPR広告・バナーを非表示にします</div>
+              <div className="text-[10.5px] text-[#71717A]">広告非表示</div>
             </div>
             <button
               onClick={props.onToggleAdFree}
@@ -663,18 +663,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
 
         <div className="rounded-2xl border border-[#E4E4E7] divide-y divide-[#E4E4E7] bg-[#FFFFFF] text-[13px]">
-          {props.onStartInteractiveTutorial && (
-            <button onClick={props.onStartInteractiveTutorial} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
-              <span className="font-semibold text-[#111111]">インタラクティブ・チュートリアルを起動</span>
-              <span className="text-[#71717A]">›</span>
-            </button>
-          )}
-          {props.onReplayTutorial && (
-            <button onClick={props.onReplayTutorial} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
-              <span className="font-medium text-[#111111]">案内ポップアップを見る</span>
-              <span className="text-[#71717A]">›</span>
-            </button>
-          )}
           {props.onClearBlockedAuthors && (props.blockedAuthorsCount ?? 0) > 0 && (
             <button onClick={props.onClearBlockedAuthors} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
               <span className="font-medium text-[#111111]">ブロック中の投稿者を解除 · {props.blockedAuthorsCount}名</span>

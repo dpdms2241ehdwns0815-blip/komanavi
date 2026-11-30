@@ -18,8 +18,61 @@ const corsHeaders = {
 };
 
 const MODEL_NAME = "gemini-4-neon";
+const TUTOR_MODEL_NAME = "gemini-2.5-flash";
+const DAILY_LIMIT = 5;
 const RAG_REVIEW_THRESHOLD = 5;
 const STORAGE_BUCKET = Deno.env.get("KOMANAVI_STORAGE_BUCKET") ?? "syllabus-raw";
+
+async function enforceDailyQuota(
+  supabase: SupabaseClient,
+  req: Request,
+  userKeyRaw: unknown,
+  feature: string
+): Promise<Response | null> {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
+  const key = typeof userKeyRaw === "string" && userKeyRaw.trim() ? userKeyRaw.trim() : `ip:${ip}`;
+  try {
+    const { data: quota } = await supabase.rpc("consume_ai_daily_quota", {
+      p_user_key: key,
+      p_feature: feature,
+      p_daily_limit: DAILY_LIMIT,
+    });
+    if (quota && quota.allowed === false) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          code: "DAILY_LIMIT_EXCEEDED",
+          remaining: 0,
+          limit: DAILY_LIMIT,
+          error: `本日の無料AI上限（1日${DAILY_LIMIT}回）に達しました。自分のAPIキー登録で無制限になります。`,
+        }),
+        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+  } catch (err) {
+    console.warn("[Quota RPC Warning]", err);
+  }
+  return null;
+}
+
+async function callGeminiTutorText(systemPrompt: string, userPrompt: string, apiKey: string): Promise<string> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${TUTOR_MODEL_NAME}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+    }),
+  });
+  if (!resp.ok) {
+    throw new Error(`Gemini Tutor HTTP ${resp.status}: ${(await resp.text()).slice(0, 300)}`);
+  }
+  const json = await resp.json();
+  const text: string = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+  if (!text) throw new Error("Gemini Tutor returned empty response.");
+  return text;
+}
 
 interface AiTipsPayloadJP {
   summaryJp: string;
@@ -227,12 +280,36 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const geminiKey = Deno.env.get("GEMINI_API_KEY")!;
 
+    if (body.mode === "tutor_prompt") {
+      const systemPrompt = typeof body.systemPrompt === "string" ? body.systemPrompt.trim() : "";
+      const userPrompt = typeof body.userPrompt === "string" ? body.userPrompt.trim() : "";
+      if (!userPrompt) {
+        return new Response(JSON.stringify({ error: "userPrompt is required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const quotaBlocked = await enforceDailyQuota(supabase, req, body.userKey, "ai-tutor");
+      if (quotaBlocked) return quotaBlocked;
+      const text = await callGeminiTutorText(
+        systemPrompt || "日本の大学生向け履修・試験対策メンターとして簡潔に回答してください。",
+        userPrompt,
+        geminiKey
+      );
+      return new Response(JSON.stringify({ ok: true, mode: "tutor_prompt", modelUsed: TUTOR_MODEL_NAME, text }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     if (body.mode === "exam_planner") {
       const courseIds: string[] = Array.isArray(body.courseIds) ? body.courseIds : [];
       const daysLeft = Number(body.daysLeft ?? 3);
       if (courseIds.length === 0) {
         return new Response(JSON.stringify({ error: "courseIds is required" }), { status: 400, headers: corsHeaders });
       }
+      const quotaBlocked = await enforceDailyQuota(supabase, req, body.userKey, "exam-planner");
+      if (quotaBlocked) return quotaBlocked;
       const { data: courses } = await supabase.from("courses").select("*").in("id", courseIds);
       const plan = await callGeminiNeonJSON(buildExamPlannerPromptJP(courses ?? [], daysLeft), geminiKey);
       return new Response(JSON.stringify({ mode: "exam_planner", data: plan }), {
@@ -269,6 +346,10 @@ Deno.serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // Enforce shared 5 calls/day rate limit only on cache miss (new Gemini generation)
+    const quotaBlocked = await enforceDailyQuota(supabase, req, body.userKey, "course-ai-tips");
+    if (quotaBlocked) return quotaBlocked;
 
     const { data: lockState } = await supabase.rpc("try_claim_ai_tip_generation", { p_course_id: courseId });
     if (lockState === "pending" || lockState === "locked") {

@@ -10,6 +10,13 @@ import {
   type LiveCourseV6,
 } from '@/lib/komanaviService';
 import { startCampusGeofenceWatch, type GeofenceWatchSnapshot } from '@/lib/native';
+import {
+  clearCampusLocationPing,
+  fetchLiveCampusPings,
+  subscribeCampusLocationPings,
+  upsertCampusLocationPing,
+  type LiveLocationPingRow,
+} from '@/lib/liveLocationAndPush';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -25,6 +32,9 @@ export type { MapRadiusMeters };
 
 interface MapChapterProps {
   uni: UniversityName;
+  userId?: string;
+  nickname?: string;
+  myStatusText?: string;
   locationSharing: boolean;
   selectedCampus: CampusName;
   campusData: Record<CampusName, CampusMapData>;
@@ -69,6 +79,7 @@ function formatRadiusLabel(meters: MapRadiusMeters): string {
 
 export function MapChapter(props: MapChapterProps) {
   const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
+  const [livePings, setLivePings] = useState<LiveLocationPingRow[]>([]);
   const ownUniId = getUniversityId(props.uni);
 
   useEffect(() => {
@@ -140,7 +151,25 @@ export function MapChapter(props: MapChapterProps) {
 
   const campusKeys = Object.keys(mergedCampusData);
   const activeKey = mergedCampusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? '衣笠';
-  const cInfo = mergedCampusData[activeKey];
+  const baseCampusInfo = mergedCampusData[activeKey];
+  const cInfo = useMemo(() => {
+    if (!baseCampusInfo) return baseCampusInfo;
+    if (livePings.length === 0) return baseCampusInfo;
+    const livePins = livePings
+      .filter((p) => p.user_id !== props.userId)
+      .map((p) => ({
+        id: `live_${p.user_id}`,
+        threadId: p.user_id,
+        name: p.nickname || '学生',
+        sub: p.status_text || 'キャンパス周辺',
+        doodleIdx: p.doodle_idx ?? 0,
+        lat: Number(p.lat),
+        lng: Number(p.lng),
+        zoneLabel: `${formatRadiusLabel((p.radius_meters as MapRadiusMeters) || 500)}圏内`,
+      }));
+    if (livePins.length === 0) return baseCampusInfo;
+    return { ...baseCampusInfo, pins: livePins };
+  }, [baseCampusInfo, livePings, props.userId]);
 
   const [selectedPinId, setSelectedPinId] = useState<string | null>(cInfo?.pins[0]?.id ?? null);
   const [statusCardExpanded, setStatusCardExpanded] = useState(true);
@@ -178,16 +207,54 @@ export function MapChapter(props: MapChapterProps) {
     };
   }, [cInfo, props.radiusMeters]);
 
+  // Fetch + Realtime subscribe to live campus location pings
+  useEffect(() => {
+    if (!isSupabaseConfigured || !props.locationSharing || !activeKey) return;
+    let cancelled = false;
+    const loadPings = async () => {
+      const rows = await fetchLiveCampusPings(ownUniId, activeKey);
+      if (!cancelled) setLivePings(rows);
+    };
+    void loadPings();
+    const unsub = subscribeCampusLocationPings(ownUniId, activeKey, () => {
+      void loadPings();
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [ownUniId, activeKey, props.locationSharing]);
+
+  // Geofence watch + automatic upsert/clear of own location ping
   useEffect(() => {
     if (!props.locationSharing || !outerCircle) return;
+    const activeUid = props.userId || '';
     return startCampusGeofenceWatch({
       enabled: props.locationSharing,
       centerLat: outerCircle.center[0],
       centerLng: outerCircle.center[1],
       totalRadiusMeters: props.radiusMeters,
-      onUpdate: (snap) => setGeofenceSnap(snap),
+      onUpdate: (snap) => {
+        setGeofenceSnap(snap);
+        if (!activeUid) return;
+        if (snap.insideSpace && typeof snap.lat === 'number' && typeof snap.lng === 'number') {
+          void upsertCampusLocationPing({
+            userId: activeUid,
+            universityId: ownUniId,
+            campusName: activeKey,
+            nickname: props.nickname || '学生',
+            doodleIdx: props.doodleIdx ?? 0,
+            lat: snap.lat,
+            lng: snap.lng,
+            radiusMeters: props.radiusMeters,
+            statusText: props.myStatusText,
+          });
+        } else if (!snap.insideSpace) {
+          void clearCampusLocationPing(activeUid);
+        }
+      },
     });
-  }, [props.locationSharing, outerCircle, props.radiusMeters]);
+  }, [props.locationSharing, outerCircle, props.radiusMeters, props.userId, props.nickname, props.doodleIdx, props.myStatusText, ownUniId, activeKey]);
 
   // Google Maps JS API mode when NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is configured
   useEffect(() => {

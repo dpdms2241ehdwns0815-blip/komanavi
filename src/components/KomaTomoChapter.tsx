@@ -579,7 +579,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             <button
               type="button"
               onClick={() => setAsiatoOpen(true)}
-              className="px-3 py-1.5 rounded-2xl border border-[#FDE047] bg-[#FEF9C3] text-[#854D0E] text-[10.5px] font-bold inline-flex items-center gap-1 shrink-0 smooth-tap komanavi-pastel-yellow"
+              className="px-3 py-1.5 rounded-2xl border border-[#FDE047] bg-[#FEF9C3] text-[#854D0E] text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 smooth-tap komanavi-pastel-yellow"
             >
               <span>🐾</span>
               <span>足あと</span>
@@ -602,7 +602,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             <button
               type="button"
               onClick={() => setFilterDrawerOpen((v) => !v)}
-              className={`px-3 py-1.5 rounded-2xl border text-[10.5px] font-bold shrink-0 smooth-tap ${
+              className={`px-3 py-1.5 rounded-2xl border text-[10.5px] font-bold whitespace-nowrap shrink-0 smooth-tap ${
                 filterDrawerOpen || activeFilterCount > 0
                   ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
                   : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
@@ -908,7 +908,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   <div>
                     <h3 className="text-[14.5px] font-bold text-[#111111]">{msgLikeTarget.name}にメッセージ付きいいね</h3>
                     <p className="text-[10.5px] text-[#71717A]">
-                      共通の好みカードに触れると話しかけやすくなります · 本日残 {likesLeft}/{dailyLimit}回
+                      本日残 {likesLeft}/{dailyLimit}回
                     </p>
                   </div>
                 </div>
@@ -948,7 +948,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 }}
                 className="mt-3 w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
               >
-                ♥ メッセージ付きいいねを送る
+                ♥ 送信
               </button>
             </div>
           </div>
@@ -1011,7 +1011,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 </div>
               </div>
 
-              <div ref={asiatoSwipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5">
+              <div ref={asiatoSwipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-2.5">
                 {footprintProfiles.length === 0 ? (
                   <div className="py-12 text-center text-[12px] text-[#71717A]">
                     まだ足あとはありません
@@ -1067,11 +1067,11 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setMyEditOpen(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up">
+            <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
               <div className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#111111]">マイコマ友プロフィール</h3>
-                  <p className="text-[10.5px] text-[#71717A]">目的バッジ・公式好みカード20種・自己紹介30字以上</p>
+                  
                 </div>
                 <button
                   onClick={() => setMyEditOpen(false)}
@@ -1377,7 +1377,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   onClick={handleSaveMyCard}
                   className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
                 >
-                  マイコマ友プロフィールを保存
+                  保存
                 </button>
               </div>
             </div>
@@ -1390,28 +1390,36 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setSheetProfileId(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up">
-              <div className="pt-2.5 pb-2 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-2">
-                  <KomaPhotoAvatar photo={sheetProfile.photos[0]} sizeClass="w-8 h-8" />
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[13.5px] font-bold text-[#111111]">{sheetProfile.name}</span>
-                      {sheetProfile.purposeBadge && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9px] font-bold text-[#111111]">
-                          {sheetProfile.purposeBadge}
-                        </span>
-                      )}
+            <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
+              {/* Fixed Top Header (shrink-0) */}
+              <div className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] bg-[#FFFFFF] shrink-0">
+                <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2" />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <KomaPhotoAvatar photo={sheetProfile.photos[0]} sizeClass="w-8 h-8" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[13.5px] font-bold text-[#111111] truncate">{sheetProfile.name}</span>
+                        {sheetProfile.purposeBadge && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9px] font-bold text-[#111111] whitespace-nowrap shrink-0">
+                            {sheetProfile.purposeBadge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-[#71717A] truncate">{formatProfileMetaLine(sheetProfile)}</div>
                     </div>
-                    <div className="text-[10px] text-[#71717A]">{formatProfileMetaLine(sheetProfile)}</div>
                   </div>
+                  <button
+                    onClick={() => setSheetProfileId(null)}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] whitespace-nowrap shrink-0"
+                  >
+                    ✕
+                  </button>
                 </div>
-                <button onClick={() => setSheetProfileId(null)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
-                  ✕
-                </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+              {/* Scrollable Body (flex-1 min-h-0 overflow-y-auto pt-3) */}
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-4 space-y-4">
                 {(() => {
                   const idx = photoIndices[sheetProfile.id] ?? 0;
                   const curPhoto = sheetProfile.photos[idx] ?? sheetProfile.photos[0];
@@ -1501,7 +1509,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 </div>
               </div>
 
-              <div className="p-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0">
+              {/* Fixed Bottom Action Bar (shrink-0 + Safe Area) */}
+              <div className="px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0">
                 <button
                   onClick={() => {
                     const p = sheetProfile;
@@ -1509,7 +1518,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     setMsgLikeTarget(p);
                     setMsgLikeDraft(p.likeMessage ?? '');
                   }}
-                  className={`px-3.5 py-3 rounded-2xl border text-[12px] font-bold inline-flex items-center gap-1.5 smooth-tap ${
+                  className={`px-3.5 py-3 rounded-2xl border text-[12px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 smooth-tap ${
                     sheetProfile.liked ? 'bg-[#FFFFFF] border-[#111111] text-[#111111]' : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#111111]'
                   }`}
                 >
@@ -1523,7 +1532,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     setInboxOpen(true);
                     setActiveKthId(kthId);
                   }}
-                  className="flex-1 py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                  className="flex-1 py-3 px-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold whitespace-nowrap smooth-tap"
                 >
                   メッセージを送る
                 </button>
@@ -1767,7 +1776,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 <EditorialPhoto scene={viewer.scene} caption="1回限定シェア · スクショ禁止" />
               </div>
               <div className="text-center text-[11px] text-[#FFFFFF]/70 pb-2">
-                プライバシー保護中 · 閉じると開封済みとなり再表示できません
+                再表示不可
               </div>
             </div>
           </div>
@@ -1785,7 +1794,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 <div>
                   <h3 className="text-[15.5px] font-bold text-[#111111]">追加いいねパック </h3>
                   <p className="text-[11px] text-[#71717A] whitespace-pre-line leading-[1.68] mt-1">
-                    {`毎日無料で 10回 まで「いいね」できます。\n追加パックを購入すると、回数制限を超えてすぐアプローチできます。`}
+                    '毎日10回無料'
                   </p>
                 </div>
                 <button

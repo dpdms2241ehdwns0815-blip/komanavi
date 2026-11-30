@@ -68,7 +68,7 @@ export function GpaSimulatorModal({
     <ModalPortal>
       <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-        <div className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up">
+        <div className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
           <div className="p-5 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
             <div className="flex items-center justify-between">
@@ -82,7 +82,7 @@ export function GpaSimulatorModal({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-4">
             {/* Scale Selector */}
             <div>
               <div className="text-[11px] font-bold text-[#71717A] mb-1.5">GPA計算方式</div>

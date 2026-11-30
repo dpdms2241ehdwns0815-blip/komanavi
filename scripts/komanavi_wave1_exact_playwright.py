@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """
 KomaNavi v7.0 — Exact Faculty-Loop Precision Playwright Crawler (6 Cracked Flagship Univs)
 ==========================================================================================
@@ -355,7 +355,7 @@ def crawl_one_exact(uid: str, year: str, max_faculties: int, max_pages: int, max
         faculties = [
             (val, lbl)
             for val, lbl in raw_opts
-            if lbl and not any(lbl.startswith(sk) for sk in spec["skip_prefixes"]) and val != ""
+            if lbl and not any(lbl.startswith(sk) for sk in spec["skip_prefixes"]) and not lbl.startswith("/") and val != ""
         ]
         print(f"  [{uid}] Discovered {len(faculties)} faculties: {[x[1] for x in faculties[:5]]} ...")
         targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
@@ -489,3 +489,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

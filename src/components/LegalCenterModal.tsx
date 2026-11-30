@@ -68,7 +68,7 @@ export function LegalCenterModal({
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[2px] anim-fade" />
-        <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up shadow-xl">
+        <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up shadow-xl">
           <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5" />
             <div className="flex items-center justify-between gap-2">
@@ -117,7 +117,7 @@ export function LegalCenterModal({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
             {!showTakedownForm ? (
               <>
                 <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">

@@ -321,7 +321,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#111111]">自分のメモ</h3>
-                  <p className="text-[11px] text-[#71717A]">メッセージ上部に表示されます</p>
+                  <p className="text-[11px] text-[#71717A]"></p>
                 </div>
                 <button onClick={() => setEditingNote(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
                   ✕
@@ -399,7 +399,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                       {activeThread.category === '公式・通知'
                         ? isThreadVerified(activeThread)
                           ? '公式認証アカウント · 大学教務課直接連携'
-                          : '非公式参考要約 · 大学公式登録で直接配信へ切替可'
+                          : '参考要約'
                         : activeThread.sub}
                     </div>
                   </div>
@@ -421,7 +421,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                   <span className="text-[10.5px] text-[#71717A] truncate">
                     {isThreadVerified(activeThread)
                       ? `✓ ${props.uni} 公式組織として認証・直接運用中`
-                      : '公開シラバス・学事案内に基づく自動要約表示中'}
+                      : '自動要約'}
                   </span>
                   <button
                     type="button"

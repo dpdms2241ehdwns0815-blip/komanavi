@@ -120,6 +120,7 @@ export async function callUserByokAi(params: {
 export async function generateWithPreferredAi(params: {
   userProvider?: ByokAiProvider;
   userApiKey?: string;
+  userKey?: string;
   systemPrompt: string;
   userPrompt: string;
 }): Promise<{
@@ -130,6 +131,9 @@ export async function generateWithPreferredAi(params: {
   error?: string;
 }> {
   const userKey = params.userApiKey?.trim() ?? '';
+  let byokError: string | undefined;
+
+  // 1) User BYOK API key first
   if (userKey) {
     const provider = params.userProvider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
     const res = await callUserByokAi({
@@ -143,17 +147,13 @@ export async function generateWithPreferredAi(params: {
         ok: true,
         text: res.text,
         source: 'user-byok',
-        attributionLabel: `${provider === 'openai' ? 'ユーザー登録ChatGPT' : 'ユーザー登録Gemini'} APIで生成・公開`,
+        attributionLabel: `${provider === 'openai' ? 'ユーザー登録ChatGPT' : 'ユーザー登録Gemini'} API`,
       };
     }
-    return {
-      ok: false,
-      source: 'local-fallback',
-      attributionLabel: 'ローカル構造化要約',
-      error: res.error,
-    };
+    byokError = res.error;
   }
 
+  // 2) Fallback A: Client App Default Gemini key (if configured)
   if (APP_DEFAULT_GEMINI_KEY) {
     const appRes = await callUserByokAi({
       provider: 'gemini',
@@ -166,15 +166,44 @@ export async function generateWithPreferredAi(params: {
         ok: true,
         text: appRes.text,
         source: 'app-gemini',
-        attributionLabel: '公式Gemini APIで生成・公開',
+        attributionLabel: byokError ? '公式Gemini API（自動切替）' : '公式Gemini API',
       };
+    }
+  }
+
+  // 3) Fallback B: Supabase Edge Function (`course-ai-tips` mode: tutor_prompt, 5 calls/day quota)
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase.functions.invoke('course-ai-tips', {
+        body: {
+          mode: 'tutor_prompt',
+          systemPrompt: params.systemPrompt,
+          userPrompt: params.userPrompt,
+          userKey: params.userKey,
+        },
+      });
+      const payload = data as { ok?: boolean; text?: string; error?: string } | null;
+      if (!error && payload?.ok && payload.text) {
+        return {
+          ok: true,
+          text: payload.text,
+          source: 'app-gemini',
+          attributionLabel: byokError ? '公式Gemini API（自動切替）' : '公式Gemini API',
+        };
+      }
+      if (payload?.error) {
+        byokError = payload.error;
+      }
+    } catch {
+      // continue to local fallback
     }
   }
 
   return {
     ok: false,
     source: 'local-fallback',
-    attributionLabel: '公式Gemini API連携待機 · ローカル構造化要約',
+    attributionLabel: 'ローカル要約',
+    error: byokError,
   };
 }
 
@@ -193,7 +222,8 @@ export interface LiveCourseAiTipsResponse {
 
 export async function fetchLiveCourseAiTips(
   courseId: string,
-  forceRefresh = false
+  forceRefresh = false,
+  userKey?: string
 ): Promise<LiveCourseAiTipsResponse> {
   if (!isSupabaseConfigured || !supabase || !courseId) {
     return { ok: false, error: 'Supabase設定または講義IDが不足しています' };
@@ -201,7 +231,7 @@ export async function fetchLiveCourseAiTips(
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data, error } = await supabase.functions.invoke('course-ai-tips', {
-      body: { courseId, forceRefresh: forceRefresh && attempt === 0 },
+      body: { courseId, forceRefresh: forceRefresh && attempt === 0, userKey },
     });
 
     if (error) {

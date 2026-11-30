@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Paste these keys inside <dict> of ios/App/App/Info.plist after running `npx cap add ios` on macOS -->
+<dict>
+  <key>NSCameraUsageDescription</key>
+  <string>時間割の自動読取やプロフィール写真撮影のためカメラを使用します。</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>時間割画像やプロフィール写真の選択のため写真ライブラリを使用します。</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>キャンパス周辺の友だち表示のため位置情報を使用します。</string>
+  <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+  <string>キャンパス入域・退出時の自動公開切替のため位置情報を使用します。</string>
+  <key>NSUserTrackingUsageDescription</key>
+  <string>許可すると大学生向けの案内が表示されます。</string>
+  <!-- Replace with production iOS AdMob App ID before App Store release -->
+  <key>GADApplicationIdentifier</key>
+  <string>ca-app-pub-3940256099942544~1458002511</string>
+  <key>SKAdNetworkItems</key>
+  <array>
+    <dict>
+      <key>SKAdNetworkIdentifier</key>
+      <string>cstr6suwn9.skadnetwork</string>
+    </dict>
+  </array>
+</dict>

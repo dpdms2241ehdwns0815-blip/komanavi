@@ -101,13 +101,13 @@ export function TimetableImportModal({
     <ModalPortal>
       <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-        <div className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up">
+        <div className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
           <div className="p-5 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-[15.5px] font-bold text-[#111111]">時間割を取り込む · Plan {activePlan}</h3>
-                <p className="text-[11px] text-[#71717A] mt-0.5">全国全大学対応 · 写真・PDF・ポータル文字から自動登録</p>
+                <p className="text-[11px] text-[#71717A] mt-0.5">写真・PDF・テキスト対応</p>
               </div>
               <button onClick={onClose} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
                 ✕
@@ -134,7 +134,7 @@ export function TimetableImportModal({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5">
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3.5">
             {tab === 'file' ? (
               <div className="space-y-3">
               {uni && (
@@ -151,7 +151,7 @@ export function TimetableImportModal({
                   {busy ? 'ファイルを解析中...' : '時間割のスクリーンショット・PDFを選択'}
                 </div>
                 <div className="text-[11px] text-[#71717A] mt-1">
-                  対応形式: .pdf / .png / .jpg / .webp · 全国全大学対応
+                  .pdf / .png / .jpg / .webp
                 </div>
                 <input
                   type="file"

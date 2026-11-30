@@ -4,6 +4,7 @@ import { getRankForExp } from '@/data/constants';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
   FriendNote,
+  KomaThread,
   KomaPhotoItem,
   KomaProfile,
   KomaPurposeBadge,
@@ -444,4 +445,296 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
   return () => {
     void client.removeChannel(channel);
   };
+}
+
+// =============================================================================
+// Phase 2 Complete Extensions: Avatars/Post Storage, KomaTomo Chat & 1-Time Photo,
+// Author Blocks, Flea Status, 60-Min Notes Write/Read, & Server Rank EXP Sync
+// =============================================================================
+
+export async function uploadImageToBucket(
+  bucket: 'avatars' | 'post-images' | 'komatomo-photos',
+  userId: string,
+  dataUrl: string,
+  prefix: string
+): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId) || !dataUrl.startsWith('data:')) {
+    return null;
+  }
+  const parsed = parseDataUrlToBlob(dataUrl);
+  if (!parsed) return null;
+  const objectPath = `${userId}/${prefix}_${Date.now()}.${parsed.ext}`;
+  try {
+    const { error } = await supabase.storage
+      .from(bucket)
+      .upload(objectPath, parsed.blob, { upsert: true, contentType: parsed.blob.type });
+    if (error) return null;
+    const { data } = supabase.storage.from(bucket).getPublicUrl(objectPath);
+    return data?.publicUrl ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchBlockedAuthorsRemote(userId: string): Promise<string[]> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return [];
+  try {
+    const { data, error } = await supabase
+      .from('user_blocks')
+      .select('blocked_label')
+      .eq('blocker_id', userId);
+    if (error || !data) return [];
+    return data.map((r) => r.blocked_label);
+  } catch {
+    return [];
+  }
+}
+
+export async function blockAuthorRemote(
+  userId: string,
+  universityId: string,
+  blockedLabel: string
+): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId) || !blockedLabel.trim()) return;
+  try {
+    await supabase.from('user_blocks').upsert({
+      blocker_id: userId,
+      university_id: universityId,
+      blocked_label: blockedLabel.trim(),
+    });
+  } catch {
+    // ignore offline error
+  }
+}
+
+export async function clearBlockedAuthorsRemote(userId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return;
+  try {
+    await supabase.from('user_blocks').delete().eq('blocker_id', userId);
+  } catch {
+    // ignore
+  }
+}
+
+export async function updatePostFleaStatusRemote(
+  postId: string,
+  fleaStatus: '募集中' | '取引中' | '手渡し完了'
+): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(postId)) return;
+  try {
+    await supabase.from('posts').update({ flea_status: fleaStatus }).eq('id', postId);
+  } catch {
+    // ignore
+  }
+}
+
+export async function upsertMyStatusNoteRemote(params: {
+  userId: string;
+  universityId: string;
+  body: string;
+}): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
+  try {
+    await supabase.from('status_notes').delete().eq('user_id', params.userId);
+    if (!params.body.trim()) return;
+    await supabase.from('status_notes').insert({
+      user_id: params.userId,
+      university_id: params.universityId,
+      body: params.body.trim(),
+      expires_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function markStatusNoteReadRemote(noteId: string, readerId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(noteId) || !UUID_RE.test(readerId)) return;
+  try {
+    await supabase.from('status_note_reads').upsert({
+      note_id: noteId,
+      reader_id: readerId,
+      read_at: new Date().toISOString(),
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function syncUserRankExpRemote(params: {
+  userId: string;
+  universityId: string;
+  expPoints: number;
+}): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
+  try {
+    await supabase.rpc('sync_user_rank_exp', {
+      p_user_id: params.userId,
+      p_university_id: params.universityId,
+      p_exp_points: Math.max(0, Math.round(params.expPoints)),
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function createOrGetLiveKomaThread(params: {
+  universityId: string;
+  myUserId: string;
+  peerUserId: string;
+}): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.myUserId) || !UUID_RE.test(params.peerUserId)) {
+    return null;
+  }
+  const [userA, userB] =
+    params.myUserId < params.peerUserId
+      ? [params.myUserId, params.peerUserId]
+      : [params.peerUserId, params.myUserId];
+  try {
+    const { data: existing } = await supabase
+      .from('komatomo_threads')
+      .select('id')
+      .eq('user_a', userA)
+      .eq('user_b', userB)
+      .maybeSingle();
+    if (existing?.id) return existing.id;
+
+    const { data: created } = await supabase
+      .from('komatomo_threads')
+      .insert({ university_id: params.universityId, user_a: userA, user_b: userB })
+      .select('id')
+      .single();
+    return created?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendLiveKomaMessageRemote(params: {
+  threadId: string;
+  senderId: string;
+  msgType: 'text' | 'onetime';
+  body?: string;
+  scene?: string;
+  photoUrl?: string;
+}): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.threadId) || !UUID_RE.test(params.senderId)) {
+    return null;
+  }
+  try {
+    const { data } = await supabase
+      .from('komatomo_messages')
+      .insert({
+        thread_id: params.threadId,
+        sender_id: params.senderId,
+        msg_type: params.msgType,
+        body: params.body ?? null,
+        scene: params.scene ?? null,
+        photo_url: params.photoUrl ?? null,
+        expires_at: params.msgType === 'onetime' ? new Date(Date.now() + 24 * 3600_000).toISOString() : null,
+      })
+      .select('id')
+      .single();
+    await supabase
+      .from('komatomo_threads')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', params.threadId);
+    return data?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function markLiveOneTimePhotoOpenedRemote(messageId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(messageId)) return;
+  try {
+    await supabase
+      .from('komatomo_messages')
+      .update({ is_opened: true, opened_at: new Date().toISOString() })
+      .eq('id', messageId);
+  } catch {
+    // ignore
+  }
+}
+
+export async function fetchLiveKomaThreads(
+  universityId: string,
+  myUserId: string
+): Promise<KomaThread[]> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(myUserId)) return [];
+  try {
+    const { data: threads } = await supabase
+      .from('komatomo_threads')
+      .select('id, user_a, user_b, updated_at')
+      .eq('university_id', universityId)
+      .or(`user_a.eq.${myUserId},user_b.eq.${myUserId}`)
+      .order('updated_at', { ascending: false })
+      .limit(30);
+    if (!threads || threads.length === 0) return [];
+
+    const threadIds = threads.map((t) => t.id);
+    const peerIds = threads.map((t) => (t.user_a === myUserId ? t.user_b : t.user_a));
+
+    const [msgsRes, peersRes] = await Promise.all([
+      supabase
+        .from('komatomo_messages')
+        .select('id, thread_id, sender_id, msg_type, body, scene, is_opened, created_at')
+        .in('thread_id', threadIds)
+        .order('created_at', { ascending: true }),
+      supabase.from('users').select('id, nickname, faculty, grade, doodle_no').in('id', peerIds),
+    ]);
+
+    const peerMap = new Map(
+      (peersRes.data ?? []).map((u) => [
+        u.id,
+        {
+          name: u.nickname || '学生',
+          sub: `${u.faculty ?? ''} · ${u.grade ?? ''}`.trim(),
+          doodleIdx: Math.max(0, Math.min(34, (u.doodle_no ?? 1) - 1)),
+        },
+      ])
+    );
+
+    const msgsByThread = new Map<string, KomaThread['messages']>();
+    for (const m of msgsRes.data ?? []) {
+      const list = msgsByThread.get(m.thread_id) ?? [];
+      list.push(
+        m.msg_type === 'onetime'
+          ? {
+              id: m.id,
+              from: m.sender_id === myUserId ? 'me' : 'them',
+              type: 'onetime',
+              scene: (m.scene as 'campus_coffee') ?? 'campus_coffee',
+              label: '1回表示の写真 · 10秒',
+              opened: Boolean(m.is_opened),
+              time: formatRelativeJa(m.created_at),
+            }
+          : {
+              id: m.id,
+              from: m.sender_id === myUserId ? 'me' : 'them',
+              type: 'text',
+              text: m.body ?? '',
+              time: formatRelativeJa(m.created_at),
+            }
+      );
+      msgsByThread.set(m.thread_id, list);
+    }
+
+    return threads.map((t) => {
+      const peerId = t.user_a === myUserId ? t.user_b : t.user_a;
+      const peer = peerMap.get(peerId);
+      return {
+        id: t.id,
+        profileId: peerId,
+        name: peer?.name ?? '学生',
+        sub: peer?.sub ?? '',
+        doodleIdx: peer?.doodleIdx ?? 0,
+        unread: false,
+        time: formatRelativeJa(t.updated_at),
+        messages: msgsByThread.get(t.id) ?? [],
+      };
+    });
+  } catch {
+    return [];
+  }
 }

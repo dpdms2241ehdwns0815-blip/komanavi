@@ -192,7 +192,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     setOtp('');
     setOtpDeliveryHint(
       res.mode === 'demo'
-        ? '確認コード送信完了（テスト用: 202704）'
+        ? '確認コードを送信しました'
         : `${props.email.trim()} 宛に6桁コードを送信しました`
     );
     props.onToast('認証コードを再送信しました');
@@ -223,7 +223,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       setOtpSent(true);
       setOtpDeliveryHint(
         res.mode === 'demo'
-          ? '確認コード送信完了（テスト用: 202704）'
+          ? '確認コードを送信しました'
           : `${props.email.trim()} 宛に6桁コードを送信しました`
       );
       props.onToast('認証コードを送信しました');
@@ -241,7 +241,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     props.onChangeEmail(`student${uniInfo.domain}`);
     setOtpSent(true);
     setOtp('202704');
-    setOtpDeliveryHint('確認用テストコード 202704 を入力しました');
+    setOtpDeliveryHint('');
   };
 
   const getPermGranted = (k: PermissionPopupKey): boolean => {
@@ -292,13 +292,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 ‹ 戻る
               </button>
             )}
-            <button
-              type="button"
-              onClick={props.onDemoSkip}
-              className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#71717A] hover:text-[#111111] smooth-tap"
-            >
-              デモスキップ
-            </button>
+            
           </div>
         </div>
 
@@ -706,7 +700,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             <div>
               <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">アプリ権限設定</h1>
               <p className="text-[11.5px] text-[#71717A] mt-0.5">
-                必要な5つの権限をポップアップからまとめて設定できます。
+                
               </p>
             </div>
             <button
@@ -726,13 +720,13 @@ export function OnboardingView(props: OnboardingViewProps) {
               {
                 key: 'location' as const,
                 title: '位置情報 · 入域〜退出 自動公開 最大1km',
-                desc: 'アプリ閉鎖中もキャンパス空間内に入った時点から出るまで自動公開',
+                desc: '入域〜退出 自動公開',
                 granted: props.permLocation,
               },
               {
                 key: 'push' as const,
                 title: 'プッシュ & 1限15分前アラーム',
-                desc: '休講案内・新着DM・1限開始15分前の通知',
+                desc: '休講・DM・1限通知',
                 granted: props.permPush,
               },
               {
@@ -750,7 +744,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               {
                 key: 'camera' as const,
                 title: 'カメラ・写真ライブラリ',
-                desc: 'PDF/写真からの時間割取込・アイコン写真設定用',
+                desc: '時間割OCR・アイコン用',
                 granted: props.permCamera,
               },
             ].map((item) => (
@@ -782,7 +776,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           </div>
 
           <div className="mt-3 p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px] text-[#71717A]">
-            <span>すべて個人情報保護法 APPI に準拠</span>
+            <span></span>
             <button
               type="button"
               onClick={() => setLegalModalTab('privacy')}

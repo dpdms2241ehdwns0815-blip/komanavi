@@ -24,7 +24,7 @@ export function AttConsentModal({ onContinue, onLater }: AttConsentModalProps) {
           <div className="space-y-1.5">
             <h3 className="text-[15.5px] font-bold text-[#111111]">大学生活に合う情報を表示</h3>
             <p className="text-[11.5px] text-[#71717A] leading-[1.65]">
-              次の画面でトラッキングを許可すると、学割や就活など大学生向けの案内が表示されやすくなります。
+              許可すると大学生向けの案内が表示されます。
             </p>
           </div>
           <div className="space-y-2 pt-1">

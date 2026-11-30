@@ -6,6 +6,10 @@
 
 :root {
   --font-sans: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Sans JP", serif;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
   --bg-pure: #FFFFFF;
   --bg-paper: #FAFAFA;
   --bg-zinc: #F4F4F5;
@@ -37,6 +41,12 @@ html[data-theme="dark"] {
   -webkit-tap-highlight-color: transparent;
 }
 
+html,
+body {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   font-family: var(--font-sans);
   background-color: var(--bg-zinc);
@@ -45,8 +55,8 @@ body {
   letter-spacing: 0.015em;
   line-height: 1.64;
   line-break: strict;
-  word-break: normal;
-  overflow-wrap: anywhere;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.22s ease, color 0.22s ease;
 }
@@ -400,4 +410,31 @@ html[data-theme="dark"] button:focus-visible {
   outline: 1.5px solid rgba(253, 230, 138, 0.48);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(253, 230, 138, 0.10);
+}
+
+/* ── Native App Safe Area Utilities ────────────────────────────────────── */
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.safe-sheet-pb {
+  padding-bottom: calc(0.875rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* ── Hide Dev Floating Indicators (Next.js N / Edit Mode) on Mobile < 768px ── */
+@media (max-width: 767px) {
+  nextjs-portal,
+  #__next-build-watcher,
+  [data-nextjs-toast],
+  [data-nextjs-dev-overlay],
+  [data-next-badge-root],
+  [data-antigravity-edit],
+  [id*="antigravity-edit"],
+  [class*="antigravity-edit"] {
+    display: none !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+  }
 }

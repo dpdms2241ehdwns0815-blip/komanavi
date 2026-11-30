@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@capacitor-community/admob':
-        specifier: ^8.5.1
-        version: 8.5.1
+        specifier: ^6.2.0
+        version: 6.2.0
       '@capacitor/android':
         specifier: ^6.2.0
         version: 6.2.4(@capacitor/core@6.2.4)
@@ -41,6 +41,9 @@ importers:
       '@fontsource/noto-serif-jp':
         specifier: ^5.3.1
         version: 5.3.1
+      '@revenuecat/purchases-capacitor':
+        specifier: ^9.2.1
+        version: 9.2.2(@capacitor/core@6.2.4)
       '@supabase/supabase-js':
         specifier: ^2.46.1
         version: 2.119.2
@@ -97,9 +100,9 @@ packages:
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
 
-  '@capacitor-community/admob@8.5.1':
-    resolution: {integrity: sha512-6wtL37gqdx1EY2eSawDXGU46eTbymDtS2XXtVbnnPnsO7bxdVhLIKG4aMWrvNSZN1len1kU3nH2JwRWyhxL9Pw==}
-    engines: {node: '>=22.0.0'}
+  '@capacitor-community/admob@6.2.0':
+    resolution: {integrity: sha512-Po+FXAs4XW2LOegEo1pBssXVjblzt2LeyCiQML9Ep/GnDZooI+ZTIpnB1yU6W3dVW8iO2FENkfWM+oE8O+fNSA==}
+    engines: {node: '>=18.0.0'}
 
   '@capacitor/android@6.2.4':
     resolution: {integrity: sha512-0rNdEkBMus/Fkx27b1apKaJhZfO/BgUOOLQo0F2ezE3gWIOESbvWw7YHJB6VDnttIPG5e+QRN8QxLWmdGgI9rA==}
@@ -133,9 +136,6 @@ packages:
 
   '@capacitor/core@6.2.4':
     resolution: {integrity: sha512-9AvlC4PE4KErHfVsYNTTQT71gVfKZVk3N4SDYme0fyFbmgL3enjzwJYZxabMuVAcXbGTCzo48SjEcRYg1ByQbw==}
-
-  '@capacitor/core@8.6.3':
-    resolution: {integrity: sha512-WJ/DM2OTriEED5sI4jUyJU0NL3QJ/YenS2+SepW/nghMA5ixFJhm8NqGWdqDYYg+eRtJkjD8PcXtIxy4zTP0PA==}
 
   '@capacitor/geolocation@6.1.1':
     resolution: {integrity: sha512-zR24reZqkb9farg+qVqR0+DdDYs05SqkiqxCENoPofk/QWD6AobcHKDZutwifqO66jK2rM0ECo8MvbQv4MUTyA==}
@@ -547,19 +547,13 @@ packages:
   '@prettier/plugin-xml@2.2.0':
     resolution: {integrity: sha512-UWRmygBsyj4bVXvDiqSccwT1kmsorcwQwaIy30yVh8T+Gspx4OlC0shX1y+ZuwXZvgnafmpRYKks0bAu9urJew==}
 
-  '@rdlabo/capacitor-docgen@0.4.1':
-    resolution: {integrity: sha512-zUB0lwha4Omqyr5URy/QaFjP6Gh2xxTKAFI0MClqrmUxQwmV8c84+wGvqAoWPCzg4jk1MsU6oiRVuTkUV7xseA==}
-    engines: {node: '>=18.0.0'}
-    hasBin: true
-
-  '@rdlabo/ionic-theme-utils@0.1.5':
-    resolution: {integrity: sha512-LTf+GQ3S786xF1R6ITs9PtfDfSZxPcWJqzIzk046X9dvwgS+9+cCmdA5ENXYbo2Xbdv4KnxS/LKvm4fPL9THGQ==}
-    hasBin: true
+  '@revenuecat/purchases-capacitor@9.2.2':
+    resolution: {integrity: sha512-FHq22Er19etHc6oLRt69sofjsE+t7I3ByGWLm2PB10k0JpNgubWmnu5chvxn33jxAOoGmGK3FzCRDWQ8923TjQ==}
     peerDependencies:
-      '@ionic/core': '>=8.8.1 <10'
-    peerDependenciesMeta:
-      '@ionic/core':
-        optional: true
+      '@capacitor/core': ^6.0.0
+
+  '@revenuecat/purchases-typescript-internal-esm@13.26.0':
+    resolution: {integrity: sha512-+oU1JmHUtSVRyqnQIMWbHIKhXh3DGiXr4SlH8NmIWi8HE2bcnuZcrmfXTUWl91FEkPqRlYy8sqvqv3JcdH6XtA==}
 
   '@supabase/auth-js@2.119.2':
     resolution: {integrity: sha512-zWi7pGT6XIMWG0Ja5Unvsv9ixwgLTq/pnWNzGVwVXlr/onraf3v4VwepCFSlxGrvNyKRmhn7O6e4CHF1TJg73Q==}
@@ -625,17 +619,6 @@ packages:
 
   '@types/slice-ansi@4.0.0':
     resolution: {integrity: sha512-+OpjSaq85gvlZAYINyzKpLeiFkSC4EsC6IIiT6v6TLSU5k5U83fHGj9Lel8oKEXM0HqgrMVCjXPDPVICtxF7EQ==}
-
-  '@webview-native-ui/engine@1.0.11':
-    resolution: {integrity: sha512-+gSA43PpzOflopNNpR0jyDYvnw39eMcy77vhziWOug6nLpEwj14WZschM8c6k4OUNT9iJpUxRpDsrYBV6HMQJg==}
-    peerDependencies:
-      '@capacitor/core': '>=8.0.0 <9'
-      '@ionic/core': '>=8.8.1 <10'
-    peerDependenciesMeta:
-      '@capacitor/core':
-        optional: true
-      '@ionic/core':
-        optional: true
 
   '@xml-tools/parser@1.0.12':
     resolution: {integrity: sha512-YNIPbmr/7ClPpWyk0MLImLBLyVLgW+BeOkbd4UDp8w0tCcgU8lmA4karXBF9EQwaQzDTzaBbJtmSA0G2NKKlPA==}
@@ -756,9 +739,6 @@ packages:
 
   color-name@1.1.4:
     resolution: {integrity: sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==}
-
-  colorette@2.0.20:
-    resolution: {integrity: sha512-IfEDxwoWIjkeXL1eXcDiow4UbKjhLdq6/EuSVR9GMN7KVH3r9gQ83e73hsz1Nd1T3ijd5xv1wcWRYO+D6kCI2w==}
 
   commander@4.1.1:
     resolution: {integrity: sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA==}
@@ -913,9 +893,6 @@ packages:
     resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
     engines: {node: 6.* || 8.* || >= 10.*}
 
-  github-slugger@1.5.0:
-    resolution: {integrity: sha512-wIh+gKBI9Nshz2o46B0B3f5k/W+WI9ZAv6y5Dn5WJ5SK1t0TnDimB4WE5rmTD05ZAIn8HALCZVmCsvj0w0v0lw==}
-
   glob-parent@5.1.2:
     resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
     engines: {node: '>= 6'}
@@ -1036,9 +1013,6 @@ packages:
   minimatch@8.0.7:
     resolution: {integrity: sha512-V+1uQNdzybxa14e/p00HZnQNNcTjnRJjDxg2V8wtkjFctq4M7hXFws4oekyTP0Jebeq7QYtpFyOeBAjc88zvYg==}
     engines: {node: '>=16 || 14 >=14.17'}
-
-  minimist@1.2.8:
-    resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
   minipass@3.3.6:
     resolution: {integrity: sha512-DxiNidxSEK+tHG6zOIklvNOwm3hvCrbUrdtzY74U6HKTJxvIDfOUL5W5P2Ghd3DTkhhKPYGqeNUIh5qcM4YBfw==}
@@ -1424,11 +1398,6 @@ packages:
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
-  typescript@4.2.4:
-    resolution: {integrity: sha512-V+evlYHZnQkaz8TRBuxTA92yZBPotr5H+WhQ7bD3hZUndx5tGOa1fuCgeSjxAzM1RiN5IzvadIXTVefuuwZCRg==}
-    engines: {node: '>=4.2.0'}
-    hasBin: true
-
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
     engines: {node: '>=14.17'}
@@ -1515,13 +1484,9 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
-  '@capacitor-community/admob@8.5.1':
+  '@capacitor-community/admob@6.2.0':
     dependencies:
-      '@capacitor/core': 8.6.3
-      '@rdlabo/capacitor-docgen': 0.4.1
-      '@webview-native-ui/engine': 1.0.11(@capacitor/core@8.6.3)
-    transitivePeerDependencies:
-      - '@ionic/core'
+      '@capacitor/core': 6.2.4
 
   '@capacitor/android@6.2.4(@capacitor/core@6.2.4)':
     dependencies:
@@ -1581,10 +1546,6 @@ snapshots:
       '@capacitor/core': 6.2.4
 
   '@capacitor/core@6.2.4':
-    dependencies:
-      tslib: 2.9.1
-
-  '@capacitor/core@8.6.3':
     dependencies:
       tslib: 2.9.1
 
@@ -1980,14 +1941,12 @@ snapshots:
       '@xml-tools/parser': 1.0.12
       prettier: 2.8.8
 
-  '@rdlabo/capacitor-docgen@0.4.1':
+  '@revenuecat/purchases-capacitor@9.2.2(@capacitor/core@6.2.4)':
     dependencies:
-      colorette: 2.0.20
-      github-slugger: 1.5.0
-      minimist: 1.2.8
-      typescript: 4.2.4
+      '@capacitor/core': 6.2.4
+      '@revenuecat/purchases-typescript-internal-esm': 13.26.0
 
-  '@rdlabo/ionic-theme-utils@0.1.5': {}
+  '@revenuecat/purchases-typescript-internal-esm@13.26.0': {}
 
   '@supabase/auth-js@2.119.2':
     dependencies:
@@ -2070,12 +2029,6 @@ snapshots:
       csstype: 3.2.4
 
   '@types/slice-ansi@4.0.0': {}
-
-  '@webview-native-ui/engine@1.0.11(@capacitor/core@8.6.3)':
-    dependencies:
-      '@rdlabo/ionic-theme-utils': 0.1.5
-    optionalDependencies:
-      '@capacitor/core': 8.6.3
 
   '@xml-tools/parser@1.0.12':
     dependencies:
@@ -2188,8 +2141,6 @@ snapshots:
       color-name: 1.1.4
 
   color-name@1.1.4: {}
-
-  colorette@2.0.20: {}
 
   commander@4.1.1: {}
 
@@ -2319,8 +2270,6 @@ snapshots:
 
   get-caller-file@2.0.5: {}
 
-  github-slugger@1.5.0: {}
-
   glob-parent@5.1.2:
     dependencies:
       is-glob: 4.0.3
@@ -2414,8 +2363,6 @@ snapshots:
   minimatch@8.0.7:
     dependencies:
       brace-expansion: 2.1.8
-
-  minimist@1.2.8: {}
 
   minipass@3.3.6:
     dependencies:
@@ -2804,8 +2751,6 @@ snapshots:
   tslib@2.8.1: {}
 
   tslib@2.9.1: {}
-
-  typescript@4.2.4: {}
 
   typescript@5.9.3: {}
 

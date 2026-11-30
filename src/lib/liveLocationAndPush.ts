@@ -158,3 +158,28 @@ export async function recordLikePackPurchase(params: {
     return { ok: false };
   }
 }
+
+export function subscribeCampusLocationPings(
+  universityId: string,
+  campusName: string,
+  onChanged: () => void
+): () => void {
+  if (!isSupabaseConfigured || !supabase || !universityId) return () => {};
+  const client = supabase;
+  const channel = client
+    .channel(`komanavi-loc-${universityId}-${campusName}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'location_pings',
+        filter: `university_id=eq.${universityId}`,
+      },
+      () => onChanged()
+    )
+    .subscribe();
+  return () => {
+    void client.removeChannel(channel);
+  };
+}

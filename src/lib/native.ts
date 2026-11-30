@@ -180,6 +180,8 @@ export function applyPrivacyCaptureProtection(active: boolean): void {
 export interface GeofenceWatchSnapshot {
   insideSpace: boolean;
   distanceMeters: number | null;
+  lat?: number;
+  lng?: number;
   nativeBackgroundCapable: boolean;
   statusText: string;
 }
@@ -223,6 +225,8 @@ export function startCampusGeofenceWatch(params: {
         params.onUpdate({
           insideSpace: inside,
           distanceMeters: dist,
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
           nativeBackgroundCapable: Capacitor.isNativePlatform(),
           statusText: inside
             ? `公開スペース入域検知 ${dist}m圏内 · 在圏中のみ自動公開中`
