@@ -1,19 +1,24 @@
-// Supabase Edge Function: send-push-notification
+// Supabase Edge Function: send-push-notification (v11.0 Hardened Admin Function)
 // Dispatches native iOS/Android push notifications (FCM / APNs) respecting user notification preferences
-// Deploy: npx supabase functions deploy send-push-notification
+// Auth: Requires timing-safe match of SUPABASE_SERVICE_ROLE_KEY (Bearer) or X-Internal-Secret (INTERNAL_CRON_SECRET)
+// Deploy: npx supabase functions deploy send-push-notification --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { BASE_CORS_HEADERS, jsonResponse, verifyInternalAdminAuth } from '../_shared/security.ts';
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: BASE_CORS_HEADERS });
+  if (req.method !== 'POST') {
+    return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+  }
+
+  const auth = await verifyInternalAdminAuth(req);
+  if (!auth.ok) {
+    return jsonResponse({ ok: false, code: 'UNAUTHORIZED', error: 'Unauthorized' }, 401);
+  }
 
   try {
-    const body = (await req.json()) as {
+    const body = (await req.json().catch(() => ({}))) as {
       targetUserId?: string;
       kind?: 'asiato' | 'dm' | 'first_period' | 'cancel_notice';
       title?: string;
@@ -22,14 +27,11 @@ Deno.serve(async (req) => {
 
     const targetUserId = (body.targetUserId ?? '').trim();
     const kind = body.kind ?? 'dm';
-    const title = (body.title ?? 'コマナビ').trim();
-    const message = (body.message ?? '').trim();
+    const title = (body.title ?? 'コマナビ').trim().slice(0, 120);
+    const message = (body.message ?? '').trim().slice(0, 500);
 
     if (!targetUserId || !message) {
-      return new Response(JSON.stringify({ ok: false, error: 'targetUserId と message は必須です。' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return jsonResponse({ ok: false, error: 'targetUserId と message は必須です。' }, 400);
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -50,9 +52,7 @@ Deno.serve(async (req) => {
     });
 
     if (eligible.length === 0) {
-      return new Response(JSON.stringify({ ok: true, sent: 0, skipped: true }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return jsonResponse({ ok: true, sent: 0, skipped: true }, 200);
     }
 
     let sent = 0;
@@ -76,13 +76,8 @@ Deno.serve(async (req) => {
       );
     }
 
-    return new Response(JSON.stringify({ ok: true, sent, eligible: eligible.length }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return jsonResponse({ ok: true, sent, eligible: eligible.length }, 200);
   } catch (err) {
-    return new Response(JSON.stringify({ ok: false, error: String(err) }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return jsonResponse({ ok: false, error: String(err) }, 500);
   }
 });

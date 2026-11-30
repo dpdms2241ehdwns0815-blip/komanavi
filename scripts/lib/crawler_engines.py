@@ -1,0 +1,1751 @@
+#!/usr/bin/env python3
+"""
+KomaNavi v11.0 [Phase A] — Common Japanese University Crawler Engines & Quality Gate
+====================================================================================
+Implements the 4 major Japanese university syllabus crawling patterns + white-hat
+security & reliability guardrails:
+  1. SessionHttpEngine    : Cookie-preserving HTTP/HTML crawler with SSRF redirect guard
+  2. CampusSquareEngine   : CampusSquare (`slbssrch.do` / `campussquare.do`) form engine
+  3. AspNetWebFormsEngine : ASP.NET WebForms (`__VIEWSTATE` / `__EVENTVALIDATION`) postback engine
+  4. PlaywrightFormEngine : Headless Chromium form engine with strict `finally` cleanup & 90m timeout
+
+Built-in Guardrails:
+  - Auto-encoding detection (CP932 / Shift_JIS / EUC-JP / UTF-8) + Japanese char ratio check
+  - SSRF protection: blocks private IPs & redirects outside `.ac.jp` / allowed university domains
+  - PII masking: redacts professor personal email addresses & phone numbers
+  - Pagination: default `--max-pages 0` (auto to last page, hard cap 5,000p), maximizes page size,
+    immediately stops if consecutive page course code sets repeat twice
+  - Zero-course failure: NEVER returns `status: ok` on 0 courses; prints status_code, final url,
+    first 500 body chars, logs `failed` to `crawl_health_logs`, and registers in `retry_queue`
+  - Deterministic Storage path `{year}/{univ_id}/{slice_hash}.json.gz`, uploads Storage FIRST then
+    upserts lightweight DB rows (`raw_syllabus_text=None`, skips unchanged `syllabus_hash`)
+  - Exponential backoff 5x retries on all Supabase HTTP calls
+  - Quality gate: fails universities (except `keio`, `tokai`) whose average detail length < 500 chars
+
+Usage:
+  python scripts/lib/crawler_engines.py --self-test
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import ipaddress
+import json
+import os
+import random
+import re
+import socket
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+
+try:
+    from bs4 import BeautifulSoup
+except ImportError:  # pragma: no cover
+    BeautifulSoup = None  # type: ignore
+
+try:
+    import requests
+except ImportError:  # pragma: no cover
+    requests = None  # type: ignore
+
+SCRIPT_LIB_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS_DIR = os.path.dirname(SCRIPT_LIB_DIR)
+REPO_ROOT = os.path.dirname(SCRIPTS_DIR)
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+REGISTRY_PATH = os.path.join(SCRIPTS_DIR, "komanavi_verified_urls_50.json")
+RETRY_QUEUE_PS1_PATH = os.path.join(REPO_ROOT, "data", "retry_queue.ps1")
+RETRY_QUEUE_JSON_PATH = os.path.join(REPO_ROOT, "data", "retry_queue.json")
+
+BUCKET_NAME = os.environ.get("KOMANAVI_STORAGE_BUCKET", "syllabus-raw")
+USER_AGENT = "KomaNaviBot/11.0 (+https://komanavi.jp; polite academic syllabus indexer)"
+MAX_PAGES_HARD_CAP = 5000
+DEFAULT_TIMEOUT_SEC = 90 * 60  # 90 minutes
+DEFAULT_BUNDLE_SIZE = 500
+MAX_FULL_RAW_CHARS = 8000
+MIN_AVG_DETAIL_CHARS = 500
+QUALITY_GATE_EXEMPT_UNIVS = frozenset({"keio", "tokai"})
+BLOCKED_RESOURCE_TYPES = frozenset({"image", "media", "font"})
+
+DEFAULT_ALLOWED_DOMAINS: Set[str] = {
+    "waseda.jp",
+    "keio.jp",
+    "toyo.jp",
+    "aoyama.jp",
+    "chiba-u.jp",
+    "tamagawa.jp",
+    "senshu-u.jp",
+    "chibakoudai.jp",
+    "kogakuin.jp",
+}
+
+
+class SSRFBlockedError(RuntimeError):
+    """Raised when an initial URL or redirect target points outside allowed academic domains."""
+
+
+class CrawlTimeoutError(TimeoutError):
+    """Raised when a crawl exceeds its configured deadline (default 90 minutes)."""
+
+
+# ---------------------------------------------------------------------------
+# 1. Encoding Detection & Japanese Character Ratio Validation
+# ---------------------------------------------------------------------------
+_RE_META_CHARSET = re.compile(
+    rb"""(?:charset\s*=\s*["']?|encoding\s*=\s*["'])([A-Za-z0-9_\-]+)""",
+    re.IGNORECASE,
+)
+_RE_JP_CHARS = re.compile(r"[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF\u3400-\u4DBF]")
+_RE_NON_WS = re.compile(r"\S")
+
+
+def japanese_char_ratio(text: str) -> float:
+    """Return ratio of Japanese (Hiragana/Katakana/Kanji) characters over non-whitespace characters."""
+    if not text:
+        return 0.0
+    non_ws = len(_RE_NON_WS.findall(text))
+    if non_ws == 0:
+        return 0.0
+    jp = len(_RE_JP_CHARS.findall(text))
+    return jp / float(non_ws)
+
+
+def validate_japanese_text(text: str, min_ratio: float = 0.05) -> bool:
+    """Check whether decoded page/syllabus text contains a meaningful proportion of Japanese text."""
+    stripped = re.sub(r"<[^>]+>", " ", text or "")
+    return japanese_char_ratio(stripped) >= min_ratio
+
+
+def _normalize_charset_name(cs: Optional[str]) -> Optional[str]:
+    if not cs:
+        return None
+    c = cs.strip().lower().replace("_", "-")
+    mapping = {
+        "shift-jis": "cp932",
+        "shiftjis": "cp932",
+        "sjis": "cp932",
+        "x-sjis": "cp932",
+        "ms932": "cp932",
+        "windows-31j": "cp932",
+        "cp932": "cp932",
+        "euc-jp": "euc_jp",
+        "eucjp": "euc_jp",
+        "utf-8": "utf-8",
+        "utf8": "utf-8",
+    }
+    return mapping.get(c, c)
+
+
+def decode_jp_bytes(raw: bytes, header_charset: Optional[str] = None) -> Tuple[str, str]:
+    """
+    Auto-detect and decode Japanese HTML/text bytes across UTF-8, CP932/Shift_JIS, and EUC-JP.
+    Returns (decoded_text, detected_encoding).
+    """
+    if not raw:
+        return "", "utf-8"
+
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw[3:].decode("utf-8", errors="replace"), "utf-8-sig"
+
+    candidates: List[str] = []
+    meta_match = _RE_META_CHARSET.search(raw[:4096])
+    for hint in (
+        _normalize_charset_name(meta_match.group(1).decode("ascii", errors="ignore")) if meta_match else None,
+        _normalize_charset_name(header_charset),
+        "utf-8",
+        "cp932",
+        "shift_jis",
+        "euc_jp",
+    ):
+        if hint and hint not in candidates:
+            candidates.append(hint)
+
+    best_text = ""
+    best_enc = "utf-8"
+    best_score = -1e9
+
+    for enc in candidates:
+        try:
+            strict_text = raw.decode(enc, errors="strict")
+            plain = re.sub(r"<[^>]+>", " ", strict_text)
+            jp_ratio = japanese_char_ratio(plain)
+            # Prefer strict decodes with higher Japanese character ratio; slight tiebreak for UTF-8/declared hint
+            hint_bonus = 0.05 if enc == candidates[0] else 0.0
+            score = 10.0 + jp_ratio * 5.0 + hint_bonus
+            if score > best_score:
+                best_score = score
+                best_text = strict_text
+                best_enc = enc
+        except (UnicodeDecodeError, LookupError):
+            continue
+
+    if best_score > 0:
+        return best_text, best_enc
+
+    # Fallback with replacement if bytes contain minor corrupt sequences
+    for enc in ("utf-8", "cp932", "euc_jp"):
+        try:
+            text = raw.decode(enc, errors="replace")
+            repl_penalty = text.count("\ufffd") / max(len(text), 1)
+            jp_ratio = japanese_char_ratio(re.sub(r"<[^>]+>", " ", text))
+            score = jp_ratio * 5.0 - repl_penalty * 20.0
+            if score > best_score:
+                best_score = score
+                best_text = text
+                best_enc = enc
+        except LookupError:
+            continue
+
+    return best_text, best_enc
+
+
+# ---------------------------------------------------------------------------
+# 2. SSRF Protection & Allowed Domain Verification
+# ---------------------------------------------------------------------------
+def _load_registry_domains() -> Set[str]:
+    domains = set(DEFAULT_ALLOWED_DOMAINS)
+    if os.path.exists(REGISTRY_PATH):
+        try:
+            with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            for u in data.get("universities", []):
+                url = u.get("url") or ""
+                host = (urllib.parse.urlparse(url).hostname or "").lower()
+                if host:
+                    domains.add(host)
+        except Exception:
+            pass
+    return domains
+
+
+_CACHED_ALLOWED_DOMAINS: Optional[Set[str]] = None
+
+
+def _is_private_or_reserved_ip(host: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+        return (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        )
+    except ValueError:
+        return False
+
+
+def is_allowed_academic_url(
+    url: str,
+    extra_allowed_domains: Optional[Iterable[str]] = None,
+    resolve_dns: bool = False,
+) -> bool:
+    """
+    SSRF guard: allows only http/https URLs whose hostname is under `.ac.jp` or an explicitly
+    allowlisted university domain, and never points to private/loopback/metadata IP ranges.
+    """
+    global _CACHED_ALLOWED_DOMAINS
+    if not url or not isinstance(url, str):
+        return False
+
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+    except Exception:
+        return False
+
+    if parsed.scheme not in ("http", "https"):
+        return False
+
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return False
+
+    if host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal", ".arpa")):
+        return False
+
+    if _is_private_or_reserved_ip(host):
+        return False
+
+    if _CACHED_ALLOWED_DOMAINS is None:
+        _CACHED_ALLOWED_DOMAINS = _load_registry_domains()
+
+    allowed = set(_CACHED_ALLOWED_DOMAINS)
+    if extra_allowed_domains:
+        for d in extra_allowed_domains:
+            norm = d.strip().lower().lstrip(".")
+            if norm:
+                allowed.add(norm)
+
+    domain_ok = host.endswith(".ac.jp") or any(host == d or host.endswith(f".{d}") for d in allowed)
+    if not domain_ok:
+        return False
+
+    if resolve_dns:
+        try:
+            infos = socket.getaddrinfo(host, None)
+            for info in infos:
+                addr = info[4][0]
+                if _is_private_or_reserved_ip(addr):
+                    return False
+        except OSError:
+            return False
+
+    return True
+
+
+# ---------------------------------------------------------------------------
+# 3. PII Masking (Professor Personal Email & Phone Redaction)
+# ---------------------------------------------------------------------------
+_RE_EMAIL = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9._%+-])"
+)
+# Matches JP mobile (090/080/070), landline (03-xxxx-xxxx, 075-xxx-xxxx, (075)xxx-xxxx), toll-free, +81
+_RE_PHONE = re.compile(
+    r"(?:(?:\+81[\s\-]?|0)(?:\d{1,4}[\-\s\(\)ー－]\d{1,4}[\-\s\）\)ー－]?\d{3,4}|[789]0\d{8}))"
+)
+
+
+def mask_personal_contacts(text: Optional[str]) -> str:
+    """Mask personal email addresses and phone numbers in syllabus text or metadata."""
+    if not text:
+        return ""
+    masked = _RE_EMAIL.sub("[EMAIL_REDACTED]", str(text))
+    masked = _RE_PHONE.sub("[PHONE_REDACTED]", masked)
+    return masked
+
+
+def sanitize_course_pii(course: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a copy of course dict with personal emails & phone numbers masked."""
+    out = dict(course)
+    for field_name in (
+        "raw_syllabus_text",
+        "eval_breakdown",
+        "exam_info",
+        "attendance_policy",
+        "professor_name",
+        "room",
+    ):
+        val = out.get(field_name)
+        if isinstance(val, str) and val:
+            out[field_name] = mask_personal_contacts(val)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 4. Pagination Guard, Page-Size Maximization & 90-Minute Deadline
+# ---------------------------------------------------------------------------
+def resolve_page_limit(max_pages: int = 0) -> int:
+    """Default 0 = auto-traverse to last page, hard-capped at 5,000 pages."""
+    if max_pages is None or max_pages <= 0:
+        return MAX_PAGES_HARD_CAP
+    return min(int(max_pages), MAX_PAGES_HARD_CAP)
+
+
+class CrawlDeadline:
+    """Enforces a hard crawl timeout (default 90 minutes = 5,400 seconds)."""
+
+    def __init__(self, timeout_sec: float = DEFAULT_TIMEOUT_SEC):
+        self.timeout_sec = max(float(timeout_sec), 1.0)
+        self.started_at = time.monotonic()
+
+    @property
+    def elapsed_sec(self) -> float:
+        return time.monotonic() - self.started_at
+
+    @property
+    def remaining_sec(self) -> float:
+        return max(0.0, self.timeout_sec - self.elapsed_sec)
+
+    def check(self, context: str = "") -> None:
+        if self.elapsed_sec >= self.timeout_sec:
+            raise CrawlTimeoutError(
+                f"Crawl exceeded timeout ({self.timeout_sec:.0f}s){f' during {context}' if context else ''}"
+            )
+
+
+class PaginationGuard:
+    """
+    Guards against infinite pagination loops:
+      - Caps pages at `resolve_page_limit(max_pages)` (hard max 5,000)
+      - Immediately halts if consecutive pages return the exact same course code set TWICE in a row.
+    """
+
+    def __init__(self, max_pages: int = 0, duplicate_limit: int = 2):
+        self.max_pages = resolve_page_limit(max_pages)
+        self.duplicate_limit = max(1, duplicate_limit)
+        self.pages_seen = 0
+        self._prev_codes: Optional[frozenset] = None
+        self._consecutive_same = 0
+        self.stop_reason: Optional[str] = None
+
+    def should_continue(self, page_course_codes: Sequence[str]) -> bool:
+        self.pages_seen += 1
+        current = frozenset(str(c).strip() for c in page_course_codes if str(c).strip())
+
+        if self.pages_seen > self.max_pages:
+            self.stop_reason = f"hard_page_cap_{self.max_pages}"
+            return False
+
+        if not current:
+            self.stop_reason = "empty_page"
+            return False
+
+        if self._prev_codes is not None and current == self._prev_codes:
+            self._consecutive_same += 1
+            if self._consecutive_same >= self.duplicate_limit:
+                self.stop_reason = f"duplicate_codes_{self.duplicate_limit}x"
+                return False
+        else:
+            self._consecutive_same = 0
+            self._prev_codes = current
+
+        return True
+
+
+def maximize_page_size_params(html: str) -> Dict[str, str]:
+    """
+    Inspect HTML `<select>` controls for page-size / display-count dropdowns and pick the
+    largest numeric option value (e.g., 100 / 200 / 500 / 1000) to minimize HTTP round-trips.
+    """
+    if not BeautifulSoup or not html:
+        return {}
+    soup = BeautifulSoup(html, "html.parser")
+    updates: Dict[str, str] = {}
+    keywords = ("count", "limit", "rows", "size", "disp", "hyoji", "ken", "perpage", "r_num", "list")
+
+    for sel in soup.find_all("select"):
+        name = (sel.get("name") or sel.get("id") or "").strip()
+        if not name:
+            continue
+        low = name.lower()
+        opt_vals: List[Tuple[int, str]] = []
+        for opt in sel.find_all("option"):
+            val = (opt.get("value") or opt.get_text(strip=True) or "").strip()
+            txt = opt.get_text(strip=True)
+            m = re.fullmatch(r"(\d{2,4})", val) or re.search(r"(\d{2,4})\s*件", txt)
+            if m:
+                num = int(m.group(1))
+                if 20 <= num <= 5000:
+                    opt_vals.append((num, val or m.group(1)))
+        if opt_vals and (any(k in low for k in keywords) or len(opt_vals) >= 2):
+            best_num, best_val = max(opt_vals, key=lambda x: x[0])
+            if best_num >= 50:
+                updates[name] = best_val
+    return updates
+
+
+# ---------------------------------------------------------------------------
+# 5. Supabase HTTP Retry (5x Exponential Backoff), Health Logs & Retry Queue
+# ---------------------------------------------------------------------------
+def _supabase_env() -> Tuple[str, str]:
+    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not url or not key:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables are required.")
+    return url, key
+
+
+def supabase_request_with_retry(
+    method: str,
+    url: str,
+    headers: Dict[str, str],
+    data: Optional[bytes] = None,
+    timeout: float = 45.0,
+    max_retries: int = 5,
+    base_delay: float = 1.0,
+    opener: Optional[Callable[..., Any]] = None,
+) -> Tuple[int, bytes, Dict[str, str]]:
+    """
+    Execute an HTTP request to Supabase REST/Storage/RPC with up to 5 exponential-backoff retries
+    on transient 408/429/5xx HTTP errors or network timeouts.
+    """
+    call = opener or urllib.request.urlopen
+    last_err: Optional[Exception] = None
+
+    for attempt in range(1, max_retries + 1):
+        req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
+        try:
+            with call(req, timeout=timeout) as resp:
+                status = getattr(resp, "status", 200)
+                body = resp.read()
+                resp_headers = dict(resp.headers.items()) if hasattr(resp, "headers") else {}
+                if status in (408, 429) or status >= 500:
+                    raise urllib.error.HTTPError(url, status, f"HTTP {status}", resp.headers, None)
+                return status, body, resp_headers
+        except urllib.error.HTTPError as e:
+            last_err = e
+            retryable = e.code in (408, 429, 500, 502, 503, 504)
+            if not retryable or attempt == max_retries:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            last_err = e
+            if attempt == max_retries:
+                raise
+
+        delay = base_delay * (2 ** (attempt - 1)) + random.uniform(0.0, 0.25)
+        time.sleep(delay)
+
+    raise RuntimeError(f"Supabase request failed after {max_retries} retries: {last_err}")
+
+
+def call_supabase_rpc(
+    rpc_name: str,
+    payload: Optional[Dict[str, Any]] = None,
+    timeout: float = 30.0,
+) -> Any:
+    """Invoke a Supabase Postgres RPC function via service_role with 5x exponential backoff."""
+    base_url, service_key = _supabase_env()
+    body = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8")
+    _, raw, _ = supabase_request_with_retry(
+        "POST",
+        f"{base_url}/rest/v1/rpc/{rpc_name}",
+        headers={
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+        },
+        data=body,
+        timeout=timeout,
+    )
+    return json.loads(raw.decode("utf-8")) if raw else None
+
+
+def log_crawl_health(
+    univ_id: str,
+    year: str,
+    status: str,
+    engine: str = "",
+    crawled_count: int = 0,
+    synced_count: int = 0,
+    avg_detail_chars: int = 0,
+    http_status: Optional[int] = None,
+    final_url: Optional[str] = None,
+    error_summary: Optional[str] = None,
+    body_snippet: Optional[str] = None,
+    elapsed_sec: float = 0.0,
+    runner_id: Optional[str] = None,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Record crawl outcome into `public.crawl_health_logs`."""
+    row = {
+        "university_id": univ_id,
+        "academic_year": str(year),
+        "engine": engine or None,
+        "status": status,
+        "crawled_count": int(crawled_count),
+        "synced_count": int(synced_count),
+        "avg_detail_chars": int(avg_detail_chars),
+        "http_status": http_status,
+        "final_url": (final_url or "")[:500] or None,
+        "error_summary": (error_summary or "")[:500] or None,
+        "body_snippet": mask_personal_contacts((body_snippet or "")[:500]) or None,
+        "elapsed_sec": round(float(elapsed_sec), 2),
+        "runner_id": runner_id or f"{socket.gethostname()}:{os.getpid()}",
+    }
+    if dry_run or not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
+        return row
+    base_url, service_key = _supabase_env()
+    supabase_request_with_retry(
+        "POST",
+        f"{base_url}/rest/v1/crawl_health_logs",
+        headers={
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal",
+        },
+        data=json.dumps(row, ensure_ascii=False).encode("utf-8"),
+        timeout=25.0,
+    )
+    return row
+
+
+def register_retry_queue(
+    univ_id: str,
+    year: str,
+    reason: str,
+    grade: str = "B",
+    ps1_path: str = RETRY_QUEUE_PS1_PATH,
+    json_path: str = RETRY_QUEUE_JSON_PATH,
+) -> Dict[str, Any]:
+    """Register a failed university into `data/retry_queue.json` and regenerate `data/retry_queue.ps1`."""
+    os.makedirs(os.path.dirname(json_path), exist_ok=True)
+    queue: Dict[str, Any] = {}
+    if os.path.exists(json_path):
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                queue = json.load(f)
+        except Exception:
+            queue = {}
+
+    queue[univ_id] = {
+        "university_id": univ_id,
+        "year": str(year),
+        "grade": grade,
+        "reason": reason[:300],
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    tmp_json = f"{json_path}.{os.getpid()}.tmp"
+    with open(tmp_json, "w", encoding="utf-8") as f:
+        json.dump(queue, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_json, json_path)
+
+    # Regenerate PowerShell retry queue script
+    lines = [
+        "# KomaNavi v11.0 Auto-Generated Retry Queue (Failed / Quality-Gate Rejected Universities)",
+        f"# Updated: {datetime.now(timezone.utc).isoformat()}",
+    ]
+    grade_a = [u for u, info in sorted(queue.items()) if info.get("grade") == "A"]
+    grade_b = [u for u, info in sorted(queue.items()) if info.get("grade") != "A" and u != "ritsumeikan"]
+    if "ritsumeikan" in queue:
+        y = queue["ritsumeikan"].get("year", year)
+        lines.append(
+            f"python scripts\\komanavi_v10_async_ritsumei.py --year {y} --max-faculties 0 --weekdays ALL --concurrency 5"
+        )
+    if grade_a:
+        lines.append(
+            f"python scripts\\komanavi_grade_a_sync.py --mode full --univs {','.join(grade_a)} --year {year} --max-pages 0 --max-details 20000"
+        )
+    if grade_b:
+        lines.append(
+            f"python scripts\\komanavi_shared_playwright_sync.py --mode full --univs {','.join(grade_b)} --year {year} --max-pages 0 --max-details 20000"
+        )
+
+    tmp_ps1 = f"{ps1_path}.{os.getpid()}.tmp"
+    with open(tmp_ps1, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp_ps1, ps1_path)
+    return queue[univ_id]
+
+
+# ---------------------------------------------------------------------------
+# 6. Deterministic Storage Bundles & Storage-Before-DB Upsert + Quality Gate
+# ---------------------------------------------------------------------------
+def compute_course_hash(course: Dict[str, Any]) -> str:
+    """Deterministic SHA-256 digest of key course fields + raw text content for diffing."""
+    raw_text = str(course.get("raw_syllabus_text", "") or "")
+    payload = {
+        "course_code": str(course.get("course_code", "")).strip(),
+        "title": str(course.get("title", "")).strip(),
+        "professor_name": str(course.get("professor_name", "")).strip(),
+        "semester": str(course.get("semester", "")).strip(),
+        "day": course.get("day"),
+        "period": course.get("period"),
+        "eval_breakdown": str(course.get("eval_breakdown", "")).strip(),
+        "syllabus_url": str(course.get("syllabus_url", "")).strip(),
+        "raw_sha": hashlib.sha256(raw_text.encode("utf-8")).hexdigest()[:16],
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
+def compute_slice_hash(courses_slice: Sequence[Dict[str, Any]]) -> str:
+    """Deterministic 16-char hex hash for a bundle slice so re-runs write to the exact same path."""
+    fingerprints = sorted(
+        f"{str(c.get('course_code', '')).strip()}:{c.get('_computed_hash') or compute_course_hash(c)}"
+        for c in courses_slice
+        if str(c.get("course_code", "")).strip()
+    )
+    joined = "|".join(fingerprints).encode("utf-8")
+    return hashlib.sha256(joined).hexdigest()[:16]
+
+
+def build_deterministic_bundles(
+    courses: List[Dict[str, Any]],
+    univ_id: str,
+    year: str,
+    bundle_size: int = DEFAULT_BUNDLE_SIZE,
+) -> Tuple[List[Tuple[str, bytes, int]], Dict[str, str]]:
+    """
+    Build deterministic gzipped JSON bundles at `{year}/{univ_id}/{slice_hash}.json.gz`.
+    """
+    sorted_courses = sorted(courses, key=lambda c: str(c.get("course_code", "")).strip())
+    bundles: List[Tuple[str, bytes, int]] = []
+    code_to_path: Dict[str, str] = {}
+
+    for idx in range(0, len(sorted_courses), bundle_size):
+        chunk = sorted_courses[idx : idx + bundle_size]
+        slice_hash = compute_slice_hash(chunk)
+        storage_path = f"{year}/{univ_id}/{slice_hash}.json.gz"
+
+        bundle_dict: Dict[str, Dict[str, Any]] = {}
+        for c in chunk:
+            code = str(c.get("course_code", "")).strip()
+            if not code:
+                continue
+            full_raw = str(c.get("raw_syllabus_text", "") or "")[:MAX_FULL_RAW_CHARS]
+            bundle_dict[code] = {
+                "title": c.get("title"),
+                "professor_name": c.get("professor_name"),
+                "eval_breakdown": c.get("eval_breakdown"),
+                "exam_info": c.get("exam_info"),
+                "attendance_policy": c.get("attendance_policy"),
+                "syllabus_url": c.get("syllabus_url"),
+                "raw_syllabus_text": full_raw,
+            }
+            code_to_path[code] = storage_path
+
+        raw_json = json.dumps(bundle_dict, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        gz_bytes = gzip.compress(raw_json, compresslevel=9, mtime=0)
+        bundles.append((storage_path, gz_bytes, len(raw_json)))
+
+    return bundles, code_to_path
+
+
+def evaluate_quality_gate(univ_id: str, courses: Sequence[Dict[str, Any]]) -> Tuple[bool, int, str]:
+    """
+    Quality Gate:
+      - 0 courses -> ALWAYS failed (never status: ok!)
+      - Average detail length (`raw_syllabus_text`) < 500 chars -> failed (except `keio`, `tokai`)
+    """
+    if not courses:
+        return False, 0, "empty_course_list"
+
+    lengths = [len(str(c.get("raw_syllabus_text", "") or "").strip()) for c in courses]
+    avg_len = int(round(sum(lengths) / max(len(lengths), 1)))
+
+    if univ_id.lower() in QUALITY_GATE_EXEMPT_UNIVS:
+        return True, avg_len, "exempt_passed"
+
+    if avg_len < MIN_AVG_DETAIL_CHARS:
+        return False, avg_len, f"avg_detail_chars_{avg_len}_below_{MIN_AVG_DETAIL_CHARS}"
+
+    return True, avg_len, "passed"
+
+
+def fetch_existing_hashes_retry(univ_id: str, year: str) -> Dict[str, str]:
+    base_url, service_key = _supabase_env()
+    existing: Dict[str, str] = {}
+    offset = 0
+    page_size = 1000
+    while True:
+        qs = urllib.parse.urlencode(
+            {
+                "select": "course_code,syllabus_hash",
+                "university_id": f"eq.{univ_id}",
+                "academic_year": f"eq.{year}",
+                "limit": str(page_size),
+                "offset": str(offset),
+            }
+        )
+        _, raw, _ = supabase_request_with_retry(
+            "GET",
+            f"{base_url}/rest/v1/courses?{qs}",
+            headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+            timeout=30.0,
+        )
+        rows = json.loads(raw.decode("utf-8"))
+        if not rows:
+            break
+        for r in rows:
+            code = r.get("course_code")
+            if code:
+                existing[str(code)] = str(r.get("syllabus_hash") or "")
+        if len(rows) < page_size:
+            break
+        offset += page_size
+    return existing
+
+
+def upload_storage_bundle_retry(storage_path: str, gz_bytes: bytes) -> None:
+    base_url, service_key = _supabase_env()
+    encoded_path = "/".join(urllib.parse.quote(seg, safe="") for seg in storage_path.split("/"))
+    endpoint = f"{base_url}/storage/v1/object/{BUCKET_NAME}/{encoded_path}"
+    status, _, _ = supabase_request_with_retry(
+        "POST",
+        endpoint,
+        headers={
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/gzip",
+            "x-upsert": "true",
+        },
+        data=gz_bytes,
+        timeout=60.0,
+    )
+    if status not in (200, 201):
+        raise RuntimeError(f"Storage upload failed ({status}) for {storage_path}")
+
+
+def upsert_lightweight_courses_retry(rows: List[Dict[str, Any]], batch_size: int = 200) -> int:
+    base_url, service_key = _supabase_env()
+    endpoint = f"{base_url}/rest/v1/courses?on_conflict=university_id,academic_year,course_code"
+    total = 0
+    for idx in range(0, len(rows), batch_size):
+        batch = rows[idx : idx + batch_size]
+        status, _, _ = supabase_request_with_retry(
+            "POST",
+            endpoint,
+            headers={
+                "apikey": service_key,
+                "Authorization": f"Bearer {service_key}",
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates,return=minimal",
+            },
+            data=json.dumps(batch, ensure_ascii=False).encode("utf-8"),
+            timeout=60.0,
+        )
+        if status not in (200, 201, 204):
+            raise RuntimeError(f"DB upsert failed ({status})")
+        total += len(batch)
+    return total
+
+
+def _extract_tags_safe(c: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        import komanavi_rakutan_tagger as rt
+
+        return rt.extract_v10_tags_jp(
+            str(c.get("raw_syllabus_text", "") or ""),
+            str(c.get("eval_breakdown", "") or ""),
+            str(c.get("exam_info", "") or ""),
+            str(c.get("attendance_policy", "") or ""),
+        )
+    except Exception:
+        return {}
+
+
+def sync_courses_storage_then_db(
+    univ_id: str,
+    year: str,
+    courses: List[Dict[str, Any]],
+    existing_hashes: Optional[Dict[str, str]] = None,
+    bundle_size: int = DEFAULT_BUNDLE_SIZE,
+    dry_run: bool = False,
+    upload_fn: Optional[Callable[[str, bytes], None]] = None,
+    upsert_fn: Optional[Callable[[List[Dict[str, Any]]], int]] = None,
+) -> Dict[str, Any]:
+    """
+    1. Sanitizes PII (emails/phones) on all courses.
+    2. Computes `syllabus_hash` and skips unchanged courses (identical `syllabus_hash` -> NO UPDATE!).
+    3. Builds deterministic `{year}/{univ_id}/{slice_hash}.json.gz` bundles.
+    4. Uploads ALL Storage bundles FIRST; if any Storage upload fails, raises immediately WITHOUT upserting DB!
+    5. Upserts lightweight DB rows (`raw_syllabus_text=None`) ONLY AFTER Storage upload succeeds.
+    """
+    sanitized = [sanitize_course_pii(c) for c in courses if str(c.get("course_code", "")).strip()]
+
+    if existing_hashes is None:
+        existing_hashes = {} if dry_run else fetch_existing_hashes_retry(univ_id, year)
+
+    to_sync: List[Dict[str, Any]] = []
+    skipped_unchanged = 0
+    for c in sanitized:
+        code = str(c["course_code"]).strip()
+        h = compute_course_hash(c)
+        c["_computed_hash"] = h
+        if existing_hashes.get(code) == h:
+            skipped_unchanged += 1
+            continue
+        to_sync.append(c)
+
+    if not to_sync:
+        return {
+            "synced": 0,
+            "skipped_unchanged": skipped_unchanged,
+            "bundles": 0,
+            "storage_paths": [],
+        }
+
+    bundles, code_to_path = build_deterministic_bundles(to_sync, univ_id=univ_id, year=year, bundle_size=bundle_size)
+
+    db_rows: List[Dict[str, Any]] = []
+    for c in to_sync:
+        code = str(c["course_code"]).strip()
+        db_rows.append(
+            {
+                "university_id": univ_id,
+                "academic_year": str(year),
+                "semester": c.get("semester") or "春学期",
+                "course_code": code,
+                "title": str(c.get("title") or "未定")[:200],
+                "faculty_name": c.get("faculty_name"),
+                "campus_name": c.get("campus_name"),
+                "professor_name": c.get("professor_name"),
+                "day": c.get("day"),
+                "period": c.get("period"),
+                "room": c.get("room") or "公開シラバス準拠",
+                "credits": c.get("credits", 2.0),
+                "category": c.get("category"),
+                "eval_breakdown": str(c.get("eval_breakdown", "") or "")[:200] or None,
+                "exam_info": str(c.get("exam_info", "") or "")[:160] or None,
+                "attendance_policy": str(c.get("attendance_policy", "") or "")[:160] or None,
+                "syllabus_url": c.get("syllabus_url"),
+                "raw_syllabus_text": None,  # Layer 1 strictly NULL; full text lives in gzipped Storage
+                "syllabus_storage_path": code_to_path[code],
+                "syllabus_hash": c["_computed_hash"],
+                "structured_tags": _extract_tags_safe(c),
+            }
+        )
+
+    uploader = upload_fn or upload_storage_bundle_retry
+    upserter = upsert_fn or upsert_lightweight_courses_retry
+
+    if not dry_run:
+        # STRICT ORDER: Storage upload MUST succeed before DB upsert!
+        for storage_path, gz_bytes, _ in bundles:
+            uploader(storage_path, gz_bytes)
+        upserter(db_rows)
+
+    return {
+        "synced": len(db_rows),
+        "skipped_unchanged": skipped_unchanged,
+        "bundles": len(bundles),
+        "storage_paths": [b[0] for b in bundles],
+    }
+
+
+# ---------------------------------------------------------------------------
+# 7. CrawlResult & Zero-Course / Quality-Gate Finalizer
+# ---------------------------------------------------------------------------
+@dataclass
+class CrawlResult:
+    univ_id: str
+    year: str
+    engine: str
+    status: str  # "ok" | "failed"
+    courses: List[Dict[str, Any]] = field(default_factory=list)
+    http_status: Optional[int] = None
+    final_url: str = ""
+    body_snippet: str = ""
+    avg_detail_chars: int = 0
+    error_summary: str = ""
+    elapsed_sec: float = 0.0
+    pages_crawled: int = 0
+    stop_reason: Optional[str] = None
+
+
+def finalize_crawl_result(
+    result: CrawlResult,
+    grade: str = "B",
+    dry_run: bool = False,
+    retry_ps1_path: str = RETRY_QUEUE_PS1_PATH,
+    retry_json_path: str = RETRY_QUEUE_JSON_PATH,
+) -> CrawlResult:
+    """
+    Enforces:
+      - 0 courses NEVER returns `status: ok` -> prints status_code, final url, first 500 chars of body,
+        logs `failed` to `crawl_health_logs`, and registers in `retry_queue`.
+      - Quality gate: avg detail chars < 500 (except keio/tokai) -> `status: failed`, logged & queued.
+    """
+    passed, avg_chars, gate_reason = evaluate_quality_gate(result.univ_id, result.courses)
+    result.avg_detail_chars = avg_chars
+
+    if not passed:
+        result.status = "failed"
+        result.error_summary = result.error_summary or gate_reason
+        snippet = mask_personal_contacts((result.body_snippet or "")[:500])
+        result.body_snippet = snippet
+        print(
+            f"[FAILED] univ={result.univ_id} engine={result.engine} reason={result.error_summary} "
+            f"courses={len(result.courses)} avg_chars={avg_chars} "
+            f"status_code={result.http_status} final_url={result.final_url}\n"
+            f"  body[:500]={snippet!r}"
+        )
+        log_crawl_health(
+            univ_id=result.univ_id,
+            year=result.year,
+            status="failed",
+            engine=result.engine,
+            crawled_count=len(result.courses),
+            avg_detail_chars=avg_chars,
+            http_status=result.http_status,
+            final_url=result.final_url,
+            error_summary=result.error_summary,
+            body_snippet=snippet,
+            elapsed_sec=result.elapsed_sec,
+            dry_run=dry_run,
+        )
+        register_retry_queue(
+            univ_id=result.univ_id,
+            year=result.year,
+            reason=result.error_summary,
+            grade=grade,
+            ps1_path=retry_ps1_path,
+            json_path=retry_json_path,
+        )
+    else:
+        result.status = "ok"
+        log_crawl_health(
+            univ_id=result.univ_id,
+            year=result.year,
+            status="ok",
+            engine=result.engine,
+            crawled_count=len(result.courses),
+            avg_detail_chars=avg_chars,
+            http_status=result.http_status,
+            final_url=result.final_url,
+            elapsed_sec=result.elapsed_sec,
+            dry_run=dry_run,
+        )
+
+    return result
+
+
+# ---------------------------------------------------------------------------
+# 8. Pattern 1: SessionHttpEngine (Session-Preserving HTTP + SSRF Guard)
+# ---------------------------------------------------------------------------
+class SessionHttpEngine:
+    """
+    Pattern 1: Cookie/session-preserving HTTP engine with:
+      - Strict SSRF protection on initial URL and EVERY redirect hop
+      - Automatic CP932/Shift_JIS/EUC-JP/UTF-8 decoding + Japanese ratio check
+      - Page-size maximization, 5,000p hard cap, 2x duplicate code termination, 90m timeout
+    """
+
+    engine_name = "session_http"
+
+    def __init__(
+        self,
+        delay_sec: float = 1.0,
+        timeout_sec: float = DEFAULT_TIMEOUT_SEC,
+        request_timeout: float = 25.0,
+        extra_allowed_domains: Optional[Iterable[str]] = None,
+        max_redirects: int = 5,
+    ):
+        self.delay_sec = max(0.0, float(delay_sec))
+        self.timeout_sec = timeout_sec
+        self.request_timeout = request_timeout
+        self.extra_allowed_domains = set(extra_allowed_domains or [])
+        self.max_redirects = max_redirects
+        self.session = requests.Session() if requests is not None else None
+        if self.session is not None:
+            self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "ja,en;q=0.5"})
+
+    def fetch(
+        self,
+        url: str,
+        method: str = "GET",
+        params: Optional[Dict[str, Any]] = None,
+        data: Optional[Dict[str, Any]] = None,
+        headers: Optional[Dict[str, str]] = None,
+        deadline: Optional[CrawlDeadline] = None,
+    ) -> Tuple[int, str, str, str]:
+        """
+        SSRF-safe HTTP request with manual redirect validation.
+        Returns (status_code, final_url, decoded_html, detected_encoding).
+        """
+        if self.session is None:
+            raise RuntimeError("The `requests` library is required for SessionHttpEngine.")
+
+        current_url = url
+        current_method = method.upper()
+        current_data = data
+        current_params = params
+
+        for hop in range(self.max_redirects + 1):
+            if deadline:
+                deadline.check(f"http_fetch:{current_url}")
+            if not is_allowed_academic_url(current_url, self.extra_allowed_domains):
+                raise SSRFBlockedError(f"Blocked disallowed URL/redirect target: {current_url}")
+
+            resp = self.session.request(
+                method=current_method,
+                url=current_url,
+                params=current_params if hop == 0 else None,
+                data=current_data if hop == 0 else None,
+                headers=headers,
+                timeout=self.request_timeout,
+                allow_redirects=False,
+            )
+
+            if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("Location"):
+                next_url = urllib.parse.urljoin(current_url, resp.headers["Location"].strip())
+                if not is_allowed_academic_url(next_url, self.extra_allowed_domains):
+                    raise SSRFBlockedError(f"Blocked SSRF redirect {current_url} -> {next_url}")
+                current_url = next_url
+                if resp.status_code in (301, 302, 303):
+                    current_method = "GET"
+                    current_data = None
+                continue
+
+            header_cs = None
+            ct = resp.headers.get("Content-Type", "")
+            m = re.search(r"charset=([^\s;]+)", ct, re.IGNORECASE)
+            if m:
+                header_cs = m.group(1)
+
+            decoded, enc = decode_jp_bytes(resp.content, header_charset=header_cs)
+            return resp.status_code, current_url, decoded, enc
+
+        raise RuntimeError(f"Exceeded max redirects ({self.max_redirects}) for {url}")
+
+    def crawl_paginated(
+        self,
+        univ_id: str,
+        year: str,
+        start_url: str,
+        parse_page_fn: Callable[[str, str], Tuple[List[Dict[str, Any]], Optional[str]]],
+        max_pages: int = 0,
+        grade: str = "A",
+        dry_run: bool = False,
+    ) -> CrawlResult:
+        """
+        Walk pages starting at `start_url` using `parse_page_fn(html, current_url) -> (courses, next_url)`.
+        """
+        deadline = CrawlDeadline(self.timeout_sec)
+        guard = PaginationGuard(max_pages=max_pages)
+        all_courses: Dict[str, Dict[str, Any]] = {}
+        current_url: Optional[str] = start_url
+        last_status: Optional[int] = None
+        last_url = start_url
+        last_body = ""
+
+        try:
+            while current_url:
+                deadline.check(f"{univ_id}:page_{guard.pages_seen + 1}")
+                status, final_url, html, _ = self.fetch(current_url, deadline=deadline)
+                last_status, last_url, last_body = status, final_url, html
+                if status >= 400:
+                    break
+
+                page_courses, next_url = parse_page_fn(html, final_url)
+                codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
+
+                if not guard.should_continue(codes):
+                    break
+
+                for c in page_courses:
+                    code = str(c.get("course_code", "")).strip()
+                    if code:
+                        all_courses[code] = sanitize_course_pii(c)
+
+                if not next_url:
+                    break
+                next_abs = urllib.parse.urljoin(final_url, next_url)
+                if not is_allowed_academic_url(next_abs, self.extra_allowed_domains):
+                    raise SSRFBlockedError(f"Blocked pagination link outside allowed domain: {next_abs}")
+                current_url = next_abs
+                if self.delay_sec > 0:
+                    time.sleep(self.delay_sec)
+        except Exception as err:
+            res = CrawlResult(
+                univ_id=univ_id,
+                year=year,
+                engine=self.engine_name,
+                status="failed",
+                courses=list(all_courses.values()),
+                http_status=last_status,
+                final_url=last_url,
+                body_snippet=last_body[:500],
+                error_summary=str(err),
+                elapsed_sec=deadline.elapsed_sec,
+                pages_crawled=guard.pages_seen,
+                stop_reason=guard.stop_reason,
+            )
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+        res = CrawlResult(
+            univ_id=univ_id,
+            year=year,
+            engine=self.engine_name,
+            status="ok",
+            courses=list(all_courses.values()),
+            http_status=last_status,
+            final_url=last_url,
+            body_snippet=last_body[:500],
+            elapsed_sec=deadline.elapsed_sec,
+            pages_crawled=guard.pages_seen,
+            stop_reason=guard.stop_reason,
+        )
+        return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+
+# ---------------------------------------------------------------------------
+# 9. Pattern 2: CampusSquareEngine (CampusSquare `slbssrch.do` / `campussquare.do`)
+# ---------------------------------------------------------------------------
+class CampusSquareEngine(SessionHttpEngine):
+    """
+    Pattern 2: Japanese CampusSquare / Campusmate syllabus search engine:
+      - Bootstraps session cookie & hidden form fields (e.g. `_flowExecutionKey`, `nendo`, tokens)
+      - Maximizes `displayCount` / `r_num` select option
+      - Submits search form and iterates pages until last page / 2x duplicate guard
+    """
+
+    engine_name = "campussquare"
+
+    @staticmethod
+    def extract_form_payload(html: str, year: str, extra_fields: Optional[Dict[str, str]] = None) -> Tuple[str, Dict[str, str]]:
+        """Extract form action, hidden inputs, academic year field, and maximized display count."""
+        if not BeautifulSoup:
+            return "", dict(extra_fields or {})
+        soup = BeautifulSoup(html, "html.parser")
+        form = soup.find("form")
+        action = str(form.get("action") or "") if form else ""
+        payload: Dict[str, str] = {}
+
+        if form:
+            for inp in form.find_all("input"):
+                name = (inp.get("name") or "").strip()
+                if not name:
+                    continue
+                itype = (inp.get("type") or "text").lower()
+                if itype in ("hidden", "text", "search"):
+                    payload[name] = str(inp.get("value") or "")
+                elif itype in ("radio", "checkbox") and inp.has_attr("checked"):
+                    payload[name] = str(inp.get("value") or "on")
+
+            for sel in form.find_all("select"):
+                name = (sel.get("name") or "").strip()
+                if not name:
+                    continue
+                if any(k in name.lower() for k in ("nendo", "year", "fiscal")):
+                    for opt in sel.find_all("option"):
+                        val = str(opt.get("value") or opt.get_text(strip=True))
+                        if str(year) in val:
+                            payload[name] = val
+                            break
+
+        # Maximize display count dropdown if present
+        payload.update(maximize_page_size_params(html))
+        if extra_fields:
+            payload.update(extra_fields)
+        return action, payload
+
+    def crawl_campussquare(
+        self,
+        univ_id: str,
+        year: str,
+        entry_url: str,
+        parse_page_fn: Callable[[str, str], Tuple[List[Dict[str, Any]], Optional[Dict[str, str]]]],
+        search_overrides: Optional[Dict[str, str]] = None,
+        max_pages: int = 0,
+        grade: str = "B",
+        dry_run: bool = False,
+    ) -> CrawlResult:
+        """
+        1. GET `entry_url` to establish CampusSquare JSESSIONID & hidden fields.
+        2. POST search form with maximized page size.
+        3. Loop via `parse_page_fn(html, url) -> (courses, next_post_params_or_None)`.
+        """
+        deadline = CrawlDeadline(self.timeout_sec)
+        guard = PaginationGuard(max_pages=max_pages)
+        all_courses: Dict[str, Dict[str, Any]] = {}
+        last_status: Optional[int] = None
+        last_url = entry_url
+        last_body = ""
+
+        try:
+            status, final_url, entry_html, _ = self.fetch(entry_url, method="GET", deadline=deadline)
+            last_status, last_url, last_body = status, final_url, entry_html
+            action, form_data = self.extract_form_payload(entry_html, year=year, extra_fields=search_overrides)
+            post_url = urllib.parse.urljoin(final_url, action) if action else final_url
+
+            next_payload: Optional[Dict[str, str]] = form_data
+            while next_payload is not None:
+                deadline.check(f"{univ_id}:cs_page_{guard.pages_seen + 1}")
+                status, final_url, html, _ = self.fetch(post_url, method="POST", data=next_payload, deadline=deadline)
+                last_status, last_url, last_body = status, final_url, html
+                if status >= 400:
+                    break
+
+                page_courses, next_step = parse_page_fn(html, final_url)
+                codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
+                if not guard.should_continue(codes):
+                    break
+
+                for c in page_courses:
+                    code = str(c.get("course_code", "")).strip()
+                    if code:
+                        all_courses[code] = sanitize_course_pii(c)
+
+                if not next_step:
+                    break
+                _, fresh_hidden = self.extract_form_payload(html, year=year)
+                fresh_hidden.update(next_step)
+                next_payload = fresh_hidden
+                if self.delay_sec > 0:
+                    time.sleep(self.delay_sec)
+        except Exception as err:
+            res = CrawlResult(
+                univ_id=univ_id,
+                year=year,
+                engine=self.engine_name,
+                status="failed",
+                courses=list(all_courses.values()),
+                http_status=last_status,
+                final_url=last_url,
+                body_snippet=last_body[:500],
+                error_summary=str(err),
+                elapsed_sec=deadline.elapsed_sec,
+                pages_crawled=guard.pages_seen,
+                stop_reason=guard.stop_reason,
+            )
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+        res = CrawlResult(
+            univ_id=univ_id,
+            year=year,
+            engine=self.engine_name,
+            status="ok",
+            courses=list(all_courses.values()),
+            http_status=last_status,
+            final_url=last_url,
+            body_snippet=last_body[:500],
+            elapsed_sec=deadline.elapsed_sec,
+            pages_crawled=guard.pages_seen,
+            stop_reason=guard.stop_reason,
+        )
+        return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+
+# ---------------------------------------------------------------------------
+# 10. Pattern 3: AspNetWebFormsEngine (__VIEWSTATE / __EVENTVALIDATION PostBack)
+# ---------------------------------------------------------------------------
+class AspNetWebFormsEngine(SessionHttpEngine):
+    """
+    Pattern 3: ASP.NET WebForms (`SearchMain.aspx` / `sy01000.aspx`) engine:
+      - Automatically extracts `__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `__EVENTVALIDATION`, etc.
+      - Builds `__doPostBack(eventTarget, eventArgument)` payloads for search & GridView paging.
+    """
+
+    engine_name = "aspnet_webforms"
+
+    @staticmethod
+    def extract_webforms_state(html: str) -> Dict[str, str]:
+        """Extract all hidden ASP.NET WebForms state tokens from HTML."""
+        state: Dict[str, str] = {}
+        if not BeautifulSoup or not html:
+            return state
+        soup = BeautifulSoup(html, "html.parser")
+        for inp in soup.find_all("input", attrs={"type": re.compile(r"^hidden$", re.I)}):
+            name = (inp.get("name") or "").strip()
+            if name:
+                state[name] = str(inp.get("value") or "")
+        return state
+
+    @staticmethod
+    def parse_dopostback(href_or_onclick: str) -> Optional[Tuple[str, str]]:
+        """Parse `__doPostBack('ctl00$GridView1','Page$2')` -> (eventTarget, eventArgument)."""
+        m = re.search(r"__doPostBack\s*\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]*)['\"]\s*\)", href_or_onclick or "")
+        if not m:
+            return None
+        return m.group(1), m.group(2)
+
+    def crawl_webforms(
+        self,
+        univ_id: str,
+        year: str,
+        entry_url: str,
+        parse_page_fn: Callable[[str, str], Tuple[List[Dict[str, Any]], Optional[Tuple[str, str]]]],
+        initial_post_fields: Optional[Dict[str, str]] = None,
+        max_pages: int = 0,
+        grade: str = "B",
+        dry_run: bool = False,
+    ) -> CrawlResult:
+        """
+        1. GET `entry_url` to capture initial `__VIEWSTATE` / `__EVENTVALIDATION`.
+        2. POST initial search fields (plus maximized page size dropdown).
+        3. Follow `parse_page_fn(html, url) -> (courses, (eventTarget, eventArgument) | None)` postbacks.
+        """
+        deadline = CrawlDeadline(self.timeout_sec)
+        guard = PaginationGuard(max_pages=max_pages)
+        all_courses: Dict[str, Dict[str, Any]] = {}
+        last_status: Optional[int] = None
+        last_url = entry_url
+        last_body = ""
+
+        try:
+            status, final_url, entry_html, _ = self.fetch(entry_url, method="GET", deadline=deadline)
+            last_status, last_url, last_body = status, final_url, entry_html
+
+            payload = self.extract_webforms_state(entry_html)
+            payload.update(maximize_page_size_params(entry_html))
+            if initial_post_fields:
+                payload.update(initial_post_fields)
+
+            post_url = final_url
+            while True:
+                deadline.check(f"{univ_id}:webforms_page_{guard.pages_seen + 1}")
+                status, final_url, html, _ = self.fetch(post_url, method="POST", data=payload, deadline=deadline)
+                last_status, last_url, last_body = status, final_url, html
+                if status >= 400:
+                    break
+
+                page_courses, next_postback = parse_page_fn(html, final_url)
+                codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
+                if not guard.should_continue(codes):
+                    break
+
+                for c in page_courses:
+                    code = str(c.get("course_code", "")).strip()
+                    if code:
+                        all_courses[code] = sanitize_course_pii(c)
+
+                if not next_postback:
+                    break
+
+                target, arg = next_postback
+                payload = self.extract_webforms_state(html)
+                payload["__EVENTTARGET"] = target
+                payload["__EVENTARGUMENT"] = arg
+                post_url = final_url
+                if self.delay_sec > 0:
+                    time.sleep(self.delay_sec)
+        except Exception as err:
+            res = CrawlResult(
+                univ_id=univ_id,
+                year=year,
+                engine=self.engine_name,
+                status="failed",
+                courses=list(all_courses.values()),
+                http_status=last_status,
+                final_url=last_url,
+                body_snippet=last_body[:500],
+                error_summary=str(err),
+                elapsed_sec=deadline.elapsed_sec,
+                pages_crawled=guard.pages_seen,
+                stop_reason=guard.stop_reason,
+            )
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+        res = CrawlResult(
+            univ_id=univ_id,
+            year=year,
+            engine=self.engine_name,
+            status="ok",
+            courses=list(all_courses.values()),
+            http_status=last_status,
+            final_url=last_url,
+            body_snippet=last_body[:500],
+            elapsed_sec=deadline.elapsed_sec,
+            pages_crawled=guard.pages_seen,
+            stop_reason=guard.stop_reason,
+        )
+        return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+
+# ---------------------------------------------------------------------------
+# 11. Pattern 4: PlaywrightFormEngine (Strict `finally` Cleanup + 90m Timeout)
+# ---------------------------------------------------------------------------
+class PlaywrightFormEngine:
+    """
+    Pattern 4: Playwright JS/SPA/Form crawler engine with:
+      - Route-level SSRF protection (blocks navigation outside `.ac.jp`/allowlisted domains)
+      - Image/font/media blocking for speed & low RAM
+      - Automatic page-size `<select>` maximization
+      - Strict `try ... finally` browser/context/page teardown (never leaks zombie Chromium processes)
+      - 90-minute crawl deadline enforcement
+    """
+
+    engine_name = "playwright_form"
+
+    def __init__(
+        self,
+        delay_sec: float = 1.0,
+        timeout_sec: float = DEFAULT_TIMEOUT_SEC,
+        nav_timeout_ms: int = 30000,
+        headless: bool = True,
+        extra_allowed_domains: Optional[Iterable[str]] = None,
+    ):
+        self.delay_sec = max(0.0, float(delay_sec))
+        self.timeout_sec = timeout_sec
+        self.nav_timeout_ms = nav_timeout_ms
+        self.headless = headless
+        self.extra_allowed_domains = set(extra_allowed_domains or [])
+
+    @staticmethod
+    def maximize_playwright_page_size(page: Any) -> Optional[str]:
+        """Select the largest numeric option in any page-size `<select>` element on the page."""
+        try:
+            return page.evaluate(
+                """() => {
+                  const selects = Array.from(document.querySelectorAll('select'));
+                  for (const sel of selects) {
+                    const key = ((sel.name || '') + ' ' + (sel.id || '')).toLowerCase();
+                    const opts = Array.from(sel.options).map(o => {
+                      const m = (o.value || '').match(/^(\\d{2,4})$/) || (o.text || '').match(/(\\d{2,4})\\s*件/);
+                      return m ? { num: parseInt(m[1], 10), val: o.value } : null;
+                    }).filter(Boolean).filter(x => x.num >= 20 && x.num <= 5000);
+                    if (opts.length >= 2 || /count|limit|rows|size|disp|hyoji|ken|perpage/.test(key)) {
+                      if (opts.length > 0) {
+                        opts.sort((a, b) => b.num - a.num);
+                        if (opts[0].num >= 50) {
+                          sel.value = opts[0].val;
+                          sel.dispatchEvent(new Event('change', { bubbles: true }));
+                          return String(opts[0].num);
+                        }
+                      }
+                    }
+                  }
+                  return null;
+                }"""
+            )
+        except Exception:
+            return None
+
+    def crawl_with_handler(
+        self,
+        univ_id: str,
+        year: str,
+        entry_url: str,
+        page_handler: Callable[[Any, PaginationGuard, CrawlDeadline], List[Dict[str, Any]]],
+        max_pages: int = 0,
+        grade: str = "B",
+        dry_run: bool = False,
+    ) -> CrawlResult:
+        """
+        Launch Playwright safely, navigate to `entry_url`, invoke `page_handler(page, guard, deadline)`,
+        and ALWAYS tear down page/context/browser inside `finally`.
+        """
+        if not is_allowed_academic_url(entry_url, self.extra_allowed_domains):
+            raise SSRFBlockedError(f"Blocked disallowed Playwright entry URL: {entry_url}")
+
+        from playwright.sync_api import sync_playwright
+
+        deadline = CrawlDeadline(self.timeout_sec)
+        guard = PaginationGuard(max_pages=max_pages)
+        last_status: Optional[int] = None
+        last_url = entry_url
+        last_body = ""
+        courses: List[Dict[str, Any]] = []
+        error_summary = ""
+
+        browser = None
+        context = None
+        page = None
+
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=self.headless)
+                try:
+                    context = browser.new_context(
+                        user_agent=USER_AGENT,
+                        locale="ja-JP",
+                        timezone_id="Asia/Tokyo",
+                    )
+
+                    def _route_guard(route: Any) -> None:
+                        req = route.request
+                        if req.resource_type in BLOCKED_RESOURCE_TYPES:
+                            route.abort()
+                            return
+                        if req.is_navigation_request() and not is_allowed_academic_url(
+                            req.url, self.extra_allowed_domains
+                        ):
+                            route.abort("blockedbyclient")
+                            return
+                        route.continue_()
+
+                    context.route("**/*", _route_guard)
+                    page = context.new_page()
+                    page.set_default_timeout(self.nav_timeout_ms)
+
+                    resp = page.goto(entry_url, wait_until="domcontentloaded", timeout=self.nav_timeout_ms)
+                    last_status = resp.status if resp else None
+                    last_url = page.url
+                    if not is_allowed_academic_url(last_url, self.extra_allowed_domains):
+                        raise SSRFBlockedError(f"Blocked Playwright redirect outside allowed domain: {last_url}")
+
+                    self.maximize_playwright_page_size(page)
+                    raw_courses = page_handler(page, guard, deadline)
+                    courses = [sanitize_course_pii(c) for c in raw_courses if str(c.get("course_code", "")).strip()]
+                    last_url = page.url
+                    try:
+                        last_body = (page.inner_text("body") or "")[:500]
+                    except Exception:
+                        last_body = ""
+                finally:
+                    for obj in (page, context, browser):
+                        if obj is not None:
+                            try:
+                                obj.close()
+                            except Exception:
+                                pass
+        except Exception as err:
+            error_summary = str(err)
+
+        res = CrawlResult(
+            univ_id=univ_id,
+            year=year,
+            engine=self.engine_name,
+            status="failed" if error_summary else "ok",
+            courses=courses,
+            http_status=last_status,
+            final_url=last_url,
+            body_snippet=last_body[:500],
+            error_summary=error_summary,
+            elapsed_sec=deadline.elapsed_sec,
+            pages_crawled=guard.pages_seen,
+            stop_reason=guard.stop_reason,
+        )
+        return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+
+# ---------------------------------------------------------------------------
+# 12. Comprehensive Self-Test (`--self-test`)
+# ---------------------------------------------------------------------------
+def run_self_test() -> None:
+    import tempfile
+
+    # 1. Encoding auto-detection (UTF-8, CP932/Shift_JIS, EUC-JP) + JP ratio
+    sample_jp = "<html><body><h1>立命館大学 国際関係論 シラバス</h1><p>成績評価方法：定期試験60%、レポート40%</p></body></html>"
+    for enc_name, raw_enc in [("utf-8", "utf-8"), ("cp932", "cp932"), ("euc_jp", "euc_jp")]:
+        encoded = sample_jp.encode(raw_enc)
+        decoded, detected = decode_jp_bytes(encoded)
+        assert "立命館大学" in decoded and "成績評価方法" in decoded, f"Decode failed for {enc_name} (got {detected})"
+        assert validate_japanese_text(decoded), f"JP ratio check failed for {enc_name}"
+    assert not validate_japanese_text("<html><body>Error 404 Not Found</body></html>")
+
+    # 2. SSRF URL & redirect guard
+    assert is_allowed_academic_url("https://syllabus.ritsumei.ac.jp/syllabus/s/")
+    assert is_allowed_academic_url("https://www.wsl.waseda.jp/syllabus/JAA101.php")
+    assert not is_allowed_academic_url("http://127.0.0.1:8080/admin")
+    assert not is_allowed_academic_url("http://169.254.169.254/latest/meta-data/")
+    assert not is_allowed_academic_url("https://evil.example.com/phishing")
+    assert not is_allowed_academic_url("file:///etc/passwd")
+
+    # 3. PII masking (emails + JP phone numbers)
+    dirty = "担当教員連絡先: tanaka.taro@fc.ritsumei.ac.jp / TEL: 075-465-1111 / 携帯 090-1234-5678 / +81-3-1234-5678"
+    cleaned = mask_personal_contacts(dirty)
+    assert "tanaka.taro" not in cleaned and "[EMAIL_REDACTED]" in cleaned
+    assert "075-465-1111" not in cleaned and "090-1234-5678" not in cleaned
+    assert cleaned.count("[PHONE_REDACTED]") >= 3
+
+    # 4. Pagination guard: default 0 -> 5000 cap, 2x consecutive identical code set stops immediately
+    assert resolve_page_limit(0) == 5000
+    assert resolve_page_limit(99999) == 5000
+    assert resolve_page_limit(25) == 25
+    pg = PaginationGuard(max_pages=0, duplicate_limit=2)
+    assert pg.should_continue(["C001", "C002"]) is True
+    assert pg.should_continue(["C001", "C002"]) is True  # 1st repeat
+    assert pg.should_continue(["C001", "C002"]) is False  # 2nd consecutive repeat -> STOP!
+    assert pg.stop_reason == "duplicate_codes_2x"
+
+    # 5. Page-size maximization + CampusSquare & WebForms HTML parsing
+    cs_html = """
+    <form action="slbssrch.do">
+      <input type="hidden" name="_flowExecutionKey" value="e1s1"/>
+      <select name="nendo"><option value="2025">2025</option><option value="2026">2026</option></select>
+      <select name="displayCount"><option value="20">20件</option><option value="100">100件</option><option value="500">500件</option></select>
+    </form>
+    """
+    action, cs_payload = CampusSquareEngine.extract_form_payload(cs_html, year="2026")
+    assert action == "slbssrch.do" and cs_payload["_flowExecutionKey"] == "e1s1"
+    assert cs_payload["nendo"] == "2026" and cs_payload["displayCount"] == "500"
+
+    wf_html = """
+    <input type="hidden" name="__VIEWSTATE" value="ABC123"/>
+    <input type="hidden" name="__EVENTVALIDATION" value="XYZ789"/>
+    <a href="javascript:__doPostBack('ctl00$GridView1','Page$2')">Next</a>
+    """
+    wf_state = AspNetWebFormsEngine.extract_webforms_state(wf_html)
+    assert wf_state["__VIEWSTATE"] == "ABC123" and wf_state["__EVENTVALIDATION"] == "XYZ789"
+    assert AspNetWebFormsEngine.parse_dopostback("javascript:__doPostBack('ctl00$GridView1','Page$2')") == (
+        "ctl00$GridView1",
+        "Page$2",
+    )
+
+    # 6. Quality gate: 0 items -> failed; <500 chars -> failed; keio/tokai exempt; >=500 chars -> passed
+    long_text = "【授業概要】日本の経済政策と国際貿易の歴史的変遷について一次資料を用いて多角的に検証する。" * 20
+    assert len(long_text) >= 500
+    short_course = {"course_code": "A100", "title": "テスト講義", "raw_syllabus_text": "短い原稿"}
+    long_course = {"course_code": "A200", "title": "経済学入門", "raw_syllabus_text": long_text}
+    assert evaluate_quality_gate("waseda", [])[0] is False
+    assert evaluate_quality_gate("keio", [])[0] is False  # 0 courses is ALWAYS failed
+    assert evaluate_quality_gate("waseda", [short_course])[0] is False
+    assert evaluate_quality_gate("keio", [short_course])[0] is True  # exempt
+    assert evaluate_quality_gate("tokai", [short_course])[0] is True  # exempt
+    assert evaluate_quality_gate("waseda", [long_course])[0] is True
+
+    # 7. Zero-course finalize -> NEVER status: ok + registers retry_queue
+    with tempfile.TemporaryDirectory() as td:
+        ps1_p = os.path.join(td, "retry_queue.ps1")
+        json_p = os.path.join(td, "retry_queue.json")
+        zero_res = finalize_crawl_result(
+            CrawlResult(
+                univ_id="utokyo",
+                year="2026",
+                engine="session_http",
+                status="ok",
+                courses=[],
+                http_status=200,
+                final_url="https://catalog.he.u-tokyo.ac.jp/",
+                body_snippet="<html>メンテナンス中 contact: admin@u-tokyo.ac.jp</html>",
+            ),
+            grade="A",
+            dry_run=True,
+            retry_ps1_path=ps1_p,
+            retry_json_path=json_p,
+        )
+        assert zero_res.status == "failed"
+        assert "[EMAIL_REDACTED]" in zero_res.body_snippet
+        assert os.path.exists(ps1_p) and "utokyo" in open(ps1_p, encoding="utf-8").read()
+
+    # 8. Deterministic Storage path + Storage-before-DB order + unchanged hash skip
+    call_order: List[str] = []
+
+    def fake_upload(path: str, gz: bytes) -> None:
+        call_order.append(f"upload:{path}")
+        assert re.fullmatch(r"2026/waseda/[0-9a-f]{16}\.json\.gz", path), f"Non-deterministic path: {path}"
+        assert len(gz) > 0
+
+    def fake_upsert(rows: List[Dict[str, Any]]) -> int:
+        call_order.append(f"upsert:{len(rows)}")
+        assert all(r["raw_syllabus_text"] is None for r in rows), "raw_syllabus_text MUST be None in DB!"
+        return len(rows)
+
+    c1 = dict(long_course, professor_name="早稲田 太郎 (taro@waseda.jp)")
+    c2 = dict(long_course, course_code="A201", title="国際政治学")
+    c2_hash = compute_course_hash(sanitize_course_pii(c2))
+    sync_out = sync_courses_storage_then_db(
+        univ_id="waseda",
+        year="2026",
+        courses=[c1, c2],
+        existing_hashes={"A201": c2_hash},  # A201 unchanged -> must be skipped!
+        dry_run=False,
+        upload_fn=fake_upload,
+        upsert_fn=fake_upsert,
+    )
+    assert sync_out["synced"] == 1 and sync_out["skipped_unchanged"] == 1
+    assert call_order[0].startswith("upload:") and call_order[1] == "upsert:1"
+
+    # Storage failure MUST block DB upsert
+    upsert_called = False
+
+    def failing_upload(_path: str, _gz: bytes) -> None:
+        raise RuntimeError("Simulated Storage 503")
+
+    def guard_upsert(_rows: List[Dict[str, Any]]) -> int:
+        nonlocal upsert_called
+        upsert_called = True
+        return 0
+
+    try:
+        sync_courses_storage_then_db(
+            univ_id="waseda",
+            year="2026",
+            courses=[c1],
+            existing_hashes={},
+            dry_run=False,
+            upload_fn=failing_upload,
+            upsert_fn=guard_upsert,
+        )
+        raise AssertionError("Expected Storage error to propagate")
+    except RuntimeError:
+        assert not upsert_called, "DB upsert must NEVER run after Storage upload failure!"
+
+    print(
+        "[SELF-TEST PASSED] v11.0 Crawler Engines (4 patterns, CP932/EUC-JP/UTF-8, SSRF, PII mask, "
+        "PaginationGuard 2x/5000p, 0-item fail+retry, Storage-before-DB, QualityGate 500c) verified."
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="KomaNavi v11.0 Common Crawler Engines & Quality Gate")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        run_self_test()
+    else:
+        parser.print_help()

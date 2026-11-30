@@ -16,5 +16,10 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
         run: |
-          curl -fsSL -X POST "${SUPABASE_URL}/functions/v1/sync-cancel-notices"             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}"             -H "Content-Type: application/json"             -d '{}'
+          curl -fsSL -X POST "${SUPABASE_URL}/functions/v1/sync-cancel-notices" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "X-Internal-Secret: ${INTERNAL_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{}'

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { DOODLE_LIST } from '@/data/constants';
 import { computeCampusOuterCircle } from '@/lib/geo';
 import {
   fetchLiveV6DirectoryData,
@@ -20,6 +19,12 @@ import {
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { UserAvatar } from '@/components/UserAvatar';
+import {
+  CampusMapAdapter,
+  resolveConfiguredMapProvider,
+  type CampusMapAdapterHandle,
+  type MapProvider,
+} from '@/components/map/CampusMapAdapter';
 import type {
   CampusMapData,
   CampusName,
@@ -50,28 +55,6 @@ interface MapChapterProps {
   onSendMessageFromMap: (threadId: string, friendName: string) => void;
   onOpenCourseSearchForUni?: (uniName: string, liveCourses: LiveCourseV6[]) => void;
 }
-
-const GOOGLE_MAPS_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
-
-const GOOGLE_MONO_STYLE = [
-  { elementType: 'geometry', stylers: [{ color: '#f5f5f5' }] },
-  { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#616161' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#f5f5f5' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#ffffff' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#e9ecef' }] },
-  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#edf2ee' }] },
-];
-
-type GoogleMapsWin = Window & {
-  google?: {
-    maps?: {
-      Map: new (el: HTMLElement, opts: Record<string, unknown>) => unknown;
-      Circle: new (opts: Record<string, unknown>) => unknown;
-      Marker: new (opts: Record<string, unknown>) => unknown;
-    };
-  };
-};
 
 function formatRadiusLabel(meters: MapRadiusMeters): string {
   return meters >= 1000 ? `${(meters / 1000).toString().replace(/\.0$/, '')}km` : `${meters}m`;
@@ -171,18 +154,18 @@ export function MapChapter(props: MapChapterProps) {
     return { ...baseCampusInfo, pins: livePins };
   }, [baseCampusInfo, livePings, props.userId]);
 
+  const configuredProvider = resolveConfiguredMapProvider();
   const [selectedPinId, setSelectedPinId] = useState<string | null>(cInfo?.pins[0]?.id ?? null);
   const [statusCardExpanded, setStatusCardExpanded] = useState(true);
-  const [mapEngine, setMapEngine] = useState<'google' | 'osm'>(GOOGLE_MAPS_KEY ? 'google' : 'osm');
-  const [geofenceSnap, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
+  const [mapEngine, setMapEngine] = useState<MapProvider>(configuredProvider);
+  const [, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
     insideSpace: true,
     distanceMeters: null,
     nativeBackgroundCapable: false,
     statusText: '公開スペース入域中のみ自動で位置表示',
   });
 
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const leafletMapRef = useRef<import('leaflet').Map | null>(null);
+  const mapAdapterRef = useRef<CampusMapAdapterHandle | null>(null);
 
   const activePin = props.locationSharing
     ? cInfo?.pins.find((p) => p.id === selectedPinId) ?? cInfo?.pins[0] ?? null
@@ -196,7 +179,7 @@ export function MapChapter(props: MapChapterProps) {
 
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
 
-  // Anchor strictly on the Google Maps campus center coordinate with exact radius (500m / 1km / 1.5km)
+  // Anchor strictly on the campus center coordinate with exact radius (500m / 1km / 1.5km)
   const outerCircle = useMemo(() => {
     if (!cInfo) return null;
     const base = computeCampusOuterCircle(cInfo.boundary, props.radiusMeters, 72);
@@ -254,208 +237,17 @@ export function MapChapter(props: MapChapterProps) {
         }
       },
     });
-  }, [props.locationSharing, outerCircle, props.radiusMeters, props.userId, props.nickname, props.doodleIdx, props.myStatusText, ownUniId, activeKey]);
-
-  // Google Maps JS API mode when NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is configured
-  useEffect(() => {
-    if (!GOOGLE_MAPS_KEY || !cInfo || !outerCircle || !mapContainerRef.current) return;
-    let cancelled = false;
-
-    const initGoogle = () => {
-      if (cancelled || !mapContainerRef.current) return;
-      const g = (window as GoogleMapsWin).google?.maps;
-      if (!g) {
-        setMapEngine('osm');
-        return;
-      }
-      setMapEngine('google');
-      const [lat, lng] = outerCircle.center;
-      const map = new g.Map(mapContainerRef.current, {
-        center: { lat, lng },
-        zoom: props.radiusMeters <= 500 ? 15 : 14,
-        disableDefaultUI: true,
-        zoomControl: true,
-        styles: GOOGLE_MONO_STYLE,
-      });
-
-      new g.Circle({
-        map,
-        center: { lat, lng },
-        radius: outerCircle.totalRadiusMeters,
-        strokeColor: '#111111',
-        strokeOpacity: 0.72,
-        strokeWeight: 2,
-        fillColor: '#10B981',
-        fillOpacity: 0.04,
-      });
-
-      new g.Circle({
-        map,
-        center: { lat, lng },
-        radius: outerCircle.campusEdgeRadiusMeters,
-        strokeColor: '#16A34A',
-        strokeOpacity: 0.92,
-        strokeWeight: 2.2,
-        fillColor: '#22C55E',
-        fillOpacity: 0.22,
-      });
-
-      if (props.locationSharing) {
-        for (const pin of cInfo.pins) {
-          const doodle = DOODLE_LIST[((pin.doodleIdx % 35) + 35) % 35] ?? DOODLE_LIST[0];
-          const gMarker = new g.Marker({
-            map,
-            position: { lat: pin.lat, lng: pin.lng },
-            title: pin.name,
-            label: {
-              text: pin.name,
-              color: '#111111',
-              fontSize: '10px',
-              fontWeight: '700',
-            },
-            icon: {
-              url: `/assets/doodles/doodle_${doodle.no}.png`,
-              scaledSize: { width: 32, height: 32 },
-            },
-          }) as { addListener?: (ev: string, fn: () => void) => void };
-          gMarker.addListener?.('click', () => {
-            setSelectedPinId(pin.id);
-            setStatusCardExpanded(true);
-          });
-        }
-      }
-    };
-
-    const gWin = window as GoogleMapsWin;
-    if (gWin.google?.maps) {
-      initGoogle();
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const existing = document.getElementById('komanavi-gmaps-sdk');
-    if (existing) {
-      existing.addEventListener('load', initGoogle, { once: true });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const script = document.createElement('script');
-    script.id = 'komanavi-gmaps-sdk';
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_KEY)}`;
-    script.async = true;
-    script.onload = initGoogle;
-    script.onerror = () => {
-      if (!cancelled) setMapEngine('osm');
-    };
-    document.head.appendChild(script);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [cInfo, outerCircle, props.locationSharing, activePin?.id, props.radiusMeters]);
-
-  // Interactive OpenStreetMap / Leaflet fallback
-  useEffect(() => {
-    if (mapEngine !== 'osm' || !cInfo || !outerCircle || !mapContainerRef.current) return;
-    let disposed = false;
-
-    const mountLeaflet = async () => {
-      const L = (await import('leaflet')).default;
-      if (disposed || !mapContainerRef.current) return;
-
-      if (leafletMapRef.current) {
-        leafletMapRef.current.remove();
-        leafletMapRef.current = null;
-      }
-
-      // Restrict pan & zoom-out strictly around the selected campus radius
-      const padMeters = Math.round(props.radiusMeters * 1.35);
-      const latDelta = padMeters / 111320;
-      const lngDelta = padMeters / (111320 * Math.max(0.25, Math.cos((outerCircle.center[0] * Math.PI) / 180)));
-      const campusBounds = L.latLngBounds(
-        [outerCircle.center[0] - latDelta, outerCircle.center[1] - lngDelta],
-        [outerCircle.center[0] + latDelta, outerCircle.center[1] + lngDelta]
-      );
-      const minAllowedZoom = props.radiusMeters <= 500 ? 15 : props.radiusMeters <= 1000 ? 14 : 13;
-
-      const map = L.map(mapContainerRef.current, {
-        center: outerCircle.center,
-        zoom: minAllowedZoom,
-        minZoom: minAllowedZoom,
-        maxZoom: 18,
-        maxBounds: campusBounds,
-        maxBoundsViscosity: 1.0,
-        zoomControl: false,
-        attributionControl: true,
-      });
-      leafletMapRef.current = map;
-
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap',
-        maxZoom: 18,
-      }).addTo(map);
-
-      const outerCircleLayer = L.circle(outerCircle.center, {
-        radius: props.radiusMeters,
-        color: '#111111',
-        weight: 1.8,
-        dashArray: '6 5',
-        fillColor: '#10B981',
-        fillOpacity: 0.05,
-      }).addTo(map);
-
-
-
-      if (props.locationSharing) {
-        for (const pin of cInfo.pins) {
-          const isSel = pin.id === activePin?.id;
-          const doodle = DOODLE_LIST[((pin.doodleIdx % 35) + 35) % 35] ?? DOODLE_LIST[0];
-          const icon = L.divIcon({
-            className: 'komanavi-zone-marker',
-            html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-58%);cursor:pointer;">
-              <div style="width:32px;height:32px;border-radius:9999px;background:#ffffff;border:2px solid ${
-                isSel ? '#111111' : '#10B981'
-              };box-shadow:0 3px 8px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-                <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${pin.name}" style="width:24px;height:24px;object-fit:contain;" />
-              </div>
-              <div style="margin-top:3px;padding:1px 7px;border-radius:9999px;background:${
-                isSel ? '#111111' : '#ffffff'
-              };border:1px solid ${
-                isSel ? '#111111' : '#d4d4d8'
-              };font-size:10px;font-weight:700;color:${
-                isSel ? '#ffffff' : '#111111'
-              };white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.12);">${
-                pin.name
-              }</div>
-            </div>`,
-            iconSize: [0, 0],
-          });
-
-          const marker = L.marker([pin.lat, pin.lng], { icon }).addTo(map);
-          marker.on('click', () => {
-            setSelectedPinId(pin.id);
-            setStatusCardExpanded(true);
-          });
-        }
-      }
-
-      map.fitBounds(outerCircleLayer.getBounds(), { padding: [22, 22] });
-      setTimeout(() => map.invalidateSize(), 120);
-    };
-
-    void mountLeaflet();
-
-    return () => {
-      disposed = true;
-      if (leafletMapRef.current) {
-        leafletMapRef.current.remove();
-        leafletMapRef.current = null;
-      }
-    };
-  }, [mapEngine, cInfo, outerCircle, props.locationSharing, activePin?.id, props.uni, activeKey, props.radiusMeters]);
+  }, [
+    props.locationSharing,
+    outerCircle,
+    props.radiusMeters,
+    props.userId,
+    props.nickname,
+    props.doodleIdx,
+    props.myStatusText,
+    ownUniId,
+    activeKey,
+  ]);
 
   return (
     <div className="h-full flex flex-col">
@@ -464,7 +256,6 @@ export function MapChapter(props: MapChapterProps) {
           <h1 className="text-[16px] font-bold tracking-tight text-[#111111]">マップ</h1>
         </div>
         <div className="flex items-center gap-1.5">
-
           <button
             onClick={props.onToggleLocation}
             className={`px-3 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1.5 ${
@@ -525,21 +316,30 @@ export function MapChapter(props: MapChapterProps) {
         </div>
       </div>
 
-      {/* Interactive Map Canvas */}
+      {/* Interactive Map Canvas via CampusMapAdapter (NEXT_PUBLIC_MAP_PROVIDER=google|osm) */}
       <div
         data-no-chapter-swipe="strict"
         style={{ touchAction: 'none' }}
         className="relative flex-1 min-h-[360px] bg-[#F4F4F5] overflow-hidden"
       >
-        <div
-          ref={mapContainerRef}
-          className="komanavi-leaflet w-full h-full z-0"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, rgba(228,228,231,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(228,228,231,0.5) 1px, transparent 1px)',
-            backgroundSize: '28px 28px',
-          }}
-        />
+        {cInfo && outerCircle && (
+          <CampusMapAdapter
+            ref={mapAdapterRef}
+            provider={configuredProvider}
+            center={outerCircle.center}
+            totalRadiusMeters={outerCircle.totalRadiusMeters}
+            campusEdgeRadiusMeters={outerCircle.campusEdgeRadiusMeters}
+            radiusMeters={props.radiusMeters}
+            locationSharing={props.locationSharing}
+            pins={cInfo.pins}
+            activePinId={activePin?.id ?? null}
+            onSelectPin={(pinId) => {
+              setSelectedPinId(pinId);
+              setStatusCardExpanded(true);
+            }}
+            onEngineChange={setMapEngine}
+          />
+        )}
 
         <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] px-3.5 py-1.5 rounded-full bg-[#FFFFFF]/92 backdrop-blur-md border border-[#E4E4E7] inline-flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#111111] shadow-sm whitespace-nowrap">
           <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
@@ -550,7 +350,7 @@ export function MapChapter(props: MapChapterProps) {
           <div className="absolute top-12 right-3 z-[400] flex flex-col gap-1">
             <button
               type="button"
-              onClick={() => leafletMapRef.current?.zoomIn()}
+              onClick={() => mapAdapterRef.current?.zoomIn()}
               aria-label="拡大"
               className="w-8 h-8 rounded-xl bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[14px] font-bold text-[#111111] shadow-sm smooth-tap"
             >
@@ -558,7 +358,7 @@ export function MapChapter(props: MapChapterProps) {
             </button>
             <button
               type="button"
-              onClick={() => leafletMapRef.current?.zoomOut()}
+              onClick={() => mapAdapterRef.current?.zoomOut()}
               aria-label="縮小"
               className="w-8 h-8 rounded-xl bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[14px] font-bold text-[#111111] shadow-sm smooth-tap"
             >
@@ -586,7 +386,7 @@ export function MapChapter(props: MapChapterProps) {
                       onClick={() => {
                         setSelectedPinId(pin.id);
                         setStatusCardExpanded(true);
-                        leafletMapRef.current?.panTo([pin.lat, pin.lng]);
+                        mapAdapterRef.current?.panTo(pin.lat, pin.lng);
                       }}
                       className={`px-2.5 py-1 rounded-full border text-[10.5px] font-semibold shrink-0 inline-flex items-center gap-1.5 shadow-sm smooth-tap ${
                         isSel

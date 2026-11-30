@@ -1,4 +1,4 @@
-name: KomaNavi Weekly Incremental Syllabus Sync (v6.5 Hybrid)
+name: KomaNavi Weekly Incremental Syllabus Sync (v11.0 Hybrid)
 
 on:
   schedule:
@@ -41,6 +41,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
           KOMANAVI_STORAGE_BUCKET: syllabus-raw
         run: |
           TARGET="${{ github.event.inputs.target || 'ritsumeikan' }}"

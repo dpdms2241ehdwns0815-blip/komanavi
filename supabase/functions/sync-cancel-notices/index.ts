@@ -1,13 +1,16 @@
-// Supabase Edge Function: sync-cancel-notices
+// Supabase Edge Function: sync-cancel-notices (v11.0 Hardened Admin Function)
 // Polls public university cancellation/makeup RSS or JSON feeds and upserts into university_cancel_notices
-// Deploy: npx supabase functions deploy sync-cancel-notices
+// Auth: Requires timing-safe match of SUPABASE_SERVICE_ROLE_KEY (Bearer) or X-Internal-Secret (INTERNAL_CRON_SECRET)
+// Deploy: npx supabase functions deploy sync-cancel-notices --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import {
+  BASE_CORS_HEADERS,
+  getJstDateString,
+  isSafeAcademicUrl,
+  jsonResponse,
+  verifyInternalAdminAuth,
+} from '../_shared/security.ts';
 
 interface FeedSource {
   universityId: string;
@@ -20,7 +23,9 @@ const DEFAULT_FEEDS: FeedSource[] = [
   { universityId: 'waseda', url: 'https://www.waseda.jp/top/feed' },
 ];
 
-function extractNoticesFromXml(xml: string): Array<{ title: string; link: string; noticeType: 'cancelled' | 'makeup' | 'room_change' }> {
+function extractNoticesFromXml(
+  xml: string
+): Array<{ title: string; link: string; noticeType: 'cancelled' | 'makeup' | 'room_change' }> {
   const items: Array<{ title: string; link: string; noticeType: 'cancelled' | 'makeup' | 'room_change' }> = [];
   const itemMatches = xml.matchAll(/<item[\s\S]*?<\/item>/gi);
   for (const m of itemMatches) {
@@ -40,20 +45,39 @@ function extractNoticesFromXml(xml: string): Array<{ title: string; link: string
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: BASE_CORS_HEADERS });
+  if (req.method !== 'POST') {
+    return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+  }
+
+  const auth = await verifyInternalAdminAuth(req);
+  if (!auth.ok) {
+    return jsonResponse({ ok: false, code: 'UNAUTHORIZED', error: 'Unauthorized' }, 401);
+  }
+
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 
-    const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-    const feeds: FeedSource[] = Array.isArray(body?.feeds) && body.feeds.length > 0 ? body.feeds : DEFAULT_FEEDS;
-    const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const body = (await req.json().catch(() => ({}))) as { feeds?: FeedSource[] };
+    const candidateFeeds: FeedSource[] =
+      Array.isArray(body?.feeds) && body.feeds.length > 0 ? body.feeds.slice(0, 50) : DEFAULT_FEEDS;
+    // SSRF guard: only fetch verified academic domains
+    const feeds = candidateFeeds.filter((f) => f && typeof f.url === 'string' && isSafeAcademicUrl(f.url));
+    const today = getJstDateString();
 
     let upserted = 0;
     for (const feed of feeds) {
       try {
-        const resp = await fetch(feed.url, { headers: { 'User-Agent': 'KomaNaviBot/1.0' } });
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        const resp = await fetch(feed.url, {
+          signal: controller.signal,
+          redirect: 'manual',
+          headers: { 'User-Agent': 'KomaNaviBot/11.0' },
+        });
+        clearTimeout(timer);
         if (!resp.ok) continue;
         const xml = await resp.text();
         const matches = extractNoticesFromXml(xml);
@@ -66,7 +90,7 @@ Deno.serve(async (req: Request) => {
               target_date: today,
               period: 0,
               detail: item.title,
-              source_url: item.link || feed.url,
+              source_url: item.link && isSafeAcademicUrl(item.link) ? item.link : feed.url,
             },
             { onConflict: 'university_id,course_title,target_date,period' }
           );
@@ -77,14 +101,8 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    return new Response(JSON.stringify({ ok: true, date: today, feedsChecked: feeds.length, upserted }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return jsonResponse({ ok: true, date: today, feedsChecked: feeds.length, upserted }, 200);
   } catch (err) {
-    return new Response(JSON.stringify({ ok: false, error: String(err) }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return jsonResponse({ ok: false, error: String(err) }, 500);
   }
 });
