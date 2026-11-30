@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -63,7 +64,7 @@ AVG_CHAR_EXEMPT_UNIVS = frozenset({"keio", "tokai"})
 
 
 def parse_day_period(text: str) -> Tuple[Optional[int], Optional[int]]:
-    t = text or ""
+    t = unicodedata.normalize("NFKC", text or "")
     m = RE_DAY_PERIOD.search(t)
     if m:
         return DAY_MAP.get(m.group(1)), int(m.group(2))

@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""
+KomaNavi v11.0 [Batch 3] — Nagoya University (`nagoya`) Dedicated Crawler
+=========================================================================
+Target: https://syllabus.adm.nagoya-u.ac.jp/affiliation_selection_2026.html
+Strategy:
+  - 3-level static HTML tree:
+      affiliation_selection_{year}.html -> data/{year}/{fac}.html -> {fac}_{group}.html -> {course}.html
+  - Visits every individual syllabus HTML page for 100%-full Japanese syllabus text
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import time
+import urllib.parse
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
+if CRAWLERS_DIR not in sys.path:
+    sys.path.insert(0, CRAWLERS_DIR)
+
+import _base_sync as base  # noqa: E402
+from bs4 import BeautifulSoup  # noqa: E402
+from lib.crawler_engines import SessionHttpEngine, resolve_page_limit  # noqa: E402
+
+UNIV_ID = "nagoya"
+ENGINE_NAME = "static_html"
+GRADE = "A"
+
+
+def extract_nagoya_course_links(html: str, base_url: str, year: str, fac_hint: Optional[str] = None) -> List[Dict[str, Any]]:
+    soup = BeautifulSoup(html, "lxml")
+    out: Dict[str, Dict[str, Any]] = {}
+    pat = re.compile(rf"(\d+_{re.escape(year)}_[A-Za-z0-9]+)\.html", re.I)
+    for a in soup.find_all("a", href=pat):
+        href = urllib.parse.urljoin(base_url, a["href"])
+        m = pat.search(href)
+        if not m:
+            continue
+        stem = m.group(1)
+        # Level-3 detail files have longer codes (e.g. 00_2026_W11000061211), group index is shorter (00_2026_W1100)
+        parts = stem.split("_")
+        if len(parts) < 3 or len(parts[2]) < 8:
+            continue
+        code = parts[2]
+        if code in out:
+            continue
+        title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+        if not title:
+            continue
+        tr = a.find_parent("tr")
+        ctx = re.sub(r"\s+", " ", tr.get_text(" ", strip=True)).strip() if tr else title
+        day, period = base.parse_day_period(ctx)
+        out[code] = {
+            "university_id": UNIV_ID,
+            "academic_year": str(year),
+            "semester": base.normalize_semester(ctx),
+            "course_code": code,
+            "title": title,
+            "faculty_name": fac_hint,
+            "campus_name": "東山キャンパス",
+            "professor_name": None,
+            "day": day,
+            "period": period,
+            "room": "公開シラバス準拠",
+            "credits": 2.0,
+            "syllabus_url": href,
+            "raw_syllabus_text": ctx[:300],
+        }
+    return list(out.values())
+
+
+def crawl_courses(
+    year: str = "2026",
+    max_faculties: int = 0,
+    max_pages: int = 0,
+    max_details: int = 0,
+    delay: float = 0.8,
+    dry_run: bool = False,
+    existing_codes: Optional[Set[str]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    engine = SessionHttpEngine(delay_sec=delay)
+    top_url = f"https://syllabus.adm.nagoya-u.ac.jp/affiliation_selection_{year}.html"
+    diag: Dict[str, Any] = {"http_status": None, "final_url": top_url, "body_snippet": "", "pages_crawled": 0}
+    collected: Dict[str, Dict[str, Any]] = {}
+
+    status, final_url, html0, _ = engine.fetch(top_url)
+    diag.update({"http_status": status, "final_url": final_url, "body_snippet": html0[:500]})
+    if status >= 400:
+        return [], diag
+
+    s0 = BeautifulSoup(html0, "lxml")
+    fac_links = [
+        (urllib.parse.urljoin(final_url, a["href"]), re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip())
+        for a in s0.find_all("a", href=re.compile(rf"data/{re.escape(year)}/.+\.html", re.I))
+    ]
+    fac_cap = max_faculties if max_faculties > 0 else len(fac_links)
+    page_limit = resolve_page_limit(max_pages)
+
+    for fac_url, fac_lbl in fac_links[:fac_cap]:
+        st1, f_url1, html1, _ = engine.fetch(fac_url)
+        if st1 >= 400:
+            continue
+        # Direct courses if any
+        for r in extract_nagoya_course_links(html1, f_url1, year, fac_hint=fac_lbl or None):
+            collected[r["course_code"]] = r
+        s1 = BeautifulSoup(html1, "lxml")
+        grp_links = [
+            urllib.parse.urljoin(f_url1, a["href"])
+            for a in s1.find_all("a", href=re.compile(rf"\d+_{re.escape(year)}_[A-Za-z0-9]+\.html", re.I))
+        ]
+        for grp_url in grp_links[:page_limit]:
+            st2, f_url2, html2, _ = engine.fetch(grp_url)
+            diag.update({"http_status": st2, "final_url": f_url2, "body_snippet": html2[:500]})
+            if st2 >= 400:
+                continue
+            diag["pages_crawled"] += 1
+            for r in extract_nagoya_course_links(html2, f_url2, year, fac_hint=fac_lbl or None):
+                collected[r["course_code"]] = r
+            if delay > 0:
+                time.sleep(delay)
+
+    courses = list(collected.values())
+    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes or set(), max_details=max_details)
+    return courses, diag
+
+
+def run_self_test() -> None:
+    rows = extract_nagoya_course_links(
+        '<a href="./00_2026_W11000061211.html">大学での学び基礎論</a>',
+        "https://syllabus.adm.nagoya-u.ac.jp/data/2026/00_2026_W1100.html",
+        "2026",
+    )
+    assert len(rows) == 1 and rows[0]["course_code"] == "W11000061211"
+    print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
+
+
+def main() -> None:
+    args = base.build_common_arg_parser(UNIV_ID).parse_args()
+    if args.self_test:
+        run_self_test()
+        return
+    summary = base.run_crawler_pipeline(
+        univ_id=UNIV_ID,
+        engine_name=ENGINE_NAME,
+        grade=GRADE,
+        year=args.year,
+        mode=args.mode,
+        skip_existing=args.skip_existing,
+        max_faculties=args.max_faculties,
+        max_pages=args.max_pages,
+        max_details=args.max_details,
+        delay=args.delay,
+        dry_run=args.dry_run,
+        crawl_fn=crawl_courses,
+    )
+    if summary["status"] != "ok":
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

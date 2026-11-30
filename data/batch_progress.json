@@ -29,6 +29,27 @@
         "meiji"
       ],
       "failed": []
+    },
+    "3": {
+      "updated_at": "2026-11-30T17:01:00.185206+00:00",
+      "univs": [
+        "aoyama",
+        "waseda",
+        "toyo",
+        "tohoku",
+        "hokudai",
+        "nagoya"
+      ],
+      "passed": [
+        "aoyama",
+        "tohoku",
+        "hokudai",
+        "nagoya"
+      ],
+      "failed": [
+        "waseda",
+        "toyo"
+      ]
     }
   },
   "universities": {
@@ -248,6 +269,150 @@
       "final_url": "https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja",
       "error": "",
       "elapsed_sec": 46.45
+    },
+    "aoyama": {
+      "univ_id": "aoyama",
+      "engine": "aspnet_get_query",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3315,
+      "sample_rakutan_scores": [
+        85,
+        50,
+        50,
+        35,
+        55
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 85
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.aoyama.ac.jp/",
+      "error": "",
+      "elapsed_sec": 13.02
+    },
+    "waseda": {
+      "univ_id": "waseda",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "HTTPSConnectionPool(host='www.wsl.waseda.jp', port=443): Max retries exceeded with url: /syllabus/JAA101.php (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x22862cdca50>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)'))",
+      "dom_snippet": "d by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x22862cdca50>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"waseda\", \"engine\": \"custom_php_get_post\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='www.wsl.waseda.jp', port=443): Max retries exceeded with url: /syllabus/JAA101.php (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x22862cdca50>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)'))\", \"elapsed_sec\": 20.02}\n\n"
+    },
+    "toyo": {
+      "univ_id": "toyo",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\nCall log:\n  - navigating to \"https://g-sys.toyo.ac.jp/syllabus/\", waiting until \"domcontentloaded\"\n",
+      "dom_snippet": "[FAILED] univ=toyo engine=toyonet_g reason=Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\nCall log:\n  - navigating to \"https://g-sys.toyo.ac.jp/syllabus/\", waiting until \"domcontentloaded\"\n courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"toyo\", \"engine\": \"toyonet_g\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\\nCall log:\\n  - navigating to \\\"https://g-sys.toyo.ac.jp/syllabus/\\\", waiting until \\\"domcontentloaded\\\"\\n\", \"elapsed_sec\": 2.96}\n\n"
+    },
+    "tohoku": {
+      "univ_id": "tohoku",
+      "engine": "quicksyllabus_js",
+      "status": "ok",
+      "crawled": 10,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 1386,
+      "sample_rakutan_scores": [
+        75,
+        65,
+        75,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": 60,
+        "participation_ratio": 40,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 75
+      },
+      "http_status": 200,
+      "final_url": "https://qsl.cds.tohoku.ac.jp/syllabus/search?type=bungaku&year=2026",
+      "error": "",
+      "elapsed_sec": 9.5
+    },
+    "hokudai": {
+      "univ_id": "hokudai",
+      "engine": "aspnet_webforms",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 1583,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://gakumu.academic.hokudai.ac.jp/Portal/Public/Syllabus/SearchMain.aspx",
+      "error": "",
+      "elapsed_sec": 43.41
+    },
+    "nagoya": {
+      "univ_id": "nagoya",
+      "engine": "static_html",
+      "status": "ok",
+      "crawled": 6,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3042,
+      "sample_rakutan_scores": [
+        70,
+        85,
+        85,
+        85,
+        85
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.adm.nagoya-u.ac.jp/data/2026/00_2026_W1100.html",
+      "error": "",
+      "elapsed_sec": 6.31
     }
   }
 }
