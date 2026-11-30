@@ -107,6 +107,7 @@ import {
   getInitialDemoPosts,
 } from '@/data/seed';
 import { CourseSearchSheet } from '@/components/CourseSearchSheet';
+import { TimetableImportModal } from '@/components/TimetableImportModal';
 import { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import { KomaTomoChapter } from '@/components/KomaTomoChapter';
 import { AttConsentModal } from '@/components/AttConsentModal';
@@ -233,6 +234,7 @@ export default function KomaNaviAppPage() {
   const [syllabusCourses, setSyllabusCourses] = useState<SyllabusCourseEntry[]>(RITSUMEI_SYLLABUS);
   const [courseCatalog, setCourseCatalog] = useState<CourseCatalogItem[]>(ALL_INITIAL_COURSE_CATALOG);
   const [courseSearchOpen, setCourseSearchOpen] = useState(false);
+  const [searchTriggeredImportOpen, setSearchTriggeredImportOpen] = useState(false);
   const [courseSearchQuery, setCourseSearchQuery] = useState('');
   const [courseSearchTargetCode, setCourseSearchTargetCode] = useState<string | null>(null);
   const [showTutorial, setShowTutorial] = useState(false);
@@ -2354,6 +2356,10 @@ export default function KomaNaviAppPage() {
             setCourseSearchTargetCode(null);
           }}
           onAddToTimetable={handleAddSingleCourse}
+          onOpenTimetableImport={() => {
+            setCourseSearchOpen(false);
+            setSearchTriggeredImportOpen(true);
+          }}
           onAddCourseReview={(courseCode, review) => {
             const communityRank = formatCommunityRankLabel(exp, uni, peerDriftPts);
             setCourseCatalog((prev) =>
@@ -2408,6 +2414,36 @@ export default function KomaNaviAppPage() {
           }}
           onUpdateCourseTips={handleUpdateCourseTips}
           onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
+        />
+      )}
+
+      {searchTriggeredImportOpen && (
+        <TimetableImportModal
+          uni={uni}
+          activePlan={activePlan}
+          byokAiProvider={byokAiProvider}
+          byokApiKey={byokGeminiKey}
+          onClose={() => setSearchTriggeredImportOpen(false)}
+          onApplyCourses={(imported) => {
+            const stamped: TimetableCourse[] = imported.map((c, idx) => ({
+              ...c,
+              id: `imp_${Date.now()}_${idx}`,
+            }));
+            setPlans((prev) => {
+              const existing = prev[activePlan] ?? [];
+              const importedKeys = new Set(stamped.map((x) => `${x.day}-${x.period}`));
+              const kept = existing.filter((x) => !importedKeys.has(`${x.day}-${x.period}`));
+              return { ...prev, [activePlan]: [...kept, ...stamped] };
+            });
+            showToast(`Plan ${activePlan} に ${stamped.length}科目を取り込みました`);
+            const remotePlanId = remotePlanIds[activePlan];
+            if (sessionUserId && remotePlanId) {
+              for (const c of imported) {
+                void addRemoteTimetableCourse(remotePlanId, c);
+              }
+            }
+            setSearchTriggeredImportOpen(false);
+          }}
         />
       )}
 

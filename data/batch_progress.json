@@ -1,12 +1,22 @@
 {
   "batches": {
     "1": {
-      "updated_at": "2026-11-30T09:57:24.133515+00:00",
+      "updated_at": "2026-11-30T18:21:32.563202+00:00",
       "univs": [
-        "utokyo"
+        "ritsumeikan",
+        "chuo",
+        "kyoto",
+        "utokyo",
+        "doshisha",
+        "kansai"
       ],
       "passed": [
-        "utokyo"
+        "ritsumeikan",
+        "chuo",
+        "kyoto",
+        "utokyo",
+        "doshisha",
+        "kansai"
       ],
       "failed": []
     },
@@ -114,7 +124,7 @@
       ]
     },
     "7": {
-      "updated_at": "2026-11-30T17:53:44.002712+00:00",
+      "updated_at": "2026-11-30T18:24:56.780834+00:00",
       "univs": [
         "niigata",
         "shinshu",
@@ -132,6 +142,31 @@
       "failed": [
         "kumamoto",
         "chibatech"
+      ]
+    },
+    "8": {
+      "updated_at": "2026-11-30T18:18:02.929527+00:00",
+      "univs": [
+        "kyotosangyo",
+        "ryukoku",
+        "konan",
+        "meijigakuin",
+        "omu",
+        "keio",
+        "tokai",
+        "tsukuba"
+      ],
+      "passed": [
+        "ryukoku",
+        "meijigakuin",
+        "keio",
+        "tokai",
+        "tsukuba"
+      ],
+      "failed": [
+        "kyotosangyo",
+        "konan",
+        "omu"
       ]
     }
   },
@@ -1022,6 +1057,460 @@
       "final_url": "https://lms.ealps.shinshu-u.ac.jp/syllabus/l/index.html",
       "error": "",
       "elapsed_sec": 13.74
+    },
+    "kyotosangyo": {
+      "univ_id": "kyotosangyo",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "HTTPSConnectionPool(host='syllabus.kyoto-su.ac.jp', port=443): Max retries exceeded with url: /syllabus_search/ (Caused by NewConnectionError(\"HTTPSConnection(host='syllabus.kyoto-su.ac.jp', port=443): Failed to establish a new connection: [WinError 10061] 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다\"))",
+      "dom_snippet": "ctionError(\"HTTPSConnection(host='syllabus.kyoto-su.ac.jp', port=443): Failed to establish a new connection: [WinError 10061] 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다\")) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kyotosangyo\", \"engine\": \"jsp_session\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='syllabus.kyoto-su.ac.jp', port=443): Max retries exceeded with url: /syllabus_search/ (Caused by NewConnectionError(\\\"HTTPSConnection(host='syllabus.kyoto-su.ac.jp', port=443): Failed to establish a new connection: [WinError 10061] 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다\\\"))\", \"elapsed_sec\": 2.43}\n\n"
+    },
+    "konan": {
+      "univ_id": "konan",
+      "status": "blocked_3x",
+      "http_status": 200,
+      "final_url": "https://spoon.adm.konan-u.ac.jp/maintenance.html",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "[FAILED] univ=konan engine=unipa_guest reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://spoon.adm.konan-u.ac.jp/maintenance.html\n  body[:500]='現在、甲南大学授業支援システム（My KONAN）はメンテナンス中です。\\n\\n毎日、深夜2時～5時30分はメンテナンスのため利用できません。\\n\\n甲南大学ホームページ\\n\\n甲南大学教務部'\n[SUMMARY_JSON] {\"univ_id\": \"konan\", \"engine\": \"unipa_guest\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://spoon.adm.konan-u.ac.jp/maintenance.html\", \"error\": \"empty_course_list\", \"elapsed_sec\": 2.8}\n\n"
+    },
+    "meijigakuin": {
+      "univ_id": "meijigakuin",
+      "engine": "unias_v2",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 7426,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": 50,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://askyomu.meijigakuin.ac.jp/unias/UnSSOLoginControlFree",
+      "error": "",
+      "elapsed_sec": 44.22
+    },
+    "omu": {
+      "univ_id": "omu",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "HTTPSConnectionPool(host='catalog.sp.omu.ac.jp', port=443): Max retries exceeded with url: /robots.txt (Caused by ConnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x17068cee810>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)'))",
+      "dom_snippet": "onnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x17068cee810>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"omu\", \"engine\": \"excluded_outage_policy\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='catalog.sp.omu.ac.jp', port=443): Max retries exceeded with url: /robots.txt (Caused by ConnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x17068cee810>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.05}\n\n"
+    },
+    "keio": {
+      "univ_id": "keio",
+      "engine": "excluded_prohibited",
+      "status": "ok",
+      "crawled": 9,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 62,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://www.students.keio.ac.jp/hy/class/registration/",
+      "error": "",
+      "elapsed_sec": 20.14
+    },
+    "tokai": {
+      "univ_id": "tokai",
+      "engine": "excluded_login_tips",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 56,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://www.u-tokai.ac.jp/ud-tourism/dpt-tourism/curriculum/",
+      "error": "",
+      "elapsed_sec": 8.14
+    },
+    "tsukuba": {
+      "univ_id": "tsukuba",
+      "engine": "kdb_excel_csv",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 538,
+      "sample_rakutan_scores": [
+        75,
+        75,
+        75,
+        75,
+        75
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "ハイブリッド",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 75
+      },
+      "http_status": 200,
+      "final_url": "https://kdb.tsukuba.ac.jp/",
+      "error": "",
+      "elapsed_sec": 0.33
+    },
+    "ryukoku": {
+      "univ_id": "ryukoku",
+      "engine": "acrsw_guest",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 2927,
+      "sample_rakutan_scores": [
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": true,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 50
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.ws.ryukoku.ac.jp/acrsw/Syld110/SYLD110Init.do?id=6677748149554316452616042410",
+      "error": "",
+      "elapsed_sec": 77.49
+    },
+    "ritsumeikan": {
+      "univ_id": "ritsumeikan",
+      "engine": "salesforce_spa",
+      "status": "ok",
+      "crawled": 11,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 2212,
+      "sample_rakutan_scores": [
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": true,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 50,
+        "language": "日本語"
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.ritsumei.ac.jp/syllabus/s/?language=ja",
+      "error": "",
+      "elapsed_sec": 31.14
+    },
+    "chuo": {
+      "univ_id": "chuo",
+      "engine": "static_ssr_get",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 2462,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.chuo-u.ac.jp/syllabus/conditions-result/?search=search&pageID=1",
+      "error": "",
+      "elapsed_sec": 11.17
+    },
+    "kyoto": {
+      "univ_id": "kyoto",
+      "engine": "kulasis",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 1248,
+      "sample_rakutan_scores": [
+        70,
+        75,
+        35,
+        75,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": 50,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://www.k.kyoto-u.ac.jp/external/open_syllabus/all",
+      "error": "",
+      "elapsed_sec": 21.84
+    },
+    "doshisha": {
+      "univ_id": "doshisha",
+      "engine": "js_botcheck_static_detail",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 3758,
+      "sample_rakutan_scores": [
+        85,
+        85,
+        85,
+        85,
+        85
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 85
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.doshisha.ac.jp/",
+      "error": "",
+      "elapsed_sec": 42.84
+    },
+    "kansai": {
+      "univ_id": "kansai",
+      "engine": "standard_html_form",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 2669,
+      "sample_rakutan_scores": [
+        65,
+        70,
+        65,
+        65,
+        65
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": true,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 65
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus3.jm.kansai-u.ac.jp/syllabus/search/kamoku/Kyouyou/Kyouyou.html",
+      "error": "",
+      "elapsed_sec": 18.68
+    },
+    "niigata": {
+      "univ_id": "niigata",
+      "engine": "campussquare",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 2192,
+      "sample_rakutan_scores": [
+        85,
+        85,
+        85,
+        85,
+        85
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "オンライン",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 85
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.niigata-u.ac.jp/campus-sy/campussquare.do?_flowExecutionKey=_c2A0358BB-7A0A-5074-F200-F558B9E849D4_k1C815EBF-D3C8-D350-DB96-220E9AB2F5F4",
+      "error": "",
+      "elapsed_sec": 18.98
+    },
+    "fukuoka": {
+      "univ_id": "fukuoka",
+      "engine": "php_post_form",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 1946,
+      "sample_rakutan_scores": [
+        50,
+        50,
+        50,
+        70,
+        40
+      ],
+      "sample_tags": {
+        "exam_ratio": 60,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": true,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 50
+      },
+      "http_status": 200,
+      "final_url": "https://acex.jsysneo.fukuoka-u.ac.jp/kyogaku/syllabus/syllabus/public_html/list_public.php",
+      "error": "",
+      "elapsed_sec": 19.68
+    },
+    "teikyo": {
+      "univ_id": "teikyo",
+      "engine": "campussquare",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 7087,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://syllabus.cs.teikyo-u.ac.jp/syllabus/campussquare.do?_flowExecutionKey=_c124D5AF1-8EB1-37D4-E6C6-491C7957A5FE_k2C476092-CFC1-D30E-8D20-D4005C477785",
+      "error": "",
+      "elapsed_sec": 31.92
+    },
+    "kumamoto": {
+      "univ_id": "kumamoto",
+      "status": "blocked_3x",
+      "http_status": null,
+      "final_url": "",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "HTTPSConnectionPool(host='syllabus.kumamoto-u.ac.jp', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x2758c29e050>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)'))",
+      "dom_snippet": "tError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x2758c29e050>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kumamoto\", \"engine\": \"static_ssr_get\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='syllabus.kumamoto-u.ac.jp', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x2758c29e050>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.05}\n\n"
+    },
+    "chibatech": {
+      "univ_id": "chibatech",
+      "status": "blocked_3x",
+      "http_status": 503,
+      "final_url": "https://portal.chibatech.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "[FAILED] univ=chibatech engine=unipa_guest reason=empty_course_list courses=0 avg_chars=0 status_code=503 final_url=https://portal.chibatech.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml\n  body[:500]='申し訳ございません。ただいまサービス停止中です。（毎日 AM2：00～5：00）'\n[SUMMARY_JSON] {\"univ_id\": \"chibatech\", \"engine\": \"unipa_guest\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 503, \"final_url\": \"https://portal.chibatech.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml\", \"error\": \"empty_course_list\", \"elapsed_sec\": 4.09}\n\n"
     }
   }
 }

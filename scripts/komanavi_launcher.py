@@ -106,7 +106,12 @@ def make_runner_id() -> str:
 def load_crawlable_universities() -> List[Dict[str, Any]]:
     with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)
-    return [u for u in data.get("universities", []) if u.get("allows_auto_crawl")]
+    univs = []
+    for u in data.get("universities", []):
+        dedicated = os.path.join(CRAWLERS_DIR, f"{u['id']}_sync.py")
+        if u.get("allows_auto_crawl") or os.path.exists(dedicated):
+            univs.append(u)
+    return univs
 
 
 def filter_by_pc_shard(univs: List[Dict[str, Any]], shard: str) -> List[Dict[str, Any]]:
@@ -250,6 +255,7 @@ def check_db_size_guard(
 # ---------------------------------------------------------------------------
 def build_crawl_command(u: Dict[str, Any], year: str, max_pages: int = 0, delay: float = 1.0) -> List[str]:
     uid = u["id"]
+    eff_delay = max(float(delay), 2.0) if uid == "omu" else delay
     # Prefer dedicated Phase B crawler under scripts/crawlers/<univ_id>_sync.py if present
     dedicated = os.path.join(CRAWLERS_DIR, f"{uid}_sync.py")
     if os.path.exists(dedicated):
@@ -261,7 +267,7 @@ def build_crawl_command(u: Dict[str, Any], year: str, max_pages: int = 0, delay:
             "--max-pages",
             str(max_pages),
             "--delay",
-            str(delay),
+            str(eff_delay),
         ]
 
     if uid == "ritsumeikan":

@@ -8,6 +8,8 @@ import type { CourseCategory, TimetableCourse, UniversityName } from '@/types/ko
 
 export const OCR_CROWDSOURCED_UNI_IDS = [
   'keio',
+  'tokai',
+  'omu',
   'ynu',
   'chibatech',
   'teikyo',

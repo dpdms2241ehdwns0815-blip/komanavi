@@ -337,7 +337,13 @@ def run_self_test() -> None:
     tmp_env_path = None
     orig_url = os.environ.get("SUPABASE_URL")
     orig_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    orig_http_proxy = os.environ.get("HTTP_PROXY")
+    orig_https_proxy = os.environ.get("HTTPS_PROXY")
+    orig_http_proxy_l = os.environ.get("http_proxy")
+    orig_https_proxy_l = os.environ.get("https_proxy")
     try:
+        for pk in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+            os.environ.pop(pk, None)
         mock_url = f"http://127.0.0.1:{port}"
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".env", delete=False) as tf:
             tf.write(f'# comment\nSUPABASE_URL="{mock_url}"\nSUPABASE_SERVICE_ROLE_KEY=test-secret-key\n')
@@ -382,6 +388,16 @@ def run_self_test() -> None:
             os.environ["SUPABASE_SERVICE_ROLE_KEY"] = orig_key
         else:
             os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
+        for pk, ov in (
+            ("HTTP_PROXY", orig_http_proxy),
+            ("HTTPS_PROXY", orig_https_proxy),
+            ("http_proxy", orig_http_proxy_l),
+            ("https_proxy", orig_https_proxy_l),
+        ):
+            if ov is not None:
+                os.environ[pk] = ov
+            else:
+                os.environ.pop(pk, None)
 
 
 def main() -> None:

@@ -11,6 +11,7 @@ import {
   type ByokExclusiveToolId,
 } from '@/lib/aiClient';
 import { getUniversityId } from '@/lib/komanaviService';
+import { getUniversityMeta } from '@/data/universities';
 import {
   getCourseAiTipsV10,
   searchCoursesV10,
@@ -38,6 +39,7 @@ interface CourseSearchSheetProps {
   byokApiKey?: string;
   onClose: () => void;
   onAddToTimetable: (course: Omit<TimetableCourse, 'id'>) => void;
+  onOpenTimetableImport?: () => void;
   onAddCourseReview: (
     courseCode: string,
     review: {
@@ -79,6 +81,7 @@ export function CourseSearchSheet({
   byokApiKey = '',
   onClose,
   onAddToTimetable,
+  onOpenTimetableImport,
   onAddCourseReview,
   onUpdateCourseTips,
   onOpenLegalReport,
@@ -108,6 +111,15 @@ export function CourseSearchSheet({
   const [byokToolRunning, setByokToolRunning] = useState<ByokExclusiveToolId | null>(null);
   const [byokToolOutput, setByokToolOutput] = useState<{ title: string; text: string; model?: string } | null>(null);
   const autoRequestedIdsRef = useRef<Set<string>>(new Set());
+  const uniId = (getUniversityMeta(uni)?.id ?? '').toLowerCase();
+  const showByodBanner = ['keio', 'tokai', 'omu'].includes(uniId);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualTitle, setManualTitle] = useState('');
+  const [manualDay, setManualDay] = useState<number>(0);
+  const [manualPeriod, setManualPeriod] = useState<number>(1);
+  const [manualProf, setManualProf] = useState('');
+  const [manualRoom, setManualRoom] = useState('');
+  const [manualCredits, setManualCredits] = useState<number>(2);
 
   useEffect(() => {
     setSelectedCode(initialCourseCode);
@@ -381,6 +393,128 @@ export function CourseSearchSheet({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
+            {!activeCourse && showByodBanner && (
+              <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[12px] font-bold text-[#111111]">
+                      📷 時間割スクショ自動登録(OCR) / 授業手動登録
+                    </div>
+                    <p className="text-[10.5px] text-[#71717A] leading-relaxed mt-0.5">
+                      {uni}は認証付きポータル保護対象のため、公開カタログ検索とあわせて時間割スクショのAI自動読み取り・手動授業登録をご利用いただけます。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {onOpenTimetableImport && (
+                    <button
+                      type="button"
+                      onClick={onOpenTimetableImport}
+                      className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
+                    >
+                      📷 時間割スクショ自動登録(OCR)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setManualOpen((v) => !v)}
+                    className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[11px] font-bold hover:border-[#111111] transition smooth-tap"
+                  >
+                    ✏️ {manualOpen ? '手動登録を閉じる' : '授業手動登録'}
+                  </button>
+                </div>
+                {manualOpen && (
+                  <div className="pt-2 border-t border-[#E4E4E7] space-y-2">
+                    <input
+                      type="text"
+                      value={manualTitle}
+                      onChange={(e) => setManualTitle(e.target.value)}
+                      placeholder="授業名 例: マクロ経済学"
+                      className="w-full bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] focus:outline-none focus:border-[#111111]"
+                    />
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <select
+                        value={manualDay}
+                        onChange={(e) => setManualDay(Number(e.target.value))}
+                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-1.5 text-[11px]"
+                      >
+                        {DAYS.slice(0, 6).map((d, idx) => (
+                          <option key={d} value={idx}>
+                            {d}曜
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={manualPeriod}
+                        onChange={(e) => setManualPeriod(Number(e.target.value))}
+                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-1.5 text-[11px]"
+                      >
+                        {[1, 2, 3, 4, 5, 6].map((p) => (
+                          <option key={p} value={p}>
+                            {p}限
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={8}
+                        step={0.5}
+                        value={manualCredits}
+                        onChange={(e) => setManualCredits(Number(e.target.value) || 2)}
+                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-1.5 text-[11px]"
+                        placeholder="単位"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        value={manualProf}
+                        onChange={(e) => setManualProf(e.target.value)}
+                        placeholder="担当教員 (任意)"
+                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px]"
+                      />
+                      <input
+                        type="text"
+                        value={manualRoom}
+                        onChange={(e) => setManualRoom(e.target.value)}
+                        placeholder="教室 (任意)"
+                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const title = manualTitle.trim();
+                        if (!title) return;
+                        onAddToTimetable({
+                          day: manualDay,
+                          period: manualPeriod,
+                          name: title,
+                          room: manualRoom.trim() || '未定',
+                          prof: manualProf.trim() || '担当教員未設定',
+                          credits: manualCredits || 2,
+                          colorIdx: (manualDay + manualPeriod) % 6,
+                          grade: 'A',
+                          category: '専門選択',
+                          courseCode: `MAN-${Date.now().toString(36).toUpperCase()}`,
+                          absences: 0,
+                          examInfo: '手動登録',
+                          reviews: [],
+                        });
+                        setManualTitle('');
+                        setManualProf('');
+                        setManualRoom('');
+                        setManualOpen(false);
+                      }}
+                      className="w-full py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
+                    >
+                      + Plan {activePlan} に手動追加
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             {!activeCourse ? (
               filtered.length === 0 && matchingProfessors.length === 0 ? (
                 <div className="py-12 text-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
