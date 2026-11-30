@@ -1,10 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
-import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile } from '@/data/constants';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
+import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { GEMINI_FREE_KEY_URL, USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
+import { loadLocalProRewardStatus, type ProRewardStatus } from '@/lib/iapService';
+import { isMasterUniversityEmail } from '@/lib/komanaviService';
 import type { LegalDocTab } from '@/data/legalDocuments';
+import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { UserAvatar } from '@/components/UserAvatar';
 import type { AccountRoleMode, ByokAiProvider, FontPresetId, ThemeMode, UniversityName } from '@/types/komanavi';
 
@@ -162,6 +167,10 @@ interface MyPageOverlayProps {
   onUploadPhoto: (dataUrl: string) => void;
   onRemovePhoto: () => void;
   onSaveNickname: (nick: string) => void;
+  onChangeFaculty?: (faculty: string) => void;
+  onChangeYear?: (year: string) => void;
+  focusSection?: 'byok' | null;
+  onClearFocusSection?: () => void;
   onSelectFontPreset: (id: Exclude<FontPresetId, 'custom'>) => void;
   onLoadCustomFont: (file: File) => void;
   onToggleLocation: () => void;
@@ -217,6 +226,32 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const [byokDraft, setByokDraft] = useState(props.byokGeminiKey);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [highlightByok, setHighlightByok] = useState(false);
+  const byokSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useOverlayLock(confirmDelete, () => setConfirmDelete(false));
+  useOverlayLock(showQrModal, () => setShowQrModal(false));
+
+  useEffect(() => {
+    if (props.focusSection !== 'byok') return;
+    const t = setTimeout(() => {
+      byokSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightByok(true);
+    }, 80);
+    const t2 = setTimeout(() => {
+      setHighlightByok(false);
+      props.onClearFocusSection?.();
+    }, 2400);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(t2);
+    };
+  }, [props.focusSection, props.onClearFocusSection]);
+
+  const facultyOptions = Array.from(
+    new Set([props.faculty, ...getFacultiesForUniversity(props.uni)].filter(Boolean))
+  );
+  const yearOptions = getGradeLabelsForUni(props.uni);
 
   const rankData = computeCampusRankProfile(props.exp, props.uni, props.peerDriftPts ?? 0);
   const rank = rankData.current;
@@ -268,10 +303,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   {props.accountRoleMode === 'obog' ? 'OB/OG卒業生' : '在学認証済'}
                 </span>
                 <span
-                  title="毎年4月に再認証"
+                  title={isMasterUniversityEmail(verifiedEmail) ? 'マスターメール（全大学対応）' : '毎年4月に再認証'}
                   className="px-2 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#71717A] font-num text-[9px] font-semibold shrink-0"
                 >
-                  年次.ac.jp更新
+                  {isMasterUniversityEmail(verifiedEmail) ? 'マスター全大学' : '年次.ac.jp更新'}
                 </span>
               </div>
               <div className="text-[11.5px] text-[#71717A] mt-0.5">
@@ -335,14 +370,50 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               保存
             </button>
           </div>
+
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] font-semibold text-[#71717A] mb-1">学部（{props.uni}）</label>
+              <select
+                value={props.faculty}
+                onChange={(e) => props.onChangeFaculty?.(e.target.value)}
+                className="w-full bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-[#111111]"
+              >
+                {facultyOptions.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold text-[#71717A] mb-1">学年</label>
+              <select
+                value={props.year}
+                onChange={(e) => props.onChangeYear?.(e.target.value)}
+                className="w-full bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none focus:border-[#111111]"
+              >
+                {yearOptions.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
 
-        {/* AI API Integration Card — User Registered API Priority / App Gemini Default */}
-        <div className="p-3.5 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2.5">
+        {/* AI API Integration Card — User Registered API Priority */}
+        <div
+          ref={byokSectionRef}
+          className={`p-3.5 rounded-3xl bg-[#FFFFFF] border space-y-2.5 transition-shadow ${
+            highlightByok ? 'border-[#111111] ring-2 ring-[#111111]/25' : 'border-[#E4E4E7]'
+          }`}
+        >
           <div>
             <div className="text-[12.5px] font-bold text-[#111111]">マイAI API 連携 · Gemini / ChatGPT</div>
             <p className="text-[10.5px] text-[#71717A] mt-0.5">
-              標準AI / 自分のAPI
+              自分のAPIキーを登録するとマイAIチューターや画像解析が使えます
             </p>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -499,6 +570,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             </div>
           </div>
         </button>
+
+        <ReviewBoostBanner status={loadLocalProRewardStatus()} />
 
         <div className="space-y-1.5">
           <div className="px-1 text-[11px] font-bold tracking-wide text-[#71717A]">設定</div>
@@ -674,7 +747,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <span className="text-[#71717A]">›</span>
           </button>
           <button onClick={() => props.onOpenLegalCenter?.('privacy')} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
-            <span className="font-medium text-[#111111]">プライバシーポリシー · APPI準拠</span>
+            <span className="font-medium text-[#111111]">プライバシーポリシー・個人情報保護</span>
             <span className="text-[#71717A]">›</span>
           </button>
           <button onClick={() => props.onOpenLegalCenter?.('copyright')} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">

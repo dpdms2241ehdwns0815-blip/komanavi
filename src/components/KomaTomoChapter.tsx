@@ -14,11 +14,13 @@ import {
   getGradeLabelsForUni,
   normalizeGradeForUni,
 } from '@/data/constants';
+import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { applyPrivacyCaptureProtection, triggerLightHaptic } from '@/lib/native';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { ModalPortal } from '@/components/ModalPortal';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { useOverlayLock } from '@/lib/overlayNavigation';
 import type {
   KomaPhotoItem,
   KomaProfile,
@@ -140,6 +142,21 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [activeKthId, setActiveKthId] = useState<string | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [viewer, setViewer] = useState<{ kthId: string; scene: KomaPhotoItem['scene']; secLeft: number } | null>(null);
+
+  const profileSwipe = useSwipeToClose({ onClose: () => setSheetProfileId(null) });
+  const myEditSwipe = useSwipeToClose({ onClose: () => setMyEditOpen(false) });
+  const msgLikeSwipe = useSwipeToClose({ onClose: () => setMsgLikeTarget(null) });
+  const likeShopSwipe = useSwipeToClose({ onClose: () => setLikeShopOpen(false) });
+
+  useOverlayLock(filterDrawerOpen, () => setFilterDrawerOpen(false), { blockSwipe: false });
+  useOverlayLock(inboxOpen && !activeKthId, () => setInboxOpen(false));
+  useOverlayLock(Boolean(activeKthId), () => setActiveKthId(null));
+  useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
+  useOverlayLock(myEditOpen, () => setMyEditOpen(false));
+  useOverlayLock(asiatoOpen, () => setAsiatoOpen(false));
+  useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
+  useOverlayLock(likeShopOpen, () => setLikeShopOpen(false));
+  useOverlayLock(Boolean(viewer), () => setViewer(null));
 
   useEffect(() => {
     applyPrivacyCaptureProtection(Boolean(viewer));
@@ -645,7 +662,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px] font-semibold"
               >
                 <option value="すべて">学部: すべて</option>
-                {['法学部', '経済学部', '文学部', '理工学部', '映像学部', '経営学部', '国際関係学部'].map((f) => (
+                {getFacultiesForUniversity(props.uni).map((f) => (
                   <option key={f} value={f}>
                     {f}
                   </option>
@@ -900,8 +917,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setMsgLikeTarget(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+            <div ref={msgLikeSwipe.sheetRef} {...msgLikeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+              <div {...msgLikeSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <KomaPhotoAvatar photo={msgLikeTarget.photos[0]} sizeClass="w-8 h-8" />
@@ -1067,8 +1084,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setMyEditOpen(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
-              <div className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
+            <div ref={myEditSwipe.sheetRef} {...myEditSwipe.sheetHandlers} className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform">
+              <div {...myEditSwipe.handleHandlers} className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0 cursor-grab">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#111111]">マイコマ友プロフィール</h3>
                   
@@ -1310,20 +1327,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                       className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold"
                     >
                       {Array.from(
-                        new Set([
-                          props.myFaculty,
-                          '法学部',
-                          '経済学部',
-                          '経営学部',
-                          '商学部',
-                          '文学部',
-                          '理工学部',
-                          '情報理工学部',
-                          '国際関係学部',
-                          '社会学部',
-                          '映像学部',
-                          '教育学部',
-                        ].filter(Boolean))
+                        new Set([props.myFaculty, ...getFacultiesForUniversity(props.uni)].filter(Boolean))
                       ).map((fac) => (
                         <option key={fac} value={fac}>
                           {fac}
@@ -1390,9 +1394,9 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setSheetProfileId(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
+            <div ref={profileSwipe.sheetRef} {...profileSwipe.sheetHandlers} className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform">
               {/* Fixed Top Header (shrink-0) */}
-              <div className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] bg-[#FFFFFF] shrink-0">
+              <div {...profileSwipe.handleHandlers} className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] bg-[#FFFFFF] shrink-0 cursor-grab">
                 <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2" />
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1788,13 +1792,13 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setLikeShopOpen(false)} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3.5">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto" />
+            <div ref={likeShopSwipe.sheetRef} {...likeShopSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3.5 will-change-transform">
+              <div {...likeShopSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-[15.5px] font-bold text-[#111111]">追加いいねパック </h3>
                   <p className="text-[11px] text-[#71717A] whitespace-pre-line leading-[1.68] mt-1">
-                    '毎日10回無料'
+                    1日10回まで送信できます
                   </p>
                 </div>
                 <button

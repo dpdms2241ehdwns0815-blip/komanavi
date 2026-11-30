@@ -9,6 +9,16 @@ import { VisualEditorHost } from '@/components/VisualEditorHost';
 export const metadata: Metadata = {
   title: 'コマナビ',
   description: '在学生専用キャンパススーパーアプリ',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: '/assets/brand/komanavi-logo.jpg',
+    apple: '/assets/brand/komanavi-logo.jpg',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'コマナビ',
+  },
 };
 
 export const viewport: Viewport = {

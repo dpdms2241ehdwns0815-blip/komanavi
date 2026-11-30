@@ -13,6 +13,7 @@ import {
 } from '@/lib/timetableParser';
 import { ModalPortal } from '@/components/ModalPortal';
 import { TimetableOcrUploader } from '@/components/TimetableOcrUploader';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { ByokAiProvider, CourseCategory, PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 interface TimetableImportModalProps {
@@ -38,6 +39,7 @@ export function TimetableImportModal({
   onClose,
   onApplyCourses,
 }: TimetableImportModalProps) {
+  const swipe = useSwipeToClose({ onClose });
   const [tab, setTab] = useState<'file' | 'text'>('file');
   const [rawText, setRawText] = useState('');
   const [drafts, setDrafts] = useState<ParsedCourseDraft[]>([]);
@@ -101,9 +103,9 @@ export function TimetableImportModal({
     <ModalPortal>
       <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-        <div className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
+        <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform">
           <div className="p-5 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-[15.5px] font-bold text-[#111111]">時間割を取り込む · Plan {activePlan}</h3>
@@ -170,7 +172,7 @@ export function TimetableImportModal({
                     onClick={() => setRawText(SAMPLE_PORTAL_TEXT)}
                     className="text-[10.5px] font-semibold text-[#111111] underline underline-offset-4"
                   >
-                    サンプル文を挿入
+                    入力例を試す
                   </button>
                 </div>
                 <textarea

@@ -6,6 +6,8 @@ import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { DmThread, FriendNote, MsgFilter, UniversityName } from '@/types/komanavi';
 
 interface MessagesChapterProps {
@@ -135,6 +137,14 @@ export function MessagesChapter(props: MessagesChapterProps) {
   const [orgName, setOrgName] = useState(`${props.uni} 教務課`);
   const [deptRole, setDeptRole] = useState('教務・学事課');
   const [officialEmail, setOfficialEmail] = useState('');
+
+  const editNoteSwipe = useSwipeToClose({ onClose: () => setEditingNote(false) });
+  const portalSwipe = useSwipeToClose({ onClose: () => setOfficialPortalOpen(false) });
+  const viewNoteSwipe = useSwipeToClose({ onClose: () => setViewingNote(null) });
+
+  useOverlayLock(editingNote, () => setEditingNote(false));
+  useOverlayLock(officialPortalOpen, () => setOfficialPortalOpen(false));
+  useOverlayLock(Boolean(viewingNote), () => setViewingNote(null));
 
   const filters: MsgFilter[] = ['すべて', '友だち', 'サークル', '公式・通知'];
   const filtered = props.dmThreads.filter((t) => filter === 'すべて' || t.category === filter);
@@ -316,8 +326,8 @@ export function MessagesChapter(props: MessagesChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setEditingNote(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+            <div ref={editNoteSwipe.sheetRef} {...editNoteSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+              <div {...editNoteSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#111111]">自分のメモ</h3>
@@ -508,8 +518,8 @@ export function MessagesChapter(props: MessagesChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setOfficialPortalOpen(false)} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto" />
+            <div ref={portalSwipe.sheetRef} {...portalSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3 will-change-transform">
+              <div {...portalSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <UniversityLogo uni={props.uni} sizeClass="w-8 h-8" />
@@ -566,7 +576,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                 }}
                 className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
               >
-                公式アカウント認証を申請・プレビュー反映
+                公式アカウント認証を申請
               </button>
             </div>
           </div>
@@ -578,8 +588,8 @@ export function MessagesChapter(props: MessagesChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setViewingNote(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+            <div ref={viewNoteSwipe.sheetRef} {...viewNoteSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+              <div {...viewNoteSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
                   <UserAvatar doodleIdx={viewingNote.doodleIdx} sizeClass="w-10 h-10" />

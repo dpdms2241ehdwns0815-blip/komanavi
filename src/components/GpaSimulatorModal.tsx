@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { COURSE_CATEGORIES, GPA_SCALES, getGradePoints } from '@/data/constants';
+import { COURSE_CATEGORIES, GPA_SCALES, getEffectiveCourseGrade, getGradePoints } from '@/data/constants';
 import { ModalPortal } from '@/components/ModalPortal';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { CourseCategory, GpaScaleId, GraduationSettings, PlanCode, TimetableCourse } from '@/types/komanavi';
 
 interface GpaSimulatorModalProps {
@@ -20,6 +21,7 @@ export function GpaSimulatorModal({
   onUpdateSettings,
   onClose,
 }: GpaSimulatorModalProps) {
+  const swipe = useSwipeToClose({ onClose });
   const scaleSpec = GPA_SCALES[settings.gpaScale];
 
   let gpaCredits = 0;
@@ -40,12 +42,13 @@ export function GpaSimulatorModal({
     const cat = c.category ?? '専門選択';
     currentByCat[cat] += cr;
 
-    const pts = getGradePoints(c.grade, settings.gpaScale, c.passFail);
+    const pts = getGradePoints(getEffectiveCourseGrade(c), settings.gpaScale, c.passFail);
     if (pts !== null) {
       gpaCredits += cr;
       gpaWeighted += cr * pts;
     }
   }
+  const confirmedCount = courses.filter((c) => Boolean(c.actualGrade)).length;
 
   const termGpa = gpaCredits > 0 ? gpaWeighted / gpaCredits : 0;
   const earnedTotal = Object.values(settings.earnedByCategory).reduce((a, b) => a + b, 0);
@@ -68,9 +71,9 @@ export function GpaSimulatorModal({
     <ModalPortal>
       <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-        <div className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
+        <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform">
           <div className="p-5 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-[15.5px] font-bold text-[#111111]">単位・GPA詳細シミュレーター</h3>
@@ -82,7 +85,7 @@ export function GpaSimulatorModal({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-4">
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-4">
             {/* Scale Selector */}
             <div>
               <div className="text-[11px] font-bold text-[#71717A] mb-1.5">GPA計算方式</div>
@@ -106,7 +109,9 @@ export function GpaSimulatorModal({
             {/* Summary KPI Cards */}
             <div className="grid grid-cols-3 gap-2">
               <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center">
-                <div className="text-[9.5px] text-[#71717A]">今期予想 · Plan {activePlan}</div>
+                <div className="text-[9.5px] text-[#71717A]">
+                  {confirmedCount > 0 ? `今期実績(${confirmedCount}確定)` : `今期予想 · Plan ${activePlan}`}
+                </div>
                 <div className="font-num text-[17px] font-bold text-[#111111] mt-0.5">
                   {termGpa.toFixed(2)}
                 </div>

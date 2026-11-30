@@ -13,7 +13,9 @@ export interface ParsedCourseDraft {
   colorIdx: number;
 }
 
-const APP_DEFAULT_GEMINI_KEY = process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '';
+// Production static bundles route default AI calls via Supabase Edge Functions so keys are never shipped client-side.
+const APP_DEFAULT_GEMINI_KEY =
+  process.env.NODE_ENV !== 'production' ? (process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '') : '';
 
 const DAY_CHAR_TO_IDX: Record<string, number> = {
   月: 0,

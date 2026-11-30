@@ -92,9 +92,9 @@ export async function registerNativePushToken(params: {
   if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;
   const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
   try {
-    const perm = await PushNotifications.requestPermissions();
-    if (perm.receive !== 'granted') return;
-    await PushNotifications.register();
+    const perm = await PushNotifications.requestPermissions().catch(() => null);
+    if (!perm || perm.receive !== 'granted') return;
+    await PushNotifications.register().catch(() => undefined);
     await PushNotifications.addListener('registration', async (tokenObj) => {
       await supabase?.from('push_tokens').upsert({
         user_id: params.userId,
@@ -106,6 +106,9 @@ export async function registerNativePushToken(params: {
         dm_enabled: true,
         updated_at: new Date().toISOString(),
       });
+    });
+    await PushNotifications.addListener('registrationError', () => {
+      // Ignore safely when APNs / FCM google-services.json is not yet provisioned
     });
   } catch {
     // Ignore if push capabilities not yet signed in Xcode/Android

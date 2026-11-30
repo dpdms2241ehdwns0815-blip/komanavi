@@ -1,12 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { DOODLE_LIST, UNIS, getGradeLabelsForUni } from '@/data/constants';
 import { TOP30_UNIVERSITIES, findWaitlistedMasterUniversity, getUniversityMeta, searchTop30Universities } from '@/data/universities';
+import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import type { LegalDocTab } from '@/data/legalDocuments';
-import { readClipboardOtp } from '@/lib/native';
+import {
+  checkRealOsPermissions,
+  readClipboardOtp,
+  requestRealOsPermission,
+  type OsPermissionKey,
+  type OsPermissionState,
+} from '@/lib/native';
 import {
   checkAccountDeletionCooldown,
+  isMasterUniversityEmail,
+  MASTER_UNIVERSITY_EMAIL,
+  OTP_LENGTH,
+  OTP_RESEND_COOLDOWN_SEC,
   recoverDeletedAccount,
   requestUniversityEmailOtp,
   submitUniversityUpdateRequest,
@@ -16,6 +27,7 @@ import { LegalCenterModal } from '@/components/LegalCenterModal';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
+import { useOverlayLock } from '@/lib/overlayNavigation';
 import type { UniversityName } from '@/types/komanavi';
 
 interface OnboardingViewProps {
@@ -49,51 +61,6 @@ interface OnboardingViewProps {
   onToast: (msg: string) => void;
 }
 
-type PermissionPopupKey = 'location' | 'push' | 'calendar' | 'clipboard' | 'camera';
-
-const PERM_POPUP_CONFIG: Record<
-  PermissionPopupKey,
-  {
-    title: string;
-    subtitle: string;
-    detail: string;
-    safeNote: string;
-  }
-> = {
-  location: {
-    title: '位置情報アクセスを許可しますか？',
-    subtitle: 'キャンパス公開スペース · 入域〜退出まで自動公開',
-    detail: 'アプリを閉じている間も、設定したキャンパス公開スペースへ入った瞬間から出るまで自動で位置を共有し、外へ出ると自動で非公開になります。',
-    safeNote: '公開スペース外では位置情報を一切表示・追跡しません。APPI準拠。',
-  },
-  push: {
-    title: '通知の送信を許可しますか？',
-    subtitle: '1限15分前アラーム & DM・休講通知',
-    detail: '1限開始15分前の通知、新着DM、大学公式の休講・履修連絡をお知らせします。',
-    safeNote: '通知種別ごとにいつでもマイページから変更できます。',
-  },
-  calendar: {
-    title: 'OSカレンダー連携を許可しますか？',
-    subtitle: '時間割・試験日を端末カレンダーと同期',
-    detail: '登録した時間割や期末試験日程をiOS/Android標準カレンダーへ書き出し連携できます。',
-    safeNote: '他のプライベート予定の読み取りは行いません。',
-  },
-  clipboard: {
-    title: 'クリップボード読取を許可しますか？',
-    subtitle: '大学メール認証コード自動貼付',
-    detail: 'メールアプリでコピーした6桁の確認コードをStep 2で自動入力するために使用します。',
-    safeNote: '認証操作時以外にクリップボード履歴を保存しません。',
-  },
-  camera: {
-    title: 'カメラ・写真ライブラリを許可しますか？',
-    subtitle: '時間割AI取込・プロフィール画像',
-    detail: '大学ポータルの時間割画像・PDF解析、および任意アイコン設定に使用します。',
-    safeNote: '解析・アイコン設定のみに利用し第三者へ共有しません。',
-  },
-};
-
-const POPUP_ORDER: PermissionPopupKey[] = ['location', 'push', 'calendar', 'clipboard', 'camera'];
-
 export function OnboardingView(props: OnboardingViewProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [uniQuery, setUniQuery] = useState('');
@@ -104,15 +71,72 @@ export function OnboardingView(props: OnboardingViewProps) {
   const [otpSent, setOtpSent] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [cooldownDaysLeft, setCooldownDaysLeft] = useState<number | null>(null);
   const [otpDeliveryHint, setOtpDeliveryHint] = useState<string | null>(null);
   const [otp, setOtp] = useState('');
-  const [showClipboardPrompt, setShowClipboardPrompt] = useState(false);
+  const [resendLeft, setResendLeft] = useState(0);
+  const [nicknameError, setNicknameError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const t = setTimeout(() => setResendLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendLeft]);
 
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [activePermPopup, setActivePermPopup] = useState<PermissionPopupKey | null>(null);
-  const [popupQueueIdx, setPopupQueueIdx] = useState<number | null>(null);
+  const [osPermStates, setOsPermStates] = useState<Record<OsPermissionKey, OsPermissionState>>({
+    location: 'prompt',
+    push: 'prompt',
+    camera: 'prompt',
+    clipboard: 'prompt',
+    calendar: 'granted',
+  });
+  const [requestingPerm, setRequestingPerm] = useState<OsPermissionKey | null>(null);
+
+  useOverlayLock(step > 1, () => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : 1)), { blockSwipe: false });
+  useOverlayLock(pickerOpen, () => setPickerOpen(false));
+  useOverlayLock(Boolean(legalModalTab), () => setLegalModalTab(null));
+
+  const setAppPermValue = useCallback(
+    (k: OsPermissionKey, allow: boolean) => {
+      const current =
+        k === 'location'
+          ? props.permLocation
+          : k === 'push'
+            ? props.permPush
+            : k === 'calendar'
+              ? props.permCalendar
+              : k === 'clipboard'
+                ? props.permClipboard
+                : props.permCamera;
+      if (current === allow) return;
+      if (k === 'location') props.onToggleLocation();
+      else if (k === 'push') props.onTogglePush();
+      else if (k === 'calendar') props.onToggleCalendar();
+      else if (k === 'clipboard') props.onToggleClipboard();
+      else props.onToggleCamera();
+    },
+    [props]
+  );
+
+  useEffect(() => {
+    if (step !== 4) return;
+    let cancelled = false;
+    void checkRealOsPermissions().then((states) => {
+      if (cancelled) return;
+      setOsPermStates(states);
+      if (states.location === 'denied' && props.permLocation) props.onToggleLocation();
+      if (states.push === 'denied' && props.permPush) props.onTogglePush();
+      if (states.location === 'granted' && !props.permLocation) props.onToggleLocation();
+      if (states.push === 'granted' && !props.permPush) props.onTogglePush();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
 
   const uniMeta = getUniversityMeta(props.uni);
   const uniInfo = UNIS[props.uni] ?? {
@@ -145,9 +169,9 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   const verifyCodeFast = async (codeToVerify: string) => {
-    const digits = codeToVerify.replace(/\D/g, '').slice(0, 6);
-    if (digits.length !== 6) {
-      setOtpError('6桁の認証コードを入力してください。');
+    const digits = codeToVerify.replace(/\D/g, '').slice(0, OTP_LENGTH);
+    if (digits.length !== OTP_LENGTH) {
+      setOtpError(`${OTP_LENGTH}桁の認証コードを入力してください。`);
       return;
     }
     if (otpVerifying) return;
@@ -156,31 +180,33 @@ export function OnboardingView(props: OnboardingViewProps) {
     const verifyRes = await verifyUniversityEmailOtp(props.email.trim(), digits);
     setOtpVerifying(false);
     if (!verifyRes.ok) {
+      setOtpVerified(false);
       setOtpError(verifyRes.error ?? '認証コードが違います。もう一度ご確認ください。');
       return;
     }
-    props.onToast('大学メール認証が完了しました');
-    setStep(3);
+    setOtpVerified(true);
+    props.onToast('認証コードが確認されました。「次へ」を押して進んでください');
   };
 
   const tryClipboardAutoPaste = async () => {
     const res = await readClipboardOtp();
     if (res.ok && res.code) {
-      const digits = res.code.replace(/\D/g, '').slice(0, 6);
+      const digits = res.code.replace(/\D/g, '').slice(0, OTP_LENGTH);
       setOtp(digits);
+      setOtpVerified(false);
       setOtpError(null);
-      props.onToast(`認証コード「${digits}」を入力しました`);
-      if (digits.length === 6) {
-        void verifyCodeFast(digits);
-      }
+      props.onToast(`認証コード「${digits}」を貼り付けました`);
     } else if (res.ok) {
-      props.onToast('6桁コードをコピーすると自動入力されます');
+      props.onToast(`${OTP_LENGTH}桁コードをコピーしてから貼り付けてください`);
+    } else if (res.error) {
+      props.onToast(res.error);
     }
   };
 
   const handleResendOtp = async () => {
-    if (!props.email.includes('@') || otpSending) return;
+    if (!props.email.includes('@') || otpSending || resendLeft > 0) return;
     setOtpSending(true);
+    setOtpVerified(false);
     setOtpError(null);
     const res = await requestUniversityEmailOtp(props.email.trim(), props.uni);
     setOtpSending(false);
@@ -189,11 +215,14 @@ export function OnboardingView(props: OnboardingViewProps) {
       return;
     }
     setOtpSent(true);
+    setResendLeft(OTP_RESEND_COOLDOWN_SEC);
     setOtp('');
     setOtpDeliveryHint(
-      res.mode === 'demo'
-        ? '確認コードを送信しました'
-        : `${props.email.trim()} 宛に6桁コードを送信しました`
+      res.mode === 'master'
+        ? `マスターメール (${MASTER_UNIVERSITY_EMAIL}) 全大学対応モード · ${OTP_LENGTH}桁コードで認証できます`
+        : res.mode === 'demo'
+          ? '確認コードを送信しました'
+          : `${props.email.trim()} 宛に${OTP_LENGTH}桁コードを送信しました`
     );
     props.onToast('認証コードを再送信しました');
   };
@@ -203,35 +232,41 @@ export function OnboardingView(props: OnboardingViewProps) {
       setOtpError('大学メールアドレスを入力してください。');
       return;
     }
+    if (otpVerified) {
+      setStep(3);
+      return;
+    }
     if (!otpSent) {
       if (otpSending) return;
+      // Optimistic UI: immediately reveal the 6-digit code entry view without waiting for network
+      setOtpSent(true);
+      setOtpVerified(false);
+      setResendLeft(OTP_RESEND_COOLDOWN_SEC);
+      setOtpError(null);
+      setCooldownDaysLeft(null);
+      setOtpSending(true);
+      setOtpDeliveryHint(`${props.email.trim()} 宛に${OTP_LENGTH}桁コードを送信しました`);
+
       const cd = await checkAccountDeletionCooldown(props.email.trim());
       if (cd.blocked) {
+        setOtpSending(false);
         setCooldownDaysLeft(cd.daysLeft ?? 30);
         setOtpError(`退会後30日間は新規再登録できません（残り${cd.daysLeft ?? 30}日）。既存アカウントを復旧する場合は下のボタンを押してください。`);
         return;
       }
-      setCooldownDaysLeft(null);
-      setOtpSending(true);
-      setOtpError(null);
       const res = await requestUniversityEmailOtp(props.email.trim(), props.uni);
       setOtpSending(false);
       if (!res.ok) {
         setOtpError(res.error ?? '認証メールの送信に失敗しました。');
         return;
       }
-      setOtpSent(true);
       setOtpDeliveryHint(
-        res.mode === 'demo'
-          ? '確認コードを送信しました'
-          : `${props.email.trim()} 宛に6桁コードを送信しました`
+        res.mode === 'master'
+          ? `マスターメール (${MASTER_UNIVERSITY_EMAIL}) 全大学対応モード · ${OTP_LENGTH}桁コードで認証できます`
+          : res.mode === 'demo'
+            ? '確認コードを送信しました'
+            : `${props.email.trim()} 宛に${OTP_LENGTH}桁コードを送信しました`
       );
-      props.onToast('認証コードを送信しました');
-      if (!props.permClipboard) {
-        setShowClipboardPrompt(true);
-      } else {
-        void tryClipboardAutoPaste();
-      }
       return;
     }
     await verifyCodeFast(otp);
@@ -244,7 +279,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     setOtpDeliveryHint('');
   };
 
-  const getPermGranted = (k: PermissionPopupKey): boolean => {
+  const getPermGranted = (k: OsPermissionKey): boolean => {
     if (k === 'location') return props.permLocation;
     if (k === 'push') return props.permPush;
     if (k === 'calendar') return props.permCalendar;
@@ -252,25 +287,32 @@ export function OnboardingView(props: OnboardingViewProps) {
     return props.permCamera;
   };
 
-  const grantPermissionByKey = (k: PermissionPopupKey, allow: boolean) => {
-    const current = getPermGranted(k);
-    if (current !== allow) {
-      if (k === 'location') props.onToggleLocation();
-      else if (k === 'push') props.onTogglePush();
-      else if (k === 'calendar') props.onToggleCalendar();
-      else if (k === 'clipboard') props.onToggleClipboard();
-      else props.onToggleCamera();
+  const handleDirectPermissionToggle = async (k: OsPermissionKey) => {
+    const appEnabled = getPermGranted(k);
+    const osState = osPermStates[k];
+
+    if (k === 'calendar') {
+      setAppPermValue('calendar', !appEnabled);
+      return;
     }
-    if (popupQueueIdx !== null) {
-      const nextIdx = popupQueueIdx + 1;
-      if (nextIdx < POPUP_ORDER.length) {
-        setPopupQueueIdx(nextIdx);
-        setActivePermPopup(POPUP_ORDER[nextIdx]);
-        return;
-      }
-      setPopupQueueIdx(null);
+
+    // If OS already granted permission, toggling simply switches app preference cleanly without re-prompting OS
+    if (osState === 'granted') {
+      setAppPermValue(k, !appEnabled);
+      return;
     }
-    setActivePermPopup(null);
+
+    // Otherwise invoke the real OS/browser dialog directly in 1 tap (no double popup!)
+    setRequestingPerm(k);
+    const res = await requestRealOsPermission(k);
+    setRequestingPerm(null);
+    setOsPermStates((prev) => ({ ...prev, [k]: res.state }));
+    setAppPermValue(k, res.granted);
+    if (!res.granted && res.message) {
+      props.onToast(res.message);
+    } else if (res.granted) {
+      props.onToast('端末権限を許可しました');
+    }
   };
 
   return (
@@ -402,9 +444,12 @@ export function OnboardingView(props: OnboardingViewProps) {
                     type="button"
                     onClick={() => {
                       props.onChangeUni(u);
-                      props.onChangeEmail('');
+                      if (!isMasterUniversityEmail(props.email)) {
+                        props.onChangeEmail('');
+                      }
                       setOtpSent(false);
                       setOtpDeliveryHint(null);
+                      setOtpError(null);
                     }}
                     title={u}
                     className={`px-2 py-1.5 rounded-2xl text-left flex items-center gap-2 min-h-[42px] smooth-tap ${
@@ -448,7 +493,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           <div>
             <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">大学メール認証</h1>
             <p className="text-[12px] text-[#71717A] mt-1 leading-relaxed">
-              大学メール宛に6桁の確認コードを送信します。
+              大学メール宛に{OTP_LENGTH}桁の確認コードを送信します。
             </p>
           </div>
 
@@ -476,10 +521,40 @@ export function OnboardingView(props: OnboardingViewProps) {
             <input
               type="email"
               value={props.email}
-              onChange={(e) => props.onChangeEmail(e.target.value)}
+              onChange={(e) => {
+                props.onChangeEmail(e.target.value);
+                if (otpSent || otpVerified || otpError || otpDeliveryHint) {
+                  setOtpSent(false);
+                  setOtpVerified(false);
+                  setOtp('');
+                  setResendLeft(0);
+                  setOtpDeliveryHint(null);
+                  setOtpError(null);
+                }
+              }}
               placeholder={`example${uniInfo.domain}`}
               className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-num text-[#111111] placeholder:text-[#71717A]/60 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
             />
+            {isMasterUniversityEmail(props.email) && (
+              <div className="mt-2 p-2.5 rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 flex items-center justify-between gap-2 anim-fade">
+                <span className="text-[10.5px] font-bold text-[#065F46]">
+                  マスターメール認識（全大学対応）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpError(null);
+                    setOtpSent(true);
+                    setOtp('202704');
+                    setOtpVerified(true);
+                    props.onToast('マスターメール認証が完了しました。「次へ」で進めます');
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0 smooth-tap"
+                >
+                  マスターキーで認証 ›
+                </button>
+              </div>
+            )}
           </div>
 
           {otpDeliveryHint && (
@@ -491,55 +566,51 @@ export function OnboardingView(props: OnboardingViewProps) {
           {otpSent && (
             <div className="space-y-2 anim-pop">
               <div className="flex items-center justify-between">
-                <label className="block text-[11px] font-semibold text-[#111111]">認証コード · 6桁</label>
+                <label className="block text-[11px] font-semibold text-[#111111]">認証コード · {OTP_LENGTH}桁</label>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!props.permClipboard) setShowClipboardPrompt(true);
-                    else void tryClipboardAutoPaste();
-                  }}
+                  onClick={() => void tryClipboardAutoPaste()}
                   className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
                 >
-                  {props.permClipboard ? '📋 クリップボード自動貼付' : '📋 権限許可して自動貼付'}
+                  📋 貼り付け
                 </button>
               </div>
               <input
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={6}
+                maxLength={OTP_LENGTH}
                 value={otp}
-                disabled={otpVerifying}
-                onFocus={() => {
-                  if (props.permClipboard && !otp) void tryClipboardAutoPaste();
-                }}
+                disabled={otpVerifying || otpVerified}
                 onChange={(e) => {
-                  const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH);
                   setOtp(digits);
+                  setOtpVerified(false);
                   if (otpError) setOtpError(null);
-                  if (digits.length === 6) {
-                    void verifyCodeFast(digits);
-                  }
                 }}
-                placeholder="6桁コードを入力"
+                placeholder={`${OTP_LENGTH}桁コードを入力`}
                 className={`w-full bg-[#F4F4F5] border rounded-2xl px-3.5 py-2.5 text-[15px] font-num font-bold tracking-widest focus:outline-none focus:bg-[#FFFFFF] transition ${
-                  otpError ? 'border-[#EF4444]' : 'border-[#111111]'
+                  otpError ? 'border-[#EF4444]' : otpVerified ? 'border-[#10B981]' : 'border-[#111111]'
                 }`}
               />
               <div className="flex items-center justify-between gap-2">
                 {otpVerifying ? (
                   <span className="text-[11px] font-semibold text-[#10B981]">認証コードを確認中...</span>
+                ) : otpVerified ? (
+                  <span className="text-[11px] font-bold text-[#10B981]">✓ 認証完了（「次へ」を押してください）</span>
                 ) : (
-                  <span className="text-[10.5px] text-[#71717A]">6桁入力で自動認証します</span>
+                  <span className="text-[10.5px] text-[#71717A]">コード入力後に下の「認証」を押してください</span>
                 )}
-                <button
-                  type="button"
-                  disabled={otpSending}
-                  onClick={() => void handleResendOtp()}
-                  className="text-[11px] font-semibold text-[#71717A] hover:text-[#111111] underline underline-offset-2 disabled:opacity-40"
-                >
-                  {otpSending ? '送信中...' : '再送信'}
-                </button>
+                {!otpVerified && (
+                  <button
+                    type="button"
+                    disabled={otpSending || resendLeft > 0}
+                    onClick={() => void handleResendOtp()}
+                    className="text-[11px] font-semibold text-[#71717A] hover:text-[#111111] underline underline-offset-2 disabled:opacity-40 disabled:no-underline font-num"
+                  >
+                    {otpSending ? '送信中...' : resendLeft > 0 ? `再送信まで ${resendLeft}秒` : '再送信'}
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -652,10 +723,20 @@ export function OnboardingView(props: OnboardingViewProps) {
                 type="text"
                 maxLength={12}
                 value={props.nickname}
-                onChange={(e) => props.onChangeNickname(e.target.value)}
+                onChange={(e) => {
+                  props.onChangeNickname(e.target.value);
+                  if (nicknameError) setNicknameError(null);
+                }}
                 placeholder="お名前または普段のニックネームを入力"
-                className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold placeholder:text-[#71717A]/70 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                className={`w-full bg-[#F4F4F5] border rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold placeholder:text-[#71717A]/70 focus:outline-none focus:bg-[#FFFFFF] ${
+                  nicknameError ? 'border-[#EF4444]' : 'border-[#E4E4E7] focus:border-[#111111]'
+                }`}
               />
+              {nicknameError && (
+                <p role="alert" className="text-[11px] font-bold text-[#EF4444] mt-1">
+                  {nicknameError}
+                </p>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -665,7 +746,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   onChange={(e) => props.onChangeFaculty(e.target.value)}
                   className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF]"
                 >
-                  {['法学部', '経済学部', '経営学部', '商学部', '文学部', '国際関係学部', '理工学部', '情報理工学部', '工学部', '映像学部', '総合政策学部', '薬・医学部'].map((f) => (
+                  {getFacultiesForUniversity(props.uni).map((f) => (
                     <option key={f} value={f}>
                       {f}
                     </option>
@@ -674,7 +755,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                  学年 · {uniMeta.region === '関西' ? '関西基準 回生' : '標準 年生'}
+                  {uniMeta.region === '関西' ? '回生' : '学年'}
                 </label>
                 <select
                   value={props.year}
@@ -693,90 +774,97 @@ export function OnboardingView(props: OnboardingViewProps) {
         </div>
       )}
 
-      {/* STEP 4: Sequential Native-style Popup Permission Setup (Location, Push/1st-period, OS Calendar, Clipboard, Camera) */}
+      {/* STEP 4: Direct 1-Tap Native/OS Permission Setup (No redundant app pre-popup) */}
       {step === 4 && (
         <div className="flex-1 pt-5 anim-fade overflow-y-auto no-scrollbar">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">アプリ権限設定</h1>
-              <p className="text-[11.5px] text-[#71717A] mt-0.5">
-                
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setPopupQueueIdx(0);
-                setActivePermPopup(POPUP_ORDER[0]);
-              }}
-              className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
-            >
-              ポップアップ確認
-            </button>
+          <div>
+            <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">アプリ権限設定</h1>
+            <p className="text-[11.5px] text-[#71717A] mt-0.5 leading-snug">
+              タップすると端末・ブラウザの許可画面が直接開きます（OS権限が不要な項目は1タップで有効化）
+            </p>
           </div>
 
           <div className="mt-4 space-y-2">
             {[
               {
                 key: 'location' as const,
-                title: '位置情報 · 入域〜退出 自動公開 最大1km',
-                desc: '入域〜退出 自動公開',
-                granted: props.permLocation,
+                title: '位置情報 · キャンパス公開スペース',
+                desc: '利用中のみ学内エリア・現在地を判定',
+                granted: props.permLocation && osPermStates.location === 'granted',
+                osState: osPermStates.location,
               },
               {
                 key: 'push' as const,
                 title: 'プッシュ & 1限15分前アラーム',
-                desc: '休講・DM・1限通知',
-                granted: props.permPush,
+                desc: '休講・DM・1限開始前通知',
+                granted: props.permPush && osPermStates.push === 'granted',
+                osState: osPermStates.push,
               },
               {
                 key: 'calendar' as const,
-                title: 'OSカレンダー連携',
-                desc: '時間割・試験日程の端末カレンダー同期 .ics',
+                title: 'OSカレンダー連携 (.ics)',
+                desc: '時間割・試験日程を端末カレンダーへ出力（追加権限不要）',
                 granted: props.permCalendar,
+                osState: 'granted' as OsPermissionState,
               },
               {
                 key: 'clipboard' as const,
                 title: 'クリップボード読取',
-                desc: '認証コード自動貼付のみに利用',
-                granted: props.permClipboard,
+                desc: '認証コード自動貼付時にのみ利用',
+                granted: props.permClipboard && osPermStates.clipboard === 'granted',
+                osState: osPermStates.clipboard,
               },
               {
                 key: 'camera' as const,
-                title: 'カメラ・写真ライブラリ',
-                desc: '時間割OCR・アイコン用',
-                granted: props.permCamera,
+                title: 'カメラ・写真選択',
+                desc: '時間割読取・アイコン画像（ファイル選択時は権限ポップアップ不要）',
+                granted: props.permCamera || osPermStates.camera === 'granted',
+                osState: osPermStates.camera,
               },
-            ].map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  setPopupQueueIdx(null);
-                  setActivePermPopup(item.key);
-                }}
-                className="w-full text-left p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-3 hover:border-[#111111] smooth-tap"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[12.5px] font-bold text-[#111111] truncate">{item.title}</span>
-                    {item.granted && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />}
-                  </div>
-                  <div className="text-[10.5px] text-[#71717A] mt-0.5">{item.desc}</div>
-                </div>
-                <span
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition ${
-                    item.granted ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border border-[#E4E4E7] text-[#71717A]'
-                  }`}
+            ].map((item) => {
+              const isBusy = requestingPerm === item.key;
+              const isDenied = item.osState === 'denied';
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleDirectPermissionToggle(item.key)}
+                  className="w-full text-left p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-3 hover:border-[#111111] disabled:opacity-60 smooth-tap"
                 >
-                  {item.granted ? '許可済' : '確認'}
-                </span>
-              </button>
-            ))}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[12.5px] font-bold text-[#111111] truncate">{item.title}</span>
+                      {item.granted && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />}
+                    </div>
+                    <div className="text-[10.5px] text-[#71717A] mt-0.5">{item.desc}</div>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition ${
+                      isDenied
+                        ? 'bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#EF4444]'
+                        : item.granted
+                          ? 'bg-[#111111] text-[#FFFFFF]'
+                          : 'bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]'
+                    }`}
+                  >
+                    {isBusy
+                      ? '確認中...'
+                      : isDenied
+                        ? '端末設定で拒否'
+                        : item.granted
+                          ? '許可済'
+                          : '許可する'}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="mt-3 p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px] text-[#71717A]">
-            <span></span>
+            <span className="leading-snug">
+              位置情報や画像データは大学別・個人情報保護方針に沿って最小限のみ利用します
+            </span>
             <button
               type="button"
               onClick={() => setLegalModalTab('privacy')}
@@ -802,10 +890,11 @@ export function OnboardingView(props: OnboardingViewProps) {
         {step === 2 && (
           <button
             type="button"
+            disabled={otpVerifying}
             onClick={handleVerifyStep2}
-            className="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold smooth-tap"
+            className="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold disabled:opacity-50 smooth-tap"
           >
-            {otpSent ? '認証して次へ ›' : '認証コードを送信'}
+            {!otpSent ? '認証コードを送信' : otpVerified ? '次へ ›' : otpVerifying ? '認証中...' : '認証'}
           </button>
         )}
         {step === 3 && (
@@ -813,12 +902,11 @@ export function OnboardingView(props: OnboardingViewProps) {
             type="button"
             onClick={() => {
               if (!props.nickname.trim()) {
-                props.onToast('お名前またはニックネームを入力してください');
+                setNicknameError('お名前またはニックネームを入力してください');
                 return;
               }
+              setNicknameError(null);
               setStep(4);
-              setPopupQueueIdx(0);
-              setActivePermPopup(POPUP_ORDER[0]);
             }}
             className="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold smooth-tap"
           >
@@ -835,92 +923,6 @@ export function OnboardingView(props: OnboardingViewProps) {
           </button>
         )}
       </div>
-
-      {/* Step 2 Clipboard Permission Popup */}
-      {showClipboardPrompt && (
-        <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
-            <div onClick={() => setShowClipboardPrompt(false)} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px] anim-fade" />
-            <div className="relative w-full max-w-[340px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 shadow-xl anim-pop text-center space-y-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] mx-auto flex items-center justify-center text-[18px]">
-                📋
-              </div>
-              <h3 className="text-[15px] font-bold text-[#111111]">クリップボード権限の許可</h3>
-              <p className="text-[11.5px] text-[#71717A] leading-relaxed">
-                大学メールからコピーした6桁の認証コードを自動で読み取り入力するために、クリップボードへのアクセスを許可しますか？
-              </p>
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowClipboardPrompt(false)}
-                  className="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#71717A] smooth-tap"
-                >
-                  手入力する
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!props.permClipboard) props.onToggleClipboard();
-                    setShowClipboardPrompt(false);
-                    void tryClipboardAutoPaste();
-                  }}
-                  className="py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
-                >
-                  許可して貼付
-                </button>
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* Step 4 Interactive Sequential Permission Popup */}
-      {activePermPopup && (
-        <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
-            <div onClick={() => { setPopupQueueIdx(null); setActivePermPopup(null); }} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px] anim-fade" />
-            <div className="relative w-full max-w-[350px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 shadow-xl anim-pop space-y-3 text-center">
-              <div className="flex items-center justify-between text-[10px] font-num text-[#71717A]">
-                <span>PERMISSION REQUEST</span>
-                {popupQueueIdx !== null && (
-                  <span>
-                    {popupQueueIdx + 1} / {POPUP_ORDER.length}
-                  </span>
-                )}
-              </div>
-              <h3 className="text-[15.5px] font-bold text-[#111111] leading-snug">
-                {PERM_POPUP_CONFIG[activePermPopup].title}
-              </h3>
-              <div className="text-[11px] font-bold text-[#111111] bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3 py-1 inline-block">
-                {PERM_POPUP_CONFIG[activePermPopup].subtitle}
-              </div>
-              <p className="text-[11.5px] text-[#71717A] leading-relaxed">
-                {PERM_POPUP_CONFIG[activePermPopup].detail}
-              </p>
-              <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#111111] flex items-center gap-1.5 text-left">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
-                <span>{PERM_POPUP_CONFIG[activePermPopup].safeNote}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => grantPermissionByKey(activePermPopup, false)}
-                  className="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#71717A] smooth-tap"
-                >
-                  今は許可しない
-                </button>
-                <button
-                  type="button"
-                  onClick={() => grantPermissionByKey(activePermPopup, true)}
-                  className="py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
-                >
-                  許可する
-                </button>
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
 
       {legalModalTab && (
         <LegalCenterModal

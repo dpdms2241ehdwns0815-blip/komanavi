@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge, getHotThresholdForUni } from '@/data/constants';
-import { registerHardwareBackHandler, triggerLightHaptic } from '@/lib/native';
+import { triggerLightHaptic } from '@/lib/native';
+import { useOverlayLock } from '@/lib/overlayNavigation';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
@@ -56,28 +57,6 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   useEffect(() => {
     if (!cardActionMenuId) return;
 
-    // Push a lightweight history entry so mobile/browser back button closes option menu first
-    let pushedHistory = false;
-    if (typeof window !== 'undefined') {
-      try {
-        window.history.pushState({ komanaviOptionMenu: true }, '');
-        pushedHistory = true;
-      } catch {
-        // Ignore restricted history environments
-      }
-    }
-
-    const handlePopState = () => {
-      pushedHistory = false;
-      setCardActionMenuId(null);
-    };
-    window.addEventListener('popstate', handlePopState);
-
-    const unregisterBack = registerHardwareBackHandler(() => {
-      setCardActionMenuId(null);
-      return true;
-    });
-
     // Capture-phase click blocker so tapping ANY other post ONLY closes the open menu
     const handleOutsideClickCapture = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -92,15 +71,6 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
 
     return () => {
       document.removeEventListener('click', handleOutsideClickCapture, true);
-      window.removeEventListener('popstate', handlePopState);
-      unregisterBack();
-      if (pushedHistory && typeof window !== 'undefined' && window.history.state?.komanaviOptionMenu) {
-        try {
-          window.history.back();
-        } catch {
-          // Ignore
-        }
-      }
     };
   }, [cardActionMenuId]);
 
@@ -127,6 +97,17 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const [commentInput, setCommentInput] = useState('');
   const [replyToLabel, setReplyToLabel] = useState<string | null>(null);
   const [myCommentsOnly, setMyCommentsOnly] = useState(false);
+
+  const miniSwipe = useSwipeToClose({ onClose: () => setShowMiniModal(false) });
+  const noticeSwipe = useSwipeToClose({ onClose: () => setActiveNotice(null) });
+  const composeSwipe = useSwipeToClose({ onClose: () => setShowCompose(false) });
+
+  useOverlayLock(Boolean(activeBoardRoom), () => setActiveBoardRoom(null));
+  useOverlayLock(showMiniModal, () => setShowMiniModal(false));
+  useOverlayLock(Boolean(activeNotice), () => setActiveNotice(null));
+  useOverlayLock(showCompose, () => setShowCompose(false));
+  useOverlayLock(Boolean(detailPostId), () => setDetailPostId(null));
+  useOverlayLock(Boolean(cardActionMenuId), () => setCardActionMenuId(null));
 
   const hotSectionTopRef = useRef<HTMLDivElement | null>(null);
   const boardChipScrollRef = useRef<HTMLDivElement | null>(null);
@@ -979,8 +960,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setShowMiniModal(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+            <div ref={miniSwipe.sheetRef} {...miniSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+              <div {...miniSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-[15px] font-bold text-[#111111]">ミニ掲示板 Ⓜ を作成</h3>
                 <button onClick={() => setShowMiniModal(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
@@ -1022,8 +1003,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setActiveNotice(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+            <div ref={noticeSwipe.sheetRef} {...noticeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+              <div {...noticeSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#111111]">
                   <span className={`w-1.5 h-1.5 rounded-full ${activeNotice.important ? 'bg-[#EF4444]' : 'bg-[#111111]'}`} />
@@ -1045,8 +1026,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setShowCompose(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3" />
+            <div ref={composeSwipe.sheetRef} {...composeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+              <div {...composeSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h3 className="text-[15px] font-bold text-[#111111]">新規投稿</h3>

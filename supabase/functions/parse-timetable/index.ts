@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
               code: 'DAILY_LIMIT_EXCEEDED',
               courses: [],
               remaining: 0,
-              error: `本日の無料AI利用上限（1日${DAILY_LIMIT}回）に達しました。マイページで自分のAPIキーを登録すると無制限に利用できます。`,
+              error: `本日のAI利用上限（1日${DAILY_LIMIT}回）に達しました。マイページで自分のAPIキーを登録すると引き続き利用できます。`,
             }),
             { status: 429, headers: { ...CORS, 'Content-Type': 'application/json' } }
           );

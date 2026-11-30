@@ -1,0 +1,55 @@
+{
+  "updated_at": "2026-11-30T10:08:24.455169+00:00",
+  "blocked": [
+    {
+      "univ_id": "hosei",
+      "status": "blocked_3x",
+      "http_status": 200,
+      "final_url": "https://syllabus.hosei.ac.jp/web/web_search_show.php?search=show&nendo=2026&page=1",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "html; charset=utf-8\">\\n<title>検索結果\\n</title>\\n<link href=\"css/style.css?date=20250215\" rel=\"stylesheet\" type=\"text/css\" />\\n<link href=\"https://fonts.googleapis.com/css?family=Quicksand:400,500,700\" rel=\"stylesheet\">\\n<script src=\"../js/base.js\" type=\"text/javascript\"></script>\\n<script src=\"https://code.jquery.com/jquery-3.7.1.min.js\"></script>\\n<script src=\"https://cdnjs.cloudflare.com/ajax/libs/jquery-cookie/1.4.'\n[SUMMARY_JSON] {\"univ_id\": \"hosei\", \"engine\": \"php_web_syllabus\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://syllabus.hosei.ac.jp/web/web_search_show.php?search=show&nendo=2026&page=1\", \"error\": \"empty_course_list\", \"elapsed_sec\": 0.77}\n\n"
+    },
+    {
+      "univ_id": "kwansei",
+      "status": "blocked_3x",
+      "http_status": 200,
+      "final_url": "https://syllabus.kwansei.ac.jp/uniasv2/UnSSOLoginControlFree",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "n50\\n100\\n \\n項番\\nNo.\\t機能\\nFunction\\t授業開講年度\\nAcademic Year\\t授業管理部署\\nAdministrative Department\\t授業コード\\nClass Code\\t【科目ナンバー】授業名称\\n【Course Number】Class Title\\t代表教員名\\nInstructor Name\\t履修期\\nTerm\\t曜時\\nDay and Period\\t開講キャンパス\\nCampus\\n1\\t\\t2026年度\\t神学部／School of Theology\\t21004000\\t【100】キリスト教学Ａ／Studies in Christianty A\\tペーターセン\\u3000Ｅ．(PETERSEN ESBEN)\\t春学期／Spring\\t月曜４時限／Monday 4\\t西宮上ケ原キャンパス／Nishinomiya Uegahara Campus\\n2\\t\\t2026年度\\t神学部／School of Theolo'\n[SUMMARY_JSON] {\"univ_id\": \"kwansei\", \"engine\": \"unias_v2\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://syllabus.kwansei.ac.jp/uniasv2/UnSSOLoginControlFree\", \"error\": \"empty_course_list\", \"elapsed_sec\": 19.29}\n\n"
+    },
+    {
+      "univ_id": "kindai",
+      "status": "blocked_3x",
+      "http_status": 200,
+      "final_url": "https://syllabus.itp.kindai.ac.jp/customer/Form/sy01000.aspx",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "ラム\\n建築学研究科\\n情報学研究科\\n医学研究科\\n法学研究科\\n商学研究科\\n経済学研究科\\n総合理工学研究科\\n薬学研究科\\n農学研究科\\n生物理工学研究科\\n産業理工学研究科\\nシステム工学研究科\\n法科大学院\\n短期大学部\\n通信教育部\\n共通教養\\n外国語\\n教職課程\\n司書課程\\n生涯スポーツ\\nランゲージハブ\\n留学生用科目\\n\\t\\xa0\\n科目\\t\\t\\xa0\\n教員\\t\\t(氏名、カナ氏名から検索)\\n本文キーワード検索\\t\\t(半角空白で区切ることで複数の条件に一致する内容を検索できます)\\n並び順\\t\\n学科順\\n科目順\\n氏名順\\n\\t(所属学科順、科目順、カナ氏名順)\\n検索条件\\t検索したい条件をチェック(複数可)してください。\\t \\n\\n\\xa0\\xa0\\xa0\\xa0\\xa0\\xa0\\xa0\\xa0※適用カリキュラムによっては、単位数や開講年次等が異なる場合がありますので、必ず履修要項で入学年度のカリキュラムを確認してください。\\n'\n[SUMMARY_JSON] {\"univ_id\": \"kindai\", \"engine\": \"aspnet_webforms\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://syllabus.itp.kindai.ac.jp/customer/Form/sy01000.aspx\", \"error\": \"empty_course_list\", \"elapsed_sec\": 14.4}\n\n"
+    },
+    {
+      "univ_id": "osaka",
+      "status": "blocked_3x",
+      "http_status": 200,
+      "final_url": "https://koan.osaka-u.ac.jp/campusweb/campussquare.do?_flowExecutionKey=_cD8BD0300-3457-0C7F-0769-B397182562F6_kF0067551-C3D4-904D-D659-DACE92F1ACDD",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "021年\\n2020年\\n2019年\\n2018年\\n2017年\\n2016年\\n2015年\\n2014年\\n2013年\\n2012年\\n2011年\\n2010年\\n2009年\\n2008年\\n2007年\\n2006年\\n2005年\\n2004年\\n2003年\\n2002年\\n2001年\\n2000年\\n1999年\\n1998年\\n1997年\\n1996年\\n1995年\\n1994年\\n1987年\\n\\n科目カテゴリ／Course Category\\t 指定しない\\n／Unspecified\\n 開講所属\\n／Course Affiliation\\n\\n文学部\\n人間科学部\\n法学部\\n経済学部\\n理学部\\n医学部（医）\\n\\u3000医学科\\n医学部（保）\\n\\u3000保健学科\\n歯学部\\n薬学部\\n'\n[SUMMARY_JSON] {\"univ_id\": \"osaka\", \"engine\": \"campussquare\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://koan.osaka-u.ac.jp/campusweb/campussquare.do?_flowExecutionKey=_cD8BD0300-3457-0C7F-0769-B397182562F6_kF0067551-C3D4-904D-D659-DACE92F1ACDD\", \"error\": \"empty_course_list\", \"elapsed_sec\": 65.96}\n\n"
+    },
+    {
+      "univ_id": "meiji",
+      "status": "blocked_3x",
+      "http_status": 200,
+      "final_url": "https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja",
+      "crawled": 0,
+      "avg_detail_chars": 0,
+      "error": "empty_course_list",
+      "dom_snippet": "部\\n大学院（博前）法学研究科\\n大学院（博後）法学研究科\\n大学院（博前）商学研究科\\n大学院（博後）商学研究科\\n大学院（博前）政治経済学研究科\\n大学院（博後）政治経済学研究科\\n大学院（博前）経営学研究科\\n大学院（博後）経営学研究科\\n大学院（博前）文学研究科\\n大学院（博後）文学研究科\\n大学院（博前）情報コミュニケーション研究科\\n大学院（博後）情報コミュニケーション研究科\\n大学院（博前）理工学研究科\\n大学院（博後）理工学研究科\\n大学院（博前）農学研究科\\n大学院（博後）農学研究科\\n大学院（博前）教養デザイン研究科\\n大学院（博後）教養デザイン研究科\\n大学院（博前）先端数理科学研究科\\n大学院（博後）先端数理科学研究科\\n大学院（博前）国際日本学研究科\\n大学院（博後）国際日本学研究科\\n大学院（博後）グローバル・ガバナンス研究科\\nガバナンス研究科\\nグローバル・ビジネス研究科\\n会計専門職研究科\\n法務研究科\\n共通外国語科目\\n資格課程科目\\n情報関係科'\n[SUMMARY_JSON] {\"univ_id\": \"meiji\", \"engine\": \"static_ssr_get\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja\", \"error\": \"empty_course_list\", \"elapsed_sec\": 15.15}\n\n"
+    }
+  ]
+}

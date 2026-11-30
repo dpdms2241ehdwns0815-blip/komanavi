@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "cap:sync": "next build && npx cap sync"
+    "cap:sync": "next build && npx cap sync",
+    "mobile:check": "node scripts/mobile-release.mjs check",
+    "mobile:prepare": "node scripts/mobile-release.mjs prepare"
   },
   "dependencies": {
     "@capacitor-community/admob": "^6.2.0",
@@ -19,6 +21,7 @@
     "@capacitor/core": "^6.2.0",
     "@capacitor/geolocation": "^6.0.2",
     "@capacitor/haptics": "^6.0.2",
+    "@capacitor/ios": "6.2.0",
     "@capacitor/local-notifications": "6.0.0",
     "@capacitor/push-notifications": "^6.0.3",
     "@fontsource/noto-serif-jp": "^5.3.1",

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getUniversityMeta } from '@/data/universities';
 import type { UniversityName } from '@/types/komanavi';
 
@@ -12,6 +12,10 @@ interface UniversityLogoProps {
 export function UniversityLogo({ uni, sizeClass = 'w-7 h-7' }: UniversityLogoProps) {
   const [failed, setFailed] = useState(false);
   const info = getUniversityMeta(uni);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [info.logoPath]);
 
   return (
     <div className={`${sizeClass} rounded-xl bg-[#FFFFFF] komanavi-white-surface-dark border border-[#E4E4E7] flex items-center justify-center shrink-0 overflow-hidden p-0.5`}>

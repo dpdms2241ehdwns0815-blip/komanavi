@@ -3,7 +3,9 @@ import type { ByokAiProvider } from '@/types/komanavi';
 import type { ParsedCourseDraft } from '@/lib/timetableParser';
 
 export const GEMINI_FREE_KEY_URL = 'https://aistudio.google.com/apikey';
-const APP_DEFAULT_GEMINI_KEY = process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '';
+// Production static bundles route default AI calls via Supabase Edge Functions so keys are never shipped client-side.
+const APP_DEFAULT_GEMINI_KEY =
+  process.env.NODE_ENV !== 'production' ? (process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '') : '';
 
 export interface ByokAiCapabilityItem {
   id: string;
@@ -18,27 +20,27 @@ export interface ByokAiCapabilityItem {
 export const USER_BYOK_AI_CAPABILITIES: ByokAiCapabilityItem[] = [
   {
     id: 'pass_strategy',
-    title: '1. 個別シラバス × 欠席回数ベースのF回避・A+攻略コーチ',
+    title: '1. 個別シラバス × 欠席回数ベースの単位・成績コーチ',
     summary: '履修中科目の評価比率・欠席状況・過去出題傾向を統合し、試験までの逆算スケジュールを自動生成。',
-    advantage: 'アプリ側課金ゼロ・手持ちの無料枠/従量キーで無制限に相談可能。',
+    advantage: '自分のAPIキーを連携すると試験対策ドリルや個別診断をいつでも利用できます。',
   },
   {
     id: 'report_outline',
     title: '2. 課題レポート構成・参考文献・論点整理ジェネレーター',
     summary: 'シラバス基準や指定文字数に合わせて、序論〜本論〜結論の論理構成と確認観点を即時提案。',
-    advantage: '自分の専門講義の文脈を毎回入力し直す手間がゼロになります。',
+    advantage: '自分の専門講義の文脈を毎回入力し直す手間を省けます。',
   },
   {
     id: 'weekly_balance',
-    title: '3. 週間時間割・空きコマ・CAP単位バランス自動診断',
-    summary: '現在のPlan A〜Dの全科目・テスト重なり・負担偏りを分析し、最適な履修組み替えを提案。',
-    advantage: '学期開始前の履修登録ミス・テスト日程集中を事前に防げます。',
+    title: '3. 全科目・週間時間割と試験逆算バランス診断',
+    summary: '登録中のPlan A〜Dの全科目・試験形式・負担偏りを分析し、最適な対策順を提案。',
+    advantage: '学期開始前の履修登録ミス・試験日程集中を事前に防げます。',
   },
   {
     id: 'vision_timetable',
-    title: '4. 時間割スクリーンショット Vision 高精度抽出',
-    summary: '登録済みGemini Vision / GPT-4o-mini Visionを使って大学ポータル画像を直接解析・自動入力。',
-    advantage: 'どの大学の時間割スクショ形式でも高い再現度で取り込めます。',
+    title: '4. 時間割・講義ノート画像のAI読取と要点クイズ化',
+    summary: '登録済みGemini / ChatGPTの画像解析機能で、時間割スクショや授業ノートの要点を高精度に抽出。',
+    advantage: 'どの大学の時間割スクショやノート写真でも高い再現度で整理できます。',
   },
 ];
 
@@ -130,7 +132,7 @@ export async function generateWithPreferredAi(params: {
   attributionLabel: string;
   error?: string;
 }> {
-  const userKey = params.userApiKey?.trim() ?? '';
+  const userKey = (params.userApiKey ?? params.userKey ?? '').trim();
   let byokError: string | undefined;
 
   // 1) User BYOK API key first
@@ -179,7 +181,7 @@ export async function generateWithPreferredAi(params: {
           mode: 'tutor_prompt',
           systemPrompt: params.systemPrompt,
           userPrompt: params.userPrompt,
-          userKey: params.userKey,
+          userKey: userKey || undefined,
         },
       });
       const payload = data as { ok?: boolean; text?: string; error?: string } | null;
@@ -202,7 +204,7 @@ export async function generateWithPreferredAi(params: {
   return {
     ok: false,
     source: 'local-fallback',
-    attributionLabel: 'ローカル要約',
+    attributionLabel: '講義データ要約',
     error: byokError,
   };
 }
@@ -220,18 +222,219 @@ export interface LiveCourseAiTipsResponse {
   error?: string;
 }
 
+export const EIGHT_AI_TIP_HEADERS = [
+  '① 【出題構成・配点解剖】',
+  '② 【頻出論点・過去問傾向】',
+  '③ 【持込ルール・準備テンプレ】',
+  '④ 【成績評価・出席・小課題のリアル】',
+  '⑤ 【教授の攻略プロファイル】',
+  '⑥ 【S/A+狙い vs 単位防衛(C) 2ルート戦略】',
+  '⑦ 【楽単・鬼単の境界線】',
+  '⑧ 【指定教科書・参考文献の必要性】',
+] as const;
+
+export function splitAiTipHeading(tip: string): { heading: string | null; body: string } {
+  const m = tip.match(/^([①-⑧1-8][.)]?\s*【[^】]+】)\s*([\s\S]*)$/);
+  if (m) return { heading: m[1].trim(), body: m[2].trim() };
+  const m2 = tip.match(/^([①-⑧1-8][.)]?\s*\[[^\]]+\])\s*([\s\S]*)$/);
+  if (m2) return { heading: m2[1].trim(), body: m2[2].trim() };
+  return { heading: null, body: tip };
+}
+
+const COURSE_TIPS_CACHE_KEY = 'komanavi_course_ai_tips_v1';
+
+export interface PersistedCourseAiTipEntry {
+  summaryJp: string;
+  tags: string[];
+  aiStudyTips: string[];
+  sampleReview?: string;
+  attribution: string;
+  source: 'user-byok' | 'app-gemini';
+  updatedAt: string;
+}
+
+export function buildCourseAiCacheKey(universityName: string, courseCode: string): string {
+  return `${universityName.trim()}::${courseCode.trim()}`;
+}
+
+export function loadSavedCourseAiTipsCache(): Record<string, PersistedCourseAiTipEntry> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(COURSE_TIPS_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, PersistedCourseAiTipEntry>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveCourseAiTipToLocalCache(
+  universityName: string,
+  courseCode: string,
+  entry: PersistedCourseAiTipEntry
+): void {
+  if (typeof window === 'undefined' || !courseCode.trim()) return;
+  try {
+    const map = loadSavedCourseAiTipsCache();
+    map[buildCourseAiCacheKey(universityName, courseCode)] = entry;
+    window.localStorage.setItem(COURSE_TIPS_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function buildEightItemJsonPrompt(params: {
+  universityName: string;
+  courseTitle: string;
+  professor: string;
+  evalBreakdown: string;
+  examInfo?: string;
+  attendancePolicy?: string;
+  summaryJp?: string;
+}): string {
+  return `あなたは日本の大学履修・試験対策データベース「KomaNavi」の専門アナリストです。
+以下の講義情報をもとに、100%日本語のみで厳密なJSONを1つだけ返してください。
+※ 著作権厳守: シラバス原文・試験問題原文・他者レビュー文章の転載は禁止し、構造化された攻略ガイドのみ記述してください。
+
+【対象講義】
+大学名: ${params.universityName}
+講義名: ${params.courseTitle}
+担当教員: ${params.professor}
+評価方法: ${params.evalBreakdown}
+試験情報: ${params.examInfo ?? '公開シラバス準拠'}
+出席規定: ${params.attendancePolicy ?? '公開シラバス準拠'}
+概要: ${params.summaryJp ?? '公開シラバス準拠'}
+
+【出力JSONスキーマ (厳守)】
+{
+  "summaryJp": "授業内容・核心テーマ・進行方式・実質難易度を150〜240字の日本語で整理",
+  "tags": ["#楽単傾向 または #標準難易度 または #鬼単注意", "#特徴タグ2", "#特徴タグ3", "#特徴タグ4"],
+  "sampleReview": "体感難易度・週間所要時間・おすすめ対象を2文の日本語で記述",
+  "aiStudyTips": [
+    "① 【出題構成・配点解剖】...",
+    "② 【頻出論点・過去問傾向】...",
+    "③ 【持込ルール・準備テンプレ】...",
+    "④ 【成績評価・出席・小課題のリアル】...",
+    "⑤ 【教授の攻略プロファイル】...",
+    "⑥ 【S/A+狙い vs 単位防衛(C) 2ルート戦略】...",
+    "⑦ 【楽単・鬼単の境界線】...",
+    "⑧ 【指定教科書・参考文献の必要性】..."
+  ]
+}
+必ず aiStudyTips は①〜⑧の8項目を漏れなく配列で返してください。各項目は80〜200字程度で具体的かつ簡潔にまとめてください。`;
+}
+
+function buildStructuredFallbackEightTips(params: {
+  universityName: string;
+  courseTitle: string;
+  professor: string;
+  evalBreakdown: string;
+  examInfo?: string;
+  attendancePolicy?: string;
+  tags?: string[];
+}): string[] {
+  const evalStr = params.evalBreakdown || '公開シラバス準拠';
+  const examStr = params.examInfo || '期末試験・レポート中心';
+  const attStr = params.attendancePolicy || 'シラバス記載の出席要件に準拠';
+  const tagHint = (params.tags ?? []).slice(0, 3).join('・') || '標準構成';
+  return [
+    `① 【出題構成・配点解剖】${params.courseTitle}の評価配分は「${evalStr}」です。配点比重の大きい項目へ学習時間を優先配分することが得点安定の近道です。`,
+    `② 【頻出論点・過去問傾向】「${examStr}」形式に合わせて、配布レジュメの太字キーワードと章末まとめを中心に頻出テーマを構造化して整理しておきましょう。`,
+    `③ 【持込ルール・準備テンプレ】${examStr.includes('持込') || (params.tags ?? []).some((t) => t.includes('持込')) ? '持込条件（六法・自筆ノート・印刷可否）を事前確認し、条文・概念索引シートを1枚作成すると本番で迷いません。' : '持込不可の場合は基本定義・具体例・対比表の3点セットを前日までに暗記カード化するのが有効です。'}`,
+    `④ 【成績評価・出席・小課題のリアル】出席基準は「${attStr}」です。小テストやリアクション提出がある場合は1回の未提出がGPAに直結するため締切管理を徹底してください。`,
+    `⑤ 【教授の攻略プロファイル】${params.professor}先生の講義は「${tagHint}」の傾向があります。講義内で繰り返し強調される論点・参考事例をメモしておくと記述問題で高評価を得やすくなります。`,
+    `⑥ 【S/A+狙い vs 単位防衛(C) 2ルート戦略】S/A+狙いは一次資料の論理比較と結論の明確化、単位防衛(C)狙いは出席・課題の満点維持＋基礎用語の取りこぼしゼロを徹底します。`,
+    `⑦ 【楽単・鬼単の境界線】課題・試験の負荷は評価配分(${evalStr})に比例します。試験100%型は一発勝負リスクに備え2週間前着手、平常点型は毎回の出席確保が境界線です。`,
+    `⑧ 【指定教科書・参考文献の必要性】初回講義の配布資料・シラバス指定欄を確認し、講義スライド中心なら図書館参考書・レジュメ併用で十分対応可能です。`,
+  ];
+}
+
+function normalizeEightItemPayload(
+  rawParsed: {
+    summaryJp?: unknown;
+    tags?: unknown;
+    sampleReview?: unknown;
+    aiStudyTips?: unknown;
+  },
+  fallbackContext: {
+    universityName: string;
+    courseTitle: string;
+    professor: string;
+    evalBreakdown: string;
+    examInfo?: string;
+    attendancePolicy?: string;
+    tags?: string[];
+    summaryJp?: string;
+  }
+): { summaryJp: string; tags: string[]; sampleReview: string; aiStudyTips: string[] } {
+  const fallbackTips = buildStructuredFallbackEightTips(fallbackContext);
+  const rawTips = Array.isArray(rawParsed.aiStudyTips)
+    ? rawParsed.aiStudyTips.map((x) => String(x ?? '').trim()).filter(Boolean)
+    : [];
+
+  const aiStudyTips = EIGHT_AI_TIP_HEADERS.map((header, idx) => {
+    const candidate = rawTips[idx];
+    if (candidate && candidate.length >= 12) {
+      return candidate.startsWith(header.slice(0, 2)) ? candidate : `${header} ${candidate}`;
+    }
+    return fallbackTips[idx];
+  });
+
+  const rawTags = Array.isArray(rawParsed.tags)
+    ? rawParsed.tags
+        .map((t) => String(t ?? '').trim())
+        .filter(Boolean)
+        .map((t) => (t.startsWith('#') ? t : `#${t}`))
+    : [];
+  const baseTags = fallbackContext.tags && fallbackContext.tags.length > 0 ? fallbackContext.tags : ['#標準難易度', '#過去問傾向', '#履修攻略', '#AI解析'];
+  const tags = Array.from(new Set([...rawTags, ...baseTags])).slice(0, 4);
+  while (tags.length < 4) tags.push(`#講義対策${tags.length + 1}`);
+
+  const summaryJp =
+    typeof rawParsed.summaryJp === 'string' && rawParsed.summaryJp.trim().length >= 30
+      ? rawParsed.summaryJp.trim()
+      : fallbackContext.summaryJp || `${fallbackContext.universityName}「${fallbackContext.courseTitle}」（${fallbackContext.professor}）の攻略サマリーです。`;
+
+  const sampleReview =
+    typeof rawParsed.sampleReview === 'string' && rawParsed.sampleReview.trim().length >= 15
+      ? rawParsed.sampleReview.trim()
+      : `${fallbackContext.evalBreakdown}を軸に計画的に取り組めば安定した単位修得が狙えます。`;
+
+  return { summaryJp, tags, sampleReview, aiStudyTips };
+}
+
 export async function fetchLiveCourseAiTips(
-  courseId: string,
+  courseId?: string,
   forceRefresh = false,
-  userKey?: string
+  userKey?: string,
+  courseLookup?: {
+    universityId?: string;
+    courseCode?: string;
+    courseMeta?: {
+      universityName: string;
+      courseTitle: string;
+      professor: string;
+      evalBreakdown: string;
+      examInfo?: string;
+      attendancePolicy?: string;
+    };
+  }
 ): Promise<LiveCourseAiTipsResponse> {
-  if (!isSupabaseConfigured || !supabase || !courseId) {
-    return { ok: false, error: 'Supabase設定または講義IDが不足しています' };
+  if (!isSupabaseConfigured || !supabase || (!courseId && !courseLookup?.courseCode && !courseLookup?.courseMeta)) {
+    return { ok: false, error: 'Supabase設定または講義識別情報が不足しています' };
   }
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data, error } = await supabase.functions.invoke('course-ai-tips', {
-      body: { courseId, forceRefresh: forceRefresh && attempt === 0, userKey },
+      body: {
+        courseId,
+        universityId: courseLookup?.universityId,
+        courseCode: courseLookup?.courseCode,
+        courseMeta: courseLookup?.courseMeta,
+        forceRefresh: forceRefresh && attempt === 0,
+        userKey,
+      },
     });
 
     if (error) {
@@ -279,13 +482,52 @@ export async function fetchLiveCourseAiTips(
   return { ok: false, source: 'pending', error: '別リクエストがAI対策を生成中です。数秒後に再度お試しください。' };
 }
 
+async function persistCourseTipsToSupabase(params: {
+  courseId?: string;
+  universityId?: string;
+  courseCode?: string;
+  summaryJp: string;
+  tags: string[];
+  sampleReview: string;
+  aiStudyTips: string[];
+  modelName: string;
+  copyrightSafeNotice: string;
+}): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  if (!params.courseId && !(params.universityId && params.courseCode)) return;
+  try {
+    await supabase.functions.invoke('course-ai-tips', {
+      body: {
+        mode: 'save_byok_tips',
+        courseId: params.courseId,
+        universityId: params.universityId,
+        courseCode: params.courseCode,
+        summaryJp: params.summaryJp,
+        tags: params.tags,
+        sampleReview: params.sampleReview,
+        aiStudyTips: params.aiStudyTips,
+        modelName: params.modelName,
+        copyrightSafeNotice: params.copyrightSafeNotice,
+      },
+    });
+  } catch {
+    // Non-blocking remote backup; local permanent cache is already saved
+  }
+}
+
 export async function generateAndPublishCourseTips(params: {
   courseId?: string;
+  universityId?: string;
+  courseCode?: string;
   forceRefresh?: boolean;
   universityName: string;
   courseTitle: string;
   professor: string;
   evalBreakdown: string;
+  examInfo?: string;
+  attendancePolicy?: string;
+  tags?: string[];
+  summaryJp?: string;
   userProvider?: ByokAiProvider;
   userApiKey?: string;
 }): Promise<{
@@ -299,26 +541,29 @@ export async function generateAndPublishCourseTips(params: {
   cacheSource?: string;
 }> {
   const userKey = params.userApiKey?.trim() ?? '';
-  if (!userKey && params.courseId && isSupabaseConfigured && supabase) {
-    const live = await fetchLiveCourseAiTips(params.courseId, Boolean(params.forceRefresh));
-    if (live.ok && live.aiStudyTips && live.aiStudyTips.length > 0) {
-      const cacheLabel = live.source === 'cache' ? 'キャッシュ即時取得' : 'AI新規生成·DB保存';
+  const codeKey = params.courseCode ?? params.courseTitle;
+
+  // 0) Permanent local cache hit (only when not forcing a real-time refresh)
+  if (!params.forceRefresh) {
+    const cachedMap = loadSavedCourseAiTipsCache();
+    const cached = cachedMap[buildCourseAiCacheKey(params.universityName, codeKey)];
+    if (cached && Array.isArray(cached.aiStudyTips) && cached.aiStudyTips.length === 8) {
       return {
-        tips: live.aiStudyTips,
-        attribution: `${live.modelUsed ?? 'Gemini 4'} · ${cacheLabel} (${live.aiStudyTips.length}項目)`,
-        source: 'app-gemini',
-        summaryJp: live.summaryJp,
-        tags: live.tags,
-        sampleReview: live.sampleReview,
-        modelName: live.modelUsed,
-        cacheSource: live.source,
+        tips: cached.aiStudyTips,
+        attribution: cached.attribution,
+        source: cached.source,
+        summaryJp: cached.summaryJp,
+        tags: cached.tags,
+        sampleReview: cached.sampleReview,
+        cacheSource: 'local-permanent-cache',
       };
     }
   }
 
+  // 1) User registered their own API key -> Generate 8 items with User API (0 server AI cost) & save permanently!
   if (userKey) {
     const provider = params.userProvider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
-    const prompt = `${params.universityName}「${params.courseTitle}」担当：${params.professor}、評価：${params.evalBreakdown}。著作権を侵害しない試験対策・履修攻略の要点を日本語3行のJSON {"aiStudyTips":["...","...","..."]} のみで出力してください。`;
+    const prompt = buildEightItemJsonPrompt(params);
     const userRes = await callUserByokAi({
       provider,
       apiKey: userKey,
@@ -328,55 +573,80 @@ export async function generateAndPublishCourseTips(params: {
     if (userRes.ok && userRes.text) {
       try {
         const cleaned = userRes.text.replace(/```json\s*|```/gi, '').trim();
-        const parsed = JSON.parse(cleaned) as { aiStudyTips?: string[] };
-        if (Array.isArray(parsed.aiStudyTips) && parsed.aiStudyTips.length > 0) {
-          return {
-            tips: parsed.aiStudyTips,
-            attribution: `ユーザー登録${provider === 'openai' ? 'ChatGPT' : 'Gemini'} APIで生成・登録公開`,
-            source: 'user-byok',
-          };
-        }
-      } catch {
-        return {
-          tips: userRes.text.split('\n').map((s) => s.replace(/^[-•\d.\s]+/, '').trim()).filter(Boolean).slice(0, 3),
-          attribution: `ユーザー登録${provider === 'openai' ? 'ChatGPT' : 'Gemini'} APIで生成・登録公開`,
-          source: 'user-byok',
+        const parsed = JSON.parse(cleaned) as {
+          summaryJp?: unknown;
+          tags?: unknown;
+          sampleReview?: unknown;
+          aiStudyTips?: unknown;
         };
-      }
-    }
-  }
-
-  if (APP_DEFAULT_GEMINI_KEY) {
-    const prompt = `${params.universityName}「${params.courseTitle}」担当：${params.professor}、評価：${params.evalBreakdown}。著作権を侵害しない履修・試験対策3箇条をJSON {"aiStudyTips":["...","...","..."]} のみで出力してください。`;
-    const defRes = await callUserByokAi({
-      provider: 'gemini',
-      apiKey: APP_DEFAULT_GEMINI_KEY,
-      systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
-      userPrompt: prompt,
-    });
-    if (defRes.ok && defRes.text) {
-      try {
-        const cleaned = defRes.text.replace(/```json\s*|```/gi, '').trim();
-        const parsed = JSON.parse(cleaned) as { aiStudyTips?: string[] };
-        if (Array.isArray(parsed.aiStudyTips) && parsed.aiStudyTips.length > 0) {
-          return {
-            tips: parsed.aiStudyTips,
-            attribution: '公式Gemini APIで生成・登録公開',
-            source: 'app-gemini',
-          };
-        }
+        const normalized = normalizeEightItemPayload(parsed, params);
+        const providerLabel = provider === 'openai' ? 'ChatGPT' : 'Gemini';
+        const attribution = `ユーザー登録${providerLabel} APIで生成・永久保存済 (8項目)`;
+        saveCourseAiTipToLocalCache(params.universityName, codeKey, {
+          summaryJp: normalized.summaryJp,
+          tags: normalized.tags,
+          aiStudyTips: normalized.aiStudyTips,
+          sampleReview: normalized.sampleReview,
+          attribution,
+          source: 'user-byok',
+          updatedAt: new Date().toISOString(),
+        });
+        void persistCourseTipsToSupabase({
+          courseId: params.courseId,
+          universityId: params.universityId,
+          courseCode: params.courseCode,
+          summaryJp: normalized.summaryJp,
+          tags: normalized.tags,
+          sampleReview: normalized.sampleReview,
+          aiStudyTips: normalized.aiStudyTips,
+          modelName: userRes.modelUsed ?? providerLabel,
+          copyrightSafeNotice: attribution,
+        });
+        return {
+          tips: normalized.aiStudyTips,
+          attribution,
+          source: 'user-byok',
+          summaryJp: normalized.summaryJp,
+          tags: normalized.tags,
+          sampleReview: normalized.sampleReview,
+          modelName: userRes.modelUsed,
+          cacheSource: 'user-byok-saved',
+        };
       } catch {
-        // continue to Edge Function fallback
+        // Fall through to app API if user response wasn't valid JSON
       }
     }
   }
 
-  if (isSupabaseConfigured && supabase && params.courseId) {
-    const live = await fetchLiveCourseAiTips(params.courseId, Boolean(params.forceRefresh));
-    if (live.ok && live.aiStudyTips && live.aiStudyTips.length > 0) {
+  // 2) Default: App internal API via Supabase Edge Function (`course-ai-tips`)
+  if (isSupabaseConfigured && supabase && (params.courseId || params.courseCode || params.courseTitle)) {
+    const live = await fetchLiveCourseAiTips(params.courseId, Boolean(params.forceRefresh), undefined, {
+      universityId: params.universityId,
+      courseCode: params.courseCode,
+      courseMeta: {
+        universityName: params.universityName,
+        courseTitle: params.courseTitle,
+        professor: params.professor,
+        evalBreakdown: params.evalBreakdown,
+        examInfo: params.examInfo,
+        attendancePolicy: params.attendancePolicy,
+      },
+    });
+    if (live.ok && live.aiStudyTips && live.aiStudyTips.length >= 8) {
+      const cacheLabel = live.source === 'cache' ? 'キャッシュ即時取得' : 'AI新規生成·DB永久保存';
+      const attribution = `${live.modelUsed ?? 'Gemini 4'} · ${cacheLabel} (${live.aiStudyTips.length}項目)`;
+      saveCourseAiTipToLocalCache(params.universityName, codeKey, {
+        summaryJp: live.summaryJp ?? params.summaryJp ?? '',
+        tags: live.tags ?? params.tags ?? [],
+        aiStudyTips: live.aiStudyTips,
+        sampleReview: live.sampleReview,
+        attribution,
+        source: 'app-gemini',
+        updatedAt: new Date().toISOString(),
+      });
       return {
         tips: live.aiStudyTips,
-        attribution: `${live.modelUsed ?? 'Gemini 4'} · course-ai-tips (${live.aiStudyTips.length}項目)`,
+        attribution,
         source: 'app-gemini',
         summaryJp: live.summaryJp,
         tags: live.tags,
@@ -387,12 +657,64 @@ export async function generateAndPublishCourseTips(params: {
     }
   }
 
+  // 3) Client App Default Gemini Key (if set) -> 8 items + permanent save
+  if (APP_DEFAULT_GEMINI_KEY) {
+    const prompt = buildEightItemJsonPrompt(params);
+    const defRes = await callUserByokAi({
+      provider: 'gemini',
+      apiKey: APP_DEFAULT_GEMINI_KEY,
+      systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
+      userPrompt: prompt,
+    });
+    if (defRes.ok && defRes.text) {
+      try {
+        const cleaned = defRes.text.replace(/```json\s*|```/gi, '').trim();
+        const parsed = JSON.parse(cleaned) as {
+          summaryJp?: unknown;
+          tags?: unknown;
+          sampleReview?: unknown;
+          aiStudyTips?: unknown;
+        };
+        const normalized = normalizeEightItemPayload(parsed, params);
+        const attribution = '公式Gemini APIで生成・永久保存済 (8項目)';
+        saveCourseAiTipToLocalCache(params.universityName, codeKey, {
+          summaryJp: normalized.summaryJp,
+          tags: normalized.tags,
+          aiStudyTips: normalized.aiStudyTips,
+          sampleReview: normalized.sampleReview,
+          attribution,
+          source: 'app-gemini',
+          updatedAt: new Date().toISOString(),
+        });
+        void persistCourseTipsToSupabase({
+          courseId: params.courseId,
+          universityId: params.universityId,
+          courseCode: params.courseCode,
+          summaryJp: normalized.summaryJp,
+          tags: normalized.tags,
+          sampleReview: normalized.sampleReview,
+          aiStudyTips: normalized.aiStudyTips,
+          modelName: 'gemini-2.5-flash',
+          copyrightSafeNotice: attribution,
+        });
+        return {
+          tips: normalized.aiStudyTips,
+          attribution,
+          source: 'app-gemini',
+          summaryJp: normalized.summaryJp,
+          tags: normalized.tags,
+          sampleReview: normalized.sampleReview,
+        };
+      } catch {
+        // continue to structured fallback
+      }
+    }
+  }
+
+  // 4) Structured 8-item syllabus fallback (never drops below 8 items; does not overwrite permanent AI cache)
   return {
-    tips: [
-      `${params.evalBreakdown}の配点比率を軸に、平常点・提出課題の締切管理を徹底すると評価が安定します。`,
-      `公開シラバス上の到達目標キーワードを中心に、論点ごとの要点を3行で整理するのが有効です。`,
-    ],
-    attribution: '公開シラバス構造化サマリー · 登録公開済',
+    tips: buildStructuredFallbackEightTips(params),
+    attribution: '公開シラバス8項目構成サマリー',
     source: 'local-fallback',
   };
 }
@@ -570,5 +892,217 @@ export async function runUserByokExclusiveTool(params: {
     apiKey: key,
     systemPrompt,
     userPrompt: promptByTool[params.toolId],
+  });
+}
+
+export interface ExamPlannerCourseInput {
+  id?: string;
+  name: string;
+  credits: number;
+  grade: string;
+  actualGrade?: string;
+  absences: number;
+  examInfo: string;
+  evalBreakdown?: string;
+}
+
+/**
+ * Generates an all-course exam countdown plan via user BYOK key,
+ * Supabase Edge Function `course-ai-tips` (mode: 'exam_planner'), or local structured fallback.
+ */
+export async function runPlanExamPlanner(params: {
+  provider?: ByokAiProvider;
+  apiKey?: string;
+  uni: string;
+  activePlan: string;
+  daysLeft?: number;
+  courses: ExamPlannerCourseInput[];
+}): Promise<{ ok: boolean; text: string; attributionLabel: string }> {
+  const daysLeft = Math.max(1, Math.min(30, params.daysLeft ?? 7));
+  const listText = params.courses
+    .map(
+      (c, i) =>
+        `${i + 1}. ${c.name} (${c.credits}単位 / 目標:${c.grade}${
+          c.actualGrade ? `・確定:${c.actualGrade}` : ''
+        } / 欠席:${c.absences}回 / 評価:${c.evalBreakdown ?? c.examInfo} / 試験:${c.examInfo})`
+    )
+    .join('\n');
+
+  const userKey = (params.apiKey ?? '').trim();
+  if (userKey) {
+    const provider = params.provider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
+    const res = await callUserByokAi({
+      provider,
+      apiKey: userKey,
+      systemPrompt:
+        'あなたは日本の大学生向け履修・試験対策コーチです。全科目の単位比重・欠席リスク・試験形式を踏まえて現実的な日本語の日別プランを作成してください。',
+      userPrompt: `${params.uni} Plan ${params.activePlan}（試験まで残り${daysLeft}日間想定）:\n${listText}\n\n1) 優先度ランキング(落単リスク・単位比重順) 2) 残り${daysLeft}日間の時間配分・持込準備チェックリスト を箇条書きで簡潔に出力してください。`,
+    });
+    if (res.ok && res.text) {
+      return {
+        ok: true,
+        text: res.text,
+        attributionLabel: `${provider === 'openai' ? 'ユーザー登録ChatGPT' : 'ユーザー登録Gemini'} API`,
+      };
+    }
+  }
+
+  // Try existing Edge Function mode: 'exam_planner' when UUID courseIds exist
+  const uuidCourseIds = params.courses
+    .map((c) => c.id)
+    .filter((id): id is string => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)));
+  if (isSupabaseConfigured && supabase && uuidCourseIds.length > 0) {
+    try {
+      const { data, error } = await supabase.functions.invoke('course-ai-tips', {
+        body: {
+          mode: 'exam_planner',
+          courseIds: uuidCourseIds,
+          daysLeft,
+          userKey: userKey || undefined,
+        },
+      });
+      const plan = (data as {
+        data?: {
+          strategySummaryJp?: string;
+          dailyPlan?: Array<{ dayLabel?: string; focusCourses?: string[]; tasks?: string[]; carryInChecklist?: string[] }>;
+        };
+      } | null)?.data;
+      if (!error && plan?.strategySummaryJp) {
+        const lines = [plan.strategySummaryJp];
+        for (const day of plan.dailyPlan ?? []) {
+          lines.push(
+            `■ ${day.dayLabel ?? ''} [${(day.focusCourses ?? []).join('・')}]`,
+            ...(day.tasks ?? []).map((t) => `  ・${t}`),
+            ...(day.carryInChecklist && day.carryInChecklist.length > 0
+              ? [`  持込準備: ${day.carryInChecklist.join(' / ')}`]
+              : [])
+          );
+        }
+        return {
+          ok: true,
+          text: lines.join('\n'),
+          attributionLabel: '公式Gemini API · 試験逆算プラン',
+        };
+      }
+    } catch {
+      // Fallback to tutor_prompt / structured plan
+    }
+  }
+
+  const aiFallback = await generateWithPreferredAi({
+    userProvider: params.provider,
+    userApiKey: userKey,
+    systemPrompt:
+      '日本の大学生向け試験対策コーチとして、全科目の試験負担と欠席リスクを比較した7日間逆算プランを簡潔に出力してください。',
+    userPrompt: `${params.uni} Plan ${params.activePlan}の全科目:\n${listText}\n優先順位と今日すぐやるべき3ステップを日本語で提示してください。`,
+  });
+  if (aiFallback.ok && aiFallback.text) {
+    return { ok: true, text: aiFallback.text, attributionLabel: aiFallback.attributionLabel };
+  }
+
+  // Offline structured priority plan
+  const sorted = [...params.courses].sort((a, b) => b.absences - a.absences || b.credits - a.credits);
+  const priorityLines = sorted.slice(0, 4).map((c, idx) => {
+    const risk = c.absences >= 3 ? '⚠ 欠席警戒' : '標準';
+    return `${idx + 1}. ${c.name} (${c.credits}単位 · ${risk} · ${c.examInfo})`;
+  });
+  return {
+    ok: true,
+    attributionLabel: '講義データ整理 · 試験逆算プラン',
+    text: [
+      `【Plan ${params.activePlan} 優先度ベスト4】`,
+      ...priorityLines,
+      `・まず「100%期末試験/欠席3回以上」の科目から過去問論点とレジュメ太字語句を25分×2セットで先行着手するのが最も安全です。`,
+    ].join('\n'),
+  };
+}
+
+/**
+ * Generates a 1-minute lecture summary + 3 practice quiz questions from text or notebook photo (BYOK exclusive).
+ */
+export async function runNoteSummaryAndQuizWithByok(params: {
+  provider: ByokAiProvider;
+  apiKey: string;
+  courseTitle: string;
+  noteText: string;
+  imageDataUrl?: string | null;
+}): Promise<{ ok: boolean; text?: string; modelUsed?: string; error?: string }> {
+  const key = params.apiKey.trim();
+  if (!key) {
+    return {
+      ok: false,
+      error: 'この機能はマイページ →「マイAI API 連携」で自分のGeminiまたはChatGPT APIキーを登録すると利用できます。',
+    };
+  }
+
+  const prompt = `科目「${params.courseTitle}」の講義ノート・資料をもとに、100%日本語で以下を作成してください：
+1) 【1分要点サマリー】重要概念3点
+2) 【予想小テスト3問】（各問の下に簡潔な解答ポイント付き）
+${params.noteText.trim() ? `\n【講義ノート・文字情報】\n${params.noteText.trim()}` : ''}`;
+
+  if (params.imageDataUrl) {
+    const match = params.imageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (!match) return { ok: false, error: '画像データの形式を読み込めませんでした。' };
+    try {
+      if (params.provider === 'openai') {
+        const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: prompt },
+                  { type: 'image_url', image_url: { url: params.imageDataUrl } },
+                ],
+              },
+            ],
+            temperature: 0.35,
+          }),
+        });
+        const json = (await resp.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+        const text = json.choices?.[0]?.message?.content?.trim();
+        return text ? { ok: true, text, modelUsed: 'OpenAI GPT-4o-mini Vision' } : { ok: false, error: json.error?.message ?? '画像解析に失敗しました' };
+      }
+
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: prompt },
+                  { inlineData: { mimeType: match[1], data: match[2] } },
+                ],
+              },
+            ],
+          }),
+        }
+      );
+      const json = (await resp.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      return text ? { ok: true, text, modelUsed: 'Gemini 2.5 Flash Vision' } : { ok: false, error: json.error?.message ?? '画像解析に失敗しました' };
+    } catch {
+      return { ok: false, error: '通信エラーが発生しました' };
+    }
+  }
+
+  if (!params.noteText.trim()) {
+    return { ok: false, error: 'ノート文章を入力するか、写真を選択してください。' };
+  }
+
+  return callUserByokAi({
+    provider: params.provider,
+    apiKey: key,
+    systemPrompt: '日本の大学生向けに講義資料をわかりやすく構造化し、予想クイズを作成する学習コーチです。',
+    userPrompt: prompt,
   });
 }

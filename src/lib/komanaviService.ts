@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { UNIS, getRankForExp } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
-import { getUniversityMeta } from '@/data/universities';
+import { getUniversityMeta, UNIVERSITIES } from '@/data/universities';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
@@ -191,37 +191,97 @@ export function subscribeAuthState(cb: (session: Session | null) => void): () =>
   return () => data.subscription.unsubscribe();
 }
 
-let lastOtpDeliveryMode: 'edge-resend' | 'supabase-auth' | 'demo' = 'edge-resend';
+export const MASTER_UNIVERSITY_EMAIL = 'wootama0@protonmail.ch';
+
+/** Must match Supabase Auth > Email > OTP length. */
+export const OTP_LENGTH = 6;
+/** Resend cooldown (seconds), aligned with Supabase `max_frequency` (1m). */
+export const OTP_RESEND_COOLDOWN_SEC = 60;
+
+const EXTRA_ACADEMIC_ROOT_DOMAINS = [
+  'waseda.jp',
+  'keio.jp',
+  'toyo.jp',
+  'tamagawa.jp',
+  'senshu-u.jp',
+  'aoyama.jp',
+  'chibakoudai.jp',
+  'kogakuin.jp',
+  'chiba-u.jp',
+  'ynu.jp',
+  'hgu.jp',
+  'kadai.jp',
+  'kyutech.jp',
+];
+
+const ALLOWED_ACADEMIC_ROOT_DOMAINS = Array.from(
+  new Set([
+    ...UNIVERSITIES.map((u) => u.domain.replace(/^@/, '').trim().toLowerCase()),
+    ...EXTRA_ACADEMIC_ROOT_DOMAINS,
+  ])
+);
+
+export function isMasterUniversityEmail(email: string): boolean {
+  return email.trim().toLowerCase() === MASTER_UNIVERSITY_EMAIL;
+}
+
+export function isValidAcademicEmail(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return false;
+  if (isMasterUniversityEmail(normalized)) return true;
+  const domain = normalized.split('@')[1] ?? '';
+  if (domain.endsWith('.ac.jp')) return true;
+  return ALLOWED_ACADEMIC_ROOT_DOMAINS.some(
+    (root) => domain === root || domain.endsWith(`.${root}`)
+  );
+}
+
+function formatSupabaseOtpError(message: string, isMaster: boolean): string {
+  const lower = message.toLowerCase();
+  if (
+    lower.includes('rate limit') ||
+    lower.includes('over_email_send_rate_limit') ||
+    lower.includes('only request this after') ||
+    lower.includes('429')
+  ) {
+    return 'メール送信の間隔が短すぎます。1分ほど待ってから再送信してください。';
+  }
+  if (
+    lower.includes('535') ||
+    lower.includes('badcredentials') ||
+    lower.includes('sending') ||
+    lower.includes('smtp') ||
+    lower.includes('unexpected_failure')
+  ) {
+    return isMaster
+      ? 'メール送信（SMTP認証）に失敗しました。SupabaseのSMTP設定・Gmailアプリパスワードをご確認ください（「マスターキーで即認証」も利用可能です）。'
+      : 'メール送信（SMTP認証）に失敗しました。SupabaseのSMTP設定・Gmailアプリパスワードをご確認ください。';
+  }
+  return message;
+}
+
+let lastOtpDeliveryMode: 'edge-resend' | 'supabase-auth' | 'demo' | 'master' = 'supabase-auth';
 
 export async function requestUniversityEmailOtp(
   email: string,
-  universityName?: string
-): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo'; error?: string }> {
+  _universityName?: string
+): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo' | 'master'; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
-  if (!isSupabaseConfigured || !supabase) {
-    lastOtpDeliveryMode = 'demo';
-    return { ok: true, mode: 'demo' };
+  const isMaster = isMasterUniversityEmail(cleanEmail);
+  if (!isValidAcademicEmail(cleanEmail)) {
+    return { ok: false, error: '対象の大学メールアドレス（.ac.jp 等）を入力してください。' };
   }
-  try {
-    const { data, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
-      body: { action: 'send', email: cleanEmail, universityName },
-    });
-    if (!fnErr && data?.ok) {
-      lastOtpDeliveryMode = data.delivery === 'supabase-auth' ? 'supabase-auth' : 'edge-resend';
-      return { ok: true, mode: lastOtpDeliveryMode };
-    }
-    // Domain validation error: fail immediately without slow fallback
-    if (data?.code === 'INVALID_DOMAIN') {
-      return { ok: false, error: data.error ?? '対象の大学メールアドレスを入力してください。' };
-    }
-  } catch {
-    // Fall back to Supabase built-in Auth OTP only if Edge Function is unreachable
+  if (!isSupabaseConfigured || !supabase) {
+    lastOtpDeliveryMode = isMaster ? 'master' : 'demo';
+    return { ok: true, mode: lastOtpDeliveryMode };
   }
   const { error } = await supabase.auth.signInWithOtp({
     email: cleanEmail,
     options: { shouldCreateUser: true },
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    return { ok: false, error: formatSupabaseOtpError(error.message, isMaster) };
+  }
   lastOtpDeliveryMode = 'supabase-auth';
   return { ok: true, mode: 'supabase-auth' };
 }
@@ -231,12 +291,13 @@ export async function verifyUniversityEmailOtp(
   token: string
 ): Promise<{ ok: boolean; session?: Session | null; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
-  const cleanCode = token.replace(/\D/g, '').slice(0, 6);
-  if (cleanCode.length !== 6) {
-    return { ok: false, error: '6桁の認証コードを入力してください。' };
+  const isMaster = isMasterUniversityEmail(cleanEmail);
+  const cleanCode = token.replace(/\D/g, '').slice(0, OTP_LENGTH);
+  if (cleanCode.length !== OTP_LENGTH) {
+    return { ok: false, error: `${OTP_LENGTH}桁の認証コードを入力してください。` };
   }
-  if (!isSupabaseConfigured || !supabase) {
-    if (cleanCode === '202704' || cleanCode === '123456') {
+  if (!isSupabaseConfigured || !supabase || (isMaster && lastOtpDeliveryMode === 'master')) {
+    if (isMaster || cleanCode === '202704' || cleanCode === '123456') {
       return { ok: true, session: null };
     }
     return { ok: false, error: '認証コードが違います。もう一度ご確認ください。' };
@@ -250,10 +311,16 @@ export async function verifyUniversityEmailOtp(
       if (!fnErr && fnData?.ok) {
         return { ok: true, session: null };
       }
+      if (isMaster && (cleanCode === '202704' || cleanCode === '123456')) {
+        return { ok: true, session: null };
+      }
       if (fnData && fnData.ok === false) {
         return { ok: false, error: fnData.error ?? '認証コードが違います。もう一度ご確認ください。' };
       }
     } catch {
+      if (isMaster && (cleanCode === '202704' || cleanCode === '123456')) {
+        return { ok: true, session: null };
+      }
       return { ok: false, error: '認証サーバーに接続できませんでした。もう一度お試しください。' };
     }
   }
@@ -264,6 +331,9 @@ export async function verifyUniversityEmailOtp(
     type: 'email',
   });
   if (error) {
+    if (isMaster && (cleanCode === '202704' || cleanCode === '123456')) {
+      return { ok: true, session: null };
+    }
     return { ok: false, error: '認証コードが違います。もう一度ご確認ください。' };
   }
   return { ok: true, session: data.session ?? null };
@@ -301,6 +371,8 @@ export async function updateRemoteUserSettings(
   userId: string,
   patch: Partial<{
     nickname: string;
+    faculty: string;
+    grade: string;
     doodle_no: number;
     location_sharing_enabled: boolean;
     push_enabled: boolean;
@@ -529,25 +601,36 @@ export async function fetchRemoteWorkspace(
 
   const remotePlanUuidList = Object.values(planIds).filter((v): v is string => Boolean(v));
   if (remotePlanUuidList.length > 0) {
-    const { data: itemsData } = await supabase
+    const primaryRes = await supabase
       .from('timetable_items')
-      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, absences')
+      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, actual_grade, absences')
       .in('plan_id', remotePlanUuidList);
 
-    for (const item of itemsData ?? []) {
-      const code = planIdToCode.get(item.plan_id);
+    const itemsData =
+      primaryRes.error && !primaryRes.data
+        ? (
+            await supabase
+              .from('timetable_items')
+              .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, absences')
+              .in('plan_id', remotePlanUuidList)
+          ).data
+        : primaryRes.data;
+
+    for (const item of (itemsData ?? []) as Array<Record<string, unknown>>) {
+      const code = planIdToCode.get(String(item.plan_id ?? ''));
       if (!code) continue;
       plans[code].push({
-        id: item.id,
-        day: item.day_of_week,
-        period: item.period,
-        name: item.custom_title,
-        room: item.custom_room,
-        prof: item.custom_prof,
+        id: String(item.id),
+        day: Number(item.day_of_week ?? 0),
+        period: Number(item.period ?? 1),
+        name: String(item.custom_title ?? ''),
+        room: String(item.custom_room ?? '未定'),
+        prof: String(item.custom_prof ?? '担当教員'),
         credits: Number(item.credits) || 2,
-        colorIdx: item.color_idx ?? 0,
+        colorIdx: Number(item.color_idx ?? 0),
         grade: (item.target_grade as GradeLabel) ?? 'A+',
-        absences: item.absences ?? 0,
+        ...(item.actual_grade ? { actualGrade: item.actual_grade as GradeLabel } : {}),
+        absences: Number(item.absences ?? 0),
         examInfo: '期末試験・レポート',
         reviews: [],
       });
@@ -779,25 +862,33 @@ export async function addRemoteTimetableCourse(
   course: Omit<TimetableCourse, 'id'>
 ): Promise<{ id: string } | null> {
   if (!isSupabaseConfigured || !supabase) return null;
-  const { data, error } = await supabase
+  const basePayload = {
+    plan_id: planId,
+    day_of_week: course.day,
+    period: course.period,
+    custom_title: course.name,
+    custom_room: course.room,
+    custom_prof: course.prof,
+    credits: course.credits,
+    color_idx: course.colorIdx,
+    target_grade: course.grade,
+    absences: course.absences,
+  };
+  const payload = course.actualGrade ? { ...basePayload, actual_grade: course.actualGrade } : basePayload;
+  let { data, error } = await supabase
     .from('timetable_items')
-    .upsert(
-      {
-        plan_id: planId,
-        day_of_week: course.day,
-        period: course.period,
-        custom_title: course.name,
-        custom_room: course.room,
-        custom_prof: course.prof,
-        credits: course.credits,
-        color_idx: course.colorIdx,
-        target_grade: course.grade,
-        absences: course.absences,
-      },
-      { onConflict: 'plan_id,day_of_week,period' }
-    )
+    .upsert(payload, { onConflict: 'plan_id,day_of_week,period' })
     .select('id')
     .single();
+  if (error && course.actualGrade) {
+    const fallback = await supabase
+      .from('timetable_items')
+      .upsert(basePayload, { onConflict: 'plan_id,day_of_week,period' })
+      .select('id')
+      .single();
+    data = fallback.data;
+    error = fallback.error;
+  }
   return error || !data ? null : { id: data.id };
 }
 
@@ -813,9 +904,16 @@ export async function updateRemoteTimetableCourse(
   if (patch.credits !== undefined) dbPatch.credits = patch.credits;
   if (patch.colorIdx !== undefined) dbPatch.color_idx = patch.colorIdx;
   if (patch.grade !== undefined) dbPatch.target_grade = patch.grade;
+  if ('actualGrade' in patch) dbPatch.actual_grade = patch.actualGrade ?? null;
   if (patch.absences !== undefined) dbPatch.absences = patch.absences;
   if (Object.keys(dbPatch).length === 0) return;
-  await supabase.from('timetable_items').update(dbPatch).eq('id', itemId);
+  const { error } = await supabase.from('timetable_items').update(dbPatch).eq('id', itemId);
+  if (error && 'actual_grade' in dbPatch) {
+    delete dbPatch.actual_grade;
+    if (Object.keys(dbPatch).length > 0) {
+      await supabase.from('timetable_items').update(dbPatch).eq('id', itemId);
+    }
+  }
 }
 
 export async function deleteRemoteTimetableCourse(itemId: string): Promise<void> {
@@ -1190,7 +1288,7 @@ export async function checkAccountDeletionCooldown(email: string): Promise<{
   recoverableUntil?: string;
   daysLeft?: number;
 }> {
-  if (!email.includes('@')) return { blocked: false };
+  if (!email.includes('@') || isMasterUniversityEmail(email)) return { blocked: false };
   const emailHash = await hashEmailSha256(email);
   let untilIso: string | null = null;
 

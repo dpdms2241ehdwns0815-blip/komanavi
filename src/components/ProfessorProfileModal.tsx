@@ -1,0 +1,531 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { DAYS, PROFESSOR_STYLE_TAGS } from '@/data/constants';
+import type { CourseCatalogItem } from '@/data/courseCatalog';
+import { ModalPortal } from '@/components/ModalPortal';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import type { UniversityName } from '@/types/komanavi';
+
+const PROF_STYLE_STORAGE_KEY = 'komanavi_professor_style_votes_v1';
+const PROF_AXIS_STORAGE_KEY = 'komanavi_professor_axis_ratings_v1';
+
+export type ProfAxisId = 'clarity' | 'responsiveness' | 'fairness' | 'mentoring';
+
+export interface ProfAxisScores {
+  clarity: number;
+  responsiveness: number;
+  fairness: number;
+  mentoring: number;
+}
+
+const PROF_AXIS_DEFS: { id: ProfAxisId; label: string; shortLabel: string; hint: string }[] = [
+  { id: 'clarity', label: '説明のわかりやすさ', shortLabel: '伝達力', hint: '板書・スライド構造と例示の明瞭さ' },
+  { id: 'responsiveness', label: '質問・連絡のしやすさ', shortLabel: '質問対応', hint: '授業後質問・メール・相談の丁寧さ' },
+  { id: 'fairness', label: '採点・評価の公平性', shortLabel: '公平性', hint: 'シラバス基準との一致・一貫性' },
+  { id: 'mentoring', label: 'ゼミ・研究指導の丁寧さ', shortLabel: '研究指導', hint: '演習・実験・卒論での添削や助言' },
+];
+
+function loadStoredMap<T>(storageKey: string): Record<string, T> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, T>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredMap<T>(storageKey: string, map: Record<string, T>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function normalizeProfessorLookupName(name: string): string {
+  return name.replace(/\s+/g, '').replace(/　+/g, '').trim();
+}
+
+export interface ProfessorAggregateSummary {
+  professorName: string;
+  universityName: string;
+  courses: CourseCatalogItem[];
+  avgOverall: number;
+  avgEasiness: number;
+  avgFulfillment: number;
+  avgWorkload: number;
+  totalReviews: number;
+  defaultStyleTags: string[];
+  hasSeminarCourse: boolean;
+  baselineAxisScores: ProfAxisScores;
+  baseEndorsements: Record<string, number>;
+}
+
+export function buildProfessorAggregates(
+  catalog: CourseCatalogItem[],
+  uni: UniversityName
+): ProfessorAggregateSummary[] {
+  const byNorm = new Map<string, CourseCatalogItem[]>();
+  const displayNames = new Map<string, string>();
+  const ownCatalog = catalog.filter((c) => c.universityName === uni);
+
+  for (const c of ownCatalog) {
+    const norm = normalizeProfessorLookupName(c.professor);
+    if (!norm || norm === '担当教員' || norm === '未定') continue;
+    const list = byNorm.get(norm) ?? [];
+    list.push(c);
+    byNorm.set(norm, list);
+    if (!displayNames.has(norm)) displayNames.set(norm, c.professor);
+  }
+
+  return Array.from(byNorm.entries())
+    .map(([norm, list]) => {
+      const n = list.length;
+      const avgOverall = list.reduce((s, c) => s + c.overallRating, 0) / n;
+      const avgEasiness = list.reduce((s, c) => s + c.easinessRating, 0) / n;
+      const avgFulfillment = list.reduce((s, c) => s + c.fulfillmentRating, 0) / n;
+      const avgWorkload = list.reduce((s, c) => s + c.workloadRating, 0) / n;
+      const totalReviews = list.reduce((s, c) => s + c.userReviews.length, 0);
+      const hasSeminarCourse = list.some((c) => /ゼミ|演習|実験|研究|卒業/.test(c.title));
+
+      const autoTags: string[] = [];
+      if (avgFulfillment >= 4.3) autoTags.push('説明が丁寧');
+      if (list.some((c) => c.attendancePolicy.includes('出席重視'))) autoTags.push('出席厳格');
+      if (avgEasiness >= 4.2 || list.some((c) => c.tags.some((t) => t.includes('楽単') || t.includes('持込')))) {
+        autoTags.push('試験対策しやすい');
+      }
+      if (list.some((c) => c.evalBreakdown.includes('%'))) autoTags.push('採点基準が明確');
+      if (avgOverall >= 4.3) autoTags.push('質問しやすい');
+
+      // Deterministic baseline skill endorsement counts based on course reviews & traits
+      const baseSeed = Math.max(2, totalReviews * 3 + n * 2);
+      const baseEndorsements: Record<string, number> = {};
+      for (let i = 0; i < PROFESSOR_STYLE_TAGS.length; i++) {
+        const tag = PROFESSOR_STYLE_TAGS[i];
+        const boost = autoTags.includes(tag) ? Math.round(avgOverall * 2) : ((norm.charCodeAt(0) + i) % 3);
+        baseEndorsements[tag] = Math.max(1, Math.round(baseSeed * 0.6) + boost);
+      }
+
+      const clarity = Number(Math.min(5, Math.max(3.0, avgFulfillment)).toFixed(1));
+      const responsiveness = Number(Math.min(5, Math.max(3.0, (avgOverall + avgFulfillment) / 2)).toFixed(1));
+      const fairness = Number(Math.min(5, Math.max(3.0, (avgOverall + avgWorkload) / 2)).toFixed(1));
+      const mentoring = Number(
+        Math.min(5, Math.max(3.0, hasSeminarCourse ? avgFulfillment + 0.1 : avgOverall - 0.1)).toFixed(1)
+      );
+
+      return {
+        professorName: displayNames.get(norm) ?? list[0].professor,
+        universityName: uni,
+        courses: list,
+        avgOverall: Number(avgOverall.toFixed(1)),
+        avgEasiness: Number(avgEasiness.toFixed(1)),
+        avgFulfillment: Number(avgFulfillment.toFixed(1)),
+        avgWorkload: Number(avgWorkload.toFixed(1)),
+        totalReviews,
+        defaultStyleTags: Array.from(new Set(autoTags)),
+        hasSeminarCourse,
+        baselineAxisScores: { clarity, responsiveness, fairness, mentoring },
+        baseEndorsements,
+      };
+    })
+    .sort((a, b) => b.courses.length - a.courses.length || b.avgOverall - a.avgOverall);
+}
+
+function FourAxisRadar({ scores }: { scores: ProfAxisScores }) {
+  const cx = 100;
+  const cy = 76;
+  const maxR = 46;
+  const values = [scores.clarity, scores.responsiveness, scores.fairness, scores.mentoring];
+  // Top (clarity), Right (responsiveness), Bottom (fairness), Left (mentoring)
+  const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+
+  const pt = (idx: number, ratio: number) => {
+    const a = angles[idx];
+    return [cx + Math.cos(a) * maxR * ratio, cy + Math.sin(a) * maxR * ratio] as const;
+  };
+
+  const dataPoly = values
+    .map((val, i) => {
+      const r = Math.max(0.15, Math.min(1, val / 5));
+      const [x, y] = pt(i, r);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  const ring = (ratio: number) =>
+    [0, 1, 2, 3]
+      .map((i) => {
+        const [x, y] = pt(i, ratio);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+
+  return (
+    <svg viewBox="0 0 200 156" className="w-full max-w-[205px] mx-auto block" aria-label="教授4軸レーダーチャート">
+      {[0.4, 0.7, 1.0].map((r) => (
+        <polygon key={r} points={ring(r)} fill="none" stroke="#E4E4E7" strokeWidth="1" />
+      ))}
+      <line x1={cx} y1={cy - maxR} x2={cx} y2={cy + maxR} stroke="#E4E4E7" strokeWidth="1" />
+      <line x1={cx - maxR} y1={cy} x2={cx + maxR} y2={cy} stroke="#E4E4E7" strokeWidth="1" />
+      <polygon points={dataPoly} fill="rgba(17, 17, 17, 0.14)" stroke="#111111" strokeWidth="1.7" />
+      {values.map((val, i) => {
+        const [x, y] = pt(i, Math.max(0.15, Math.min(1, val / 5)));
+        return <circle key={i} cx={x} cy={y} r="3" fill="#111111" />;
+      })}
+      <text x={cx} y={14} textAnchor="middle" className="fill-[#111111] text-[9.5px] font-bold">
+        伝達力 {scores.clarity.toFixed(1)}
+      </text>
+      <text x={cx + maxR + 8} y={cy + 3} textAnchor="start" className="fill-[#111111] text-[9.5px] font-bold">
+        質問 {scores.responsiveness.toFixed(1)}
+      </text>
+      <text x={cx} y={146} textAnchor="middle" className="fill-[#111111] text-[9.5px] font-bold">
+        採点公平 {scores.fairness.toFixed(1)}
+      </text>
+      <text x={cx - maxR - 8} y={cy + 3} textAnchor="end" className="fill-[#111111] text-[9.5px] font-bold">
+        ゼミ {scores.mentoring.toFixed(1)}
+      </text>
+    </svg>
+  );
+}
+
+interface ProfessorProfileModalProps {
+  uni: UniversityName;
+  professorName: string;
+  catalog: CourseCatalogItem[];
+  onSelectCourse: (courseCode: string, courseTitle: string) => void;
+  onClose: () => void;
+}
+
+export function ProfessorProfileModal({
+  uni,
+  professorName,
+  catalog,
+  onSelectCourse,
+  onClose,
+}: ProfessorProfileModalProps) {
+  const swipe = useSwipeToClose({ onClose });
+  useOverlayLock(true, onClose);
+
+  const storageKey = `${uni}::${normalizeProfessorLookupName(professorName)}`;
+  const [myStyleVotes, setMyStyleVotes] = useState<string[]>([]);
+  const [myAxisRatings, setMyAxisRatings] = useState<Partial<ProfAxisScores>>({});
+  const [ratingFormOpen, setRatingFormOpen] = useState(false);
+
+  useEffect(() => {
+    setMyStyleVotes(loadStoredMap<string[]>(PROF_STYLE_STORAGE_KEY)[storageKey] ?? []);
+    setMyAxisRatings(loadStoredMap<Partial<ProfAxisScores>>(PROF_AXIS_STORAGE_KEY)[storageKey] ?? {});
+    setRatingFormOpen(false);
+  }, [storageKey]);
+
+  const summary = useMemo(() => {
+    const all = buildProfessorAggregates(catalog, uni);
+    const targetNorm = normalizeProfessorLookupName(professorName);
+    const exact = all.find((p) => normalizeProfessorLookupName(p.professorName) === targetNorm);
+    if (exact) return exact;
+    const partial = all.find(
+      (p) =>
+        normalizeProfessorLookupName(p.professorName).includes(targetNorm) ||
+        targetNorm.includes(normalizeProfessorLookupName(p.professorName))
+    );
+    return partial ?? null;
+  }, [catalog, professorName, uni]);
+
+  const effectiveAxisScores: ProfAxisScores = useMemo(() => {
+    const base = summary?.baselineAxisScores ?? {
+      clarity: 4.2,
+      responsiveness: 4.1,
+      fairness: 4.2,
+      mentoring: 4.0,
+    };
+    const blend = (id: ProfAxisId): number => {
+      const mine = myAxisRatings[id];
+      if (!mine) return base[id];
+      const weight = Math.max(3, summary?.totalReviews ?? 3);
+      return Number(((base[id] * weight + mine) / (weight + 1)).toFixed(1));
+    };
+    return {
+      clarity: blend('clarity'),
+      responsiveness: blend('responsiveness'),
+      fairness: blend('fairness'),
+      mentoring: blend('mentoring'),
+    };
+  }, [myAxisRatings, summary]);
+
+  const toggleStyleTag = (tag: string) => {
+    setMyStyleVotes((prev) => {
+      const next = prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag];
+      const map = loadStoredMap<string[]>(PROF_STYLE_STORAGE_KEY);
+      map[storageKey] = next;
+      saveStoredMap(PROF_STYLE_STORAGE_KEY, map);
+      return next;
+    });
+  };
+
+  const setAxisScore = (axis: ProfAxisId, val: number) => {
+    setMyAxisRatings((prev) => {
+      const next = { ...prev, [axis]: val };
+      const map = loadStoredMap<Partial<ProfAxisScores>>(PROF_AXIS_STORAGE_KEY);
+      map[storageKey] = next;
+      saveStoredMap(PROF_AXIS_STORAGE_KEY, map);
+      return next;
+    });
+  };
+
+  const recentReviews = useMemo(() => {
+    if (!summary) return [];
+    return summary.courses
+      .flatMap((c) =>
+        c.userReviews.map((rev) => ({
+          ...rev,
+          courseTitle: c.title,
+          courseCode: c.courseCode,
+        }))
+      )
+      .slice(0, 6);
+  }, [summary]);
+
+  return (
+    <ModalPortal>
+      <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 backdrop-blur-[1px]" />
+        <div
+          ref={swipe.sheetRef}
+          {...swipe.sheetHandlers}
+          className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+        >
+          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
+            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9.5px] font-bold text-[#111111]">
+                    教授プロフィール · {uni}
+                  </span>
+                  {summary && (
+                    <span className="font-num text-[9.5px] font-semibold text-[#71717A]">
+                      担当{summary.courses.length}科目
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-[17px] font-bold text-[#111111] mt-1 truncate">
+                  {summary?.professorName ?? professorName}
+                </h3>
+                <p className="text-[10.5px] text-[#71717A]">
+                  担当科目の平均実績・学習指導4軸評価・スキル推薦
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={swipe.scrollRef}
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3.5"
+          >
+            {!summary ? (
+              <div className="p-5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-1.5">
+                <div className="text-[12.5px] font-bold text-[#111111]">該当する教授の公開講義データがまだありません</div>
+                <div className="text-[11px] text-[#71717A]">
+                  この担当教員のシラバス・講義評価が登録されると自動で集計されます。
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* 1. Aggregated Course Scores */}
+                <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold text-[#111111]">担当講義の総合集計</span>
+                    <span className="font-num text-[9.5px] text-[#71717A]">
+                      レビュー合計 {summary.totalReviews}件
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-center">
+                    {[
+                      { k: '総合', v: summary.avgOverall },
+                      { k: '楽単', v: summary.avgEasiness },
+                      { k: '充実', v: summary.avgFulfillment },
+                      { k: '課題少', v: summary.avgWorkload },
+                    ].map((m) => (
+                      <div key={m.k} className="p-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7]">
+                        <div className="text-[9.5px] text-[#71717A]">{m.k}</div>
+                        <div className="font-num text-[12px] font-bold text-[#111111]">★ {m.v.toFixed(1)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 2. 4-Axis Academic & Mentoring Radar Evaluation */}
+                <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11.5px] font-bold text-[#111111]">学習・指導 4軸評価</div>
+                      <div className="text-[9.5px] text-[#71717A]">授業・研究指導に限定した客観評価</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRatingFormOpen((v) => !v)}
+                      className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold whitespace-nowrap shrink-0 smooth-tap"
+                    >
+                      {ratingFormOpen ? '完了 ∧' : '★ 4軸を評価'}
+                    </button>
+                  </div>
+
+                  <FourAxisRadar scores={effectiveAxisScores} />
+
+                  <div className="space-y-1.5">
+                    {PROF_AXIS_DEFS.map((ax) => {
+                      const val = effectiveAxisScores[ax.id];
+                      const myVote = myAxisRatings[ax.id];
+                      return (
+                        <div key={ax.id} className="p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[10.5px] font-bold text-[#111111]">
+                                {ax.label}
+                                {ax.id === 'mentoring' && !summary.hasSeminarCourse && (
+                                  <span className="ml-1 text-[9px] font-normal text-[#71717A]">(ゼミ・演習基準)</span>
+                                )}
+                              </div>
+                              <div className="text-[9px] text-[#71717A] truncate">{ax.hint}</div>
+                            </div>
+                            <span className="font-num text-[11px] font-bold text-[#111111] shrink-0">
+                              ★ {val.toFixed(1)}
+                            </span>
+                          </div>
+                          {ratingFormOpen ? (
+                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E4E4E7]">
+                              <span className="text-[9.5px] text-[#71717A]">あなたの評価:</span>
+                              <div className="flex items-center gap-1">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <button
+                                    key={star}
+                                    type="button"
+                                    onClick={() => setAxisScore(ax.id, star)}
+                                    className={`text-[14px] leading-none px-0.5 ${
+                                      star <= (myVote ?? 0) ? 'text-[#111111]' : 'text-[#D4D4D8]'
+                                    }`}
+                                  >
+                                    ★
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="h-1.5 rounded-full bg-[#E4E4E7] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#111111]"
+                                style={{ width: `${Math.min(100, Math.round((val / 5) * 100))}%` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. LinkedIn-style Skill Endorsements */}
+                <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold text-[#111111]">スキル・指導スタイル推薦</span>
+                    <span className="text-[9.5px] text-[#71717A]">タップで推薦 (+1)</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PROFESSOR_STYLE_TAGS.map((tag) => {
+                      const voted = myStyleVotes.includes(tag);
+                      const count = (summary.baseEndorsements[tag] ?? 1) + (voted ? 1 : 0);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => toggleStyleTag(tag)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition inline-flex items-center gap-1 smooth-tap ${
+                            voted
+                              ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                              : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111] hover:border-[#111111]'
+                          }`}
+                        >
+                          <span>{tag}</span>
+                          <span
+                            className={`font-num text-[9px] px-1.5 py-0.2 rounded-full ${
+                              voted ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]' : 'bg-[#FFFFFF] border border-[#E4E4E7] text-[#71717A]'
+                            }`}
+                          >
+                            +{count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 4. Courses Taught */}
+                <div className="space-y-2">
+                  <div className="text-[11.5px] font-bold text-[#111111]">
+                    担当講義一覧 ({summary.courses.length}科目)
+                  </div>
+                  {summary.courses.map((course) => (
+                    <button
+                      key={course.courseCode}
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onSelectCourse(course.courseCode, course.title);
+                      }}
+                      className="w-full text-left p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] transition space-y-1 smooth-tap"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] shrink-0">
+                            {DAYS[course.day] ?? '月'}{course.period} · {course.credits}単位
+                          </span>
+                          <span className="font-num text-[9.5px] text-[#71717A] truncate">{course.courseCode}</span>
+                        </div>
+                        <span className="font-num text-[11px] font-bold text-[#111111] shrink-0">
+                          ★ {course.overallRating.toFixed(1)} ›
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-bold text-[#111111]">{course.title}</div>
+                      <div className="text-[10.5px] text-[#71717A] truncate">
+                        {course.room} · {course.evalBreakdown}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {recentReviews.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-[11.5px] font-bold text-[#111111]">受講生コメントハイライト</div>
+                    {recentReviews.map((rev) => (
+                      <div key={rev.id} className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[9.5px] text-[#71717A]">
+                          <span className="font-bold text-[#111111] truncate">{rev.courseTitle}</span>
+                          <span className="font-num shrink-0">
+                            総合★{rev.overall} · {rev.examFormat}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#111111] leading-relaxed">{rev.comment}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}

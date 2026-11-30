@@ -1,9 +1,189 @@
 import { App } from '@capacitor/app';
+import { Camera } from '@capacitor/camera';
 import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { PushNotifications } from '@capacitor/push-notifications';
 import type { TimetableCourse } from '@/types/komanavi';
+
+export type OsPermissionKey = 'location' | 'push' | 'camera' | 'clipboard' | 'calendar';
+export type OsPermissionState = 'granted' | 'denied' | 'prompt';
+
+/**
+ * Checks real OS / browser permission state without triggering any UI popup.
+ */
+export async function checkRealOsPermissions(): Promise<Record<OsPermissionKey, OsPermissionState>> {
+  const result: Record<OsPermissionKey, OsPermissionState> = {
+    location: 'prompt',
+    push: 'prompt',
+    camera: Capacitor.isNativePlatform() ? 'prompt' : 'granted',
+    clipboard: Capacitor.isNativePlatform() ? 'granted' : 'prompt',
+    calendar: 'granted',
+  };
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const loc = await Geolocation.checkPermissions();
+      if (loc.location === 'granted' || loc.coarseLocation === 'granted') result.location = 'granted';
+      else if (loc.location === 'denied') result.location = 'denied';
+    } catch {
+      // ignore
+    }
+    try {
+      const notif = await LocalNotifications.checkPermissions();
+      if (notif.display === 'granted') result.push = 'granted';
+      else if (notif.display === 'denied') result.push = 'denied';
+    } catch {
+      // ignore
+    }
+    try {
+      const cam = await Camera.checkPermissions();
+      if (cam.camera === 'granted' || cam.photos === 'granted') result.camera = 'granted';
+      else if (cam.camera === 'denied' && cam.photos === 'denied') result.camera = 'denied';
+    } catch {
+      // ignore
+    }
+    return result;
+  }
+
+  // Web / PWA real permission checks
+  if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+    try {
+      const geoStatus = await navigator.permissions.query({ name: 'geolocation' });
+      result.location = geoStatus.state === 'granted' ? 'granted' : geoStatus.state === 'denied' ? 'denied' : 'prompt';
+    } catch {
+      // ignore
+    }
+    try {
+      const clipStatus = await navigator.permissions.query({ name: 'clipboard-read' as PermissionName });
+      result.clipboard = clipStatus.state === 'granted' ? 'granted' : clipStatus.state === 'denied' ? 'denied' : 'prompt';
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof Notification !== 'undefined') {
+    result.push =
+      Notification.permission === 'granted'
+        ? 'granted'
+        : Notification.permission === 'denied'
+          ? 'denied'
+          : 'prompt';
+  }
+  return result;
+}
+
+/**
+ * Triggers the real OS / browser permission dialog directly in 1 step (no redundant app pre-popup).
+ */
+export async function requestRealOsPermission(
+  key: OsPermissionKey
+): Promise<{ granted: boolean; state: OsPermissionState; message?: string }> {
+  if (key === 'calendar') {
+    return { granted: true, state: 'granted' };
+  }
+
+  if (key === 'location') {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const res = await Geolocation.requestPermissions();
+        const ok = res.location === 'granted' || res.coarseLocation === 'granted';
+        return {
+          granted: ok,
+          state: ok ? 'granted' : 'denied',
+          message: ok ? undefined : '端末の設定から位置情報を許可してください',
+        };
+      } catch {
+        return { granted: false, state: 'denied', message: '位置情報権限の確認に失敗しました' };
+      }
+    }
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      return { granted: false, state: 'denied', message: 'このブラウザは位置情報に対応していません' };
+    }
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        () => resolve({ granted: true, state: 'granted' }),
+        (err) => {
+          const denied = err.code === 1;
+          resolve({
+            granted: false,
+            state: denied ? 'denied' : 'prompt',
+            message: denied ? 'ブラウザのサイト設定で位置情報がブロックされています' : '位置情報の取得に失敗しました',
+          });
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60_000 }
+      );
+    });
+  }
+
+  if (key === 'push') {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const localRes = await LocalNotifications.requestPermissions();
+        const pushRes = await PushNotifications.requestPermissions().catch(() => null);
+        const ok = localRes.display === 'granted' || pushRes?.receive === 'granted';
+        return {
+          granted: ok,
+          state: ok ? 'granted' : 'denied',
+          message: ok ? undefined : '端末の通知設定から通知を許可してください',
+        };
+      } catch {
+        return { granted: false, state: 'denied', message: '通知権限のリクエストに失敗しました' };
+      }
+    }
+    if (typeof Notification === 'undefined') {
+      return { granted: false, state: 'denied', message: 'このブラウザはWeb通知に対応していません' };
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      const ok = perm === 'granted';
+      return {
+        granted: ok,
+        state: ok ? 'granted' : perm === 'denied' ? 'denied' : 'prompt',
+        message: perm === 'denied' ? 'ブラウザのサイト設定で通知がブロックされています' : undefined,
+      };
+    } catch {
+      return { granted: false, state: 'denied', message: '通知権限のリクエストに失敗しました' };
+    }
+  }
+
+  if (key === 'camera') {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const res = await Camera.requestPermissions({ permissions: ['camera', 'photos'] });
+        const ok = res.camera === 'granted' || res.photos === 'granted';
+        return {
+          granted: ok,
+          state: ok ? 'granted' : 'denied',
+          message: ok ? undefined : '端末の設定からカメラ・写真アクセスを許可してください',
+        };
+      } catch {
+        return { granted: false, state: 'denied', message: 'カメラ権限のリクエストに失敗しました' };
+      }
+    }
+    // Web uses OS file picker (<input type="file">), no intrusive camera permission popup required
+    return { granted: true, state: 'granted' };
+  }
+
+  // clipboard
+  if (Capacitor.isNativePlatform()) {
+    return { granted: true, state: 'granted' };
+  }
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+    try {
+      await navigator.clipboard.readText();
+      return { granted: true, state: 'granted' };
+    } catch {
+      return {
+        granted: false,
+        state: 'denied',
+        message: 'ブラウザの設定または貼付時の許可ポップアップで許可してください',
+      };
+    }
+  }
+  return { granted: false, state: 'prompt', message: 'クリップボード読取に対応していません' };
+}
 
 /** Triggers light native haptic feedback on iOS/Android when available. */
 export async function triggerLightHaptic(): Promise<void> {

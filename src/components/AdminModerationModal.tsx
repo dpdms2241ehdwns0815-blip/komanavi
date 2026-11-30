@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { ModalPortal } from '@/components/ModalPortal';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
 
 interface TakedownReportRow {
   id: string;
@@ -20,6 +21,7 @@ interface AdminModerationModalProps {
 }
 
 export function AdminModerationModal({ onClose }: AdminModerationModalProps) {
+  const swipe = useSwipeToClose({ onClose });
   const [filter, setFilter] = useState<'pending' | 'resolved' | 'rejected'>('pending');
   const [rows, setRows] = useState<TakedownReportRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,9 +63,9 @@ export function AdminModerationModal({ onClose }: AdminModerationModalProps) {
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px] anim-fade" />
-        <div className="relative w-full max-w-[430px] h-[86dvh] sm:h-[760px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
+        <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="relative w-full max-w-[430px] h-[86dvh] sm:h-[760px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform">
           <div className="shrink-0 px-4 pt-3 pb-3 border-b border-[#E4E4E7] bg-[#FFFFFF]">
-            <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5" />
+            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[15px] font-bold text-[#111111] whitespace-nowrap shrink-0">モデレーション管理</h3>
               <button

@@ -19,5 +19,23 @@ const getServerSnapshot = () => null;
 export function ModalPortal({ children }: ModalPortalProps) {
   const container = useSyncExternalStore(emptySubscribe, getModalContainer, getServerSnapshot);
   if (!container) return null;
-  return createPortal(children, container);
+  const stopBubble = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  };
+  return createPortal(
+    <div
+      data-komanavi-overlay="true"
+      className="contents"
+      onTouchStart={stopBubble}
+      onTouchMove={stopBubble}
+      onTouchEnd={stopBubble}
+      onPointerDown={stopBubble}
+      onPointerMove={stopBubble}
+      onPointerUp={stopBubble}
+      onWheel={stopBubble}
+    >
+      {children}
+    </div>,
+    container
+  );
 }

@@ -11,7 +11,7 @@
   <string>キャンパス入域・退出時の自動公開切替のため位置情報を使用します。</string>
   <key>NSUserTrackingUsageDescription</key>
   <string>許可すると大学生向けの案内が表示されます。</string>
-  <!-- Replace with production iOS AdMob App ID before App Store release -->
+  <!-- Replace with production iOS AdMob App ID (tilde `~` format, e.g. ca-app-pub-1495888504546910~xxxxxxxxxx; NOT slash `/` Banner Unit ID) before App Store release -->
   <key>GADApplicationIdentifier</key>
   <string>ca-app-pub-3940256099942544~1458002511</string>
   <key>SKAdNetworkItems</key>

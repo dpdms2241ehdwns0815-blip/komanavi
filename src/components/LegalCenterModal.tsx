@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LEGAL_DOCUMENTS, type LegalDocTab } from '@/data/legalDocuments';
 import { ModalPortal } from '@/components/ModalPortal';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
 
 interface LegalCenterModalProps {
   initialTab?: LegalDocTab;
@@ -37,6 +38,82 @@ export function LegalCenterModal({
   const [detail, setDetail] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const swipe = useSwipeToClose({ onClose });
+  const tabBarRef = useRef<HTMLDivElement | null>(null);
+  const tabDragRef = useRef<{
+    active: boolean;
+    startX: number;
+    scrollLeft: number;
+    moved: boolean;
+  }>({ active: false, startX: 0, scrollLeft: 0, moved: false });
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = tabBarRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const handleTabBarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    const el = tabBarRef.current;
+    if (!el) return;
+    dragCleanupRef.current?.();
+    tabDragRef.current = {
+      active: true,
+      startX: e.clientX,
+      scrollLeft: el.scrollLeft,
+      moved: false,
+    };
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const drag = tabDragRef.current;
+      const bar = tabBarRef.current;
+      if (!drag.active || !bar) return;
+      const dx = moveEvent.clientX - drag.startX;
+      if (Math.abs(dx) > 4) drag.moved = true;
+      if (drag.moved) {
+        bar.scrollLeft = drag.scrollLeft - dx;
+      }
+    };
+
+    const cleanup = () => {
+      tabDragRef.current.active = false;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+      dragCleanupRef.current = null;
+    };
+
+    const onPointerEnd = () => {
+      cleanup();
+      if (tabDragRef.current.moved) {
+        setTimeout(() => {
+          tabDragRef.current.moved = false;
+        }, 0);
+      }
+    };
+
+    dragCleanupRef.current = cleanup;
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+  };
 
   useEffect(() => {
     setTab(initialTab);
@@ -68,9 +145,13 @@ export function LegalCenterModal({
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[2px] anim-fade" />
-        <div className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up shadow-xl">
+        <div
+          ref={swipe.sheetRef}
+          {...swipe.sheetHandlers}
+          className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up shadow-xl will-change-transform"
+        >
           <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5" />
+            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[15.5px] font-bold text-[#111111]">法務・著作権・安全センター</h3>
@@ -85,14 +166,30 @@ export function LegalCenterModal({
               </button>
             </div>
 
-            <div className="mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <div
+              ref={tabBarRef}
+              data-no-sheet-drag="true"
+              onPointerDown={handleTabBarPointerDown}
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.stopPropagation()}
+              onClickCapture={(e) => {
+                if (tabDragRef.current.moved) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  tabDragRef.current.moved = false;
+                }
+              }}
+              style={{ touchAction: 'pan-x', WebkitOverflowScrolling: 'touch' }}
+              className="mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar select-none cursor-grab active:cursor-grabbing pr-2"
+            >
               {TABS.map((t) => (
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
                     setTab(t.id);
                     setShowTakedownForm(false);
+                    e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                   }}
                   className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-semibold border shrink-0 transition ${
                     !showTakedownForm && tab === t.id
@@ -105,7 +202,10 @@ export function LegalCenterModal({
               ))}
               <button
                 type="button"
-                onClick={() => setShowTakedownForm(true)}
+                onClick={(e) => {
+                  setShowTakedownForm(true);
+                  e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                }}
                 className={`px-2.5 py-1.5 rounded-full text-[10.5px] font-semibold border shrink-0 transition ${
                   showTakedownForm
                     ? 'bg-[#EF4444] border-[#EF4444] text-[#FFFFFF]'
@@ -117,7 +217,7 @@ export function LegalCenterModal({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
             {!showTakedownForm ? (
               <>
                 <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">

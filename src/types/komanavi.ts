@@ -116,6 +116,7 @@ export interface TimetableCourse {
   colorIdx: number; // 0..7
   colorLocked?: boolean;
   grade: GradeLabel;
+  actualGrade?: GradeLabel;
   category?: CourseCategory;
   passFail?: boolean;
   courseCode?: string;

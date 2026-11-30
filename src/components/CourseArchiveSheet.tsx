@@ -1,0 +1,146 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { DAYS } from '@/data/constants';
+import type { CourseCatalogItem } from '@/data/courseCatalog';
+import { splitAiTipHeading } from '@/lib/aiClient';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { ModalPortal } from '@/components/ModalPortal';
+import type { UniversityName } from '@/types/komanavi';
+
+const ITEMS_PER_PAGE = 10;
+
+interface CourseArchiveSheetProps {
+  uni: UniversityName;
+  catalog: CourseCatalogItem[];
+  onSelectCourse: (courseCode: string, courseTitle: string) => void;
+  onClose: () => void;
+}
+
+export function CourseArchiveSheet({
+  uni,
+  catalog,
+  onSelectCourse,
+  onClose,
+}: CourseArchiveSheetProps) {
+  const swipe = useSwipeToClose({ onClose });
+  useOverlayLock(true, onClose);
+
+  const [page, setPage] = useState(1);
+
+  const ownCatalog = useMemo(
+    () => catalog.filter((c) => c.universityName === uni),
+    [catalog, uni]
+  );
+
+  const totalPages = Math.max(1, Math.ceil(ownCatalog.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const pageItems = ownCatalog.slice(
+    (safePage - 1) * ITEMS_PER_PAGE,
+    safePage * ITEMS_PER_PAGE
+  );
+
+  return (
+    <ModalPortal>
+      <div className="absolute inset-0 z-[55] flex items-end justify-center sm:p-4">
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px]" />
+        <div
+          ref={swipe.sheetRef}
+          {...swipe.sheetHandlers}
+          className="relative w-full max-w-[430px] h-[90dvh] sm:h-[800px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+        >
+          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
+            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-[15.5px] font-bold text-[#111111] truncate">
+                  講義AI要約・評価まとめ
+                </h3>
+                <p className="text-[10.5px] text-[#71717A] truncate">
+                  {uni} · 全{ownCatalog.length}科目（10件/ページ）
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={swipe.scrollRef}
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-2.5"
+          >
+            {pageItems.length === 0 ? (
+              <div className="py-12 text-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
+                まとめ表示できる講義がありません
+              </div>
+            ) : (
+              pageItems.map((c) => {
+                const topTip = c.aiStudyTips[0] ? splitAiTipHeading(c.aiStudyTips[0]) : null;
+                return (
+                  <button
+                    key={c.courseCode}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onSelectCourse(c.courseCode, c.title);
+                    }}
+                    className="w-full text-left p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] transition space-y-1.5 smooth-tap"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]">
+                        {DAYS[c.day] ?? '月'}{c.period} · {c.credits}単位
+                      </span>
+                      <span className="font-num text-[11px] font-bold text-[#111111]">
+                        ★ {c.overallRating.toFixed(1)} · 楽単 {c.easinessRating.toFixed(1)}
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] font-bold text-[#111111]">{c.title}</div>
+                    <div className="text-[10.5px] text-[#71717A]">
+                      {c.professor} · {c.evalBreakdown}
+                    </div>
+                    <p className="text-[11px] text-[#111111]/90 leading-[1.6] line-clamp-2">
+                      {c.summary.jp}
+                    </p>
+                    {topTip && (
+                      <div className="p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10px] text-[#3F3F46] line-clamp-2">
+                        {topTip.heading ? `${topTip.heading} ` : ''}{topTip.body}
+                      </div>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="p-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] disabled:opacity-40 smooth-tap"
+            >
+              ‹ 前へ
+            </button>
+            <span className="font-num text-[11px] font-bold text-[#71717A]">
+              {safePage} / {totalPages} ページ
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-40 smooth-tap"
+            >
+              次へ ›
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}

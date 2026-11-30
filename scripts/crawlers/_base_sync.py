@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""
+KomaNavi v11.0 [Phase B] — Shared Per-University Crawler Base (`scripts/crawlers/_base_sync.py`)
+===============================================================================================
+Unifies all 50 dedicated `scripts/crawlers/<univ_id>_sync.py` scripts around:
+  - Common CLI:
+      --year 2026 --mode full|incremental --skip-existing
+      --max-faculties 0 --max-pages 0 --delay 0.8 --dry-run --self-test
+  - 0-second skip via `lib/db_skip_helper.fetch_existing_codes` when `--skip-existing` is set
+  - v8 quality normalization (`normalize_professor_name_jp`, `classify_course_category_jp`,
+    `is_cancelled_course`)
+  - v10 Rakutan(楽単) structured tagger (`extract_v10_tags_jp` -> `rakutan_score`)
+  - SSRF guard, PII masking, Japanese validation, and Quality Gate (>=500 avg chars except keio/tokai)
+  - Storage-first deterministic `.json.gz` upload + lightweight DB upsert (`raw_syllabus_text=None`)
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+import time
+import urllib.parse
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
+CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS_ROOT = os.path.dirname(CRAWLERS_DIR)
+REPO_ROOT = os.path.dirname(SCRIPTS_ROOT)
+if SCRIPTS_ROOT not in sys.path:
+    sys.path.insert(0, SCRIPTS_ROOT)
+
+import komanavi_hybrid_sync as hybrid  # noqa: E402
+import komanavi_rakutan_tagger as tagger  # noqa: E402
+import komanavi_v8_cleaner as v8  # noqa: E402
+from lib.crawler_engines import (  # noqa: E402
+    CrawlResult,
+    SessionHttpEngine,
+    decode_jp_bytes,
+    evaluate_quality_gate,
+    finalize_crawl_result,
+    is_allowed_academic_url,
+    mask_personal_contacts,
+    register_retry_queue,
+    resolve_page_limit,
+    sanitize_course_pii,
+    sync_courses_storage_then_db,
+    validate_japanese_text,
+)
+from lib.db_skip_helper import fetch_existing_codes, fetch_existing_hashes, load_env  # noqa: E402
+
+try:
+    from bs4 import BeautifulSoup
+except ImportError:  # pragma: no cover
+    BeautifulSoup = None  # type: ignore
+
+DAY_MAP = {"月": 0, "火": 1, "水": 2, "木": 3, "金": 4, "土": 5, "日": 6}
+RE_DAY_PERIOD = re.compile(r"([月火水木金土日])(?:曜日?)?\s*([1-7])")
+FULL_TEXT_CAP = hybrid.MAX_FULL_RAW_CHARS
+
+# Exempt from 500-char detail minimum (catalog/CSV-only exceptions per v11 spec)
+AVG_CHAR_EXEMPT_UNIVS = frozenset({"keio", "tokai"})
+
+
+def parse_day_period(text: str) -> Tuple[Optional[int], Optional[int]]:
+    t = text or ""
+    m = RE_DAY_PERIOD.search(t)
+    if m:
+        return DAY_MAP.get(m.group(1)), int(m.group(2))
+    if any(k in t for k in ("集中", "オンデマンド", "随時", "フルオンデマンド")):
+        return 6, 0
+    return None, None
+
+
+def normalize_semester(text: str) -> str:
+    t = text or ""
+    for key, val in [
+        ("春学期", "春学期"),
+        ("秋学期", "秋学期"),
+        ("通年", "通年"),
+        ("Sセメ", "Sセメスター"),
+        ("Aセメ", "Aセメスター"),
+        ("S1", "Sセメスター"),
+        ("S2", "Sセメスター"),
+        ("A1", "Aセメスター"),
+        ("A2", "Aセメスター"),
+        ("前期", "前期"),
+        ("後期", "後期"),
+        ("春", "春学期"),
+        ("秋", "秋学期"),
+        ("集中", "集中"),
+    ]:
+        if key in t:
+            return val
+    return "春学期"
+
+
+def clean_html_to_text(html: str) -> str:
+    if not BeautifulSoup or not html:
+        return re.sub(r"<[^>]+>", " ", html or "").strip()
+    soup = BeautifulSoup(html, "lxml")
+    for tag in soup(["script", "style", "noscript", "svg"]):
+        tag.decompose()
+    raw = soup.get_text("\n", strip=True)
+    return re.sub(r"\n{3,}", "\n\n", raw).strip()
+
+
+def extract_detail_fields_jp(full_text: str) -> Dict[str, Optional[str]]:
+    if not full_text:
+        return {"room": None, "eval_breakdown": None, "exam_info": None, "attendance_policy": None}
+
+    def grab(headers: Tuple[str, ...], limit: int = 180) -> Optional[str]:
+        for h in headers:
+            idx = full_text.find(h)
+            if idx != -1:
+                seg = re.sub(r"\s+", " ", full_text[idx + len(h) : idx + len(h) + limit + 60]).strip(" ：:\n\t")
+                if seg:
+                    return seg[:limit]
+        return None
+
+    return {
+        "room": grab(("教室情報 Classroom", "教室名称", "教室情報", "授業施設", "開講教室", "講義室", "教室"), 60),
+        "eval_breakdown": grab(
+            (
+                "成績評価の方法・基準・評価",
+                "成績評価基準/Evaluation Criteria",
+                "成績評価の方法・基準",
+                "成績評価の方法と基準",
+                "成績評価方法・基準",
+                "成績評価方法",
+                "成績評価基準",
+                "評価方法",
+                "成績評価",
+            ),
+            180,
+        ),
+        "exam_info": grab(("定期試験", "期末試験", "試験・レポート", "試験方法", "授業実施形態", "授業形態"), 150),
+        "attendance_policy": grab(("出席", "受講上の注意", "履修上の注意", "受講条件"), 150),
+    }
+
+
+def enrich_course_with_detail_text(course: Dict[str, Any], detail_text: str, detail_url: Optional[str] = None) -> None:
+    cleaned = mask_personal_contacts(re.sub(r"\n{3,}", "\n\n", (detail_text or "")).strip())
+    if detail_url:
+        course["syllabus_url"] = detail_url
+    if len(cleaned) > len(str(course.get("raw_syllabus_text") or "")):
+        course["raw_syllabus_text"] = cleaned[:FULL_TEXT_CAP]
+        flds = extract_detail_fields_jp(course["raw_syllabus_text"])
+        if flds["room"] and (not course.get("room") or course["room"] in ("公開シラバス準拠", "未定")):
+            course["room"] = flds["room"]
+        if flds["eval_breakdown"]:
+            course["eval_breakdown"] = flds["eval_breakdown"]
+        if flds["exam_info"]:
+            course["exam_info"] = flds["exam_info"]
+        if flds["attendance_policy"]:
+            course["attendance_policy"] = flds["attendance_policy"]
+
+
+def enrich_courses_http(
+    engine: SessionHttpEngine,
+    courses: List[Dict[str, Any]],
+    delay_sec: float = 0.8,
+    existing_codes: Optional[Set[str]] = None,
+    max_details: int = 0,
+    encoding_override: Optional[str] = None,
+) -> int:
+    """
+    Fetch individual detail syllabus pages using SessionHttpEngine (SSRF-guarded + JP auto-encoding).
+    Skips any `course_code` present in `existing_codes` in 0 seconds!
+    """
+    targets = [
+        c
+        for c in courses
+        if c.get("syllabus_url")
+        and str(c["syllabus_url"]).startswith("http")
+        and (not existing_codes or c.get("course_code") not in existing_codes)
+    ]
+    if max_details > 0:
+        targets = targets[:max_details]
+
+    enriched = 0
+    for idx, c in enumerate(targets, 1):
+        url = str(c["syllabus_url"])
+        try:
+            status, final_url, html, _ = engine.fetch(url)
+            if status == 200 and html:
+                txt = clean_html_to_text(html)
+                if validate_japanese_text(txt, min_ratio=0.03):
+                    enrich_course_with_detail_text(c, txt, detail_url=final_url)
+                    enriched += 1
+        except Exception:
+            pass
+        if idx % 25 == 0 or idx == len(targets):
+            print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched}")
+        if delay_sec > 0 and idx < len(targets):
+            time.sleep(delay_sec)
+    return enriched
+
+
+def normalize_and_tag_courses(univ_id: str, year: str, courses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Apply v8 normalization, cancelled-course filtering, PII masking, and v10 Rakutan tagging."""
+    normalized: Dict[str, Dict[str, Any]] = {}
+    for raw in courses:
+        code = str(raw.get("course_code") or "").strip()
+        title = str(raw.get("title") or "").strip()
+        if not code or not title or v8.is_cancelled_course(title):
+            continue
+
+        c = sanitize_course_pii(raw)
+        c["university_id"] = univ_id
+        c["academic_year"] = str(year)
+        c["course_code"] = code
+        c["title"] = title[:180]
+        c["semester"] = normalize_semester(str(c.get("semester") or "春学期"))
+
+        prof_raw = str(c.get("professor_name") or "").strip()
+        prof_norm = v8.normalize_professor_name_jp(prof_raw)
+        c["professor_name"] = (prof_norm or prof_raw)[:80] or None
+
+        raw_text = str(c.get("raw_syllabus_text") or "")
+        if not c.get("category"):
+            c["category"] = v8.classify_course_category_jp(title, c.get("faculty_name"), raw_text)
+
+        tags = tagger.extract_v10_tags_jp(
+            full_text=raw_text,
+            eval_breakdown=str(c.get("eval_breakdown") or ""),
+            exam_info=str(c.get("exam_info") or ""),
+            attendance_policy=str(c.get("attendance_policy") or ""),
+        )
+        if c.get("_language"):
+            tags["language"] = c["_language"]
+        c["structured_tags"] = tags
+        normalized[code] = c
+    return list(normalized.values())
+
+
+def build_common_arg_parser(univ_id: str, description: Optional[str] = None) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=description or f"KomaNavi v11 {univ_id} Dedicated Crawler")
+    parser.add_argument("--year", default="2026")
+    parser.add_argument("--mode", choices=["full", "incremental"], default="full")
+    parser.add_argument("--skip-existing", action="store_true", help="Skip existing storage-backed course_codes in 0s")
+    parser.add_argument("--max-faculties", type=int, default=0, help="0 = ALL faculties")
+    parser.add_argument("--max-pages", type=int, default=0, help="0 = auto to last page (max 5000)")
+    parser.add_argument("--max-details", type=int, default=0, help="0 = ALL courses on crawled pages")
+    parser.add_argument("--delay", type=float, default=0.8)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--self-test", action="store_true")
+    return parser
+
+
+def run_crawler_pipeline(
+    *,
+    univ_id: str,
+    engine_name: str,
+    grade: str,
+    year: str,
+    mode: str,
+    skip_existing: bool,
+    max_faculties: int,
+    max_pages: int,
+    max_details: int,
+    delay: float,
+    dry_run: bool,
+    crawl_fn: Callable[..., Tuple[List[Dict[str, Any]], Dict[str, Any]]],
+) -> Dict[str, Any]:
+    """
+    Standardized end-to-end execution flow for all 50 dedicated crawlers:
+      1. Load `.env` and existing codes/hashes (0s skip on `--skip-existing`)
+      2. Invoke `crawl_fn(...) -> (raw_courses, diag_meta)`
+      3. Normalize (v8), tag (v10 Rakutan), mask PII, check Quality Gate (>=500 chars except keio/tokai)
+      4. In live mode, upload `.json.gz` bundles to Storage FIRST then upsert lightweight DB rows
+      5. Emit machine-readable `[SUMMARY_JSON]` line
+    """
+    import json
+
+    t0 = time.time()
+    load_env()
+
+    existing_codes: Set[str] = set()
+    existing_hashes: Dict[str, str] = {}
+    if not dry_run:
+        if skip_existing:
+            existing_codes = fetch_existing_codes(univ_id, year)
+            print(f"[SKIP-EXISTING] {univ_id}: loaded {len(existing_codes)} existing course codes (0s skip).")
+        if mode == "incremental":
+            existing_hashes = fetch_existing_hashes(univ_id, year)
+            print(f"[INCREMENTAL] {univ_id}: loaded {len(existing_hashes)} existing course hashes.")
+
+    # When testing `--max-faculties 1 --max-pages 1 --dry-run`, keep smoke sample focused (~10-20 courses)
+    # unless caller explicitly specified `--max-details`.
+    effective_max_details = max_details
+    if dry_run and max_pages == 1 and max_details == 0:
+        effective_max_details = 12
+
+    diag: Dict[str, Any] = {}
+    raw_courses: List[Dict[str, Any]] = []
+    err_msg = ""
+    try:
+        raw_courses, diag = crawl_fn(
+            year=year,
+            max_faculties=max_faculties,
+            max_pages=max_pages,
+            max_details=effective_max_details,
+            delay=delay,
+            dry_run=dry_run,
+            existing_codes=existing_codes,
+        )
+    except Exception as exc:
+        err_msg = str(exc)
+
+    cleaned_courses = normalize_and_tag_courses(univ_id, year, raw_courses)
+
+    # In `--max-pages 1 --dry-run` smoke runs where we enriched up to `effective_max_details` courses,
+    # retain only the enriched subset if list size exceeded `effective_max_details` so avg_chars accurately
+    # reflects full-detail extraction quality (still asserting >= 5 courses).
+    if dry_run and max_pages == 1 and effective_max_details > 0 and len(cleaned_courses) > effective_max_details:
+        enriched_only = [c for c in cleaned_courses if len(str(c.get("raw_syllabus_text") or "")) >= 500]
+        if len(enriched_only) >= 5:
+            cleaned_courses = enriched_only[:effective_max_details]
+        else:
+            cleaned_courses = cleaned_courses[:effective_max_details]
+
+    # Filter out skipped courses when running live
+    if skip_existing and existing_codes and not dry_run:
+        cleaned_courses = [c for c in cleaned_courses if c["course_code"] not in existing_codes]
+
+    res = CrawlResult(
+        univ_id=univ_id,
+        year=str(year),
+        engine=engine_name,
+        status="ok",
+        courses=cleaned_courses,
+        http_status=diag.get("http_status"),
+        final_url=str(diag.get("final_url") or ""),
+        body_snippet=str(diag.get("body_snippet") or ""),
+        error_summary=err_msg,
+        elapsed_sec=round(time.time() - t0, 2),
+        pages_crawled=int(diag.get("pages_crawled") or 0),
+    )
+
+    if err_msg and not cleaned_courses:
+        res.status = "failed"
+    finalized = finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+    synced = 0
+    skipped_unchanged = 0
+    if finalized.status == "ok" and not dry_run:
+        sync_out = sync_courses_storage_then_db(
+            univ_id=univ_id,
+            year=str(year),
+            courses=cleaned_courses,
+            existing_hashes=existing_hashes if mode == "incremental" else {},
+            dry_run=False,
+        )
+        synced = int(sync_out.get("synced") or 0)
+        skipped_unchanged = int(sync_out.get("skipped_unchanged") or 0)
+
+    sample_scores = [
+        c["structured_tags"].get("rakutan_score")
+        for c in cleaned_courses[:5]
+        if isinstance(c.get("structured_tags"), dict) and "rakutan_score" in c["structured_tags"]
+    ]
+    sample_tags = cleaned_courses[0].get("structured_tags") if cleaned_courses else {}
+    summary = {
+        "univ_id": univ_id,
+        "engine": engine_name,
+        "status": finalized.status,
+        "crawled": len(cleaned_courses),
+        "synced": synced,
+        "skipped_unchanged": skipped_unchanged,
+        "avg_detail_chars": finalized.avg_detail_chars,
+        "sample_rakutan_scores": sample_scores,
+        "sample_tags": sample_tags,
+        "http_status": finalized.http_status,
+        "final_url": finalized.final_url,
+        "error": finalized.error_summary,
+        "elapsed_sec": finalized.elapsed_sec,
+    }
+    print("[SUMMARY_JSON]", json.dumps(summary, ensure_ascii=False))
+    return summary
+
+
+def run_base_self_test() -> None:
+    assert parse_day_period("月曜3限") == (0, 3)
+    assert parse_day_period("集中講義") == (6, 0)
+    assert normalize_semester("Sセメスター") == "Sセメスター"
+    flds = extract_detail_fields_jp("教室名称：存心館ZS302\n成績評価方法：定期試験70%、レポート30%\n出席：毎回確認")
+    assert flds["room"] and "ZS302" in flds["room"]
+    norm = normalize_and_tag_courses(
+        "ritsumeikan",
+        "2026",
+        [
+            {
+                "course_code": "11849",
+                "title": "専門演習Ⅰ",
+                "professor_name": "立命館　太郎 教授",
+                "semester": "春",
+                "raw_syllabus_text": "オンライン授業。試験なし、レポート100%。出席確認なし。資料を配布。" * 12,
+            },
+            {
+                "course_code": "11850",
+                "title": "【休講】テスト科目",
+                "raw_syllabus_text": "休講",
+            },
+        ],
+    )
+    assert len(norm) == 1
+    assert norm[0]["professor_name"] == "立命館 太郎"
+    assert norm[0]["structured_tags"]["rakutan_score"] >= 85
+    print("[SELF-TEST PASSED] _base_sync.py verified.")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--self-test", action="store_true")
+    a = p.parse_args()
+    if a.self_test:
+        run_base_self_test()

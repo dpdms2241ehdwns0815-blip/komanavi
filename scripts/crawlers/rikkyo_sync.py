@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""
+KomaNavi v11.0 [Batch 2] — Rikkyo University (`rikkyo`) Dedicated Crawler
+=========================================================================
+Target: https://sy.rikkyo.ac.jp/web/web_search_show.php?search=show&nendo={year}&page={pg}&t_mode=sp&template=t1
+Detail: https://sy.rikkyo.ac.jp/web/preview.php?nendo=2026&kodo_2=...
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import sys
+import time
+import urllib.parse
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
+if CRAWLERS_DIR not in sys.path:
+    sys.path.insert(0, CRAWLERS_DIR)
+
+import _base_sync as base  # noqa: E402
+from bs4 import BeautifulSoup  # noqa: E402
+from lib.crawler_engines import PaginationGuard, SessionHttpEngine  # noqa: E402
+
+UNIV_ID = "rikkyo"
+ENGINE_NAME = "php_web_syllabus"
+GRADE = "A"
+TOP_URL = "https://sy.rikkyo.ac.jp/web/web_search.php"
+
+
+def parse_rikkyo_list_html(html: str, base_url: str, year: str) -> List[Dict[str, Any]]:
+    soup = BeautifulSoup(html, "lxml")
+    out: Dict[str, Dict[str, Any]] = {}
+    for a in soup.find_all("a", href=re.compile(r"preview\.php\?", re.I)):
+        href = urllib.parse.urljoin(base_url, a["href"])
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+        code = (qs.get("kodo_2") or qs.get("no_id") or [""])[0].strip()
+        if not code:
+            code = hashlib.sha1(href.encode("utf-8")).hexdigest()[:10].upper()
+        if code in out:
+            continue
+        title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+        if not title or title in ("詳細", "シラバス"):
+            continue
+        ctx = re.sub(r"\s+", " ", a.parent.get_text(" ", strip=True)).strip() if a.parent else title
+        day, period = base.parse_day_period(ctx)
+        out[code] = {
+            "university_id": UNIV_ID,
+            "academic_year": str(year),
+            "semester": base.normalize_semester(ctx),
+            "course_code": code,
+            "title": title,
+            "faculty_name": None,
+            "campus_name": None,
+            "professor_name": None,
+            "day": day,
+            "period": period,
+            "room": "公開シラバス準拠",
+            "credits": 2.0,
+            "syllabus_url": href,
+            "raw_syllabus_text": ctx,
+        }
+    return list(out.values())
+
+
+def crawl_courses(
+    year: str = "2026",
+    max_faculties: int = 0,
+    max_pages: int = 0,
+    max_details: int = 0,
+    delay: float = 0.8,
+    dry_run: bool = False,
+    existing_codes: Optional[Set[str]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    engine = SessionHttpEngine(delay_sec=delay)
+    guard = PaginationGuard(max_pages=max_pages)
+    collected: Dict[str, Dict[str, Any]] = {}
+    diag: Dict[str, Any] = {"http_status": None, "final_url": TOP_URL, "body_snippet": "", "pages_crawled": 0}
+
+    try:
+        engine.fetch(TOP_URL)
+    except Exception:
+        pass
+
+    pg = 1
+    while True:
+        url = f"https://sy.rikkyo.ac.jp/web/web_search_show.php?search=show&nendo={year}&page={pg}&t_mode=sp&template=t1"
+        status, final_url, html, _ = engine.fetch(url)
+        diag.update({"http_status": status, "final_url": final_url, "body_snippet": html[:500]})
+        if status >= 400:
+            break
+        rows = parse_rikkyo_list_html(html, final_url, year)
+        if not guard.should_continue([r["course_code"] for r in rows]):
+            break
+        diag["pages_crawled"] = guard.pages_seen
+        for r in rows:
+            collected[r["course_code"]] = r
+        pg += 1
+        if delay > 0:
+            time.sleep(delay)
+
+    courses = list(collected.values())
+    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes or set(), max_details=max_details)
+    return courses, diag
+
+
+def run_self_test() -> None:
+    rows = parse_rikkyo_list_html(
+        '<div><a href="preview.php?nendo=2026&kodo_2=EX494">経済学</a> 火2</div>',
+        "https://sy.rikkyo.ac.jp/web/",
+        "2026",
+    )
+    assert len(rows) == 1 and rows[0]["course_code"] == "EX494" and rows[0]["day"] == 1
+    print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
+
+
+def main() -> None:
+    args = base.build_common_arg_parser(UNIV_ID).parse_args()
+    if args.self_test:
+        run_self_test()
+        return
+    summary = base.run_crawler_pipeline(
+        univ_id=UNIV_ID,
+        engine_name=ENGINE_NAME,
+        grade=GRADE,
+        year=args.year,
+        mode=args.mode,
+        skip_existing=args.skip_existing,
+        max_faculties=args.max_faculties,
+        max_pages=args.max_pages,
+        max_details=args.max_details,
+        delay=args.delay,
+        dry_run=args.dry_run,
+        crawl_fn=crawl_courses,
+    )
+    if summary["status"] != "ok":
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

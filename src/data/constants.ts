@@ -164,6 +164,20 @@ export function getGradePoints(grade: GradeLabel, scale: GpaScaleId, passFail?: 
   return 0.0;
 }
 
+export function getEffectiveCourseGrade(course: { grade: GradeLabel; actualGrade?: GradeLabel }): GradeLabel {
+  return course.actualGrade ?? course.grade;
+}
+
+export const PROFESSOR_STYLE_TAGS = [
+  '説明が丁寧',
+  '質問しやすい',
+  '板書・スライド明快',
+  '出席厳格',
+  '試験対策しやすい',
+  '採点基準が明確',
+  '配布資料が充実',
+] as const;
+
 export const DAYS = ['月', '火', '水', '木', '金'] as const;
 export const PERIODS = [
   { num: 1, time: '09:00' },

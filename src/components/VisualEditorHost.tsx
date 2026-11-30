@@ -150,7 +150,8 @@ function PixelStepperControl({
 
 function getApiBaseUrl(): string {
   if (typeof window === 'undefined') return 'http://127.0.0.1:3210';
-  const host = window.location.hostname || '127.0.0.1';
+  const rawHost = window.location.hostname || '127.0.0.1';
+  const host = rawHost === 'localhost' ? '127.0.0.1' : rawHost;
   return `http://${host}:3210`;
 }
 

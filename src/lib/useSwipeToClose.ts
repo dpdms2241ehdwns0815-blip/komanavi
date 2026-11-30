@@ -163,7 +163,7 @@ export function useSwipeToClose({
     onMouseDown: (e: React.MouseEvent) => {
       if (e.button !== 0) return;
       const t = e.target as HTMLElement;
-      if (t.closest('button, input, textarea, select, a')) return;
+      if (t.closest('button, input, textarea, select, a, [data-no-sheet-drag]')) return;
       if (!dragRef.current.active) {
         startDrag(e.clientX, e.clientY, false);
       }

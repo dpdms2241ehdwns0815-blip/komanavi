@@ -1,0 +1,303 @@
+'use client';
+
+import React, { useState } from 'react';
+import { ModalPortal } from '@/components/ModalPortal';
+import { saveLocalProRewardStatus, type ProRewardStatus } from '@/lib/iapService';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
+
+const ATTENDANCE_CHIPS = ['毎回確認', '時々確認', '課題で代替', '確認なし'] as const;
+const EXAM_FORMAT_CHIPS = ['筆記・持込不可', '筆記・持込可', 'レポート中心', 'テストなし'] as const;
+
+interface ReviewWriteModalProps {
+  courseTitle: string;
+  courseCode: string;
+  courseId?: string;
+  userId?: string | null;
+  authorLabel: string;
+  currentStatus: ProRewardStatus;
+  onSuccess: (result: {
+    review: {
+      overall: number;
+      easiness: number;
+      fulfillment: number;
+      workload: number;
+      attendance: string;
+      examFormat: string;
+      comment: string;
+    };
+    nextStatus: ProRewardStatus;
+    rewardUnlocked: boolean;
+  }) => void;
+  onClose: () => void;
+}
+
+export function ReviewWriteModal({
+  courseTitle,
+  courseId,
+  userId,
+  authorLabel,
+  currentStatus,
+  onSuccess,
+  onClose,
+}: ReviewWriteModalProps) {
+  const swipe = useSwipeToClose({ onClose });
+  useOverlayLock(true, onClose);
+
+  const [overall, setOverall] = useState(5);
+  const [easiness, setEasiness] = useState(4);
+  const [fulfillment, setFulfillment] = useState(5);
+  const [workload, setWorkload] = useState(4);
+  const [attendance, setAttendance] = useState<string>(ATTENDANCE_CHIPS[0]);
+  const [examFormat, setExamFormat] = useState<string>(EXAM_FORMAT_CHIPS[0]);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [celebrationExpires, setCelebrationExpires] = useState<string | null>(null);
+
+  const trimmedLen = comment.trim().length;
+  const hasRepeatSpam = /(.)\1{5,}/.test(comment.trim());
+
+  const handleSubmit = async () => {
+    const clean = comment.trim();
+    if (clean.length < 25) {
+      setErrorMsg(`あと${25 - clean.length}文字以上入力してください（現在${clean.length}文字）`);
+      return;
+    }
+    if (/(.)\1{5,}/.test(clean)) {
+      setErrorMsg('同じ文字の6回以上の連続入力は登録できません。');
+      return;
+    }
+
+    setErrorMsg(null);
+    setSubmitting(true);
+
+    let nextCount = currentStatus.reviewCount + 1;
+    let rewardUnlocked = !currentStatus.rewardClaimed && nextCount >= 3;
+    let proExpiresAt = rewardUnlocked
+      ? new Date(Date.now() + 30 * 86_400_000).toISOString()
+      : currentStatus.proExpiresAt;
+
+    if (
+      isSupabaseConfigured &&
+      supabase &&
+      userId &&
+      courseId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(courseId)
+    ) {
+      try {
+        const { data, error } = await supabase.rpc('submit_verified_review_v10', {
+          p_course_id: courseId,
+          p_overall: overall,
+          p_easiness: easiness,
+          p_fulfillment: fulfillment,
+          p_workload: workload,
+          p_attendance: attendance,
+          p_exam_format: examFormat,
+          p_comment: clean,
+          p_author_label: authorLabel,
+        });
+        if (error) {
+          setSubmitting(false);
+          setErrorMsg(error.message.includes('uq_user_reviews_course_user') ? 'この講義にはすでにレビューを投稿済みです。' : error.message);
+          return;
+        }
+        if (data && typeof data === 'object') {
+          const row = data as {
+            reward_unlocked?: boolean;
+            review_count?: number;
+            pro_expires_at?: string | null;
+          };
+          nextCount = Number(row.review_count ?? nextCount);
+          rewardUnlocked = Boolean(row.reward_unlocked);
+          proExpiresAt = row.pro_expires_at ?? proExpiresAt;
+        }
+      } catch {
+        // fallback local update
+      }
+    }
+
+    const nextStatus = saveLocalProRewardStatus({
+      reviewCount: nextCount,
+      rewardClaimed: currentStatus.rewardClaimed || rewardUnlocked || nextCount >= 3,
+      proExpiresAt,
+    });
+
+    setSubmitting(false);
+    onSuccess({
+      review: { overall, easiness, fulfillment, workload, attendance, examFormat, comment: clean },
+      nextStatus,
+      rewardUnlocked,
+    });
+
+    if (rewardUnlocked) {
+      setCelebrationExpires(nextStatus.proExpiresAt);
+    } else {
+      onClose();
+    }
+  };
+
+  return (
+    <ModalPortal>
+      <div className="absolute inset-0 z-[60] flex items-end justify-center sm:p-4">
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px]" />
+        <div
+          ref={swipe.sheetRef}
+          {...swipe.sheetHandlers}
+          className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+        >
+          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
+            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-[15px] font-bold text-[#111111] truncate">
+                  {celebrationExpires ? '特典獲得のお知らせ' : `授業レビューを投稿 · ${courseTitle}`}
+                </h3>
+                <p className="text-[10.5px] text-[#71717A]">
+                  {celebrationExpires
+                    ? '3件のレビュー投稿を達成しました'
+                    : '星評価と1タップ条件を選んで15秒で投稿'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={swipe.scrollRef}
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3"
+          >
+            {celebrationExpires ? (
+              <div className="p-5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-3 anim-pop">
+                <div className="text-[28px]">🎉</div>
+                <div className="text-[15px] font-bold text-[#111111]">
+                  🎉 Pro機能 30日間が解放されました！
+                </div>
+                <p className="text-[11.5px] text-[#71717A] leading-relaxed">
+                  有効期限: {new Date(celebrationExpires).toLocaleDateString('ja-JP')} まで
+                  <br />
+                  広告非表示・AI試験対策機能が自動で有効になります。
+                </p>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                >
+                  とじる
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { label: '総合評価', val: overall, set: setOverall },
+                    { label: '楽単度', val: easiness, set: setEasiness },
+                    { label: '講義充実度', val: fulfillment, set: setFulfillment },
+                    { label: '課題の少なさ', val: workload, set: setWorkload },
+                  ].map((row) => (
+                    <div key={row.label} className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                      <div className="text-[9.5px] text-[#71717A]">{row.label}</div>
+                      <div className="flex items-center gap-0.5 mt-1">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => row.set(star)}
+                            className={`text-[15px] leading-none ${star <= row.val ? 'text-[#111111]' : 'text-[#D4D4D8]'}`}
+                          >
+                            ★
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-bold text-[#71717A]">出席確認（1タップ選択）</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ATTENDANCE_CHIPS.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setAttendance(opt)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border ${
+                          attendance === opt
+                            ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                            : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-bold text-[#71717A]">試験・評価形式（1タップ選択）</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {EXAM_FORMAT_CHIPS.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setExamFormat(opt)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border ${
+                          examFormat === opt
+                            ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                            : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="font-bold text-[#71717A]">受講コメント（25文字以上）</span>
+                    <span className={`font-num font-bold ${trimmedLen >= 25 && !hasRepeatSpam ? 'text-[#10B981]' : 'text-[#71717A]'}`}>
+                      {trimmedLen} / 25文字
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={comment}
+                    onChange={(e) => {
+                      setComment(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder="試験の難易度、出席の厳しさ、課題の量などを具体的に記入..."
+                    className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-2.5 text-[11.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] resize-none"
+                  />
+                </div>
+
+                {errorMsg && (
+                  <div role="alert" className="p-2.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 text-[11px] font-bold text-[#EF4444]">
+                    {errorMsg}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleSubmit()}
+                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold disabled:opacity-50 smooth-tap"
+                >
+                  {submitting ? '送信中...' : 'レビューを投稿する'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}

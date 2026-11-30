@@ -7,9 +7,24 @@ import {
   USER_BYOK_EXCLUSIVE_TOOLS,
   generateAndPublishCourseTips,
   runUserByokExclusiveTool,
+  splitAiTipHeading,
   type ByokExclusiveToolId,
 } from '@/lib/aiClient';
+import { getUniversityId } from '@/lib/komanaviService';
+import {
+  getCourseAiTipsV10,
+  searchCoursesV10,
+  type V10CourseSearchResult,
+  type V10StructuredTags,
+} from '@/lib/komanaviClientV10';
+import { loadLocalProRewardStatus, type ProRewardStatus } from '@/lib/iapService';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useOverlayLock } from '@/lib/overlayNavigation';
 import { ModalPortal } from '@/components/ModalPortal';
+import { ProfessorProfileModal, buildProfessorAggregates } from '@/components/ProfessorProfileModal';
+import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
+import { ReviewWriteModal } from '@/components/ReviewWriteModal';
+import { SyllabusFactCard } from '@/components/SyllabusFactCard';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { ByokAiProvider, PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
 
@@ -70,9 +85,15 @@ export function CourseSearchSheet({
 }: CourseSearchSheetProps) {
   const [query, setQuery] = useState(initialQuery);
   const [tagFilter, setTagFilter] = useState<string>('すべて');
+  const [v10Filter, setV10Filter] = useState<'none' | 'rakutan' | 'no_exam' | 'online'>('none');
+  const [v10Courses, setV10Courses] = useState<V10CourseSearchResult[] | null>(null);
+  const [v10Loading, setV10Loading] = useState(false);
   const [selectedCode, setSelectedCode] = useState<string | null>(initialCourseCode);
+  const [profProfileName, setProfProfileName] = useState<string | null>(null);
   const [lang, setLang] = useState<'jp' | 'en'>('jp');
-  const [examTipsOpen, setExamTipsOpen] = useState(true);
+  const [examTipsShowAll, setExamTipsShowAll] = useState(false);
+  const [proStatus, setProStatus] = useState<ProRewardStatus>(loadLocalProRewardStatus);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const swipe = useSwipeToClose({ onClose });
 
   const [revOverall, setRevOverall] = useState(5);
@@ -90,33 +111,159 @@ export function CourseSearchSheet({
 
   useEffect(() => {
     setSelectedCode(initialCourseCode);
+    setExamTipsShowAll(false);
   }, [initialCourseCode]);
 
-  const ownUniCatalog = catalog.filter((c) => c.universityName === uni);
-  const q = query.trim().toLowerCase();
-  const filtered = ownUniCatalog.filter((c) => {
-    const matchQ =
-      !q ||
-      c.title.toLowerCase().includes(q) ||
-      c.professor.toLowerCase().includes(q) ||
-      c.courseCode.toLowerCase().includes(q) ||
-      c.tags.some((t) => t.toLowerCase().includes(q));
-    const matchTag = tagFilter === 'すべて' || c.tags.includes(tagFilter);
-    return matchQ && matchTag;
+  useEffect(() => {
+    setExamTipsShowAll(false);
+  }, [selectedCode]);
+
+  useOverlayLock(true, onClose);
+  useOverlayLock(Boolean(selectedCode), () => {
+    setSelectedCode(null);
+    setCrawlNotice(null);
   });
+  useOverlayLock(Boolean(byokToolOutput), () => setByokToolOutput(null));
+
+  // v10 RPC fast search integration (`searchCoursesV10`)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setV10Courses(null);
+      return;
+    }
+    const client = supabase;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      setV10Loading(true);
+      try {
+        const res = await searchCoursesV10(client, {
+          universityId: getUniversityId(uni),
+          keyword: query.trim() || undefined,
+          noFinalExam: v10Filter === 'no_exam',
+          onlineOnly: v10Filter === 'online',
+          minRakutan: v10Filter === 'rakutan' ? 75 : 0,
+          sortBy: v10Filter === 'rakutan' ? 'rakutan' : 'rating',
+          limit: 40,
+        });
+        if (!cancelled) setV10Courses(res);
+      } catch {
+        if (!cancelled) setV10Courses(null);
+      } finally {
+        if (!cancelled) setV10Loading(false);
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [query, uni, v10Filter]);
+
+  const mergedCatalog = React.useMemo<CourseCatalogItem[]>(() => {
+    const ownLocal = catalog.filter((c) => c.universityName === uni);
+    if (!v10Courses || v10Courses.length === 0) return ownLocal;
+    const byCode = new Map<string, CourseCatalogItem>();
+    for (const c of ownLocal) byCode.set(c.courseCode, c);
+    for (const v of v10Courses) {
+      if (byCode.has(v.course_code)) continue;
+      const autoTags: string[] = [];
+      if (v.rakutan_score >= 75) autoTags.push('#楽単傾向');
+      if (v.structured_tags?.has_final_exam === false) autoTags.push('#テストなし');
+      if (v.structured_tags?.delivery_mode === 'オンライン') autoTags.push('#オンライン');
+      if (v.structured_tags?.open_book_exam) autoTags.push('#六法持込可');
+      byCode.set(v.course_code, {
+        id: v.id,
+        universityId: getUniversityId(uni),
+        universityName: uni,
+        campusName: v.campus_name ?? 'メイン',
+        courseCode: v.course_code,
+        day: v.day ?? 0,
+        period: v.period ?? 1,
+        campus: (v.campus_name as CourseCatalogItem['campus']) || '衣笠',
+        title: v.title,
+        room: v.room ?? '未定',
+        professor: v.professor_name ?? '担当教員',
+        credits: Number(v.credits) || 2,
+        category: (v.category as CourseCatalogItem['category']) || '専門選択',
+        evalBreakdown: v.eval_breakdown ?? '公開シラバス基準',
+        examInfo: v.structured_tags?.has_final_exam === false ? 'テストなし・レポート' : '期末試験・レポート',
+        tags: autoTags.length > 0 ? autoTags : ['#標準構成'],
+        summary: {
+          jp: `${v.title}（${v.professor_name ?? '担当教員'}）の公開シラバスデータです。`,
+          en: `Course overview for ${v.title}.`,
+        },
+        sampleReview: '',
+        overallRating: Number(((v.rakutan_score || 70) / 20).toFixed(1)),
+        easinessRating: Number(((v.rakutan_score || 70) / 20).toFixed(1)),
+        fulfillmentRating: 4.3,
+        workloadRating: 4.2,
+        attendancePolicy: v.structured_tags?.attendance_required === false ? '出席確認なし' : 'シラバス準拠',
+        aiStudyTips: [],
+        lastAiSyncedAt: v.has_ai_tips ? 'AI対策準備済' : '2026年度基準',
+        copyrightSafeNotice: '公開シラバス構成サマリー',
+        userReviews: [],
+      });
+    }
+    return Array.from(byCode.values());
+  }, [catalog, uni, v10Courses]);
+
+  const ownUniCatalog = mergedCatalog;
+  const q = query.trim().toLowerCase();
+  const filtered = ownUniCatalog
+    .filter((c) => {
+      const matchQ =
+        !q ||
+        c.title.toLowerCase().includes(q) ||
+        c.professor.toLowerCase().includes(q) ||
+        c.courseCode.toLowerCase().includes(q) ||
+        c.tags.some((t) => t.toLowerCase().includes(q));
+      const matchTag = tagFilter === 'すべて' || c.tags.includes(tagFilter);
+      const matchV10 =
+        v10Filter === 'none' ||
+        (v10Filter === 'no_exam' && (c.tags.includes('#テストなし') || c.examInfo.includes('テストなし'))) ||
+        (v10Filter === 'online' && c.tags.includes('#オンライン')) ||
+        (v10Filter === 'rakutan' && (c.easinessRating >= 4.0 || c.tags.includes('#楽単傾向')));
+      return matchQ && matchTag && matchV10;
+    })
+    .sort((a, b) => (v10Filter === 'rakutan' ? b.easinessRating - a.easinessRating : 0));
+  const matchingProfessors = q
+    ? buildProfessorAggregates(ownUniCatalog, uni).filter((p) => p.professorName.toLowerCase().includes(q))
+    : [];
 
   const activeCourse = selectedCode ? ownUniCatalog.find((c) => c.courseCode === selectedCode) ?? null : null;
 
   const handleRefreshAiSummary = useCallback(async (course: CourseCatalogItem, forceRefresh = false) => {
     setCrawling(true);
     setCrawlNotice(null);
+    if (isSupabaseConfigured && supabase && course.id && /^[0-9a-f-]{36}$/i.test(course.id) && !byokApiKey.trim()) {
+      try {
+        const v10 = await getCourseAiTipsV10(supabase, course.id, forceRefresh);
+        if (v10?.ok && Array.isArray(v10.aiStudyTips) && v10.aiStudyTips.length >= 8) {
+          onUpdateCourseTips?.(course.courseCode, v10.aiStudyTips, '公式Gemini API · v10同期', {
+            summaryJp: v10.summaryJp,
+            tags: v10.tags,
+            sampleReview: v10.sampleReview,
+          });
+          setCrawlNotice('公式Gemini API · v10同期：反映しました。');
+          setCrawling(false);
+          return;
+        }
+      } catch {
+        // fallback to generateAndPublishCourseTips
+      }
+    }
     const result = await generateAndPublishCourseTips({
       courseId: course.id,
+      universityId: course.universityId ?? getUniversityId(uni),
+      courseCode: course.courseCode,
       forceRefresh,
       universityName: course.universityName || uni,
       courseTitle: course.title,
       professor: course.professor,
       evalBreakdown: course.evalBreakdown,
+      examInfo: course.examInfo,
+      attendancePolicy: course.attendancePolicy,
+      tags: course.tags,
+      summaryJp: course.summary.jp,
       userProvider: byokAiProvider,
       userApiKey: byokApiKey,
     });
@@ -125,18 +272,20 @@ export function CourseSearchSheet({
       tags: result.tags,
       sampleReview: result.sampleReview,
     });
-    setCrawlNotice(`${result.attribution}：全ユーザー向けガイドへ反映しました。`);
+    setCrawlNotice(`${result.attribution}：反映しました。`);
     setCrawling(false);
   }, [byokAiProvider, byokApiKey, onUpdateCourseTips, uni]);
 
   useEffect(() => {
-    if (!activeCourse?.id || activeCourse.aiStudyTips.length > 0 || crawling) return;
-    if (autoRequestedIdsRef.current.has(activeCourse.id)) return;
-    autoRequestedIdsRef.current.add(activeCourse.id);
+    if (!activeCourse || activeCourse.aiStudyTips.length >= 8 || crawling) return;
+    const reqKey = `${activeCourse.courseCode}:${activeCourse.id ?? 'local'}`;
+    if (autoRequestedIdsRef.current.has(reqKey)) return;
+    autoRequestedIdsRef.current.add(reqKey);
     void handleRefreshAiSummary(activeCourse, false);
   }, [activeCourse, crawling, handleRefreshAiSummary]);
 
   return (
+    <>
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
@@ -148,11 +297,22 @@ export function CourseSearchSheet({
                 <h3 className="text-[15.5px] font-bold text-[#111111] truncate">
                   {activeCourse ? activeCourse.title : '講義・教授検索 & 過去問対策'}
                 </h3>
-                <p className="text-[10.5px] text-[#71717A] truncate">
-                  {activeCourse
-                    ? `${activeCourse.professor} · ${activeCourse.universityName}`
-                    : '講義名・教授名で検索 · 多面評価＆AI試験対策'}
-                </p>
+                {activeCourse ? (
+                  <div className="text-[10.5px] text-[#71717A] flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setProfProfileName(activeCourse.professor)}
+                      className="font-semibold text-[#111111] underline underline-offset-2 hover:opacity-75 smooth-tap"
+                    >
+                      {activeCourse.professor} ›
+                    </button>
+                    <span>· {activeCourse.universityName}</span>
+                  </div>
+                ) : (
+                  <p className="text-[10.5px] text-[#71717A] truncate">
+                    講義名・教授名で検索 · 講義評価・教授プロフィール
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {activeCourse && (
@@ -182,10 +342,29 @@ export function CourseSearchSheet({
                   className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
                 />
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {['すべて', '#テストなし', '#六法持込可', '#出席重視', '#楽単傾向'].map((tg) => (
+                  {([
+                    { id: 'none' as const, label: 'すべて' },
+                    { id: 'rakutan' as const, label: '✨ 楽単順' },
+                    { id: 'no_exam' as const, label: '📝 試験なし' },
+                    { id: 'online' as const, label: '💻 オンライン' },
+                  ]).map((vf) => (
+                    <button
+                      key={vf.id}
+                      type="button"
+                      onClick={() => setV10Filter(vf.id)}
+                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border shrink-0 transition ${
+                        v10Filter === vf.id
+                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
+                      }`}
+                    >
+                      {vf.label}
+                    </button>
+                  ))}
+                  {['#六法持込可', '#出席重視'].map((tg) => (
                     <button
                       key={tg}
-                      onClick={() => setTagFilter(tg)}
+                      onClick={() => setTagFilter((prev) => (prev === tg ? 'すべて' : tg))}
                       className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border shrink-0 transition ${
                         tagFilter === tg
                           ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
@@ -195,6 +374,7 @@ export function CourseSearchSheet({
                       {tg}
                     </button>
                   ))}
+                  {v10Loading && <span className="text-[9.5px] text-[#71717A] shrink-0">検索中...</span>}
                 </div>
               </div>
             )}
@@ -202,58 +382,112 @@ export function CourseSearchSheet({
 
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
             {!activeCourse ? (
-              filtered.length === 0 ? (
+              filtered.length === 0 && matchingProfessors.length === 0 ? (
                 <div className="py-12 text-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
                   該当する講義・教授が見つかりませんでした
                 </div>
               ) : (
-                filtered.map((item) => (
-                  <div
-                    key={item.courseCode}
-                    onClick={() => setSelectedCode(item.courseCode)}
-                    className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA] transition space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]">
-                            {item.universityName} · {DAYS[item.day] ?? '月'}{item.period}
-                          </span>
-                          <span className="font-num text-[10px] text-[#71717A]">{item.courseCode}</span>
+                <>
+                  {matchingProfessors.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10.5px] font-bold text-[#71717A] px-0.5">
+                        一致した教授プロフィール ({matchingProfessors.length}名)
+                      </div>
+                      {matchingProfessors.slice(0, 4).map((prof) => (
+                        <button
+                          key={prof.professorName}
+                          type="button"
+                          onClick={() => setProfProfileName(prof.professorName)}
+                          className="w-full text-left p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] transition flex items-center justify-between gap-2 smooth-tap"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9px] font-bold">
+                                教授プロフィール
+                              </span>
+                              <span className="text-[13px] font-bold text-[#111111] truncate">
+                                {prof.professorName}
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] text-[#71717A] mt-0.5 truncate">
+                              担当{prof.courses.length}科目 · レビュー{prof.totalReviews}件 · {prof.defaultStyleTags.slice(0, 2).join(' · ') || '全科目集計済'}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-num text-[12px] font-bold text-[#111111]">★ {prof.avgOverall.toFixed(1)}</div>
+                            <div className="text-[9.5px] font-semibold text-[#71717A]">授業一覧 ›</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {filtered.map((item) => (
+                    <div
+                      key={item.courseCode}
+                      onClick={() => setSelectedCode(item.courseCode)}
+                      className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA] transition space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]">
+                              {item.universityName} · {DAYS[item.day] ?? '月'}{item.period}
+                            </span>
+                            <span className="font-num text-[10px] text-[#71717A]">{item.courseCode}</span>
+                          </div>
+                          <div className="text-[14px] font-bold text-[#111111] mt-1">{item.title}</div>
+                          <div className="text-[11.5px] text-[#71717A]">
+                            担当:{' '}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setProfProfileName(item.professor);
+                              }}
+                              className="font-semibold text-[#111111] underline underline-offset-2 hover:opacity-75"
+                            >
+                              {item.professor}
+                            </button>{' '}
+                            · {item.room} · {item.credits}単位
+                          </div>
                         </div>
-                        <div className="text-[14px] font-bold text-[#111111] mt-1">{item.title}</div>
-                        <div className="text-[11.5px] text-[#71717A]">
-                          担当: <span className="font-semibold text-[#111111]">{item.professor}</span> · {item.room} · {item.credits}単位
+                        <div className="text-right shrink-0">
+                          <div className="font-num text-[12px] font-bold text-[#111111]">★ {item.overallRating.toFixed(1)}</div>
+                          <div className="font-num text-[9.5px] text-[#71717A]">楽単 {item.easinessRating.toFixed(1)}</div>
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className="font-num text-[12px] font-bold text-[#111111]">★ {item.overallRating.toFixed(1)}</div>
-                        <div className="font-num text-[9.5px] text-[#71717A]">楽単 {item.easinessRating.toFixed(1)}</div>
+                      <p className="text-[11.5px] text-[#71717A] line-clamp-2">{item.summary.jp}</p>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap gap-1">
+                          {item.tags.slice(0, 3).map((t) => (
+                            <span key={t} className="px-2 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[9.5px] text-[#71717A]">
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                        <span className="text-[10.5px] font-bold text-[#111111] shrink-0">講義評価・対策 ›</span>
                       </div>
                     </div>
-                    <p className="text-[11.5px] text-[#71717A] line-clamp-2">{item.summary.jp}</p>
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <div className="flex flex-wrap gap-1">
-                        {item.tags.slice(0, 3).map((t) => (
-                          <span key={t} className="px-2 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[9.5px] text-[#71717A]">
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#111111] shrink-0">対策・評価 ›</span>
-                    </div>
-                  </div>
-                ))
+                  ))}
+                </>
               )
             ) : (
               <div className="space-y-4">
-                {/* Multi-Criteria Professor & Course Star Ratings + Year Credibility Badge */}
+                {/* Multi-Criteria Course Star Ratings + Clickable Professor Profile */}
                 <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-[11.5px] font-bold text-[#111111]">教授・講義 多面評価</span>
-                    <span className="font-num text-[9.5px] px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-semibold">
-                      {activeCourse.academicYear ?? '2026年度'}基準 · レビュー{activeCourse.userReviews.length}件 + AI要約 · {activeCourse.lastAiSyncedAt}
-                    </span>
+                    <span className="text-[11.5px] font-bold text-[#111111]">講義 多面評価</span>
+                    <button
+                      type="button"
+                      onClick={() => setProfProfileName(activeCourse.professor)}
+                      className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
+                    >
+                      教授プロフィール: {activeCourse.professor} ›
+                    </button>
+                  </div>
+                  <div className="font-num text-[9.5px] text-[#71717A]">
+                    {activeCourse.academicYear ?? '2026年度'}基準 · レビュー{activeCourse.userReviews.length}件 + AI要約 · {activeCourse.lastAiSyncedAt}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {[
@@ -300,80 +534,103 @@ export function CourseSearchSheet({
                   </div>
                 </div>
 
-                {/* Collapsible Copyright-Safe AI Exam Prep (Toggleable like Recent/Favorite Boards) */}
+                {/* Copyright-Safe AI Exam Prep (Always shows 1-4; Expandable 5-8 via もっと見る) */}
                 <div className="rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setExamTipsOpen((v) => !v)}
-                      className="flex items-center gap-1.5 min-w-0 text-left"
-                    >
-                      <span className="text-[11.5px] font-bold text-[#111111]">過去問傾向・AI試験対策</span>
-                      <span className="font-num text-[9.5px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-semibold">
+                    <div className="flex items-center gap-1.5 min-w-0 text-left">
+                      <span className="text-[11.5px] font-bold text-[#111111] whitespace-nowrap">過去問傾向・AI試験対策</span>
+                      <span className="font-num text-[9.5px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-semibold whitespace-nowrap shrink-0">
                         {activeCourse.aiStudyTips.length}項目
                       </span>
-                    </button>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {examTipsOpen && (
-                        <button
-                          onClick={() => void handleRefreshAiSummary(activeCourse, false)}
-                          disabled={crawling}
-                          className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
-                        >
-                          {crawling ? '更新中...' : 'AI更新'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setExamTipsOpen((v) => !v)}
-                        aria-label="過去問傾向・AI試験対策を開閉"
-                        className="w-7 h-7 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-bold text-[#71717A] smooth-tap"
-                      >
-                        {examTipsOpen ? '∧' : '∨'}
-                      </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleRefreshAiSummary(activeCourse, true)}
+                      disabled={crawling}
+                      className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                    >
+                      {crawling ? '生成中...' : '↻ 再生成'}
+                    </button>
                   </div>
-                  {examTipsOpen && (
-                    <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E4E4E7] space-y-2 anim-fade">
-                      {activeCourse.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {activeCourse.tags.map((t) => (
-                            <span key={t} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]">
-                              {t}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      {crawling && activeCourse.aiStudyTips.length === 0 ? (
-                        <div className="py-3 text-[11px] text-[#71717A]">
-                          AI試験対策を生成中...
-                        </div>
-                      ) : (
-                        <ul className="space-y-1.5 text-[11.5px] text-[#111111]/90 list-disc pl-4">
-                          {activeCourse.aiStudyTips.map((tip, idx) => (
-                            <li key={idx}>{tip}</li>
-                          ))}
-                        </ul>
-                      )}
-                      <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2">
-                        <div className="text-[9.5px] text-[#71717A] flex items-center gap-1.5 min-w-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
-                          <span className="truncate">{activeCourse.copyrightSafeNotice}</span>
-                        </div>
-                        {onOpenLegalReport && (
+                  <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E4E4E7] space-y-2">
+                    {activeCourse.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {activeCourse.tags.map((t) => (
+                          <span key={t} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {crawling && activeCourse.aiStudyTips.length < 8 ? (
+                      <div className="py-3 text-[11px] text-[#71717A]">
+                        8項目のAI試験対策を生成中...
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {(examTipsShowAll
+                          ? activeCourse.aiStudyTips
+                          : activeCourse.aiStudyTips.slice(0, 4)
+                        ).map((tip, idx) => {
+                          const parsed = splitAiTipHeading(tip);
+                          return (
+                            <div
+                              key={idx}
+                              className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-0.5"
+                            >
+                              {parsed.heading && (
+                                <div className="text-[11px] font-bold text-[#111111] leading-snug">
+                                  {parsed.heading}
+                                </div>
+                              )}
+                              <div className="text-[11px] text-[#3F3F46] leading-[1.6]">
+                                {parsed.body}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {activeCourse.aiStudyTips.length > 4 && (
                           <button
                             type="button"
-                            onClick={() => onOpenLegalReport(`${activeCourse.courseCode} ${activeCourse.title}`)}
-                            className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#71717A] hover:text-[#EF4444] shrink-0"
+                            onClick={() => setExamTipsShowAll((v) => !v)}
+                            className="w-full py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
                           >
-                            誤情報申告
+                            {examTipsShowAll
+                              ? '5〜8項目を折りたたむ ∧'
+                              : `もっと見る（残り${activeCourse.aiStudyTips.length - 4}項目） ∨`}
                           </button>
                         )}
                       </div>
-                      {crawlNotice && <div className="text-[10px] font-medium text-[#111111]">{crawlNotice}</div>}
+                    )}
+                    <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2">
+                      <div className="text-[9.5px] text-[#71717A] flex items-center gap-1.5 min-w-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
+                        <span className="truncate">{activeCourse.copyrightSafeNotice}</span>
+                      </div>
+                      {onOpenLegalReport && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenLegalReport(`${activeCourse.courseCode} ${activeCourse.title}`)}
+                          className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#71717A] hover:text-[#EF4444] whitespace-nowrap shrink-0"
+                        >
+                          誤情報申告
+                        </button>
+                      )}
                     </div>
-                  )}
+                    {crawlNotice && <div className="text-[10px] font-medium text-[#111111]">{crawlNotice}</div>}
+                  </div>
                 </div>
+
+                <ReviewBoostBanner status={proStatus} onOpenWrite={() => setReviewModalOpen(true)} />
+                <SyllabusFactCard
+                  evalBreakdown={activeCourse.evalBreakdown}
+                  examInfo={activeCourse.examInfo}
+                  attendancePolicy={activeCourse.attendancePolicy}
+                  tags={activeCourse.tags}
+                  academicYear={activeCourse.academicYear}
+                  reviewCount={activeCourse.userReviews.length}
+                  onStartReview={() => setReviewModalOpen(true)}
+                />
 
                 {/* User-API-Exclusive Extended AI Content Panel */}
                 <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2.5">
@@ -381,13 +638,13 @@ export function CourseSearchSheet({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-[11.5px] font-bold text-[#111111]">マイAPI専用AIツール</span>
                       <span
-                        className={`font-num text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                        className={`font-num text-[9px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
                           byokApiKey.trim()
                             ? 'bg-[#10B981]/12 border-[#10B981]/40 text-[#065F46] komanavi-pastel-green'
                             : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'
                         }`}
                       >
-                        {byokApiKey.trim() ? 'API連携済 · 全機能開放' : '🔒 マイAPI登録で開放'}
+                        {byokApiKey.trim() ? '個人API連携済' : '個人API未連携'}
                       </span>
                     </div>
                   </div>
@@ -404,7 +661,7 @@ export function CourseSearchSheet({
                             if (!unlocked) {
                               setByokToolOutput({
                                 title: tool.label,
-                                text: 'マイページ →「マイAI API 連携」からご自身のGemini / ChatGPT APIキーを登録すると、この専用コンテンツを無制限に生成できます。',
+                                text: 'マイページ →「マイAI API 連携」からご自身のGeminiまたはChatGPT APIキーを登録すると利用できます。',
                               });
                               return;
                             }
@@ -600,5 +857,34 @@ export function CourseSearchSheet({
         </div>
       </div>
     </ModalPortal>
+
+    {profProfileName && (
+      <ProfessorProfileModal
+        uni={uni}
+        professorName={profProfileName}
+        catalog={catalog}
+        onSelectCourse={(courseCode) => {
+          setSelectedCode(courseCode);
+          setCrawlNotice(null);
+        }}
+        onClose={() => setProfProfileName(null)}
+      />
+    )}
+
+    {reviewModalOpen && activeCourse && (
+      <ReviewWriteModal
+        courseTitle={activeCourse.title}
+        courseCode={activeCourse.courseCode}
+        courseId={activeCourse.id}
+        authorLabel="匿名在学生"
+        currentStatus={proStatus}
+        onSuccess={({ review, nextStatus }) => {
+          setProStatus(nextStatus);
+          onAddCourseReview(activeCourse.courseCode, review);
+        }}
+        onClose={() => setReviewModalOpen(false)}
+      />
+    )}
+    </>
   );
 }

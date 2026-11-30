@@ -12,7 +12,18 @@ import {
 } from '@/data/constants';
 import { ALL_INITIAL_COURSE_CATALOG, type CourseCatalogItem } from '@/data/courseCatalog';
 import type { LegalDocTab } from '@/data/legalDocuments';
-import { detectByokProviderFromKey } from '@/lib/aiClient';
+import {
+  buildCourseAiCacheKey,
+  detectByokProviderFromKey,
+  loadSavedCourseAiTipsCache,
+  saveCourseAiTipToLocalCache,
+} from '@/lib/aiClient';
+import {
+  isOverlaySwipeBlocked,
+  setRootBackFallback,
+  subscribeOverlayChange,
+  useOverlayLock,
+} from '@/lib/overlayNavigation';
 import { loadAndMergeUniversityDatabase } from '@/lib/universityDbSync';
 import {
   blockAuthorRemote,
@@ -39,9 +50,11 @@ import {
   submitRemoteCourseReview,
   submitRemoteTakedownReport,
 } from '@/lib/komanaviService';
-import { registerHardwareBackHandler, scheduleFirstPeriodReminder } from '@/lib/native';
+import { scheduleFirstPeriodReminder } from '@/lib/native';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
+import { fetchActiveProStatus } from '@/lib/iapService';
 import { getUniversityMeta } from '@/data/universities';
+import { normalizeFacultyForUniversity } from '@/data/universityFaculties';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import {
   addRemotePostComment,
@@ -173,13 +186,13 @@ export default function KomaNaviAppPage() {
   const [onboarded, setOnboarded] = useState(false);
   const [uni, setUni] = useState<UniversityName>('立命館大学');
   const [email, setEmail] = useState('');
-  const [doodleIdx, setDoodleIdx] = useState(() => Math.floor(Math.random() * 35));
+  const [doodleIdx, setDoodleIdx] = useState(0);
   const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [faculty, setFaculty] = useState('法学部');
   const [year, setYear] = useState('3回生');
-  const [permPush, setPermPush] = useState(true);
-  const [permLocation, setPermLocation] = useState(true);
+  const [permPush, setPermPush] = useState(false);
+  const [permLocation, setPermLocation] = useState(false);
   const [permClipboard, setPermClipboard] = useState(false);
   const [permCamera, setPermCamera] = useState(false);
   const [permCalendar, setPermCalendar] = useState(false);
@@ -268,6 +281,7 @@ export default function KomaNaviAppPage() {
   const [myPhotos, setMyPhotos] = useState<KomaPhotoItem[]>([]);
   const [asiatoNotifEnabled, setAsiatoNotifEnabled] = useState<boolean>(false);
   const [showAttModal, setShowAttModal] = useState<boolean>(false);
+  const [focusMyPageSection, setFocusMyPageSection] = useState<'byok' | null>(null);
 
   const [hydrated, setHydrated] = useState(false);
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
@@ -275,6 +289,7 @@ export default function KomaNaviAppPage() {
 
   const applyUniversityContext = useCallback((nextUni: UniversityName) => {
     setUni(nextUni);
+    setFaculty((prev) => normalizeFacultyForUniversity(prev, nextUni));
     setYear((prev) => normalizeGradeForUni(prev, nextUni));
     const meta = getUniversityMeta(nextUni);
     const nextCampuses = buildCampusDataForUniversity(nextUni);
@@ -325,6 +340,7 @@ export default function KomaNaviAppPage() {
       if (saved.uni) setUni(saved.uni);
       if (typeof saved.email === 'string') setEmail(saved.email);
       if (typeof saved.doodleIdx === 'number') setDoodleIdx(saved.doodleIdx);
+      else setDoodleIdx(Math.floor(Math.random() * 35));
       if (saved.customPhotoUrl !== undefined) setCustomPhotoUrl(saved.customPhotoUrl);
       if (typeof saved.nickname === 'string') setNickname(saved.nickname);
       if (saved.faculty) setFaculty(saved.faculty);
@@ -442,6 +458,8 @@ export default function KomaNaviAppPage() {
       if (saved.mySpecs) setMySpecs(saved.mySpecs);
       if (saved.myPhotos) setMyPhotos(saved.myPhotos);
       if (typeof saved.tutorialSeen === 'boolean') setTutorialSeen(saved.tutorialSeen);
+    } else {
+      setDoodleIdx(Math.floor(Math.random() * 35));
     }
     if (typeof window !== 'undefined') {
       const savedByok =
@@ -539,6 +557,9 @@ export default function KomaNaviAppPage() {
     const activeUid = sessionUserId || email || '';
     if (!activeUid) return;
     void initRevenueCat(activeUid);
+    void fetchActiveProStatus(sessionUserId).then((st) => {
+      if (st.isPro) setAdFreeContributor(true);
+    });
     void registerNativePushToken({
       userId: activeUid,
       universityId: getUniversityId(uni),
@@ -592,6 +613,23 @@ export default function KomaNaviAppPage() {
         }
       }
 
+      const cachedTipsMap = loadSavedCourseAiTipsCache();
+      if (Object.keys(cachedTipsMap).length > 0) {
+        nextCatalog = nextCatalog.map((item) => {
+          const hit = cachedTipsMap[buildCourseAiCacheKey(item.universityName || uni, item.courseCode)];
+          if (!hit || !Array.isArray(hit.aiStudyTips) || hit.aiStudyTips.length < 8) return item;
+          return {
+            ...item,
+            aiStudyTips: hit.aiStudyTips,
+            ...(hit.summaryJp ? { summary: { ...item.summary, jp: hit.summaryJp } } : {}),
+            ...(hit.tags && hit.tags.length > 0 ? { tags: hit.tags } : {}),
+            ...(hit.sampleReview ? { sampleReview: hit.sampleReview } : {}),
+            copyrightSafeNotice: hit.attribution,
+            lastAiSyncedAt: '保存済 · 8項目',
+          };
+        });
+      }
+
       if (!cancelled) setCourseCatalog(nextCatalog);
     });
     return () => {
@@ -610,6 +648,11 @@ export default function KomaNaviAppPage() {
     document.body.style.fontFamily = preset.stack;
   }, [fontId]);
 
+  const uniRef = useRef(uni);
+  useEffect(() => {
+    uniRef.current = uni;
+  }, [uni]);
+
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     let active = true;
@@ -618,7 +661,7 @@ export default function KomaNaviAppPage() {
       if (session?.user) {
         setSessionUserId(session.user.id);
         if (session.user.email) setEmail(session.user.email);
-        void syncFromSupabase(session.user.id, uni);
+        void syncFromSupabase(session.user.id, uniRef.current);
       }
     });
     const unsub = subscribeAuthState((session) => {
@@ -626,7 +669,7 @@ export default function KomaNaviAppPage() {
       if (session?.user) {
         setSessionUserId(session.user.id);
         if (session.user.email) setEmail(session.user.email);
-        void syncFromSupabase(session.user.id, uni);
+        void syncFromSupabase(session.user.id, uniRef.current);
       } else {
         setSessionUserId(null);
         setRemoteSynced(false);
@@ -637,7 +680,7 @@ export default function KomaNaviAppPage() {
       active = false;
       unsub();
     };
-  }, [syncFromSupabase, uni]);
+  }, [syncFromSupabase]);
 
   useEffect(() => {
     if (!sessionUserId || !isSupabaseConfigured) return;
@@ -791,55 +834,70 @@ export default function KomaNaviAppPage() {
   // Floating top toast notifications intentionally silenced per UX cleanup
   const showToast = (_msg: string) => {};
 
-  // Capacitor Android hardware back button handling: close top-most overlay/sheet before exiting
+  const snapTrack = useCallback((idx: number, animate = true) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.style.transition = animate ? 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+    track.style.transform = `translate3d(${-idx * 20}%, 0, 0)`;
+  }, []);
+
+  const switchChapter = useCallback((idx: number) => {
+    const clamped = Math.max(0, Math.min(4, idx));
+    setActiveChapter(clamped);
+    snapTrack(clamped, true);
+  }, [snapTrack]);
+
+  // Unified LIFO overlay back-button & chapter-swipe lock
+  useOverlayLock(Boolean(activeDmId), () => setActiveDmId(null));
+  useOverlayLock(showMyPage, () => setShowMyPage(false));
+  useOverlayLock(showRankSheet, () => setShowRankSheet(false));
+  useOverlayLock(courseSearchOpen, () => {
+    setCourseSearchOpen(false);
+    setCourseSearchTargetCode(null);
+  });
+  useOverlayLock(showTutorial, () => {
+    setShowTutorial(false);
+    setTutorialSeen(true);
+  });
+  useOverlayLock(showAttModal, () => {
+    markIosAttPrompted();
+    setShowAttModal(false);
+  });
+  useOverlayLock(Boolean(legalCenterState), () => setLegalCenterState(null));
+
+  const activeChapterRef = useRef(activeChapter);
   useEffect(() => {
-    return registerHardwareBackHandler(() => {
-      if (legalCenterState) {
-        setLegalCenterState(null);
-        return true;
-      }
-      if (showTutorial) {
-        setShowTutorial(false);
-        setTutorialSeen(true);
-        return true;
-      }
-      if (courseSearchOpen) {
-        setCourseSearchOpen(false);
-        setCourseSearchTargetCode(null);
-        return true;
-      }
-      if (showRankSheet) {
-        setShowRankSheet(false);
-        return true;
-      }
-      if (showMyPage) {
-        setShowMyPage(false);
-        return true;
-      }
-      if (activeDmId) {
-        setActiveDmId(null);
-        return true;
-      }
-      if (activeChapter !== 0) {
+    activeChapterRef.current = activeChapter;
+  }, [activeChapter]);
+
+  useEffect(() => {
+    setRootBackFallback(() => {
+      if (activeChapterRef.current !== 0) {
         switchChapter(0);
         return true;
       }
       return false;
     });
-  }, [legalCenterState, showTutorial, courseSearchOpen, showRankSheet, showMyPage, activeDmId, activeChapter]);
-
-  const snapTrack = (idx: number, animate = true) => {
-    const track = trackRef.current;
-    if (!track) return;
-    track.style.transition = animate ? 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
-    track.style.transform = `translate3d(${-idx * 20}%, 0, 0)`;
-  };
-
-  const switchChapter = (idx: number) => {
-    const clamped = Math.max(0, Math.min(4, idx));
-    setActiveChapter(clamped);
-    snapTrack(clamped, true);
-  };
+    const unsubOverlay = subscribeOverlayChange(() => {
+      if (isOverlaySwipeBlocked() && swipeState.current.mode !== 'idle') {
+        swipeState.current = {
+          mode: 'idle',
+          sx: 0,
+          sy: 0,
+          dx: 0,
+          t0: 0,
+          pointerId: null,
+          source: null,
+        };
+        didSwipeDragRef.current = false;
+        snapTrack(activeChapterRef.current, true);
+      }
+    });
+    return () => {
+      unsubOverlay();
+      setRootBackFallback(null);
+    };
+  }, [snapTrack, switchChapter]);
 
   const rollRandomDoodle = () => {
     setDoodleIdx((prev) => {
@@ -902,13 +960,65 @@ export default function KomaNaviAppPage() {
     }
   };
 
+  const handleUpdateCourseTips = useCallback(
+    (
+      courseCode: string,
+      aiStudyTips: string[],
+      attribution?: string,
+      extra?: { summaryJp?: string; tags?: string[]; sampleReview?: string }
+    ) => {
+      const existing = courseCatalog.find((c) => c.courseCode === courseCode || c.title === courseCode);
+      setCourseCatalog((prev) =>
+        prev.map((c) =>
+          c.courseCode === courseCode || c.title === courseCode
+            ? {
+                ...c,
+                aiStudyTips,
+                ...(extra?.summaryJp ? { summary: { ...c.summary, jp: extra.summaryJp } } : {}),
+                ...(extra?.tags && extra.tags.length > 0 ? { tags: extra.tags } : {}),
+                ...(extra?.sampleReview ? { sampleReview: extra.sampleReview } : {}),
+                ...(attribution
+                  ? { copyrightSafeNotice: attribution, lastAiSyncedAt: 'たった今 公開更新済' }
+                  : {}),
+              }
+            : c
+        )
+      );
+      if (aiStudyTips.length >= 8) {
+        const resolvedSource: 'user-byok' | 'app-gemini' = byokGeminiKey.trim()
+          ? 'user-byok'
+          : 'app-gemini';
+        saveCourseAiTipToLocalCache(
+          existing?.universityName || uni,
+          existing?.courseCode || courseCode,
+          {
+            summaryJp: extra?.summaryJp || existing?.summary.jp || '',
+            tags: extra?.tags && extra.tags.length > 0 ? extra.tags : existing?.tags || [],
+            aiStudyTips,
+            ...(extra?.sampleReview || existing?.sampleReview
+              ? { sampleReview: extra?.sampleReview || existing?.sampleReview }
+              : {}),
+            attribution:
+              attribution ||
+              (resolvedSource === 'user-byok'
+                ? 'あなたのAPIで生成・永続保存済'
+                : 'KomaNavi AI解析'),
+            source: resolvedSource,
+            updatedAt: new Date().toISOString(),
+          }
+        );
+      }
+    },
+    [courseCatalog, uni, byokGeminiKey]
+  );
+
   const hasUnreadDm = dmThreads.some((t) => t.unread) || friendNotes.some((n) => n.unread);
   const hasUnreadKoma = komaThreads.some((t) => t.unread);
   const syncStatusLabel = remoteSynced
-    ? 'Supabase 同期中'
+    ? 'オンライン同期済'
     : isSupabaseConfigured
-      ? 'Supabase 待機 · デモ表示'
-      : 'ローカル保存モード';
+      ? 'オンライン待機'
+      : '端末保存中';
 
   return (
     <div className="relative w-full max-w-[430px] h-[100dvh] sm:h-[852px] pt-[env(safe-area-inset-top,0px)] sm:pt-0 bg-[#FFFFFF] text-[#111111] sm:rounded-[44px] sm:border sm:border-[#E4E4E7] sm:shadow-[0_24px_60px_-18px_rgba(17,17,17,0.10)] overflow-hidden flex flex-col">
@@ -1004,11 +1114,13 @@ export default function KomaNaviAppPage() {
             }}
             onWheel={(e) => {
               if (
+                isOverlaySwipeBlocked() ||
                 showMyPage ||
                 showRankSheet ||
                 activeDmId ||
                 courseSearchOpen ||
                 showTutorial ||
+                showAttModal ||
                 legalCenterState
               ) {
                 return;
@@ -1041,11 +1153,13 @@ export default function KomaNaviAppPage() {
             onTouchStart={(e) => {
               if (
                 e.touches.length !== 1 ||
+                isOverlaySwipeBlocked() ||
                 showMyPage ||
                 showRankSheet ||
                 activeDmId ||
                 courseSearchOpen ||
                 showTutorial ||
+                showAttModal ||
                 legalCenterState
               ) {
                 return;
@@ -1070,6 +1184,14 @@ export default function KomaNaviAppPage() {
               };
             }}
             onTouchMove={(e) => {
+              if (isOverlaySwipeBlocked()) {
+                if (swipeState.current.mode !== 'idle') {
+                  swipeState.current.mode = 'idle';
+                  swipeState.current.source = null;
+                  snapTrack(activeChapter, true);
+                }
+                return;
+              }
               const st = swipeState.current;
               if (st.source !== 'touch' || st.mode === 'idle' || st.mode === 'vertical' || e.touches.length !== 1) return;
               const deltaX = e.touches[0].clientX - st.sx;
@@ -1121,11 +1243,13 @@ export default function KomaNaviAppPage() {
               if (
                 e.pointerType === 'touch' ||
                 e.button !== 0 ||
+                isOverlaySwipeBlocked() ||
                 showMyPage ||
                 showRankSheet ||
                 activeDmId ||
                 courseSearchOpen ||
                 showTutorial ||
+                showAttModal ||
                 legalCenterState
               ) {
                 return;
@@ -1136,6 +1260,8 @@ export default function KomaNaviAppPage() {
               const target = e.target as HTMLElement;
               const allowChapterSwipe = Boolean(target.closest('[data-allow-chapter-swipe="true"]'));
               if (!allowChapterSwipe && target.closest('input, textarea, select, option, [data-no-chapter-swipe="strict"], .leaflet-container, .gm-style')) return;
+              const noSwipeEl = target.closest('[data-no-chapter-swipe]') as HTMLElement | null;
+              if (!allowChapterSwipe && noSwipeEl && noSwipeEl.scrollWidth > noSwipeEl.clientWidth + 2) return;
               swipeState.current = {
                 mode: 'pending',
                 sx: e.clientX,
@@ -1147,6 +1273,16 @@ export default function KomaNaviAppPage() {
               };
             }}
             onPointerMove={(e) => {
+              if (isOverlaySwipeBlocked()) {
+                if (swipeState.current.mode !== 'idle') {
+                  swipeState.current.mode = 'idle';
+                  swipeState.current.pointerId = null;
+                  swipeState.current.source = null;
+                  didSwipeDragRef.current = false;
+                  snapTrack(activeChapter, true);
+                }
+                return;
+              }
               const st = swipeState.current;
               if (st.source !== 'pointer' || st.pointerId !== e.pointerId || st.mode === 'idle' || st.mode === 'vertical') {
                 return;
@@ -1464,6 +1600,60 @@ export default function KomaNaviAppPage() {
                   adFreeContributor={adFreeContributor}
                   byokAiProvider={byokAiProvider}
                   byokGeminiKey={byokGeminiKey}
+                  userId={sessionUserId}
+                  authorLabel={`匿名 · ${formatCommunityRankLabel(exp, uni, peerDriftPts)}`}
+                  onAddCourseReview={(courseCode, review) => {
+                    const communityRank = formatCommunityRankLabel(exp, uni, peerDriftPts);
+                    setCourseCatalog((prev) =>
+                      prev.map((c) => {
+                        if (c.courseCode !== courseCode && c.title !== courseCode) return c;
+                        const nextReviews = [
+                          {
+                            id: `cr_${Date.now()}`,
+                            authorLabel: `匿名 · ${communityRank}`,
+                            overall: review.overall,
+                            easiness: review.easiness,
+                            fulfillment: review.fulfillment,
+                            workload: review.workload,
+                            attendance: review.attendance,
+                            examFormat: review.examFormat,
+                            comment: review.comment,
+                            createdAt: 'たった今',
+                          },
+                          ...c.userReviews,
+                        ];
+                        const avgOverall = nextReviews.reduce((s, r) => s + r.overall, 0) / nextReviews.length;
+                        const avgEasy = nextReviews.reduce((s, r) => s + r.easiness, 0) / nextReviews.length;
+                        const avgFulfillment = nextReviews.reduce((s, r) => s + (r.fulfillment ?? r.overall), 0) / nextReviews.length;
+                        const avgWorkload = nextReviews.reduce((s, r) => s + (r.workload ?? r.easiness), 0) / nextReviews.length;
+                        return {
+                          ...c,
+                          overallRating: Number(avgOverall.toFixed(1)),
+                          easinessRating: Number(avgEasy.toFixed(1)),
+                          fulfillmentRating: Number(avgFulfillment.toFixed(1)),
+                          workloadRating: Number(avgWorkload.toFixed(1)),
+                          userReviews: nextReviews,
+                        };
+                      })
+                    );
+                    if (sessionUserId) {
+                      const matched = courseCatalog.find((c) => c.courseCode === courseCode || c.title === courseCode) as
+                        | (CourseCatalogItem & { id?: string })
+                        | undefined;
+                      void submitRemoteCourseReview({
+                        uni,
+                        courseId: matched?.id,
+                        userId: sessionUserId,
+                        overall: review.overall,
+                        easiness: review.easiness,
+                        fulfillment: review.fulfillment,
+                        workload: review.workload,
+                        attendance: review.attendance,
+                        examFormat: review.examFormat,
+                        comment: review.comment,
+                      });
+                    }
+                  }}
                   themeMode={themeMode}
                   onToast={showToast}
                   doodleIdx={doodleIdx}
@@ -1474,20 +1664,10 @@ export default function KomaNaviAppPage() {
                       setDismissedTips((prev) => [...prev, 'timetable_modal_v1']);
                     }
                   }}
-                  onPublishCourseAiTip={(courseCode, tipText, attribution) => {
-                    const summaryLine = tipText.replace(/\n+/g, ' ').slice(0, 120);
-                    setCourseCatalog((prev) =>
-                      prev.map((c) =>
-                        c.courseCode === courseCode || c.title === courseCode
-                          ? {
-                              ...c,
-                              aiStudyTips: [summaryLine, ...c.aiStudyTips.slice(0, 2)],
-                              copyrightSafeNotice: attribution,
-                              lastAiSyncedAt: 'たった今 公開更新済',
-                            }
-                          : c
-                      )
-                    );
+                  onUpdateCourseTips={handleUpdateCourseTips}
+                  onNavigateToAiSettings={() => {
+                    setFocusMyPageSection('byok');
+                    setShowMyPage(true);
                   }}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
                   onSelectPlan={setActivePlan}
@@ -2184,24 +2364,7 @@ export default function KomaNaviAppPage() {
               });
             }
           }}
-          onUpdateCourseTips={(courseCode, aiStudyTips, attribution, extra) => {
-            setCourseCatalog((prev) =>
-              prev.map((c) =>
-                c.courseCode === courseCode
-                  ? {
-                      ...c,
-                      aiStudyTips,
-                      ...(extra?.summaryJp ? { summary: { ...c.summary, jp: extra.summaryJp } } : {}),
-                      ...(extra?.tags && extra.tags.length > 0 ? { tags: extra.tags } : {}),
-                      ...(extra?.sampleReview ? { sampleReview: extra.sampleReview } : {}),
-                      ...(attribution
-                        ? { copyrightSafeNotice: attribution, lastAiSyncedAt: 'たった今 公開更新済' }
-                        : {}),
-                    }
-                  : c
-              )
-            );
-          }}
+          onUpdateCourseTips={handleUpdateCourseTips}
           onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
         />
       )}
@@ -2279,6 +2442,22 @@ export default function KomaNaviAppPage() {
             showToast('ニックネームを保存しました');
             if (sessionUserId) {
               void updateRemoteUserSettings(sessionUserId, { nickname: nick });
+            }
+          }}
+          focusSection={focusMyPageSection}
+          onClearFocusSection={() => setFocusMyPageSection(null)}
+          onChangeFaculty={(f) => {
+            setFaculty(f);
+            showToast(`学部を「${f}」に変更しました`);
+            if (sessionUserId) {
+              void updateRemoteUserSettings(sessionUserId, { faculty: f });
+            }
+          }}
+          onChangeYear={(y) => {
+            setYear(y);
+            showToast(`学年を「${y}」に変更しました`);
+            if (sessionUserId) {
+              void updateRemoteUserSettings(sessionUserId, { grade: y });
             }
           }}
           onSelectFontPreset={handleSelectFontPreset}

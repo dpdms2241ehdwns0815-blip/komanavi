@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 
 interface UserAvatarProps {
@@ -13,6 +13,10 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
   const [imgFailed, setImgFailed] = useState(false);
   const safeIdx = ((doodleIdx % 35) + 35) % 35;
   const doodle = DOODLE_LIST[safeIdx];
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [doodle.no, customPhotoUrl]);
 
   if (customPhotoUrl) {
     return (

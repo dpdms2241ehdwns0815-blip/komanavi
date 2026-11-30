@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""
+Shared Playwright Faculty-Loop Helper for KomaNavi v11 Dedicated Crawlers
+=========================================================================
+Handles:
+  - Cookie/session-preserving Playwright navigation with SSRF route guard
+  - Resource blocking (images, media, fonts)
+  - Faculty <select> / weekday discovery & per-faculty search submission
+  - PaginationGuard (auto to last page up to 5000p, 2x duplicate termination)
+  - Individual detail page text extraction (either direct URL or click-popup)
+  - Strict `finally` browser/context cleanup
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import time
+import urllib.parse
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
+import _base_sync as base
+from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit
+
+
+def extract_table_rows_with_links(
+    page: Any,
+    univ_id: str,
+    year: str,
+    fac_label: str,
+    detail_re: str,
+    code_re: str,
+    resolve_url_fn: Optional[Callable[[str, str, str], str]] = None,
+) -> List[Dict[str, Any]]:
+    raw_rows = page.evaluate(
+        """() => {
+            const out = [];
+            for (const tr of document.querySelectorAll('table tr')) {
+                const cells = Array.from(tr.querySelectorAll('th, td')).map(e => (e.innerText || '').trim());
+                const links = Array.from(tr.querySelectorAll('a[href], a[onclick], button[onclick], input[onclick]')).map(a => ({
+                    href: a.getAttribute('href') || '',
+                    onclick: a.getAttribute('onclick') || '',
+                    text: (a.innerText || a.value || '').trim()
+                }));
+                if (cells.length >= 2) out.push({ cells, links });
+            }
+            return out;
+        }"""
+    )
+
+    detail_pat = re.compile(detail_re, re.I) if detail_re else None
+    code_pat = re.compile(code_re, re.I) if code_re else None
+    out: List[Dict[str, Any]] = []
+
+    for item in raw_rows:
+        non_empty = [re.sub(r"\s+", " ", c).strip() for c in item["cells"] if c and c.strip()]
+        if len(non_empty) < 2:
+            continue
+        joined = " ".join(non_empty)
+        if any(h in non_empty[0] for h in ("科目名", "授業科目", "時間割コード", "科目コード", "開講年度", "検索条件", "該当件数")):
+            continue
+
+        href, title = "", ""
+        for lk in item["links"]:
+            cand = lk["href"] or lk["onclick"]
+            if not cand:
+                continue
+            if detail_pat is None or detail_pat.search(cand):
+                href = cand
+                if len(lk["text"]) >= 2:
+                    title = lk["text"]
+                break
+
+        if detail_pat is not None and not href:
+            continue
+
+        if not title or title in ("詳細", "開く", "表示", "和文", "英文", "シラバス", "参照"):
+            title = next(
+                (
+                    c
+                    for c in non_empty
+                    if len(c) >= 2
+                    and c not in ("詳細", "開く", "表示", "和文", "英文", "シラバス", "参照")
+                    and not re.fullmatch(r"[A-Za-z0-9\-_]{3,16}", c)
+                ),
+                non_empty[0],
+            )
+        if not title:
+            continue
+
+        detail_url = (
+            resolve_url_fn(href, page.url, year)
+            if resolve_url_fn
+            else urllib.parse.urljoin(page.url, href) if href and not href.lower().startswith("javascript:") else page.url
+        )
+
+        code = ""
+        if code_pat:
+            m = code_pat.search(detail_url + " " + href)
+            if m:
+                code = m.group(1)
+        if not code:
+            code = next(
+                (c for c in non_empty if re.fullmatch(r"[A-Za-z0-9\-_]{4,18}", c) and any(ch.isdigit() for ch in c)),
+                "",
+            )
+        if not code:
+            code = f"{univ_id[:4].upper()}-{hashlib.sha1(f'{title}|{detail_url}|{joined[:40]}'.encode('utf-8')).hexdigest()[:10].upper()}"
+
+        day, period = base.parse_day_period(joined)
+        out.append(
+            {
+                "university_id": univ_id,
+                "academic_year": str(year),
+                "semester": base.normalize_semester(joined),
+                "course_code": code,
+                "title": title[:180],
+                "faculty_name": fac_label[:60] if fac_label else None,
+                "campus_name": None,
+                "professor_name": non_empty[2][:80] if len(non_empty) > 2 else None,
+                "day": day,
+                "period": period,
+                "room": "公開シラバス準拠",
+                "credits": 2.0,
+                "syllabus_url": detail_url,
+                "raw_syllabus_text": joined,
+            }
+        )
+    return out
+
+
+def maximize_selects_and_set_year(page: Any, year: str, year_select: Optional[str] = None, year_val: Optional[str] = None) -> None:
+    if year_select:
+        try:
+            loc = page.locator(year_select).first
+            if loc.count() > 0:
+                if year_val:
+                    try:
+                        loc.select_option(label=year_val)
+                    except Exception:
+                        loc.select_option(value=year)
+                else:
+                    loc.select_option(value=year)
+        except Exception:
+            pass
+    else:
+        try:
+            for sel in page.locator("select").all():
+                opts = [(o.get_attribute("value") or "", o.inner_text().strip()) for o in sel.locator("option").all()]
+                for val, txt in opts:
+                    if str(year) in txt or val == str(year):
+                        sel.select_option(value=val)
+                        break
+        except Exception:
+            pass
+
+    # Maximize page-size select if present
+    try:
+        page.evaluate(
+            """() => {
+                for (const sel of document.querySelectorAll('select')) {
+                    const key = ((sel.name || '') + ' ' + (sel.id || '')).toLowerCase();
+                    if (!/count|limit|rows|size|disp|hyoji|ken|perpage|num/.test(key)) continue;
+                    const opts = Array.from(sel.options).map(o => {
+                        const m = (o.value || '').match(/^(\\d{2,4})$/) || (o.text || '').match(/(\\d{2,4})\\s*件/);
+                        return m ? { num: parseInt(m[1], 10), val: o.value } : null;
+                    }).filter(Boolean).filter(x => x.num >= 50 && x.num <= 5000);
+                    if (opts.length > 0) {
+                        opts.sort((a, b) => b.num - a.num);
+                        sel.value = opts[0].val;
+                        sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+            }"""
+        )
+    except Exception:
+        pass
+
+
+def crawl_faculty_playwright(
+    *,
+    univ_id: str,
+    url: str,
+    year: str,
+    faculty_select: Optional[str],
+    skip_prefixes: Tuple[str, ...],
+    submit_sel: str,
+    detail_re: str,
+    code_re: str,
+    year_select: Optional[str] = None,
+    year_val: Optional[str] = None,
+    resolve_url_fn: Optional[Callable[[str, str, str], str]] = None,
+    pre_hook: Optional[Callable[[Any], None]] = None,
+    max_faculties: int = 0,
+    max_pages: int = 0,
+    max_details: int = 0,
+    delay: float = 0.8,
+    existing_codes: Optional[Set[str]] = None,
+    headless: bool = True,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    from playwright.sync_api import sync_playwright
+
+    page_limit = resolve_page_limit(max_pages)
+    existing = existing_codes or set()
+    collected: Dict[str, Dict[str, Any]] = {}
+    diag: Dict[str, Any] = {"http_status": None, "final_url": url, "body_snippet": "", "pages_crawled": 0}
+    details_done = 0
+
+    browser = None
+    context = None
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=headless, args=["--disable-http2"])
+            context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+
+            def _route_guard(route: Any) -> None:
+                req = route.request
+                if req.resource_type in BLOCKED_RESOURCE_TYPES:
+                    route.abort()
+                    return
+                if req.is_navigation_request() and not is_allowed_academic_url(req.url):
+                    route.abort("blockedbyclient")
+                    return
+                route.continue_()
+
+            context.route("**/*", _route_guard)
+            page = context.new_page()
+            resp = page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(3000)
+            if pre_hook:
+                pre_hook(page)
+                page.wait_for_timeout(1500)
+            diag["http_status"] = resp.status if resp else None
+            diag["final_url"] = page.url
+
+            faculties: List[Tuple[str, str]] = [("", "全学")]
+            if faculty_select:
+                fac_sel = page.locator(faculty_select).first
+                if fac_sel.count() > 0:
+                    raw_opts = [
+                        (o.get_attribute("value") or "", o.inner_text().strip())
+                        for o in fac_sel.locator("option").all()
+                    ]
+                    parsed_facs = [
+                        (val, lbl)
+                        for val, lbl in raw_opts
+                        if lbl
+                        and val != ""
+                        and not any(lbl.startswith(sk) for sk in skip_prefixes if sk)
+                        and not lbl.startswith("/")
+                    ]
+                    if parsed_facs:
+                        faculties = parsed_facs
+
+            targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
+            detail_page = context.new_page()
+
+            for fac_val, fac_lbl in targets:
+                if len(targets) > 1 or fac_val:
+                    page.goto(url, wait_until="domcontentloaded", timeout=45000)
+                    page.wait_for_timeout(2000)
+                    if pre_hook:
+                        pre_hook(page)
+                        page.wait_for_timeout(1200)
+
+                maximize_selects_and_set_year(page, year=year, year_select=year_select, year_val=year_val)
+                if faculty_select and fac_val:
+                    try:
+                        page.locator(faculty_select).first.select_option(value=fac_val)
+                        page.wait_for_timeout(400)
+                    except Exception:
+                        pass
+
+                sub = page.locator(submit_sel)
+                if sub.count() > 0:
+                    sub.first.click()
+                else:
+                    page.evaluate("() => { const f = document.querySelector('form'); if (f) f.submit(); }")
+                page.wait_for_timeout(3500)
+
+                guard = PaginationGuard(max_pages=page_limit)
+                fac_courses: List[Dict[str, Any]] = []
+                for pg in range(1, page_limit + 1):
+                    rows = extract_table_rows_with_links(
+                        page,
+                        univ_id=univ_id,
+                        year=year,
+                        fac_label=fac_lbl,
+                        detail_re=detail_re,
+                        code_re=code_re,
+                        resolve_url_fn=resolve_url_fn,
+                    )
+                    if not guard.should_continue([r["course_code"] for r in rows]):
+                        break
+                    diag["pages_crawled"] += 1
+                    for r in rows:
+                        if r["course_code"] not in collected:
+                            collected[r["course_code"]] = r
+                            fac_courses.append(r)
+
+                    nxt = page.locator(
+                        "a:has-text('次へ'), button:has-text('次へ'), a:has-text('次の'), "
+                        "input[value*='次'], a:has-text('Next'), a:has-text('>')"
+                    )
+                    if pg >= page_limit or nxt.count() == 0:
+                        break
+                    try:
+                        nxt.first.click()
+                        time.sleep(max(delay, 0.8))
+                        page.wait_for_timeout(1800)
+                    except Exception:
+                        break
+
+                for c in fac_courses:
+                    if c["course_code"] in existing:
+                        continue
+                    if max_details > 0 and details_done >= max_details:
+                        break
+                    durl = str(c.get("syllabus_url") or "")
+                    if not durl.startswith("http") or durl == url:
+                        continue
+                    try:
+                        dresp = detail_page.goto(durl, wait_until="domcontentloaded", timeout=25000)
+                        detail_page.wait_for_timeout(700)
+                        txt = detail_page.locator("body").inner_text()
+                        base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
+                        if dresp and dresp.status == 200:
+                            details_done += 1
+                    except Exception:
+                        pass
+                    if delay > 0:
+                        time.sleep(delay)
+
+            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+    finally:
+        for obj in (context, browser):
+            if obj is not None:
+                try:
+                    obj.close()
+                except Exception:
+                    pass
+
+    return list(collected.values()), diag
