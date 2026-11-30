@@ -45,6 +45,12 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+from lib.db_skip_helper import (  # noqa: E402
+    fetch_existing_codes as _db_fetch_existing_codes,
+    fetch_existing_hashes as _db_fetch_existing_hashes,
+    get_supabase_env as _db_get_supabase_env,
+)
+
 BUCKET_NAME = os.environ.get("KOMANAVI_STORAGE_BUCKET", "syllabus-raw")
 DEFAULT_BUNDLE_SIZE = 500
 MAX_FULL_RAW_CHARS = 8000  # Keep 100% full syllabus text inside gzipped Storage bundle
@@ -172,51 +178,17 @@ def build_gzip_bundles(
 # 3. Supabase REST & Storage HTTP Helpers (Zero extra pip deps required)
 # ---------------------------------------------------------------------------
 def _supabase_env() -> Tuple[str, str]:
-    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not url or not key:
-        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables are required.")
-    return url, key
+    return _db_get_supabase_env()
+
+
+def fetch_existing_codes(univ_id: str, year: str) -> set[str]:
+    """Fetch all `course_code` values with non-null `syllabus_storage_path` via Range paging."""
+    return _db_fetch_existing_codes(univ_id, year)
 
 
 def fetch_existing_hashes(univ_id: str, year: str) -> Dict[str, str]:
-    """Fetch {course_code: syllabus_hash} for incremental skip checks."""
-    base_url, service_key = _supabase_env()
-    existing: Dict[str, str] = {}
-    offset = 0
-    page_size = 1000
-
-    while True:
-        qs = urllib.parse.urlencode(
-            {
-                "select": "course_code,syllabus_hash",
-                "university_id": f"eq.{univ_id}",
-                "academic_year": f"eq.{year}",
-                "limit": str(page_size),
-                "offset": str(offset),
-            }
-        )
-        req = urllib.request.Request(
-            f"{base_url}/rest/v1/courses?{qs}",
-            headers={
-                "apikey": service_key,
-                "Authorization": f"Bearer {service_key}",
-            },
-            method="GET",
-        )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            rows = json.loads(resp.read().decode("utf-8"))
-        if not rows:
-            break
-        for r in rows:
-            code = r.get("course_code")
-            if code:
-                existing[str(code)] = str(r.get("syllabus_hash") or "")
-        if len(rows) < page_size:
-            break
-        offset += page_size
-
-    return existing
+    """Fetch {course_code: syllabus_hash} for incremental skip checks via Range paging."""
+    return _db_fetch_existing_hashes(univ_id, year)
 
 
 def upload_storage_bundle(storage_path: str, gz_bytes: bytes) -> None:
@@ -287,6 +259,7 @@ def sync_university_hybrid(
     delay_sec: float,
     bundle_size: int,
     dry_run: bool,
+    skip_existing: bool = False,
 ) -> Dict[str, Any]:
     """Run full or incremental 3-tier hybrid sync for a single university."""
     try:
@@ -303,6 +276,11 @@ def sync_university_hybrid(
     print(f"[{mode.upper()}] Crawling {univ_id} ({adapter.university_name}) year={year}, max_pages={max_pages} ...")
     raw_courses = [course_obj_to_dict(c) for c in adapter.fetch_courses(year=year, max_pages=max_pages)]
 
+    existing_codes: set[str] = set()
+    if skip_existing and not dry_run:
+        existing_codes = fetch_existing_codes(univ_id, year)
+        print(f"[SKIP-EXISTING] Loaded {len(existing_codes)} existing storage-backed course codes.")
+
     existing_hashes: Dict[str, str] = {}
     if mode == "incremental" and not dry_run:
         existing_hashes = fetch_existing_hashes(univ_id, year)
@@ -314,6 +292,9 @@ def sync_university_hybrid(
         code = str(c.get("course_code", "")).strip()
         if not code:
             continue
+        if skip_existing and code in existing_codes:
+            skipped_unchanged += 1
+            continue
         h = compute_course_hash(c)
         c["_computed_hash"] = h
         if mode == "incremental" and existing_hashes.get(code) == h:
@@ -323,7 +304,7 @@ def sync_university_hybrid(
 
     if not to_sync:
         elapsed = round(time.time() - t0, 1)
-        print(f"[OK] {univ_id}: 0 changes detected ({skipped_unchanged} unchanged skipped) in {elapsed}s.")
+        print(f"[OK] {univ_id}: 0 changes detected ({skipped_unchanged} unchanged/existing skipped) in {elapsed}s.")
         return {
             "univ_id": univ_id,
             "status": "up_to_date",
@@ -334,11 +315,13 @@ def sync_university_hybrid(
             "elapsed_sec": elapsed,
         }
 
-    bundle_prefix = (
-        "bundle"
-        if mode == "full"
-        else f"inc_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M')}"
-    )
+    ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    if mode == "incremental":
+        bundle_prefix = f"inc_{ts_tag}"
+    elif skip_existing and existing_codes:
+        bundle_prefix = f"fill_{ts_tag}"
+    else:
+        bundle_prefix = "bundle"
     bundles, code_to_path = build_gzip_bundles(
         to_sync, univ_id=univ_id, year=year, bundle_size=bundle_size, prefix=bundle_prefix
     )
@@ -501,6 +484,7 @@ def main() -> None:
     parser.add_argument("--max-pages", type=int, default=150)
     parser.add_argument("--delay", type=float, default=1.2)
     parser.add_argument("--bundle-size", type=int, default=DEFAULT_BUNDLE_SIZE)
+    parser.add_argument("--skip-existing", action="store_true", help="Skip courses already having syllabus_storage_path")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -520,6 +504,7 @@ def main() -> None:
             delay_sec=args.delay,
             bundle_size=args.bundle_size,
             dry_run=args.dry_run,
+            skip_existing=args.skip_existing,
         )
         results.append(res)
 

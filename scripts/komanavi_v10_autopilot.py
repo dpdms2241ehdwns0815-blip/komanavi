@@ -18,12 +18,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Tuple
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+from lib.db_skip_helper import get_supabase_env  # noqa: E402
+
 REGISTRY_PATH = os.path.join(SCRIPT_DIR, "komanavi_verified_urls_50.json")
 SNAPSHOT_PATH = os.path.join(os.path.dirname(SCRIPT_DIR), "data", "v10_health_snapshot.json")
 
@@ -87,14 +93,14 @@ def run_self_test() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="KomaNavi v10.0 Autonomous Self-Healing Monitor")
     parser.add_argument("--year", default="2026")
+    parser.add_argument("--json-out", default="", help="Optional path to save health report JSON")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         run_self_test()
         return
 
-    base_url = os.environ["SUPABASE_URL"].rstrip("/")
-    key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    base_url, key = get_supabase_env()
     with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
         registry = json.load(f)["universities"]
     prev = json.load(open(SNAPSHOT_PATH, encoding="utf-8")).get("counts", {}) if os.path.exists(SNAPSHOT_PATH) else {}
@@ -103,6 +109,10 @@ def main() -> None:
     ps1 = build_retry_ps1(report["empty_univs"], report["drifted_univs"], {u["id"]: u for u in registry})
     with open("retry_queue.ps1", "w", encoding="utf-8") as f:
         f.write(ps1)
+    if args.json_out:
+        os.makedirs(os.path.dirname(os.path.abspath(args.json_out)), exist_ok=True)
+        with open(args.json_out, "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False, indent=2)
     os.makedirs(os.path.dirname(SNAPSHOT_PATH), exist_ok=True)
     with open(SNAPSHOT_PATH, "w", encoding="utf-8") as f:
         json.dump({"updated_at": datetime.now(timezone.utc).isoformat(), "counts": curr}, f, ensure_ascii=False, indent=2)

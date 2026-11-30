@@ -256,10 +256,13 @@ def flush_slice_to_supabase(
     slice_tag: str,
     existing_hashes: Dict[str, str],
     dry_run: bool,
+    existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[int, float]:
     """Immediately gzip-bundle & upsert one slice so progress is never lost on crash."""
     to_sync = []
     for c in courses:
+        if existing_codes and c["course_code"] in existing_codes:
+            continue
         h = hybrid.compute_course_hash(c)
         c["_computed_hash"] = h
         if mode == "incremental" and existing_hashes.get(c["course_code"]) == h:
@@ -270,7 +273,12 @@ def flush_slice_to_supabase(
         return 0, 0.0
 
     safe_tag = hashlib.md5(slice_tag.encode("utf-8")).hexdigest()[:8]
-    prefix = f"slice_{safe_tag}" if mode == "full" else f"inc_{safe_tag}"
+    if mode == "incremental":
+        prefix = f"inc_{safe_tag}"
+    elif existing_codes:
+        prefix = f"fill_{safe_tag}_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}"
+    else:
+        prefix = f"slice_{safe_tag}"
     bundles, code_to_path = hybrid.build_gzip_bundles(to_sync, univ_id=UNIV_ID, year=year, bundle_size=500, prefix=prefix)
     total_gz_kb = sum(len(b[1]) for b in bundles) / 1024.0
 
@@ -422,6 +430,9 @@ def run_worker(args: argparse.Namespace) -> Dict[str, Any]:
     t_start = time.time()
     target_weekdays = ALL_WEEKDAYS if args.weekdays.upper() == "ALL" else [w.strip() for w in args.weekdays.split(",") if w.strip()]
     done_slices = set() if args.no_resume else load_checkpoint()
+    existing_codes = hybrid.fetch_existing_codes(UNIV_ID, args.year) if (getattr(args, "skip_existing", False) and not args.dry_run) else set()
+    if existing_codes:
+        print(f"[SKIP-EXISTING] ritsumeikan: loaded {len(existing_codes)} existing storage-backed course codes.")
     existing_hashes = hybrid.fetch_existing_hashes(UNIV_ID, args.year) if (args.mode == "incremental" and not args.dry_run) else {}
 
     total_synced = 0
@@ -516,6 +527,8 @@ def run_worker(args: argparse.Namespace) -> Dict[str, Any]:
                         code = r["course_code"]
                         if code not in slice_courses:
                             slice_courses[code] = r
+                            if existing_codes and code in existing_codes:
+                                continue
                             if not args.no_details and details_fetched < args.max_details:
                                 try:
                                     d_url, d_text = _capture_detail_tab(context, page, code, args.delay)
@@ -544,7 +557,7 @@ def run_worker(args: argparse.Namespace) -> Dict[str, Any]:
 
                 # Immediate per-slice flush + checkpoint!
                 n_synced, kb = flush_slice_to_supabase(
-                    list(slice_courses.values()), args.year, args.mode, slice_key, existing_hashes, args.dry_run
+                    list(slice_courses.values()), args.year, args.mode, slice_key, existing_hashes, args.dry_run, existing_codes=existing_codes
                 )
                 total_synced += n_synced
                 total_kb += kb
@@ -590,6 +603,8 @@ def run_parallel_workers(args: argparse.Namespace) -> None:
             cmd.append("--dry-run")
         if args.no_resume:
             cmd.append("--no-resume")
+        if getattr(args, "skip_existing", False):
+            cmd.append("--skip-existing")
         proc = subprocess.run(cmd)
         return f"{s_idx}:{e_idx}", proc.returncode
 
@@ -625,6 +640,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=3, help="Parallel faculty workers (default 3)")
     parser.add_argument("--faculty-slice", default="", help="Internal worker slice start:end")
     parser.add_argument("--no-resume", action="store_true", help="Ignore saved checkpoint and crawl from scratch")
+    parser.add_argument("--skip-existing", action="store_true", help="Skip courses already having syllabus_storage_path")
     parser.add_argument("--show-browser", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--self-test", action="store_true")

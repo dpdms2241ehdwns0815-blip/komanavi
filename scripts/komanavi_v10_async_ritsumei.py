@@ -163,14 +163,38 @@ async def fetch_detail_batch_async(context, page, courses: List[Dict[str, Any]],
     return fetched
 
 
-def flush_v10(courses: List[Dict[str, Any]], year: str, slice_key: str, dry_run: bool) -> Tuple[int, float]:
-    if not courses:
+def flush_v10(
+    courses: List[Dict[str, Any]],
+    year: str,
+    slice_key: str,
+    dry_run: bool,
+    *,
+    mode: str = "full",
+    existing_codes: Optional[Set[str]] = None,
+    existing_hashes: Optional[Dict[str, str]] = None,
+) -> Tuple[int, float]:
+    filtered: List[Dict[str, Any]] = []
+    for c in courses:
+        if existing_codes and c["course_code"] in existing_codes:
+            continue
+        h = hybrid.compute_course_hash(c)
+        c["_computed_hash"] = h
+        if mode == "incremental" and existing_hashes and existing_hashes.get(c["course_code"]) == h:
+            continue
+        filtered.append(c)
+    if not filtered:
         return 0, 0.0
     safe_tag = hashlib.md5(slice_key.encode("utf-8")).hexdigest()[:8]
-    bundles, code_to_path = hybrid.build_gzip_bundles(courses, univ_id=UNIV_ID, year=year, bundle_size=500, prefix=f"v10_{safe_tag}")
+    if mode == "incremental":
+        prefix = f"v10_inc_{safe_tag}_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}"
+    elif existing_codes:
+        prefix = f"v10_fill_{safe_tag}_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}"
+    else:
+        prefix = f"v10_{safe_tag}"
+    bundles, code_to_path = hybrid.build_gzip_bundles(filtered, univ_id=UNIV_ID, year=year, bundle_size=500, prefix=prefix)
     kb = sum(len(b[1]) for b in bundles) / 1024.0
     db_rows = []
-    for c in courses:
+    for c in filtered:
         tags = tagger.extract_v10_tags_jp(c["raw_syllabus_text"], eval_breakdown=str(c.get("eval_breakdown") or ""))
         tags["language"] = c.get("_language", "日本語")
         db_rows.append(
@@ -194,7 +218,7 @@ def flush_v10(courses: List[Dict[str, Any]], year: str, slice_key: str, dry_run:
                 "syllabus_url": c["syllabus_url"],
                 "raw_syllabus_text": None,
                 "syllabus_storage_path": code_to_path[c["course_code"]],
-                "syllabus_hash": hybrid.compute_course_hash(c),
+                "syllabus_hash": c["_computed_hash"],
                 "structured_tags": tags,
             }
         )
@@ -202,6 +226,9 @@ def flush_v10(courses: List[Dict[str, Any]], year: str, slice_key: str, dry_run:
         for sp, gz, _ in bundles:
             hybrid.upload_storage_bundle(sp, gz)
         hybrid.upsert_lightweight_courses(db_rows)
+        if existing_hashes is not None:
+            for c in filtered:
+                existing_hashes[c["course_code"]] = c["_computed_hash"]
     return len(db_rows), round(kb, 2)
 
 
@@ -209,6 +236,10 @@ async def run_async(args: argparse.Namespace) -> None:
     from playwright.async_api import async_playwright
 
     done_slices = set() if args.no_resume else load_checkpoint()
+    existing_codes = hybrid.fetch_existing_codes(UNIV_ID, args.year) if (args.skip_existing and not args.dry_run) else set()
+    if existing_codes:
+        print(f"[SKIP-EXISTING] ritsumeikan: loaded {len(existing_codes)} existing storage-backed course codes.")
+    existing_hashes = hybrid.fetch_existing_hashes(UNIV_ID, args.year) if (args.mode == "incremental" and not args.dry_run) else {}
     weekdays = ALL_WEEKDAYS if args.weekdays.upper() == "ALL" else [w.strip() for w in args.weekdays.split(",") if w.strip()]
 
     async with async_playwright() as p:
@@ -285,7 +316,8 @@ async def run_async(args: argparse.Namespace) -> None:
                         c = parse_row(cells, args.year, fac)
                         if c and c["course_code"] not in slice_map:
                             slice_map[c["course_code"]] = c
-                            page_courses.append(c)
+                            if not (existing_codes and c["course_code"] in existing_codes):
+                                page_courses.append(c)
                     if page_courses:
                         await fetch_detail_batch_async(context, page, page_courses, args.concurrency, args.delay)
                     nxt = page.get_by_role("button", name="次へ")
@@ -294,7 +326,15 @@ async def run_async(args: argparse.Namespace) -> None:
                     await nxt.first.click()
                     await asyncio.sleep(1.5)
 
-                n, kb = flush_v10(list(slice_map.values()), args.year, skey, args.dry_run)
+                n, kb = flush_v10(
+                    list(slice_map.values()),
+                    args.year,
+                    skey,
+                    args.dry_run,
+                    mode=args.mode,
+                    existing_codes=existing_codes,
+                    existing_hashes=existing_hashes,
+                )
                 if not args.dry_run:
                     mark_slice_completed(skey)
                 print(f"[v10 FLUSHED] {skey}: synced={n}, storage={kb} KB")
@@ -309,6 +349,7 @@ def run_self_test() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="KomaNavi v10.0 Async 5-Tab Ritsumeikan Crawler")
+    parser.add_argument("--mode", choices=["full", "incremental"], default="full")
     parser.add_argument("--year", default="2026")
     parser.add_argument("--max-faculties", type=int, default=0)
     parser.add_argument("--weekdays", default="ALL")
@@ -316,6 +357,7 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=5, help="Concurrent detail tabs (default 5)")
     parser.add_argument("--delay", type=float, default=0.6)
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--skip-existing", action="store_true", help="Skip courses already having syllabus_storage_path")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()

@@ -2,7 +2,14 @@ node_modules/
 .next/
 out/
 .env
-.env.local
+.env.*
+!.env.example
+env
+env.download
+data/firebase-service-account.json
+data/*service-account*.json
+data/kdb_*.csv
+retry_queue.ps1
 android/
 ios/
 .DS_Store

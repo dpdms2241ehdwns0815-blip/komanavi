@@ -19,8 +19,24 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
+import json
+import os
 import re
-from typing import Any, Dict, Optional
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any, Dict, List, Optional
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+from lib.db_skip_helper import get_supabase_env  # noqa: E402
+
+REGISTRY_PATH = os.path.join(SCRIPT_DIR, "komanavi_verified_urls_50.json")
+BUCKET_NAME = os.environ.get("KOMANAVI_STORAGE_BUCKET", "syllabus-raw")
 
 _RE_EXAM = re.compile(r"(?:定期試験|期末試験|筆記試験|期末テスト|中間試験|試験)[^\d%％、。なし]{0,12}(\d{1,3})\s*[%％]")
 _RE_REPORT = re.compile(r"(?:期末レポート|最終レポート|リサーチペーパー|レポート|課題提出|課題)[^\d%％、。]{0,12}(\d{1,3})\s*[%％]")
@@ -107,6 +123,101 @@ def extract_v10_tags_jp(
     }
 
 
+def _download_bundle_safe(base_url: str, key: str, storage_path: str) -> Dict[str, Any]:
+    encoded = "/".join(urllib.parse.quote(seg, safe="") for seg in storage_path.split("/"))
+    req = urllib.request.Request(
+        f"{base_url}/storage/v1/object/{BUCKET_NAME}/{encoded}",
+        headers={"apikey": key, "Authorization": f"Bearer {key}"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(gzip.decompress(resp.read()).decode("utf-8"))
+
+
+def tag_university_courses(univ_id: str, year: str, apply_changes: bool) -> Dict[str, Any]:
+    base_url, key = get_supabase_env()
+    offset, page_size = 0, 1000
+    bundle_cache: Dict[str, Dict[str, Any]] = {}
+    scanned, need_update, updated = 0, 0, 0
+
+    while True:
+        qs = urllib.parse.urlencode({
+            "select": "id,course_code,eval_breakdown,exam_info,attendance_policy,syllabus_storage_path,structured_tags",
+            "university_id": f"eq.{univ_id}",
+            "academic_year": f"eq.{year}",
+            "order": "id.asc",
+        })
+        req = urllib.request.Request(
+            f"{base_url}/rest/v1/courses?{qs}",
+            headers={
+                "apikey": key,
+                "Authorization": f"Bearer {key}",
+                "Range-Unit": "items",
+                "Range": f"{offset}-{offset + page_size - 1}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                rows = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 416:
+                break
+            raise
+        if not rows:
+            break
+
+        for r in rows:
+            scanned += 1
+            sp = r.get("syllabus_storage_path") or ""
+            full_text = ""
+            if sp:
+                if sp not in bundle_cache:
+                    try:
+                        bundle_cache[sp] = _download_bundle_safe(base_url, key, sp)
+                    except Exception:
+                        bundle_cache[sp] = {}
+                full_text = str(bundle_cache[sp].get(r.get("course_code", ""), {}).get("raw_syllabus_text") or "")
+
+            new_tags = extract_v10_tags_jp(
+                full_text=full_text,
+                eval_breakdown=str(r.get("eval_breakdown") or ""),
+                exam_info=str(r.get("exam_info") or ""),
+                attendance_policy=str(r.get("attendance_policy") or ""),
+            )
+            cur_tags = r.get("structured_tags") if isinstance(r.get("structured_tags"), dict) else {}
+            if "language" in cur_tags:
+                new_tags["language"] = cur_tags["language"]
+
+            if new_tags != cur_tags:
+                need_update += 1
+                if apply_changes:
+                    preq = urllib.request.Request(
+                        f"{base_url}/rest/v1/courses?id=eq.{r['id']}",
+                        data=json.dumps({"structured_tags": new_tags}, ensure_ascii=False).encode("utf-8"),
+                        headers={
+                            "apikey": key,
+                            "Authorization": f"Bearer {key}",
+                            "Content-Type": "application/json",
+                            "Prefer": "return=minimal",
+                        },
+                        method="PATCH",
+                    )
+                    with urllib.request.urlopen(preq, timeout=20):
+                        updated += 1
+
+        if len(rows) < page_size:
+            break
+        offset += len(rows)
+
+    return {"univ_id": univ_id, "scanned": scanned, "need_update": need_update, "updated": updated}
+
+
+def _resolve_target_univs(univ_arg: str) -> List[str]:
+    if univ_arg.strip().upper() == "ALL":
+        with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
+            return [u["id"] for u in json.load(f)["universities"]]
+    return [u.strip() for u in univ_arg.split(",") if u.strip()]
+
+
 def run_self_test() -> None:
     easy = extract_v10_tags_jp("オンデマンド授業。試験なし、レポート100%。出席確認なし。資料を配布するため教科書なし。")
     assert easy["has_final_exam"] is False
@@ -119,12 +230,29 @@ def run_self_test() -> None:
     assert hard["has_final_exam"] is True and hard["exam_ratio"] == 80
     assert hard["open_book_exam"] is False
     assert hard["rakutan_score"] <= 40, f"Expected low rakutan score, got {hard}"
+    assert len(_resolve_target_univs("ALL")) == 50
     print(f"[SELF-TEST PASSED] v10 Rakutan Tagger verified (easy={easy['rakutan_score']}, hard={hard['rakutan_score']}).")
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+def main() -> None:
+    parser = argparse.ArgumentParser(description="KomaNavi v10 Rakutan Tag Batch Scorer")
+    parser.add_argument("--univ", default="ALL", help="University ID, comma-separated IDs, or ALL")
+    parser.add_argument("--year", default="2026")
+    parser.add_argument("--apply", action="store_true", help="Write recomputed structured_tags back to Supabase")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         run_self_test()
+        return
+
+    targets = _resolve_target_univs(args.univ)
+    results = []
+    for uid in targets:
+        res = tag_university_courses(uid, args.year, args.apply)
+        if res["scanned"] > 0 or len(targets) == 1:
+            results.append(res)
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

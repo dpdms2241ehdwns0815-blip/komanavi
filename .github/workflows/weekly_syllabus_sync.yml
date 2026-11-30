@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "실행 대상: ritsumeikan | grade_a | all_top15"
+        description: "실행 대상: ritsumeikan | grade_a | all_top15 | all47_incremental"
         required: true
         default: "ritsumeikan"
       year:
@@ -50,6 +50,8 @@ jobs:
             python scripts/ritsumeikan_playwright_sync.py --mode incremental --year "$YEAR" --max-faculties 0 --weekdays ALL --max-pages 30 --no-details --delay 1.0
           elif [ "$TARGET" = "grade_a" ]; then
             python scripts/komanavi_grade_a_sync.py --mode incremental --univs ALL_A --year "$YEAR" --max-pages 40 --max-details 50 --delay 1.2
+          elif [ "$TARGET" = "all47_incremental" ]; then
+            python scripts/komanavi_launcher.py --action 2 --year "$YEAR" --workers 3
           else
             python scripts/ritsumeikan_playwright_sync.py --mode incremental --year "$YEAR" --max-faculties 0 --weekdays ALL --max-pages 30 --no-details --delay 1.0
             python scripts/komanavi_grade_a_sync.py --mode incremental --univs utokyo,waseda,meiji,aoyama,rikkyo,chuo,hosei,kansai --year "$YEAR" --max-pages 40 --max-details 50 --delay 1.2

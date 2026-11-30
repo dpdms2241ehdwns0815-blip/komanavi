@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """
 KomaNavi v10.0 — Live 50-University Supabase DB & Storage Progress Dashboard
 ============================================================================
@@ -24,19 +24,20 @@ import urllib.request
 from typing import Any, Dict, List, Tuple
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+from lib.db_skip_helper import get_supabase_env  # noqa: E402
+
 REGISTRY_PATH = os.path.join(SCRIPT_DIR, "komanavi_verified_urls_50.json")
 
 
 def _supabase_env() -> Tuple[str, str]:
-    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not url or not key:
-        raise RuntimeError("SUPABASE_URL 및 SUPABASE_SERVICE_ROLE_KEY 환경변수가 필요합니다.")
-    return url, key
+    return get_supabase_env()
 
 
 def _count_rows(base_url: str, key: str, table: str, params: Dict[str, str]) -> int:
-    qs = urllib.parse.urlencode({"select": "id", "limit": "1", **params})
+    qs = urllib.parse.urlencode({"select": "*", "limit": "1", **params})
     req = urllib.request.Request(
         f"{base_url}/rest/v1/{table}?{qs}",
         headers={

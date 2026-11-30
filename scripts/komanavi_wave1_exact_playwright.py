@@ -212,15 +212,40 @@ def resolve_detail_url(uid: str, href: str, base_url: str, year: str) -> str:
     return urllib.parse.urljoin(base_url, href)
 
 
-def _flush_faculty_batch(uid: str, year: str, courses: List[Dict[str, Any]], tag: str, dry_run: bool) -> Tuple[int, float]:
-    if not courses:
+def _flush_faculty_batch(
+    uid: str,
+    year: str,
+    courses: List[Dict[str, Any]],
+    tag: str,
+    dry_run: bool,
+    *,
+    mode: str = "full",
+    existing_codes: Optional[Set[str]] = None,
+    existing_hashes: Optional[Dict[str, str]] = None,
+) -> Tuple[int, float]:
+    filtered: List[Dict[str, Any]] = []
+    for c in courses:
+        if existing_codes and c["course_code"] in existing_codes:
+            continue
+        h = hybrid.compute_course_hash(c)
+        c["_computed_hash"] = h
+        if mode == "incremental" and existing_hashes and existing_hashes.get(c["course_code"]) == h:
+            continue
+        filtered.append(c)
+    if not filtered:
         return 0, 0.0
     safe_tag = hashlib.md5(tag.encode("utf-8")).hexdigest()[:8]
-    bundles, code_to_path = hybrid.build_gzip_bundles(courses, univ_id=uid, year=year, bundle_size=500, prefix=f"fac_{safe_tag}")
+    if mode == "incremental":
+        prefix = f"inc_{safe_tag}_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}"
+    elif existing_codes:
+        prefix = f"fill_{safe_tag}_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}"
+    else:
+        prefix = f"fac_{safe_tag}"
+    bundles, code_to_path = hybrid.build_gzip_bundles(filtered, univ_id=uid, year=year, bundle_size=500, prefix=prefix)
     total_kb = sum(len(b[1]) for b in bundles) / 1024.0
     db_rows = []
-    for c in courses:
-        h = hybrid.compute_course_hash(c)
+    for c in filtered:
+        h = c["_computed_hash"]
         tags = hybrid.extract_structured_tags_jp(
             full_text=str(c.get("raw_syllabus_text") or ""),
             eval_breakdown=str(c.get("eval_breakdown") or ""),
@@ -325,11 +350,26 @@ def _extract_rows_from_page(page: Any, uid: str, fac_label: str, year: str) -> L
     return out
 
 
-def crawl_one_exact(uid: str, year: str, max_faculties: int, max_pages: int, max_details: int, delay_sec: float, dry_run: bool, no_resume: bool) -> Dict[str, Any]:
+def crawl_one_exact(
+    uid: str,
+    year: str,
+    max_faculties: int,
+    max_pages: int,
+    max_details: int,
+    delay_sec: float,
+    dry_run: bool,
+    no_resume: bool,
+    mode: str = "full",
+    skip_existing: bool = False,
+) -> Dict[str, Any]:
     from playwright.sync_api import sync_playwright
 
     spec = EXACT_SPECS[uid]
-    done_keys = set() if no_resume else load_done()
+    done_keys = set() if (no_resume or skip_existing or mode == "incremental") else load_done()
+    existing_codes = hybrid.fetch_existing_codes(uid, year) if (skip_existing and not dry_run) else set()
+    if existing_codes:
+        print(f"  [SKIP-EXISTING] {uid}: loaded {len(existing_codes)} existing course codes from Supabase.")
+    existing_hashes = hybrid.fetch_existing_hashes(uid, year) if (mode == "incremental" and not dry_run) else {}
     t0 = time.time()
     total_synced, total_kb, details_done = 0, 0.0, 0
 
@@ -418,6 +458,8 @@ def crawl_one_exact(uid: str, year: str, max_faculties: int, max_pages: int, max
             # Fetch 100%-full detail text for this faculty's courses
             c_list = list(fac_courses.values())
             for c in c_list:
+                if existing_codes and c["course_code"] in existing_codes:
+                    continue
                 if details_done >= max_details:
                     break
                 if c["syllabus_url"] != spec["url"] and c["syllabus_url"].startswith("http"):
@@ -438,10 +480,19 @@ def crawl_one_exact(uid: str, year: str, max_faculties: int, max_pages: int, max
                     except Exception:
                         pass
 
-            n, kb = _flush_faculty_batch(uid, year, c_list, slice_key, dry_run)
+            n, kb = _flush_faculty_batch(
+                uid,
+                year,
+                c_list,
+                slice_key,
+                dry_run,
+                mode=mode,
+                existing_codes=existing_codes,
+                existing_hashes=existing_hashes,
+            )
             total_synced += n
             total_kb += kb
-            if not dry_run and n > 0:
+            if not dry_run and n > 0 and mode == "full" and not skip_existing:
                 mark_done(slice_key)
             print(f"  [FLUSHED] {fac_lbl}: synced={n}, details={details_done}, storage={kb} KB")
 
@@ -460,6 +511,7 @@ def run_self_test() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="KomaNavi v7.0 Exact Faculty-Loop Playwright Crawler")
+    parser.add_argument("--mode", choices=["full", "incremental"], default="full")
     parser.add_argument("--univs", default="doshisha,kwansei,kindai,osaka,meiji,aoyama")
     parser.add_argument("--year", default="2026")
     parser.add_argument("--max-faculties", type=int, default=0, help="1 for quick test, 0 for ALL faculties")
@@ -467,6 +519,7 @@ def main() -> None:
     parser.add_argument("--max-details", type=int, default=20000)
     parser.add_argument("--delay", type=float, default=1.0)
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--skip-existing", action="store_true", help="Skip courses already having syllabus_storage_path")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -480,7 +533,20 @@ def main() -> None:
         results = []
         for uid in [u.strip() for u in args.univs.split(",") if u.strip()]:
             if uid in EXACT_SPECS:
-                results.append(crawl_one_exact(uid, args.year, args.max_faculties, args.max_pages, args.max_details, args.delay, args.dry_run, args.no_resume))
+                results.append(
+                    crawl_one_exact(
+                        uid,
+                        args.year,
+                        args.max_faculties,
+                        args.max_pages,
+                        args.max_details,
+                        args.delay,
+                        args.dry_run,
+                        args.no_resume,
+                        mode=args.mode,
+                        skip_existing=args.skip_existing,
+                    )
+                )
         print("\n=== WAVE 1 EXACT v7.0 SUMMARY ===")
         print(json.dumps(results, ensure_ascii=False, indent=2))
     finally:
