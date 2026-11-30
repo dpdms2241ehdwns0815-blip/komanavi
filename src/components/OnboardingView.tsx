@@ -727,9 +727,17 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <label className="block text-[11px] font-semibold text-[#71717A] mb-1">学部</label>
                 <select
                   value={props.faculty}
-                  onChange={(e) => props.onChangeFaculty(e.target.value)}
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF]"
+                  onChange={(e) => {
+                    props.onChangeFaculty(e.target.value);
+                    if (nicknameError) setNicknameError(null);
+                  }}
+                  className={`w-full bg-[#F4F4F5] border rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF] ${
+                    !props.faculty && nicknameError ? 'border-[#EF4444]' : 'border-[#E4E4E7]'
+                  }`}
                 >
+                  <option value="" disabled>
+                    選択してください
+                  </option>
                   {getFacultiesForUniversity(props.uni).map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -743,9 +751,17 @@ export function OnboardingView(props: OnboardingViewProps) {
                 </label>
                 <select
                   value={props.year}
-                  onChange={(e) => props.onChangeYear(e.target.value)}
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF]"
+                  onChange={(e) => {
+                    props.onChangeYear(e.target.value);
+                    if (nicknameError) setNicknameError(null);
+                  }}
+                  className={`w-full bg-[#F4F4F5] border rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF] ${
+                    !props.year && nicknameError ? 'border-[#EF4444]' : 'border-[#E4E4E7]'
+                  }`}
                 >
+                  <option value="" disabled>
+                    選択してください
+                  </option>
                   {gradeOptions.map((y) => (
                     <option key={y} value={y}>
                       {y}
@@ -884,6 +900,14 @@ export function OnboardingView(props: OnboardingViewProps) {
             onClick={() => {
               if (!props.nickname.trim()) {
                 setNicknameError('お名前またはニックネームを入力してください');
+                return;
+              }
+              if (!props.faculty) {
+                setNicknameError('学部を選択してください');
+                return;
+              }
+              if (!props.year) {
+                setNicknameError(uniMeta.region === '関西' ? '回生を選択してください' : '学年を選択してください');
                 return;
               }
               setNicknameError(null);

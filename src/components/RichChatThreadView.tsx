@@ -562,8 +562,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
                     }`}
                   >
-                    <span className="w-8 h-8 rounded-xl bg-[#F4F4F5] text-[#111111] flex items-center justify-center text-[14px] shrink-0">
-                      📄
+                    <span className="w-8 h-8 rounded-xl bg-[#F4F4F5] text-[#111111] flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="16" y1="13" x2="8" y2="13" />
+                        <line x1="16" y1="17" x2="8" y2="17" />
+                      </svg>
                     </span>
                     <div className="min-w-0">
                       <div className="text-[12px] font-bold truncate max-w-[170px]">{m.fileName || '添付ファイル'}</div>
@@ -719,24 +724,29 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             </div>
           </div>
         ) : (
-          <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-3xl bg-[#F4F4F5] border border-[#E4E4E7]">
+          <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[26px] bg-[#F4F4F5] border border-[#E4E4E7]">
             <button
               type="button"
               disabled={uploading}
               onClick={() => photoInputRef.current?.click()}
               aria-label="写真・カメラ"
-              className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 smooth-tap text-[14px]"
+              className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 smooth-tap"
             >
-              📷
+              <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
             </button>
             <button
               type="button"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
               aria-label="ファイル添付"
-              className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 smooth-tap text-[14px]"
+              className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 smooth-tap"
             >
-              📎
+              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
             </button>
 
             <div className="flex-1 flex items-end min-w-0">
@@ -758,9 +768,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 type="button"
                 onClick={() => setEmojiOpen((v) => !v)}
                 aria-label="絵文字"
-                className="p-1.5 text-[15px] text-[#71717A] hover:text-[#111111] shrink-0"
+                className={`p-1.5 shrink-0 transition-colors ${emojiOpen ? 'text-[#111111]' : 'text-[#71717A] hover:text-[#111111]'}`}
               >
-                😊
+                <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+                  <line x1="9" y1="9" x2="9.01" y2="9" />
+                  <line x1="15" y1="9" x2="15.01" y2="9" />
+                </svg>
               </button>
             </div>
 
@@ -769,18 +784,25 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 type="button"
                 onClick={handleSendText}
                 aria-label="送信"
-                className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] text-[14px] font-bold flex items-center justify-center shrink-0 transition-all smooth-tap"
+                className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0 transition-all smooth-tap"
               >
-                ↑
+                <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="12" y1="19" x2="12" y2="5" />
+                  <polyline points="5 12 12 5 19 12" />
+                </svg>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => void startVoiceRecording()}
                 aria-label="ボイスメッセージ"
-                className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[14px] flex items-center justify-center shrink-0 transition-all smooth-tap"
+                className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 transition-all smooth-tap"
               >
-                🎤
+                <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" y1="19" x2="12" y2="22" />
+                </svg>
               </button>
             )}
           </div>

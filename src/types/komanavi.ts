@@ -248,6 +248,7 @@ export interface KomaProfile {
   likeMessage?: string;
   receivedLike?: 'normal' | 'super';
   receivedMessage?: string;
+  matched?: boolean;
   promotedToMap: boolean;
   footprintAt?: string;
   createdOrder?: number;

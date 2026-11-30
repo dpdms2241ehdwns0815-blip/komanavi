@@ -195,8 +195,8 @@ export default function KomaNaviAppPage() {
   const [doodleIdx, setDoodleIdx] = useState(0);
   const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
-  const [faculty, setFaculty] = useState('法学部');
-  const [year, setYear] = useState('3回生');
+  const [faculty, setFaculty] = useState('');
+  const [year, setYear] = useState('');
   const [permPush, setPermPush] = useState(false);
   const [permLocation, setPermLocation] = useState(false);
   const [permClipboard, setPermClipboard] = useState(false);
@@ -296,8 +296,8 @@ export default function KomaNaviAppPage() {
 
   const applyUniversityContext = useCallback((nextUni: UniversityName) => {
     setUni(nextUni);
-    setFaculty((prev) => normalizeFacultyForUniversity(prev, nextUni));
-    setYear((prev) => normalizeGradeForUni(prev, nextUni));
+    setFaculty((prev) => (prev ? normalizeFacultyForUniversity(prev, nextUni) : ''));
+    setYear((prev) => (prev ? normalizeGradeForUni(prev, nextUni) : ''));
     const meta = getUniversityMeta(nextUni);
     const nextCampuses = buildCampusDataForUniversity(nextUni);
     setCampusData(nextCampuses);
@@ -1095,7 +1095,8 @@ export default function KomaNaviAppPage() {
             onDemoSkip={() => {
               if (!email) setEmail(`is0482kr${getUniInfo(uni).domain}`);
               if (!nickname.trim()) setNickname('ゲスト');
-              setYear((prev) => normalizeGradeForUni(prev, uni));
+              setFaculty((prev) => prev || normalizeFacultyForUniversity('法学部', uni));
+              setYear((prev) => normalizeGradeForUni(prev || '3年', uni));
               setOnboarded(true);
               setActiveChapter(0);
               setTimeout(() => snapTrack(0, false), 0);
@@ -1940,7 +1941,7 @@ export default function KomaNaviAppPage() {
                     return free;
                   })()}
                   dailyLikesUsed={dailyLikesUsed}
-                  dailyLikeLimit={10}
+                  dailyLikeLimit={5}
                   purchasedLikes={purchasedLikes}
                   welcomePackPurchased={welcomePackPurchased}
                   onOpenLegalCenter={(tab) => setLegalCenterState({ tab: tab ?? 'terms' })}
@@ -1975,7 +1976,7 @@ export default function KomaNaviAppPage() {
                   onToggleAsiatoNotif={() => {
                     setAsiatoNotifEnabled((prev) => {
                       const next = !prev;
-                      showToast(next ? '🐾 足あと通知をONにしました' : '足あと通知をOFFにしました');
+                      showToast(next ? '足あと通知をONにしました' : '足あと通知をOFFにしました');
                       return next;
                     });
                   }}
@@ -1991,6 +1992,7 @@ export default function KomaNaviAppPage() {
                     const target = komaProfiles.find((p) => p.id === profileId);
                     const nextLiked = likeMessage ? true : target ? !target.liked : true;
                     const consumesQuota = Boolean(nextLiked && target && !target.liked);
+                    const isMutualMatch = Boolean(nextLiked && target?.receivedLike);
                     if (consumesQuota) {
                       void consumeIineAtomic({
                         targetUserId: profileId,
@@ -2007,9 +2009,40 @@ export default function KomaNaviAppPage() {
                     setKomaProfiles((prev) =>
                       prev.map((p) => {
                         if (p.id !== profileId) return p;
-                        return { ...p, liked: nextLiked, likeMessage: likeMessage ?? p.likeMessage };
+                        return {
+                          ...p,
+                          liked: nextLiked,
+                          matched: isMutualMatch ? true : p.matched,
+                          likeMessage: likeMessage ?? p.likeMessage,
+                        };
                       })
                     );
+                    if (isMutualMatch && target && !komaThreads.some((t) => t.profileId === target.id)) {
+                      setKomaThreads((prev) => [
+                        {
+                          id: `kth_match_${target.id}`,
+                          profileId: target.id,
+                          name: target.name,
+                          sub: target.sub,
+                          doodleIdx: target.doodleIdx,
+                          unread: true,
+                          time: 'たった今',
+                          messages: [
+                            {
+                              id: `km_match_${Date.now()}`,
+                              from: 'them',
+                              type: 'text',
+                              text: likeMessage
+                                ? `メッセージ付きいいねありがとうございます！「${likeMessage}」とても嬉しいです！`
+                                : target.receivedMessage || 'マッチングありがとうございます！これからよろしくお願いします。',
+                              time: 'たった今',
+                            },
+                          ],
+                        },
+                        ...prev,
+                      ]);
+                      showToast(`マッチング成立！${target.name}さんとメッセージできるようになりました`);
+                    }
                     if (sessionUserId && UUID_RE.test(profileId)) {
                       void toggleRemoteKomaLike(sessionUserId, profileId, nextLiked);
                     }

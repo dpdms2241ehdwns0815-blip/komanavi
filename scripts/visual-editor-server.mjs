@@ -867,6 +867,56 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'POST' && reqUrl.pathname === '/api/visual-editor/koma-overlay') {
+    try {
+      const body = await readJsonBody(req);
+      const clamp = (n, min, max, fallback) => {
+        const v = Number(n);
+        return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+      };
+      const weights = new Set([500, 600, 700, 800, 900]);
+      const aligns = new Set(['left', 'center', 'right']);
+      const style = {
+        bottomPx: clamp(body.bottomPx, 4, 160, 14),
+        horizontalPx: clamp(body.horizontalPx, 4, 120, 16),
+        nameSizePx: clamp(body.nameSizePx, 14, 34, 20),
+        facultySizePx: clamp(body.facultySizePx, 10, 24, 13.5),
+        fontWeight: weights.has(Number(body.fontWeight)) ? Number(body.fontWeight) : 700,
+        align: aligns.has(body.align) ? body.align : 'right',
+      };
+      const targetPath = path.resolve(SRC_DIR, 'data', 'komaOverlayConfig.ts');
+      if (!isInsideSrc(targetPath)) {
+        throw new Error('Unsafe path');
+      }
+      const code = `export type KomaOverlayWeight = 500 | 600 | 700 | 800 | 900;
+export type KomaOverlayAlign = 'left' | 'center' | 'right';
+
+export interface KomaCardOverlayStyle {
+  bottomPx: number;
+  horizontalPx: number;
+  nameSizePx: number;
+  facultySizePx: number;
+  fontWeight: KomaOverlayWeight;
+  align: KomaOverlayAlign;
+}
+
+export const DEFAULT_KOMA_CARD_OVERLAY_STYLE: KomaCardOverlayStyle = {
+  bottomPx: ${style.bottomPx},
+  horizontalPx: ${style.horizontalPx},
+  nameSizePx: ${style.nameSizePx},
+  facultySizePx: ${style.facultySizePx},
+  fontWeight: ${style.fontWeight},
+  align: '${style.align}',
+};
+`;
+      fs.writeFileSync(targetPath, code, 'utf8');
+      sendJson(res, 200, { ok: true, style });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Save failed' });
+    }
+    return;
+  }
+
   if (req.method === 'POST' && reqUrl.pathname === '/api/visual-editor/revert-last') {
     const batch = saveHistoryStack.pop();
     if (!batch) {

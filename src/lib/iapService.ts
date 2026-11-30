@@ -9,7 +9,7 @@ const RC_ANDROID_KEY = process.env.NEXT_PUBLIC_REVENUECAT_ANDROID_KEY ?? '';
 const LOCAL_REVIEW_STATUS_KEY = 'komanavi_review_iine_reward_v2';
 const LOCAL_IINE_LEDGER_KEY = 'komanavi_iine_balance_v2';
 
-export const DAILY_FREE_IINE_LIMIT = 10;
+export const DAILY_FREE_IINE_LIMIT = 5;
 export const SUPER_IINE_COST = 3;
 export const NORMAL_IINE_COST = 1;
 

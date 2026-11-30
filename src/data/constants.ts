@@ -219,6 +219,16 @@ export const KOMA_PURPOSE_BADGES = [
   '空きコマ雑談',
 ] as const;
 
+export const KOMA_QA_PROMPTS = [
+  '空きコマの過ごし方',
+  '最近ハマっていること',
+  '一緒にやってみたいこと',
+  'キャンパスでよくいる場所',
+  '休日の理想の過ごし方',
+] as const;
+
+export const BLOOD_TYPE_OPTIONS = ['A型', 'B型', 'O型', 'AB型', '不明'] as const;
+
 export const FLEA_MEETUP_SPOTS = ['正門前', '図書館エントランス', '生協・購買前', '中央ラウンジ'] as const;
 
 export const UNIVERSAL_STATUS_NOTE_PRESETS = [
