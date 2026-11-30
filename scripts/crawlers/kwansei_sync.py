@@ -27,7 +27,7 @@ ENTRY_URL = "https://syllabus.kwansei.ac.jp/"
 
 
 def resolve_kwansei_detail_url(href: str, base_url: str, year: str) -> str:
-    m = re.search(r"LSN_CD=(\d{6,10})", href)
+    m = re.search(r"(?:LSN_CD=|setEreferIndex\(['\"])(\d{6,10})", href)
     if m:
         return (
             "https://syllabus.kwansei.ac.jp/uniasv2/UnSSOLoginControlFree"
@@ -53,8 +53,8 @@ def crawl_courses(
         faculty_select="select[name='selLsnMngPostCd']",
         skip_prefixes=("未選択",),
         submit_sel="input[value*='検索'], button:has-text('検索')",
-        detail_re=r"LSN_CD=\d{6,10}|AGA030PVI01Action",
-        code_re=r"LSN_CD=(\d{6,10})",
+        detail_re=r"setEreferIndex\(['\"]\d+|LSN_CD=\d{6,10}|AGA030PVI01Action",
+        code_re=r"(?:LSN_CD=|setEreferIndex\(['\"])(\d{6,10})",
         resolve_url_fn=resolve_kwansei_detail_url,
         max_faculties=max_faculties,
         max_pages=max_pages,
@@ -65,8 +65,10 @@ def crawl_courses(
 
 
 def run_self_test() -> None:
-    u = resolve_kwansei_detail_url("LSN_CD=37806600", ENTRY_URL, "2026")
-    assert "AGA030PVI01Action.do" in u and "LSN_CD=37806600" in u
+    u1 = resolve_kwansei_detail_url("LSN_CD=37806600", ENTRY_URL, "2026")
+    u2 = resolve_kwansei_detail_url("setEreferIndex('24001001\t2026\t160009')", ENTRY_URL, "2026")
+    assert "AGA030PVI01Action.do" in u1 and "LSN_CD=37806600" in u1
+    assert "AGA030PVI01Action.do" in u2 and "LSN_CD=24001001" in u2
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 

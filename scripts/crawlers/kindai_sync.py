@@ -27,7 +27,7 @@ ENTRY_URL = "https://syllabus.itp.kindai.ac.jp/customer/Form/sy01000.aspx"
 
 
 def resolve_kindai_detail_url(href: str, base_url: str, year: str) -> str:
-    m = re.search(r"syllabusno=([A-Za-z0-9]+)", href, re.I)
+    m = re.search(r"(?:syllabusno=|syllabusopen\(['\"])([A-Za-z0-9]+)", href, re.I)
     if m:
         return f"https://syllabus.itp.kindai.ac.jp/customer/Form/SY01010.aspx?syllabusno={m.group(1)}"
     return urllib.parse.urljoin(base_url, href)
@@ -49,8 +49,8 @@ def crawl_courses(
         faculty_select="select[name='dropDownListGakubu']",
         skip_prefixes=(),
         submit_sel="input[value='検索'], button:has-text('検索')",
-        detail_re=r"SY01010\.aspx\?syllabusno=[A-Za-z0-9]+",
-        code_re=r"syllabusno=([A-Za-z0-9]+)",
+        detail_re=r"syllabusopen\(['\"]?[A-Za-z0-9]+|SY01010\.aspx\?syllabusno=[A-Za-z0-9]+",
+        code_re=r"(?:syllabusno=|syllabusopen\(['\"])([A-Za-z0-9]+)",
         resolve_url_fn=resolve_kindai_detail_url,
         max_faculties=max_faculties,
         max_pages=max_pages,
@@ -61,8 +61,10 @@ def crawl_courses(
 
 
 def run_self_test() -> None:
-    u = resolve_kindai_detail_url("SY01010.aspx?syllabusno=2611400352", ENTRY_URL, "2026")
-    assert "SY01010.aspx?syllabusno=2611400352" in u
+    u1 = resolve_kindai_detail_url("SY01010.aspx?syllabusno=2611400352", ENTRY_URL, "2026")
+    u2 = resolve_kindai_detail_url("javascript:syllabusopen('2611100030')", ENTRY_URL, "2026")
+    assert "SY01010.aspx?syllabusno=2611400352" in u1
+    assert "SY01010.aspx?syllabusno=2611100030" in u2
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 

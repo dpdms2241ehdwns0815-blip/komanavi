@@ -2,8 +2,7 @@
 """
 KomaNavi v11.0 [Batch 2] — Hosei University (`hosei`) Dedicated Crawler
 =======================================================================
-Target: https://syllabus.hosei.ac.jp/web/web_search.php -> web_search_show.php -> preview.php?no_id=...
-Uses cookie warm-up GET on `web_search.php` before faculty list & detail fetches.
+Target: https://syllabus.hosei.ac.jp/web/web_search.php -> POST web_search_show.php -> preview.php?no_id=...
 """
 
 from __future__ import annotations
@@ -28,6 +27,7 @@ UNIV_ID = "hosei"
 ENGINE_NAME = "php_web_syllabus"
 GRADE = "A"
 TOP_URL = "https://syllabus.hosei.ac.jp/web/web_search.php"
+SHOW_URL = "https://syllabus.hosei.ac.jp/web/web_search_show.php"
 
 
 def parse_hosei_list_html(html: str, base_url: str, year: str, fac_hint: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -44,7 +44,7 @@ def parse_hosei_list_html(html: str, base_url: str, year: str, fac_hint: Optiona
         title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
         if not title or title in ("詳細", "シラバス"):
             continue
-        ctx = re.sub(r"\s+", " ", a.parent.parent.get_text(" ", strip=True)).strip() if a.parent and a.parent.parent else title
+        ctx = re.sub(r"\s+", " ", a.parent.parent.get_text(" ", strip=True)).strip()[:300] if a.parent and a.parent.parent else title
         day, period = base.parse_day_period(ctx)
         out[code] = {
             "university_id": UNIV_ID,
@@ -65,6 +65,30 @@ def parse_hosei_list_html(html: str, base_url: str, year: str, fac_hint: Optiona
     return list(out.values())
 
 
+def extract_hosei_form_and_faculties(top_html: str, year: str) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
+    soup = BeautifulSoup(top_html, "lxml")
+    form = soup.find("form")
+    payload: Dict[str, str] = {}
+    faculties: List[Tuple[str, str]] = []
+    if form:
+        for inp in form.find_all("input"):
+            nm = (inp.get("name") or "").strip()
+            if nm and inp.get("type", "text").lower() in ("hidden", "text"):
+                payload[nm] = str(inp.get("value") or "")
+        sel = form.find("select", attrs={"name": "gakubu"})
+        if sel:
+            for opt in sel.find_all("option"):
+                val = str(opt.get("value") or "").strip()
+                lbl = opt.get_text(strip=True)
+                if val and lbl and "選択" not in lbl:
+                    faculties.append((val, lbl))
+    payload["nendo"] = str(year)
+    payload["-find"] = "検索"
+    if not faculties:
+        faculties = [("", "全学")]
+    return payload, faculties
+
+
 def crawl_courses(
     year: str = "2026",
     max_faculties: int = 0,
@@ -83,33 +107,41 @@ def crawl_courses(
     if status >= 400:
         return [], diag
 
-    soup = BeautifulSoup(top_html, "lxml")
-    cat_links = [
-        (urllib.parse.urljoin(final_url, a["href"]), a.get_text(" ", strip=True))
-        for a in soup.find_all("a", href=re.compile(r"web_search_show\.php", re.I))
-    ]
-    if not cat_links:
-        cat_links = [(f"https://syllabus.hosei.ac.jp/web/web_search_show.php?search=show&nendo={year}", "全学")]
-
-    fac_cap = max_faculties if max_faculties > 0 else len(cat_links)
+    base_payload, faculties = extract_hosei_form_and_faculties(top_html, year)
+    fac_cap = max_faculties if max_faculties > 0 else len(faculties)
     page_limit = resolve_page_limit(max_pages)
 
-    for base_cat, fac_label in cat_links[:fac_cap]:
+    for fac_val, fac_label in faculties[:fac_cap]:
         guard = PaginationGuard(max_pages=page_limit)
+        post_data = dict(base_payload)
+        if fac_val:
+            post_data["gakubu"] = fac_val
+
+        # Page 1: POST search form (maintains server session state)
+        st, f_url, html, _ = engine.fetch(SHOW_URL, method="POST", data=post_data)
+        diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
+        if st >= 400:
+            continue
+
         pg = 1
         while True:
-            sep = "&" if "?" in base_cat else "?"
-            url = f"{base_cat}{sep}page={pg}"
-            st, f_url, html, _ = engine.fetch(url)
-            diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
-            if st >= 400:
-                break
             rows = parse_hosei_list_html(html, f_url, year, fac_hint=fac_label or None)
             if not guard.should_continue([r["course_code"] for r in rows]):
                 break
             diag["pages_crawled"] += 1
             for r in rows:
                 collected[r["course_code"]] = r
+            if pg >= page_limit:
+                break
+            # Find next page link in result HTML
+            soup = BeautifulSoup(html, "lxml")
+            next_a = soup.find("a", href=re.compile(rf"page={pg + 1}\b"))
+            if not next_a:
+                break
+            next_url = urllib.parse.urljoin(f_url, next_a["href"])
+            st, f_url, html, _ = engine.fetch(next_url, method="GET")
+            if st >= 400:
+                break
             pg += 1
             if delay > 0:
                 time.sleep(delay)

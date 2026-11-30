@@ -37,8 +37,8 @@ def extract_table_rows_with_links(
             const out = [];
             for (const tr of document.querySelectorAll('table tr')) {
                 const cells = Array.from(tr.querySelectorAll('th, td')).map(e => (e.innerText || '').trim());
-                const links = Array.from(tr.querySelectorAll('a[href], a[onclick], button[onclick], input[onclick]')).map(a => ({
-                    href: a.getAttribute('href') || '',
+                const links = Array.from(tr.querySelectorAll('a[href], a[onclick], button[onclick], input[onclick], [data]')).map(a => ({
+                    href: a.getAttribute('href') || a.getAttribute('data') || '',
                     onclick: a.getAttribute('onclick') || '',
                     text: (a.innerText || a.value || '').trim()
                 }));

@@ -3,12 +3,20 @@
 KomaNavi v11.0 [Batch 2] — The University of Osaka (`osaka`) Dedicated Crawler
 ===============================================================================
 Target: https://koan.osaka-u.ac.jp/syllabus_ex/campus (CampusSquare)
+Strategy:
+  - Clicks `#categoryFlg2` (開講所属) to enable `select[name='jShozokuCodeMajor']`
+  - Iterates every faculty option, submits `#tabs-1 input[onclick*='searchJikanwari']`
+  - Extracts `referW(nendo, jscd, jcd, locale)` -> builds direct detail URL with live `_flowExecutionKey`
+  - Visits each detail page inside the same Playwright context for 100%-full Japanese syllabus text
 """
 
 from __future__ import annotations
 
 import os
+import re
 import sys
+import time
+import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -16,12 +24,28 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-import _pw_helper as pw  # noqa: E402
+from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
 
 UNIV_ID = "osaka"
 ENGINE_NAME = "campussquare"
 GRADE = "B"
 ENTRY_URL = "https://koan.osaka-u.ac.jp/syllabus_ex/campus"
+
+_RE_REFER = re.compile(r"referW\s*\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]")
+
+
+def build_osaka_detail_url(nendo: str, jscd: str, jcd: str, flow_key: str) -> str:
+    qs = urllib.parse.urlencode(
+        {
+            "_eventId": "eventSyReferInfoWindow",
+            "_flowExecutionKey": flow_key,
+            "nendo": nendo,
+            "jikanwariShozokucd": jscd,
+            "jikanwaricd": jcd,
+            "locale": "ja_JP",
+        }
+    )
+    return f"https://koan.osaka-u.ac.jp/campusweb/campussquare.do?{qs}"
 
 
 def crawl_courses(
@@ -33,27 +57,155 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    return pw.crawl_faculty_playwright(
-        univ_id=UNIV_ID,
-        url=ENTRY_URL,
-        year=year,
-        year_select="select[name='nendo']",
-        year_val=f"{year}年",
-        faculty_select="select[name='jShozokuCodeMajor']",
-        skip_prefixes=("すべて",),
-        submit_sel="input[value*='検索'], button:has-text('検索')",
-        detail_re=r"SYW4201600-flow|j_cd=",
-        code_re=r"j_cd=([A-Za-z0-9\-_]+)",
-        max_faculties=max_faculties,
-        max_pages=max_pages,
-        max_details=max_details,
-        delay=delay,
-        existing_codes=existing_codes,
-    )
+    from playwright.sync_api import sync_playwright
+
+    page_limit = resolve_page_limit(max_pages)
+    existing = existing_codes or set()
+    collected: Dict[str, Dict[str, Any]] = {}
+    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
+    details_done = 0
+
+    browser = None
+    context = None
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=["--disable-http2"])
+            context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+            context.route(
+                "**/*",
+                lambda r: r.abort()
+                if (r.request.resource_type in BLOCKED_RESOURCE_TYPES or (r.request.is_navigation_request() and not is_allowed_academic_url(r.request.url)))
+                else r.continue_(),
+            )
+            page = context.new_page()
+            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(2000)
+            diag["http_status"] = resp.status if resp else None
+            diag["final_url"] = page.url
+
+            if page.locator("#categoryFlg2").count() > 0:
+                page.locator("#categoryFlg2").click()
+                page.wait_for_timeout(2500)
+
+            fac_sel = page.locator("select[name='jShozokuCodeMajor']").first
+            raw_opts = [(o.get_attribute("value") or "", o.inner_text().strip()) for o in fac_sel.locator("option").all()]
+            faculties = [(v, l) for v, l in raw_opts if v and l and "すべて" not in l]
+            targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
+            detail_page = context.new_page()
+
+            for idx, (fac_val, fac_lbl) in enumerate(targets):
+                if idx > 0:
+                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                    page.wait_for_timeout(2000)
+                    if page.locator("#categoryFlg2").count() > 0:
+                        page.locator("#categoryFlg2").click()
+                        page.wait_for_timeout(2500)
+
+                try:
+                    page.locator("select[name='nendo']").first.select_option(value=str(year))
+                    page.wait_for_timeout(800)
+                except Exception:
+                    pass
+                page.locator("select[name='jShozokuCodeMajor']").first.select_option(value=fac_val)
+                page.wait_for_timeout(1200)
+                page.locator("#tabs-1 input[onclick*='searchJikanwari']").first.click()
+                page.wait_for_timeout(4000)
+
+                # Extract live _flowExecutionKey from URL or form
+                flow_key = (urllib.parse.parse_qs(urllib.parse.urlparse(page.url).query).get("_flowExecutionKey") or [""])[0]
+                if not flow_key:
+                    flow_key = page.evaluate("() => document.querySelector('input[name=\"_flowExecutionKey\"]')?.value || ''")
+
+                guard = PaginationGuard(max_pages=page_limit)
+                fac_courses: List[Dict[str, Any]] = []
+                for pg in range(1, page_limit + 1):
+                    raw_rows = page.evaluate(
+                        """() => Array.from(document.querySelectorAll('table tr'))
+                            .filter(tr => tr.querySelector('input[onclick*="referW"]'))
+                            .map(tr => ({
+                                cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
+                                onclick: tr.querySelector('input[onclick*="referW"]')?.getAttribute('onclick') || ''
+                            }))"""
+                    )
+                    rows: List[Dict[str, Any]] = []
+                    for item in raw_rows:
+                        cells = item["cells"]
+                        m = _RE_REFER.search(item["onclick"])
+                        if not m:
+                            continue
+                        nendo, jscd, jcd = m.group(1), m.group(2), m.group(3)
+                        durl = build_osaka_detail_url(nendo, jscd, jcd, flow_key)
+                        joined = " ".join(c for c in cells if c)
+                        day, period = base.parse_day_period(cells[4] if len(cells) > 4 else joined)
+                        title = cells[6] if len(cells) > 6 and cells[6] else (cells[5] if len(cells) > 5 else jcd)
+                        rows.append(
+                            {
+                                "university_id": UNIV_ID,
+                                "academic_year": str(year),
+                                "semester": base.normalize_semester(cells[2] if len(cells) > 2 else joined),
+                                "course_code": jcd,
+                                "title": title,
+                                "faculty_name": (cells[1] if len(cells) > 1 and cells[1] else fac_lbl)[:60],
+                                "campus_name": None,
+                                "professor_name": cells[7][:80] if len(cells) > 7 and cells[7] else None,
+                                "day": day,
+                                "period": period,
+                                "room": "公開シラバス準拠",
+                                "credits": 2.0,
+                                "syllabus_url": durl,
+                                "raw_syllabus_text": joined[:300],
+                            }
+                        )
+                    if not guard.should_continue([r["course_code"] for r in rows]):
+                        break
+                    diag["pages_crawled"] += 1
+                    for r in rows:
+                        if r["course_code"] not in collected:
+                            collected[r["course_code"]] = r
+                            fac_courses.append(r)
+
+                    nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
+                    if pg >= page_limit or nxt.count() == 0:
+                        break
+                    try:
+                        nxt.first.click()
+                        time.sleep(max(delay, 0.8))
+                        page.wait_for_timeout(1800)
+                    except Exception:
+                        break
+
+                for c in fac_courses:
+                    if c["course_code"] in existing:
+                        continue
+                    if max_details > 0 and details_done >= max_details:
+                        break
+                    try:
+                        dresp = detail_page.goto(c["syllabus_url"], wait_until="domcontentloaded", timeout=25000)
+                        detail_page.wait_for_timeout(700)
+                        txt = detail_page.locator("body").inner_text()
+                        base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
+                        if dresp and dresp.status == 200:
+                            details_done += 1
+                    except Exception:
+                        pass
+                    if delay > 0:
+                        time.sleep(delay)
+
+            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+    finally:
+        for obj in (context, browser):
+            if obj is not None:
+                try:
+                    obj.close()
+                except Exception:
+                    pass
+
+    return list(collected.values()), diag
 
 
 def run_self_test() -> None:
-    assert ENTRY_URL.startswith("https://koan.osaka-u.ac.jp")
+    u = build_osaka_detail_url("2026", "02", "026319", "KEY123")
+    assert "jikanwaricd=026319" in u and "eventSyReferInfoWindow" in u
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 
