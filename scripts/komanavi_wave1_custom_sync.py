@@ -389,9 +389,19 @@ def enrich_details_http(session, courses: List[Dict[str, Any]], max_details: int
     return done
 
 
-def run_university(uid: str, year: str, max_pages: int, max_details: int, delay_sec: float, dry_run: bool, no_resume: bool) -> Dict[str, Any]:
+def run_university(
+    uid: str,
+    year: str,
+    max_pages: int,
+    max_details: int,
+    delay_sec: float,
+    dry_run: bool,
+    no_resume: bool,
+    mode: str = "full",
+    skip_existing: bool = False,
+) -> Dict[str, Any]:
     session = _new_session()
-    done_keys = set() if no_resume else load_done()
+    done_keys = set() if (no_resume or skip_existing or mode == "incremental") else load_done()
     t0 = time.time()
     all_courses: Dict[str, Dict[str, Any]] = {}
 
@@ -491,11 +501,18 @@ def run_university(uid: str, year: str, max_pages: int, max_details: int, delay_
             time.sleep(max(delay_sec, 0.5))
 
     course_list = list(all_courses.values())
+    existing_codes = hybrid.fetch_existing_codes(uid, year) if (skip_existing and not dry_run) else set()
+    existing_hashes = hybrid.fetch_existing_hashes(uid, year) if (mode == "incremental" and not dry_run) else {}
+    if existing_codes:
+        before_n = len(course_list)
+        course_list = [c for c in course_list if c["course_code"] not in existing_codes]
+        print(f"  [SKIP-EXISTING] {uid}: skipped {before_n - len(course_list)} existing courses, remaining={len(course_list)}")
     print(f"  [{uid}] List complete: {len(course_list)} courses. Fetching 100%-full details (max={max_details}) ...")
 
     # Process and flush in chunks of 500 courses so progress is saved continuously!
     total_synced, total_kb = 0, 0.0
     enc_override = "cp932" if uid == "kyoto" else None
+    ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     for b_idx in range(0, len(course_list), 500):
         chunk_key = f"{year}|{uid}|chunk_{b_idx // 500 + 1:03d}"
         if chunk_key in done_keys:
@@ -505,10 +522,20 @@ def run_university(uid: str, year: str, max_pages: int, max_details: int, delay_
         rem_details = max(0, max_details - b_idx)
         if rem_details > 0:
             enrich_details_http(session, chunk, min(len(chunk), rem_details), delay_sec, encoding_override=enc_override)
-        n, kb = _flush_batch(uid, year, chunk, f"bundle_{b_idx // 500 + 1:03d}", dry_run)
+        if mode == "incremental" and existing_hashes:
+            chunk = [c for c in chunk if existing_hashes.get(c["course_code"]) != hybrid.compute_course_hash(c)]
+        if not chunk:
+            continue
+        if mode == "incremental":
+            prefix = f"inc_{ts_tag}_{b_idx // 500 + 1:03d}"
+        elif skip_existing and existing_codes:
+            prefix = f"fill_{ts_tag}_{b_idx // 500 + 1:03d}"
+        else:
+            prefix = f"bundle_{b_idx // 500 + 1:03d}"
+        n, kb = _flush_batch(uid, year, chunk, prefix, dry_run)
         total_synced += n
         total_kb += kb
-        if not dry_run:
+        if not dry_run and mode == "full" and not skip_existing:
             mark_done(chunk_key)
         print(f"  [FLUSHED] {chunk_key}: synced={n}, storage={kb} KB (cumul={total_synced})")
 
@@ -531,12 +558,14 @@ def run_self_test() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="KomaNavi v6.8 Wave-1 Precision 6-University Crawler")
+    parser.add_argument("--mode", choices=["full", "incremental"], default="full")
     parser.add_argument("--univs", default="chuo,kyoto,utokyo,kansai,rikkyo,hosei")
     parser.add_argument("--year", default="2026")
     parser.add_argument("--max-pages", type=int, default=300)
     parser.add_argument("--max-details", type=int, default=20000)
     parser.add_argument("--delay", type=float, default=0.8)
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--skip-existing", action="store_true", help="Skip courses already having syllabus_storage_path")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -549,7 +578,19 @@ def main() -> None:
     try:
         results = []
         for uid in [u.strip() for u in args.univs.split(",") if u.strip()]:
-            results.append(run_university(uid, args.year, args.max_pages, args.max_details, args.delay, args.dry_run, args.no_resume))
+            results.append(
+                run_university(
+                    uid,
+                    args.year,
+                    args.max_pages,
+                    args.max_details,
+                    args.delay,
+                    args.dry_run,
+                    args.no_resume,
+                    mode=args.mode,
+                    skip_existing=args.skip_existing,
+                )
+            )
         print("\n=== WAVE 1 PRECISION SUMMARY ===")
         print(json.dumps(results, ensure_ascii=False, indent=2))
     finally:

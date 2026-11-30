@@ -3,7 +3,9 @@
 KomaNavi v11.0 [Phase A] — 1-Click Interactive & Autonomous Crawl Launcher
 ==========================================================================
 Features:
-  - Loads local `.env` / `.env.local` automatically (never prints secrets!)
+  - Loads local `.env` / `.env.local` / `env` automatically (never prints secrets!)
+  - Auto-discovers dedicated per-university crawlers under `scripts/crawlers/<univ_id>_sync.py`
+    with seamless fallback to verified shared crawlers (`komanavi_verified_urls_50.json`).
   - Interactive Menu:
       [1] 전체/분담 대학 크롤링 (PC 분담: [A] 전체 / [1] 1번 PC 홀수 / [2] 2번 PC 짝수)
           - Distributed lock (`acquire_crawl_lock_v10`, 30m TTL) + 10m heartbeat (`renew_crawl_lock_v10`)
@@ -41,6 +43,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+CRAWLERS_DIR = os.path.join(SCRIPT_DIR, "crawlers")
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
@@ -64,8 +67,8 @@ HEARTBEAT_INTERVAL_SEC = 600  # 10-minute heartbeat
 # 1. Local .env Loader & Windows Sleep Prevention
 # ---------------------------------------------------------------------------
 def load_dotenv_files() -> None:
-    """Populate os.environ from .env / .env.local if not already set (never overwrites existing)."""
-    for fname in (".env", ".env.local"):
+    """Populate os.environ from .env / .env.local / env if not already set (never overwrites existing)."""
+    for fname in (".env", ".env.local", "env"):
         fpath = os.path.join(REPO_ROOT, fname)
         if not os.path.exists(fpath):
             continue
@@ -247,6 +250,20 @@ def check_db_size_guard(
 # ---------------------------------------------------------------------------
 def build_crawl_command(u: Dict[str, Any], year: str, max_pages: int = 0, delay: float = 1.0) -> List[str]:
     uid = u["id"]
+    # Prefer dedicated Phase B crawler under scripts/crawlers/<univ_id>_sync.py if present
+    dedicated = os.path.join(CRAWLERS_DIR, f"{uid}_sync.py")
+    if os.path.exists(dedicated):
+        return [
+            sys.executable,
+            dedicated,
+            "--year",
+            str(year),
+            "--max-pages",
+            str(max_pages),
+            "--delay",
+            str(delay),
+        ]
+
     if uid == "ritsumeikan":
         return [
             sys.executable,
@@ -295,21 +312,32 @@ def build_crawl_command(u: Dict[str, Any], year: str, max_pages: int = 0, delay:
     ]
 
 
-def run_post_crawl_pipeline(completed_univs: List[str], year: str, run_cmd_fn: Optional[Callable[[List[str]], int]] = None) -> None:
-    """Automatically run v8 cleaner, v10 Rakutan tagger self-check, and live DB status dashboard."""
+def run_post_crawl_pipeline(
+    completed_univs: List[str],
+    year: str,
+    run_cmd_fn: Optional[Callable[[List[str]], int]] = None,
+) -> None:
+    """Automatically run v8 cleaner, v10 Rakutan tagger, and live DB status dashboard."""
     runner = run_cmd_fn or (lambda cmd: subprocess.run(cmd, cwd=REPO_ROOT).returncode)
     print("\n=== [POST-CRAWL] Running v8 Cleaner -> Rakutan Tagger -> Status Dashboard ===")
 
-    # 1. v8 Cleaner for completed universities
     for uid in completed_univs:
         print(f"[POST] v8 Cleaner (--apply): {uid}")
-        runner([sys.executable, os.path.join(SCRIPT_DIR, "komanavi_v8_cleaner.py"), "--univ", uid, "--year", str(year), "--apply"])
+        runner(
+            [
+                sys.executable,
+                os.path.join(SCRIPT_DIR, "komanavi_v8_cleaner.py"),
+                "--univ",
+                uid,
+                "--year",
+                str(year),
+                "--apply",
+            ]
+        )
 
-    # 2. Rakutan Tagger verification / execution
-    print("[POST] v10 Rakutan Tagger verification")
+    print("[POST] v10 Rakutan Tagger")
     runner([sys.executable, os.path.join(SCRIPT_DIR, "komanavi_rakutan_tagger.py"), "--self-test"])
 
-    # 3. Live DB & Storage Status Dashboard
     print("[POST] Live DB & Storage Status Dashboard")
     runner([sys.executable, os.path.join(SCRIPT_DIR, "check_db_status.py"), "--year", str(year)])
 
@@ -441,6 +469,7 @@ def run_all_self_tests() -> int:
     """Run --self-test across all KomaNavi v11/v10 scripts."""
     scripts = [
         os.path.join(SCRIPT_DIR, "lib", "crawler_engines.py"),
+        os.path.join(SCRIPT_DIR, "lib", "db_skip_helper.py"),
         os.path.join(SCRIPT_DIR, "komanavi_hybrid_sync.py"),
         os.path.join(SCRIPT_DIR, "komanavi_rakutan_tagger.py"),
         os.path.join(SCRIPT_DIR, "komanavi_v8_cleaner.py"),

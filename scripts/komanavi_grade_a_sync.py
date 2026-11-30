@@ -166,7 +166,14 @@ def extract_courses_from_html(html: str, base_url: str, univ_id: str, year: str)
     return list(found.values())
 
 
-def crawl_grade_a_university(univ: Dict[str, Any], year: str, max_pages: int, max_details: int, delay_sec: float) -> List[Dict[str, Any]]:
+def crawl_grade_a_university(
+    univ: Dict[str, Any],
+    year: str,
+    max_pages: int,
+    max_details: int,
+    delay_sec: float,
+    existing_codes: Optional[Set[str]] = None,
+) -> List[Dict[str, Any]]:
     import requests
     from bs4 import BeautifulSoup
 
@@ -217,7 +224,12 @@ def crawl_grade_a_university(univ: Dict[str, Any], year: str, max_pages: int, ma
         time.sleep(max(delay_sec, 0.7))
 
     # Fetch 100%-full syllabus text for EVERY course (up to max_details)
-    detail_targets = [c for c in collected.values() if c["syllabus_url"] != start_url and c["syllabus_url"].startswith("http")][:max_details]
+    detail_targets = [
+        c for c in collected.values()
+        if c["syllabus_url"] != start_url
+        and c["syllabus_url"].startswith("http")
+        and (not existing_codes or c["course_code"] not in existing_codes)
+    ][:max_details]
     if detail_targets:
         print(f"  [{univ_id} DETAIL] Fetching 100%-full syllabus text for {len(detail_targets)} courses ...")
         for idx, c in enumerate(detail_targets, 1):
@@ -246,7 +258,7 @@ def crawl_grade_a_university(univ: Dict[str, Any], year: str, max_pages: int, ma
     return list(collected.values())
 
 
-def sync_grade_a_list(univ_ids: List[str], year: str, mode: str, max_pages: int, max_details: int, delay_sec: float, dry_run: bool, no_resume: bool) -> List[Dict[str, Any]]:
+def sync_grade_a_list(univ_ids: List[str], year: str, mode: str, max_pages: int, max_details: int, delay_sec: float, dry_run: bool, no_resume: bool, skip_existing: bool = False) -> List[Dict[str, Any]]:
     reg = load_grade_a_registry()
     done = set() if no_resume else load_done()
     summaries: List[Dict[str, Any]] = []
@@ -254,15 +266,21 @@ def sync_grade_a_list(univ_ids: List[str], year: str, mode: str, max_pages: int,
     for uid in univ_ids:
         if uid not in reg:
             continue
-        if uid in done and mode == "full":
+        if uid in done and mode == "full" and not skip_existing:
             print(f"[RESUME SKIP] {uid} already completed.")
             continue
         t0 = time.time()
-        courses = crawl_grade_a_university(reg[uid], year, max_pages, max_details, delay_sec)
+        existing_codes = hybrid.fetch_existing_codes(uid, year) if (skip_existing and not dry_run) else set()
+        if existing_codes:
+            print(f"[SKIP-EXISTING] {uid}: loaded {len(existing_codes)} existing course codes from Supabase.")
+        courses = crawl_grade_a_university(reg[uid], year, max_pages, max_details, delay_sec, existing_codes=existing_codes)
         existing_hashes = hybrid.fetch_existing_hashes(uid, year) if (mode == "incremental" and not dry_run) else {}
 
         to_sync, skipped = [], 0
         for c in courses:
+            if skip_existing and c["course_code"] in existing_codes:
+                skipped += 1
+                continue
             h = hybrid.compute_course_hash(c)
             c["_computed_hash"] = h
             if mode == "incremental" and existing_hashes.get(c["course_code"]) == h:
@@ -274,7 +292,13 @@ def sync_grade_a_list(univ_ids: List[str], year: str, mode: str, max_pages: int,
             summaries.append({"univ_id": uid, "status": "up_to_date", "crawled": len(courses), "synced": 0, "skipped": skipped})
             continue
 
-        prefix = "bundle" if mode == "full" else f"inc_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M')}"
+        ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        if mode == "incremental":
+            prefix = f"inc_{ts_tag}"
+        elif skip_existing and existing_codes:
+            prefix = f"fill_{ts_tag}"
+        else:
+            prefix = "bundle"
         bundles, code_to_path = hybrid.build_gzip_bundles(to_sync, univ_id=uid, year=year, prefix=prefix)
         total_gz = sum(len(b[1]) for b in bundles)
 
@@ -340,6 +364,7 @@ def main() -> None:
     parser.add_argument("--max-details", type=int, default=20000)
     parser.add_argument("--delay", type=float, default=1.0)
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--skip-existing", action="store_true", help="Skip courses already having syllabus_storage_path")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -352,7 +377,7 @@ def main() -> None:
     try:
         reg = load_grade_a_registry()
         univ_ids = list(reg.keys()) if args.univs.upper() == "ALL_A" else [u.strip() for u in args.univs.split(",") if u.strip()]
-        res = sync_grade_a_list(univ_ids, args.year, args.mode, args.max_pages, args.max_details, args.delay, args.dry_run, args.no_resume)
+        res = sync_grade_a_list(univ_ids, args.year, args.mode, args.max_pages, args.max_details, args.delay, args.dry_run, args.no_resume, skip_existing=args.skip_existing)
         print(json.dumps(res, ensure_ascii=False, indent=2))
     finally:
         prevent_windows_sleep(False)

@@ -1,4 +1,4 @@
-"""KomaNavi v11.0 shared crawler engine and security utilities."""
+"""KomaNavi v11.0 shared crawler engine, DB skip helper, and security utilities."""
 
 from .crawler_engines import (
     DEFAULT_TIMEOUT_SEC,

@@ -2,8 +2,10 @@ node_modules/
 .next/
 out/
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+env
+env.download
 android/
 ios/
 .DS_Store
@@ -14,5 +16,7 @@ data/*_checkpoint.json
 data/retry_queue.ps1
 data/retry_queue.json
 data/firebase-service-account.json
+data/*service-account*.json
+data/kdb_*.csv
 retry_queue.ps1
 logs/

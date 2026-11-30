@@ -20,10 +20,20 @@ import argparse
 import json
 import os
 import re
+import sys
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+from lib.db_skip_helper import get_supabase_env  # noqa: E402
+
+REGISTRY_PATH = os.path.join(SCRIPT_DIR, "komanavi_verified_urls_50.json")
 
 _TITLE_SUFFIXES = re.compile(r"(?:特任教授|名誉教授|客員教授|准教授|助教|講師|教授|非常勤講師|先生)\s*$")
 _MULTI_SPACE = re.compile(r"[\s\u3000]+")
@@ -77,16 +87,12 @@ def clean_course_record(row: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]
 
 
 def _supabase_env() -> Tuple[str, str]:
-    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not url or not key:
-        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY required.")
-    return url, key
+    return get_supabase_env()
 
 
 def audit_and_clean_db(univ_id: str, year: str, apply_changes: bool) -> Dict[str, Any]:
     base_url, key = _supabase_env()
-    offset, page_size = 0, 500
+    offset, page_size = 0, 1000
     total, need_patch, cancelled, applied = 0, 0, 0, 0
 
     while True:
@@ -94,12 +100,24 @@ def audit_and_clean_db(univ_id: str, year: str, apply_changes: bool) -> Dict[str
             "select": "id,title,faculty_name,professor_name,category",
             "university_id": f"eq.{univ_id}",
             "academic_year": f"eq.{year}",
-            "limit": str(page_size),
-            "offset": str(offset),
+            "order": "id.asc",
         })
-        req = urllib.request.Request(f"{base_url}/rest/v1/courses?{qs}", headers={"apikey": key, "Authorization": f"Bearer {key}"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            rows = json.loads(resp.read().decode("utf-8"))
+        req = urllib.request.Request(
+            f"{base_url}/rest/v1/courses?{qs}",
+            headers={
+                "apikey": key,
+                "Authorization": f"Bearer {key}",
+                "Range-Unit": "items",
+                "Range": f"{offset}-{offset + page_size - 1}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                rows = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 416:
+                break
+            raise
         if not rows:
             break
         for r in rows:
@@ -120,9 +138,16 @@ def audit_and_clean_db(univ_id: str, year: str, apply_changes: bool) -> Dict[str
                         applied += 1
         if len(rows) < page_size:
             break
-        offset += page_size
+        offset += len(rows)
 
     return {"univ_id": univ_id, "total_scanned": total, "need_cleanup": need_patch, "cancelled_detected": cancelled, "applied": applied}
+
+
+def _resolve_target_univs(univ_arg: str) -> List[str]:
+    if univ_arg.strip().upper() == "ALL":
+        with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
+            return [u["id"] for u in json.load(f)["universities"]]
+    return [u.strip() for u in univ_arg.split(",") if u.strip()]
 
 
 def run_self_test() -> None:
@@ -130,12 +155,13 @@ def run_self_test() -> None:
     assert classify_course_category_jp("TOEIC実践英語Ⅰ", "法学部") == "外国語"
     assert classify_course_category_jp("専門演習Ⅰ(A1)", "法学部") == "専門必修"
     assert is_cancelled_course("経済学（休講）") is True
+    assert len(_resolve_target_univs("ALL")) == 50
     print("[SELF-TEST PASSED] v8.0 Data Quality & Normalization Engine verified.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="KomaNavi v8.0 Data Quality & Normalization Engine")
-    parser.add_argument("--univ", default="ritsumeikan")
+    parser.add_argument("--univ", default="ritsumeikan", help="University ID, comma-separated IDs, or ALL")
     parser.add_argument("--year", default="2026")
     parser.add_argument("--apply", action="store_true", help="Write cleaned fields back to Supabase")
     parser.add_argument("--self-test", action="store_true")
@@ -143,7 +169,14 @@ def main() -> None:
     if args.self_test:
         run_self_test()
         return
-    print(json.dumps(audit_and_clean_db(args.univ, args.year, args.apply), ensure_ascii=False, indent=2))
+    targets = _resolve_target_univs(args.univ)
+    results = []
+    for uid in targets:
+        res = audit_and_clean_db(uid, args.year, args.apply)
+        if res["total_scanned"] > 0 or len(targets) == 1:
+            results.append(res)
+    payload: Any = results[0] if len(targets) == 1 and results else results
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
