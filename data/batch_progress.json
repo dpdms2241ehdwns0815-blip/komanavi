@@ -112,6 +112,27 @@
         "sophia",
         "tus"
       ]
+    },
+    "7": {
+      "updated_at": "2026-11-30T17:53:44.002712+00:00",
+      "univs": [
+        "niigata",
+        "shinshu",
+        "kumamoto",
+        "fukuoka",
+        "chibatech",
+        "teikyo"
+      ],
+      "passed": [
+        "niigata",
+        "shinshu",
+        "fukuoka",
+        "teikyo"
+      ],
+      "failed": [
+        "kumamoto",
+        "chibatech"
+      ]
     }
   },
   "universities": {
@@ -970,6 +991,37 @@
       "final_url": "https://www.komazawa-u.ac.jp/~kyoumu/syllabus_html2026/kamoku/1BR1_10_10.html",
       "error": "",
       "elapsed_sec": 11.26
+    },
+    "shinshu": {
+      "univ_id": "shinshu",
+      "engine": "ealps_js",
+      "status": "ok",
+      "crawled": 12,
+      "synced": 0,
+      "skipped_unchanged": 0,
+      "avg_detail_chars": 2070,
+      "sample_rakutan_scores": [
+        70,
+        70,
+        70,
+        70,
+        70
+      ],
+      "sample_tags": {
+        "exam_ratio": null,
+        "report_ratio": null,
+        "participation_ratio": null,
+        "has_final_exam": false,
+        "delivery_mode": "対面",
+        "attendance_required": true,
+        "open_book_exam": false,
+        "textbook_required": true,
+        "rakutan_score": 70
+      },
+      "http_status": 200,
+      "final_url": "https://lms.ealps.shinshu-u.ac.jp/syllabus/l/index.html",
+      "error": "",
+      "elapsed_sec": 13.74
     }
   }
 }
