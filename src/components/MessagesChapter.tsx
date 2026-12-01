@@ -21,6 +21,7 @@ interface MessagesChapterProps {
   friendNotes: FriendNote[];
   dmThreads: DmThread[];
   komaProfiles?: KomaProfile[];
+  myCourseNames?: string[];
   activeThreadId: string | null;
   officialAccountVerified?: boolean;
   showDelayedTip?: boolean;
@@ -525,6 +526,26 @@ export function MessagesChapter(props: MessagesChapterProps) {
                     {matchedProf ? (
                       <>
                         <p className="text-[12.5px] text-[#111111] leading-relaxed">{matchedProf.specs.bio}</p>
+                        {(() => {
+                          const partnerCourses = matchedProf.commonCourses ?? [];
+                          const sharedClasses = (props.myCourseNames ?? []).filter((c) =>
+                            partnerCourses.some((pc) => c.includes(pc) || pc.includes(c))
+                          );
+                          const displayClasses = sharedClasses.length > 0 ? sharedClasses : partnerCourses;
+                          if (displayClasses.length === 0) return null;
+                          return (
+                            <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                              <div className="text-[10.5px] font-bold text-[#71717A]">共通の履修授業</div>
+                              <div className="flex flex-wrap gap-1">
+                                {displayClasses.map((cls) => (
+                                  <span key={cls} className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-semibold">
+                                    {cls}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
                         {matchedProf.freeMatch.length > 0 && (
                           <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
                             <div className="text-[10.5px] font-bold text-[#71717A]">共通の空きコマ</div>

@@ -6,6 +6,9 @@ alter table public.student_profiles
   add column if not exists pro_expires_at timestamptz,
   add column if not exists review_reward_claimed boolean not null default false;
 
+alter table public.user_reviews
+  add column if not exists user_id uuid;
+
 do $$
 begin
   if not exists (

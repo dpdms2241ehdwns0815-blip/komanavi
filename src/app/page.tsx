@@ -349,8 +349,8 @@ export default function KomaNaviAppPage() {
       else setDoodleIdx(Math.floor(Math.random() * 35));
       if (saved.customPhotoUrl !== undefined) setCustomPhotoUrl(saved.customPhotoUrl);
       if (typeof saved.nickname === 'string') setNickname(saved.nickname);
-      if (saved.faculty) setFaculty(saved.faculty);
-      if (saved.year) setYear(normalizeGradeForUni(saved.year, saved.uni ?? '立命館大学'));
+      if (saved.onboarded && saved.faculty) setFaculty(saved.faculty);
+      if (saved.onboarded && saved.year) setYear(normalizeGradeForUni(saved.year, saved.uni ?? '立命館大学'));
       if (typeof saved.permPush === 'boolean') setPermPush(saved.permPush);
       if (typeof saved.permLocation === 'boolean') setPermLocation(saved.permLocation);
       if (typeof saved.permClipboard === 'boolean') setPermClipboard(saved.permClipboard);
@@ -1740,6 +1740,9 @@ export default function KomaNaviAppPage() {
                 <MessagesChapter
                   uni={uni}
                   userId={sessionUserId}
+                  myCourseNames={Array.from(
+                    new Set((plans[activePlan] ?? []).map((c) => c.name).filter(Boolean))
+                  )}
                   myDoodleIdx={doodleIdx}
                   myCustomPhotoUrl={customPhotoUrl}
                   myNote={myNote}
@@ -1920,6 +1923,7 @@ export default function KomaNaviAppPage() {
               <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar">
                 <KomaTomoChapter
                   uni={uni}
+                  userId={sessionUserId}
                   myFaculty={faculty}
                   myYear={year}
                   myGender={komaGenderSelf}
@@ -1928,20 +1932,27 @@ export default function KomaNaviAppPage() {
                   myShowGrade={komaShowGrade}
                   myPurposeBadge={komaPurposeBadge}
                   myPrivateCustomCards={myPrivateCustomCards}
+                  myCourseNames={Array.from(
+                    new Set((plans[activePlan] ?? []).map((c) => c.name).filter(Boolean))
+                  )}
+                  blockedUserIds={blockedAuthors}
+                  onBlockProfile={(profileId, name) => {
+                    setBlockedAuthors((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
+                    showToast(`${name}さんをブロックしました`);
+                  }}
                   myFreeSlotLabels={(() => {
                     const busy = new Set((plans[activePlan] ?? []).map((c) => `${c.day}-${c.period}`));
-                    const dayLabels = ['月曜', '火曜', '水曜', '金曜', '木曜'];
                     const orderedDays = ['月曜', '火曜', '水曜', '木曜', '金曜'];
                     const free: string[] = [];
                     for (let d = 0; d < 5; d++) {
                       for (let p = 1; p <= 5; p++) {
-                        if (!busy.has(`${d}-${p}`)) free.push(`${orderedDays[d] ?? dayLabels[d]} ${p}限`);
+                        if (!busy.has(`${d}-${p}`)) free.push(`${orderedDays[d]} ${p}限`);
                       }
                     }
                     return free;
                   })()}
                   dailyLikesUsed={dailyLikesUsed}
-                  dailyLikeLimit={5}
+                  dailyLikeLimit={10}
                   purchasedLikes={purchasedLikes}
                   welcomePackPurchased={welcomePackPurchased}
                   onOpenLegalCenter={(tab) => setLegalCenterState({ tab: tab ?? 'terms' })}
@@ -1988,11 +1999,15 @@ export default function KomaNaviAppPage() {
                       setDismissedTips((prev) => [...prev, 'komatomo_modal_v1']);
                     }
                   }}
-                  onToggleLike={(profileId, likeMessage) => {
+                  onToggleLike={(profileId, likeMessage, isFreePick) => {
                     const target = komaProfiles.find((p) => p.id === profileId);
-                    const nextLiked = likeMessage ? true : target ? !target.liked : true;
-                    const consumesQuota = Boolean(nextLiked && target && !target.liked);
-                    const isMutualMatch = Boolean(nextLiked && target?.receivedLike);
+                    if (target?.liked && !likeMessage) {
+                      showToast('送信済みのいいねは取り消せません');
+                      return;
+                    }
+                    const nextLiked = true;
+                    const consumesQuota = Boolean(target && !target.liked && (!isFreePick || likeMessage));
+                    const isMutualMatch = Boolean(target?.receivedLike);
                     if (consumesQuota) {
                       void consumeIineAtomic({
                         targetUserId: profileId,
@@ -2611,7 +2626,7 @@ export default function KomaNaviAppPage() {
           }}
           onDeleteAccount={() => {
             if (sessionUserId) {
-              void deleteRemoteUserAccount(sessionUserId);
+              void deleteRemoteUserAccount(sessionUserId, email);
             }
             clearPersistedState();
             setExp(0);
@@ -2647,7 +2662,7 @@ export default function KomaNaviAppPage() {
             setShowMyPage(false);
             setOnboarded(false);
             if (email) void recordAccountDeletionCooldown(email);
-            showToast('アカウントを初期化しました（30日間は再登録制限・復旧可能）');
+            showToast('アカウントデータを即時削除しました（30日間は再登録できません）');
           }}
           onStartInteractiveTutorial={() => {
             setShowMyPage(false);
@@ -2659,7 +2674,25 @@ export default function KomaNaviAppPage() {
             setShowMyPage(false);
             setTutorialSeen(true);
           }}
-          onQrFriendAdded={() => {}}
+          onQrFriendAdded={() => {
+            setExp((v) => v + 50);
+            const nextIdx = friendNotes.filter((f) => f.id.startsWith('qr_')).length + 1;
+            const qrFriendId = `qr_friend_${Date.now()}`;
+            setFriendNotes((prev) => [
+              {
+                id: qrFriendId,
+                threadId: `dm_qr_${nextIdx}`,
+                name: `QR友だち #${nextIdx}`,
+                doodleIdx: (nextIdx % 6) as 0 | 1 | 2 | 3 | 4 | 5,
+                text: 'QRコードで友だちになりました！',
+                remaining: 86400,
+                unread: true,
+                friendsOnly: true,
+              },
+              ...prev,
+            ]);
+            showToast('QR友だちを追加しました（+50 EXP）');
+          }}
         />
       )}
 
@@ -2669,7 +2702,6 @@ export default function KomaNaviAppPage() {
           exp={exp}
           peerDriftPts={peerDriftPts}
           lastRankDelta={lastRankDelta}
-          onSimulatePeerDrift={(d) => setPeerDriftPts((v) => Math.max(0, v + d))}
           onClose={() => setShowRankSheet(false)}
         />
       )}

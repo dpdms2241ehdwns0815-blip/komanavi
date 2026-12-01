@@ -382,9 +382,15 @@ export async function updateRemoteUserSettings(
   await supabase.from('users').update(patch).eq('id', userId);
 }
 
-export async function deleteRemoteUserAccount(userId: string): Promise<void> {
+export async function deleteRemoteUserAccount(userId: string, email?: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('users').delete().eq('id', userId);
+  try {
+    await supabase.rpc('delete_my_account_immediately_v10', {
+      p_email: email || null,
+    });
+  } catch {
+    await supabase.from('users').delete().eq('id', userId);
+  }
   await supabase.auth.signOut();
 }
 

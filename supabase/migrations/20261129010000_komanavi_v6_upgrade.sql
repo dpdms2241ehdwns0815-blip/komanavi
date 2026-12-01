@@ -4,19 +4,13 @@
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- [#2] 日本語特化ハイブリッド検索 (PGroonga + pgvector)
+-- [#2] 日本語検索 (pg_trgm + vector column; pgroonga / hnsw は 500MB 防御のため恒久禁止)
 -- -----------------------------------------------------------------------------
-create extension if not exists pgroonga;
+create extension if not exists pg_trgm;
 create extension if not exists vector;
 
 alter table public.courses
   add column if not exists search_embedding vector(768);
-
-create index if not exists idx_courses_pgroonga_jp
-  on public.courses using pgroonga ((title || ' ' || coalesce(professor_name, '') || ' ' || coalesce(eval_breakdown, '') || ' ' || coalesce(raw_syllabus_text, '')));
-
-create index if not exists idx_courses_embedding_hnsw
-  on public.courses using hnsw (search_embedding vector_cosine_ops);
 
 create or replace function public.search_courses_hybrid_jp(
   p_university_id text,
@@ -44,8 +38,11 @@ language sql stable as $$
     c.day,
     c.period,
     (
-      case when p_query_text <> '' and (c.title || ' ' || coalesce(c.professor_name, '') || ' ' || coalesce(c.raw_syllabus_text, '')) &@~ p_query_text
-           then 0.6 else 0.0 end
+      case when p_query_text <> '' and (
+        c.title ilike '%' || p_query_text || '%'
+        or coalesce(c.professor_name, '') ilike '%' || p_query_text || '%'
+        or coalesce(c.raw_syllabus_text, '') ilike '%' || p_query_text || '%'
+      ) then 0.6 else 0.0 end
       +
       case when p_query_embedding is not null and c.search_embedding is not null
            then 0.4 * (1.0 - (c.search_embedding <=> p_query_embedding))
@@ -55,7 +52,9 @@ language sql stable as $$
   where c.university_id = p_university_id
     and (
       p_query_text = ''
-      or (c.title || ' ' || coalesce(c.professor_name, '') || ' ' || coalesce(c.raw_syllabus_text, '')) &@~ p_query_text
+      or c.title ilike '%' || p_query_text || '%'
+      or coalesce(c.professor_name, '') ilike '%' || p_query_text || '%'
+      or coalesce(c.raw_syllabus_text, '') ilike '%' || p_query_text || '%'
       or (p_query_embedding is not null and c.search_embedding is not null)
     )
   order by hybrid_score desc, c.title asc

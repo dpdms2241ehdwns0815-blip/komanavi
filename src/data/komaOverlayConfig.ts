@@ -11,10 +11,10 @@ export interface KomaCardOverlayStyle {
 }
 
 export const DEFAULT_KOMA_CARD_OVERLAY_STYLE: KomaCardOverlayStyle = {
-  bottomPx: 14,
-  horizontalPx: 16,
-  nameSizePx: 20,
-  facultySizePx: 13.5,
-  fontWeight: 700,
+  bottomPx: 35,
+  horizontalPx: 20,
+  nameSizePx: 30,
+  facultySizePx: 20,
+  fontWeight: 900,
   align: 'right',
 };

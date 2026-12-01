@@ -113,7 +113,7 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
         </svg>
       )}
       {caption && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[85%] truncate text-center px-3 py-1 rounded-full bg-[#FFFFFF]/88 backdrop-blur-md border border-[#E4E4E7] text-[10.5px] font-medium text-[#111111]">
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[85%] truncate text-center px-3.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#D4D4D8] shadow-md text-[11px] font-bold text-[#111111]">
           {caption}
         </div>
       )}

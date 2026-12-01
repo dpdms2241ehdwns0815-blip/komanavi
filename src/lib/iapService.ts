@@ -9,9 +9,25 @@ const RC_ANDROID_KEY = process.env.NEXT_PUBLIC_REVENUECAT_ANDROID_KEY ?? '';
 const LOCAL_REVIEW_STATUS_KEY = 'komanavi_review_iine_reward_v2';
 const LOCAL_IINE_LEDGER_KEY = 'komanavi_iine_balance_v2';
 
-export const DAILY_FREE_IINE_LIMIT = 5;
+export const DAILY_FREE_IINE_LIMIT = 10;
 export const SUPER_IINE_COST = 3;
 export const NORMAL_IINE_COST = 1;
+
+export function getJstResetCountdownLabel(now = new Date()): string {
+  const jstStr = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Tokyo',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(now);
+  const [hh, mm, ss] = jstStr.split(':').map(Number);
+  const elapsedSec = (hh || 0) * 3600 + (mm || 0) * 60 + (ss || 0);
+  const leftSec = Math.max(0, 86400 - elapsedSec);
+  const hLeft = Math.floor(leftSec / 3600);
+  const mLeft = Math.floor((leftSec % 3600) / 60);
+  return `毎日0:00リセット · あと${hLeft}時間${String(mLeft).padStart(2, '0')}分`;
+}
 
 export interface LikePackItem {
   productId: string;

@@ -18,7 +18,6 @@ interface RankSheetProps {
   exp: number;
   peerDriftPts?: number;
   lastRankDelta?: 'promoted' | 'demoted' | 'steady';
-  onSimulatePeerDrift?: (deltaPts: number) => void;
   onClose: () => void;
 }
 
@@ -27,7 +26,6 @@ export function RankSheet({
   exp,
   peerDriftPts = 0,
   lastRankDelta = 'steady',
-  onSimulatePeerDrift,
   onClose,
 }: RankSheetProps) {
   const swipe = useSwipeToClose({ onClose });
@@ -92,15 +90,6 @@ export function RankSheet({
                     ? `⚠️ 降格ラインまで余裕 ${rankData.demotionMarginPct}%`
                     : `維持ライン余裕 +${rankData.demotionMarginPct}%`}
             </span>
-            {onSimulatePeerDrift && (
-              <button
-                type="button"
-                onClick={() => onSimulatePeerDrift(peerDriftPts > 0 ? -peerDriftPts : 420)}
-                className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-semibold shrink-0 hover:border-[#111111]"
-              >
-                {peerDriftPts > 0 ? '競合基準リセット' : '週次変動テスト'}
-              </button>
-            )}
           </div>
         </div>
 

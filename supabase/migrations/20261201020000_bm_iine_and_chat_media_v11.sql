@@ -134,7 +134,7 @@ begin
   if p_store_tx_id is not null and exists (
     select 1 from public.iine_ticket_ledger where store_tx_id = p_store_tx_id
   ) then
-    select paid_iine_stock into v_new_stock from public.student_profiles where id = v_uid;
+    select paid_iine_stock into v_new_stock from public.student_profiles where user_id = v_uid;
     return jsonb_build_object('ok', true, 'duplicate', true, 'paid_iine_stock', coalesce(v_new_stock, 0));
   end if;
 
@@ -144,7 +144,7 @@ begin
   update public.student_profiles
      set paid_iine_stock = coalesce(paid_iine_stock, 0) + p_delta,
          welcome_pack_purchased = welcome_pack_purchased or (p_product_id = 'komanavi_iine_welcome_15')
-   where id = v_uid
+   where user_id = v_uid
    returning paid_iine_stock into v_new_stock;
 
   return jsonb_build_object('ok', true, 'paid_iine_stock', coalesce(v_new_stock, p_delta));
@@ -172,7 +172,7 @@ begin
   select coalesce(review_reward_claimed, false), coalesce(paid_iine_stock, 0)
     into v_claimed, v_stock
     from public.student_profiles
-   where id = v_uid;
+   where user_id = v_uid;
 
   return jsonb_build_object(
     'review_count', v_count,
@@ -182,6 +182,7 @@ begin
 end;
 $$;
 
+drop function if exists public.submit_verified_review_v10(uuid, smallint, smallint, smallint, smallint, text, text, text, text);
 create or replace function public.submit_verified_review_v10(
   p_course_id uuid,
   p_overall integer,
@@ -217,18 +218,22 @@ begin
   end if;
 
   insert into public.user_reviews (
-    course_id, user_id, overall_rating, easiness_rating, fulfillment_rating,
-    workload_rating, attendance_policy, exam_format, comment, author_label
+    id, course_id, user_id, overall, easiness, fulfillment,
+    workload, attendance, exam_format, comment, author_label
   ) values (
-    p_course_id, v_uid, p_overall, p_easiness, p_fulfillment,
-    p_workload, p_attendance, p_exam_format, v_clean, coalesce(nullif(p_author_label, ''), '在学生')
+    'ur_' || replace(gen_random_uuid()::text, '-', ''),
+    p_course_id, v_uid, least(5, greatest(1, p_overall)), least(5, greatest(1, p_easiness)),
+    least(5, greatest(1, p_fulfillment)), least(5, greatest(1, p_workload)),
+    coalesce(nullif(trim(p_attendance), ''), '毎回確認'),
+    coalesce(nullif(trim(p_exam_format), ''), '筆記・レポート'),
+    v_clean, coalesce(nullif(trim(p_author_label), ''), '在学生')
   );
 
   select count(*)::integer into v_count from public.user_reviews where user_id = v_uid;
   select coalesce(review_reward_claimed, false), coalesce(paid_iine_stock, 0)
     into v_claimed, v_stock
     from public.student_profiles
-   where id = v_uid
+   where user_id = v_uid
      for update;
 
   if not v_claimed and v_count >= 3 then
@@ -239,7 +244,7 @@ begin
     update public.student_profiles
        set review_reward_claimed = true,
            paid_iine_stock = v_stock
-     where id = v_uid;
+     where user_id = v_uid;
 
     insert into public.iine_ticket_ledger (user_id, delta, reason)
     values (v_uid, 10, 'review_3_reward');

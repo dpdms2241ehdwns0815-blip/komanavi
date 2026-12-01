@@ -10,6 +10,7 @@ import {
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
 import { applyPrivacyCaptureProtection, triggerLightHaptic } from '@/lib/native';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { ChatMediaType, ChatViewMode, KomaPhotoItem } from '@/types/komanavi';
@@ -99,10 +100,40 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastTapRef = useRef<{ id: string; at: number } | null>(null);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [partnerTyping, setPartnerTyping] = useState(false);
+  const [safetyWarning, setSafetyWarning] = useState<string | null>(null);
+  const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
 
   useEffect(() => {
     setLocalMessages(props.messages);
   }, [props.messages]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !props.threadId) return;
+    const ch = supabase.channel(`koma_presence_${props.threadId}`, {
+      config: { broadcast: { self: false } },
+    });
+    ch.on('broadcast', { event: 'typing' }, (payload) => {
+      if (payload?.payload?.userId !== props.userId) {
+        setPartnerTyping(Boolean(payload?.payload?.typing));
+      }
+    });
+    ch.subscribe();
+    typingChannelRef.current = ch;
+    return () => {
+      void supabase?.removeChannel(ch);
+      typingChannelRef.current = null;
+    };
+  }, [props.threadId, props.userId]);
+
+  const broadcastTyping = (isTyping: boolean) => {
+    if (!typingChannelRef.current) return;
+    void typingChannelRef.current.send({
+      type: 'broadcast',
+      event: 'typing',
+      payload: { userId: props.userId ?? 'anon', typing: isTyping },
+    });
+  };
 
   useEffect(() => {
     if (!textareaRef.current) return;
@@ -174,9 +205,17 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     lastTapRef.current = { id: msg.id, at: now };
   };
 
-  const handleSendText = () => {
+  const handleSendText = (forceSend = false) => {
     const clean = text.trim();
     if (!clean) return;
+    const isUnsafeOrExternal = /(line\s*id|ライン|カカオ|insta|@[\w.]{2,}|0[789]0[-\s]?\d{4}|t\.me\/|discord\.gg)/i.test(clean);
+    const isEarlyChat = localMessages.filter((m) => m.from === 'me').length < 2;
+    if (!forceSend && isUnsafeOrExternal && isEarlyChat) {
+      setSafetyWarning('安全ガイド：初回メッセージでの外部SNS・連絡先交換にはご注意ください。そのまま送信しますか？');
+      return;
+    }
+    setSafetyWarning(null);
+    broadcastTyping(false);
     props.onSendMessage({
       from: 'me',
       text: clean,
@@ -654,11 +693,47 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   </div>
                 )}
               </div>
-              <span className="font-num text-[9.5px] text-[#71717A] mt-0.5">{m.time}</span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                {isMe && localMessages[localMessages.length - 1]?.id === m.id && (
+                  <span className="text-[9.5px] font-semibold text-[#71717A]">既読</span>
+                )}
+                <span className="font-num text-[9.5px] text-[#71717A]">{m.time}</span>
+              </div>
             </div>
           );
         })}
+
+        {partnerTyping && (
+          <div className="flex items-start">
+            <div className="px-3 py-1.5 rounded-2xl rounded-bl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] text-[#71717A]">
+              入力中...
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* First-Message Safety Warning Bar */}
+      {safetyWarning && (
+        <div className="px-4 py-2.5 bg-[#FFFBEB] border-t border-[#FDE68A] flex items-center justify-between gap-2 shrink-0">
+          <div className="text-[10.5px] font-semibold text-[#92400E] leading-snug">{safetyWarning}</div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSafetyWarning(null)}
+              className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#FDE68A] text-[10px] font-bold text-[#92400E]"
+            >
+              やめる
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSendText(true)}
+              className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold"
+            >
+              送信
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Reply Quote Bar */}
       {replyTarget && (
@@ -754,7 +829,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 ref={textareaRef}
                 rows={1}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setText(val);
+                  if (safetyWarning) setSafetyWarning(null);
+                  broadcastTyping(val.trim().length > 0);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && text.trim()) {
                     e.preventDefault();
@@ -782,7 +862,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             {text.trim().length > 0 ? (
               <button
                 type="button"
-                onClick={handleSendText}
+                onClick={() => handleSendText()}
                 aria-label="送信"
                 className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0 transition-all smooth-tap"
               >
@@ -886,9 +966,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 <div className="flex items-center justify-between">
                   <span className="font-num text-[11px] font-semibold text-[#FFFFFF]/85">
                     {viewer.viewMode === 'once'
-                      ? '1回表示'
+                      ? '1回表示 · スクショ通知対象'
                       : viewer.viewMode === 'replay'
-                        ? `リプレイ可 · あと${viewer.remainingAfterOpen}回`
+                        ? `リプレイ可 · あと${viewer.remainingAfterOpen}回 · スクショ通知対象`
                         : '写真'}
                   </span>
                   <button
