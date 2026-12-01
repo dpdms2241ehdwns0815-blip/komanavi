@@ -509,6 +509,7 @@ def build_crawl_command(
     if os.path.exists(dedicated):
         cmd = [
             sys.executable,
+            "-u",
             dedicated,
             "--year",
             str(year),
@@ -526,6 +527,7 @@ def build_crawl_command(
     if uid == "ritsumeikan":
         return [
             sys.executable,
+            "-u",
             os.path.join(SCRIPT_DIR, "komanavi_v10_async_ritsumei.py"),
             "--year",
             str(year),
@@ -539,6 +541,7 @@ def build_crawl_command(
     if u.get("grade") == "A":
         return [
             sys.executable,
+            "-u",
             os.path.join(SCRIPT_DIR, "komanavi_grade_a_sync.py"),
             "--mode",
             mode,
@@ -555,6 +558,7 @@ def build_crawl_command(
         ]
     return [
         sys.executable,
+        "-u",
         os.path.join(SCRIPT_DIR, "komanavi_shared_playwright_sync.py"),
         "--mode",
         mode,
@@ -569,6 +573,92 @@ def build_crawl_command(
         "--delay",
         str(delay),
     ]
+
+
+def compute_effective_univ_timeout(
+    max_univ_seconds: int,
+    runtime_budget_sec: float,
+    elapsed_total_sec: float,
+) -> Optional[float]:
+    """Compute per-university timeout: `min(remaining_shard_budget, max_univ_seconds)` when capped."""
+    remaining_shard: Optional[float] = None
+    if runtime_budget_sec and runtime_budget_sec > 0:
+        remaining_shard = max(5.0, runtime_budget_sec - elapsed_total_sec)
+    if max_univ_seconds and max_univ_seconds > 0:
+        if remaining_shard is not None:
+            return max(1.0, min(float(max_univ_seconds), remaining_shard))
+        return float(max_univ_seconds)
+    return remaining_shard
+
+
+def run_streaming_subprocess(
+    cmd: List[str],
+    *,
+    univ_id: str,
+    timeout_sec: Optional[float] = None,
+    on_output_line: Optional[Callable[[str], None]] = None,
+    cwd: str = REPO_ROOT,
+) -> Tuple[int, bool]:
+    """
+    Launch child crawler with live unbuffered stdout streaming, progress heartbeats per line,
+    and graceful `SIGTERM` -> 5s -> `SIGKILL` termination on `timeout_sec`.
+    """
+    env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+
+    def _drain_stdout() -> None:
+        if proc.stdout is None:
+            return
+        for raw_line in proc.stdout:
+            line = raw_line.rstrip("\r\n")
+            print(f"  [{univ_id}] {line}", flush=True)
+            if on_output_line is not None:
+                on_output_line(line)
+
+    reader = threading.Thread(target=_drain_stdout, daemon=True)
+    reader.start()
+
+    timed_out = False
+    deadline = (time.monotonic() + float(timeout_sec)) if (timeout_sec is not None and timeout_sec > 0) else None
+    while proc.poll() is None:
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                timed_out = True
+                print(
+                    f"[TIMEOUT] {univ_id}: reached per-univ budget ({timeout_sec:.1f}s); sending SIGTERM...",
+                    flush=True,
+                )
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5.0)
+                except subprocess.TimeoutExpired:
+                    print(f"[TIMEOUT] {univ_id}: grace window expired; sending SIGKILL.", flush=True)
+                    proc.kill()
+                    proc.wait(timeout=3.0)
+                break
+            wait_step = min(0.5, max(0.05, remaining))
+        else:
+            wait_step = 0.5
+        try:
+            proc.wait(timeout=wait_step)
+        except subprocess.TimeoutExpired:
+            continue
+
+    reader.join(timeout=2.0)
+    rc = proc.returncode if proc.returncode is not None else -15
+    return rc, timed_out
 
 
 def run_post_crawl_pipeline(
@@ -607,19 +697,25 @@ def run_distributed_crawl(
     preflight_skip: bool = False,
     force_full: bool = False,
     max_runtime_minutes: float = 0.0,
+    max_univ_seconds: int = 0,
     shard_output_path: Optional[str] = None,
     rpc_fn: Callable[[str, Optional[Dict[str, Any]]], Any] = call_supabase_rpc,
     run_cmd_fn: Optional[Callable[[List[str]], int]] = None,
+    targets_override: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Execute sharded crawl with:
       - LPT 4-Shard partitioning (when `shard_index` is specified) or PC odd/even sharding
       - Tier-1 3-part composite Pre-Flight (`--preflight-skip`)
       - v13 Fencing Token Distributed Lock (with v10 fallback)
-      - 38-minute graceful checkpointing (`DEFERRED_NEXT_RUN`, exit 0)
+      - Real-time unbuffered stdout streaming + `touch_progress()` per output line
+      - Per-university timeout (`--max-univ-seconds`, `PARTIAL_TIME_BUDGET`) + 38m checkpointing
     """
-    all_univs = load_crawlable_universities()
-    if shard_index is not None:
+    all_univs = targets_override if targets_override is not None else load_crawlable_universities()
+    if targets_override is not None:
+        targets = list(all_univs)
+        shard_label = f"custom-{len(targets)}"
+    elif shard_index is not None:
         targets = partition_universities_lpt(all_univs, shard_index=shard_index, shard_total=shard_total)
         shard_label = f"lpt-{shard_index}-of-{shard_total}"
     else:
@@ -627,7 +723,6 @@ def run_distributed_crawl(
         shard_label = shard
 
     owner_id = make_runner_id()
-    runner = run_cmd_fn or (lambda cmd: subprocess.run(cmd, cwd=REPO_ROOT).returncode)
     crawl_mode = "full" if force_full else "incremental"
 
     os.makedirs(LOGS_DIR, exist_ok=True)
@@ -642,6 +737,7 @@ def run_distributed_crawl(
     year_not_opened: List[str] = []
     auth_wall_detected: List[str] = []
     deferred_next_run: List[str] = []
+    partial_time_budget: List[str] = []
     skipped_locked: List[str] = []
     failed: List[str] = []
     per_univ_results: Dict[str, Dict[str, Any]] = {}
@@ -751,9 +847,56 @@ def run_distributed_crawl(
                 if fencing_lock is not None:
                     fencing_lock.touch_progress()
                 cmd = build_crawl_command(u, year=year, max_pages=max_pages, delay=delay, mode=crawl_mode)
-                rc = 0 if dry_run else runner(cmd)
+                eff_timeout = compute_effective_univ_timeout(
+                    max_univ_seconds=max_univ_seconds,
+                    runtime_budget_sec=runtime_budget_sec,
+                    elapsed_total_sec=time.monotonic() - started_monotonic,
+                )
+
+                def _on_line(_line: str) -> None:
+                    if fencing_lock is not None:
+                        fencing_lock.touch_progress()
+
+                timed_out = False
+                if dry_run:
+                    rc = 0
+                elif run_cmd_fn is not None:
+                    rc = run_cmd_fn(cmd)
+                else:
+                    rc, timed_out = run_streaming_subprocess(
+                        cmd,
+                        univ_id=uid,
+                        timeout_sec=eff_timeout,
+                        on_output_line=_on_line,
+                    )
+
                 elapsed = round(time.time() - t0, 1)
-                if rc == 0:
+                if timed_out:
+                    partial_time_budget.append(uid)
+                    per_univ_results[uid] = {
+                        "university_id": uid,
+                        "status": "PARTIAL_TIME_BUDGET",
+                        "reason": f"max_univ_seconds={round(eff_timeout or 0, 1)}s reached (incremental chunks preserved)",
+                        "elapsed_sec": elapsed,
+                        "fencing_token": fencing_lock.fencing_token if fencing_lock else None,
+                        "entry_fingerprint": entry_fp,
+                    }
+                    log_crawl_health(
+                        univ_id=uid,
+                        year=year,
+                        status="partial_time_budget",
+                        engine=u.get("engine", ""),
+                        error_summary=f"PARTIAL_TIME_BUDGET:{round(eff_timeout or 0, 1)}s",
+                        elapsed_sec=elapsed,
+                        runner_id=owner_id,
+                        entry_fingerprint=entry_fp,
+                        dry_run=dry_run,
+                    )
+                    print(
+                        f"[PARTIAL_TIME_BUDGET] {uid} stopped at {elapsed}s "
+                        f"(budget={round(eff_timeout or 0, 1)}s); advancing to next university."
+                    )
+                elif rc == 0:
                     completed.append(uid)
                     per_univ_results[uid] = {
                         "university_id": uid,
@@ -833,6 +976,7 @@ def run_distributed_crawl(
         "year_not_opened": year_not_opened,
         "auth_wall_detected": auth_wall_detected,
         "deferred_next_run": deferred_next_run,
+        "partial_time_budget": partial_time_budget,
         "skipped_locked": skipped_locked,
         "failed": failed,
         "paused_by_size_guard": paused_by_size,
@@ -1000,9 +1144,33 @@ def run_self_test() -> None:
     pause_yes, mb = check_db_size_guard(limit_mb=420.0, ignore_guard=False, rpc_fn=fake_rpc)
     assert pause_yes is True and mb == 425.5
 
+    # Test 4: `-u` flag + `min(remaining_shard, max_univ_seconds)` + live streaming + `PARTIAL_TIME_BUDGET` timeout
+    cmd_ut = build_crawl_command({"id": "meiji", "grade": "B"}, year="2026")
+    assert "-u" in cmd_ut
+    assert compute_effective_univ_timeout(180, 2280.0, 2200.0) == 80.0
+    assert compute_effective_univ_timeout(180, 2280.0, 100.0) == 180.0
+    assert compute_effective_univ_timeout(0, 0.0, 100.0) is None
+
+    streamed_lines: List[str] = []
+    rc_fast, timed_fast = run_streaming_subprocess(
+        [sys.executable, "-u", "-c", "print('LINE_1', flush=True); print('LINE_2', flush=True)"],
+        univ_id="utokyo",
+        timeout_sec=10.0,
+        on_output_line=streamed_lines.append,
+    )
+    assert rc_fast == 0 and timed_fast is False and streamed_lines == ["LINE_1", "LINE_2"]
+
+    rc_slow, timed_slow = run_streaming_subprocess(
+        [sys.executable, "-u", "-c", "import time; print('START', flush=True); time.sleep(10)"],
+        univ_id="meiji",
+        timeout_sec=0.8,
+        on_output_line=streamed_lines.append,
+    )
+    assert timed_slow is True and rc_slow != 0
+
     print(
         f"[SELF-TEST PASSED] v13.10 Launcher verified "
-        f"(50-Univ LPT 4-Shards={[len(s) for s in shards_4]}, PreFlight-Skip=OK, Lock+420MB=OK)."
+        f"(50-Univ LPT 4-Shards={[len(s) for s in shards_4]}, PreFlight-Skip=OK, Lock+420MB=OK, UnivTimeout+Stream=OK)."
     )
 
 
@@ -1018,6 +1186,12 @@ def main() -> None:
     parser.add_argument("--preflight-skip", action="store_true", help="Enable 2s Tier-1 3-part fingerprint skip")
     parser.add_argument("--force-full", action="store_true", help="Bypass preflight skip and run full crawl")
     parser.add_argument("--max-runtime-minutes", type=float, default=0.0, help="Save checkpoint and exit 0 at limit")
+    parser.add_argument(
+        "--max-univ-seconds",
+        type=int,
+        default=0,
+        help="0 = unlimited (local full crawl); e.g. 180 in CI to cap per-university runtime",
+    )
     parser.add_argument("--shard-output", default=None, help="Output JSON path for shard summary")
     parser.add_argument("--ignore-size-guard", action="store_true", help="Ignore 420 MB Postgres DB size pause guard")
     parser.add_argument("--auto-crawl", action="store_true", help="Run crawl non-interactively")
@@ -1042,6 +1216,7 @@ def main() -> None:
             preflight_skip=args.preflight_skip,
             force_full=args.force_full,
             max_runtime_minutes=args.max_runtime_minutes,
+            max_univ_seconds=args.max_univ_seconds,
             shard_output_path=args.shard_output,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))

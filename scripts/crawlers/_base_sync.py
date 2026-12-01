@@ -19,7 +19,9 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import signal
 import sys
+import threading
 import time
 import unicodedata
 import urllib.parse
@@ -35,16 +37,20 @@ import komanavi_hybrid_sync as hybrid  # noqa: E402
 import komanavi_rakutan_tagger as tagger  # noqa: E402
 import komanavi_v8_cleaner as v8  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
+    DEFAULT_CHUNK_FLUSH_SIZE,
     CrawlResult,
+    IncrementalChunkFlusher,
     SessionHttpEngine,
     decode_jp_bytes,
     evaluate_quality_gate,
     finalize_crawl_result,
     is_allowed_academic_url,
     mask_personal_contacts,
+    push_course_to_active_flusher,
     register_retry_queue,
     resolve_page_limit,
     sanitize_course_pii,
+    set_active_chunk_flusher,
     sync_courses_storage_then_db,
     validate_japanese_text,
 )
@@ -155,6 +161,7 @@ def enrich_course_with_detail_text(course: Dict[str, Any], detail_text: str, det
             course["exam_info"] = flds["exam_info"]
         if flds["attendance_policy"]:
             course["attendance_policy"] = flds["attendance_policy"]
+    push_course_to_active_flusher(course)
 
 
 def enrich_courses_http(
@@ -293,9 +300,30 @@ def run_crawler_pipeline(
     if dry_run and max_pages == 1 and max_details == 0:
         effective_max_details = 12
 
+    flusher: Optional[IncrementalChunkFlusher] = None
+    if not dry_run:
+        flusher = IncrementalChunkFlusher(
+            univ_id=univ_id,
+            year=str(year),
+            existing_hashes=existing_hashes if mode == "incremental" else {},
+            existing_codes=existing_codes if skip_existing else set(),
+            chunk_size=DEFAULT_CHUNK_FLUSH_SIZE,
+            dry_run=False,
+            normalize_fn=lambda batch: normalize_and_tag_courses(univ_id, str(year), batch),
+        )
+
     diag: Dict[str, Any] = {}
     raw_courses: List[Dict[str, Any]] = []
     err_msg = ""
+    prev_sigterm = None
+    has_sigterm = hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread()
+    if has_sigterm and flusher is not None:
+        def _sigterm_raise(_signum: int, _frame: Any) -> None:
+            raise SystemExit(124)
+
+        prev_sigterm = signal.signal(signal.SIGTERM, _sigterm_raise)
+
+    set_active_chunk_flusher(flusher)
     try:
         raw_courses, diag = crawl_fn(
             year=year,
@@ -306,8 +334,24 @@ def run_crawler_pipeline(
             dry_run=dry_run,
             existing_codes=existing_codes,
         )
+    except SystemExit as sig_exc:
+        if flusher is not None:
+            try:
+                rem_out = flusher.flush(raw_courses)
+                print(
+                    f"[SIGTERM_FLUSH] {univ_id}: flushed={rem_out.get('synced', 0)}, "
+                    f"total_synced={flusher.total_synced}",
+                    flush=True,
+                )
+            except Exception as flush_exc:
+                print(f"[SIGTERM_FLUSH_ERR] {univ_id}: {flush_exc}", flush=True)
+        raise sig_exc
     except Exception as exc:
         err_msg = str(exc)
+    finally:
+        set_active_chunk_flusher(None)
+        if prev_sigterm is not None:
+            signal.signal(signal.SIGTERM, prev_sigterm)
 
     cleaned_courses = normalize_and_tag_courses(univ_id, year, raw_courses)
 
@@ -321,9 +365,10 @@ def run_crawler_pipeline(
         else:
             cleaned_courses = cleaned_courses[:effective_max_details]
 
-    # Filter out skipped courses when running live
+    # Filter out pre-existing DB codes (skip codes already present before this run, keeping newly flushed ones)
     if skip_existing and existing_codes and not dry_run:
-        cleaned_courses = [c for c in cleaned_courses if c["course_code"] not in existing_codes]
+        pre_existing = existing_codes - (flusher.flushed_codes if flusher is not None else set())
+        cleaned_courses = [c for c in cleaned_courses if c["course_code"] not in pre_existing]
 
     res = CrawlResult(
         univ_id=univ_id,
@@ -343,18 +388,12 @@ def run_crawler_pipeline(
         res.status = "failed"
     finalized = finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 
-    synced = 0
-    skipped_unchanged = 0
-    if finalized.status == "ok" and not dry_run:
-        sync_out = sync_courses_storage_then_db(
-            univ_id=univ_id,
-            year=str(year),
-            courses=cleaned_courses,
-            existing_hashes=existing_hashes if mode == "incremental" else {},
-            dry_run=False,
-        )
-        synced = int(sync_out.get("synced") or 0)
-        skipped_unchanged = int(sync_out.get("skipped_unchanged") or 0)
+    synced = flusher.total_synced if flusher is not None else 0
+    skipped_unchanged = flusher.total_skipped_unchanged if flusher is not None else 0
+    if finalized.status == "ok" and not dry_run and flusher is not None:
+        flusher.flush(cleaned_courses)
+        synced = flusher.total_synced
+        skipped_unchanged = flusher.total_skipped_unchanged
 
     sample_scores = [
         c["structured_tags"].get("rakutan_score")
@@ -408,7 +447,32 @@ def run_base_self_test() -> None:
     assert len(norm) == 1
     assert norm[0]["professor_name"] == "立命館 太郎"
     assert norm[0]["structured_tags"]["rakutan_score"] >= 85
-    print("[SELF-TEST PASSED] _base_sync.py verified.")
+
+    # Incremental chunk flush mid-enrichment test (105 courses -> auto flush 100 + tail 5)
+    uploaded: List[str] = []
+    upserted: List[int] = []
+    fl = IncrementalChunkFlusher(
+        univ_id="ritsumeikan",
+        year="2026",
+        chunk_size=100,
+        dry_run=False,
+        normalize_fn=lambda batch: normalize_and_tag_courses("ritsumeikan", "2026", batch),
+        upload_fn=lambda p, _gz: uploaded.append(p),
+        upsert_fn=lambda rows: (upserted.append(len(rows)) or len(rows)),
+    )
+    set_active_chunk_flusher(fl)
+    try:
+        long_detail = "授業概要：マクロ経済学の基礎理論と金融政策を分析する。試験なしレポート100%。" * 20
+        for idx in range(105):
+            item = {"course_code": f"RIT-{idx:04d}", "title": f"経済学 {idx}"}
+            enrich_course_with_detail_text(item, long_detail)
+        assert fl.total_synced == 100 and len(uploaded) == 1 and upserted == [100]
+        fl.flush()
+        assert fl.total_synced == 105 and len(uploaded) == 2 and upserted == [100, 5]
+    finally:
+        set_active_chunk_flusher(None)
+
+    print("[SELF-TEST PASSED] _base_sync.py (with 100-course incremental chunk flush) verified.")
 
 
 if __name__ == "__main__":

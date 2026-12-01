@@ -95,12 +95,13 @@ jobs:
           if [ "${{ needs.schedule_gate.outputs.force_full }}" = "true" ]; then
             EXTRA_FLAGS="--force-full"
           fi
-          python scripts/komanavi_launcher.py \
+          python -u scripts/komanavi_launcher.py \
             --auto-crawl \
             --year "${{ needs.schedule_gate.outputs.academic_year }}" \
             --shard-index "${{ matrix.shard }}" \
             --shard-total 4 \
             --max-runtime-minutes 38 \
+            --max-univ-seconds 180 \
             --shard-output "data/shard_result_${{ matrix.shard }}.json" \
             ${EXTRA_FLAGS}
 

@@ -75,6 +75,7 @@ NON_PENALIZING_STATUSES = frozenset(
         "MAINTENANCE_DEFERRED",
         "YEAR_NOT_OPENED_YET",
         "DEFERRED_NEXT_RUN",
+        "PARTIAL_TIME_BUDGET",
     }
 )
 

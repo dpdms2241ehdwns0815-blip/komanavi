@@ -1,9 +1,9 @@
 {
   "version": "13.10-FINAL",
   "canary_university_id": "__canary_waseda__",
-  "executed_at": "2026-12-01T03:23:11.094003+00:00",
+  "executed_at": "2026-12-01T08:53:03.836220+00:00",
   "overall_passed": true,
-  "total_elapsed_sec": 2.565,
+  "total_elapsed_sec": 1.528,
   "within_60s_budget": true,
   "steps": {
     "step_1_fault_and_injection_seeded": {
@@ -45,7 +45,7 @@
       "passed": true,
       "simulated_stage3_db_mb": 475.0,
       "normal_crawl_blocked_in_stage3": true,
-      "dr_rollback_elapsed_sec": 0.002,
+      "dr_rollback_elapsed_sec": 0.004,
       "within_3s_sla": true,
       "canary_cleaned_records": 6
     }

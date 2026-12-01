@@ -130,7 +130,7 @@ def classify_university_status(
         next_cb = CircuitBreakerStateMachine.transition(univ_id, prev_breaker, "HEALTHY", now_utc=ref_now)
         return "HEALTHY", next_cb, False
 
-    if raw_status in ("UNCHANGED_SKIP", "SKIPPED", "DEFERRED_NEXT_RUN"):
+    if raw_status in ("UNCHANGED_SKIP", "SKIPPED", "DEFERRED_NEXT_RUN", "PARTIAL_TIME_BUDGET"):
         next_cb = CircuitBreakerStateMachine.transition(univ_id, prev_breaker, raw_status, now_utc=ref_now)
         return "HEALTHY", next_cb, (raw_status == "UNCHANGED_SKIP")
 
@@ -224,7 +224,7 @@ def merge_and_evaluate_shards(
 
     for uid in prod_ids:
         raw_entry = merged_raw.get(uid, {"university_id": uid, "status": "UNCHANGED_SKIP"})
-        if str(raw_entry.get("status") or "").upper() == "DEFERRED_NEXT_RUN":
+        if str(raw_entry.get("status") or "").upper() in ("DEFERRED_NEXT_RUN", "PARTIAL_TIME_BUDGET"):
             deferred_next_run_count += 1
         canon_status, next_cb, was_skip = classify_university_status(
             uid,
@@ -446,6 +446,7 @@ def run_self_test() -> None:
                 "__canary_waseda__": {"university_id": "__canary_waseda__", "status": "BROKEN", "reason": "canary"},
                 "utokyo": {"university_id": "utokyo", "status": "HEALTHY"},
                 "kyoto": {"university_id": "kyoto", "status": "UNCHANGED_SKIP"},
+                "meiji": {"university_id": "meiji", "status": "PARTIAL_TIME_BUDGET", "reason": "180s cap"},
                 "konan": {"university_id": "konan", "status": "MAINTENANCE_DEFERRED", "reason": "02:00-05:30 JST"},
                 "ocha": {"university_id": "ocha", "status": "YEAR_NOT_OPENED_YET"},
             },
@@ -466,7 +467,7 @@ def run_self_test() -> None:
         "konan": {"university_id": "konan", "state": "CLOSED", "consecutive_failures": 2},
         "toyo": {"university_id": "toyo", "state": "CLOSED", "consecutive_failures": 2},
     }
-    prod_subset = ["utokyo", "kyoto", "konan", "ocha", "fukuoka", "nihon", "sophia", "waseda", "toyo"]
+    prod_subset = ["utokyo", "kyoto", "meiji", "konan", "ocha", "fukuoka", "nihon", "sophia", "waseda", "toyo"]
     rep = merge_and_evaluate_shards(
         fake_shards,
         known_univ_ids=prod_subset,
@@ -480,7 +481,8 @@ def run_self_test() -> None:
     assert rep["excluded_canary_ids"] == ["__canary_waseda__"]
     assert "__canary_waseda__" not in rep["universities"]
     counts = rep["counts_by_status"]
-    assert counts["HEALTHY"] == 2  # utokyo + kyoto (UNCHANGED_SKIP)
+    assert counts["HEALTHY"] == 3  # utokyo + kyoto (UNCHANGED_SKIP) + meiji (PARTIAL_TIME_BUDGET)
+    assert rep["crawl_run_metrics"]["deferred_count"] == 3  # konan + ocha + meiji (PARTIAL_TIME_BUDGET)
     assert counts["MAINTENANCE_DEFERRED"] == 1
     assert counts["YEAR_NOT_OPENED_YET"] == 1
     assert counts["TRANSIENT"] == 1

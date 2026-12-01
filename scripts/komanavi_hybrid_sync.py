@@ -39,7 +39,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
@@ -251,6 +251,118 @@ def course_obj_to_dict(c: Any) -> Dict[str, Any]:
     raise TypeError(f"Unsupported course object type: {type(c)}")
 
 
+DEFAULT_HYBRID_CHUNK_SIZE = 100
+
+
+def _build_lightweight_db_row(
+    c: Dict[str, Any],
+    *,
+    univ_id: str,
+    year: str,
+    storage_path: str,
+) -> Dict[str, Any]:
+    """Build lightweight Postgres course row (`raw_syllabus_text=None`, structured tags pre-extracted)."""
+    code = str(c["course_code"]).strip()
+    full_text = str(c.get("raw_syllabus_text", "") or "")
+    tags = extract_structured_tags_jp(
+        full_text=full_text,
+        eval_breakdown=str(c.get("eval_breakdown", "") or ""),
+        exam_info=str(c.get("exam_info", "") or ""),
+        attendance_policy=str(c.get("attendance_policy", "") or ""),
+    )
+    return {
+        "university_id": univ_id,
+        "academic_year": str(year),
+        "semester": c.get("semester") or "春学期",
+        "course_code": code,
+        "title": c.get("title") or "未定",
+        "faculty_name": c.get("faculty_name"),
+        "campus_name": c.get("campus_name"),
+        "professor_name": c.get("professor_name"),
+        "day": c.get("day"),
+        "period": c.get("period"),
+        "room": c.get("room") or "公開シラバス準拠",
+        "credits": c.get("credits", 2.0),
+        "category": c.get("category"),
+        "eval_breakdown": str(c.get("eval_breakdown", "") or "")[:200] or None,
+        "exam_info": str(c.get("exam_info", "") or "")[:160] or None,
+        "attendance_policy": str(c.get("attendance_policy", "") or "")[:160] or None,
+        "syllabus_url": c.get("syllabus_url"),
+        "raw_syllabus_text": None,  # Layer 1 stays ultra-light! Full text lives in Storage.
+        "syllabus_storage_path": storage_path,
+        "syllabus_hash": c["_computed_hash"],
+        "structured_tags": tags,
+    }
+
+
+def commit_courses_in_chunks(
+    to_sync: List[Dict[str, Any]],
+    *,
+    univ_id: str,
+    year: str,
+    bundle_size: int,
+    bundle_prefix: str,
+    chunk_size: int = DEFAULT_HYBRID_CHUNK_SIZE,
+    dry_run: bool = False,
+    upload_fn: Optional[Callable[[str, bytes], None]] = None,
+    upsert_fn: Optional[Callable[[List[Dict[str, Any]]], int]] = None,
+) -> Dict[str, Any]:
+    """Commit Storage gzip bundles followed immediately by DB upsert in <=100-course chunks."""
+    eff_chunk = max(1, min(int(chunk_size or DEFAULT_HYBRID_CHUNK_SIZE), int(bundle_size or DEFAULT_HYBRID_CHUNK_SIZE)))
+    uploader = upload_fn or upload_storage_bundle
+    upserter = upsert_fn or upsert_lightweight_courses
+
+    total_synced = 0
+    total_bundles = 0
+    total_gz_bytes = 0
+    total_raw_bytes = 0
+    chunks_committed = 0
+
+    for idx, offset in enumerate(range(0, len(to_sync), eff_chunk), start=1):
+        chunk_items = to_sync[offset : offset + eff_chunk]
+        for c in chunk_items:
+            if not c.get("_computed_hash"):
+                c["_computed_hash"] = compute_course_hash(c)
+        chunk_prefix = f"{bundle_prefix}_c{idx:03d}" if bundle_prefix != "bundle" else f"bundle_c{idx:03d}"
+        bundles, code_to_path = build_gzip_bundles(
+            chunk_items,
+            univ_id=univ_id,
+            year=year,
+            bundle_size=eff_chunk,
+            prefix=chunk_prefix,
+        )
+        total_gz_bytes += sum(len(b[1]) for b in bundles)
+        total_raw_bytes += sum(b[2] for b in bundles)
+        db_rows = [
+            _build_lightweight_db_row(
+                c,
+                univ_id=univ_id,
+                year=year,
+                storage_path=code_to_path[str(c["course_code"]).strip()],
+            )
+            for c in chunk_items
+        ]
+        if not dry_run:
+            for storage_path, gz_bytes, _ in bundles:
+                uploader(storage_path, gz_bytes)
+            upserter(db_rows)
+            print(
+                f"  [CHUNK_FLUSH] {univ_id}: chunk={idx} synced={len(db_rows)} (cum={total_synced + len(db_rows)})",
+                flush=True,
+            )
+        total_synced += len(db_rows)
+        total_bundles += len(bundles)
+        chunks_committed += 1
+
+    return {
+        "synced": total_synced,
+        "bundles": total_bundles,
+        "total_gz_bytes": total_gz_bytes,
+        "total_raw_bytes": total_raw_bytes,
+        "chunks_committed": chunks_committed,
+    }
+
+
 def sync_university_hybrid(
     univ_id: str,
     year: str,
@@ -260,6 +372,7 @@ def sync_university_hybrid(
     bundle_size: int,
     dry_run: bool,
     skip_existing: bool = False,
+    chunk_size: int = DEFAULT_HYBRID_CHUNK_SIZE,
 ) -> Dict[str, Any]:
     """Run full or incremental 3-tier hybrid sync for a single university."""
     try:
@@ -322,69 +435,36 @@ def sync_university_hybrid(
         bundle_prefix = f"fill_{ts_tag}"
     else:
         bundle_prefix = "bundle"
-    bundles, code_to_path = build_gzip_bundles(
-        to_sync, univ_id=univ_id, year=year, bundle_size=bundle_size, prefix=bundle_prefix
+
+    commit_out = commit_courses_in_chunks(
+        to_sync,
+        univ_id=univ_id,
+        year=year,
+        bundle_size=bundle_size,
+        bundle_prefix=bundle_prefix,
+        chunk_size=chunk_size,
+        dry_run=dry_run,
     )
-
-    total_gz_bytes = sum(len(b[1]) for b in bundles)
-    total_raw_bytes = sum(b[2] for b in bundles)
+    total_gz_bytes = int(commit_out["total_gz_bytes"])
+    total_raw_bytes = int(commit_out["total_raw_bytes"])
+    bundles_count = int(commit_out["bundles"])
+    synced_count = int(commit_out["synced"])
     ratio = (1.0 - (total_gz_bytes / max(total_raw_bytes, 1))) * 100.0
-
-    # Prepare lightweight DB rows (raw_syllabus_text intentionally NULL!)
-    db_rows: List[Dict[str, Any]] = []
-    for c in to_sync:
-        code = str(c["course_code"]).strip()
-        full_text = str(c.get("raw_syllabus_text", "") or "")
-        tags = extract_structured_tags_jp(
-            full_text=full_text,
-            eval_breakdown=str(c.get("eval_breakdown", "") or ""),
-            exam_info=str(c.get("exam_info", "") or ""),
-            attendance_policy=str(c.get("attendance_policy", "") or ""),
-        )
-        db_rows.append(
-            {
-                "university_id": univ_id,
-                "academic_year": str(year),
-                "semester": c.get("semester") or "春学期",
-                "course_code": code,
-                "title": c.get("title") or "未定",
-                "faculty_name": c.get("faculty_name"),
-                "campus_name": c.get("campus_name"),
-                "professor_name": c.get("professor_name"),
-                "day": c.get("day"),
-                "period": c.get("period"),
-                "room": c.get("room") or "公開シラバス準拠",
-                "credits": c.get("credits", 2.0),
-                "category": c.get("category"),
-                "eval_breakdown": str(c.get("eval_breakdown", "") or "")[:200] or None,
-                "exam_info": str(c.get("exam_info", "") or "")[:160] or None,
-                "attendance_policy": str(c.get("attendance_policy", "") or "")[:160] or None,
-                "syllabus_url": c.get("syllabus_url"),
-                "raw_syllabus_text": None,  # Layer 1 stays ultra-light! Full text lives in Storage.
-                "syllabus_storage_path": code_to_path[code],
-                "syllabus_hash": c["_computed_hash"],
-                "structured_tags": tags,
-            }
-        )
-
-    if not dry_run:
-        for storage_path, gz_bytes, _ in bundles:
-            upload_storage_bundle(storage_path, gz_bytes)
-        upsert_lightweight_courses(db_rows)
 
     elapsed = round(time.time() - t0, 1)
     print(
-        f"[OK] {univ_id} ({mode}): synced={len(db_rows)}, skipped={skipped_unchanged}, "
-        f"bundles={len(bundles)}, storage={total_gz_bytes/1024:.1f} KB "
+        f"[OK] {univ_id} ({mode}): synced={synced_count}, skipped={skipped_unchanged}, "
+        f"bundles={bundles_count}, chunks={commit_out['chunks_committed']}, storage={total_gz_bytes/1024:.1f} KB "
         f"(raw {total_raw_bytes/1024:.1f} KB, -{ratio:.1f}% gzip), elapsed={elapsed}s"
     )
     return {
         "univ_id": univ_id,
         "status": "ok",
         "crawled": len(raw_courses),
-        "synced": len(db_rows),
+        "synced": synced_count,
         "skipped_unchanged": skipped_unchanged,
-        "bundles": len(bundles),
+        "bundles": bundles_count,
+        "chunks_committed": commit_out["chunks_committed"],
         "storage_kb": round(total_gz_bytes / 1024.0, 2),
         "compression_pct": round(ratio, 1),
         "elapsed_sec": elapsed,
@@ -470,8 +550,24 @@ def run_self_test() -> None:
     modified["eval_breakdown"] = "レポート 100%"
     assert compute_course_hash(modified) != h1
 
+    # Test 4: 100-course incremental Storage-before-DB chunk commits
+    ops: List[str] = []
+    commit_res = commit_courses_in_chunks(
+        sample_courses[:250],
+        univ_id="ritsumeikan",
+        year="2026",
+        bundle_size=500,
+        bundle_prefix="test",
+        chunk_size=100,
+        dry_run=False,
+        upload_fn=lambda path, _gz: ops.append(f"U:{path}"),
+        upsert_fn=lambda rows: (ops.append(f"D:{len(rows)}") or len(rows)),
+    )
+    assert commit_res["synced"] == 250 and commit_res["chunks_committed"] == 3
+    assert [op.split(":")[0] for op in ops] == ["U", "D", "U", "D", "U", "D"]
+
     print(
-        f"[SELF-TEST PASSED] 500 courses bundled: raw={raw_len/1024:.1f} KB -> "
+        f"[SELF-TEST PASSED] 500 courses bundled + 250 chunked (100/chunk): raw={raw_len/1024:.1f} KB -> "
         f"gzip={len(gz_bytes)/1024:.1f} KB (-{compression:.1f}%), tags={tags}"
     )
 

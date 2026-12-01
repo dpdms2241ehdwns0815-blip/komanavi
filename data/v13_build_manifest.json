@@ -1,6 +1,6 @@
 {
   "version": "13.10-FINAL",
-  "updated_at": "2026-12-01T03:23:06.546185+00:00",
+  "updated_at": "2026-12-01T10:52:08.310124+00:00",
   "phases": {
     "phase_1": {
       "title": "DB SQL + Lock + Storage GC",
@@ -36,7 +36,7 @@
     "phase_2": {
       "title": "AST Security + DOM Distiller + App Contract + Data Integrity Gate",
       "status": "VERIFIED",
-      "verified_at": "2026-12-01T03:17:43.067035+00:00",
+      "verified_at": "2026-12-01T10:52:08.310124+00:00",
       "files": {
         "scripts/lib/ast_security_gate.py": {
           "sha256": "7575f7761f141a730e828692f172f8de03b2c9c84f45f59aa27fd98b75381319",
@@ -57,7 +57,7 @@
           "output": "[SELF-TEST PASSED] app_contract_validator verified (13-semesters=OK, 8-categories=OK, ratio-100%-norm=OK, stale-tips=OK)."
         },
         "scripts/lib/data_integrity_gate.py": {
-          "sha256": "31f25a0ae270435c2940196b49964d3dcec5fee8f677a3c2cb99eb8041bcd39e",
+          "sha256": "521cd03070e9e1cf1c5d02ec2567ac0d1cde9902fcae6f3809858880a7b972c0",
           "self_test_passed": true,
           "exit_code": 0,
           "output": "[SELF-TEST PASSED] data_integrity_gate verified (hybrid-null-raw=OK, mojibake-guard=OK, 4-drift-rules=OK, 3-state-CB=OK)."
@@ -85,22 +85,22 @@
     "phase_3": {
       "title": "Launcher + Guardian + Self-Healer + Notifier + Workflow YAML",
       "status": "VERIFIED",
-      "verified_at": "2026-12-01T03:17:49.403913+00:00",
+      "verified_at": "2026-12-01T10:52:08.310124+00:00",
       "files": {
         "scripts/lib/crawler_engines.py": {
-          "sha256": "726a61973bfd1302f14791981d1eb3bc1e42b762748487447d46129e4401451a",
+          "sha256": "d155bf9b9ec8f7708bd7ea974200c654847dba6b9347b2fc65fe5b2716f57cfb",
           "self_test_passed": true,
           "exit_code": 0,
-          "output": "[FAILED] univ=utokyo engine=session_http reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://catalog.he.u-tokyo.ac.jp/\n  body[:500]='<html>メンテナンス中 contact: [EMAIL_REDACTED]</html>'\n[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, Maintenance/SSO/YearRollover, SSRF, PII mask, Storage-before-DB) verified."
+          "output": "[FAILED] univ=utokyo engine=session_http reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://catalog.he.u-tokyo.ac.jp/\n  body[:500]='<html>メンテナンス中 contact: [EMAIL_REDACTED]</html>'\n  [CHUNK_FLUSH] meiji: +100 courses synced (total_synced=100, chunks=1)\n  [CHUNK_FLUSH] meiji: +100 courses synced (total_synced=200, chunks=2)\n  [CHUNK_FLUSH] meiji: +50 courses synced (total_synced=250, chunks=3)\n[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, Maintenance/SSO/YearRollover, SSRF, PII mask, 100-Chunk Storage-before-DB) verified."
         },
         "scripts/komanavi_launcher.py": {
-          "sha256": "8cc4d9920c743965099a275d4f75612ad44bbebb383f15c6212036b8822be958",
+          "sha256": "c2a9a1bdbde54ca98a3db59af312b11fe92c751debfa01118652aa911349957c",
           "self_test_passed": true,
           "exit_code": 0,
-          "output": "[DB-SIZE] Current Postgres DB size: 425.50 MB / 500 MB free limit (guard: 420 MB)\n[SAFE-PAUSE] DB size (425.50 MB) reached >= 420 MB! Pausing full crawl safely (incremental/DR allowed).\n[SELF-TEST PASSED] v13.10 Launcher verified (50-Univ LPT 4-Shards=[12, 12, 13, 13], PreFlight-Skip=OK, Lock+420MB=OK)."
+          "output": "[DB-SIZE] Current Postgres DB size: 425.50 MB / 500 MB free limit (guard: 420 MB)\n[SAFE-PAUSE] DB size (425.50 MB) reached >= 420 MB! Pausing full crawl safely (incremental/DR allowed).\n  [utokyo] LINE_1\n  [utokyo] LINE_2\n  [meiji] START\n[TIMEOUT] meiji: reached per-univ budget (0.8s); sending SIGTERM...\n[SELF-TEST PASSED] v13.10 Launcher verified (50-Univ LPT 4-Shards=[13, 13, 12, 12], PreFlight-Skip=OK, Lock+420MB=OK, UnivTimeout+Stream=OK)."
         },
         "scripts/komanavi_v12_guardian.py": {
-          "sha256": "545cdb4387372d197fe9850cf61e693425cf1d86c5b5f8c0554e51149fba9047",
+          "sha256": "1df52ec444c61a403efc3b9aed6ac56328029175d465bd316eec95e213e7a6e8",
           "self_test_passed": true,
           "exit_code": 0,
           "output": "[SELF-TEST PASSED] komanavi_v12_guardian verified (8-status-taxonomy=OK, canary-excluded=OK, 420MB-dday=OK, zero-maintenance-penalty=OK)."
@@ -118,10 +118,10 @@
           "output": "[SELF-TEST PASSED] komanavi_v12_notifier verified (redact=OK, P2-weekday-silent=OK, P2-Sunday-SLA=OK, P1-diff+12h-dedup=OK, P0-emergency=OK)."
         },
         ".github/workflows/v12_autonomous_ops.yml": {
-          "sha256": "477bc3152544cdd2b70d0d74da3370edfe11f2eb59e57f96dbb941e28adda875",
+          "sha256": "8f4706abf932a66c1031e53a5392d64d60af7838dfa3ae374b1c294a10b99efe",
           "self_test_passed": true,
           "exit_code": 0,
-          "output": "non-python artifact verified (8595 bytes)"
+          "output": "non-python artifact verified (8635 bytes)"
         }
       }
     },

@@ -38,6 +38,7 @@ import random
 import re
 import socket
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -71,6 +72,7 @@ USER_AGENT = "KomaNaviBot/11.0 (+https://komanavi.jp; polite academic syllabus i
 MAX_PAGES_HARD_CAP = 5000
 DEFAULT_TIMEOUT_SEC = 90 * 60  # 90 minutes
 DEFAULT_BUNDLE_SIZE = 500
+DEFAULT_CHUNK_FLUSH_SIZE = 100
 MAX_FULL_RAW_CHARS = 8000
 MIN_AVG_DETAIL_CHARS = 500
 QUALITY_GATE_EXEMPT_UNIVS = frozenset({"keio", "tokai"})
@@ -832,17 +834,19 @@ def sync_courses_storage_then_db(
     year: str,
     courses: List[Dict[str, Any]],
     existing_hashes: Optional[Dict[str, str]] = None,
-    bundle_size: int = DEFAULT_BUNDLE_SIZE,
+    bundle_size: int = DEFAULT_CHUNK_FLUSH_SIZE,
     dry_run: bool = False,
     upload_fn: Optional[Callable[[str, bytes], None]] = None,
     upsert_fn: Optional[Callable[[List[Dict[str, Any]]], int]] = None,
+    chunk_size: int = DEFAULT_CHUNK_FLUSH_SIZE,
 ) -> Dict[str, Any]:
     """
     1. Sanitizes PII (emails/phones) on all courses.
     2. Computes `syllabus_hash` and skips unchanged courses (identical `syllabus_hash` -> NO UPDATE!).
-    3. Builds deterministic `{year}/{univ_id}/{slice_hash}.json.gz` bundles.
-    4. Uploads ALL Storage bundles FIRST; if any Storage upload fails, raises immediately WITHOUT upserting DB!
-    5. Upserts lightweight DB rows (`raw_syllabus_text=None`) ONLY AFTER Storage upload succeeds.
+    3. Commits in incremental chunks of up to `chunk_size` (default 100) courses:
+       builds deterministic `{year}/{univ_id}/{slice_hash}.json.gz`, uploads Storage FIRST,
+       and immediately upserts those lightweight DB rows (`raw_syllabus_text=None`) so partial
+       runs interrupted mid-crawl never lose previously flushed chunks.
     """
     sanitized = [sanitize_course_pii(c) for c in courses if str(c.get("course_code", "")).strip()]
 
@@ -866,54 +870,200 @@ def sync_courses_storage_then_db(
             "skipped_unchanged": skipped_unchanged,
             "bundles": 0,
             "storage_paths": [],
+            "chunks_committed": 0,
         }
 
-    bundles, code_to_path = build_deterministic_bundles(to_sync, univ_id=univ_id, year=year, bundle_size=bundle_size)
-
-    db_rows: List[Dict[str, Any]] = []
-    for c in to_sync:
-        code = str(c["course_code"]).strip()
-        db_rows.append(
-            {
-                "university_id": univ_id,
-                "academic_year": str(year),
-                "semester": c.get("semester") or "春学期",
-                "course_code": code,
-                "title": str(c.get("title") or "未定")[:200],
-                "faculty_name": c.get("faculty_name"),
-                "campus_name": c.get("campus_name"),
-                "professor_name": c.get("professor_name"),
-                "day": c.get("day"),
-                "period": c.get("period"),
-                "room": c.get("room") or "公開シラバス準拠",
-                "credits": c.get("credits", 2.0),
-                "category": c.get("category"),
-                "eval_breakdown": str(c.get("eval_breakdown", "") or "")[:200] or None,
-                "exam_info": str(c.get("exam_info", "") or "")[:160] or None,
-                "attendance_policy": str(c.get("attendance_policy", "") or "")[:160] or None,
-                "syllabus_url": c.get("syllabus_url"),
-                "raw_syllabus_text": None,  # Layer 1 strictly NULL; full text lives in gzipped Storage
-                "syllabus_storage_path": code_to_path[code],
-                "syllabus_hash": c["_computed_hash"],
-                "structured_tags": _extract_tags_safe(c),
-            }
-        )
-
+    eff_chunk = max(1, min(int(chunk_size or DEFAULT_CHUNK_FLUSH_SIZE), int(bundle_size or DEFAULT_CHUNK_FLUSH_SIZE)))
     uploader = upload_fn or upload_storage_bundle_retry
     upserter = upsert_fn or upsert_lightweight_courses_retry
 
-    if not dry_run:
-        # STRICT ORDER: Storage upload MUST succeed before DB upsert!
-        for storage_path, gz_bytes, _ in bundles:
-            uploader(storage_path, gz_bytes)
-        upserter(db_rows)
+    total_synced = 0
+    total_bundles = 0
+    all_paths: List[str] = []
+    chunks_committed = 0
+
+    for offset in range(0, len(to_sync), eff_chunk):
+        chunk_items = to_sync[offset : offset + eff_chunk]
+        bundles, code_to_path = build_deterministic_bundles(
+            chunk_items, univ_id=univ_id, year=year, bundle_size=eff_chunk
+        )
+
+        db_rows: List[Dict[str, Any]] = []
+        for c in chunk_items:
+            code = str(c["course_code"]).strip()
+            tags = c.get("structured_tags")
+            if not isinstance(tags, dict) or not tags:
+                tags = _extract_tags_safe(c)
+            db_rows.append(
+                {
+                    "university_id": univ_id,
+                    "academic_year": str(year),
+                    "semester": c.get("semester") or "春学期",
+                    "course_code": code,
+                    "title": str(c.get("title") or "未定")[:200],
+                    "faculty_name": c.get("faculty_name"),
+                    "campus_name": c.get("campus_name"),
+                    "professor_name": c.get("professor_name"),
+                    "day": c.get("day"),
+                    "period": c.get("period"),
+                    "room": c.get("room") or "公開シラバス準拠",
+                    "credits": c.get("credits", 2.0),
+                    "category": c.get("category"),
+                    "eval_breakdown": str(c.get("eval_breakdown", "") or "")[:200] or None,
+                    "exam_info": str(c.get("exam_info", "") or "")[:160] or None,
+                    "attendance_policy": str(c.get("attendance_policy", "") or "")[:160] or None,
+                    "syllabus_url": c.get("syllabus_url"),
+                    "raw_syllabus_text": None,  # Layer 1 strictly NULL; full text lives in gzipped Storage
+                    "syllabus_storage_path": code_to_path[code],
+                    "syllabus_hash": c["_computed_hash"],
+                    "structured_tags": tags,
+                }
+            )
+
+        if not dry_run:
+            # STRICT ORDER PER CHUNK: Storage upload MUST succeed before DB upsert!
+            for storage_path, gz_bytes, _ in bundles:
+                uploader(storage_path, gz_bytes)
+            upserter(db_rows)
+
+        total_synced += len(db_rows)
+        total_bundles += len(bundles)
+        all_paths.extend(b[0] for b in bundles)
+        chunks_committed += 1
 
     return {
-        "synced": len(db_rows),
+        "synced": total_synced,
         "skipped_unchanged": skipped_unchanged,
-        "bundles": len(bundles),
-        "storage_paths": [b[0] for b in bundles],
+        "bundles": total_bundles,
+        "storage_paths": all_paths,
+        "chunks_committed": chunks_committed,
     }
+
+
+_ACTIVE_FLUSHER_LOCAL = threading.local()
+
+
+class IncrementalChunkFlusher:
+    """Thread-safe 100-course buffer that uploads Storage bundles + upserts DB mid-crawl."""
+
+    def __init__(
+        self,
+        *,
+        univ_id: str,
+        year: str,
+        existing_hashes: Optional[Dict[str, str]] = None,
+        existing_codes: Optional[Set[str]] = None,
+        chunk_size: int = DEFAULT_CHUNK_FLUSH_SIZE,
+        dry_run: bool = False,
+        normalize_fn: Optional[Callable[[List[Dict[str, Any]]], List[Dict[str, Any]]]] = None,
+        upload_fn: Optional[Callable[[str, bytes], None]] = None,
+        upsert_fn: Optional[Callable[[List[Dict[str, Any]]], int]] = None,
+    ) -> None:
+        self.univ_id = univ_id
+        self.year = str(year)
+        self.existing_hashes: Dict[str, str] = dict(existing_hashes or {})
+        self.existing_codes: Set[str] = set(existing_codes or ())
+        self.chunk_size = max(1, int(chunk_size or DEFAULT_CHUNK_FLUSH_SIZE))
+        self.dry_run = dry_run
+        self.normalize_fn = normalize_fn
+        self.upload_fn = upload_fn
+        self.upsert_fn = upsert_fn
+        self._lock = threading.Lock()
+        self._buffer: Dict[str, Dict[str, Any]] = {}
+        self.flushed_codes: Set[str] = set()
+        self.total_synced: int = 0
+        self.total_skipped_unchanged: int = 0
+        self.chunks_flushed: int = 0
+
+    def add(self, course: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Buffer an enriched course and immediately flush once `chunk_size` items collect."""
+        code = str(course.get("course_code") or "").strip()
+        if not code:
+            return None
+        with self._lock:
+            if code in self.flushed_codes or code in self.existing_codes:
+                return None
+            self._buffer[code] = dict(course)
+            if len(self._buffer) < self.chunk_size:
+                return None
+            batch = list(self._buffer.values())
+            self._buffer.clear()
+            return self._commit_batch_locked(batch)
+
+    def flush(self, extra_courses: Optional[Sequence[Dict[str, Any]]] = None) -> Dict[str, Any]:
+        """Flush all remaining buffered courses plus any unsynced tail from `extra_courses`."""
+        with self._lock:
+            pending: Dict[str, Dict[str, Any]] = dict(self._buffer)
+            self._buffer.clear()
+            for raw in extra_courses or ():
+                code = str(raw.get("course_code") or "").strip()
+                if not code or code in self.flushed_codes or code in self.existing_codes:
+                    continue
+                if code not in pending:
+                    pending[code] = dict(raw)
+            if not pending:
+                return {"synced": 0, "skipped_unchanged": 0, "chunks_committed": 0}
+            return self._commit_batch_locked(list(pending.values()))
+
+    def _commit_batch_locked(self, batch: List[Dict[str, Any]]) -> Dict[str, Any]:
+        prepared = self.normalize_fn(batch) if self.normalize_fn else [dict(c) for c in batch]
+        prepared = [
+            c
+            for c in prepared
+            if str(c.get("course_code") or "").strip()
+            and str(c["course_code"]).strip() not in self.flushed_codes
+            and str(c["course_code"]).strip() not in self.existing_codes
+        ]
+        if not prepared:
+            return {"synced": 0, "skipped_unchanged": 0, "chunks_committed": 0}
+        res = sync_courses_storage_then_db(
+            univ_id=self.univ_id,
+            year=self.year,
+            courses=prepared,
+            existing_hashes=self.existing_hashes,
+            bundle_size=self.chunk_size,
+            chunk_size=self.chunk_size,
+            dry_run=self.dry_run,
+            upload_fn=self.upload_fn,
+            upsert_fn=self.upsert_fn,
+        )
+        for c in prepared:
+            code = str(c["course_code"]).strip()
+            self.flushed_codes.add(code)
+            self.existing_codes.add(code)
+            if "_computed_hash" in c:
+                self.existing_hashes[code] = c["_computed_hash"]
+        self.total_synced += int(res.get("synced") or 0)
+        self.total_skipped_unchanged += int(res.get("skipped_unchanged") or 0)
+        self.chunks_flushed += int(res.get("chunks_committed") or 0)
+        if not self.dry_run and res.get("synced"):
+            print(
+                f"  [CHUNK_FLUSH] {self.univ_id}: +{res['synced']} courses synced "
+                f"(total_synced={self.total_synced}, chunks={self.chunks_flushed})",
+                flush=True,
+            )
+        return res
+
+
+def set_active_chunk_flusher(flusher: Optional[IncrementalChunkFlusher]) -> None:
+    """Bind an `IncrementalChunkFlusher` to the current thread."""
+    _ACTIVE_FLUSHER_LOCAL.flusher = flusher
+
+
+def get_active_chunk_flusher() -> Optional[IncrementalChunkFlusher]:
+    """Return the active `IncrementalChunkFlusher` on this thread, if any."""
+    return getattr(_ACTIVE_FLUSHER_LOCAL, "flusher", None)
+
+
+def push_course_to_active_flusher(course: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Forward a newly enriched course to the active flusher if one is registered."""
+    flusher = get_active_chunk_flusher()
+    if flusher is None or flusher.dry_run:
+        return None
+    txt_len = len(str(course.get("raw_syllabus_text") or "").strip())
+    if flusher.univ_id.lower() not in QUALITY_GATE_EXEMPT_UNIVS and txt_len < MIN_AVG_DETAIL_CHARS:
+        return None
+    return flusher.add(course)
 
 
 # ---------------------------------------------------------------------------
@@ -1974,9 +2124,46 @@ def run_self_test() -> None:
     )
     assert yr_chk["status"] == "YEAR_NOT_OPENED_YET" and yr_chk["fallback_year"] == "2025"
 
+    # 10. Incremental 100-course chunk flush (Storage-before-DB per chunk + deduplication)
+    chunk_ops: List[str] = []
+
+    def chunk_upload(path: str, gz: bytes) -> None:
+        chunk_ops.append(f"U:{path}:{len(gz)}")
+
+    def chunk_upsert(rows: List[Dict[str, Any]]) -> int:
+        chunk_ops.append(f"D:{len(rows)}")
+        return len(rows)
+
+    flusher = IncrementalChunkFlusher(
+        univ_id="meiji",
+        year="2026",
+        chunk_size=100,
+        dry_run=False,
+        upload_fn=chunk_upload,
+        upsert_fn=chunk_upsert,
+    )
+    set_active_chunk_flusher(flusher)
+    try:
+        for i in range(250):
+            push_course_to_active_flusher(
+                {
+                    "course_code": f"MJ-{i:04d}",
+                    "title": f"経済学講義 {i}",
+                    "raw_syllabus_text": long_text,
+                }
+            )
+        assert flusher.chunks_flushed == 2 and flusher.total_synced == 200
+        # Duplicate code is ignored cleanly; tail 50 flushed on finalize
+        push_course_to_active_flusher({"course_code": "MJ-0001", "title": "重複", "raw_syllabus_text": long_text})
+        flusher.flush()
+        assert flusher.chunks_flushed == 3 and flusher.total_synced == 250
+        assert [op.split(":")[0] for op in chunk_ops] == ["U", "D", "U", "D", "U", "D"]
+    finally:
+        set_active_chunk_flusher(None)
+
     print(
         "[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, "
-        "Maintenance/SSO/YearRollover, SSRF, PII mask, Storage-before-DB) verified."
+        "Maintenance/SSO/YearRollover, SSRF, PII mask, 100-Chunk Storage-before-DB) verified."
     )
 
 
