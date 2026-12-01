@@ -31,7 +31,7 @@
     {"id": "kanazawa", "name": "金沢大学", "grade": "B", "engine": "aspnet_webforms", "allows_auto_crawl": true, "url": "https://eduweb.sta.kanazawa-u.ac.jp/portal/Public/Syllabus/SearchMain.aspx"},
     {"id": "waseda", "name": "早稲田大学", "grade": "A", "engine": "custom_php_get_post", "allows_auto_crawl": true, "url": "https://www.wsl.waseda.jp/syllabus/JAA101.php"},
     {"id": "keio", "name": "慶應義塾大学", "grade": "D", "engine": "excluded_prohibited", "allows_auto_crawl": false, "url": "https://gslbs.keio.jp/pub-syllabus/search"},
-    {"id": "sophia", "name": "上智大学", "grade": "B", "engine": "campussquare", "allows_auto_crawl": true, "url": "https://scs.cl.sophia.ac.jp/campusweb/"},
+    {"id": "sophia", "name": "上智大学", "grade": "A", "engine": "campussquare", "allows_auto_crawl": true, "url": "https://scs.cl.sophia.ac.jp/campusweb/campussquare.do?_flowId=JochiSYW0009000-flow"},
     {"id": "tus", "name": "東京理科大学", "grade": "B", "engine": "unipa_guest", "allows_auto_crawl": true, "url": "https://www.tus.ac.jp/academics/degree/syllabus/"},
     {"id": "icu", "name": "国際基督教大学", "grade": "B", "engine": "aspnet_webforms", "allows_auto_crawl": true, "url": "https://campus.icu.ac.jp/public/ehandbook/SearchCourseAndSyllabus.aspx"},
     {"id": "meiji", "name": "明治大学", "grade": "A", "engine": "static_ssr_get", "allows_auto_crawl": true, "url": "https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja"},
@@ -52,11 +52,11 @@
     {"id": "niigata", "name": "新潟大学", "grade": "B", "engine": "campussquare", "allows_auto_crawl": true, "url": "https://syllabus.niigata-u.ac.jp/"},
     {"id": "shinshu", "name": "信州大学", "grade": "B", "engine": "ealps_js", "allows_auto_crawl": true, "url": "https://lms.ealps.shinshu-u.ac.jp/syllabus/"},
     {"id": "kumamoto", "name": "熊本大学", "grade": "A", "engine": "static_ssr_get", "allows_auto_crawl": true, "url": "https://syllabus.kumamoto-u.ac.jp/"},
-    {"id": "chibatech", "name": "千葉工業大学", "grade": "B", "engine": "unipa_guest", "allows_auto_crawl": true, "url": "https://portal.chibatech.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml"},
+    {"id": "chibatech", "name": "千葉工業大学", "grade": "B", "engine": "unipa_guest", "allows_auto_crawl": true, "url": "https://portal.chibatech.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006"},
     {"id": "teikyo", "name": "帝京大学", "grade": "B", "engine": "campussquare", "allows_auto_crawl": true, "url": "https://syllabus.cs.teikyo-u.ac.jp/syllabus/campussquare.do"},
     {"id": "kyotosangyo", "name": "京都産業大学", "grade": "B", "engine": "jsp_session", "allows_auto_crawl": true, "url": "https://syllabus.kyoto-su.ac.jp/syllabus_search/"},
     {"id": "ryukoku", "name": "龍谷大学", "grade": "B", "engine": "acrsw_guest", "allows_auto_crawl": true, "url": "https://syllabus.ws.ryukoku.ac.jp/acrsw/CSylNoSSO/CNoSSO.do"},
-    {"id": "konan", "name": "甲南大学", "grade": "B", "engine": "unipa_guest", "allows_auto_crawl": true, "url": "https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml"},
+    {"id": "konan", "name": "甲南大学", "grade": "B", "engine": "unipa_guest", "allows_auto_crawl": true, "url": "https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006"},
     {"id": "fukuoka", "name": "福岡大学", "grade": "A", "engine": "php_post_form", "allows_auto_crawl": true, "url": "https://acex.jsysneo.fukuoka-u.ac.jp/kyogaku/syllabus/syllabus/public_html/index.php"},
     {"id": "meijigakuin", "name": "明治学院大学", "grade": "B", "engine": "unias_v2", "allows_auto_crawl": true, "url": "https://askyomu.meijigakuin.ac.jp/unias/UnSSOLoginControlFree"}
   ]

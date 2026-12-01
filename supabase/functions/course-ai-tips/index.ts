@@ -399,7 +399,10 @@ Deno.serve(async (req: Request) => {
       }
       const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "exam-planner", authRes.isInternalAdmin);
       if (quotaBlocked) return quotaBlocked;
-      const { data: courses } = await supabase.from("courses").select("*").in("id", courseIds);
+      const { data: courses } = await supabase
+        .from("courses")
+        .select("id, title, credits, eval_breakdown, exam_info")
+        .in("id", courseIds);
       const plan = await callGeminiNeonJSON(buildExamPlannerPromptJP(courses ?? [], daysLeft), geminiKey);
       return jsonResponse({ mode: "exam_planner", data: plan }, 200);
     }
@@ -540,17 +543,20 @@ Deno.serve(async (req: Request) => {
 
     const { data: cached } = await supabase
       .from("course_ai_tips")
-      .select("*")
+      .select(
+        "course_id, summary_jp, tags, ai_study_tips, sample_review, model_name, status, synthesis_source, review_count_used, copyright_safe_notice, last_ai_synced_at"
+      )
       .eq("course_id", courseId)
       .maybeSingle();
 
+    const wasStaleCache = cached?.status === "stale";
     const needsRagUpgrade =
       cached &&
       cached.status === "ready" &&
       reviewCount >= RAG_REVIEW_THRESHOLD &&
       (cached.review_count_used ?? 0) < reviewCount;
 
-    if (cached && cached.status === "ready" && !body.forceRefresh && !needsRagUpgrade) {
+    if (cached && cached.status === "ready" && !wasStaleCache && !body.forceRefresh && !needsRagUpgrade) {
       return jsonResponse({ source: "cache", data: cached }, 200);
     }
 
@@ -577,7 +583,9 @@ Deno.serve(async (req: Request) => {
 
     const { data: course, error: courseErr } = await supabase
       .from("courses")
-      .select("*, universities(name)")
+      .select(
+        "id, university_id, course_code, title, professor_name, campus_name, academic_year, semester, eval_breakdown, exam_info, attendance_policy, syllabus_url, syllabus_storage_path, raw_syllabus_text, universities(name)"
+      )
       .eq("id", courseId)
       .single();
 
@@ -608,7 +616,15 @@ Deno.serve(async (req: Request) => {
     };
 
     await supabase.from("course_ai_tips").upsert(record, { onConflict: "course_id" });
-    return jsonResponse({ source: record.synthesis_source, syllabusSource: syllabus.source, data: record }, 200);
+    return jsonResponse(
+      {
+        source: record.synthesis_source,
+        syllabusSource: syllabus.source,
+        regeneratedFromStale: wasStaleCache,
+        data: record,
+      },
+      200
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return jsonResponse({ ok: false, error: message }, 500);

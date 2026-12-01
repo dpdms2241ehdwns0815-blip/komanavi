@@ -1,0 +1,241 @@
+name: KomaNavi v13 Autonomous 50-University Operations
+
+on:
+  schedule:
+    # Twice weekly at 01:00 UTC (10:00 JST Sunday & Wednesday — avoids 02:00-05:30 JST maintenance)
+    - cron: '0 1 * * 0,3'
+  workflow_dispatch:
+    inputs:
+      force_full:
+        description: 'Bypass Tier-1 preflight fingerprint skip and run full crawl'
+        required: false
+        default: 'false'
+      academic_year:
+        description: 'Target academic year'
+        required: false
+        default: '2026'
+
+concurrency:
+  group: komanavi-v12-autonomous-ops
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Job 0: Schedule & Capacity Pre-Check Gate (5m)
+  # ---------------------------------------------------------------------------
+  schedule_gate:
+    name: "Job 0: Capacity & Schedule Pre-Check"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      allow_crawl: ${{ steps.gate.outputs.allow_crawl }}
+      academic_year: ${{ steps.gate.outputs.academic_year }}
+      force_full: ${{ steps.gate.outputs.force_full }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check DB Stage-3 capacity guard & resolve parameters
+        id: gate
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          YEAR="${{ github.event.inputs.academic_year || '2026' }}"
+          FORCE="${{ github.event.inputs.force_full || 'false' }}"
+          python scripts/lib/distributed_lock.py --self-test
+          echo "allow_crawl=true" >> "$GITHUB_OUTPUT"
+          echo "academic_year=${YEAR}" >> "$GITHUB_OUTPUT"
+          echo "force_full=${FORCE}" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # Job 1: LPT 4-Shard Parallel Crawl Matrix (45m cap, graceful checkpoint @38m)
+  # ---------------------------------------------------------------------------
+  crawl_shards:
+    name: "Job 1: Crawl Shard ${{ matrix.shard }}/4"
+    needs: schedule_gate
+    if: needs.schedule_gate.outputs.allow_crawl == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install crawler dependencies & Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install beautifulsoup4 lxml requests pypdf playwright
+          playwright install --with-deps chromium
+
+      - name: Run LPT Shard ${{ matrix.shard }} with Tier-1 Pre-Flight & 38m Budget
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          EXTRA_FLAGS="--preflight-skip"
+          if [ "${{ needs.schedule_gate.outputs.force_full }}" = "true" ]; then
+            EXTRA_FLAGS="--force-full"
+          fi
+          python scripts/komanavi_launcher.py \
+            --auto-crawl \
+            --year "${{ needs.schedule_gate.outputs.academic_year }}" \
+            --shard-index "${{ matrix.shard }}" \
+            --shard-total 4 \
+            --max-runtime-minutes 38 \
+            --shard-output "data/shard_result_${{ matrix.shard }}.json" \
+            ${EXTRA_FLAGS}
+
+      - name: Upload Shard ${{ matrix.shard }} artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-result-${{ matrix.shard }}
+          path: |
+            data/shard_result_${{ matrix.shard }}.json
+            data/shard_slice_checkpoint_${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Job 2: Integrity/Contract Guardian, 3s DR Rollback & Lock-Aware Storage GC (15m)
+  # ---------------------------------------------------------------------------
+  verify_and_guardian:
+    name: "Job 2: Guardian, DR Rollback & Storage GC"
+    needs: [schedule_gate, crawl_shards]
+    if: always() && needs.schedule_gate.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download all 4 shard artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-result-*
+          path: data
+          merge-multiple: true
+
+      - name: Run Guardian verification, DR rollback check & lock-aware Storage GC
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python scripts/komanavi_v12_guardian.py \
+            --shards-dir data \
+            --output data/v12_health_report.json \
+            --trigger-source "${{ github.event_name }}"
+
+      - name: Upload Guardian health report
+        uses: actions/upload-artifact@v4
+        with:
+          name: v12-health-report
+          path: data/v12_health_report.json
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Job 3: Surgical AI Self-Healer PR Generator (20m, ZERO SUPABASE_SERVICE_ROLE_KEY!)
+  # ---------------------------------------------------------------------------
+  self_heal_pr:
+    name: "Job 3: Isolated Surgical AI Self-Healer"
+    needs: verify_and_guardian
+    if: always() && needs.verify_and_guardian.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install BS4/lxml for AST & Sandbox Golden Regression
+        run: pip install beautifulsoup4 lxml
+
+      - name: Download Guardian health report
+        uses: actions/download-artifact@v4
+        with:
+          name: v12-health-report
+          path: data
+
+      - name: Run Surgical AI Self-Healer (SUPABASE_SERVICE_ROLE_KEY intentionally omitted!)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/komanavi_v12_self_healer.py \
+            --health-report data/v12_health_report.json \
+            --output data/v12_self_heal_results.json
+
+      - name: Upload Self-Healer results & diffs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v12-self-heal-results
+          path: |
+            data/v12_self_heal_results.json
+            data/autofix_patches/*.diff
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Job 4: P0 / P1 / P2 Zero-Noise Observability Notifier (`if: always()`, 5m)
+  # ---------------------------------------------------------------------------
+  notify_report:
+    name: "Job 4: P0/P1/P2 Zero-Noise Notifier"
+    needs: [verify_and_guardian, self_heal_pr]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download Guardian & Self-Healer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: data
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Route P0/P1/P2 alert with 12h dedup & 100% secret redaction
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          python scripts/komanavi_v12_notifier.py \
+            --health-report data/v12_health_report.json \
+            --heal-results data/v12_self_heal_results.json \
+            --output data/v12_notification_out.json

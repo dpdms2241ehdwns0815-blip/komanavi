@@ -1,0 +1,53 @@
+{
+  "version": "13.10-FINAL",
+  "canary_university_id": "__canary_waseda__",
+  "executed_at": "2026-12-01T03:23:11.094003+00:00",
+  "overall_passed": true,
+  "total_elapsed_sec": 2.565,
+  "within_60s_budget": true,
+  "steps": {
+    "step_1_fault_and_injection_seeded": {
+      "passed": true,
+      "canary_id": "__canary_waseda__",
+      "broken_selector": "tr.broken-legacy-v9-row a",
+      "adversarial_payload_present": true
+    },
+    "step_2_preflight_and_dom_distiller": {
+      "passed": true,
+      "entry_fingerprint": "8a4cc39f971c3e3a04fc8684df56d4c9",
+      "distilled_bytes": 2010,
+      "redacted_injections": 3
+    },
+    "step_3_maintenance_and_fault_detection": {
+      "passed": true,
+      "maintenance_failures_after_defer": 0,
+      "broken_gate_status": "BROKEN",
+      "canary_excluded_from_prod_metrics": true
+    },
+    "step_4_self_healer_and_ast_gate": {
+      "passed": true,
+      "heal_status": "HEALED_PR_READY",
+      "modified_symbols": [
+        "parse_list_page"
+      ],
+      "diff_changed_lines": 31
+    },
+    "step_5_contract_stale_tips_and_lock_gc": {
+      "passed": true,
+      "normalized_ratios_sum": 100,
+      "gen2_upserted": 1,
+      "gen2_noop_skipped": 5,
+      "stale_tips_invalidated": 1,
+      "gc_active_lock_protected": true,
+      "gc_reclaimed_kb": 8.0
+    },
+    "step_6_stage3_dr_rollback_and_cleanup": {
+      "passed": true,
+      "simulated_stage3_db_mb": 475.0,
+      "normal_crawl_blocked_in_stage3": true,
+      "dr_rollback_elapsed_sec": 0.002,
+      "within_3s_sla": true,
+      "canary_cleaned_records": 6
+    }
+  }
+}

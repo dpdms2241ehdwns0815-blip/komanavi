@@ -1,0 +1,148 @@
+{
+  "version": "13.10-FINAL",
+  "updated_at": "2026-12-01T03:23:06.546185+00:00",
+  "phases": {
+    "phase_1": {
+      "title": "DB SQL + Lock + Storage GC",
+      "status": "VERIFIED",
+      "verified_at": "2026-12-01T03:03:43.045726+00:00",
+      "files": {
+        "supabase/migrations/20261201000000_komanavi_v13_autonomous_ops.sql": {
+          "sha256": "76001bd2bc80f28ca5ab8e41ee5b9851f37cc99de50925c54d43e3fb4c5dcf95",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "non-python artifact verified (38085 bytes)"
+        },
+        "scripts/lib/db_skip_helper.py": {
+          "sha256": "170c1e85d34ddaec22b1d6c280a37c1d188fbac635838b2ac0dda626fbf84a9f",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] db_skip_helper verified (codes=4, hashes=5, gzip=true, return=minimal)."
+        },
+        "scripts/lib/distributed_lock.py": {
+          "sha256": "70595ee395766da403472195ab475c660f9388751030196c1d3ad923ea18832a",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] distributed_lock verified (tokens=[1, 2, 3, 4], watchdog_tripped=True, zombie_blocked=True).\n\n[LIVELOCK_WATCHDOG] univ=waseda token=3 no touch_progress() for 0.2s >= 0.1s; halting heartbeat renewal so lease expires safely."
+        },
+        "scripts/lib/storage_gc.py": {
+          "sha256": "9d6d739ac956cb2de8b150ebb395c8e2a00cb1102bee5609353befc62ecc8382",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] storage_gc verified (scanned=6, deleted=2, active_lock_skipped=1, reclaimed_kb=16.0)."
+        }
+      }
+    },
+    "phase_2": {
+      "title": "AST Security + DOM Distiller + App Contract + Data Integrity Gate",
+      "status": "VERIFIED",
+      "verified_at": "2026-12-01T03:17:43.067035+00:00",
+      "files": {
+        "scripts/lib/ast_security_gate.py": {
+          "sha256": "7575f7761f141a730e828692f172f8de03b2c9c84f45f59aa27fd98b75381319",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] ast_security_gate verified (whitelist=OK, dunder/subprocess/getattr=BLOCKED, 1-byte-boundary=BLOCKED, >120-diff=BLOCKED)."
+        },
+        "scripts/lib/dom_distiller.py": {
+          "sha256": "955c7e31afb4efd822ae010f288d363005e90f42cd17c4ad008d26f822ea1375",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] dom_distiller verified (list_bytes=1355, detail_bytes=2970, total_bytes=4427/8192, redacted=3)."
+        },
+        "scripts/lib/app_contract_validator.py": {
+          "sha256": "a330ad39a02baa3a0f8798c8ec65f96e2b071775a318b2a4807f117b59699ecc",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] app_contract_validator verified (13-semesters=OK, 8-categories=OK, ratio-100%-norm=OK, stale-tips=OK)."
+        },
+        "scripts/lib/data_integrity_gate.py": {
+          "sha256": "31f25a0ae270435c2940196b49964d3dcec5fee8f677a3c2cb99eb8041bcd39e",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] data_integrity_gate verified (hybrid-null-raw=OK, mojibake-guard=OK, 4-drift-rules=OK, 3-state-CB=OK)."
+        },
+        "supabase/functions/course-ai-tips/index.ts": {
+          "sha256": "fb79bdd744a1bf725f62fe3e58c5597e8a3f73661bb401745779b297b3f6390d",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "non-python artifact verified (26232 bytes)"
+        },
+        "tests/golden/__canary_waseda___fixture.json": {
+          "sha256": "48b24ee2c38c9f13fa84ad90a763f4cbaff986c2f4d744053e9d4254e916745b",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "non-python artifact verified (3143 bytes)"
+        },
+        "tests/golden/waseda_fixture.json": {
+          "sha256": "d51ea2aafeb7be136ffbc44b82b8431f2734c7a8b31cdaab0af0489c94a61ad6",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "non-python artifact verified (2125 bytes)"
+        }
+      }
+    },
+    "phase_3": {
+      "title": "Launcher + Guardian + Self-Healer + Notifier + Workflow YAML",
+      "status": "VERIFIED",
+      "verified_at": "2026-12-01T03:17:49.403913+00:00",
+      "files": {
+        "scripts/lib/crawler_engines.py": {
+          "sha256": "726a61973bfd1302f14791981d1eb3bc1e42b762748487447d46129e4401451a",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[FAILED] univ=utokyo engine=session_http reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://catalog.he.u-tokyo.ac.jp/\n  body[:500]='<html>メンテナンス中 contact: [EMAIL_REDACTED]</html>'\n[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, Maintenance/SSO/YearRollover, SSRF, PII mask, Storage-before-DB) verified."
+        },
+        "scripts/komanavi_launcher.py": {
+          "sha256": "8cc4d9920c743965099a275d4f75612ad44bbebb383f15c6212036b8822be958",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[DB-SIZE] Current Postgres DB size: 425.50 MB / 500 MB free limit (guard: 420 MB)\n[SAFE-PAUSE] DB size (425.50 MB) reached >= 420 MB! Pausing full crawl safely (incremental/DR allowed).\n[SELF-TEST PASSED] v13.10 Launcher verified (50-Univ LPT 4-Shards=[12, 12, 13, 13], PreFlight-Skip=OK, Lock+420MB=OK)."
+        },
+        "scripts/komanavi_v12_guardian.py": {
+          "sha256": "545cdb4387372d197fe9850cf61e693425cf1d86c5b5f8c0554e51149fba9047",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] komanavi_v12_guardian verified (8-status-taxonomy=OK, canary-excluded=OK, 420MB-dday=OK, zero-maintenance-penalty=OK)."
+        },
+        "scripts/komanavi_v12_self_healer.py": {
+          "sha256": "6e5ca1cf89dcfeca886ddb92b51a079dcac513209af210d607f144d29ac9a94c",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] komanavi_v12_self_healer verified (budget-cap=OK, injection-redacted=OK, AST-reject-retry=OK, zero-priv-sandbox+golden=OK)."
+        },
+        "scripts/komanavi_v12_notifier.py": {
+          "sha256": "7720f593694000fc7ec8b74549ab1caba64a419ba38e1b8526998ceb209e2970",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] komanavi_v12_notifier verified (redact=OK, P2-weekday-silent=OK, P2-Sunday-SLA=OK, P1-diff+12h-dedup=OK, P0-emergency=OK)."
+        },
+        ".github/workflows/v12_autonomous_ops.yml": {
+          "sha256": "477bc3152544cdd2b70d0d74da3370edfe11f2eb59e57f96dbb941e28adda875",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "non-python artifact verified (8595 bytes)"
+        }
+      }
+    },
+    "phase_4": {
+      "title": "Anti-Cheat Audit + Live E2E Canary",
+      "status": "VERIFIED",
+      "verified_at": "2026-12-01T03:23:06.546185+00:00",
+      "files": {
+        "scripts/lib/anti_cheat_auditor.py": {
+          "sha256": "4d5597f58f40a124f3f371723f902d613fa1b8216bde0f2d710fca72fa8c4623",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] anti_cheat_auditor verified (stub-detect=OK, fake-selftest-detect=OK, mock-detect=OK, self-audit=OK)."
+        },
+        "scripts/komanavi_v13_canary_e2e.py": {
+          "sha256": "e9a6180e97dba9714669cd1168ae022a5dc282a986a296ac75421dc8d8e53f6a",
+          "self_test_passed": true,
+          "exit_code": 0,
+          "output": "[SELF-TEST PASSED] komanavi_v13_canary_e2e verified (6/6 red-team & DR stages passed in 5.706s)."
+        }
+      }
+    }
+  }
+}

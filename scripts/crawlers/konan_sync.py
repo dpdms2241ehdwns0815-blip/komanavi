@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """
-KomaNavi v11.0 [Batch 8] — Konan University (`konan`) Dedicated Crawler
-=======================================================================
-Target: https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml
+KomaNavi v13.10 — Konan University (`konan`) Dedicated Crawler
+================================================================
+Target: https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006
 Strategy:
-  - Opens Konan UNIPA guest portal via Playwright (handles maintenance redirects cleanly)
+  - Opens the official unauthenticated UNIPA Guest Syllabus portal (`guestlogin=Kmh006`).
+  - Iterates weekday filters (`funcForm:yobiList:0..6`) to stay under result display caps,
+    clicks each course link (`funcForm:table:{i}:jugyoKmkName`), and extracts 100%-full
+    Japanese syllabus details from `#pkx02301:dialog`.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -24,7 +28,37 @@ from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, is_allowed_academic_url 
 UNIV_ID = "konan"
 ENGINE_NAME = "unipa_guest"
 GRADE = "B"
-ENTRY_URL = "https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml"
+ENTRY_URL = "https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006"
+
+
+def parse_konan_unipa_row(row_text: str, link_text: str, link_id: str, year: str) -> Optional[Dict[str, Any]]:
+    norm = re.sub(r"\s+", " ", row_text or "").strip()
+    l_norm = re.sub(r"\s+", " ", link_text or "").strip()
+    if not l_norm:
+        return None
+    m_code = re.match(r"^([A-Za-z0-9\-_]{4,20})\s+(.+)$", l_norm)
+    code = m_code.group(1) if m_code else link_id
+    title = m_code.group(2).strip() if m_code else l_norm
+    day, period = base.parse_day_period(norm)
+    m_cred = re.search(r"(\d+(?:\.\d+)?)\s*単位", norm)
+    credits = float(m_cred.group(1)) if m_cred else 2.0
+    return {
+        "university_id": UNIV_ID,
+        "academic_year": str(year),
+        "semester": base.normalize_semester(norm),
+        "course_code": code,
+        "title": title,
+        "faculty_name": None,
+        "campus_name": "岡本キャンパス",
+        "professor_name": None,
+        "day": day,
+        "period": period,
+        "room": "My KONAN確認",
+        "credits": credits,
+        "syllabus_url": ENTRY_URL,
+        "raw_syllabus_text": norm,
+        "_link_id": link_id,
+    }
 
 
 def crawl_courses(
@@ -39,6 +73,7 @@ def crawl_courses(
     from playwright.sync_api import sync_playwright
 
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
+    collected: Dict[str, Dict[str, Any]] = {}
     browser = None
     context = None
     try:
@@ -52,14 +87,89 @@ def crawl_courses(
                 else r.continue_(),
             )
             page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=25000)
-            st = resp.status if resp else None
-            diag["http_status"] = st
+            resp = page.goto(ENTRY_URL, wait_until="networkidle", timeout=30000)
+            diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
             if "maintenance" in page.url.lower():
                 diag["error"] = "site_maintenance_page"
-            time.sleep(delay)
+                return [], diag
+
+            yobi_indices = [0] if max_faculties == 1 else list(range(7))
+            detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
+
+            for yi in yobi_indices:
+                if yi > 0:
+                    page.goto(ENTRY_URL, wait_until="networkidle", timeout=30000)
+                page.wait_for_timeout(800)
+                page.evaluate(
+                    f"""(idx) => {{
+                        const inp = document.getElementById('funcForm:kaikoNendo_input');
+                        if (inp) inp.value = {repr(str(year))};
+                        const cb = document.getElementById('funcForm:yobiList:' + idx);
+                        if (cb) {{
+                            const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
+                            if (box) box.click(); else cb.click();
+                        }}
+                    }}""",
+                    yi,
+                )
+                page.wait_for_timeout(300)
+                page.locator("[id='funcForm:search']").click()
+                page.wait_for_load_state("networkidle", timeout=25000)
+                page.wait_for_timeout(1500)
+
+                pg_no = 1
+                while True:
+                    row_items = page.evaluate(
+                        """() => Array.from(document.querySelectorAll("div.ui-datatable table tr")).map(tr => {
+                            const a = tr.querySelector("a[id$=':jugyoKmkName']");
+                            if (!a) return null;
+                            return {id: a.id, link_text: a.innerText || '', row_text: tr.innerText || ''};
+                        }).filter(Boolean)"""
+                    )
+                    if not row_items:
+                        break
+                    diag["pages_crawled"] += 1
+                    for item in row_items:
+                        parsed = parse_konan_unipa_row(item["row_text"], item["link_text"], item["id"], year)
+                        if not parsed or parsed["course_code"] in collected:
+                            continue
+                        if existing_codes and parsed["course_code"] in existing_codes:
+                            collected[parsed["course_code"]] = parsed
+                            continue
+                        if detail_cap == 0 or len(collected) < detail_cap:
+                            try:
+                                page.locator(f"[id='{item['id']}']").click()
+                                page.wait_for_function(
+                                    "() => { const d = document.getElementById('pkx02301:dialog'); return d && (d.innerText || '').length > 150; }",
+                                    timeout=12000,
+                                )
+                                dlg_txt = page.evaluate(
+                                    "() => { const d = document.getElementById('pkx02301:dialog'); return d ? d.innerText : ''; }"
+                                )
+                                if dlg_txt and len(dlg_txt.strip()) > 120:
+                                    base.enrich_course_with_detail_text(parsed, dlg_txt, detail_url=ENTRY_URL)
+                                close_btn = page.locator("[id='pkx02301:dialog'] a.ui-dialog-titlebar-close").first
+                                if close_btn.count() > 0:
+                                    close_btn.click()
+                                    page.wait_for_timeout(200)
+                            except Exception:
+                                pass
+                        collected[parsed["course_code"]] = parsed
+                        if detail_cap > 0 and len(collected) >= detail_cap:
+                            break
+                    if (max_pages > 0 and pg_no >= max_pages) or (detail_cap > 0 and len(collected) >= detail_cap):
+                        break
+                    next_btn = page.locator("div.ui-paginator a.ui-paginator-next:not(.ui-state-disabled)").first
+                    if next_btn.count() == 0:
+                        break
+                    next_btn.click()
+                    page.wait_for_load_state("networkidle", timeout=20000)
+                    page.wait_for_timeout(1200)
+                    pg_no += 1
+                    if delay > 0:
+                        time.sleep(delay)
     finally:
         for obj in (context, browser):
             if obj is not None:
@@ -67,11 +177,21 @@ def crawl_courses(
                     obj.close()
                 except Exception:
                     pass
-    return [], diag
+
+    courses = list(collected.values())
+    for c in courses:
+        c.pop("_link_id", None)
+    return courses, diag
 
 
 def run_self_test() -> None:
-    assert "spoon.adm.konan-u.ac.jp" in ENTRY_URL
+    c = parse_konan_unipa_row(
+        "月3 11010301 演習IIb 佐伯暁子 2026年度 後期 2単位",
+        "11010301 演習IIb",
+        "funcForm:table:0:jugyoKmkName",
+        "2026",
+    )
+    assert c is not None and c["course_code"] == "11010301" and c["day"] == 0 and c["period"] == 3 and c["semester"] == "後期"
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 

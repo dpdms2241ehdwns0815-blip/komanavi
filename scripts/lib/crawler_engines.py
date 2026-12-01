@@ -43,7 +43,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:
@@ -147,7 +147,9 @@ def _normalize_charset_name(cs: Optional[str]) -> Optional[str]:
 
 def decode_jp_bytes(raw: bytes, header_charset: Optional[str] = None) -> Tuple[str, str]:
     """
-    Auto-detect and decode Japanese HTML/text bytes across UTF-8, CP932/Shift_JIS, and EUC-JP.
+    Lossless CP932-priority Japanese byte decoder protecting Gaiji / Windows-31J characters
+    (Ⅰ~Ⅹ, ①~⑳, 髙, 﨑). Never uses bare `shift_jis` ahead of `cp932`, and if replacement
+    characters (`\\ufffd`) occur, falls back strictly in order: `cp932` -> `euc_jp` -> `utf-8`.
     Returns (decoded_text, detected_encoding).
     """
     if not raw:
@@ -156,30 +158,34 @@ def decode_jp_bytes(raw: bytes, header_charset: Optional[str] = None) -> Tuple[s
     if raw.startswith(b"\xef\xbb\xbf"):
         return raw[3:].decode("utf-8", errors="replace"), "utf-8-sig"
 
-    candidates: List[str] = []
     meta_match = _RE_META_CHARSET.search(raw[:4096])
+    declared = _normalize_charset_name(meta_match.group(1).decode("ascii", errors="ignore")) if meta_match else None
+    hdr_norm = _normalize_charset_name(header_charset)
+
+    candidates: List[str] = []
+    # When legacy Shift_JIS / CP932 is hinted (or no UTF-8 hint), prioritize CP932 over Shift_JIS
     for hint in (
-        _normalize_charset_name(meta_match.group(1).decode("ascii", errors="ignore")) if meta_match else None,
-        _normalize_charset_name(header_charset),
-        "utf-8",
+        declared,
+        hdr_norm,
         "cp932",
-        "shift_jis",
         "euc_jp",
+        "utf-8",
     ):
         if hint and hint not in candidates:
             candidates.append(hint)
 
     best_text = ""
-    best_enc = "utf-8"
+    best_enc = "cp932"
     best_score = -1e9
 
     for enc in candidates:
         try:
             strict_text = raw.decode(enc, errors="strict")
+            if "\ufffd" in strict_text:
+                continue
             plain = re.sub(r"<[^>]+>", " ", strict_text)
             jp_ratio = japanese_char_ratio(plain)
-            # Prefer strict decodes with higher Japanese character ratio; slight tiebreak for UTF-8/declared hint
-            hint_bonus = 0.05 if enc == candidates[0] else 0.0
+            hint_bonus = 0.08 if enc == candidates[0] else (0.04 if enc == "utf-8" else 0.0)
             score = 10.0 + jp_ratio * 5.0 + hint_bonus
             if score > best_score:
                 best_score = score
@@ -191,13 +197,15 @@ def decode_jp_bytes(raw: bytes, header_charset: Optional[str] = None) -> Tuple[s
     if best_score > 0:
         return best_text, best_enc
 
-    # Fallback with replacement if bytes contain minor corrupt sequences
-    for enc in ("utf-8", "cp932", "euc_jp"):
+    # Lossless-first fallback order on corrupt byte sequences: cp932 -> euc_jp -> utf-8
+    for enc in ("cp932", "euc_jp", "utf-8"):
         try:
             text = raw.decode(enc, errors="replace")
+            if "\ufffd" not in text:
+                return text, enc
             repl_penalty = text.count("\ufffd") / max(len(text), 1)
             jp_ratio = japanese_char_ratio(re.sub(r"<[^>]+>", " ", text))
-            score = jp_ratio * 5.0 - repl_penalty * 20.0
+            score = jp_ratio * 5.0 - repl_penalty * 25.0
             if score > best_score:
                 best_score = score
                 best_text = text
@@ -534,10 +542,11 @@ def log_crawl_health(
     body_snippet: Optional[str] = None,
     elapsed_sec: float = 0.0,
     runner_id: Optional[str] = None,
+    entry_fingerprint: Optional[str] = None,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
     """Record crawl outcome into `public.crawl_health_logs`."""
-    row = {
+    row: Dict[str, Any] = {
         "university_id": univ_id,
         "academic_year": str(year),
         "engine": engine or None,
@@ -552,6 +561,8 @@ def log_crawl_health(
         "elapsed_sec": round(float(elapsed_sec), 2),
         "runner_id": runner_id or f"{socket.gethostname()}:{os.getpid()}",
     }
+    if entry_fingerprint:
+        row["entry_fingerprint"] = entry_fingerprint[:128]
     if dry_run or not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
         return row
     base_url, service_key = _supabase_env()
@@ -1583,6 +1594,211 @@ class PlaywrightFormEngine:
 
 
 # ---------------------------------------------------------------------------
+# 11B. v13.10 Tier-1 Pre-Flight Fingerprint & 50-University Edge-Case Defenses
+# ---------------------------------------------------------------------------
+_DYNAMIC_TOKEN_INPUT_RE = re.compile(
+    r"""<input\b[^>]*\bname\s*=\s*["']?(?:__VIEWSTATE|__VIEWSTATEGENERATOR|__EVENTVALIDATION|__PREVIOUSPAGE|javax\.faces\.ViewState|_flowExecutionKey|csrf_token|authenticity_token|_token|PHPSESSID|jsessionid)[^"'>]*["']?[^>]*>""",
+    re.IGNORECASE,
+)
+_DYNAMIC_URL_SESSION_RE = re.compile(r"(?:;jsessionid=[A-Za-z0-9_\-.!]+|[?&](?:PHPSESSID|_flowExecutionKey)=[^&\"'>\s]+)", re.IGNORECASE)
+_DYNAMIC_TIMESTAMP_RE = re.compile(
+    r"\b20\d{2}[/\-.年]\s*\d{1,2}[/\-.月]\s*\d{1,2}日?\s+\d{1,2}:\d{2}(?::\d{2})?\b|\b20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+\-]\d{2}:?\d{2})?\b"
+)
+_TOTAL_HIT_COUNT_RE = re.compile(
+    r"(?:検索結果|該当件数|総件数|全)\s*[:：]?\s*([0-9,，]+)\s*件|([0-9,，]+)\s*件(?:中|が該当)",
+    re.IGNORECASE,
+)
+_UPDATED_HEADER_RE = re.compile(
+    r"(?:最終更新日|更新日|データ更新日|Last\s*Updated)\s*[:：]?\s*([0-9]{4}[/\-.年][0-9]{1,2}[/\-.月][0-9]{1,2}日?)",
+    re.IGNORECASE,
+)
+_MAINTENANCE_KEYWORDS = (
+    "メンテナンス中",
+    "サービス停止時間",
+    "ただいまサービス停止中",
+    "計画停電",
+    "定期メンテナンス",
+    "システムメンテナンスのため",
+)
+_SSO_AUTH_WALL_PATTERNS = (
+    "login.microsoftonline.com",
+    "/idp/profile/saml2",
+    "samlrequest=",
+    "shibboleth",
+    "統合認証",
+    "/auth/realms/",
+)
+
+
+def normalize_html_for_fingerprint(html_text: str) -> str:
+    """
+    Strip volatile session tokens (`__VIEWSTATE`, `__EVENTVALIDATION`, `javax.faces.ViewState`,
+    `_flowExecutionKey`, CSRF tokens, session IDs) and live clock strings (`YYYY/MM/DD HH:MM:SS`)
+    while preserving date-only update banners (`最終更新日: YYYY/MM/DD`) and search form structure.
+    """
+    if not html_text:
+        return ""
+    s = _DYNAMIC_TOKEN_INPUT_RE.sub("", html_text)
+    s = _DYNAMIC_URL_SESSION_RE.sub("", s)
+    s = re.sub(r"<script[\s\S]*?</script>", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"<!--[\s\S]*?-->", "", s)
+    s = _DYNAMIC_TIMESTAMP_RE.sub("[LIVE_CLOCK_STRIPPED]", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def compute_preflight_entry_fingerprint(html_text: str) -> Dict[str, Any]:
+    """
+    Compute the KomaNavi v13 3-part composite Pre-Flight entry fingerprint:
+      [1] Normalized `<form>` / `<select>` structure SHA-256
+      [2] Total course hit count (`total_hit_count`)
+      [3] Top update header date (`header_updated_date`)
+    """
+    norm_html = normalize_html_for_fingerprint(html_text)
+    form_struct = norm_html
+    if BeautifulSoup is not None and norm_html:
+        soup = BeautifulSoup(norm_html, "lxml")
+        forms = soup.find_all("form")
+        if forms:
+            form_parts: List[str] = []
+            for f in forms:
+                controls = [
+                    f"{el.name}:{el.get('name','')}:{len(el.find_all('option'))}"
+                    for el in f.find_all(["input", "select", "button"])
+                ]
+                form_parts.append(f"{f.get('action','')}|{'/'.join(controls)}")
+            form_struct = "||".join(form_parts)
+
+    form_hash = hashlib.sha256(form_struct.encode("utf-8")).hexdigest()[:24]
+
+    total_hit_count: Optional[int] = None
+    m_hits = _TOTAL_HIT_COUNT_RE.search(norm_html)
+    if m_hits:
+        raw_num = (m_hits.group(1) or m_hits.group(2) or "").replace(",", "").replace("，", "")
+        if raw_num.isdigit():
+            total_hit_count = int(raw_num)
+
+    header_updated_date = ""
+    m_upd = _UPDATED_HEADER_RE.search(norm_html)
+    if m_upd:
+        header_updated_date = m_upd.group(1).strip()
+
+    composite_raw = json.dumps(
+        {
+            "form_hash": form_hash,
+            "total_hit_count": total_hit_count,
+            "header_updated_date": header_updated_date,
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    entry_fp = hashlib.sha256(composite_raw.encode("utf-8")).hexdigest()[:32]
+    return {
+        "entry_fingerprint": entry_fp,
+        "form_hash": form_hash,
+        "total_hit_count": total_hit_count,
+        "header_updated_date": header_updated_date,
+    }
+
+
+def detect_overnight_maintenance(
+    html_text: str,
+    *,
+    final_url: str = "",
+    http_status: Optional[int] = None,
+    now_utc: Optional[datetime] = None,
+) -> Tuple[bool, str]:
+    """
+    Detect Japanese university overnight maintenance windows (JST 02:00..05:30 or
+    explicit maintenance keywords) -> `MAINTENANCE_DEFERRED` (zero Circuit Breaker penalty).
+    """
+    url_low = (final_url or "").lower()
+    body = html_text or ""
+    if "maintenance.html" in url_low or "/maintenance" in url_low:
+        return True, "MAINTENANCE_URL_REDIRECT"
+    for kw in _MAINTENANCE_KEYWORDS:
+        if kw in body:
+            return True, f"MAINTENANCE_KEYWORD:{kw}"
+
+    ref_utc = now_utc or datetime.now(timezone.utc)
+    jst_dt = ref_utc.astimezone(timezone(timedelta(hours=9)))
+    jst_minutes = jst_dt.hour * 60 + jst_dt.minute
+    in_overnight_window = (2 * 60) <= jst_minutes <= (5 * 60 + 30)
+    if in_overnight_window and (http_status in (502, 503, 504) or not body.strip()):
+        return True, f"JST_OVERNIGHT_MAINTENANCE_WINDOW ({jst_dt.strftime('%H:%M')} JST)"
+    return False, ""
+
+
+def detect_sso_auth_wall(
+    html_text: str,
+    *,
+    final_url: str = "",
+    guest_fallback_url: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Detect SAML / Shibboleth / Microsoft Entra SSO redirects and return `AUTH_WALL_DETECTED`
+    with an optional public guest syllabus endpoint fallback.
+    """
+    haystack = f"{final_url or ''}\n{(html_text or '')[:4000]}".lower()
+    matched = [pat for pat in _SSO_AUTH_WALL_PATTERNS if pat.lower() in haystack]
+    if matched:
+        return {
+            "auth_wall_detected": True,
+            "status": "AUTH_WALL_DETECTED",
+            "matched_indicators": matched,
+            "guest_fallback_url": guest_fallback_url,
+        }
+    return {
+        "auth_wall_detected": False,
+        "status": "OK",
+        "matched_indicators": [],
+        "guest_fallback_url": guest_fallback_url,
+    }
+
+
+def detect_academic_year_availability(
+    html_text: str,
+    target_year: str,
+    *,
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """
+    During February-April academic year rollover, check whether `target_year` exists in
+    year `<select>` options; if only `target_year - 1` is available, return `YEAR_NOT_OPENED_YET`.
+    """
+    ref_utc = now_utc or datetime.now(timezone.utc)
+    jst_month = (ref_utc.astimezone(timezone(timedelta(hours=9)))).month
+    if BeautifulSoup is None or not html_text:
+        return {"year_available": True, "status": "OK", "fallback_year": str(target_year)}
+
+    soup = BeautifulSoup(html_text, "lxml")
+    year_options: Set[str] = set()
+    for sel in soup.find_all("select"):
+        ident = f"{sel.get('name', '')} {sel.get('id', '')}".lower()
+        if any(k in ident for k in ("nendo", "year", "kaiko", "academic")):
+            for opt in sel.find_all("option"):
+                for txt in (str(opt.get("value") or ""), opt.get_text(strip=True)):
+                    m = re.search(r"\b(20\d{2})\b", txt)
+                    if m:
+                        year_options.add(m.group(1))
+
+    if year_options and str(target_year) not in year_options and jst_month in (2, 3, 4):
+        prev_year = str(int(target_year) - 1)
+        return {
+            "year_available": False,
+            "status": "YEAR_NOT_OPENED_YET",
+            "available_years": sorted(year_options),
+            "fallback_year": prev_year if prev_year in year_options else sorted(year_options)[-1],
+        }
+    return {
+        "year_available": True,
+        "status": "OK",
+        "available_years": sorted(year_options),
+        "fallback_year": str(target_year),
+    }
+
+
+# ---------------------------------------------------------------------------
 # 12. Comprehensive Self-Test (`--self-test`)
 # ---------------------------------------------------------------------------
 def run_self_test() -> None:
@@ -1735,9 +1951,32 @@ def run_self_test() -> None:
     except RuntimeError:
         assert not upsert_called, "DB upsert must NEVER run after Storage upload failure!"
 
+    # 9. v13 CP932 Gaiji lossless protection + 3-part Pre-Flight fingerprint + 50-univ edge cases
+    gaiji_html = "<html><body><h1>経済学原論Ⅰ ① 担当：髙橋・山﨑</h1></body></html>"
+    gaiji_dec, gaiji_enc = decode_jp_bytes(gaiji_html.encode("cp932"), header_charset="Shift_JIS")
+    assert gaiji_enc == "cp932" and "Ⅰ" in gaiji_dec and "髙橋" in gaiji_dec and "山﨑" in gaiji_dec and "\ufffd" not in gaiji_dec
+
+    pf_a = compute_preflight_entry_fingerprint(
+        "<form action='/search'><input type='hidden' name='__VIEWSTATE' value='TOK_111'/><select name='fac'><option>1</option></select></form>"
+        "<p>検索結果 1,240件 最終更新日: 2026/04/02 現在時刻 2026/04/02 10:01:02</p>"
+    )
+    pf_b = compute_preflight_entry_fingerprint(
+        "<form action='/search'><input type='hidden' name='__VIEWSTATE' value='TOK_999'/><select name='fac'><option>1</option></select></form>"
+        "<p>検索結果 1,240件 最終更新日: 2026/04/02 現在時刻 2026/04/02 23:59:59</p>"
+    )
+    assert pf_a["entry_fingerprint"] == pf_b["entry_fingerprint"] and pf_a["total_hit_count"] == 1240
+    assert detect_overnight_maintenance("ただいまメンテナンス中です")[0] is True
+    assert detect_sso_auth_wall("", final_url="https://sso.sophia.ac.jp/auth/realms/sophia?SAMLRequest=abc")["status"] == "AUTH_WALL_DETECTED"
+    yr_chk = detect_academic_year_availability(
+        "<select name='nendo'><option value='2025'>2025</option></select>",
+        "2026",
+        now_utc=datetime(2026, 3, 10, 1, 0, tzinfo=timezone.utc),
+    )
+    assert yr_chk["status"] == "YEAR_NOT_OPENED_YET" and yr_chk["fallback_year"] == "2025"
+
     print(
-        "[SELF-TEST PASSED] v11.0 Crawler Engines (4 patterns, CP932/EUC-JP/UTF-8, SSRF, PII mask, "
-        "PaginationGuard 2x/5000p, 0-item fail+retry, Storage-before-DB, QualityGate 500c) verified."
+        "[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, "
+        "Maintenance/SSO/YearRollover, SSRF, PII mask, Storage-before-DB) verified."
     )
 
 

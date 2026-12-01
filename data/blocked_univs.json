@@ -1,105 +1,71 @@
 {
-  "updated_at": "2026-11-30T18:24:56.793772+00:00",
+  "updated_at": "2026-12-01T04:15:08.256945+00:00",
   "blocked": [
     {
       "univ_id": "waseda",
       "status": "blocked_3x",
+      "classification": "EXTERNAL_GEO_OR_NETWORK_TIMEOUT",
       "http_status": null,
       "final_url": "",
       "crawled": 0,
       "avg_detail_chars": 0,
-      "error": "HTTPSConnectionPool(host='www.wsl.waseda.jp', port=443): Max retries exceeded with url: /syllabus/JAA101.php (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x22862cdca50>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)'))",
-      "dom_snippet": "d by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x22862cdca50>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"waseda\", \"engine\": \"custom_php_get_post\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='www.wsl.waseda.jp', port=443): Max retries exceeded with url: /syllabus/JAA101.php (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x22862cdca50>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)'))\", \"elapsed_sec\": 20.02}\n\n"
+      "error": "HTTPSConnectionPool(host='www.wsl.waseda.jp', port=443): Max retries exceeded with url: /syllabus/JAA101.php (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x1f821423090>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)'))",
+      "dom_snippet": "d by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x1f821423090>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"waseda\", \"engine\": \"custom_php_get_post\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='www.wsl.waseda.jp', port=443): Max retries exceeded with url: /syllabus/JAA101.php (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.wsl.waseda.jp', port=443) at 0x1f821423090>, 'Connection to www.wsl.waseda.jp timed out. (connect timeout=20.0)'))\", \"elapsed_sec\": 20.11}\n\n"
     },
     {
       "univ_id": "toyo",
       "status": "blocked_3x",
-      "http_status": null,
-      "final_url": "",
+      "classification": "EXTERNAL_GEO_OR_NETWORK_TIMEOUT",
+      "http_status": 200,
+      "final_url": "https://g-sys.toyo.ac.jp/syllabus/",
       "crawled": 0,
       "avg_detail_chars": 0,
-      "error": "Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\nCall log:\n  - navigating to \"https://g-sys.toyo.ac.jp/syllabus/\", waiting until \"domcontentloaded\"\n",
-      "dom_snippet": "[FAILED] univ=toyo engine=toyonet_g reason=Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\nCall log:\n  - navigating to \"https://g-sys.toyo.ac.jp/syllabus/\", waiting until \"domcontentloaded\"\n courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"toyo\", \"engine\": \"toyonet_g\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"Page.goto: net::ERR_CONNECTION_RESET at https://g-sys.toyo.ac.jp/syllabus/\\nCall log:\\n  - navigating to \\\"https://g-sys.toyo.ac.jp/syllabus/\\\", waiting until \\\"domcontentloaded\\\"\\n\", \"elapsed_sec\": 2.96}\n\n"
+      "error": "empty_course_list",
+      "dom_snippet": "[FAILED] univ=toyo engine=toyonet_g reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://g-sys.toyo.ac.jp/syllabus/\n  body[:500]='사이트에 연결할 수 없음\\n\\n연결이 재설정되었습니다.\\n\\n다음 방법을 시도해 보세요.\\n\\n연결 확인\\n프록시 및 방화벽 확인\\nWindows 네트워크 진단 프로그램 실행\\nERR_CONNECTION_RESET\\n새로고침\\n세부정보'\n[SUMMARY_JSON] {\"univ_id\": \"toyo\", \"engine\": \"toyonet_g\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://g-sys.toyo.ac.jp/syllabus/\", \"error\": \"empty_course_list\", \"elapsed_sec\": 16.91}\n\n"
     },
     {
       "univ_id": "kyushu",
       "status": "blocked_3x",
+      "classification": "EXTERNAL_GEO_OR_NETWORK_TIMEOUT",
       "http_status": null,
       "final_url": "",
       "crawled": 0,
       "avg_detail_chars": 0,
-      "error": "HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))",
-      "dom_snippet": "Connection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kyushu\", \"engine\": \"campusmate_do\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1bf5da71850>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.04}\n\n"
-    },
-    {
-      "univ_id": "sophia",
-      "status": "blocked_3x",
-      "http_status": 200,
-      "final_url": "https://sso.sophia.ac.jp/auth/realms/sophia/protocol/saml?SAMLRequest=fZJNT4MwGMe%2FCukdWjqF2QwS3A4umboIevBiSlelprTYp%2Fjy7YXhzHbZ%2Bfn3939JF8Bb3bGi9415kB%2B9BB98t9oA2x8y1DvDLAcFzPBWAvOClcXthtGIsM5Zb4XVKCgApPPKmqU10LfSldJ9KiEfHzYZarzvgGEMAiKhI7Bdo3jERfTe4bJRdW219E0EYPGIpnh7X1YoWA1ZlOEj9YgB9hTAh%2BTYSa5bwNMBH2LhsQIK1qsMvVBK09eUkyRNyXxG6zqpqbi6IJQnhO%2F4fJAB9HJtwHPjM0QJTcI4DmekilM2u2QkfkbB9o98rcxOmbfz69STCNhNVW3DqdOTdLDvMwhQvhgDsr2xO1r9PJYfpkb5uWHhf9gQugU%2BcppsO3Y3oNerrdVK%2FASF1vZrOezoZYZihPPpyenPyH8B&RelayState=ss%3Amem%3A6877a24d2f786c9122219f3bbd521af7a8d6b4cfc6ecaa705263c5052ad7daac&SigAlg=http%3A%2F%2Fwww.w3.org%2F2001%2F04%2Fxmldsig-more%23rsa-sha256&Signature=pkPAs8thrBEtBUWcWvLEsg1wpiQHxdLEXMaplGfgrGBAV6yryrpcJY%2Fxq0f2I8JVdDKc8Z7lK7nE8bFnMxvoOU1LJYnRyzec6vBzrn0tkOxW%2BOi5hGAsbmkhDmq4HD0EOVjsTxaDn1d6XOsjSPBYIk0PoFm9YhOY7yxtThqvbcfSYbhpPvjh68j0jk0vsus2W2bOrFz8BPs4qCxNzDBoGAQb3ypNsmhNAhCyLYfoOvKYNvyBvFaMLdsnjNsW8GsH9xVHB7QMyve6MhDOXn5OJ4G3smj7Jxbrvt1RHeftTBoXOjPI%2FVYOnMsxoDaHk9wpOq2JwVbFTXl%2Fr1Bz1JDUXw%3D%3D",
-      "crawled": 0,
-      "avg_detail_chars": 0,
-      "error": "empty_course_list",
-      "dom_snippet": "9YgB9hTAh%2BTYSa5bwNMBH2LhsQIK1qsMvVBK09eUkyRNyXxG6zqpqbi6IJQnhO%2F4fJAB9HJtwHPjM0QJTcI4DmekilM2u2QkfkbB9o98rcxOmbfz69STCNhNVW3DqdOTdLDvMwhQvhgDsr2xO1r9PJYfpkb5uWHhf9gQugU%2BcppsO3Y3oNerrdVK%2FASF1vZrOezoZYZihPPpyenPyH8B&RelayState=ss%3Amem%3A6877a24d2f786c9122219f3bbd521af7a8d6b4cfc6ecaa705263c5052ad7daac&SigAlg=http%3A%2F%2Fwww.w3.org%2F2001%2F04%2Fxmldsig-more%23rsa-sha256&Signature=pkPAs8thrBEtBUWcWvLEsg1wpiQHxdLEXMaplGfgrGBAV6yryrpcJY%2Fxq0f2I8JVdDKc8Z7lK7nE8bFnMxvoOU1LJYnRyzec6vBzrn0tkOxW%2BOi5hGAsbmkhDmq4HD0EOVjsTxaDn1d6XOsjSPBYIk0PoFm9YhOY7yxtThqvbcfSYbhpPvjh68j0jk0vsus2W2bOrFz8BPs4qCxNzDBoGAQb3ypNsmhNAhCyLYfoOvKYNvyBvFaMLdsnjNsW8GsH9xVHB7QMyve6MhDOXn5OJ4G3smj7Jxbrvt1RHeftTBoXOjPI%2FVYOnMsxoDaHk9wpOq2JwVbFTXl%2Fr1Bz1JDUXw%3D%3D\", \"error\": \"empty_course_list\", \"elapsed_sec\": 2.08}\n\n"
+      "error": "HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1b93f9c7ad0>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))",
+      "dom_snippet": "Connection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1b93f9c7ad0>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kyushu\", \"engine\": \"campusmate_do\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1b93f9c7ad0>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.07}\n\n"
     },
     {
       "univ_id": "tus",
       "status": "blocked_3x",
+      "classification": "EXTERNAL_GEO_OR_NETWORK_TIMEOUT",
       "http_status": null,
       "final_url": "",
       "crawled": 0,
       "avg_detail_chars": 0,
       "error": "Page.goto: Timeout 20000ms exceeded.\nCall log:\n  - navigating to \"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\", waiting until \"domcontentloaded\"\n",
-      "dom_snippet": "[FAILED] univ=tus engine=unipa_guest reason=Page.goto: Timeout 20000ms exceeded.\nCall log:\n  - navigating to \"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\", waiting until \"domcontentloaded\"\n courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"tus\", \"engine\": \"unipa_guest\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"Page.goto: Timeout 20000ms exceeded.\\nCall log:\\n  - navigating to \\\"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\\\", waiting until \\\"domcontentloaded\\\"\\n\", \"elapsed_sec\": 21.42}\n\n"
-    },
-    {
-      "univ_id": "kyotosangyo",
-      "status": "blocked_3x",
-      "http_status": null,
-      "final_url": "",
-      "crawled": 0,
-      "avg_detail_chars": 0,
-      "error": "HTTPSConnectionPool(host='syllabus.kyoto-su.ac.jp', port=443): Max retries exceeded with url: /syllabus_search/ (Caused by NewConnectionError(\"HTTPSConnection(host='syllabus.kyoto-su.ac.jp', port=443): Failed to establish a new connection: [WinError 10061] 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다\"))",
-      "dom_snippet": "ctionError(\"HTTPSConnection(host='syllabus.kyoto-su.ac.jp', port=443): Failed to establish a new connection: [WinError 10061] 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다\")) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kyotosangyo\", \"engine\": \"jsp_session\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='syllabus.kyoto-su.ac.jp', port=443): Max retries exceeded with url: /syllabus_search/ (Caused by NewConnectionError(\\\"HTTPSConnection(host='syllabus.kyoto-su.ac.jp', port=443): Failed to establish a new connection: [WinError 10061] 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다\\\"))\", \"elapsed_sec\": 2.43}\n\n"
-    },
-    {
-      "univ_id": "konan",
-      "status": "blocked_3x",
-      "http_status": 200,
-      "final_url": "https://spoon.adm.konan-u.ac.jp/maintenance.html",
-      "crawled": 0,
-      "avg_detail_chars": 0,
-      "error": "empty_course_list",
-      "dom_snippet": "[FAILED] univ=konan engine=unipa_guest reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://spoon.adm.konan-u.ac.jp/maintenance.html\n  body[:500]='現在、甲南大学授業支援システム（My KONAN）はメンテナンス中です。\\n\\n毎日、深夜2時～5時30分はメンテナンスのため利用できません。\\n\\n甲南大学ホームページ\\n\\n甲南大学教務部'\n[SUMMARY_JSON] {\"univ_id\": \"konan\", \"engine\": \"unipa_guest\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://spoon.adm.konan-u.ac.jp/maintenance.html\", \"error\": \"empty_course_list\", \"elapsed_sec\": 2.8}\n\n"
-    },
-    {
-      "univ_id": "omu",
-      "status": "blocked_3x",
-      "http_status": null,
-      "final_url": "",
-      "crawled": 0,
-      "avg_detail_chars": 0,
-      "error": "HTTPSConnectionPool(host='catalog.sp.omu.ac.jp', port=443): Max retries exceeded with url: /robots.txt (Caused by ConnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x17068cee810>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)'))",
-      "dom_snippet": "onnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x17068cee810>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"omu\", \"engine\": \"excluded_outage_policy\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='catalog.sp.omu.ac.jp', port=443): Max retries exceeded with url: /robots.txt (Caused by ConnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x17068cee810>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.05}\n\n"
+      "dom_snippet": "[FAILED] univ=tus engine=unipa_guest reason=Page.goto: Timeout 20000ms exceeded.\nCall log:\n  - navigating to \"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\", waiting until \"domcontentloaded\"\n courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"tus\", \"engine\": \"unipa_guest\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"Page.goto: Timeout 20000ms exceeded.\\nCall log:\\n  - navigating to \\\"https://class.admin.tus.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006\\\", waiting until \\\"domcontentloaded\\\"\\n\", \"elapsed_sec\": 22.26}\n\n"
     },
     {
       "univ_id": "kumamoto",
       "status": "blocked_3x",
+      "classification": "EXTERNAL_GEO_OR_NETWORK_TIMEOUT",
       "http_status": null,
       "final_url": "",
       "crawled": 0,
       "avg_detail_chars": 0,
-      "error": "HTTPSConnectionPool(host='syllabus.kumamoto-u.ac.jp', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x2758c29e050>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)'))",
-      "dom_snippet": "tError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x2758c29e050>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kumamoto\", \"engine\": \"static_ssr_get\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='syllabus.kumamoto-u.ac.jp', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x2758c29e050>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.05}\n\n"
+      "error": "HTTPSConnectionPool(host='syllabus.kumamoto-u.ac.jp', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x1b94ff799d0>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)'))",
+      "dom_snippet": "tError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x1b94ff799d0>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kumamoto\", \"engine\": \"static_ssr_get\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='syllabus.kumamoto-u.ac.jp', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='syllabus.kumamoto-u.ac.jp', port=443) at 0x1b94ff799d0>, 'Connection to syllabus.kumamoto-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.23}\n\n"
     },
     {
-      "univ_id": "chibatech",
+      "univ_id": "omu",
       "status": "blocked_3x",
-      "http_status": 503,
-      "final_url": "https://portal.chibatech.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml",
+      "classification": "BYOD_POLICY_EXCLUDED (robots.txt prohibits AI/automated scraping; catalog.sp.omu.ac.jp timed out)",
+      "http_status": null,
+      "final_url": "",
       "crawled": 0,
       "avg_detail_chars": 0,
-      "error": "empty_course_list",
-      "dom_snippet": "[FAILED] univ=chibatech engine=unipa_guest reason=empty_course_list courses=0 avg_chars=0 status_code=503 final_url=https://portal.chibatech.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml\n  body[:500]='申し訳ございません。ただいまサービス停止中です。（毎日 AM2：00～5：00）'\n[SUMMARY_JSON] {\"univ_id\": \"chibatech\", \"engine\": \"unipa_guest\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 503, \"final_url\": \"https://portal.chibatech.ac.jp/uprx/up/pk/pky501/Pky50101.xhtml\", \"error\": \"empty_course_list\", \"elapsed_sec\": 4.09}\n\n"
+      "error": "HTTPSConnectionPool(host='catalog.sp.omu.ac.jp', port=443): Max retries exceeded with url: /robots.txt (Caused by ConnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x2419cdf3dd0>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)'))",
+      "dom_snippet": "onnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x2419cdf3dd0>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"omu\", \"engine\": \"excluded_outage_policy\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='catalog.sp.omu.ac.jp', port=443): Max retries exceeded with url: /robots.txt (Caused by ConnectTimeoutError(<HTTPSConnection(host='catalog.sp.omu.ac.jp', port=443) at 0x2419cdf3dd0>, 'Connection to catalog.sp.omu.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.69}\n\n"
     }
   ]
 }

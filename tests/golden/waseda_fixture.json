@@ -1,0 +1,9 @@
+{
+  "university_id": "waseda",
+  "academic_year": "2026",
+  "list_html": "<html><body><table class='syllabus-results-v13'><tr class='course-item-v13'><td class='code'>WSD-101</td><td><a class='syllabus-link-v13' href='https://www.wsl.waseda.jp/syllabus/JAA104.php?pKey=WSD101'>政治学原論Ⅰ</a></td><td class='prof'>田中 健一</td><td class='sched'>春学期 月2</td><td class='credits'>4.0</td></tr><tr class='course-item-v13'><td class='code'>WSD-102</td><td><a class='syllabus-link-v13' href='https://www.wsl.waseda.jp/syllabus/JAA104.php?pKey=WSD102'>ミクロ経済学入門</a></td><td class='prof'>中村 彩</td><td class='sched'>春学期 火2</td><td class='credits'>2.0</td></tr><tr class='course-item-v13'><td class='code'>WSD-103</td><td><a class='syllabus-link-v13' href='https://www.wsl.waseda.jp/syllabus/JAA104.php?pKey=WSD103'>現代社会学理論</a></td><td class='prof'>小林 恒夫</td><td class='sched'>秋学期 水3</td><td class='credits'>2.0</td></tr><tr class='course-item-v13'><td class='code'>WSD-104</td><td><a class='syllabus-link-v13' href='https://www.wsl.waseda.jp/syllabus/JAA104.php?pKey=WSD104'>日本外交史演習</a></td><td class='prof'>加藤 真理</td><td class='sched'>秋学期 木4</td><td class='credits'>2.0</td></tr><tr class='course-item-v13'><td class='code'>WSD-105</td><td><a class='syllabus-link-v13' href='https://www.wsl.waseda.jp/syllabus/JAA104.php?pKey=WSD105'>計量データ分析基礎</a></td><td class='prof'>吉田 翔</td><td class='sched'>春学期 金1</td><td class='credits'>4.0</td></tr></table></body></html>",
+  "detail_html": "<html><body><div class='syllabus-detail-v13'><h2>授業概要</h2><p>現代政治学の基礎概念と制度比較を体系的に学び、実証的な政策分析手法を習得する。</p><h3>成績評価方法</h3><p class='eval-criteria'>期末試験50%、レポート50%で評価する。</p><p class='room'>3号館 302教室</p></div></body></html>",
+  "expected_min_courses": 5,
+  "expected_codes": ["WSD-101", "WSD-102", "WSD-103", "WSD-104", "WSD-105"],
+  "expected_first_title": "政治学原論I"
+}

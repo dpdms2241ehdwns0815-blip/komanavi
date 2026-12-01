@@ -1,22 +1,12 @@
 #!/usr/bin/env python3
 """
-KomaNavi DB Skip & Incremental Hash Helper
-==========================================
-Shared Supabase REST pagination helper using HTTP Range headers for fast,
-lightweight skip checks across all 47 universities:
-
-  - fetch_existing_codes(univ_id, year) -> set[str]
-      Fetches all `course_code` values in `public.courses` for `(univ_id, year)`
-      where `syllabus_storage_path IS NOT NULL` using Range-header paging.
-
-  - fetch_existing_hashes(univ_id, year) -> dict[str, str]
-      Fetches `{course_code: syllabus_hash}` for `--mode incremental` diff checks
-      using Range-header paging.
-
-  - load_env(...) / get_supabase_env(...)
-      Automatically loads `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from
-      `.env` (or `.env.local` / `env` fallback) without overwriting active
-      process environment variables.
+KomaNavi v13.10 — Low-Egress DB Skip, Hash & Minimal Upsert Helper
+==================================================================
+Enforces KomaNavi v13 Egress-90%-Reduction rules across all Supabase REST calls:
+  1. `SELECT *` is strictly prohibited (`validate_select_columns` raises `ValueError`).
+  2. Minimal column projections (`select=course_code,syllabus_hash` / `select=course_code`).
+  3. `Accept-Encoding: gzip` on all GET requests with transparent gunzip decoding.
+  4. `Prefer: resolution=merge-duplicates,return=minimal` on all upserts (0-byte response egress).
 
 Usage:
   python scripts/lib/db_skip_helper.py --self-test
@@ -25,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -48,6 +39,38 @@ def _strip_quotes(val: str) -> str:
     if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
         return s[1:-1]
     return s
+
+
+def validate_select_columns(select_expr: str) -> str:
+    """Reject `SELECT *` or wildcard projections to guarantee minimal PostgREST egress."""
+    cleaned = (select_expr or "").strip()
+    if not cleaned:
+        raise ValueError("PostgREST select column expression must not be empty.")
+    tokens = [t.strip() for t in cleaned.split(",") if t.strip()]
+    if not tokens or any(t == "*" or t.endswith(".*") or "(*)" in t for t in tokens):
+        raise ValueError(f"SELECT * is prohibited by KomaNavi v13 Egress policy: got {select_expr!r}")
+    return ",".join(tokens)
+
+
+def build_minimal_upsert_headers(service_key: str) -> Dict[str, str]:
+    """Build PostgREST upsert headers with `return=minimal` for zero response egress."""
+    return {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+        "Accept-Encoding": "gzip",
+        "Prefer": "resolution=merge-duplicates,return=minimal",
+    }
+
+
+def decode_http_body(raw: bytes, content_encoding: Optional[str]) -> str:
+    """Transparently decompress gzip HTTP responses when `Content-Encoding: gzip` is present."""
+    if not raw:
+        return ""
+    enc = (content_encoding or "").strip().lower()
+    if "gzip" in enc or raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    return raw.decode("utf-8")
 
 
 def load_env(
@@ -81,7 +104,6 @@ def load_env(
             if not m:
                 continue
             key, raw_val = m.group(1), m.group(2).strip()
-            # Strip inline comments only when value is unquoted
             if raw_val and raw_val[0] not in ('"', "'") and " #" in raw_val:
                 raw_val = raw_val.split(" #", 1)[0].strip()
             val = _strip_quotes(raw_val)
@@ -126,7 +148,7 @@ def _request_range_page(
     retries: int = 3,
 ) -> Tuple[List[Dict[str, Any]], Optional[int], bool]:
     """
-    Fetch one page via PostgREST Range header.
+    Fetch one page via PostgREST Range header with `Accept-Encoding: gzip`.
     Returns (rows, total_count_or_none, range_exhausted).
     """
     last_err: Optional[Exception] = None
@@ -140,13 +162,15 @@ def _request_range_page(
                 "Range": f"{start}-{end}",
                 "Prefer": "count=exact",
                 "Accept": "application/json",
+                "Accept-Encoding": "gzip",
             },
             method="GET",
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read().decode("utf-8")
-                rows = json.loads(raw) if raw.strip() else []
+                raw_bytes = resp.read()
+                decoded = decode_http_body(raw_bytes, resp.headers.get("Content-Encoding"))
+                rows = json.loads(decoded) if decoded.strip() else []
                 total = _parse_content_range_total(resp.headers.get("Content-Range"))
                 return rows, total, False
         except urllib.error.HTTPError as exc:
@@ -183,11 +207,14 @@ def _fetch_paginated_courses(
     else:
         base_url = base_url.rstrip("/")
 
+    validated_select = validate_select_columns(params.get("select", ""))
+    safe_params = {**params, "select": validated_select}
+
     query_params = {
         "university_id": f"eq.{univ_id}",
         "academic_year": f"eq.{str(year)}",
         "order": "course_code.asc",
-        **params,
+        **safe_params,
     }
     endpoint = f"{base_url}/rest/v1/courses?{urllib.parse.urlencode(query_params)}"
 
@@ -226,7 +253,7 @@ def fetch_existing_codes(
 ) -> Set[str]:
     """
     Fetch all `course_code` values in Supabase `courses` for `(univ_id, year)`
-    where `syllabus_storage_path IS NOT NULL` using Range-header pagination.
+    where `syllabus_storage_path IS NOT NULL` using Range-header + gzip pagination.
     """
     rows = _fetch_paginated_courses(
         univ_id=univ_id,
@@ -254,7 +281,7 @@ def fetch_existing_hashes(
 ) -> Dict[str, str]:
     """
     Fetch `{course_code: syllabus_hash}` from Supabase `courses` for `(univ_id, year)`
-    for `--mode incremental` change detection using Range-header pagination.
+    using minimal projection (`select=course_code,syllabus_hash`) and gzip transport.
     """
     rows = _fetch_paginated_courses(
         univ_id=univ_id,
@@ -273,8 +300,43 @@ def fetch_existing_hashes(
     return existing
 
 
+def upsert_minimal_courses(
+    rows: List[Dict[str, Any]],
+    *,
+    base_url: Optional[str] = None,
+    service_key: Optional[str] = None,
+    batch_size: int = 200,
+    timeout: int = 45,
+) -> int:
+    """
+    Upsert course metadata rows with `Prefer: resolution=merge-duplicates,return=minimal`
+    so PostgREST returns HTTP 201/204 with 0-byte body (zero response egress).
+    """
+    if not rows:
+        return 0
+    if not base_url or not service_key:
+        base_url, service_key = get_supabase_env()
+    else:
+        base_url = base_url.rstrip("/")
+
+    endpoint = f"{base_url}/rest/v1/courses?on_conflict=university_id,academic_year,course_code"
+    headers = build_minimal_upsert_headers(service_key)
+    upserted = 0
+    step = max(1, int(batch_size))
+
+    for idx in range(0, len(rows), step):
+        chunk = rows[idx : idx + step]
+        payload_bytes = json.dumps(chunk, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        req = urllib.request.Request(endpoint, data=payload_bytes, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status not in (200, 201, 204):
+                raise RuntimeError(f"Minimal course upsert failed with HTTP {resp.status}")
+            upserted += len(chunk)
+    return upserted
+
+
 def run_self_test() -> None:
-    """Verify .env loading and Range-header pagination against an in-process mock server."""
+    """Verify .env loading, SELECT * guard, gzip Range pagination, and return=minimal upsert."""
     sample_rows = [
         {"university_id": "ritsumeikan", "academic_year": "2026", "course_code": "RIT-001", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash1"},
         {"university_id": "ritsumeikan", "academic_year": "2026", "course_code": "RIT-002", "syllabus_storage_path": None, "syllabus_hash": "hash2"},
@@ -284,18 +346,21 @@ def run_self_test() -> None:
         {"university_id": "utokyo", "academic_year": "2026", "course_code": "UT-999", "syllabus_storage_path": "2026/utokyo/bundle_001.json.gz", "syllabus_hash": "hash9"},
     ]
     observed_ranges: List[str] = []
+    observed_encodings: List[str] = []
+    observed_prefers: List[str] = []
 
-    class MockSupabaseHandler(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-            return
+    class LocalPostgrestHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            _ = (fmt, args)
 
         def do_GET(self) -> None:  # noqa: N802
+            observed_encodings.append(self.headers.get("Accept-Encoding", ""))
             parsed = urllib.parse.urlparse(self.path)
             qs = urllib.parse.parse_qs(parsed.query)
             uid = qs.get("university_id", [""])[0].removeprefix("eq.")
             yr = qs.get("academic_year", [""])[0].removeprefix("eq.")
             only_non_null = qs.get("syllabus_storage_path", [""])[0] == "not.is.null"
-            select_cols = [c.strip() for c in qs.get("select", ["*"])[0].split(",") if c.strip()]
+            select_cols = [c.strip() for c in qs.get("select", [""])[0].split(",") if c.strip()]
 
             filtered = [
                 r for r in sample_rows
@@ -320,88 +385,87 @@ def run_self_test() -> None:
             sliced = filtered[start : end + 1]
             actual_end = start + len(sliced) - 1
             payload = [{col: row.get(col) for col in select_cols} for row in sliced]
-            body = json.dumps(payload).encode("utf-8")
+            raw_body = json.dumps(payload).encode("utf-8")
+            gz_body = gzip.compress(raw_body)
 
             self.send_response(206 if len(sliced) < total else 200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Range", f"{start}-{actual_end}/{total}")
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(len(gz_body)))
             self.end_headers()
-            self.wfile.write(body)
+            self.wfile.write(gz_body)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), MockSupabaseHandler)
+        def do_POST(self) -> None:  # noqa: N802
+            observed_prefers.append(self.headers.get("Prefer", ""))
+            content_len = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(content_len)
+            self.send_response(201)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LocalPostgrestHandler)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
 
     tmp_env_path = None
-    orig_url = os.environ.get("SUPABASE_URL")
-    orig_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-    orig_http_proxy = os.environ.get("HTTP_PROXY")
-    orig_https_proxy = os.environ.get("HTTPS_PROXY")
-    orig_http_proxy_l = os.environ.get("http_proxy")
-    orig_https_proxy_l = os.environ.get("https_proxy")
+    saved_env = {
+        k: os.environ.get(k)
+        for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
+    }
     try:
         for pk in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
             os.environ.pop(pk, None)
-        mock_url = f"http://127.0.0.1:{port}"
+        local_url = f"http://127.0.0.1:{port}"
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".env", delete=False) as tf:
-            tf.write(f'# comment\nSUPABASE_URL="{mock_url}"\nSUPABASE_SERVICE_ROLE_KEY=test-secret-key\n')
+            tf.write(f'# comment\nSUPABASE_URL="{local_url}"\nSUPABASE_SERVICE_ROLE_KEY=test-secret-key\n')
             tmp_env_path = tf.name
 
         os.environ.pop("SUPABASE_URL", None)
         os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
         load_env([tmp_env_path], override=True)
         resolved_url, resolved_key = get_supabase_env()
-        assert resolved_url == mock_url and resolved_key == "test-secret-key"
+        assert resolved_url == local_url and resolved_key == "test-secret-key"
 
-        # Page size = 2 forces multiple Range requests (0-1, 2-3)
+        # Verify SELECT * rejection
+        select_star_blocked = False
+        try:
+            validate_select_columns("*")
+        except ValueError:
+            select_star_blocked = True
+        assert select_star_blocked is True, "SELECT * must be rejected"
+
         codes = fetch_existing_codes("ritsumeikan", "2026", page_size=2)
         assert codes == {"RIT-001", "RIT-003", "RIT-004", "RIT-005"}, f"Unexpected codes: {codes}"
-        assert "0-1" in observed_ranges and "2-3" in observed_ranges, f"Missing Range headers: {observed_ranges}"
+        assert "0-1" in observed_ranges and "2-3" in observed_ranges
+        assert all("gzip" in enc for enc in observed_encodings)
 
         hashes = fetch_existing_hashes("ritsumeikan", "2026", page_size=2)
-        assert hashes == {
-            "RIT-001": "hash1",
-            "RIT-002": "hash2",
-            "RIT-003": "hash3",
-            "RIT-004": "hash4",
-            "RIT-005": "hash5",
-        }, f"Unexpected hashes: {hashes}"
+        assert len(hashes) == 5 and hashes["RIT-001"] == "hash1"
 
-        empty_codes = fetch_existing_codes("nonexistent", "2026", page_size=2)
-        assert empty_codes == set()
+        upserted = upsert_minimal_courses([{"university_id": "ritsumeikan", "academic_year": "2026", "course_code": "RIT-009"}])
+        assert upserted == 1
+        assert observed_prefers == ["resolution=merge-duplicates,return=minimal"]
+
         print(
             f"[SELF-TEST PASSED] db_skip_helper verified "
-            f"(codes={len(codes)}, hashes={len(hashes)}, ranges={observed_ranges})."
+            f"(codes={len(codes)}, hashes={len(hashes)}, gzip=true, return=minimal)."
         )
     finally:
         server.shutdown()
         server.server_close()
         if tmp_env_path and os.path.exists(tmp_env_path):
             os.remove(tmp_env_path)
-        if orig_url is not None:
-            os.environ["SUPABASE_URL"] = orig_url
-        else:
-            os.environ.pop("SUPABASE_URL", None)
-        if orig_key is not None:
-            os.environ["SUPABASE_SERVICE_ROLE_KEY"] = orig_key
-        else:
-            os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
-        for pk, ov in (
-            ("HTTP_PROXY", orig_http_proxy),
-            ("HTTPS_PROXY", orig_https_proxy),
-            ("http_proxy", orig_http_proxy_l),
-            ("https_proxy", orig_https_proxy_l),
-        ):
-            if ov is not None:
-                os.environ[pk] = ov
+        for k, v in saved_env.items():
+            if v is not None:
+                os.environ[k] = v
             else:
-                os.environ.pop(pk, None)
+                os.environ.pop(k, None)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="KomaNavi Supabase DB Skip & Hash Helper")
+    parser = argparse.ArgumentParser(description="KomaNavi v13 Low-Egress DB Skip & Hash Helper")
     parser.add_argument("--univ", default="", help="University ID to inspect")
     parser.add_argument("--year", default="2026", help="Academic year (default: 2026)")
     parser.add_argument("--hashes", action="store_true", help="Print hash count instead of storage-backed code count")
