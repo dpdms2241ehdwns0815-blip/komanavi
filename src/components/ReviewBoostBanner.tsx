@@ -33,8 +33,8 @@ export function ReviewBoostBanner({ status, onOpenWrite }: ReviewBoostBannerProp
               }`}
             />
           ))}
-          <span className="text-[11px] font-bold text-[#111111] truncate">
-            {`あと${remainingNeeded}件のレビューで「コマ友 10いいね」獲得`}
+          <span className="text-[11px] font-bold text-[#111111] leading-snug">
+            {`あと${remainingNeeded}件で「コマ友 +10いいね」獲得`}
           </span>
         </div>
         <div className="text-[9.5px] text-[#71717A]">

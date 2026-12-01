@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -28,7 +28,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-course-search',
     tag: '講義検索',
     title: '① 講義・教授を検索しよう',
-    speech: 'ようこそ！まずはこの「講義検索バー」をタップしてみよう。みんなの授業評価や過去問傾向がすぐ見つかるよ！',
+    speech: '「講義検索バー」をタップ！授業評価や過去問傾向がすぐ見つかるよ。',
     whatIsIt: '同じ大学の掲示板と講義データベースを横断検索できます。',
     operations: [
       {
@@ -43,7 +43,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-timetable-import',
     tag: '時間割取込',
     title: '② 時間割を1タップ取込',
-    speech: '時間割タブに来たね！右上の「管理・取込」を押すと、ポータルのスクショやPDFからAIが自動で時間割を組んでくれるよ！',
+    speech: '右上の「管理・取込」でスクショ・PDFから時間割を一括登録できるよ！',
     whatIsIt: '時間割画像・PDFやテキスト貼付で一括登録できます。',
     operations: [
       {
@@ -58,11 +58,11 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-timetable-course',
     tag: '講義詳細',
     title: '③ 講義カードを開いてみよう',
-    speech: '次は時間割の講義ブロックをどれか1つタップしてみて！単位防衛や持ち込み物・シラバス要約をチェックできるよ！',
+    speech: '時間割の講義をタップ！シラバス要約や欠席回数・持ち込み物を管理できるよ。',
     whatIsIt: '各講義の試験情報・評価比率・欠席数を管理できます。',
     operations: [
       {
-        tap: '登録済みの講義をタップ',
+        tap: '登録済みの講義または＋をタップ',
         result: '公式シラバス要点・持込ルール・レビュー詳細が開きます',
       },
     ],
@@ -73,11 +73,11 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-review-reward',
     tag: '10いいね特典',
     title: '④ レビュー3件でコマ友 10いいね',
-    speech: '実体験レビューを3件書くと「コマ友」で使える永久10いいねが自動付与！コマ友の初期登録前に達成しても自動で貯まるよ！',
+    speech: 'ここ！実体験レビューを3件書くと「コマ友」永久10いいねが自動でもらえるよ！',
     whatIsIt: '授業レビュー3件投稿で、コマ友の購入ストック +10いいねを獲得。',
     operations: [
       {
-        tap: '講義内の「あと3件のレビューで〜」を確認',
+        tap: '特典バナーを確認またはタップ',
         result: '15秒ガイドで3件投稿すると +10いいねが進呈されます',
       },
     ],
@@ -88,7 +88,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-map-radius',
     tag: 'マップ範囲',
     title: '⑤ 学内マップ公開範囲を切替',
-    speech: 'マップでは 500m / 1km / 1.5km の公開範囲を自由に切り替えられるよ。気になる範囲ボタンをタップしてみよう！',
+    speech: 'マップの公開範囲を 500m・1km・1.5km からタップで切り替えられるよ！',
     whatIsIt: 'キャンパス周辺にいる友だちとの距離感を安全に調整できます。',
     operations: [
       {
@@ -99,15 +99,15 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
   },
   {
     id: 'komatomo',
-    chapterIdx: 4,
+    chapterIdx: 3,
     targetId: 'tutorial-komatomo-entry',
     tag: 'コマ友',
     title: '⑥ コマ友で仲間を探そう',
-    speech: '最後はここ！同じ講義・空きコマ・好みカードで学内の友だちとつながれる「コマ友」だよ。右下のアイコンでスタート！',
+    speech: '最後は右下の「コマ友」をタップ！空きコマや好みが合う学内の仲間とつながろう！',
     whatIsIt: '同じ大学の学生同士で安全に出会えるキャンパス専用マッチです。',
     operations: [
       {
-        tap: '「コマ友」またはカードをタップ',
+        tap: '右下の「コマ友」アイコンをタップ',
         result: '初期プロフィール登録（写真2枚＋自己紹介）から利用開始できます',
       },
     ],
@@ -168,7 +168,7 @@ export function TutorialOverlay({
           </div>
 
           <div className="mt-3 space-y-2.5">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {INTERACTIVE_TUTORIAL_STEPS.map((step, i) => {
                 const active = selectedQuest === i;
                 return (
@@ -176,7 +176,7 @@ export function TutorialOverlay({
                     key={step.id}
                     type="button"
                     onClick={() => setSelectedQuest(i)}
-                    className={`px-2.5 py-1 rounded-full border text-[10px] font-bold shrink-0 smooth-tap ${
+                    className={`px-2 py-1.5 rounded-xl border text-[10px] font-bold text-center truncate smooth-tap ${
                       active
                         ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
                         : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
@@ -188,9 +188,9 @@ export function TutorialOverlay({
               })}
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
               <div className="text-[13px] font-bold text-[#111111]">{activeStep.title}</div>
-              <p className="text-[11px] text-[#111111]/85 leading-[1.6]">{activeStep.speech}</p>
+              <p className="text-[11.5px] text-[#111111]/85 leading-[1.55]">{activeStep.speech}</p>
             </div>
           </div>
 
@@ -223,14 +223,15 @@ interface TutorialLiveCoachHudProps {
   customPhotoUrl: string | null;
   onPrev: () => void;
   onCompleteStepAndNext: () => void;
+  onOpenSampleCourseDetail?: () => void;
   onSkip: () => void;
 }
 
 /**
  * Participatory Game Coach Overlay:
  * Highlights the real DOM button with a glowing ring + dark spotlight backdrop,
- * displays mascot dialogue on the opposite half of the screen,
- * and advances automatically when the user taps the target button itself.
+ * auto-scrolls newly revealed targets into view, adapts dialogue dynamically
+ * to the live UI state, and advances automatically when the user taps the target button.
  */
 export function TutorialLiveCoachHud({
   stepIdx,
@@ -238,6 +239,7 @@ export function TutorialLiveCoachHud({
   customPhotoUrl,
   onPrev,
   onCompleteStepAndNext,
+  onOpenSampleCourseDetail,
   onSkip,
 }: TutorialLiveCoachHudProps) {
   const step = INTERACTIVE_TUTORIAL_STEPS[stepIdx] ?? INTERACTIVE_TUTORIAL_STEPS[0];
@@ -246,52 +248,159 @@ export function TutorialLiveCoachHud({
   const isLast = stepIdx >= INTERACTIVE_TUTORIAL_STEPS.length - 1;
 
   const [targetRect, setTargetRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+  const [shellBounds, setShellBounds] = useState<{ left: number; right: number }>({ left: 0, right: 430 });
+  const [isEmptyTimetableSlot, setIsEmptyTimetableSlot] = useState(false);
   const [justTapped, setJustTapped] = useState(false);
 
+  const tappedGuardRef = useRef(false);
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrolledElementRef = useRef<HTMLElement | null>(null);
+  const onNextRef = useRef(onCompleteStepAndNext);
+  onNextRef.current = onCompleteStepAndNext;
+
   useEffect(() => {
+    setTargetRect(null);
     setJustTapped(false);
+    tappedGuardRef.current = false;
+    scrolledElementRef.current = null;
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+
     let raf = 0;
+    let lastSig = '';
+    let lastShellSig = '';
+    let lastEmpty = false;
 
     const measure = () => {
+      const shellEl = document.getElementById('komanavi-modal-root');
+      const sRect = shellEl?.getBoundingClientRect();
+      const sLeft = sRect && sRect.width > 0 ? Math.round(sRect.left) : 0;
+      const sRight = sRect && sRect.width > 0 ? Math.round(sRect.right) : window.innerWidth;
+      const shellSig = `${sLeft}:${sRight}`;
+      if (shellSig !== lastShellSig) {
+        lastShellSig = shellSig;
+        setShellBounds({ left: sLeft, right: sRight });
+      }
+
       const els = Array.from(document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${step.targetId}"]`));
-      const visible = els.find((el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
-      });
-      if (visible) {
-        const r = visible.getBoundingClientRect();
-        setTargetRect({
-          top: Math.max(4, r.top - 4),
-          left: Math.max(4, r.left - 4),
-          width: r.width + 8,
-          height: r.height + 8,
-        });
+      const target =
+        els.find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        }) ?? null;
+
+      if (target) {
+        if (scrolledElementRef.current !== target) {
+          scrolledElementRef.current = target;
+          const rCheck = target.getBoundingClientRect();
+          if (rCheck.top < 72 || rCheck.bottom > window.innerHeight - 130) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+        const emptyFlag = target.dataset.tutorialEmptySlot === 'true';
+        if (emptyFlag !== lastEmpty) {
+          lastEmpty = emptyFlag;
+          setIsEmptyTimetableSlot(emptyFlag);
+        }
+
+        const r = target.getBoundingClientRect();
+        const inView = r.bottom > 8 && r.top < window.innerHeight - 8;
+        if (inView) {
+          const top = Math.max(4, Math.round(r.top - 4));
+          const left = Math.max(4, Math.round(r.left - 4));
+          const width = Math.max(16, Math.round(r.width + 8));
+          const height = Math.max(16, Math.round(r.height + 8));
+          const sig = `${top}:${left}:${width}:${height}`;
+          if (sig !== lastSig) {
+            lastSig = sig;
+            setTargetRect({ top, left, width, height });
+          }
+        } else if (lastSig !== '') {
+          lastSig = '';
+          setTargetRect(null);
+        }
       } else {
-        setTargetRect(null);
+        if (lastEmpty) {
+          lastEmpty = false;
+          setIsEmptyTimetableSlot(false);
+        }
+        if (lastSig !== '') {
+          lastSig = '';
+          setTargetRect(null);
+        }
       }
       raf = requestAnimationFrame(measure);
     };
 
     raf = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(raf);
-  }, [step.targetId]);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (advanceTimerRef.current) {
+        clearTimeout(advanceTimerRef.current);
+        advanceTimerRef.current = null;
+      }
+    };
+  }, [step.targetId, stepIdx]);
 
   useEffect(() => {
     const onCaptureClick = (ev: MouseEvent) => {
+      if (tappedGuardRef.current) return;
       const node = ev.target as HTMLElement | null;
       if (!node) return;
-      const hit = node.closest(`[data-tutorial-target="${step.targetId}"]`);
+      const hit = node.closest(`[data-tutorial-target="${step.targetId}"]`) as HTMLElement | null;
       if (!hit) return;
+
+      // Prevent temporary modal pop-and-close flicker on steps that advance to a different view,
+      // while letting live actions (opening a real course detail, toggling map radius, opening KomaTomo) run.
+      const isEmptyCourseTap = step.id === 'timetable_course' && hit.dataset.tutorialEmptySlot === 'true';
+      if (
+        step.id === 'board_search' ||
+        step.id === 'timetable_import' ||
+        isEmptyCourseTap ||
+        step.id === 'review_reward'
+      ) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+
+      tappedGuardRef.current = true;
       setJustTapped(true);
-      setTimeout(() => {
-        onCompleteStepAndNext();
-      }, 420);
+      advanceTimerRef.current = setTimeout(() => {
+        onNextRef.current();
+      }, 220);
     };
     document.addEventListener('click', onCaptureClick, true);
     return () => document.removeEventListener('click', onCaptureClick, true);
-  }, [step.targetId, onCompleteStepAndNext]);
+  }, [step.targetId, step.id]);
 
-  const placeCardAtTop = Boolean(targetRect && targetRect.top > window.innerHeight * 0.48);
+  // Context-aware dialogue matching current UI state
+  const dynamicSpeech = (() => {
+    if (step.id === 'timetable_course' && isEmptyTimetableSlot) {
+      return 'まだ時間割が空だね！光っている「＋」を押すと講義を検索してすぐ追加できるよ！';
+    }
+    if (step.id === 'review_reward' && !targetRect) {
+      return '講義詳細の中の特典バナーを見てみよう！下のボタンから今すぐサンプル講義を開けるよ。';
+    }
+    return step.speech;
+  })();
+
+  const placeCardAtTop = Boolean(targetRect && targetRect.top > window.innerHeight * 0.45);
+  const placeBadgeBelow = Boolean(
+    targetRect &&
+      (step.id === 'board_search' ||
+        step.id === 'timetable_import' ||
+        step.id === 'map_radius' ||
+        targetRect.top < 140)
+  );
+  const badgeHorizontalClass = targetRect
+    ? targetRect.left + targetRect.width / 2 > shellBounds.right - 95
+      ? 'right-0'
+      : targetRect.left + targetRect.width / 2 < shellBounds.left + 95
+        ? 'left-0'
+        : 'left-1/2 -translate-x-1/2'
+    : 'left-1/2 -translate-x-1/2';
 
   return (
     <ModalPortal>
@@ -305,26 +414,26 @@ export function TutorialLiveCoachHud({
               left: `${targetRect.left}px`,
               width: `${targetRect.width}px`,
               height: `${targetRect.height}px`,
-              boxShadow: '0 0 0 9999px rgba(17, 17, 17, 0.54), 0 0 0 3px #10B981, 0 0 22px 4px rgba(16, 185, 129, 0.55)',
+              boxShadow: '0 0 0 9999px rgba(17, 17, 17, 0.50), 0 0 0 3px #10B981, 0 0 22px 4px rgba(16, 185, 129, 0.55)',
             }}
           >
             <div
-              className="absolute -top-7 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#10B981] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shadow-md animate-bounce"
+              className={`absolute ${placeBadgeBelow ? '-bottom-7' : '-top-7'} ${badgeHorizontalClass} px-2.5 py-0.5 rounded-full bg-[#10B981] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shadow-md animate-bounce`}
             >
               {justTapped ? '✓ ナイス！' : '👇 ここをタップ！'}
             </div>
           </div>
         ) : (
-          <div className="fixed inset-0 bg-[#111111]/40 pointer-events-none" />
+          <div className="fixed inset-0 bg-[#111111]/45 pointer-events-none" />
         )}
 
         {/* Mascot Speech Bubble Coach Card */}
         <div
-          className={`fixed left-1/2 -translate-x-1/2 w-[min(92vw,390px)] pointer-events-auto transition-all ${
+          className={`fixed inset-x-0 flex justify-center px-3 pointer-events-none transition-all ${
             placeCardAtTop ? 'top-[max(14px,env(safe-area-inset-top,14px))]' : 'bottom-[max(76px,calc(68px+env(safe-area-inset-bottom,0px)))]'
           }`}
         >
-          <div className="p-3.5 rounded-3xl bg-[#FFFFFF] border-[1.5px] border-[#111111] shadow-[0_18px_40px_-10px_rgba(17,17,17,0.45)] space-y-2.5 anim-up">
+          <div className="w-full max-w-[390px] pointer-events-auto p-3.5 rounded-3xl bg-[#FFFFFF] border-[1.5px] border-[#111111] shadow-[0_18px_40px_-10px_rgba(17,17,17,0.45)] space-y-2.5 anim-up">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <UserAvatar doodleIdx={mascotIdx} sizeClass="w-10 h-10 shrink-0" />
@@ -347,9 +456,19 @@ export function TutorialLiveCoachHud({
               </button>
             </div>
 
-            <div className="p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11.5px] text-[#111111] leading-[1.6]">
-              「{step.speech}」
+            <div className="p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11.5px] text-[#111111] leading-[1.55]">
+              {dynamicSpeech}
             </div>
+
+            {step.id === 'review_reward' && !targetRect && onOpenSampleCourseDetail && (
+              <button
+                type="button"
+                onClick={onOpenSampleCourseDetail}
+                className="w-full py-2 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
+              >
+                講義ページを開いて特典を見る ›
+              </button>
+            )}
 
             <div className="flex items-center gap-1">
               {INTERACTIVE_TUTORIAL_STEPS.map((s, idx) => (
@@ -380,6 +499,50 @@ export function TutorialLiveCoachHud({
               </button>
             </div>
           </div>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}
+
+interface TutorialCompleteBannerProps {
+  doodleIdx: number;
+  customPhotoUrl: string | null;
+  onClose: () => void;
+}
+
+export function TutorialCompleteBanner({
+  doodleIdx,
+  customPhotoUrl,
+  onClose,
+}: TutorialCompleteBannerProps) {
+  const mascotIdx = customPhotoUrl ? 0 : doodleIdx;
+  const mascot = DOODLE_LIST[mascotIdx] ?? DOODLE_LIST[0];
+
+  useEffect(() => {
+    const timer = setTimeout(onClose, 4500);
+    return () => clearTimeout(timer);
+  }, [onClose]);
+
+  return (
+    <ModalPortal>
+      <div className="fixed bottom-[max(76px,calc(68px+env(safe-area-inset-bottom,0px)))] inset-x-0 z-[75] flex justify-center px-3 pointer-events-none">
+        <div className="w-full max-w-[370px] pointer-events-auto px-3.5 py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] shadow-xl border border-[#27272A] flex items-center justify-between gap-2.5 anim-up">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <UserAvatar doodleIdx={mascotIdx} sizeClass="w-8 h-8 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[11.5px] font-bold truncate">チュートリアル完了！コマナビを活用しよう 🎉</div>
+              <div className="text-[10px] text-[#A1A1AA] truncate">{mascot.name} · いつでもマイページから見直せます</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-6 h-6 rounded-full bg-[#27272A] text-[#FFFFFF] text-[10px] shrink-0"
+            aria-label="閉じる"
+          >
+            ✕
+          </button>
         </div>
       </div>
     </ModalPortal>

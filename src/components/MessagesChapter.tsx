@@ -8,6 +8,7 @@ import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichCh
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { formatMeetupPreview } from '@/lib/meetupMessage';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { ChatMessage, DmThread, FriendNote, KomaProfile, MsgFilter, UniversityName } from '@/types/komanavi';
 
@@ -22,6 +23,7 @@ interface MessagesChapterProps {
   dmThreads: DmThread[];
   komaProfiles?: KomaProfile[];
   myCourseNames?: string[];
+  mapCenter?: [number, number];
   activeThreadId: string | null;
   officialAccountVerified?: boolean;
   showDelayedTip?: boolean;
@@ -316,7 +318,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                 </div>
                 <div className="flex items-center justify-between gap-2 mt-0.5">
                   <p className={`text-[12px] truncate ${th.unread ? 'font-semibold text-[#111111]' : 'text-[#71717A]'}`}>
-                    {lastMsg ? lastMsg.text : ''}
+                    {lastMsg ? formatMeetupPreview(lastMsg.text) : ''}
                   </p>
                   {th.unread && <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読" />}
                 </div>
@@ -397,6 +399,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
               <RichChatThreadView
                 threadId={activeThread.id}
                 userId={props.userId}
+                mapCenter={props.mapCenter}
                 partnerName={
                   activeThread.category === '公式・通知'
                     ? `${props.uni} 教務・学事通知`

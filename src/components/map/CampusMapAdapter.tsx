@@ -29,6 +29,8 @@ export interface CampusMapAdapterProps {
   pins: CampusMapPinItem[];
   activePinId: string | null;
   provider?: MapProvider;
+  pickerPin?: [number, number] | null;
+  onMapClick?: (lat: number, lng: number) => void;
   onSelectPin: (pinId: string) => void;
   onEngineChange?: (engine: MapProvider) => void;
 }
@@ -53,6 +55,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
     const onSelectPinRef = useRef(props.onSelectPin);
     onSelectPinRef.current = props.onSelectPin;
+    const onMapClickRef = useRef(props.onMapClick);
+    onMapClickRef.current = props.onMapClick;
     const onEngineChangeRef = useRef(props.onEngineChange);
     onEngineChangeRef.current = props.onEngineChange;
 
@@ -160,6 +164,24 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             }
           }
 
+          if (props.pickerPin) {
+            const pIcon = L.divIcon({
+              className: 'komanavi-picker-marker',
+              html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;">
+                <div style="padding:3px 9px;border-radius:9999px;background:#111111;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">待ち合わせピン</div>
+                <div style="width:16px;height:16px;margin-top:3px;border-radius:9999px;background:#10B981;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>
+              </div>`,
+              iconSize: [0, 0],
+            });
+            L.marker(props.pickerPin, { icon: pIcon }).addTo(map);
+          }
+
+          if (props.onMapClick) {
+            map.on('click', (ev) => {
+              onMapClickRef.current?.(ev.latlng.lat, ev.latlng.lng);
+            });
+          }
+
           map.fitBounds(outerCircleLayer.getBounds(), { padding: [22, 22] });
           invalidateTimer = setTimeout(() => {
             if (!disposed && leafletMapRef.current === map) {
@@ -188,6 +210,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       props.locationSharing,
       props.pins,
       props.activePinId,
+      props.pickerPin?.[0],
+      props.pickerPin?.[1],
     ]);
 
     return (

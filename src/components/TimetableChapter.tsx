@@ -675,9 +675,12 @@ export function TimetableChapter(props: TimetableChapterProps) {
               {DAYS.map((dayLabel, dayIdx) => {
                 const c = courses.find((x) => x.day === dayIdx && x.period === per.num);
                 if (!c) {
+                  const isEmptyTutorialSlot = courses.length === 0 && dayIdx === 0 && per.num === 2;
                   return (
                     <button
                       key={dayLabel}
+                      data-tutorial-target={isEmptyTutorialSlot ? 'tutorial-timetable-course' : undefined}
+                      data-tutorial-empty-slot={isEmptyTutorialSlot ? 'true' : undefined}
                       onClick={() => {
                         setAddMode('syllabus');
                         setNewColorIdx(pickDistinctDayColor(courses, dayIdx));
@@ -695,6 +698,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   <div
                     key={dayLabel}
                     data-tutorial-target="tutorial-timetable-course"
+                    data-tutorial-empty-slot="false"
                     onClick={() => {
                       setAiOutput(null);
                       setAiPrompt('');

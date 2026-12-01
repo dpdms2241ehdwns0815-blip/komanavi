@@ -26,6 +26,7 @@ import { ModalPortal } from '@/components/ModalPortal';
 import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { LIKE_PACK_CATALOG, SUPER_IINE_COST, getJstResetCountdownLabel } from '@/lib/iapService';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { formatMeetupPreview } from '@/lib/meetupMessage';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type {
   KomaPhotoItem,
@@ -49,6 +50,7 @@ interface KomaTomoChapterProps {
   myPrivateCustomCards: string[];
   myFreeSlotLabels?: string[];
   myCourseNames?: string[];
+  mapCenter?: [number, number];
   blockedUserIds?: string[];
   onBlockProfile?: (profileId: string, name: string) => void;
   dailyLikesUsed: number;
@@ -89,7 +91,7 @@ interface KomaTomoChapterProps {
   onToast?: (msg: string) => void;
 }
 
-type KomaTabMode = 'all' | 'konomi' | 'free' | 'study';
+type KomaTabMode = 'all' | 'konomi' | 'free';
 type KomaSortMode = 'recommended' | 'active' | 'shared_konomi' | 'newest';
 
 const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
@@ -218,7 +220,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [idBirthDate, setIdBirthDate] = useState('');
   const [aiVerifyStatus, setAiVerifyStatus] = useState<'unsubmitted' | 'ai_reviewing' | 'verified' | 'manual_review' | 'rejected'>('unsubmitted');
   const [aiVerifyReason, setAiVerifyReason] = useState<string | null>(null);
-  const [myNowSpot, setMyNowSpot] = useState<string | null>(null);
   const [myVoiceIntroUrl, setMyVoiceIntroUrl] = useState<string | null>(null);
   const [myVoiceDurationSec, setMyVoiceDurationSec] = useState<number>(0);
   const [voiceRecording, setVoiceRecording] = useState(false);
@@ -404,23 +405,11 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     }
   };
 
-  const handleSetNowCampusSpot = (spot: string | null) => {
-    const next = myNowSpot === spot ? null : spot;
-    setMyNowSpot(next);
-    if (isSupabaseConfigured && supabase && props.userId) {
-      void supabase.rpc('set_koma_now_status_v10', { p_spot: next });
-    }
-    props.onToast?.(next ? `「今すぐ${next}（2時間限定）」を公開しました` : '今すぐ合流ステータスを解除しました');
-  };
-
   const visibleProfiles = useMemo(() => {
     const list = props.profiles.filter((p) => {
       if (blockedSet.has(p.id) || skippedSet.has(p.id)) return false;
       if (tabMode === 'free' && p.freeMatch.length === 0) return false;
       if (tabMode === 'konomi' && getSharedOfficialCards(p).length === 0) return false;
-      if (tabMode === 'study' && getCommonCourseMatches(p).length === 0 && p.purposeBadge !== 'テスト勉強仲間') {
-        return false;
-      }
 
       if (excludeSameDeptAndYear && p.faculty === props.myFaculty && p.yearNum === myYearNum) {
         return false;
@@ -1212,36 +1201,12 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           </div>
         )}
 
-        {/* 2-Hour Live Campus Spot Quick Meetup Bar (#1) */}
-        <div data-no-chapter-swipe className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          <span className="text-[9.5px] font-bold text-[#71717A] whitespace-nowrap shrink-0">今すぐ合流 (2h):</span>
-          {['図書館', '生協カフェ', '学食'].map((spot) => {
-            const active = myNowSpot === spot;
-            return (
-              <button
-                key={spot}
-                type="button"
-                onClick={() => handleSetNowCampusSpot(spot)}
-                className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 smooth-tap ${
-                  active
-                    ? 'bg-[#10B981] border-[#10B981] text-[#FFFFFF]'
-                    : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111] hover:border-[#111111]'
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-[#FFFFFF]' : 'bg-[#10B981]'}`} />
-                <span>{spot}</span>
-              </button>
-            );
-          })}
-        </div>
-
         <div className="flex items-center justify-between gap-2">
           <div data-no-chapter-swipe className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {[
               { id: 'all' as const, label: 'すべて' },
               { id: 'konomi' as const, label: '好み一致' },
               { id: 'free' as const, label: '空きコマ合う' },
-              { id: 'study' as const, label: '履修・勉強仲間' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -1344,12 +1309,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                             className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857] text-[9px] font-bold shrink-0"
                           >
                             ✓ 本人確認済
-                          </span>
-                        )}
-                        {prof.nowCampusSpot && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#6EE7B7] text-[#065F46] text-[9px] font-bold shrink-0">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
-                            <span>今すぐ{prof.nowCampusSpot}</span>
                           </span>
                         )}
                         {prof.footprintAt && (
@@ -2305,42 +2264,19 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   ))}
                 </div>
 
-                {(sheetProfile.nowCampusSpot || sheetProfile.voiceIntroDurationSec || sheetProfile.icebreakerAnswer) && (
-                  <div className="space-y-2.5">
-                    {sheetProfile.nowCampusSpot && (
-                      <div className="p-3 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse shrink-0" />
-                          <span className="text-[11.5px] font-bold text-[#065F46] truncate">
-                            今すぐ合流可: {sheetProfile.nowCampusSpot}
-                          </span>
-                        </div>
-                        <span className="font-num text-[10px] font-bold text-[#047857] shrink-0">
-                          {sheetProfile.nowSpotExpiresLabel ?? '2時間限定'}
-                        </span>
-                      </div>
-                    )}
-                    {sheetProfile.voiceIntroDurationSec && (
-                      <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-[11px] font-bold text-[#111111]">ボイス自己紹介</div>
-                          <div className="font-num text-[9.5px] text-[#71717A]">{sheetProfile.voiceIntroDurationSec}秒クリップ</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleProfileVoicePlay(sheetProfile.id, sheetProfile.voiceIntroUrl)}
-                          className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold smooth-tap"
-                        >
-                          {playingVoiceProfId === sheetProfile.id ? '❚❚ 停止' : '▶ 再生する'}
-                        </button>
-                      </div>
-                    )}
-                    {sheetProfile.icebreakerAnswer && (
-                      <div className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7]">
-                        <div className="text-[10px] font-bold text-[#71717A]">2択アイスブレイク</div>
-                        <div className="text-[12px] font-semibold text-[#111111] mt-0.5">{sheetProfile.icebreakerAnswer}</div>
-                      </div>
-                    )}
+                {sheetProfile.voiceIntroDurationSec && (
+                  <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-bold text-[#111111]">ボイス自己紹介</div>
+                      <div className="font-num text-[9.5px] text-[#71717A]">{sheetProfile.voiceIntroDurationSec}秒クリップ</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleProfileVoicePlay(sheetProfile.id, sheetProfile.voiceIntroUrl)}
+                      className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold smooth-tap"
+                    >
+                      {playingVoiceProfId === sheetProfile.id ? '❚❚ 停止' : '▶ 再生する'}
+                    </button>
                   </div>
                 )}
               </div>
@@ -2417,7 +2353,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                       ? last.opened
                         ? '1回表示の写真 · 開封済み'
                         : '1回表示の写真 · 未確認'
-                      : last.text ?? ''
+                      : formatMeetupPreview(last.text ?? '')
                     : '';
                   return (
                     <div
@@ -2477,6 +2413,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     partnerName={activeThread.name}
                     partnerSub={activeThread.sub}
                     partnerAvatar={<KomaPhotoAvatar photo={prof?.photos[0]} sizeClass="w-8 h-8" />}
+                    mapCenter={props.mapCenter}
                     onBack={() => {
                       setActiveKthId(null);
                       setInboxOpen(true);

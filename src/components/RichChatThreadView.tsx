@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
+import { CampusMapAdapter } from '@/components/map/CampusMapAdapter';
 import { ModalPortal } from '@/components/ModalPortal';
 import {
   consumeChatMediaViewRemote,
@@ -10,6 +11,7 @@ import {
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
 import { applyPrivacyCaptureProtection, triggerLightHaptic } from '@/lib/native';
+import { buildMeetupText, MEETUP_PRESET_SPOTS, parseMeetupText } from '@/lib/meetupMessage';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
@@ -42,6 +44,7 @@ interface RichChatThreadViewProps {
   partnerAvatar: React.ReactNode;
   headerRight?: React.ReactNode;
   subBanner?: React.ReactNode;
+  mapCenter?: [number, number];
   messages: UnifiedChatMessage[];
   onBack: () => void;
   onOpenPartnerProfile?: () => void;
@@ -103,7 +106,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [safetyWarning, setSafetyWarning] = useState<string | null>(null);
   const [spotDrawerOpen, setSpotDrawerOpen] = useState(false);
+  const [customSpotDraft, setCustomSpotDraft] = useState('');
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const defaultMapCenter: [number, number] = props.mapCenter ?? [35.0324, 135.7243];
+  const [pickedPin, setPickedPin] = useState<[number, number]>(defaultMapCenter);
+  const [pickedPinLabel, setPickedPinLabel] = useState('');
+  const [viewingMeetupPin, setViewingMeetupPin] = useState<{ label: string; lat: number; lng: number } | null>(null);
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  useOverlayLock(mapPickerOpen, () => setMapPickerOpen(false));
+  useOverlayLock(Boolean(viewingMeetupPin), () => setViewingMeetupPin(null));
 
   useEffect(() => {
     setLocalMessages(props.messages);
@@ -664,17 +675,61 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       {voiceSpeed}x
                     </button>
                   </div>
-                ) : (
-                  <div
-                    className={`px-3.5 py-2.5 rounded-2xl text-[12.5px] leading-relaxed whitespace-pre-wrap ${
-                      isMe
-                        ? 'rounded-br-sm bg-[#111111] text-[#FFFFFF]'
-                        : 'rounded-bl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]'
-                    }`}
-                  >
-                    {m.text}
-                  </div>
-                )}
+                ) : (() => {
+                  const meetup = parseMeetupText(m.text);
+                  if (meetup) {
+                    return (
+                      <div
+                        className={`px-3.5 py-2.5 rounded-2xl border space-y-2 min-w-[200px] max-w-[240px] ${
+                          isMe
+                            ? 'rounded-br-sm bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                            : 'rounded-bl-sm bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[12px] leading-none">📍</span>
+                          <span className={`text-[10px] font-bold ${isMe ? 'text-[#A1A1AA]' : 'text-[#71717A]'}`}>
+                            待ち合わせ場所
+                          </span>
+                        </div>
+                        <div className="text-[13px] font-bold leading-snug break-words">
+                          {meetup.label}
+                        </div>
+                        {typeof meetup.lat === 'number' && typeof meetup.lng === 'number' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setViewingMeetupPin({
+                                label: meetup.label,
+                                lat: meetup.lat!,
+                                lng: meetup.lng!,
+                              })
+                            }
+                            className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition smooth-tap ${
+                              isMe
+                                ? 'bg-[#FFFFFF] text-[#111111]'
+                                : 'bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7]'
+                            }`}
+                          >
+                            <span>🗺️</span>
+                            <span>コマナビマップで確認</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      className={`px-3.5 py-2.5 rounded-2xl text-[12.5px] leading-relaxed whitespace-pre-wrap ${
+                        isMe
+                          ? 'rounded-br-sm bg-[#111111] text-[#FFFFFF]'
+                          : 'rounded-bl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]'
+                      }`}
+                    >
+                      {m.text}
+                    </div>
+                  );
+                })()}
 
                 {rxEntries.length > 0 && (
                   <div className={`flex flex-wrap gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
@@ -755,56 +810,24 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         </div>
       )}
 
-      {/* Icebreaker 2-Choice Poll Starter (Shown when thread has few messages) */}
-      {localMessages.length <= 2 && !recording && (
-        <div className="px-3 py-2 bg-[#FAFAFA] border-t border-[#E4E4E7] space-y-1.5 shrink-0">
-          <div className="text-[9.5px] font-bold text-[#71717A]">2択アイスブレイク（タップで送信）</div>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {[
-              { q: 'テスト勉強', a: '毎日コツコツ派', b: '直前短期集中派' },
-              { q: '空きコマ', a: '図書館で課題', b: 'カフェで雑談' },
-              { q: '昼休み', a: '学食・生協', b: '外でランチ' },
-            ].map((poll) => (
-              <div key={poll.q} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] shrink-0">
-                <span className="font-bold text-[#71717A]">{poll.q}:</span>
-                <button
-                  type="button"
-                  onClick={() => props.onSendMessage({ from: 'me', text: `【2択アンケート】${poll.q}は「${poll.a}」！そっちは「${poll.a}」vs「${poll.b}」どっち派？`, mediaType: 'text' })}
-                  className="px-2 py-0.5 rounded-full bg-[#F4F4F5] hover:bg-[#111111] hover:text-[#FFFFFF] font-semibold text-[#111111] transition smooth-tap"
-                >
-                  {poll.a}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => props.onSendMessage({ from: 'me', text: `【2択アンケート】${poll.q}は「${poll.b}」！そっちは「${poll.a}」vs「${poll.b}」どっち派？`, mediaType: 'text' })}
-                  className="px-2 py-0.5 rounded-full bg-[#F4F4F5] hover:bg-[#111111] hover:text-[#FFFFFF] font-semibold text-[#111111] transition smooth-tap"
-                >
-                  {poll.b}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Safe Campus Meetup Spot Presets */}
+      {/* Karrot-Style Campus Meetup Spot Drawer (5 Presets + Free Text + KomaNavi Map Pin) */}
       {spotDrawerOpen && (
-        <div className="px-3 py-2 bg-[#FAFAFA] border-t border-[#E4E4E7] space-y-1.5 shrink-0 anim-fade">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-[#111111]">学内・安全待ち合わせスポット</span>
-            <button type="button" onClick={() => setSpotDrawerOpen(false)} className="text-[10px] text-[#71717A]">
+        <div className="px-3 py-2.5 bg-[#FAFAFA] border-t border-[#E4E4E7] space-y-2 shrink-0 anim-fade">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10.5px] font-bold text-[#111111]">📍 待ち合わせ場所を提案</span>
+            <button type="button" onClick={() => setSpotDrawerOpen(false)} className="text-[11px] text-[#71717A] px-1">
               ✕
             </button>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {['中央図書館 1F入口', '生協カフェ前', '正門インフォ前', '学生会館ラウンジ'].map((spot) => (
+            {MEETUP_PRESET_SPOTS.map((spot) => (
               <button
                 key={spot}
                 type="button"
                 onClick={() => {
                   props.onSendMessage({
                     from: 'me',
-                    text: `【待ち合わせ提案】よかったら「${spot}」（人通りのある学内安全スポット）あたりでお話ししませんか？`,
+                    text: buildMeetupText(spot),
                     mediaType: 'text',
                   });
                   setSpotDrawerOpen(false);
@@ -814,6 +837,58 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 {spot}
               </button>
             ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={customSpotDraft}
+              onChange={(e) => setCustomSpotDraft(e.target.value)}
+              placeholder="自由入力（例：○号館 2Fエレベーター前）"
+              maxLength={40}
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#111111] text-[11px] text-[#111111] outline-none"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && customSpotDraft.trim()) {
+                  e.preventDefault();
+                  props.onSendMessage({
+                    from: 'me',
+                    text: buildMeetupText(customSpotDraft),
+                    mediaType: 'text',
+                  });
+                  setCustomSpotDraft('');
+                  setSpotDrawerOpen(false);
+                }
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!customSpotDraft.trim()) return;
+                props.onSendMessage({
+                  from: 'me',
+                  text: buildMeetupText(customSpotDraft),
+                  mediaType: 'text',
+                });
+                setCustomSpotDraft('');
+                setSpotDrawerOpen(false);
+              }}
+              disabled={!customSpotDraft.trim()}
+              className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold disabled:opacity-35 shrink-0 smooth-tap"
+            >
+              送信
+            </button>
+            <button
+              type="button"
+              title="コマナビマップで正確なピンを指定"
+              onClick={() => {
+                setPickedPin(defaultMapCenter);
+                setPickedPinLabel(customSpotDraft.trim());
+                setMapPickerOpen(true);
+              }}
+              className="px-2.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#111111] text-[#111111] text-[10.5px] font-bold inline-flex items-center gap-1 shrink-0 smooth-tap"
+            >
+              <span>🗺️</span>
+              <span>地図</span>
+            </button>
           </div>
         </div>
       )}
@@ -1065,6 +1140,116 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 )}
               </div>
               <div className="pb-1" />
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* KomaNavi Map Pin Picker Modal (Karrot-style Location Selector) */}
+      {mapPickerOpen && (
+        <ModalPortal>
+          <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div onClick={() => setMapPickerOpen(false)} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px]" />
+            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-3 shadow-2xl anim-up">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-[14px] font-bold text-[#111111]">📍 コマナビマップで待ち合わせ位置を指定</h4>
+                  <p className="text-[10.5px] text-[#71717A]">地図をタップして正確なピンを立ててください</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMapPickerOpen(false)}
+                  className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="w-full h-[250px] rounded-2xl overflow-hidden border border-[#E4E4E7]">
+                <CampusMapAdapter
+                  center={pickedPin}
+                  totalRadiusMeters={1000}
+                  campusEdgeRadiusMeters={400}
+                  radiusMeters={1000}
+                  locationSharing={false}
+                  pins={[]}
+                  activePinId={null}
+                  pickerPin={pickedPin}
+                  onMapClick={(lat, lng) => setPickedPin([lat, lng])}
+                  onSelectPin={() => {}}
+                />
+              </div>
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  value={pickedPinLabel}
+                  onChange={(e) => setPickedPinLabel(e.target.value)}
+                  maxLength={40}
+                  placeholder="場所名を入力（例：時計台前のベンチ）"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] focus:border-[#111111] text-[12px] text-[#111111] outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const label = pickedPinLabel.trim() || 'マップ指定の待ち合わせ場所';
+                    props.onSendMessage({
+                      from: 'me',
+                      text: buildMeetupText(label, pickedPin),
+                      mediaType: 'text',
+                    });
+                    setPickedPinLabel('');
+                    setCustomSpotDraft('');
+                    setMapPickerOpen(false);
+                    setSpotDrawerOpen(false);
+                  }}
+                  className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                >
+                  この待ち合わせ場所を送信する
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Meetup Pin Viewer Modal (KomaNavi Map) */}
+      {viewingMeetupPin && (
+        <ModalPortal>
+          <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div onClick={() => setViewingMeetupPin(null)} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px]" />
+            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-3 shadow-2xl anim-up">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-bold text-[#71717A]">📍 待ち合わせスポット</div>
+                  <h4 className="text-[14px] font-bold text-[#111111]">{viewingMeetupPin.label}</h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingMeetupPin(null)}
+                  className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="w-full h-[260px] rounded-2xl overflow-hidden border border-[#E4E4E7]">
+                <CampusMapAdapter
+                  center={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
+                  totalRadiusMeters={1000}
+                  campusEdgeRadiusMeters={400}
+                  radiusMeters={1000}
+                  locationSharing={false}
+                  pins={[]}
+                  activePinId={null}
+                  pickerPin={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
+                  onSelectPin={() => {}}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingMeetupPin(null)}
+                className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
+              >
+                閉じる
+              </button>
             </div>
           </div>
         </ModalPortal>

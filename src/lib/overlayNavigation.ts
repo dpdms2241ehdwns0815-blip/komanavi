@@ -83,6 +83,17 @@ export function handleUnifiedBackPress(): boolean {
   return false;
 }
 
+export function closeAllOverlays(): void {
+  const snapshot = [...overlayStack].reverse();
+  snapshot.forEach((entry) => {
+    try {
+      entry.close();
+    } catch {
+      // Ignore close errors
+    }
+  });
+}
+
 function ensureGlobalBackListeners(): void {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;

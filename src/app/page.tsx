@@ -19,6 +19,7 @@ import {
   saveCourseAiTipToLocalCache,
 } from '@/lib/aiClient';
 import {
+  closeAllOverlays,
   isOverlaySwipeBlocked,
   setRootBackFallback,
   subscribeOverlayChange,
@@ -131,7 +132,12 @@ import { MessagesChapter } from '@/components/MessagesChapter';
 import { MyPageOverlay, RankSheet } from '@/components/MyPageOverlay';
 import { OnboardingView } from '@/components/OnboardingView';
 import { TimetableChapter } from '@/components/TimetableChapter';
-import { INTERACTIVE_TUTORIAL_STEPS, TutorialLiveCoachHud, TutorialOverlay } from '@/components/TutorialOverlay';
+import {
+  INTERACTIVE_TUTORIAL_STEPS,
+  TutorialCompleteBanner,
+  TutorialLiveCoachHud,
+  TutorialOverlay,
+} from '@/components/TutorialOverlay';
 import type {
   AccountRoleMode,
   CampusMapData,
@@ -243,6 +249,7 @@ export default function KomaNaviAppPage() {
   const [tutorialLiveActive, setTutorialLiveActive] = useState(false);
   const [tutorialLiveStepIdx, setTutorialLiveStepIdx] = useState(0);
   const [tutorialCompletedSteps, setTutorialCompletedSteps] = useState<string[]>([]);
+  const [tutorialCompleteBanner, setTutorialCompleteBanner] = useState(false);
   const [dismissedTips, setDismissedTips] = useState<string[]>([]);
 
   const [activePlan, setActivePlan] = useState<PlanCode>('A');
@@ -1757,6 +1764,7 @@ export default function KomaNaviAppPage() {
                 <MessagesChapter
                   uni={uni}
                   userId={sessionUserId}
+                  mapCenter={campusData[selectedCampus]?.center}
                   myCourseNames={Array.from(
                     new Set((plans[activePlan] ?? []).map((c) => c.name).filter(Boolean))
                   )}
@@ -1941,6 +1949,7 @@ export default function KomaNaviAppPage() {
                 <KomaTomoChapter
                   uni={uni}
                   userId={sessionUserId}
+                  mapCenter={campusData[selectedCampus]?.center}
                   myFaculty={faculty}
                   myYear={year}
                   myGender={komaGenderSelf}
@@ -2296,8 +2305,17 @@ export default function KomaNaviAppPage() {
               customPhotoUrl={customPhotoUrl}
               onPrev={() => {
                 const prevIdx = Math.max(0, tutorialLiveStepIdx - 1);
+                const targetStep = INTERACTIVE_TUTORIAL_STEPS[prevIdx];
+                closeAllOverlays();
                 setTutorialLiveStepIdx(prevIdx);
-                switchChapter(INTERACTIVE_TUTORIAL_STEPS[prevIdx]?.chapterIdx ?? 0);
+                switchChapter(targetStep?.chapterIdx ?? 0);
+              }}
+              onOpenSampleCourseDetail={() => {
+                closeAllOverlays();
+                const firstCode = courseCatalog[0]?.courseCode ?? null;
+                setCourseSearchQuery('');
+                setCourseSearchTargetCode(firstCode);
+                setCourseSearchOpen(true);
               }}
               onCompleteStepAndNext={() => {
                 const curStep = INTERACTIVE_TUTORIAL_STEPS[tutorialLiveStepIdx];
@@ -2306,18 +2324,50 @@ export default function KomaNaviAppPage() {
                 }
                 const nextIdx = tutorialLiveStepIdx + 1;
                 if (nextIdx >= INTERACTIVE_TUTORIAL_STEPS.length) {
+                  closeAllOverlays();
                   setTutorialLiveActive(false);
                   setTutorialSeen(true);
+                  switchChapter(4);
+                  setTutorialCompleteBanner(true);
                 } else {
+                  const nextStep = INTERACTIVE_TUTORIAL_STEPS[nextIdx];
+                  const hasRewardOpen =
+                    nextStep?.id === 'review_reward' &&
+                    typeof document !== 'undefined' &&
+                    Boolean(document.querySelector('[data-tutorial-target="tutorial-review-reward"]'));
+                  if (!hasRewardOpen) {
+                    closeAllOverlays();
+                  }
                   setTutorialLiveStepIdx(nextIdx);
-                  switchChapter(INTERACTIVE_TUTORIAL_STEPS[nextIdx]?.chapterIdx ?? 0);
+                  switchChapter(nextStep?.chapterIdx ?? 0);
+                  if (nextStep?.id === 'review_reward' && !hasRewardOpen) {
+                    setTimeout(() => {
+                      const stillMissing =
+                        typeof document !== 'undefined' &&
+                        !document.querySelector('[data-tutorial-target="tutorial-review-reward"]');
+                      if (stillMissing && courseCatalog[0]?.courseCode) {
+                        setCourseSearchQuery('');
+                        setCourseSearchTargetCode(courseCatalog[0].courseCode);
+                        setCourseSearchOpen(true);
+                      }
+                    }, 80);
+                  }
                 }
               }}
               onSkip={() => {
+                closeAllOverlays();
                 setTutorialLiveActive(false);
                 setTutorialSeen(true);
                 showToast('チュートリアルをスキップしました · マイページからいつでも再開可');
               }}
+            />
+          )}
+
+          {tutorialCompleteBanner && (
+            <TutorialCompleteBanner
+              doodleIdx={doodleIdx}
+              customPhotoUrl={customPhotoUrl}
+              onClose={() => setTutorialCompleteBanner(false)}
             />
           )}
 
@@ -2717,14 +2767,16 @@ export default function KomaNaviAppPage() {
             );
           }}
           onStartInteractiveTutorial={() => {
+            closeAllOverlays();
             setShowMyPage(false);
             setTutorialLiveStepIdx(0);
-            setTutorialLiveActive(true);
-            switchChapter(INTERACTIVE_TUTORIAL_STEPS[0]?.chapterIdx ?? 0);
+            setShowTutorial(true);
           }}
           onReplayTutorial={() => {
+            closeAllOverlays();
             setShowMyPage(false);
-            setTutorialSeen(true);
+            setTutorialLiveStepIdx(0);
+            setShowTutorial(true);
           }}
           onQrFriendAdded={() => {
             setExp((v) => v + 50);
@@ -2777,10 +2829,19 @@ export default function KomaNaviAppPage() {
           doodleIdx={doodleIdx}
           customPhotoUrl={customPhotoUrl}
           onStartLiveTour={(startIdx = 0) => {
+            closeAllOverlays();
             setShowTutorial(false);
+            const targetStep = INTERACTIVE_TUTORIAL_STEPS[startIdx];
             setTutorialLiveStepIdx(startIdx);
             setTutorialLiveActive(true);
-            switchChapter(INTERACTIVE_TUTORIAL_STEPS[startIdx]?.chapterIdx ?? 0);
+            switchChapter(targetStep?.chapterIdx ?? 0);
+            if (targetStep?.id === 'review_reward' && courseCatalog[0]?.courseCode) {
+              setTimeout(() => {
+                setCourseSearchQuery('');
+                setCourseSearchTargetCode(courseCatalog[0].courseCode);
+                setCourseSearchOpen(true);
+              }, 80);
+            }
           }}
           onFinish={() => {
             setShowTutorial(false);

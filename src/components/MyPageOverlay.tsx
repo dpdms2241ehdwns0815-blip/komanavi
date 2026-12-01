@@ -709,6 +709,16 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
 
         <div className="rounded-2xl border border-[#E4E4E7] divide-y divide-[#E4E4E7] bg-[#FFFFFF] text-[13px]">
+          {(props.onStartInteractiveTutorial || props.onReplayTutorial) && (
+            <button
+              type="button"
+              onClick={() => (props.onStartInteractiveTutorial ?? props.onReplayTutorial)?.()}
+              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]"
+            >
+              <span className="font-semibold text-[#111111]">インタラクティブチュートリアルを見る</span>
+              <span className="text-[#71717A]">›</span>
+            </button>
+          )}
           {props.onClearBlockedAuthors && (props.blockedAuthorsCount ?? 0) > 0 && (
             <button onClick={props.onClearBlockedAuthors} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
               <span className="font-medium text-[#111111]">ブロック中の投稿者を解除 · {props.blockedAuthorsCount}名</span>
