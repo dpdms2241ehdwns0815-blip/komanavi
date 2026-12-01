@@ -755,7 +755,6 @@ export function CourseSearchSheet({
                   </div>
                 </div>
 
-                <ReviewBoostBanner status={proStatus} onOpenWrite={() => setReviewModalOpen(true)} />
                 <SyllabusFactCard
                   evalBreakdown={activeCourse.evalBreakdown}
                   examInfo={activeCourse.examInfo}
@@ -866,6 +865,7 @@ export function CourseSearchSheet({
 
                 {/* Reviews + Multi-Criteria Rating Form */}
                 <div className="space-y-2">
+                  <ReviewBoostBanner status={proStatus} onOpenWrite={() => setReviewModalOpen(true)} />
                   <div className="text-[11.5px] font-bold text-[#111111]">
                     在学生レビュー・過去問メモ · {activeCourse.userReviews.length}件
                   </div>

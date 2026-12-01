@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '';
-    const ocrModel = Deno.env.get('GEMINI_OCR_MODEL') ?? 'gemini-2.5-flash';
+    const ocrModel = Deno.env.get('GEMINI_OCR_MODEL') ?? 'gemini-3-flash-preview';
 
     if (!supabaseUrl || !serviceRoleKey) {
       return jsonResponse({ ok: false, error: 'Supabaseサーバー設定が未完了です。' }, 500);
@@ -205,32 +205,35 @@ Deno.serve(async (req) => {
       '- 韓国語・英語の説明やマークダウン記号は一切含めず、純粋なJSON配列のみ返却',
     ].join('\n');
 
-    const aiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ocrModel)}:generateContent?key=${encodeURIComponent(
-        geminiKey
-      )}`,
+    const { fetchGeminiGenerateContent } = await import('../_shared/gemini.ts');
+    const aiResult = await fetchGeminiGenerateContent(
+      geminiKey,
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                { inlineData: { mimeType: img.mimeType, data: img.data } },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.1,
-            maxOutputTokens: 2048,
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType: img.mimeType, data: img.data } },
+            ],
           },
-        }),
-      }
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.1,
+          maxOutputTokens: 2048,
+        },
+      },
+      [ocrModel]
     );
 
-    const aiJson = (await aiRes.json()) as {
+    if (!aiResult.ok) {
+      return jsonResponse(
+        { ok: false, error: aiResult.errorText ?? 'AI画像解析から応答を得られませんでした。' },
+        502
+      );
+    }
+
+    const aiJson = aiResult.json as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
       error?: { message?: string };
     };

@@ -593,6 +593,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         {props.onOpenCourseSearch && (
           <button
             type="button"
+            data-tutorial-target="tutorial-course-search"
             onClick={() => props.onOpenCourseSearch?.('')}
             className="w-full px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-[11px] hover:border-[#111111] smooth-tap"
           >

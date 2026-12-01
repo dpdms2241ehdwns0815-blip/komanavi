@@ -300,7 +300,10 @@ export function MapChapter(props: MapChapterProps) {
           ))}
         </div>
 
-        <div className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7] shrink-0">
+        <div
+          data-tutorial-target="tutorial-map-radius"
+          className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7] shrink-0"
+        >
           {([500, 1000, 1500] as const).map((r) => (
             <button
               key={r}

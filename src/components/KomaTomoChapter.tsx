@@ -89,7 +89,7 @@ interface KomaTomoChapterProps {
   onToast?: (msg: string) => void;
 }
 
-type KomaTabMode = 'all' | 'konomi' | 'free';
+type KomaTabMode = 'all' | 'konomi' | 'free' | 'study';
 type KomaSortMode = 'recommended' | 'active' | 'shared_konomi' | 'newest';
 
 const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
@@ -107,10 +107,23 @@ function parseHeightCm(h: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-function FootprintSvg({ className = 'w-3.5 h-3.5' }: { className?: string }) {
+function FootprintSvg({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M8.5 11.5c-1.4 0-2.5 1.3-2.5 3.1 0 1.4.8 2.9 2.2 2.9s2.1-1.3 2.1-2.8c0-1.8-.6-3.2-1.8-3.2Zm7-2.5c-1.2 0-1.8 1.4-1.8 3.2 0 1.5.7 2.8 2.1 2.8s2.2-1.5 2.2-2.9c0-1.8-1.1-3.1-2.5-3.1ZM6.4 8.2a1.3 1.5 0 1 0 0 3 1.3 1.5 0 1 0 0-3Zm3.1-1.8a1.2 1.4 0 1 0 0 2.8 1.2 1.4 0 1 0 0-2.8Zm5-1.5a1.2 1.4 0 1 0 0 2.8 1.2 1.4 0 1 0 0-2.8Zm3.1 1.6a1.3 1.5 0 1 0 0 3 1.3 1.5 0 1 0 0-3Z" />
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      {/* Left cute rounded footprint */}
+      <g transform="rotate(-14 8 13)">
+        <ellipse cx="7.5" cy="14.5" rx="2.3" ry="3.2" fill="#FEF08A" stroke="currentColor" strokeWidth="1.6" />
+        <circle cx="5.7" cy="9.7" r="0.9" fill="currentColor" />
+        <circle cx="7.6" cy="9.2" r="0.95" fill="currentColor" />
+        <circle cx="9.4" cy="9.9" r="0.85" fill="currentColor" />
+      </g>
+      {/* Right cute rounded footprint */}
+      <g transform="rotate(14 16 11)">
+        <ellipse cx="16.2" cy="12.2" rx="2.3" ry="3.2" fill="#FEF08A" stroke="currentColor" strokeWidth="1.6" />
+        <circle cx="14.4" cy="7.4" r="0.85" fill="currentColor" />
+        <circle cx="16.3" cy="6.9" r="0.95" fill="currentColor" />
+        <circle cx="18.1" cy="7.6" r="0.9" fill="currentColor" />
+      </g>
     </svg>
   );
 }
@@ -205,6 +218,16 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [idBirthDate, setIdBirthDate] = useState('');
   const [aiVerifyStatus, setAiVerifyStatus] = useState<'unsubmitted' | 'ai_reviewing' | 'verified' | 'manual_review' | 'rejected'>('unsubmitted');
   const [aiVerifyReason, setAiVerifyReason] = useState<string | null>(null);
+  const [myNowSpot, setMyNowSpot] = useState<string | null>(null);
+  const [myVoiceIntroUrl, setMyVoiceIntroUrl] = useState<string | null>(null);
+  const [myVoiceDurationSec, setMyVoiceDurationSec] = useState<number>(0);
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const [voiceRecordSec, setVoiceRecordSec] = useState(0);
+  const [playingVoiceProfId, setPlayingVoiceProfId] = useState<string | null>(null);
+  const komaVoiceTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const komaVoiceRecRef = React.useRef<MediaRecorder | null>(null);
+  const komaVoiceChunksRef = React.useRef<Blob[]>([]);
+  const komaAudioElRef = React.useRef<HTMLAudioElement | null>(null);
 
   const [inboxOpen, setInboxOpen] = useState(false);
   const [activeKthId, setActiveKthId] = useState<string | null>(null);
@@ -308,11 +331,96 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     (filterBirthplace !== 'すべて' ? 1 : 0) +
     (excludeSameDeptAndYear ? 1 : 0);
 
+  const toggleKomaVoiceRecord = async () => {
+    if (voiceRecording) {
+      if (komaVoiceTimerRef.current) clearInterval(komaVoiceTimerRef.current);
+      komaVoiceTimerRef.current = null;
+      const dur = Math.max(1, voiceRecordSec);
+      setVoiceRecording(false);
+      setVoiceRecordSec(0);
+      const rec = komaVoiceRecRef.current;
+      komaVoiceRecRef.current = null;
+      if (rec && rec.state !== 'inactive') {
+        await new Promise<void>((resolve) => {
+          rec.onstop = () => resolve();
+          rec.stop();
+          rec.stream.getTracks().forEach((t) => t.stop());
+        });
+      }
+      const blob = komaVoiceChunksRef.current.length > 0 ? new Blob(komaVoiceChunksRef.current, { type: 'audio/webm' }) : null;
+      const objUrl = blob ? URL.createObjectURL(blob) : 'sample-voice';
+      setMyVoiceIntroUrl(objUrl);
+      setMyVoiceDurationSec(dur);
+      props.onToast?.(`ボイス自己紹介（${dur}秒）を保存しました`);
+      return;
+    }
+
+    komaVoiceChunksRef.current = [];
+    setVoiceRecording(true);
+    setVoiceRecordSec(0);
+    komaVoiceTimerRef.current = setInterval(() => {
+      setVoiceRecordSec((s) => {
+        if (s + 1 >= 15) {
+          void toggleKomaVoiceRecord();
+          return 15;
+        }
+        return s + 1;
+      });
+    }, 1000);
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const rec = new MediaRecorder(stream);
+        rec.ondataavailable = (ev) => {
+          if (ev.data.size > 0) komaVoiceChunksRef.current.push(ev.data);
+        };
+        rec.start();
+        komaVoiceRecRef.current = rec;
+      }
+    } catch {
+      // Timer-only safe fallback when browser mic permission unavailable
+    }
+  };
+
+  const toggleProfileVoicePlay = (profId: string, url?: string) => {
+    if (playingVoiceProfId === profId) {
+      komaAudioElRef.current?.pause();
+      setPlayingVoiceProfId(null);
+      return;
+    }
+    if (komaAudioElRef.current) {
+      komaAudioElRef.current.pause();
+      komaAudioElRef.current = null;
+    }
+    setPlayingVoiceProfId(profId);
+    if (url && (url.startsWith('http') || url.startsWith('blob:'))) {
+      const audio = new Audio(url);
+      audio.onended = () => setPlayingVoiceProfId(null);
+      komaAudioElRef.current = audio;
+      void audio.play().catch(() => setPlayingVoiceProfId(null));
+    } else {
+      setTimeout(() => setPlayingVoiceProfId((cur) => (cur === profId ? null : cur)), 3200);
+    }
+  };
+
+  const handleSetNowCampusSpot = (spot: string | null) => {
+    const next = myNowSpot === spot ? null : spot;
+    setMyNowSpot(next);
+    if (isSupabaseConfigured && supabase && props.userId) {
+      void supabase.rpc('set_koma_now_status_v10', { p_spot: next });
+    }
+    props.onToast?.(next ? `「今すぐ${next}（2時間限定）」を公開しました` : '今すぐ合流ステータスを解除しました');
+  };
+
   const visibleProfiles = useMemo(() => {
     const list = props.profiles.filter((p) => {
       if (blockedSet.has(p.id) || skippedSet.has(p.id)) return false;
       if (tabMode === 'free' && p.freeMatch.length === 0) return false;
       if (tabMode === 'konomi' && getSharedOfficialCards(p).length === 0) return false;
+      if (tabMode === 'study' && getCommonCourseMatches(p).length === 0 && p.purposeBadge !== 'テスト勉強仲間') {
+        return false;
+      }
 
       if (excludeSameDeptAndYear && p.faculty === props.myFaculty && p.yearNum === myYearNum) {
         return false;
@@ -769,7 +877,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
               <div className="space-y-1">
                 <h2 className="text-[18.5px] font-bold tracking-tight text-[#111111]">本人確認（学生証 / 公的証明書）</h2>
                 <p className="text-[11.5px] text-[#71717A]">
-                  安全な出会い機能のため、1次AI画像確認＋事務局審査で在籍・年齢確認を行います。確認完了後の原本画像は即時削除されます。
+                  安全な出会い機能のため、1次AI画像確認＋事務局審査で在籍・年齢確認を行います。確認画像は不正防止のため30日間非公開暗号化保管のうえ自動完全削除されます。
                 </p>
               </div>
               <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
@@ -1104,12 +1212,36 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           </div>
         )}
 
+        {/* 2-Hour Live Campus Spot Quick Meetup Bar (#1) */}
+        <div data-no-chapter-swipe className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <span className="text-[9.5px] font-bold text-[#71717A] whitespace-nowrap shrink-0">今すぐ合流 (2h):</span>
+          {['図書館', '生協カフェ', '学食'].map((spot) => {
+            const active = myNowSpot === spot;
+            return (
+              <button
+                key={spot}
+                type="button"
+                onClick={() => handleSetNowCampusSpot(spot)}
+                className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-bold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 smooth-tap ${
+                  active
+                    ? 'bg-[#10B981] border-[#10B981] text-[#FFFFFF]'
+                    : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111] hover:border-[#111111]'
+                }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-[#FFFFFF]' : 'bg-[#10B981]'}`} />
+                <span>{spot}</span>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex items-center justify-between gap-2">
           <div data-no-chapter-swipe className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {[
               { id: 'all' as const, label: 'すべて' },
               { id: 'konomi' as const, label: '好み一致' },
               { id: 'free' as const, label: '空きコマ合う' },
+              { id: 'study' as const, label: '履修・勉強仲間' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -1214,9 +1346,16 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                             ✓ 本人確認済
                           </span>
                         )}
+                        {prof.nowCampusSpot && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#6EE7B7] text-[#065F46] text-[9px] font-bold shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
+                            <span>今すぐ{prof.nowCampusSpot}</span>
+                          </span>
+                        )}
                         {prof.footprintAt && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#FEF9C3] border border-[#FDE047] font-num text-[9.5px] font-bold text-[#854D0E] shrink-0 komanavi-pastel-yellow">
-                            ・足あと {prof.footprintAt}
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF9C3] border border-[#FDE047] font-num text-[9.5px] font-bold text-[#854D0E] shrink-0 komanavi-pastel-yellow">
+                            <FootprintSvg className="w-3 h-3 text-[#A16207]" />
+                            <span>足あと {prof.footprintAt}</span>
                           </span>
                         )}
                       </div>
@@ -1914,6 +2053,48 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     </div>
                   ))}
                 </div>
+
+                {/* 15s Voice Self-Intro Recorder (#4) */}
+                <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11.5px] font-bold text-[#111111]">ボイス自己紹介（最大15秒）</div>
+                      <div className="text-[9.5px] text-[#71717A]">声の雰囲気で安心感・マッチ率アップ</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void toggleKomaVoiceRecord()}
+                      className={`px-3 py-1.5 rounded-full text-[10.5px] font-bold shrink-0 smooth-tap ${
+                        voiceRecording
+                          ? 'bg-[#EF4444] text-[#FFFFFF] animate-pulse'
+                          : 'bg-[#111111] text-[#FFFFFF]'
+                      }`}
+                    >
+                      {voiceRecording ? `停止 (${voiceRecordSec}s/15s)` : myVoiceIntroUrl ? '録り直す' : '録音する'}
+                    </button>
+                  </div>
+                  {myVoiceIntroUrl && !voiceRecording && (
+                    <div className="px-3 py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleProfileVoicePlay('self', myVoiceIntroUrl)}
+                        className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold"
+                      >
+                        {playingVoiceProfId === 'self' ? '❚❚ 停止' : `▶ 再生 (${myVoiceDurationSec}s)`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMyVoiceIntroUrl(null);
+                          setMyVoiceDurationSec(0);
+                        }}
+                        className="text-[10px] font-semibold text-[#71717A] hover:text-[#EF4444]"
+                      >
+                        削除
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="p-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF]">
@@ -2123,6 +2304,45 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     </div>
                   ))}
                 </div>
+
+                {(sheetProfile.nowCampusSpot || sheetProfile.voiceIntroDurationSec || sheetProfile.icebreakerAnswer) && (
+                  <div className="space-y-2.5">
+                    {sheetProfile.nowCampusSpot && (
+                      <div className="p-3 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse shrink-0" />
+                          <span className="text-[11.5px] font-bold text-[#065F46] truncate">
+                            今すぐ合流可: {sheetProfile.nowCampusSpot}
+                          </span>
+                        </div>
+                        <span className="font-num text-[10px] font-bold text-[#047857] shrink-0">
+                          {sheetProfile.nowSpotExpiresLabel ?? '2時間限定'}
+                        </span>
+                      </div>
+                    )}
+                    {sheetProfile.voiceIntroDurationSec && (
+                      <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[11px] font-bold text-[#111111]">ボイス自己紹介</div>
+                          <div className="font-num text-[9.5px] text-[#71717A]">{sheetProfile.voiceIntroDurationSec}秒クリップ</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleProfileVoicePlay(sheetProfile.id, sheetProfile.voiceIntroUrl)}
+                          className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold smooth-tap"
+                        >
+                          {playingVoiceProfId === sheetProfile.id ? '❚❚ 停止' : '▶ 再生する'}
+                        </button>
+                      </div>
+                    )}
+                    {sheetProfile.icebreakerAnswer && (
+                      <div className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7]">
+                        <div className="text-[10px] font-bold text-[#71717A]">2択アイスブレイク</div>
+                        <div className="text-[12px] font-semibold text-[#111111] mt-0.5">{sheetProfile.icebreakerAnswer}</div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Fixed Bottom Action Bar (Mutual Match Required before Messaging) */}

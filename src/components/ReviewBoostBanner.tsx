@@ -12,8 +12,15 @@ export function ReviewBoostBanner({ status, onOpenWrite }: ReviewBoostBannerProp
   const filledCount = Math.min(3, Math.max(0, status.reviewCount));
   const remainingNeeded = Math.max(0, 3 - filledCount);
 
+  if (status.rewardClaimed || remainingNeeded === 0) {
+    return null;
+  }
+
   return (
-    <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2.5">
+    <div
+      data-tutorial-target="tutorial-review-reward"
+      className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2.5"
+    >
       <div className="min-w-0 space-y-1">
         <div className="flex items-center gap-1.5">
           {[0, 1, 2].map((idx) => (
@@ -27,18 +34,14 @@ export function ReviewBoostBanner({ status, onOpenWrite }: ReviewBoostBannerProp
             />
           ))}
           <span className="text-[11px] font-bold text-[#111111] truncate">
-            {status.rewardClaimed || remainingNeeded === 0
-              ? '購入ストック +10いいね 獲得済'
-              : `あと${remainingNeeded}件で購入ストック +10いいね`}
+            {`あと${remainingNeeded}件のレビューで「コマ友 10いいね」獲得`}
           </span>
         </div>
         <div className="text-[9.5px] text-[#71717A]">
-          {status.rewardClaimed || remainingNeeded === 0
-            ? '翌日リセット対象外の永久ストックとして加算済'
-            : '25文字以上の実体験レビューを3件投稿すると自動付与'}
+          25文字以上の実体験レビュー3件で自動付与（コマ友設定前でも加算）
         </div>
       </div>
-      {onOpenWrite && !status.rewardClaimed && remainingNeeded > 0 && (
+      {onOpenWrite && (
         <button
           type="button"
           onClick={onOpenWrite}

@@ -46,6 +46,7 @@ import {
 } from '@/lib/liveSocialService';
 import {
   applyRemoteOfficialAccount,
+  isMasterUniversityEmail,
   recordAccountDeletionCooldown,
   submitRemoteCourseReview,
   submitRemoteTakedownReport,
@@ -570,12 +571,22 @@ export default function KomaNaviAppPage() {
     void fetchReviewRewardStatus(sessionUserId).then((st) => {
       if (st.paidIineStock > 0) setPurchasedLikes((prev) => Math.max(prev, st.paidIineStock));
     });
+    const onBalChange = (ev: Event) => {
+      const nextStock = Number((ev as CustomEvent<{ paidIineStock?: number }>).detail?.paidIineStock ?? 0);
+      if (nextStock > 0) {
+        setPurchasedLikes((prev) => Math.max(prev, nextStock));
+      }
+    };
+    window.addEventListener('komanavi-iine-balance-changed', onBalChange);
     void registerNativePushToken({
       userId: activeUid,
       universityId: getUniversityId(uni),
       asiatoEnabled: asiatoNotifEnabled,
       firstPeriodEnabled: firstPeriodReminder,
     });
+    return () => {
+      window.removeEventListener('komanavi-iine-balance-changed', onBalChange);
+    };
   }, [onboarded, sessionUserId, email, uni]);
 
   useEffect(() => {
@@ -1077,7 +1088,10 @@ export default function KomaNaviAppPage() {
               setOnboarded(true);
               setActiveChapter(0);
               setTimeout(() => snapTrack(0, false), 0);
-              setTutorialSeen(true);
+              setTutorialSeen(false);
+              setTutorialCompletedSteps([]);
+              setTutorialLiveStepIdx(0);
+              setShowTutorial(true);
               if (sessionUserId) {
                 void upsertRemoteProfile({
                   uni,
@@ -1100,7 +1114,10 @@ export default function KomaNaviAppPage() {
               setOnboarded(true);
               setActiveChapter(0);
               setTimeout(() => snapTrack(0, false), 0);
-              setTutorialSeen(true);
+              setTutorialSeen(false);
+              setTutorialCompletedSteps([]);
+              setTutorialLiveStepIdx(0);
+              setShowTutorial(true);
             }}
             onToast={showToast}
           />
@@ -2370,6 +2387,7 @@ export default function KomaNaviAppPage() {
               return (
                 <button
                   key={nav.idx}
+                  data-tutorial-target={nav.idx === 4 ? 'tutorial-komatomo-entry' : undefined}
                   onClick={() => switchChapter(nav.idx)}
                   aria-label={nav.label}
                   className={`relative p-2.5 rounded-2xl transition-all duration-200 active:scale-90 ${
@@ -2632,13 +2650,24 @@ export default function KomaNaviAppPage() {
             setExp(0);
             setPeerDriftPts(0);
             setPurchasedLikes(0);
+            setWelcomePackPurchased(false);
             setLastRankDelta('steady');
             setEmail('');
             setNickname('');
+            setUni('立命館大学');
+            setFaculty('');
+            setYear('');
+            setDoodleIdx(0);
             setCustomPhotoUrl(null);
             setThemeMode('light');
             setAccountRoleMode('student');
             setPermCalendar(false);
+            setPermLocation(false);
+            setPermPush(false);
+            setPermClipboard(false);
+            setPermCamera(false);
+            setFirstPeriodReminder(false);
+            setAsiatoNotifEnabled(false);
             setKomaGenderSelf('非公開');
             setKomaPurposeBadge('友だち探し');
             setMyPrivateCustomCards([]);
@@ -2646,12 +2675,28 @@ export default function KomaNaviAppPage() {
             setKomaShowGender(true);
             setKomaShowFaculty(true);
             setKomaShowGrade(true);
+            setMyPhotos([]);
+            setMyKonomiCards([]);
+            setMySpecs({
+              height: '165cm',
+              birthplace: '東京都',
+              bloodType: 'A型',
+              mbti: 'ENFJ',
+              alcohol: '飲まない',
+              smoking: '吸わない',
+              holiday: '土日休み',
+              replyPace: '1日に数回',
+              meetPref: 'まずはカフェでお茶したい',
+              bio: '',
+            });
+            setKomaProfiles(getInitialDemoKomaProfiles());
+            setKomaThreads(getInitialDemoKomaThreads());
             setBoardDirectory(INITIAL_BOARD_DIRECTORY);
-            setPosts(INITIAL_POSTS);
-            setPlans(INITIAL_PLANS);
-            setFriendNotes(INITIAL_FRIEND_NOTES);
+            setPosts(getInitialDemoPosts());
+            setPlans(getInitialDemoPlans());
+            setFriendNotes(getInitialDemoFriendNotes());
             setReadNoteIds([]);
-            setDmThreads(INITIAL_DM_THREADS);
+            setDmThreads(getInitialDemoDmThreads());
             setBlockedAuthors([]);
             setOfficialAccountVerified(false);
             setDismissedTips([]);
@@ -2659,10 +2704,17 @@ export default function KomaNaviAppPage() {
             setTutorialSeen(false);
             setTutorialLiveActive(false);
             setTutorialCompletedSteps([]);
+            setShowTutorial(false);
             setShowMyPage(false);
             setOnboarded(false);
-            if (email) void recordAccountDeletionCooldown(email);
-            showToast('アカウントデータを即時削除しました（30日間は再登録できません）');
+            if (email && !isMasterUniversityEmail(email)) {
+              void recordAccountDeletionCooldown(email);
+            }
+            showToast(
+              isMasterUniversityEmail(email)
+                ? 'マスター管理用テストリセット：全データを初期状態に戻しました'
+                : 'アカウントデータを即時削除しました（30日間は再登録できません）'
+            );
           }}
           onStartInteractiveTutorial={() => {
             setShowMyPage(false);

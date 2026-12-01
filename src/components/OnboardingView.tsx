@@ -735,7 +735,9 @@ export function OnboardingView(props: OnboardingViewProps) {
                     !props.faculty && nicknameError ? 'border-[#EF4444]' : 'border-[#E4E4E7]'
                   } ${!props.faculty ? 'text-[#71717A]' : 'text-[#111111]'}`}
                 >
-                  <option value="">選択してください</option>
+                  <option value="" disabled hidden>
+                    選択してください
+                  </option>
                   {getFacultiesForUniversity(props.uni).map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -757,7 +759,9 @@ export function OnboardingView(props: OnboardingViewProps) {
                     !props.year && nicknameError ? 'border-[#EF4444]' : 'border-[#E4E4E7]'
                   } ${!props.year ? 'text-[#71717A]' : 'text-[#111111]'}`}
                 >
-                  <option value="">選択してください</option>
+                  <option value="" disabled hidden>
+                    選択してください
+                  </option>
                   {gradeOptions.map((y) => (
                     <option key={y} value={y}>
                       {y}

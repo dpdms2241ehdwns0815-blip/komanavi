@@ -21,8 +21,8 @@ import {
   verifySupabaseUserJwt,
 } from "../_shared/security.ts";
 
-const MODEL_NAME = Deno.env.get("GEMINI_TIPS_MODEL") ?? "gemini-4-neon";
-const TUTOR_MODEL_NAME = Deno.env.get("GEMINI_TUTOR_MODEL") ?? "gemini-2.5-flash";
+const MODEL_NAME = Deno.env.get("GEMINI_TIPS_MODEL") ?? "gemini-3-flash-preview";
+const TUTOR_MODEL_NAME = Deno.env.get("GEMINI_TUTOR_MODEL") ?? "gemini-3-flash-preview";
 const DAILY_USER_LIMIT = 5;
 const RATE_LIMIT_PER_MIN = 10;
 const AI_DAILY_MAX_CALLS = Math.max(1, Number(Deno.env.get("AI_DAILY_MAX_CALLS") ?? "2000") || 2000);
@@ -85,9 +85,7 @@ async function enforceAiCallQuotas(
 }
 
 async function callGeminiTutorText(contextHint: string, userPrompt: string, apiKey: string): Promise<string> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    TUTOR_MODEL_NAME
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const { fetchGeminiGenerateContent } = await import("../_shared/gemini.ts");
 
   const safeContext = sanitizeForPrompt(contextHint, 600);
   const safeUser = sanitizeForPrompt(userPrompt, 1500);
@@ -98,22 +96,22 @@ async function callGeminiTutorText(contextHint: string, userPrompt: string, apiK
     .filter(Boolean)
     .join("\n\n");
 
-  const resp = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const res = await fetchGeminiGenerateContent(
+    apiKey,
+    {
       systemInstruction: { parts: [{ text: FIXED_TUTOR_SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: fencedPrompt }] }],
       generationConfig: {
         maxOutputTokens: MAX_OUTPUT_TOKENS_TUTOR,
         temperature: 0.4,
       },
-    }),
-  });
-  if (!resp.ok) {
-    throw new Error(`Gemini Tutor HTTP ${resp.status}: ${(await resp.text()).slice(0, 300)}`);
+    },
+    [TUTOR_MODEL_NAME]
+  );
+  if (!res.ok) {
+    throw new Error(`Gemini Tutor HTTP ${res.status}: ${res.errorText ?? "failed"}`);
   }
-  const json = await resp.json();
+  const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text: string = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
   if (!text) throw new Error("Gemini Tutor returned empty response.");
   return text;
@@ -312,29 +310,28 @@ function validateTipsJP(payload: AiTipsPayloadJP, minLen = 130): void {
 }
 
 async function callGeminiNeonJSON<T>(prompt: string, apiKey: string): Promise<T> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    MODEL_NAME
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const resp = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const { fetchGeminiGenerateContent } = await import("../_shared/gemini.ts");
+  const res = await fetchGeminiGenerateContent(
+    apiKey,
+    {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
         responseMimeType: "application/json",
         maxOutputTokens: MAX_OUTPUT_TOKENS_JSON,
-        thinkingConfig: { thinkingLevel: "HIGH" },
       },
-    }),
-  });
-  if (!resp.ok) {
-    throw new Error(`Gemini HTTP ${resp.status}: ${(await resp.text()).slice(0, 300)}`);
+    },
+    [MODEL_NAME]
+  );
+  if (!res.ok) {
+    throw new Error(`Gemini HTTP ${res.status}: ${res.errorText ?? "failed"}`);
   }
-  const body = await resp.json();
+  const body = res.json as {
+    candidates?: { content?: { parts?: { thought?: boolean; text?: string }[] } }[];
+  };
   const text: string =
     body?.candidates?.[0]?.content?.parts
-      ?.filter((p: { thought?: boolean; text?: string }) => !p.thought && typeof p.text === "string")
-      ?.map((p: { text: string }) => p.text)
+      ?.filter((p) => !p.thought && typeof p.text === "string")
+      ?.map((p) => p.text ?? "")
       ?.join("") ?? "";
   if (!text) throw new Error("Gemini returned empty response.");
   return JSON.parse(text) as T;

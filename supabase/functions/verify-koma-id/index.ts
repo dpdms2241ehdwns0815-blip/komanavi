@@ -11,6 +11,7 @@ import {
   jsonResponse,
   verifySupabaseUserJwt,
 } from '../_shared/security.ts';
+import { fetchGeminiGenerateContent } from '../_shared/gemini.ts';
 
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 
@@ -51,7 +52,7 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '';
-    const visionModel = Deno.env.get('GEMINI_OCR_MODEL') ?? 'gemini-2.5-flash';
+    const visionModel = Deno.env.get('GEMINI_OCR_MODEL') ?? 'gemini-3-flash-preview';
 
     if (!supabaseUrl || !serviceRoleKey) {
       return jsonResponse({ ok: false, error: 'Supabase configuration incomplete' }, 500);
@@ -120,35 +121,29 @@ Deno.serve(async (req) => {
         '}',
       ].join('\n');
 
-      const geminiResp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${visionModel}:generateContent`,
+      const aiResult = await fetchGeminiGenerateContent(
+        geminiKey,
         {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': geminiKey,
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  { text: prompt },
-                  { inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 300,
-              responseMimeType: 'application/json',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } },
+              ],
             },
-          }),
-        }
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 300,
+            responseMimeType: 'application/json',
+          },
+        },
+        [visionModel]
       );
 
-      if (geminiResp.ok) {
-        const gJson = await geminiResp.json();
+      if (aiResult.ok) {
+        const gJson = aiResult.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
         const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
         try {
           const parsedAi = JSON.parse(rawText) as {
@@ -177,22 +172,9 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (aiStatus === 'rejected') {
-      await admin
-        .from('student_profiles')
-        .update({ id_verification_status: 'rejected' })
-        .eq('user_id', authRes.userId);
-      return jsonResponse({
-        ok: true,
-        status: 'rejected',
-        ageVerified: false,
-        detectedUniversity,
-        reason: aiReason,
-      });
-    }
-
     const ext = parsed.mimeType.includes('png') ? 'png' : parsed.mimeType.includes('webp') ? 'webp' : 'jpg';
     const storagePath = `${authRes.userId}/${Date.now()}.${ext}`;
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
     await admin.storage.from('koma-id-verify').upload(storagePath, parsed.bytes, {
       contentType: parsed.mimeType,
@@ -203,6 +185,7 @@ Deno.serve(async (req) => {
       user_id: authRes.userId,
       university_name: body.expectedUniversity ?? null,
       storage_path: storagePath,
+      storage_expires_at: expiresAt,
       declared_birth_date: body.declaredBirthDate && /^\d{4}-\d{2}-\d{2}$/.test(body.declaredBirthDate)
         ? body.declaredBirthDate
         : null,
@@ -223,6 +206,7 @@ Deno.serve(async (req) => {
       ageVerified,
       detectedUniversity,
       reason: aiReason,
+      retentionDays: 30,
     });
   } catch (err) {
     return jsonResponse(

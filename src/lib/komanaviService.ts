@@ -130,7 +130,25 @@ export function savePersistedState(snapshot: PersistedAppState): void {
 export function clearPersistedState(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    const keysToRemove = [
+      STORAGE_KEY,
+      'komanavi_my_koma_qa_v1',
+      'komanavi_iine_balance_v2',
+      'komanavi_review_iine_reward_v2',
+      'komanavi_att_prompted_v1',
+      'komanavi_koma_overlay_style_v1',
+      'komanavi_koma_now_status_v1',
+      'komanavi_koma_voice_intro_v1',
+    ];
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+    }
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('komanavi_') && k !== DELETION_COOLDOWN_KEY) {
+        window.localStorage.removeItem(k);
+      }
+    }
   } catch {
     // No-op
   }

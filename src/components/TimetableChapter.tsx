@@ -570,6 +570,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
           </button>
           <button
             type="button"
+            data-tutorial-target="tutorial-timetable-import"
             onClick={() => setToolsMenuOpen(true)}
             className="px-2.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold whitespace-nowrap shrink-0 smooth-tap"
           >
@@ -693,6 +694,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 return (
                   <div
                     key={dayLabel}
+                    data-tutorial-target="tutorial-timetable-course"
                     onClick={() => {
                       setAiOutput(null);
                       setAiPrompt('');
@@ -1386,8 +1388,6 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 )}
               </div>
 
-              <ReviewBoostBanner status={proStatus} onOpenWrite={() => setReviewWriteOpen(true)} />
-
               <SyllabusFactCard
                 evalBreakdown={linkedCatalog?.evalBreakdown ?? activeCourse.examInfo}
                 examInfo={activeCourse.examInfo}
@@ -1400,6 +1400,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
               {/* Image 5 Complete Student Reviews & Multi-Criteria Rating Form */}
               <div className="space-y-2 pt-1">
+                <ReviewBoostBanner status={proStatus} onOpenWrite={() => setReviewWriteOpen(true)} />
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[11.5px] font-bold text-[#111111]">
                     在学生レビュー・過去問メモ · {linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length}件

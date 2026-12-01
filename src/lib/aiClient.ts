@@ -52,6 +52,44 @@ export function detectByokProviderFromKey(key: string): ByokAiProvider | null {
   return null;
 }
 
+const CLIENT_GEMINI_MODELS = [
+  'gemini-3-flash-preview',
+  'gemini-3.8-flash',
+  'gemini-3.1-flash-lite',
+] as const;
+
+async function postGeminiWithFallback(
+  apiKey: string,
+  payload: Record<string, unknown>
+): Promise<{ ok: boolean; json?: Record<string, unknown>; model?: string; error?: string }> {
+  let lastError = 'Gemini APIから有効な応答を取得できませんでした';
+  for (const model of CLIENT_GEMINI_MODELS) {
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      const json = (await resp.json()) as Record<string, unknown> & { error?: { message?: string } };
+      if (resp.ok) {
+        return { ok: true, json, model };
+      }
+      lastError = json.error?.message ?? `Gemini HTTP ${resp.status}`;
+      if ([404, 429, 500, 502, 503, 504].includes(resp.status)) continue;
+      break;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : 'ネットワーク接続に失敗しました';
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
 export async function callUserByokAi(params: {
   provider: ByokAiProvider;
   apiKey: string;
@@ -89,26 +127,14 @@ export async function callUserByokAi(params: {
       return { ok: false, error: json.error?.message ?? 'OpenAI APIから有効な応答を取得できませんでした' };
     }
 
-    const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        key
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: params.systemPrompt }] },
-          contents: [{ parts: [{ text: params.userPrompt }] }],
-        }),
-      }
-    );
-    const json = (await resp.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-      error?: { message?: string };
-    };
-    const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (text) return { ok: true, text, modelUsed: 'Google Gemini 2.5 Flash' };
-    return { ok: false, error: json.error?.message ?? 'Gemini APIから有効な応答を取得できませんでした' };
+    const res = await postGeminiWithFallback(key, {
+      systemInstruction: { parts: [{ text: params.systemPrompt }] },
+      contents: [{ parts: [{ text: params.userPrompt }] }],
+    });
+    const text = (res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined)
+      ?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    if (res.ok && text) return { ok: true, text, modelUsed: res.model ?? 'Google Gemini 3 Flash' };
+    return { ok: false, error: res.error ?? 'Gemini APIから有効な応答を取得できませんでした' };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'ネットワーク接続に失敗しました' };
   }
@@ -694,7 +720,7 @@ export async function generateAndPublishCourseTips(params: {
           tags: normalized.tags,
           sampleReview: normalized.sampleReview,
           aiStudyTips: normalized.aiStudyTips,
-          modelName: 'gemini-2.5-flash',
+          modelName: defRes.modelUsed ?? 'gemini-3-flash-preview',
           copyrightSafeNotice: attribution,
         });
         return {
@@ -759,28 +785,19 @@ export async function extractTimetableWithByokVision(params: {
       const json = (await resp.json()) as { choices?: { message?: { content?: string } }[] };
       raw = json.choices?.[0]?.message?.content ?? '';
     } else {
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-          key
-        )}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: instruction },
-                  { inlineData: { mimeType, data: base64Data } },
-                ],
-              },
+      const res = await postGeminiWithFallback(key, {
+        contents: [
+          {
+            parts: [
+              { text: instruction },
+              { inlineData: { mimeType, data: base64Data } },
             ],
-            generationConfig: { responseMimeType: 'application/json' },
-          }),
-        }
-      );
-      const json = (await resp.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      raw = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+          },
+        ],
+        generationConfig: { responseMimeType: 'application/json' },
+      });
+      const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined;
+      raw = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
     }
 
     const cleaned = raw.replace(/```json\s*|```/gi, '').trim();
@@ -1070,26 +1087,21 @@ ${params.noteText.trim() ? `\n【講義ノート・文字情報】\n${params.not
         return text ? { ok: true, text, modelUsed: 'OpenAI GPT-4o-mini Vision' } : { ok: false, error: json.error?.message ?? '画像解析に失敗しました' };
       }
 
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: prompt },
-                  { inlineData: { mimeType: match[1], data: match[2] } },
-                ],
-              },
+      const res = await postGeminiWithFallback(key, {
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType: match[1], data: match[2] } },
             ],
-          }),
-        }
-      );
-      const json = (await resp.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
-      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      return text ? { ok: true, text, modelUsed: 'Gemini 2.5 Flash Vision' } : { ok: false, error: json.error?.message ?? '画像解析に失敗しました' };
+          },
+        ],
+      });
+      const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } } | undefined;
+      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      return text
+        ? { ok: true, text, modelUsed: res.model ?? 'Gemini 3 Flash Vision' }
+        : { ok: false, error: res.error ?? json?.error?.message ?? '画像解析に失敗しました' };
     } catch {
       return { ok: false, error: '通信エラーが発生しました' };
     }

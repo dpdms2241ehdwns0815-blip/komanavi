@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { ModalPortal } from '@/components/ModalPortal';
 import {
+  loadLocalIineBalance,
   saveLocalIineBalance,
   saveLocalReviewRewardStatus,
   type ReviewRewardStatus,
@@ -122,13 +123,25 @@ export function ReviewWriteModal({
       }
     }
 
+    const curBal = loadLocalIineBalance();
+    const targetPaidStock = rewardUnlocked
+      ? Math.max(paidIineStock, curBal.paidIineStock + 10)
+      : Math.max(paidIineStock, curBal.paidIineStock);
+
     const nextStatus = saveLocalReviewRewardStatus({
       reviewCount: nextCount,
       rewardClaimed: currentStatus.rewardClaimed || rewardUnlocked || nextCount >= 3,
-      paidIineStock,
+      paidIineStock: targetPaidStock,
     });
     if (rewardUnlocked) {
-      saveLocalIineBalance({ paidIineStock });
+      saveLocalIineBalance({ paidIineStock: targetPaidStock });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('komanavi-iine-balance-changed', {
+            detail: { paidIineStock: targetPaidStock },
+          })
+        );
+      }
     }
 
     setSubmitting(false);

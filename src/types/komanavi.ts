@@ -253,6 +253,11 @@ export interface KomaProfile {
   idVerified?: boolean;
   isTodayPick?: boolean;
   commonCourses?: string[];
+  nowCampusSpot?: string;
+  nowSpotExpiresLabel?: string;
+  voiceIntroUrl?: string;
+  voiceIntroDurationSec?: number;
+  icebreakerAnswer?: string;
   promotedToMap: boolean;
   footprintAt?: string;
   createdOrder?: number;

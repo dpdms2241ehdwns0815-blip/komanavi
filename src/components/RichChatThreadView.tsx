@@ -102,6 +102,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [safetyWarning, setSafetyWarning] = useState<string | null>(null);
+  const [spotDrawerOpen, setSpotDrawerOpen] = useState(false);
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
 
   useEffect(() => {
@@ -754,6 +755,69 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         </div>
       )}
 
+      {/* Icebreaker 2-Choice Poll Starter (Shown when thread has few messages) */}
+      {localMessages.length <= 2 && !recording && (
+        <div className="px-3 py-2 bg-[#FAFAFA] border-t border-[#E4E4E7] space-y-1.5 shrink-0">
+          <div className="text-[9.5px] font-bold text-[#71717A]">2択アイスブレイク（タップで送信）</div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {[
+              { q: 'テスト勉強', a: '毎日コツコツ派', b: '直前短期集中派' },
+              { q: '空きコマ', a: '図書館で課題', b: 'カフェで雑談' },
+              { q: '昼休み', a: '学食・生協', b: '外でランチ' },
+            ].map((poll) => (
+              <div key={poll.q} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] shrink-0">
+                <span className="font-bold text-[#71717A]">{poll.q}:</span>
+                <button
+                  type="button"
+                  onClick={() => props.onSendMessage({ from: 'me', text: `【2択アンケート】${poll.q}は「${poll.a}」！そっちは「${poll.a}」vs「${poll.b}」どっち派？`, mediaType: 'text' })}
+                  className="px-2 py-0.5 rounded-full bg-[#F4F4F5] hover:bg-[#111111] hover:text-[#FFFFFF] font-semibold text-[#111111] transition smooth-tap"
+                >
+                  {poll.a}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => props.onSendMessage({ from: 'me', text: `【2択アンケート】${poll.q}は「${poll.b}」！そっちは「${poll.a}」vs「${poll.b}」どっち派？`, mediaType: 'text' })}
+                  className="px-2 py-0.5 rounded-full bg-[#F4F4F5] hover:bg-[#111111] hover:text-[#FFFFFF] font-semibold text-[#111111] transition smooth-tap"
+                >
+                  {poll.b}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Safe Campus Meetup Spot Presets */}
+      {spotDrawerOpen && (
+        <div className="px-3 py-2 bg-[#FAFAFA] border-t border-[#E4E4E7] space-y-1.5 shrink-0 anim-fade">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold text-[#111111]">学内・安全待ち合わせスポット</span>
+            <button type="button" onClick={() => setSpotDrawerOpen(false)} className="text-[10px] text-[#71717A]">
+              ✕
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {['中央図書館 1F入口', '生協カフェ前', '正門インフォ前', '学生会館ラウンジ'].map((spot) => (
+              <button
+                key={spot}
+                type="button"
+                onClick={() => {
+                  props.onSendMessage({
+                    from: 'me',
+                    text: `【待ち合わせ提案】よかったら「${spot}」（人通りのある学内安全スポット）あたりでお話ししませんか？`,
+                    mediaType: 'text',
+                  });
+                  setSpotDrawerOpen(false);
+                }}
+                className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-[10.5px] font-bold text-[#111111] smooth-tap"
+              >
+                {spot}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Emoji Quick Picker */}
       {emojiOpen && (
         <div className="px-4 py-2 bg-[#FFFFFF] border-t border-[#E4E4E7] flex items-center justify-between gap-1 shrink-0">
@@ -821,6 +885,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             >
               <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSpotDrawerOpen((v) => !v)}
+              aria-label="学内待ち合わせスポット"
+              className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 smooth-tap ${
+                spotDrawerOpen ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+              }`}
+            >
+              <svg className="w-[15.5px] h-[15.5px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 21s-6-5.2-6-10.2a6 6 0 1 1 12 0c0 5-6 10.2-6 10.2Z" />
+                <circle cx="12" cy="10.2" r="2.2" />
               </svg>
             </button>
 

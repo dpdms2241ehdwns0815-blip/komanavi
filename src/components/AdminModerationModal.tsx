@@ -98,14 +98,10 @@ export function AdminModerationModal({ onClose }: AdminModerationModalProps) {
 
   const handleReviewId = async (row: IdVerificationRow, decision: 'verified' | 'rejected') => {
     if (!isSupabaseConfigured || !supabase) return;
-    const { data } = await supabase.rpc('admin_finalize_koma_id_v10', {
+    await supabase.rpc('admin_finalize_koma_id_v10', {
       p_verification_id: row.id,
       p_decision: decision,
     });
-    const sp = (data as { storage_path?: string | null } | null)?.storage_path;
-    if (sp) {
-      await supabase.storage.from('koma-id-verify').remove([sp]).catch(() => {});
-    }
     setIdRows((prev) => prev.filter((r) => r.id !== row.id));
   };
 

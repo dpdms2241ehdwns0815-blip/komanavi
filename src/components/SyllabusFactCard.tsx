@@ -82,7 +82,22 @@ export function SyllabusFactCard({
       chips.push('出席確認なし');
     }
     if (structuredTags?.open_book_exam || tags.some((t) => t.includes('持込')) || examInfo.includes('持込可')) {
-      chips.push('持込可');
+      const combined = `${evalBreakdown} ${examInfo} ${tags.join(' ')}`;
+      if (/六法/.test(combined)) {
+        chips.push('六法・条文 持込可');
+      } else if (/電卓/.test(combined)) {
+        chips.push('電卓・資料 持込可');
+      } else if (/自筆ノート|手書きノート|ノート/.test(combined) && /資料|教科書|プリント|レジュメ/.test(combined)) {
+        chips.push('ノート・配布資料 持込可');
+      } else if (/ノート/.test(combined)) {
+        chips.push('自筆ノート 持込可');
+      } else if (/教科書|参考書/.test(combined)) {
+        chips.push('教科書・参考文献 持込可');
+      } else if (/プリント|レジュメ|紙資料|A4/.test(combined)) {
+        chips.push('紙資料・レジュメ 持込可');
+      } else {
+        chips.push('指定資料・ノート 持込可');
+      }
     }
     if (chips.length === 0) {
       chips.push(...tags.slice(0, 3).map((t) => t.replace(/^#/, '')));

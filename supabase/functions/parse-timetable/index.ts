@@ -4,6 +4,7 @@
 // Secrets: npx supabase secrets set GEMINI_API_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { fetchGeminiGenerateContent } from '../_shared/gemini.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -68,35 +69,38 @@ Deno.serve(async (req) => {
 {"courses":[{"day":0,"period":1,"name":"講義名","room":"教室","prof":"担当教員","credits":2,"category":"教養|外国語|専門必修|専門選択|自由","colorIdx":0}]}
 ルール: dayは月=0,火=1,水=2,木=3,金=4。periodは1..5。不明な教室は"未定"、教員は"担当教員"。`;
 
-    const aiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        geminiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                { inlineData: { mimeType, data: base64Data } },
-              ],
-            },
+    const aiResult = await fetchGeminiGenerateContent(geminiKey, {
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            { inlineData: { mimeType, data: base64Data } },
           ],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
-        }),
-      }
-    );
+        },
+      ],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+    });
 
-    const aiJson = (await aiRes.json()) as {
+    if (!aiResult.ok) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          courses: [],
+          error: `時間割AI解析エラー (HTTP ${aiResult.status}): しばらくしてから再試行してください。`,
+        }),
+        { status: 502, headers: { ...CORS, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const aiJson = aiResult.json as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
     };
     const raw = aiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
     const parsed = JSON.parse(raw.replace(/```json\s*|```/gi, '').trim()) as { courses?: unknown[] };
-    return new Response(JSON.stringify({ ok: true, courses: Array.isArray(parsed.courses) ? parsed.courses : [] }), {
-      headers: { ...CORS, 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ ok: true, model: aiResult.model, courses: Array.isArray(parsed.courses) ? parsed.courses : [] }),
+      { headers: { ...CORS, 'Content-Type': 'application/json' } }
+    );
   } catch (err) {
     return new Response(JSON.stringify({ ok: false, courses: [], error: String(err) }), {
       status: 500,

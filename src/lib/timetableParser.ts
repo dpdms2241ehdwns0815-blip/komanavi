@@ -239,8 +239,11 @@ export async function extractTimetableFromDataUrl(
       const { data, error } = await supabase.functions.invoke('parse-timetable', {
         body: { imageDataUrl, fileName },
       });
-      if (!error && Array.isArray(data?.courses) && data.courses.length > 0) {
+      if (!error && data?.ok && Array.isArray(data?.courses) && data.courses.length > 0) {
         return { courses: data.courses as ParsedCourseDraft[], source: 'app-vision' };
+      }
+      if (!error && data && data.ok === false && typeof data.error === 'string' && data.error.trim()) {
+        return { courses: [], source: 'failed', error: data.error };
       }
     } catch {
       // Continue to direct App Gemini fallback if configured
@@ -262,7 +265,7 @@ export async function extractTimetableFromDataUrl(
     courses: [],
     source: 'failed',
     error:
-      'AI画像解析に接続できませんでした。Supabaseのparse-timetable関数（GEMINI_API_KEY）をデプロイするか、マイページで自分のGemini APIキーを登録してください。',
+      '時間割画像から講義枠を自動検出できませんでした。全体が鮮明に写ったスクリーンショットを選ぶか、「ポータル文字列を貼付」をご利用ください。',
   };
 }
 
