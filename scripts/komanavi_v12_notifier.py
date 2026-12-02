@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import os
 import re
@@ -61,12 +62,13 @@ from lib.db_skip_helper import (  # noqa: E402
 DEDUP_WINDOW_HOURS = 12.0
 P0_DB_SIZE_MB = 400.0
 P0_SIMULTANEOUS_BROKEN_THRESHOLD = 5
+DEFAULT_RESEND_FROM = "KomaNavi Ops <onboarding@resend.dev>"
 
 _SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bsb_secret_[A-Za-z0-9_\-]{10,}\b"), "[REDACTED_SB_SECRET]"),
     (re.compile(r"\bsb_publishable_[A-Za-z0-9_\-]{10,}\b"), "[REDACTED_SB_PUB]"),
     (re.compile(r"\beyJ[A-Za-z0-9_\-]{12,}\.[A-Za-z0-9_\-]{12,}\.[A-Za-z0-9_\-]{8,}\b"), "[REDACTED_JWT]"),
-    (re.compile(r"\b(?:AIza[0-9A-Za-z_\-]{20,}|AQ\.[0-9A-Za-z_\-.]{20,}|sk-[0-9A-Za-z_\-]{20,})\b"), "[REDACTED_API_KEY]"),
+    (re.compile(r"\b(?:AIza[0-9A-Za-z_\-]{20,}|AQ\.[0-9A-Za-z_\-.]{20,}|sk-[0-9A-Za-z_\-]{20,}|re_[0-9A-Za-z_]{16,})\b"), "[REDACTED_API_KEY]"),
     (re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9_\-.=]{12,}"), r"\1[REDACTED_BEARER]"),
     (re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1[REDACTED_AUTH]@"),
     (re.compile(r"(?i)(x-internal-secret\s*[:=]\s*)[^\s,;\"']+"), r"\1[REDACTED_INTERNAL_SECRET]"),
@@ -99,6 +101,7 @@ def redact_secrets(text: str, extra_env_secrets: Optional[List[str]] = None) -> 
         "SUPABASE_SERVICE_ROLE_KEY",
         "SUPABASE_ANON_KEY",
         "GEMINI_API_KEY",
+        "RESEND_API_KEY",
         "INTERNAL_CRON_SECRET",
         "ALERT_WEBHOOK_URL",
     ):
@@ -394,6 +397,113 @@ def dispatch_webhook_if_configured(decision: NotificationDecision) -> bool:
         return resp.status in (200, 201, 204)
 
 
+def render_notification_html(decision: NotificationDecision) -> str:
+    """Render P0/P1/P2 markdown notification into an escaped, secret-scrubbed HTML email body."""
+    tier_colors = {
+        "P0": ("#DC2626", "#FEF2F2"),
+        "P1": ("#D97706", "#FFFBEB"),
+        "P2": ("#059669", "#ECFDF5"),
+    }
+    accent, bg = tier_colors.get(decision.tier, ("#2563EB", "#EFF6FF"))
+    safe_subject = html.escape(redact_secrets(decision.subject))
+    safe_body = redact_secrets(decision.body_markdown)
+
+    blocks: List[str] = []
+    in_code = False
+    code_lines: List[str] = []
+    for raw_line in safe_body.splitlines():
+        line = raw_line.rstrip()
+        if line.startswith("```"):
+            if in_code:
+                code_html = html.escape("\n".join(code_lines))
+                blocks.append(
+                    f'<pre style="background:#0F172A;color:#E2E8F0;padding:12px 14px;border-radius:8px;'
+                    f'overflow-x:auto;font-size:12px;line-height:1.45;">{code_html}</pre>'
+                )
+                code_lines = []
+                in_code = False
+            else:
+                in_code = True
+            continue
+        if in_code:
+            code_lines.append(line)
+            continue
+        esc = html.escape(line)
+        esc = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc)
+        esc = re.sub(r"`([^`]+)`", r'<code style="background:#F1F5F9;padding:1px 5px;border-radius:4px;">\1</code>', esc)
+        esc = re.sub(
+            r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+            r'<a href="\2" style="color:#2563EB;font-weight:600;text-decoration:underline;">\1</a>',
+            esc,
+        )
+        if esc.startswith("## "):
+            blocks.append(f'<h2 style="margin:0 0 12px;font-size:18px;color:#0F172A;">{esc[3:]}</h2>')
+        elif esc.startswith("### "):
+            blocks.append(f'<h3 style="margin:14px 0 6px;font-size:15px;color:#1E293B;">{esc[4:]}</h3>')
+        elif esc.startswith("- "):
+            blocks.append(f'<p style="margin:4px 0;font-size:13px;line-height:1.55;">• {esc[2:]}</p>')
+        elif esc:
+            blocks.append(f'<p style="margin:4px 0;font-size:13px;line-height:1.55;">{esc}</p>')
+    if code_lines:
+        blocks.append(
+            f'<pre style="background:#0F172A;color:#E2E8F0;padding:12px 14px;border-radius:8px;'
+            f'overflow-x:auto;font-size:12px;">{html.escape(chr(10).join(code_lines))}</pre>'
+        )
+
+    return (
+        '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;max-width:680px;'
+        'margin:0 auto;padding:20px;border:1px solid #E2E8F0;border-radius:12px;background:#FFFFFF;">'
+        f'<div style="display:inline-block;padding:4px 10px;border-radius:999px;background:{bg};'
+        f'color:{accent};font-weight:700;font-size:12px;margin-bottom:10px;">{html.escape(decision.tier)} · '
+        f'30d SLA {decision.rolling_30d_sla_pct:.2f}%</div>'
+        f'<div style="font-size:16px;font-weight:700;color:#0F172A;margin-bottom:14px;">{safe_subject}</div>'
+        f'{"".join(blocks)}'
+        '</div>'
+    )
+
+
+def dispatch_resend_if_configured(
+    decision: NotificationDecision,
+    *,
+    sender_fn: Optional[Any] = None,
+) -> bool:
+    """
+    Send P0/P1/P2 HTML report via Resend (`https://api.resend.com/emails`) when
+    `RESEND_API_KEY` and `ALERT_EMAIL_TO` are configured and `decision.should_send` is True.
+    Sender defaults to `RESEND_FROM_EMAIL` or `KomaNavi Ops <onboarding@resend.dev>`.
+    """
+    if not decision.should_send:
+        return False
+    api_key = (os.environ.get("RESEND_API_KEY") or "").strip()
+    raw_to = (os.environ.get("ALERT_EMAIL_TO") or "").strip()
+    recipients = [addr.strip() for addr in raw_to.split(",") if addr.strip()]
+    if not api_key or not recipients:
+        return False
+
+    from_email = (os.environ.get("RESEND_FROM_EMAIL") or "").strip() or DEFAULT_RESEND_FROM
+    body_payload = {
+        "from": from_email,
+        "to": recipients,
+        "subject": redact_secrets(decision.subject)[:240],
+        "html": render_notification_html(decision),
+        "text": redact_secrets(decision.body_markdown)[:15000],
+    }
+    if sender_fn is not None:
+        return bool(sender_fn(body_payload, api_key))
+
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(body_payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.status in (200, 201, 202)
+
+
 def _sync_dedup_store_with_db(store: Dict[str, Dict[str, Any]]) -> None:
     if not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")) or not store:
         return
@@ -512,9 +622,37 @@ def run_self_test() -> None:
     d_p0 = build_notification_decision(p0_rep, dedup_store=dedup, now_utc=wed_utc)
     assert d_p0.tier == "P0" and d_p0.should_send is True and "[KomaNavi P0 긴급]" in d_p0.subject
 
+    # HTML rendering + XSS escape + Resend payload verification
+    p1_html = render_notification_html(d_p1)
+    assert "<pre" in p1_html and "1-Click PR Merge" in p1_html and "sb_secret_" not in p1_html
+    sent_payloads: List[Dict[str, Any]] = []
+    prev_rk, prev_to, prev_from = (
+        os.environ.get("RESEND_API_KEY"),
+        os.environ.get("ALERT_EMAIL_TO"),
+        os.environ.get("RESEND_FROM_EMAIL"),
+    )
+    try:
+        os.environ["RESEND_API_KEY"] = "re_test_1234567890abcdef"
+        os.environ["ALERT_EMAIL_TO"] = "ops@example.com"
+        os.environ.pop("RESEND_FROM_EMAIL", None)
+        ok_mail = dispatch_resend_if_configured(
+            d_p1,
+            sender_fn=lambda payload, _key: (sent_payloads.append(payload) or True),
+        )
+        assert ok_mail is True and len(sent_payloads) == 1
+        assert sent_payloads[0]["from"] == DEFAULT_RESEND_FROM
+        assert sent_payloads[0]["to"] == ["ops@example.com"]
+        assert dispatch_resend_if_configured(d_wed, sender_fn=lambda _p, _k: True) is False
+    finally:
+        for k, v in (("RESEND_API_KEY", prev_rk), ("ALERT_EMAIL_TO", prev_to), ("RESEND_FROM_EMAIL", prev_from)):
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
     print(
         "[SELF-TEST PASSED] komanavi_v12_notifier verified "
-        "(redact=OK, P2-weekday-silent=OK, P2-Sunday-SLA=OK, P1-diff+12h-dedup=OK, P0-emergency=OK)."
+        "(redact=OK, P2-weekday-silent=OK, P2-Sunday-SLA=OK, P1-diff+12h-dedup=OK, P0-emergency=OK, Resend-HTML=OK)."
     )
 
 
@@ -539,12 +677,42 @@ def main() -> None:
     history, dedup = _load_db_history_and_dedup()
     decision = build_notification_decision(health_rep, heal_results=heals, metrics_history=history, dedup_store=dedup)
     _sync_dedup_store_with_db(dedup)
-    sent_live = dispatch_webhook_if_configured(decision)
 
-    out_payload = {**decision.to_dict(), "webhook_dispatched": sent_live}
+    webhook_sent = False
+    webhook_error = ""
+    try:
+        webhook_sent = dispatch_webhook_if_configured(decision)
+    except Exception as exc:
+        webhook_error = str(exc)
+
+    resend_sent = False
+    resend_error = ""
+    try:
+        resend_sent = dispatch_resend_if_configured(decision)
+    except Exception as exc:
+        resend_error = str(exc)
+
+    out_payload = {
+        **decision.to_dict(),
+        "webhook_dispatched": webhook_sent,
+        "webhook_error": redact_secrets(webhook_error) if webhook_error else "",
+        "resend_dispatched": resend_sent,
+        "resend_error": redact_secrets(resend_error) if resend_error else "",
+    }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output).write_text(json.dumps(out_payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({"tier": decision.tier, "should_send": decision.should_send, "subject": decision.subject}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "tier": decision.tier,
+                "should_send": decision.should_send,
+                "webhook_dispatched": webhook_sent,
+                "resend_dispatched": resend_sent,
+                "subject": decision.subject,
+            },
+            ensure_ascii=False,
+        )
+    )
 
 
 if __name__ == "__main__":

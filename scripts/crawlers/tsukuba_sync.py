@@ -32,6 +32,7 @@ UNIV_ID = "tsukuba"
 ENGINE_NAME = "kdb_excel_csv"
 GRADE = "C"
 ENTRY_URL = "https://kdb.tsukuba.ac.jp/"
+TSUKUBA_MIN_AVG_DETAIL_CHARS = 150
 
 
 def crawl_courses(
@@ -88,6 +89,7 @@ def main() -> None:
         delay=args.delay,
         dry_run=args.dry_run,
         crawl_fn=crawl_courses,
+        min_avg_detail_chars=TSUKUBA_MIN_AVG_DETAIL_CHARS,
     )
     if summary["status"] != "ok":
         sys.exit(1)

@@ -31,6 +31,7 @@ from lib.crawler_engines import (  # noqa: E402
     SessionHttpEngine,
     is_allowed_academic_url,
     resolve_page_limit,
+    run_with_transient_retry,
 )
 
 UNIV_ID = "kobe"
@@ -44,20 +45,36 @@ def build_kobe_detail_url(nendo: str, jscd: str, jcd: str) -> str:
     return f"{ROOT_HOST}/kobe_syllabus/{nendo}/{jscd}/data/{nendo}_{jcd}.html"
 
 
-def crawl_courses(
-    year: str = "2026",
-    max_faculties: int = 0,
-    max_pages: int = 0,
-    max_details: int = 0,
-    delay: float = 0.8,
-    dry_run: bool = False,
-    existing_codes: Optional[Set[str]] = None,
-) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+def _wait_kobe_settled(page: Any, extra_ms: int = 1200) -> None:
+    try:
+        page.wait_for_load_state("domcontentloaded", timeout=15000)
+    except Exception:
+        pass
+    page.wait_for_timeout(extra_ms)
+
+
+def _eval_kobe_with_retry(page: Any, script: str) -> Any:
+    def _do() -> Any:
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=10000)
+        except Exception:
+            pass
+        return page.evaluate(script)
+
+    return run_with_transient_retry(_do, max_retries=1, wait_sec=2.0, label="kobe_eval")
+
+
+def _crawl_kobe_playwright_once(
+    year: str,
+    max_faculties: int,
+    max_pages: int,
+    delay: float,
+) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any]]:
     from playwright.sync_api import sync_playwright
 
     page_limit = resolve_page_limit(max_pages)
     collected: Dict[str, Dict[str, Any]] = {}
-    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
+    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "raw_html": "", "pages_crawled": 0}
 
     browser = None
     context = None
@@ -73,11 +90,12 @@ def crawl_courses(
             )
             page = context.new_page()
             resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(1200)
+            _wait_kobe_settled(page, 1200)
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
 
-            fac_calls = page.evaluate(
+            fac_calls = _eval_kobe_with_retry(
+                page,
                 """() => {
                     const out = [];
                     const seen = new Set();
@@ -90,7 +108,7 @@ def crawl_courses(
                         }
                     }
                     return out;
-                }"""
+                }""",
             )
             # Prefer matching requested year prefixes first
             fac_targets = [f for f in fac_calls if f[0].startswith(f"{year}/")] or fac_calls
@@ -100,9 +118,9 @@ def crawl_courses(
             for idx, (call_arg, fac_lbl) in enumerate(fac_targets):
                 if idx > 0:
                     page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(1000)
-                page.evaluate(f"SelectSearchCall('{call_arg}')")
-                page.wait_for_timeout(2000)
+                    _wait_kobe_settled(page, 1000)
+                _eval_kobe_with_retry(page, f"SelectSearchCall('{call_arg}')")
+                _wait_kobe_settled(page, 2000)
                 diag["final_url"] = page.url
 
                 guard = PaginationGuard(max_pages=page_limit)
@@ -111,13 +129,17 @@ def crawl_courses(
                     if tab_idx >= page_limit:
                         break
                     if tab_idx > 0:
-                        has_tab = page.evaluate(f"() => typeof SelectYobiCall === 'function' && !!document.querySelector(\"a[onclick*=\\\"SelectYobiCall('{yobi_arg}')\\\"]\")")
+                        has_tab = _eval_kobe_with_retry(
+                            page,
+                            f"() => typeof SelectYobiCall === 'function' && !!document.querySelector(\"a[onclick*=\\\"SelectYobiCall('{yobi_arg}')\\\"]\")",
+                        )
                         if not has_tab:
                             continue
-                        page.evaluate(f"SelectYobiCall('{yobi_arg}')")
-                        page.wait_for_timeout(1800)
+                        _eval_kobe_with_retry(page, f"SelectYobiCall('{yobi_arg}')")
+                        _wait_kobe_settled(page, 1800)
 
-                    raw_rows = page.evaluate(
+                    raw_rows = _eval_kobe_with_retry(
+                        page,
                         """() => Array.from(document.querySelectorAll('table tr'))
                             .filter(tr => tr.querySelector('a[onclick*="refer("]'))
                             .map(tr => {
@@ -127,7 +149,7 @@ def crawl_courses(
                                     title: (a?.innerText || '').trim(),
                                     onclick: a?.getAttribute('onclick') || ''
                                 };
-                            })"""
+                            })""",
                     )
                     rows: List[Dict[str, Any]] = []
                     for item in raw_rows:
@@ -166,6 +188,10 @@ def crawl_courses(
                         time.sleep(delay)
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+            try:
+                diag["raw_html"] = (page.content() or "")[:20480]
+            except Exception:
+                diag["raw_html"] = diag["body_snippet"]
     finally:
         for obj in (context, browser):
             if obj is not None:
@@ -173,6 +199,24 @@ def crawl_courses(
                     obj.close()
                 except Exception:
                     pass
+    return collected, diag
+
+
+def crawl_courses(
+    year: str = "2026",
+    max_faculties: int = 0,
+    max_pages: int = 0,
+    max_details: int = 0,
+    delay: float = 0.8,
+    dry_run: bool = False,
+    existing_codes: Optional[Set[str]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    collected, diag = run_with_transient_retry(
+        lambda: _crawl_kobe_playwright_once(year, max_faculties, max_pages, delay),
+        max_retries=1,
+        wait_sec=5.0,
+        label=UNIV_ID,
+    )
 
     courses = list(collected.values())
     if courses:

@@ -270,6 +270,7 @@ def run_crawler_pipeline(
     delay: float,
     dry_run: bool,
     crawl_fn: Callable[..., Tuple[List[Dict[str, Any]], Dict[str, Any]]],
+    min_avg_detail_chars: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Standardized end-to-end execution flow for all 50 dedicated crawlers:
@@ -382,6 +383,8 @@ def run_crawler_pipeline(
         error_summary=err_msg,
         elapsed_sec=round(time.time() - t0, 2),
         pages_crawled=int(diag.get("pages_crawled") or 0),
+        min_avg_detail_chars=min_avg_detail_chars,
+        failed_dom_html=str(diag.get("raw_html") or diag.get("body_snippet") or err_msg or ""),
     )
 
     if err_msg and not cleaned_courses:
@@ -414,6 +417,7 @@ def run_crawler_pipeline(
         "http_status": finalized.http_status,
         "final_url": finalized.final_url,
         "error": finalized.error_summary,
+        "failed_dom_path": finalized.failed_dom_path,
         "elapsed_sec": finalized.elapsed_sec,
     }
     print("[SUMMARY_JSON]", json.dumps(summary, ensure_ascii=False))

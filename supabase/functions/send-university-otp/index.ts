@@ -70,7 +70,9 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const resendApiKey = Deno.env.get('RESEND_API_KEY') ?? '';
     const useResendOtp = Deno.env.get('USE_RESEND_OTP') === 'true';
-    const fromEmail = Deno.env.get('OTP_FROM_EMAIL') ?? 'コマナビ認証 <noreply@komanavi.jp>';
+    // Default uses Resend free test sender until domain verification; set OTP_FROM_EMAIL
+    // (e.g. "KomaNavi 認証 <auth@komanavi.com>") in Supabase Secrets to switch with zero code changes.
+    const fromEmail = (Deno.env.get('OTP_FROM_EMAIL') ?? '').trim() || 'KomaNavi 認証 <onboarding@resend.dev>';
     const otpPepper = Deno.env.get('OTP_PEPPER') ?? Deno.env.get('INTERNAL_CRON_SECRET') ?? 'komanavi-v11-otp';
 
     if (!supabaseUrl || !serviceRoleKey) {

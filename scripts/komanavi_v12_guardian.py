@@ -130,7 +130,7 @@ def classify_university_status(
         next_cb = CircuitBreakerStateMachine.transition(univ_id, prev_breaker, "HEALTHY", now_utc=ref_now)
         return "HEALTHY", next_cb, False
 
-    if raw_status in ("UNCHANGED_SKIP", "SKIPPED", "DEFERRED_NEXT_RUN", "PARTIAL_TIME_BUDGET"):
+    if raw_status in ("UNCHANGED_SKIP", "SKIPPED", "DEFERRED_NEXT_RUN", "PARTIAL_TIME_BUDGET", "GEO_LOCAL_ONLY"):
         next_cb = CircuitBreakerStateMachine.transition(univ_id, prev_breaker, raw_status, now_utc=ref_now)
         return "HEALTHY", next_cb, (raw_status == "UNCHANGED_SKIP")
 
@@ -224,7 +224,7 @@ def merge_and_evaluate_shards(
 
     for uid in prod_ids:
         raw_entry = merged_raw.get(uid, {"university_id": uid, "status": "UNCHANGED_SKIP"})
-        if str(raw_entry.get("status") or "").upper() in ("DEFERRED_NEXT_RUN", "PARTIAL_TIME_BUDGET"):
+        if str(raw_entry.get("status") or "").upper() in ("DEFERRED_NEXT_RUN", "PARTIAL_TIME_BUDGET", "GEO_LOCAL_ONLY"):
             deferred_next_run_count += 1
         canon_status, next_cb, was_skip = classify_university_status(
             uid,
@@ -240,6 +240,8 @@ def merge_and_evaluate_shards(
             "university_id": uid,
             "status": canon_status,
             "raw_status": raw_entry.get("status", "UNCHANGED_SKIP"),
+            "crawled": int(raw_entry.get("crawled") or 0),
+            "synced": int(raw_entry.get("synced") or 0),
             "reason": raw_entry.get("reason") or raw_entry.get("error") or "",
             "consecutive_failures": next_cb["consecutive_failures"],
             "circuit_state": next_cb["state"],

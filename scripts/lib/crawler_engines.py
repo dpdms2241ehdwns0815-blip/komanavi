@@ -67,6 +67,8 @@ if SCRIPTS_DIR not in sys.path:
 REGISTRY_PATH = os.path.join(SCRIPTS_DIR, "komanavi_verified_urls_50.json")
 RETRY_QUEUE_PS1_PATH = os.path.join(REPO_ROOT, "data", "retry_queue.ps1")
 RETRY_QUEUE_JSON_PATH = os.path.join(REPO_ROOT, "data", "retry_queue.json")
+FAILED_DOM_DIR = os.path.join(REPO_ROOT, "data", "failed_dom")
+MAX_FAILED_DOM_BYTES = 20 * 1024  # 20 KB cap for failed HTML/text snapshots
 
 BUCKET_NAME = os.environ.get("KOMANAVI_STORAGE_BUCKET", "syllabus-raw")
 USER_AGENT = "KomaNaviBot/11.0 (+https://komanavi.jp; polite academic syllabus indexer)"
@@ -78,6 +80,52 @@ MAX_FULL_RAW_CHARS = 8000
 MIN_AVG_DETAIL_CHARS = 500
 QUALITY_GATE_EXEMPT_UNIVS = frozenset({"keio", "tokai"})
 BLOCKED_RESOURCE_TYPES = frozenset({"image", "media", "font"})
+
+_TRANSIENT_ERROR_PATTERNS = (
+    "execution context was destroyed",
+    "target page, context or browser has been closed",
+    "navigation failed because page was closed",
+    "frame was detached",
+    "net::err_timed_out",
+    "net::err_connection_reset",
+    "read timed out",
+    "connect timeout",
+    "timeout ",
+    "temporarily unavailable",
+)
+
+
+def is_transient_crawl_error(err: Any) -> bool:
+    """Return True when an exception or error string indicates a transient browser/network glitch."""
+    msg = str(err or "").strip().lower()
+    if not msg:
+        return False
+    return any(pat in msg for pat in _TRANSIENT_ERROR_PATTERNS)
+
+
+def run_with_transient_retry(
+    fn: Callable[[], Any],
+    *,
+    max_retries: int = 1,
+    wait_sec: float = 5.0,
+    label: str = "",
+) -> Any:
+    """Execute `fn()` and auto-retry once after `wait_sec` on transient Playwright/network errors."""
+    attempts = 0
+    while True:
+        try:
+            return fn()
+        except Exception as exc:
+            if attempts >= max_retries or not is_transient_crawl_error(exc):
+                raise
+            attempts += 1
+            tag = f" [{label}]" if label else ""
+            print(
+                f"[AUTO-RETRY]{tag} transient error ({str(exc)[:160]}); waiting {wait_sec:.1f}s before retry {attempts}/{max_retries}...",
+                flush=True,
+            )
+            if wait_sec > 0:
+                time.sleep(wait_sec)
 
 DEFAULT_ALLOWED_DOMAINS: Set[str] = {
     "waseda.jp",
@@ -663,6 +711,31 @@ def log_crawl_health(
     return row
 
 
+def save_failed_dom_snapshot(
+    univ_id: str,
+    html_or_text: str,
+    *,
+    failed_dom_dir: str = FAILED_DOM_DIR,
+    max_bytes: int = MAX_FAILED_DOM_BYTES,
+) -> Optional[str]:
+    """Save masked HTML/text snapshot (up to 20 KB) to `data/failed_dom/<univ_id>.html`."""
+    safe_uid = re.sub(r"[^a-zA-Z0-9_\-]", "_", (univ_id or "unknown").strip()) or "unknown"
+    content = mask_personal_contacts(str(html_or_text or "")).strip()
+    if not content:
+        return None
+    raw_bytes = content.encode("utf-8", errors="replace")
+    if len(raw_bytes) > max_bytes:
+        raw_bytes = raw_bytes[:max_bytes]
+        content = raw_bytes.decode("utf-8", errors="ignore")
+    os.makedirs(failed_dom_dir, exist_ok=True)
+    out_path = os.path.join(failed_dom_dir, f"{safe_uid}.html")
+    tmp_path = f"{out_path}.{os.getpid()}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.replace(tmp_path, out_path)
+    return out_path
+
+
 def register_retry_queue(
     univ_id: str,
     year: str,
@@ -670,6 +743,12 @@ def register_retry_queue(
     grade: str = "B",
     ps1_path: str = RETRY_QUEUE_PS1_PATH,
     json_path: str = RETRY_QUEUE_JSON_PATH,
+    *,
+    crawled: int = 0,
+    synced: int = 0,
+    avg_detail_chars: int = 0,
+    http_status: Optional[int] = None,
+    failed_dom_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Register a failed university into `data/retry_queue.json` and regenerate `data/retry_queue.ps1`."""
     os.makedirs(os.path.dirname(json_path), exist_ok=True)
@@ -681,13 +760,20 @@ def register_retry_queue(
         except Exception:
             queue = {}
 
-    queue[univ_id] = {
+    entry: Dict[str, Any] = {
         "university_id": univ_id,
         "year": str(year),
         "grade": grade,
-        "reason": reason[:300],
+        "reason": str(reason or "unknown_error")[:400],
+        "crawled": int(crawled),
+        "synced": int(synced),
+        "avg_detail_chars": int(avg_detail_chars),
+        "http_status": http_status,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
+    if failed_dom_path:
+        entry["failed_dom_path"] = failed_dom_path
+    queue[univ_id] = entry
 
     tmp_json = f"{json_path}.{os.getpid()}.tmp"
     with open(tmp_json, "w", encoding="utf-8") as f:
@@ -796,11 +882,16 @@ def build_deterministic_bundles(
     return bundles, code_to_path
 
 
-def evaluate_quality_gate(univ_id: str, courses: Sequence[Dict[str, Any]]) -> Tuple[bool, int, str]:
+def evaluate_quality_gate(
+    univ_id: str,
+    courses: Sequence[Dict[str, Any]],
+    *,
+    min_avg_chars: Optional[int] = None,
+) -> Tuple[bool, int, str]:
     """
     Quality Gate:
       - 0 courses -> ALWAYS failed (never status: ok!)
-      - Average detail length (`raw_syllabus_text`) < 500 chars -> failed (except `keio`, `tokai`)
+      - Average detail length (`raw_syllabus_text`) < min_avg_chars (default 500) -> failed (except `keio`, `tokai`)
     """
     if not courses:
         return False, 0, "empty_course_list"
@@ -811,8 +902,9 @@ def evaluate_quality_gate(univ_id: str, courses: Sequence[Dict[str, Any]]) -> Tu
     if univ_id.lower() in QUALITY_GATE_EXEMPT_UNIVS:
         return True, avg_len, "exempt_passed"
 
-    if avg_len < MIN_AVG_DETAIL_CHARS:
-        return False, avg_len, f"avg_detail_chars_{avg_len}_below_{MIN_AVG_DETAIL_CHARS}"
+    threshold = int(min_avg_chars) if (min_avg_chars is not None and min_avg_chars > 0) else MIN_AVG_DETAIL_CHARS
+    if avg_len < threshold:
+        return False, avg_len, f"avg_detail_chars_{avg_len}_below_{threshold}"
 
     return True, avg_len, "passed"
 
@@ -899,9 +991,11 @@ def _sanitize_db_course_fields(row: Dict[str, Any]) -> Dict[str, Any]:
         out["day_of_week"] = day if (day is not None and 0 <= day <= 5) else 0
 
     period = out.get("period")
-    if isinstance(period, bool) or not isinstance(period, int) or not (1 <= period <= 7):
-        period = None
-    out["period"] = period if period is not None else 1
+    if isinstance(period, bool) or not isinstance(period, int) or period < 1:
+        period = 1
+    elif period > 6:
+        period = 6
+    out["period"] = period
 
     try:
         cr = float(out.get("credits", 2.0))
@@ -935,11 +1029,139 @@ def _sanitize_db_course_fields(row: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def upsert_lightweight_courses_retry(rows: List[Dict[str, Any]], batch_size: int = 200) -> int:
-    global _RESOLVED_COURSES_ON_CONFLICT
+_LAST_UPSERT_STALE_INVALIDATED: int = 0
+
+
+def find_hash_changed_course_ids(
+    batch: List[Dict[str, Any]],
+    base_url: str,
+    service_key: str,
+    *,
+    lookup_fn: Optional[Callable[[str, str, List[str]], List[Dict[str, Any]]]] = None,
+) -> List[str]:
+    """
+    Before upserting `batch`, look up existing `(id, course_code, syllabus_hash)` rows and return
+    the `courses.id` values whose `syllabus_hash` actually changed (`existing != incoming`).
+    """
+    grouped: Dict[Tuple[str, str], Dict[str, str]] = {}
+    for r in batch:
+        uid = str(r.get("university_id") or "").strip()
+        yr = str(r.get("academic_year") or "").strip()
+        code = str(r.get("course_code") or "").strip()
+        new_h = str(r.get("syllabus_hash") or "").strip()
+        if uid and yr and code and new_h:
+            grouped.setdefault((uid, yr), {})[code] = new_h
+
+    changed_ids: List[str] = []
+    for (uid, yr), code_map in grouped.items():
+        codes = list(code_map.keys())
+        for idx in range(0, len(codes), 50):
+            slice_codes = codes[idx : idx + 50]
+            try:
+                if lookup_fn is not None:
+                    existing_rows = lookup_fn(uid, yr, slice_codes)
+                else:
+                    in_list = ",".join(slice_codes)
+                    qs = urllib.parse.urlencode(
+                        {
+                            "select": "id,course_code,syllabus_hash",
+                            "university_id": f"eq.{uid}",
+                            "academic_year": f"eq.{yr}",
+                            "course_code": f"in.({in_list})",
+                        }
+                    )
+                    _, raw, _ = supabase_request_with_retry(
+                        "GET",
+                        f"{base_url}/rest/v1/courses?{qs}",
+                        headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+                        timeout=20.0,
+                    )
+                    existing_rows = json.loads(raw.decode("utf-8") or "[]")
+            except Exception as exc:
+                print(f"[WARN] changed-course lookup skipped (non-fatal): {exc}", file=sys.stderr)
+                continue
+
+            for er in existing_rows or []:
+                cid = er.get("id")
+                ecode = str(er.get("course_code") or "").strip()
+                old_h = str(er.get("syllabus_hash") or "").strip()
+                new_h = code_map.get(ecode, "")
+                if cid and new_h and old_h != new_h:
+                    changed_ids.append(str(cid))
+    return changed_ids
+
+
+def invalidate_stale_course_ai_tips(
+    course_ids: List[str],
+    base_url: str = "",
+    service_key: str = "",
+    *,
+    patch_fn: Optional[Callable[[List[str], Dict[str, Any]], int]] = None,
+) -> int:
+    """
+    Transition `course_ai_tips.status` from `ready`/`pending` to `stale` for courses whose
+    syllabus content changed during upsert (mirrors v13 SQL `promote_university_batch_v13`).
+    """
+    unique_ids = list(dict.fromkeys(str(cid).strip() for cid in course_ids if str(cid).strip()))
+    if not unique_ids:
+        return 0
+    if patch_fn is None and (not base_url or not service_key):
+        base_url, service_key = _supabase_env()
+
+    payload = {
+        "status": "stale",
+        "last_ai_synced_at": datetime.now(timezone.utc).isoformat(),
+    }
+    invalidated = 0
+    for idx in range(0, len(unique_ids), 50):
+        slice_ids = unique_ids[idx : idx + 50]
+        try:
+            if patch_fn is not None:
+                invalidated += int(patch_fn(slice_ids, payload) or 0)
+            else:
+                in_list = ",".join(slice_ids)
+                qs = urllib.parse.urlencode(
+                    {
+                        "course_id": f"in.({in_list})",
+                        "status": "in.(ready,pending)",
+                        "select": "course_id",
+                    }
+                )
+                _, raw, _ = supabase_request_with_retry(
+                    "PATCH",
+                    f"{base_url}/rest/v1/course_ai_tips?{qs}",
+                    headers={
+                        "apikey": service_key,
+                        "Authorization": f"Bearer {service_key}",
+                        "Content-Type": "application/json",
+                        "Prefer": "return=representation",
+                    },
+                    data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                    timeout=20.0,
+                )
+                updated_rows = json.loads(raw.decode("utf-8") or "[]")
+                invalidated += len(updated_rows) if isinstance(updated_rows, list) else 0
+        except Exception as exc:
+            print(f"[WARN] course_ai_tips stale invalidation skipped (non-fatal): {exc}", file=sys.stderr)
+    return invalidated
+
+
+def upsert_lightweight_courses_retry(
+    rows: List[Dict[str, Any]],
+    batch_size: int = 200,
+    *,
+    stale_lookup_fn: Optional[Callable[[str, str, List[str]], List[Dict[str, Any]]]] = None,
+    stale_patch_fn: Optional[Callable[[List[str], Dict[str, Any]], int]] = None,
+    invalidate_stale_tips: bool = True,
+) -> int:
+    global _RESOLVED_COURSES_ON_CONFLICT, _LAST_UPSERT_STALE_INVALIDATED
+    _LAST_UPSERT_STALE_INVALIDATED = 0
     if not rows:
         return 0
-    base_url, service_key = _supabase_env()
+    if stale_lookup_fn is not None and stale_patch_fn is not None:
+        base_url, service_key = "https://offline.local", "offline"
+    else:
+        base_url, service_key = _supabase_env()
     candidates = (
         (_RESOLVED_COURSES_ON_CONFLICT,)
         if _RESOLVED_COURSES_ON_CONFLICT
@@ -950,6 +1172,11 @@ def upsert_lightweight_courses_retry(rows: List[Dict[str, Any]], batch_size: int
 
     for idx in range(0, len(sanitized_rows), batch_size):
         raw_batch = sanitized_rows[idx : idx + batch_size]
+        changed_ids = (
+            find_hash_changed_course_ids(raw_batch, base_url, service_key, lookup_fn=stale_lookup_fn)
+            if invalidate_stale_tips
+            else []
+        )
         sent = False
         last_exc: Optional[Exception] = None
         for oc in candidates:
@@ -981,6 +1208,17 @@ def upsert_lightweight_courses_retry(rows: List[Dict[str, Any]], batch_size: int
                 raise
         if not sent and last_exc is not None:
             raise last_exc
+
+        if sent and changed_ids:
+            stale_n = invalidate_stale_course_ai_tips(
+                changed_ids,
+                base_url,
+                service_key,
+                patch_fn=stale_patch_fn,
+            )
+            _LAST_UPSERT_STALE_INVALIDATED += stale_n
+            if stale_n > 0:
+                print(f"  [STALE_AI_TIPS] Invalidated {stale_n} cached course_ai_tips after syllabus update.", flush=True)
     return total
 
 
@@ -1050,6 +1288,7 @@ def sync_courses_storage_then_db(
     total_bundles = 0
     all_paths: List[str] = []
     chunks_committed = 0
+    stale_tips_invalidated = 0
 
     for offset in range(0, len(to_sync), eff_chunk):
         chunk_items = to_sync[offset : offset + eff_chunk]
@@ -1094,6 +1333,8 @@ def sync_courses_storage_then_db(
             for storage_path, gz_bytes, _ in bundles:
                 uploader(storage_path, gz_bytes)
             upserter(db_rows)
+            if upsert_fn is None:
+                stale_tips_invalidated += int(_LAST_UPSERT_STALE_INVALIDATED)
 
         total_synced += len(db_rows)
         total_bundles += len(bundles)
@@ -1106,6 +1347,7 @@ def sync_courses_storage_then_db(
         "bundles": total_bundles,
         "storage_paths": all_paths,
         "chunks_committed": chunks_committed,
+        "stale_tips_invalidated": stale_tips_invalidated,
     }
 
 
@@ -1253,6 +1495,9 @@ class CrawlResult:
     elapsed_sec: float = 0.0
     pages_crawled: int = 0
     stop_reason: Optional[str] = None
+    min_avg_detail_chars: Optional[int] = None
+    failed_dom_html: str = ""
+    failed_dom_path: Optional[str] = None
 
 
 def finalize_crawl_result(
@@ -1261,14 +1506,19 @@ def finalize_crawl_result(
     dry_run: bool = False,
     retry_ps1_path: str = RETRY_QUEUE_PS1_PATH,
     retry_json_path: str = RETRY_QUEUE_JSON_PATH,
+    failed_dom_dir: str = FAILED_DOM_DIR,
 ) -> CrawlResult:
     """
     Enforces:
       - 0 courses NEVER returns `status: ok` -> prints status_code, final url, first 500 chars of body,
-        logs `failed` to `crawl_health_logs`, and registers in `retry_queue`.
-      - Quality gate: avg detail chars < 500 (except keio/tokai) -> `status: failed`, logged & queued.
+        saves <=20KB DOM snapshot (`data/failed_dom/<univ_id>.html`), logs `failed`, and queues retry.
+      - Quality gate: avg detail chars < min_avg_detail_chars (default 500, except keio/tokai) -> failed.
     """
-    passed, avg_chars, gate_reason = evaluate_quality_gate(result.univ_id, result.courses)
+    passed, avg_chars, gate_reason = evaluate_quality_gate(
+        result.univ_id,
+        result.courses,
+        min_avg_chars=result.min_avg_detail_chars,
+    )
     result.avg_detail_chars = avg_chars
 
     if not passed:
@@ -1276,6 +1526,9 @@ def finalize_crawl_result(
         result.error_summary = result.error_summary or gate_reason
         snippet = mask_personal_contacts((result.body_snippet or "")[:500])
         result.body_snippet = snippet
+        dom_source = result.failed_dom_html or result.body_snippet or result.error_summary
+        saved_dom = None if dry_run else save_failed_dom_snapshot(result.univ_id, dom_source, failed_dom_dir=failed_dom_dir)
+        result.failed_dom_path = saved_dom
         print(
             f"[FAILED] univ={result.univ_id} engine={result.engine} reason={result.error_summary} "
             f"courses={len(result.courses)} avg_chars={avg_chars} "
@@ -1303,6 +1556,11 @@ def finalize_crawl_result(
             grade=grade,
             ps1_path=retry_ps1_path,
             json_path=retry_json_path,
+            crawled=len(result.courses),
+            synced=0,
+            avg_detail_chars=avg_chars,
+            http_status=result.http_status,
+            failed_dom_path=saved_dom,
         )
     else:
         result.status = "ok"
@@ -2342,9 +2600,48 @@ def run_self_test() -> None:
     assert sanitized_row["day"] is None and sanitized_row["day_of_week"] == 0 and sanitized_row["period"] == 1
     assert isinstance(sanitized_row["eval_breakdown"], dict) and sanitized_row["credits"] == 16.0
 
+    # 12. Failed DOM snapshot <=20KB + custom min_avg_chars (tsukuba=150) + stale AI tips invalidation + transient retry
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp_d:
+        big_html = "<html><body>" + ("講義テスト" * 8000) + "</body></html>"
+        dom_p = save_failed_dom_snapshot("tsukuba", big_html, failed_dom_dir=tmp_d)
+        assert dom_p is not None and os.path.exists(dom_p) and os.path.getsize(dom_p) <= MAX_FAILED_DOM_BYTES
+
+    tsukuba_sample = [{"course_code": "GA101", "title": "情報科学", "raw_syllabus_text": "あ" * 267}]
+    assert evaluate_quality_gate("tsukuba", tsukuba_sample)[0] is False
+    assert evaluate_quality_gate("tsukuba", tsukuba_sample, min_avg_chars=150)[0] is True
+
+    patched_tip_ids: List[str] = []
+    changed_cids = find_hash_changed_course_ids(
+        [{"university_id": "utokyo", "academic_year": "2026", "course_code": "C1", "syllabus_hash": "hash_v2"}],
+        "https://offline.local",
+        "key",
+        lookup_fn=lambda _u, _y, _c: [{"id": "uuid-course-1", "course_code": "C1", "syllabus_hash": "hash_v1"}],
+    )
+    assert changed_cids == ["uuid-course-1"]
+    inv_n = invalidate_stale_course_ai_tips(
+        changed_cids,
+        "https://offline.local",
+        "key",
+        patch_fn=lambda ids, payload: (patched_tip_ids.extend(ids) or len(ids)) if payload.get("status") == "stale" else 0,
+    )
+    assert inv_n == 1 and patched_tip_ids == ["uuid-course-1"]
+
+    retry_counter = {"n": 0}
+
+    def flaky_op() -> str:
+        retry_counter["n"] += 1
+        if retry_counter["n"] == 1:
+            raise RuntimeError("Execution context was destroyed, most likely because of a navigation")
+        return "recovered"
+
+    assert run_with_transient_retry(flaky_op, max_retries=1, wait_sec=0.0, label="test") == "recovered"
+    assert retry_counter["n"] == 2
+
     print(
         "[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, "
-        "Maintenance/SSO/YearRollover, SSRF, PII mask, 100-Chunk Storage-before-DB, on_conflict/FK-guard) verified."
+        "Maintenance/SSO/YearRollover, SSRF, PII mask, 100-Chunk Storage-before-DB, on_conflict/FK-guard, "
+        "Stale-AI-Tips, FailedDOM-20KB, Transient-Retry) verified."
     )
 
 

@@ -97,6 +97,7 @@ jobs:
           fi
           python -u scripts/komanavi_launcher.py \
             --auto-crawl \
+            --cloud-mode \
             --year "${{ needs.schedule_gate.outputs.academic_year }}" \
             --shard-index "${{ matrix.shard }}" \
             --shard-total 4 \
@@ -150,12 +151,17 @@ jobs:
             --shards-dir data \
             --output data/v12_health_report.json \
             --trigger-source "${{ github.event_name }}"
+          python scripts/build_miss_sheet.py \
+            --shards-dir data \
+            --output data/miss_sheet.csv
 
       - name: Upload Guardian health report
         uses: actions/upload-artifact@v4
         with:
           name: v12-health-report
-          path: data/v12_health_report.json
+          path: |
+            data/v12_health_report.json
+            data/miss_sheet.csv
           retention-days: 14
 
   # ---------------------------------------------------------------------------
@@ -235,6 +241,9 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
         run: |
           python scripts/komanavi_v12_notifier.py \
             --health-report data/v12_health_report.json \

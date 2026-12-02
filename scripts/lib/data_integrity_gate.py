@@ -76,6 +76,7 @@ NON_PENALIZING_STATUSES = frozenset(
         "YEAR_NOT_OPENED_YET",
         "DEFERRED_NEXT_RUN",
         "PARTIAL_TIME_BUDGET",
+        "GEO_LOCAL_ONLY",
     }
 )
 

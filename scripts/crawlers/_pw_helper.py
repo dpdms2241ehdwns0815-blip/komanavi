@@ -20,7 +20,13 @@ import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import _base_sync as base
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit
+from lib.crawler_engines import (
+    BLOCKED_RESOURCE_TYPES,
+    PaginationGuard,
+    is_allowed_academic_url,
+    resolve_page_limit,
+    run_with_transient_retry,
+)
 
 
 def extract_table_rows_with_links(
@@ -177,7 +183,7 @@ def maximize_selects_and_set_year(page: Any, year: str, year_select: Optional[st
         pass
 
 
-def crawl_faculty_playwright(
+def _crawl_faculty_playwright_once(
     *,
     univ_id: str,
     url: str,
@@ -203,7 +209,7 @@ def crawl_faculty_playwright(
     page_limit = resolve_page_limit(max_pages)
     existing = existing_codes or set()
     collected: Dict[str, Dict[str, Any]] = {}
-    diag: Dict[str, Any] = {"http_status": None, "final_url": url, "body_snippet": "", "pages_crawled": 0}
+    diag: Dict[str, Any] = {"http_status": None, "final_url": url, "body_snippet": "", "raw_html": "", "pages_crawled": 0}
     details_done = 0
 
     browser = None
@@ -276,19 +282,28 @@ def crawl_faculty_playwright(
                     sub.first.click()
                 else:
                     page.evaluate("() => { const f = document.querySelector('form'); if (f) f.submit(); }")
+                try:
+                    page.wait_for_load_state("domcontentloaded", timeout=15000)
+                except Exception:
+                    pass
                 page.wait_for_timeout(3500)
 
                 guard = PaginationGuard(max_pages=page_limit)
                 fac_courses: List[Dict[str, Any]] = []
                 for pg in range(1, page_limit + 1):
-                    rows = extract_table_rows_with_links(
-                        page,
-                        univ_id=univ_id,
-                        year=year,
-                        fac_label=fac_lbl,
-                        detail_re=detail_re,
-                        code_re=code_re,
-                        resolve_url_fn=resolve_url_fn,
+                    rows = run_with_transient_retry(
+                        lambda: extract_table_rows_with_links(
+                            page,
+                            univ_id=univ_id,
+                            year=year,
+                            fac_label=fac_lbl,
+                            detail_re=detail_re,
+                            code_re=code_re,
+                            resolve_url_fn=resolve_url_fn,
+                        ),
+                        max_retries=1,
+                        wait_sec=2.0,
+                        label=f"{univ_id}_table",
                     )
                     if not guard.should_continue([r["course_code"] for r in rows]):
                         break
@@ -306,6 +321,10 @@ def crawl_faculty_playwright(
                         break
                     try:
                         nxt.first.click()
+                        try:
+                            page.wait_for_load_state("domcontentloaded", timeout=15000)
+                        except Exception:
+                            pass
                         time.sleep(max(delay, 0.8))
                         page.wait_for_timeout(1800)
                     except Exception:
@@ -332,6 +351,10 @@ def crawl_faculty_playwright(
                         time.sleep(delay)
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+            try:
+                diag["raw_html"] = (page.content() or "")[:20480]
+            except Exception:
+                diag["raw_html"] = diag["body_snippet"]
     finally:
         for obj in (context, browser):
             if obj is not None:
@@ -341,3 +364,14 @@ def crawl_faculty_playwright(
                     pass
 
     return list(collected.values()), diag
+
+
+def crawl_faculty_playwright(**kwargs: Any) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Run Playwright faculty crawler with 5s 1-time auto-retry on transient navigation/context errors."""
+    univ_id = str(kwargs.get("univ_id") or "playwright")
+    return run_with_transient_retry(
+        lambda: _crawl_faculty_playwright_once(**kwargs),
+        max_retries=1,
+        wait_sec=5.0,
+        label=univ_id,
+    )
