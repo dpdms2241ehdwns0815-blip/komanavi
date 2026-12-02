@@ -14,6 +14,7 @@ Handles:
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import time
 import urllib.parse
@@ -369,6 +370,14 @@ def _crawl_faculty_playwright_once(
 def crawl_faculty_playwright(**kwargs: Any) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """Run Playwright faculty crawler with 5s 1-time auto-retry on transient navigation/context errors."""
     univ_id = str(kwargs.get("univ_id") or "playwright")
+    if os.environ.get("KOMANAVI_SELECTOR_OVERRIDES") == "1":
+        try:
+            from lib.selector_overrides import load_pw_helper_overrides
+            ov = load_pw_helper_overrides(univ_id)
+            if ov:
+                kwargs = {**kwargs, **ov}
+        except Exception:
+            pass
     return run_with_transient_retry(
         lambda: _crawl_faculty_playwright_once(**kwargs),
         max_retries=1,

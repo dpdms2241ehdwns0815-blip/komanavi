@@ -21,3 +21,23 @@ data/*firebase*.json
 data/kdb_*.csv
 retry_queue.ps1
 logs/
+
+# KomaNavi Crawler Studio (Desktop EXE & Runtime Artifacts)
+dist/
+build/
+*.spec
+desktop_crawler/.venv/
+desktop_crawler/.studio_secrets.enc
+desktop_crawler/studio_seed.env
+desktop_crawler/studio_settings.json
+desktop_crawler/ms-playwright/
+data/catalog_preview/
+data/diff_hash_cache/
+data/ai_batches/
+data/studio_reports/
+data/studio_patches/
+data/studio_session_state.json
+data/crawl_error_report.json
+data/selector_overrides_failed.json
+data/ai_router_cache.json
+data/ai_healer_local_ledger.json

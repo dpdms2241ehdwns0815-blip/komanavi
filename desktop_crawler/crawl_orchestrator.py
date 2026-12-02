@@ -1,0 +1,513 @@
+"""
+KomaNavi Crawler Studio — Multi-Worker Crawl Orchestrator (`desktop_crawler/crawl_orchestrator.py`)
+===================================================================================================
+- Reuses `scripts/komanavi_launcher.py::build_crawl_command()` and `parse_child_summary_and_error()`.
+- Rewrites child command to `[<exe>, "--worker", <script>, ...]` in frozen EXE mode.
+- Uses Windows Job Object (`KILL_ON_JOB_CLOSE`), `CREATE_NO_WINDOW`, `FencingDistributedLock`,
+  420MB DB Guard (`PAUSED_DB_GUARD`), Pause / Safe Stop / Atomic Session Resume (`이어하기`),
+  and GitHub Actions JST schedule collision warnings.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta, timezone
+import json
+import os
+import queue
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+from desktop_crawler.config_store import mask_secrets_text
+from desktop_crawler.error_classifier import ClassifiedError, classify_crawl_failure, save_error_report
+from desktop_crawler.paths import StudioPaths, ensure_scripts_on_syspath, is_frozen, resolve_studio_paths
+from desktop_crawler.process_guard import CREATE_NO_WINDOW, WindowsJobGuard, terminate_process_safely
+from desktop_crawler.windows_power import PowerKeepAwakeGuard
+
+JST = timezone(timedelta(hours=9))
+
+
+def check_github_actions_schedule_collision(now_utc: Optional[datetime] = None) -> Optional[str]:
+    """Warn if starting near scheduled GitHub Actions runs (Sun 03:00 JST, Sun/Wed 10:00 JST)."""
+    ref = (now_utc or datetime.now(timezone.utc)).astimezone(JST)
+    wd = ref.weekday()  # Mon=0 .. Sun=6
+    minutes = ref.hour * 60 + ref.minute
+    if wd == 6 and abs(minutes - 180) <= 60:
+        return "매주 일요일 03:00 JST GitHub Actions 정기 증분 동기화 시간대와 인접합니다."
+    if wd in (2, 6) and abs(minutes - 600) <= 60:
+        return "매주 수·일요일 10:00 JST GitHub Actions 무인 운영 스케줄 시간대와 인접합니다."
+    return None
+
+
+def rewrite_command_for_runtime(
+    cmd: Sequence[str],
+    *,
+    force_frozen: Optional[bool] = None,
+    executable_override: Optional[str] = None,
+) -> List[str]:
+    """
+    In frozen `.exe` mode, rewrite `[python, -u, script.py, ...args]` into
+    `[KomaNaviCrawler.exe, "--worker", script.py, ...args]`.
+    """
+    frozen = is_frozen() if force_frozen is None else bool(force_frozen)
+    cmd_list = list(cmd)
+    if not frozen or len(cmd_list) < 2:
+        return cmd_list
+
+    exe = executable_override or sys.executable
+    # Skip interpreter + optional flags like `-u`
+    idx = 1
+    while idx < len(cmd_list) and cmd_list[idx].startswith("-"):
+        idx += 1
+    if idx >= len(cmd_list):
+        return cmd_list
+    return [exe, "--worker", *cmd_list[idx:]]
+
+
+def build_worker_env(
+    secrets: Dict[str, str],
+    *,
+    browsers_path: Optional[str] = None,
+    selector_overrides: bool = False,
+    r2_raw_archive: bool = False,
+    diff_hash_upsert: bool = False,
+    sample_dump_dir: Optional[str] = None,
+) -> Dict[str, str]:
+    """Build sanitized child process environment with UTF-8 forcing and env-gated hooks."""
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUNBUFFERED"] = "1"
+    if browsers_path:
+        env["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_path)
+    if selector_overrides:
+        env["KOMANAVI_SELECTOR_OVERRIDES"] = "1"
+    else:
+        env.pop("KOMANAVI_SELECTOR_OVERRIDES", None)
+    if r2_raw_archive:
+        env["KOMANAVI_R2_RAW_ARCHIVE"] = "1"
+    else:
+        env.pop("KOMANAVI_R2_RAW_ARCHIVE", None)
+    if diff_hash_upsert:
+        env["KOMANAVI_DIFF_HASH_UPSERT"] = "1"
+    else:
+        env.pop("KOMANAVI_DIFF_HASH_UPSERT", None)
+    if sample_dump_dir:
+        env["KOMANAVI_STUDIO_SAMPLE_DUMP"] = str(sample_dump_dir)
+    else:
+        env.pop("KOMANAVI_STUDIO_SAMPLE_DUMP", None)
+
+    for k, v in (secrets or {}).items():
+        if v is not None and str(v).strip():
+            env[str(k)] = str(v).strip()
+    return env
+
+
+@dataclass
+class SessionState:
+    academic_year: int
+    mode: str
+    target_ids: List[str]
+    completed_ids: List[str] = field(default_factory=list)
+    failed_ids: List[str] = field(default_factory=list)
+    skipped_ids: List[str] = field(default_factory=list)
+    completed_at: Dict[str, str] = field(default_factory=dict)
+    outcomes: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    updated_at: str = ""
+
+    def pending_ids(self) -> List[str]:
+        done = set(self.completed_ids)
+        return [u for u in self.target_ids if u not in done]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, raw: Dict[str, Any]) -> "SessionState":
+        return cls(
+            academic_year=int(raw.get("academic_year") or 2026),
+            mode=str(raw.get("mode") or "incremental"),
+            target_ids=list(raw.get("target_ids") or []),
+            completed_ids=list(raw.get("completed_ids") or []),
+            failed_ids=list(raw.get("failed_ids") or []),
+            skipped_ids=list(raw.get("skipped_ids") or []),
+            completed_at=dict(raw.get("completed_at") or {}),
+            outcomes=dict(raw.get("outcomes") or {}),
+            updated_at=str(raw.get("updated_at") or ""),
+        )
+
+
+def save_session_state(state: SessionState, session_path: Path) -> Path:
+    """Atomically save Studio session checkpoint (`temp` + `os.replace`) for safe resume."""
+    state.updated_at = datetime.now(JST).isoformat(timespec="seconds")
+    session_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = session_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(json.dumps(state.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, session_path)
+    return session_path
+
+
+def load_session_state(session_path: Path) -> Optional[SessionState]:
+    if not session_path.exists():
+        return None
+    try:
+        raw = json.loads(session_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and raw.get("target_ids"):
+            return SessionState.from_dict(raw)
+    except Exception:
+        return None
+    return None
+
+
+@dataclass
+class CrawlJobConfig:
+    academic_year: int = 2026
+    mode: str = "incremental"
+    max_pages: int = 0
+    delay: float = 0.8
+    workers: int = 3
+    prevent_sleep: bool = True
+    selector_overrides: bool = True
+    r2_raw_archive: bool = True
+    diff_hash_upsert: bool = True
+    db_guard_manual_override: bool = False
+    browsers_path: Optional[str] = None
+    force_frozen: Optional[bool] = None
+
+
+class CrawlOrchestrator:
+    """Thread-safe multi-worker crawler runner emitting UI events onto a `queue.Queue`."""
+
+    def __init__(
+        self,
+        paths: Optional[StudioPaths] = None,
+        *,
+        secrets: Optional[Dict[str, str]] = None,
+        event_queue: Optional[queue.Queue[Dict[str, Any]]] = None,
+        db_size_fn: Optional[Callable[[], float]] = None,
+        lock_factory: Optional[Callable[[str, str], Any]] = None,
+        subprocess_runner: Optional[Callable[[List[str], Dict[str, str], str], Tuple[int, List[str]]]] = None,
+    ) -> None:
+        self.paths = paths or resolve_studio_paths()
+        ensure_scripts_on_syspath(self.paths)
+        self.secrets = dict(secrets or {})
+        self.event_queue = event_queue if event_queue is not None else queue.Queue()
+        self._db_size_fn = db_size_fn
+        self._lock_factory = lock_factory
+        self._subprocess_runner = subprocess_runner
+
+        self._pause_event = threading.Event()
+        self._pause_event.set()  # set = running, clear = paused
+        self._stop_event = threading.Event()
+        self._state_lock = threading.Lock()
+        self._active_procs: Dict[str, subprocess.Popen[Any]] = {}
+        self._job_guard = WindowsJobGuard()
+        self._log_file_path: Optional[Path] = None
+
+    @property
+    def session_file(self) -> Path:
+        return self.paths.data_dir / "studio_session_state.json"
+
+    def _emit(self, event_type: str, **payload: Any) -> None:
+        ev = {"type": event_type, "ts_jst": datetime.now(JST).strftime("%H:%M:%S"), **payload}
+        self.event_queue.put(ev)
+
+    def _append_masked_log(self, line: str, level: str = "INFO") -> None:
+        masked = mask_secrets_text(line, self.secrets)
+        self._emit("log", level=level, message=masked)
+        if self._log_file_path is not None:
+            try:
+                self._log_file_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(self._log_file_path, "a", encoding="utf-8") as f:
+                    f.write(f"[{datetime.now(JST).strftime('%Y-%m-%d %H:%M:%S')}] [{level}] {masked}\n")
+            except Exception:
+                pass
+
+    def pause(self) -> None:
+        self._pause_event.clear()
+        self._append_masked_log("일시정지 요청됨 — 진행 중인 대학 완료 후 대기합니다.", "WARN")
+        self._emit("paused", paused=True)
+
+    def resume(self) -> None:
+        self._pause_event.set()
+        self._append_masked_log("크롤링을 재개합니다.", "INFO")
+        self._emit("paused", paused=False)
+
+    def request_safe_stop(self) -> None:
+        self._stop_event.set()
+        self._pause_event.set()
+        self._append_masked_log("안전 중단 요청됨 — 실행 중인 워커를 정리하고 세션을 저장합니다.", "WARN")
+        with self._state_lock:
+            procs = list(self._active_procs.values())
+        for proc in procs:
+            terminate_process_safely(proc, grace_seconds=10.0)
+
+    def _build_command(self, univ_meta: Dict[str, Any], cfg: CrawlJobConfig) -> List[str]:
+        import komanavi_launcher  # type: ignore
+
+        raw_cmd = komanavi_launcher.build_crawl_command(
+            univ_meta,
+            year=str(cfg.academic_year),
+            max_pages=int(cfg.max_pages),
+            delay=float(cfg.delay),
+            mode=str(cfg.mode),
+        )
+        return rewrite_command_for_runtime(raw_cmd, force_frozen=cfg.force_frozen)
+
+    def _parse_child_output(self, lines: List[str], rc: int) -> Tuple[Dict[str, Any], str]:
+        import komanavi_launcher  # type: ignore
+
+        return komanavi_launcher.parse_child_summary_and_error(lines, rc)
+
+    def _get_db_guard_limit(self) -> float:
+        import komanavi_launcher  # type: ignore
+
+        return min(450.0, float(getattr(komanavi_launcher, "DB_SIZE_GUARD_MB", 420.0)))
+
+    def _acquire_lock(self, uid: str) -> Tuple[bool, Any]:
+        owner = f"studio-{socket.gethostname()}"
+        if self._lock_factory is not None:
+            lk = self._lock_factory(uid, owner)
+            if lk is None:
+                return True, None
+            tok = lk.acquire()
+            return (tok >= 1), lk
+
+        if not (self.secrets.get("SUPABASE_URL") and self.secrets.get("SUPABASE_SERVICE_ROLE_KEY")):
+            return True, None
+        try:
+            from lib.distributed_lock import FencingDistributedLock  # type: ignore
+
+            prev_u = os.environ.get("SUPABASE_URL")
+            prev_k = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+            os.environ["SUPABASE_URL"] = self.secrets["SUPABASE_URL"]
+            os.environ["SUPABASE_SERVICE_ROLE_KEY"] = self.secrets["SUPABASE_SERVICE_ROLE_KEY"]
+            try:
+                lk = FencingDistributedLock(uid, owner_id=owner, register_signals=False)
+                tok = lk.acquire()
+                return (tok >= 1), lk
+            finally:
+                if prev_u is None:
+                    os.environ.pop("SUPABASE_URL", None)
+                else:
+                    os.environ["SUPABASE_URL"] = prev_u
+                if prev_k is None:
+                    os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
+                else:
+                    os.environ["SUPABASE_SERVICE_ROLE_KEY"] = prev_k
+        except Exception:
+            return True, None
+
+    def _run_subprocess(self, cmd: List[str], env: Dict[str, str], uid: str) -> Tuple[int, List[str]]:
+        if self._subprocess_runner is not None:
+            return self._subprocess_runner(cmd, env, uid)
+
+        captured: List[str] = []
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(self.paths.workspace_root),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        self._job_guard.assign_pid(proc.pid)
+        with self._state_lock:
+            self._active_procs[uid] = proc
+        try:
+            if proc.stdout is not None:
+                for raw_line in proc.stdout:
+                    line = raw_line.rstrip("\r\n")
+                    captured.append(line)
+                    if len(captured) > 300:
+                        del captured[:-300]
+                    self._append_masked_log(f"[{uid}] {line}", "INFO")
+                    if self._stop_event.is_set():
+                        terminate_process_safely(proc, grace_seconds=10.0)
+                        break
+            proc.wait()
+            return int(proc.returncode if proc.returncode is not None else 1), captured
+        finally:
+            with self._state_lock:
+                self._active_procs.pop(uid, None)
+
+    def run_batch(
+        self,
+        universities: Sequence[Dict[str, Any]],
+        cfg: CrawlJobConfig,
+        *,
+        resume_state: Optional[SessionState] = None,
+    ) -> Tuple[SessionState, List[ClassifiedError]]:
+        """Execute a batch of universities using `1..5` concurrent workers with full safety guards."""
+        self._stop_event.clear()
+        self._pause_event.set()
+        self._log_file_path = self.paths.logs_dir / f"studio_{datetime.now(JST).strftime('%Y%m%d_%H%M%S')}.log"
+
+        univ_by_id = {str(u["id"]): dict(u) for u in universities}
+        if resume_state is not None:
+            state = resume_state
+            queue_ids = [uid for uid in state.pending_ids() if uid in univ_by_id]
+        else:
+            all_ids = [str(u["id"]) for u in universities]
+            state = SessionState(academic_year=cfg.academic_year, mode=cfg.mode, target_ids=all_ids)
+            queue_ids = list(all_ids)
+
+        save_session_state(state, self.session_file)
+        errors: List[ClassifiedError] = []
+        guard_mb = self._get_db_guard_limit()
+        worker_count = max(1, min(5, int(cfg.workers)))
+        child_env = build_worker_env(
+            self.secrets,
+            browsers_path=cfg.browsers_path,
+            selector_overrides=cfg.selector_overrides,
+            r2_raw_archive=cfg.r2_raw_archive,
+            diff_hash_upsert=cfg.diff_hash_upsert,
+        )
+
+        def _process_one(worker_slot: int, uid: str) -> None:
+            while not self._pause_event.is_set():
+                if self._stop_event.is_set():
+                    return
+                time.sleep(0.2)
+            if self._stop_event.is_set():
+                return
+
+            # DB 420MB guard circuit breaker
+            if self._db_size_fn is not None and not cfg.db_guard_manual_override:
+                try:
+                    cur_mb = float(self._db_size_fn())
+                    if cur_mb >= guard_mb:
+                        self._append_masked_log(
+                            f"[PAUSED_DB_GUARD] DB 용량 {cur_mb:.1f}MB >= {guard_mb:.1f}MB — 추가 적재를 안전 일시정지합니다.",
+                            "WARN",
+                        )
+                        with self._state_lock:
+                            state.skipped_ids.append(uid)
+                            state.outcomes[uid] = {"status": "PAUSED_DB_GUARD", "reason": f"db_size_{cur_mb:.1f}MB"}
+                            save_session_state(state, self.session_file)
+                        self._emit("worker_status", slot=worker_slot, univ_id=uid, status="PAUSED_DB_GUARD")
+                        self._stop_event.set()
+                        return
+                except Exception:
+                    pass
+
+            u_meta = univ_by_id[uid]
+            self._emit("worker_status", slot=worker_slot, univ_id=uid, name=u_meta.get("name", uid), status="RUNNING")
+
+            acquired, lock_obj = self._acquire_lock(uid)
+            if not acquired:
+                self._append_masked_log(f"[LOCKED_BY_OTHER] {uid}: 다른 워커(GitHub Actions 등)가 실행 중이라 건너뜁니다.", "WARN")
+                with self._state_lock:
+                    state.skipped_ids.append(uid)
+                    state.outcomes[uid] = {"status": "LOCKED_BY_OTHER", "reason": "distributed_lock_held"}
+                    save_session_state(state, self.session_file)
+                self._emit("worker_status", slot=worker_slot, univ_id=uid, status="LOCKED_BY_OTHER")
+                return
+
+            t0 = time.monotonic()
+            try:
+                cmd = self._build_command(u_meta, cfg)
+                rc, lines = self._run_subprocess(cmd, child_env, uid)
+                elapsed = round(time.monotonic() - t0, 1)
+                if self._stop_event.is_set() and rc != 0:
+                    self._emit("worker_status", slot=worker_slot, univ_id=uid, status="STOPPED")
+                    return
+
+                child_sum, real_reason = self._parse_child_output(lines, rc)
+                if rc == 0:
+                    ts_now = datetime.now(JST).isoformat(timespec="seconds")
+                    with self._state_lock:
+                        if uid not in state.completed_ids:
+                            state.completed_ids.append(uid)
+                        if uid in state.failed_ids:
+                            state.failed_ids.remove(uid)
+                        state.completed_at[uid] = ts_now
+                        state.outcomes[uid] = {
+                            "status": "HEALTHY",
+                            "crawled": int(child_sum.get("crawled") or 0),
+                            "synced": int(child_sum.get("synced") or 0),
+                            "elapsed_sec": elapsed,
+                        }
+                        save_session_state(state, self.session_file)
+                    self._append_masked_log(
+                        f"[OK] {uid} 완료 (수집={child_sum.get('crawled', 0)}, 저장={child_sum.get('synced', 0)}, {elapsed}s)",
+                        "OK",
+                    )
+                    self._emit("worker_status", slot=worker_slot, univ_id=uid, status="HEALTHY")
+                else:
+                    c_err = classify_crawl_failure(
+                        uid,
+                        real_reason,
+                        http_status=child_sum.get("http_status"),
+                        crawled=int(child_sum.get("crawled") or 0),
+                        dom_snippet="\n".join(lines[-20:]),
+                        failed_dom_path=child_sum.get("failed_dom_path"),
+                        requires_jp_ip=bool(u_meta.get("requires_jp_ip")),
+                        paths=self.paths,
+                    )
+                    with self._state_lock:
+                        if uid not in state.failed_ids:
+                            state.failed_ids.append(uid)
+                        state.outcomes[uid] = {
+                            "status": "BROKEN",
+                            "crawled": int(child_sum.get("crawled") or 0),
+                            "synced": int(child_sum.get("synced") or 0),
+                            "error_category": c_err.category,
+                            "reason": c_err.reason,
+                            "failed_dom_path": c_err.failed_dom_path,
+                            "elapsed_sec": elapsed,
+                        }
+                        errors.append(c_err)
+                        save_session_state(state, self.session_file)
+                    self._append_masked_log(f"[FAIL] {uid} {c_err.category_label}: {c_err.reason}", "ERROR")
+                    self._emit("worker_status", slot=worker_slot, univ_id=uid, status="BROKEN", error=c_err.to_dict())
+            finally:
+                if lock_obj is not None:
+                    try:
+                        lock_obj.release()
+                    except Exception:
+                        pass
+
+        with PowerKeepAwakeGuard(enabled=cfg.prevent_sleep):
+            if worker_count == 1:
+                for uid in queue_ids:
+                    if self._stop_event.is_set():
+                        break
+                    _process_one(0, uid)
+            else:
+                q_work: queue.Queue[str] = queue.Queue()
+                for uid in queue_ids:
+                    q_work.put(uid)
+
+                def _worker_loop(slot: int) -> None:
+                    while not self._stop_event.is_set():
+                        try:
+                            uid = q_work.get_nowait()
+                        except queue.Empty:
+                            return
+                        try:
+                            _process_one(slot, uid)
+                        finally:
+                            q_work.task_done()
+
+                with ThreadPoolExecutor(max_workers=worker_count) as pool:
+                    futs = [pool.submit(_worker_loop, s) for s in range(worker_count)]
+                    for f in futs:
+                        f.result()
+
+        save_error_report(errors, paths=self.paths)
+        self._emit("batch_done", completed=len(state.completed_ids), failed=len(state.failed_ids), skipped=len(state.skipped_ids))
+        return state, errors
+
+    def close(self) -> None:
+        self._job_guard.close()

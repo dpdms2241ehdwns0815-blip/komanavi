@@ -425,9 +425,22 @@ def run_crawler_pipeline(
     synced = flusher.total_synced if flusher is not None else 0
     skipped_unchanged = flusher.total_skipped_unchanged if flusher is not None else 0
     if finalized.status == "ok" and not dry_run and flusher is not None:
-        flusher.flush(cleaned_courses)
+        flush_targets = cleaned_courses
+        if os.environ.get("KOMANAVI_R2_RAW_ARCHIVE") == "1" or os.environ.get("KOMANAVI_DIFF_HASH_UPSERT") == "1":
+            try:
+                from lib.diff_sync_helper import apply_env_gated_pipeline_hooks
+                flush_targets, _ = apply_env_gated_pipeline_hooks(univ_id, str(year), cleaned_courses, dry_run=False)
+            except Exception:
+                flush_targets = cleaned_courses
+        flusher.flush(flush_targets)
         synced = flusher.total_synced
         skipped_unchanged = flusher.total_skipped_unchanged
+    if os.environ.get("KOMANAVI_STUDIO_SAMPLE_DUMP"):
+        try:
+            from lib.selector_overrides import dump_studio_sample_if_enabled
+            dump_studio_sample_if_enabled(univ_id, cleaned_courses)
+        except Exception:
+            pass
 
     sample_scores = [
         c["structured_tags"].get("rakutan_score")
