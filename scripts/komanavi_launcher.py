@@ -684,6 +684,14 @@ def run_post_crawl_pipeline(
     runner([sys.executable, os.path.join(SCRIPT_DIR, "check_db_status.py"), "--year", str(year)])
 
 
+def _atomic_json_dump(path: str, payload: Dict[str, Any]) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp_path = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, path)
+
+
 def run_distributed_crawl(
     shard: str = "all",
     year: str = "2026",
@@ -702,22 +710,35 @@ def run_distributed_crawl(
     rpc_fn: Callable[[str, Optional[Dict[str, Any]]], Any] = call_supabase_rpc,
     run_cmd_fn: Optional[Callable[[List[str]], int]] = None,
     targets_override: Optional[List[Dict[str, Any]]] = None,
+    univs_filter: Optional[List[str]] = None,
+    exclude_univs: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Execute sharded crawl with:
       - LPT 4-Shard partitioning (when `shard_index` is specified) or PC odd/even sharding
+      - Optional `--univs` / `--exclude` filtering (for focused or 49-univ runs)
       - Tier-1 3-part composite Pre-Flight (`--preflight-skip`)
       - v13 Fencing Token Distributed Lock (with v10 fallback)
       - Real-time unbuffered stdout streaming + `touch_progress()` per output line
       - Per-university timeout (`--max-univ-seconds`, `PARTIAL_TIME_BUDGET`) + 38m checkpointing
     """
     all_univs = targets_override if targets_override is not None else load_crawlable_universities()
+    if univs_filter:
+        wanted = {u.strip() for u in univs_filter if u.strip()}
+        all_univs = [u for u in all_univs if str(u.get("id") or "") in wanted]
+    if exclude_univs:
+        excluded = {u.strip() for u in exclude_univs if u.strip()}
+        all_univs = [u for u in all_univs if str(u.get("id") or "") not in excluded]
+
     if targets_override is not None:
         targets = list(all_univs)
         shard_label = f"custom-{len(targets)}"
     elif shard_index is not None:
         targets = partition_universities_lpt(all_univs, shard_index=shard_index, shard_total=shard_total)
         shard_label = f"lpt-{shard_index}-of-{shard_total}"
+    elif univs_filter:
+        targets = list(all_univs)
+        shard_label = f"univs-{len(targets)}"
     else:
         targets = filter_by_pc_shard(all_univs, shard)
         shard_label = shard
@@ -984,19 +1005,14 @@ def run_distributed_crawl(
         "log_path": log_path,
     }
 
-    os.makedirs(os.path.dirname(CHECKPOINT_PATH), exist_ok=True)
-    with open(CHECKPOINT_PATH, "w", encoding="utf-8") as f:
-        json.dump(summary, f, ensure_ascii=False, indent=2)
-    with open(log_path, "w", encoding="utf-8") as f:
-        json.dump(summary, f, ensure_ascii=False, indent=2)
+    _atomic_json_dump(CHECKPOINT_PATH, summary)
+    _atomic_json_dump(log_path, summary)
 
     eff_shard_out = shard_output_path or (
         os.path.join(REPO_ROOT, "data", f"shard_result_{shard_index}.json") if shard_index is not None else None
     )
     if eff_shard_out:
-        os.makedirs(os.path.dirname(eff_shard_out), exist_ok=True)
-        with open(eff_shard_out, "w", encoding="utf-8") as sf:
-            json.dump(summary, sf, ensure_ascii=False, indent=2)
+        _atomic_json_dump(eff_shard_out, summary)
 
     if not dry_run and shard_index is None and completed:
         run_post_crawl_pipeline(completed, year=year, run_cmd_fn=run_cmd_fn)
@@ -1168,6 +1184,16 @@ def run_self_test() -> None:
     )
     assert timed_slow is True and rc_slow != 0
 
+    # Test 5: `--univs` + `--exclude tsukuba` (49 crawlable / 5 focused geo-blocked)
+    filtered_geo = run_distributed_crawl(
+        dry_run=True,
+        univs_filter=["waseda", "toyo", "kyushu", "tus", "kumamoto"],
+    )
+    assert set(filtered_geo["completed"]) == {"waseda", "toyo", "kyushu", "tus", "kumamoto"}
+    assert len(filtered_geo["completed"]) == 5
+    filtered_49 = [u for u in univs if u["id"] != "tsukuba"]
+    assert len(filtered_49) == 49
+
     print(
         f"[SELF-TEST PASSED] v13.10 Launcher verified "
         f"(50-Univ LPT 4-Shards={[len(s) for s in shards_4]}, PreFlight-Skip=OK, Lock+420MB=OK, UnivTimeout+Stream=OK)."
@@ -1183,6 +1209,8 @@ def main() -> None:
     parser.add_argument("--shard", choices=["all", "odd", "even", "a", "1", "2"], default="all")
     parser.add_argument("--shard-index", type=int, default=None, help="0-based LPT shard index (0..shard_total-1)")
     parser.add_argument("--shard-total", type=int, default=4, help="Total LPT shards (default: 4)")
+    parser.add_argument("--univs", default="", help="Comma-separated university IDs to target")
+    parser.add_argument("--exclude", default="", help="Comma-separated university IDs to exclude")
     parser.add_argument("--preflight-skip", action="store_true", help="Enable 2s Tier-1 3-part fingerprint skip")
     parser.add_argument("--force-full", action="store_true", help="Bypass preflight skip and run full crawl")
     parser.add_argument("--max-runtime-minutes", type=float, default=0.0, help="Save checkpoint and exit 0 at limit")
@@ -1203,7 +1231,10 @@ def main() -> None:
         run_self_test()
         return
 
-    if args.auto_crawl or args.shard_index is not None:
+    univs_list = [u.strip() for u in str(args.univs or "").split(",") if u.strip()]
+    exclude_list = [u.strip() for u in str(args.exclude or "").split(",") if u.strip()]
+
+    if args.auto_crawl or args.shard_index is not None or univs_list:
         summary = run_distributed_crawl(
             shard=args.shard,
             year=args.year,
@@ -1218,6 +1249,8 @@ def main() -> None:
             max_runtime_minutes=args.max_runtime_minutes,
             max_univ_seconds=args.max_univ_seconds,
             shard_output_path=args.shard_output,
+            univs_filter=univs_list or None,
+            exclude_univs=exclude_list or None,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return

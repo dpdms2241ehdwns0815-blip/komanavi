@@ -1,11 +1,11 @@
 {
   "version": "13.10-FINAL",
-  "updated_at": "2026-12-01T10:52:08.310124+00:00",
+  "updated_at": "2026-12-02T03:49:08.884788+00:00",
   "phases": {
     "phase_1": {
       "title": "DB SQL + Lock + Storage GC",
       "status": "VERIFIED",
-      "verified_at": "2026-12-01T03:03:43.045726+00:00",
+      "verified_at": "2026-12-02T03:49:08.884788+00:00",
       "files": {
         "supabase/migrations/20261201000000_komanavi_v13_autonomous_ops.sql": {
           "sha256": "76001bd2bc80f28ca5ab8e41ee5b9851f37cc99de50925c54d43e3fb4c5dcf95",
@@ -14,7 +14,7 @@
           "output": "non-python artifact verified (38085 bytes)"
         },
         "scripts/lib/db_skip_helper.py": {
-          "sha256": "170c1e85d34ddaec22b1d6c280a37c1d188fbac635838b2ac0dda626fbf84a9f",
+          "sha256": "17b2d5ac5709630a6033e9815c537722fec1684fe99e71e6966ade3e93b167bc",
           "self_test_passed": true,
           "exit_code": 0,
           "output": "[SELF-TEST PASSED] db_skip_helper verified (codes=4, hashes=5, gzip=true, return=minimal)."
@@ -85,19 +85,19 @@
     "phase_3": {
       "title": "Launcher + Guardian + Self-Healer + Notifier + Workflow YAML",
       "status": "VERIFIED",
-      "verified_at": "2026-12-01T10:52:08.310124+00:00",
+      "verified_at": "2026-12-02T03:49:08.884788+00:00",
       "files": {
         "scripts/lib/crawler_engines.py": {
-          "sha256": "d155bf9b9ec8f7708bd7ea974200c654847dba6b9347b2fc65fe5b2716f57cfb",
+          "sha256": "a4c16c121447dd8b5d08256d4f9687ee6917f2bfe2f4fca5c52153f3ba487496",
           "self_test_passed": true,
           "exit_code": 0,
-          "output": "[FAILED] univ=utokyo engine=session_http reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://catalog.he.u-tokyo.ac.jp/\n  body[:500]='<html>メンテナンス中 contact: [EMAIL_REDACTED]</html>'\n  [CHUNK_FLUSH] meiji: +100 courses synced (total_synced=100, chunks=1)\n  [CHUNK_FLUSH] meiji: +100 courses synced (total_synced=200, chunks=2)\n  [CHUNK_FLUSH] meiji: +50 courses synced (total_synced=250, chunks=3)\n[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, Maintenance/SSO/YearRollover, SSRF, PII mask, 100-Chunk Storage-before-DB) verified."
+          "output": "[FAILED] univ=utokyo engine=session_http reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://catalog.he.u-tokyo.ac.jp/\n  body[:500]='<html>メンテナンス中 contact: [EMAIL_REDACTED]</html>'\n  [CHUNK_FLUSH] meiji: +100 courses synced (total_synced=100, chunks=1)\n  [CHUNK_FLUSH] meiji: +100 courses synced (total_synced=200, chunks=2)\n  [CHUNK_FLUSH] meiji: +50 courses synced (total_synced=250, chunks=3)\n[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, Maintenance/SSO/YearRollover, SSRF, PII mask, 100-Chunk Storage-before-DB, on_conflict/FK-guard) verified."
         },
         "scripts/komanavi_launcher.py": {
-          "sha256": "c2a9a1bdbde54ca98a3db59af312b11fe92c751debfa01118652aa911349957c",
+          "sha256": "675b29dbb23ee3ce6c4457462847c1e144dc29f2a87f1ddc368fe6ab3e533c7c",
           "self_test_passed": true,
           "exit_code": 0,
-          "output": "[DB-SIZE] Current Postgres DB size: 425.50 MB / 500 MB free limit (guard: 420 MB)\n[SAFE-PAUSE] DB size (425.50 MB) reached >= 420 MB! Pausing full crawl safely (incremental/DR allowed).\n  [utokyo] LINE_1\n  [utokyo] LINE_2\n  [meiji] START\n[TIMEOUT] meiji: reached per-univ budget (0.8s); sending SIGTERM...\n[SELF-TEST PASSED] v13.10 Launcher verified (50-Univ LPT 4-Shards=[13, 13, 12, 12], PreFlight-Skip=OK, Lock+420MB=OK, UnivTimeout+Stream=OK)."
+          "output": "[DB-SIZE] Current Postgres DB size: 425.50 MB / 500 MB free limit (guard: 420 MB)\n[SAFE-PAUSE] DB size (425.50 MB) reached >= 420 MB! Pausing full crawl safely (incremental/DR allowed).\n  [utokyo] LINE_1\n  [utokyo] LINE_2\n  [meiji] START\n[TIMEOUT] meiji: reached per-univ budget (0.8s); sending SIGTERM...\n\n[1/5] Preparing kyushu (九州大学, Grade A)...\n[OK] kyushu completed in 0.0s.\n\n[2/5] Preparing waseda (早稲田大学, Grade A)...\n[OK] waseda completed in 0.0s.\n\n[3/5] Preparing tus (東京理科大学, Grade B)...\n[OK] tus completed in 0.0s.\n\n[4/5] Preparing toyo (東洋大学, Grade B)...\n[OK] toyo completed in 0.0s.\n\n[5/5] Preparing kumamoto (熊本大学, Grade A)...\n[OK] kumamoto completed in 0.0s.\n[SELF-TEST PASSED] v13.10 Launcher verified (50-Univ LPT 4-Shards=[13, 13, 12, 12], PreFlight-Skip=OK, Lock+420MB=OK, UnivTimeout+Stream=OK)."
         },
         "scripts/komanavi_v12_guardian.py": {
           "sha256": "1df52ec444c61a403efc3b9aed6ac56328029175d465bd316eec95e213e7a6e8",

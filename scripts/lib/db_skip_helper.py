@@ -192,6 +192,21 @@ def _request_range_page(
     return [], None, True
 
 
+_CRAWLER_TO_DB_UNIV_ID: Dict[str, str] = {
+    "ritsumeikan": "ritsumei",
+    "kwansei": "kwangaku",
+    "aoyama": "aogaku",
+}
+_COURSES_ON_CONFLICT_CANDIDATES = (
+    "university_id,academic_year,course_code",
+    "university_id,semester,course_code",
+)
+
+
+def _resolve_db_univ(univ_id: str) -> str:
+    return _CRAWLER_TO_DB_UNIV_ID.get((univ_id or "").strip(), (univ_id or "").strip())
+
+
 def _fetch_paginated_courses(
     univ_id: str,
     year: str | int,
@@ -211,7 +226,7 @@ def _fetch_paginated_courses(
     safe_params = {**params, "select": validated_select}
 
     query_params = {
-        "university_id": f"eq.{univ_id}",
+        "university_id": f"eq.{_resolve_db_univ(univ_id)}",
         "academic_year": f"eq.{str(year)}",
         "order": "course_code.asc",
         **safe_params,
@@ -319,30 +334,47 @@ def upsert_minimal_courses(
     else:
         base_url = base_url.rstrip("/")
 
-    endpoint = f"{base_url}/rest/v1/courses?on_conflict=university_id,academic_year,course_code"
     headers = build_minimal_upsert_headers(service_key)
     upserted = 0
     step = max(1, int(batch_size))
 
     for idx in range(0, len(rows), step):
-        chunk = rows[idx : idx + step]
-        payload_bytes = json.dumps(chunk, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        req = urllib.request.Request(endpoint, data=payload_bytes, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            if resp.status not in (200, 201, 204):
-                raise RuntimeError(f"Minimal course upsert failed with HTTP {resp.status}")
-            upserted += len(chunk)
+        raw_chunk = [{**c, "university_id": _resolve_db_univ(str(c.get("university_id") or ""))} for c in rows[idx : idx + step]]
+        sent = False
+        last_exc: Optional[Exception] = None
+        for oc in _COURSES_ON_CONFLICT_CANDIDATES:
+            keys = [k.strip() for k in oc.split(",")]
+            deduped = {tuple(str(r.get(k) or "") for k in keys): r for r in raw_chunk}
+            chunk = list(deduped.values())
+            endpoint = f"{base_url}/rest/v1/courses?on_conflict={oc}"
+            payload_bytes = json.dumps(chunk, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            req = urllib.request.Request(endpoint, data=payload_bytes, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    if resp.status not in (200, 201, 204):
+                        raise RuntimeError(f"Minimal course upsert failed with HTTP {resp.status}")
+                upserted += len(chunk)
+                sent = True
+                break
+            except urllib.error.HTTPError as exc:
+                err_txt = exc.read().decode("utf-8", errors="replace")
+                last_exc = urllib.error.HTTPError(exc.url, exc.code, f"{exc.msg} | {err_txt[:300]}", exc.headers, None)
+                if exc.code == 400 and "42P10" in err_txt:
+                    continue
+                raise last_exc from exc
+        if not sent and last_exc is not None:
+            raise last_exc
     return upserted
 
 
 def run_self_test() -> None:
     """Verify .env loading, SELECT * guard, gzip Range pagination, and return=minimal upsert."""
     sample_rows = [
-        {"university_id": "ritsumeikan", "academic_year": "2026", "course_code": "RIT-001", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash1"},
-        {"university_id": "ritsumeikan", "academic_year": "2026", "course_code": "RIT-002", "syllabus_storage_path": None, "syllabus_hash": "hash2"},
-        {"university_id": "ritsumeikan", "academic_year": "2026", "course_code": "RIT-003", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash3"},
-        {"university_id": "ritsumeikan", "academic_year": "2026", "course_code": "RIT-004", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash4"},
-        {"university_id": "ritsumeikan", "academic_year": "2026", "course_code": "RIT-005", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash5"},
+        {"university_id": "ritsumei", "academic_year": "2026", "course_code": "RIT-001", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash1"},
+        {"university_id": "ritsumei", "academic_year": "2026", "course_code": "RIT-002", "syllabus_storage_path": None, "syllabus_hash": "hash2"},
+        {"university_id": "ritsumei", "academic_year": "2026", "course_code": "RIT-003", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash3"},
+        {"university_id": "ritsumei", "academic_year": "2026", "course_code": "RIT-004", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash4"},
+        {"university_id": "ritsumei", "academic_year": "2026", "course_code": "RIT-005", "syllabus_storage_path": "2026/ritsumeikan/bundle_001.json.gz", "syllabus_hash": "hash5"},
         {"university_id": "utokyo", "academic_year": "2026", "course_code": "UT-999", "syllabus_storage_path": "2026/utokyo/bundle_001.json.gz", "syllabus_hash": "hash9"},
     ]
     observed_ranges: List[str] = []

@@ -213,31 +213,10 @@ def upload_storage_bundle(storage_path: str, gz_bytes: bytes) -> None:
 
 
 def upsert_lightweight_courses(rows: List[Dict[str, Any]], batch_size: int = 200) -> int:
-    """Upsert lightweight course rows (raw_syllabus_text=NULL) into Supabase Postgres."""
-    base_url, service_key = _supabase_env()
-    endpoint = f"{base_url}/rest/v1/courses?on_conflict=university_id,academic_year,course_code"
-    total = 0
+    """Upsert lightweight course rows (raw_syllabus_text=NULL) with adaptive `on_conflict` fallback."""
+    from lib.crawler_engines import upsert_lightweight_courses_retry
 
-    for idx in range(0, len(rows), batch_size):
-        batch = rows[idx : idx + batch_size]
-        body = json.dumps(batch, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(
-            endpoint,
-            data=body,
-            headers={
-                "apikey": service_key,
-                "Authorization": f"Bearer {service_key}",
-                "Content-Type": "application/json",
-                "Prefer": "resolution=merge-duplicates,return=minimal",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            if resp.status not in (200, 201, 204):
-                raise RuntimeError(f"DB upsert failed ({resp.status})")
-        total += len(batch)
-
-    return total
+    return upsert_lightweight_courses_retry(rows, batch_size=batch_size)
 
 
 # ---------------------------------------------------------------------------
@@ -262,6 +241,8 @@ def _build_lightweight_db_row(
     storage_path: str,
 ) -> Dict[str, Any]:
     """Build lightweight Postgres course row (`raw_syllabus_text=None`, structured tags pre-extracted)."""
+    from lib.crawler_engines import resolve_db_university_id
+
     code = str(c["course_code"]).strip()
     full_text = str(c.get("raw_syllabus_text", "") or "")
     tags = extract_structured_tags_jp(
@@ -271,7 +252,7 @@ def _build_lightweight_db_row(
         attendance_policy=str(c.get("attendance_policy", "") or ""),
     )
     return {
-        "university_id": univ_id,
+        "university_id": resolve_db_university_id(univ_id),
         "academic_year": str(year),
         "semester": c.get("semester") or "春学期",
         "course_code": code,

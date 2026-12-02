@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import io
 import ipaddress
 import json
 import os
@@ -493,10 +494,29 @@ def supabase_request_with_retry(
                     raise urllib.error.HTTPError(url, status, f"HTTP {status}", resp.headers, None)
                 return status, body, resp_headers
         except urllib.error.HTTPError as e:
-            last_err = e
+            err_bytes = b""
+            try:
+                err_bytes = e.read() or b""
+            except Exception as read_exc:
+                err_bytes = f"(failed reading error body: {read_exc})".encode("utf-8")
+            err_text = err_bytes.decode("utf-8", errors="replace").strip()
+            safe_url = url.split("?", 1)[0]
+            print(
+                f"[SUPABASE_HTTP_ERR] {method.upper()} {safe_url} -> HTTP {e.code}: {err_text[:1000]}",
+                file=sys.stderr,
+                flush=True,
+            )
+            detailed_err = urllib.error.HTTPError(
+                e.url,
+                e.code,
+                f"{e.msg} | {err_text[:400]}" if err_text else e.msg,
+                e.headers,
+                io.BytesIO(err_bytes),
+            )
+            last_err = detailed_err
             retryable = e.code in (408, 429, 500, 502, 503, 504)
             if not retryable or attempt == max_retries:
-                raise
+                raise detailed_err from e
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             last_err = e
             if attempt == max_retries:
@@ -530,6 +550,44 @@ def call_supabase_rpc(
     return json.loads(raw.decode("utf-8")) if raw else None
 
 
+_HEALTH_LOG_STATUS_MAP: Dict[str, str] = {
+    "ok": "ok",
+    "failed": "failed",
+    "skipped": "skipped",
+    "paused": "paused",
+    "healthy": "ok",
+    "broken": "failed",
+    "partial": "paused",
+    "partial_time_budget": "skipped",
+    "deferred_next_run": "skipped",
+    "unchanged_skip": "skipped",
+    "maintenance_deferred": "skipped",
+    "year_not_opened_yet": "skipped",
+    "auth_wall_detected": "failed",
+    "drift_quarantined": "failed",
+}
+
+CRAWLER_TO_DB_UNIV_ID: Dict[str, str] = {
+    "ritsumeikan": "ritsumei",
+    "kwansei": "kwangaku",
+    "aoyama": "aogaku",
+}
+
+ALLOWED_DB_SEMESTERS = frozenset({"春学期", "秋学期", "通年", "Sセメスター", "Aセメスター", "前期", "後期", "集中", "その他"})
+ALLOWED_DB_CATEGORIES = frozenset({"教養", "外国語", "専門必修", "専門選択", "自由"})
+_COURSES_CONFLICT_CANDIDATES = (
+    "university_id,academic_year,course_code",
+    "university_id,semester,course_code",
+)
+_RESOLVED_COURSES_ON_CONFLICT: Optional[str] = None
+
+
+def resolve_db_university_id(univ_id: str) -> str:
+    """Map registry crawler IDs (`ritsumeikan`, `kwansei`, `aoyama`) to DB `public.universities.id`."""
+    uid = (univ_id or "").strip()
+    return CRAWLER_TO_DB_UNIV_ID.get(uid, uid)
+
+
 def log_crawl_health(
     univ_id: str,
     year: str,
@@ -547,12 +605,13 @@ def log_crawl_health(
     entry_fingerprint: Optional[str] = None,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
-    """Record crawl outcome into `public.crawl_health_logs`."""
+    """Record crawl outcome into `public.crawl_health_logs` (non-fatal telemetry with safe status mapping)."""
+    db_status = _HEALTH_LOG_STATUS_MAP.get(str(status or "").strip().lower(), "skipped")
     row: Dict[str, Any] = {
-        "university_id": univ_id,
+        "university_id": resolve_db_university_id(univ_id),
         "academic_year": str(year),
         "engine": engine or None,
-        "status": status,
+        "status": db_status,
         "crawled_count": int(crawled_count),
         "synced_count": int(synced_count),
         "avg_detail_chars": int(avg_detail_chars),
@@ -568,18 +627,39 @@ def log_crawl_health(
     if dry_run or not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
         return row
     base_url, service_key = _supabase_env()
-    supabase_request_with_retry(
-        "POST",
-        f"{base_url}/rest/v1/crawl_health_logs",
-        headers={
-            "apikey": service_key,
-            "Authorization": f"Bearer {service_key}",
-            "Content-Type": "application/json",
-            "Prefer": "return=minimal",
-        },
-        data=json.dumps(row, ensure_ascii=False).encode("utf-8"),
-        timeout=25.0,
-    )
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+    try:
+        supabase_request_with_retry(
+            "POST",
+            f"{base_url}/rest/v1/crawl_health_logs",
+            headers=headers,
+            data=json.dumps(row, ensure_ascii=False).encode("utf-8"),
+            timeout=25.0,
+        )
+    except urllib.error.HTTPError as exc:
+        if exc.code == 400 and "entry_fingerprint" in row:
+            fallback_row = dict(row)
+            fallback_row.pop("entry_fingerprint", None)
+            try:
+                supabase_request_with_retry(
+                    "POST",
+                    f"{base_url}/rest/v1/crawl_health_logs",
+                    headers=headers,
+                    data=json.dumps(fallback_row, ensure_ascii=False).encode("utf-8"),
+                    timeout=25.0,
+                )
+                return fallback_row
+            except Exception as inner_exc:
+                print(f"[WARN] crawl_health_logs fallback failed (non-fatal): {inner_exc}", file=sys.stderr)
+        else:
+            print(f"[WARN] crawl_health_logs skipped (non-fatal): {exc}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[WARN] crawl_health_logs skipped (non-fatal): {exc}", file=sys.stderr)
     return row
 
 
@@ -739,6 +819,7 @@ def evaluate_quality_gate(univ_id: str, courses: Sequence[Dict[str, Any]]) -> Tu
 
 def fetch_existing_hashes_retry(univ_id: str, year: str) -> Dict[str, str]:
     base_url, service_key = _supabase_env()
+    db_univ_id = resolve_db_university_id(univ_id)
     existing: Dict[str, str] = {}
     offset = 0
     page_size = 1000
@@ -746,7 +827,7 @@ def fetch_existing_hashes_retry(univ_id: str, year: str) -> Dict[str, str]:
         qs = urllib.parse.urlencode(
             {
                 "select": "course_code,syllabus_hash",
-                "university_id": f"eq.{univ_id}",
+                "university_id": f"eq.{db_univ_id}",
                 "academic_year": f"eq.{year}",
                 "limit": str(page_size),
                 "offset": str(offset),
@@ -791,27 +872,115 @@ def upload_storage_bundle_retry(storage_path: str, gz_bytes: bytes) -> None:
         raise RuntimeError(f"Storage upload failed ({status}) for {storage_path}")
 
 
+def _dedupe_rows_for_conflict(rows: List[Dict[str, Any]], conflict_spec: str) -> List[Dict[str, Any]]:
+    keys = [k.strip() for k in conflict_spec.split(",") if k.strip()]
+    deduped: Dict[Tuple[str, ...], Dict[str, Any]] = {}
+    for row in rows:
+        sig = tuple(str(row.get(k) or "") for k in keys)
+        deduped[sig] = row
+    return list(deduped.values())
+
+
+def _sanitize_db_course_fields(row: Dict[str, Any]) -> Dict[str, Any]:
+    out = dict(row)
+    sem = str(out.get("semester") or "春学期").strip()
+    out["semester"] = sem if sem in ALLOWED_DB_SEMESTERS else "その他"
+
+    cat = out.get("category")
+    if cat is not None and str(cat).strip() not in ALLOWED_DB_CATEGORIES:
+        out["category"] = "専門選択"
+
+    day = out.get("day")
+    if isinstance(day, bool) or not isinstance(day, int) or not (0 <= day <= 6):
+        day = None
+    out["day"] = day
+    dow = out.get("day_of_week")
+    if isinstance(dow, bool) or not isinstance(dow, int) or not (0 <= dow <= 5):
+        out["day_of_week"] = day if (day is not None and 0 <= day <= 5) else 0
+
+    period = out.get("period")
+    if isinstance(period, bool) or not isinstance(period, int) or not (1 <= period <= 7):
+        period = None
+    out["period"] = period if period is not None else 1
+
+    try:
+        cr = float(out.get("credits", 2.0))
+        out["credits"] = round(min(16.0, max(0.5, cr)), 1)
+    except (TypeError, ValueError):
+        out["credits"] = 2.0
+
+    prof = str(out.get("professor_name") or out.get("professor") or "").strip()
+    out["professor"] = (prof or "未定")[:80]
+
+    campus_code = str(out.get("campus_code") or out.get("campus_name") or "main").strip()
+    out["campus_code"] = (campus_code or "main")[:60]
+
+    eval_val = out.get("eval_breakdown")
+    if not isinstance(eval_val, dict):
+        eval_txt = str(eval_val or "").strip()[:200]
+        tags = out.get("structured_tags") if isinstance(out.get("structured_tags"), dict) else {}
+        out["eval_breakdown"] = {
+            "summary": eval_txt or "公開シラバス準拠",
+            "exam_ratio": tags.get("exam_ratio"),
+            "report_ratio": tags.get("report_ratio"),
+            "participation_ratio": tags.get("participation_ratio"),
+        }
+
+    if not isinstance(out.get("ai_tags"), list):
+        out["ai_tags"] = []
+
+    if not isinstance(out.get("structured_tags"), dict):
+        out["structured_tags"] = {}
+
+    return out
+
+
 def upsert_lightweight_courses_retry(rows: List[Dict[str, Any]], batch_size: int = 200) -> int:
+    global _RESOLVED_COURSES_ON_CONFLICT
+    if not rows:
+        return 0
     base_url, service_key = _supabase_env()
-    endpoint = f"{base_url}/rest/v1/courses?on_conflict=university_id,academic_year,course_code"
+    candidates = (
+        (_RESOLVED_COURSES_ON_CONFLICT,)
+        if _RESOLVED_COURSES_ON_CONFLICT
+        else _COURSES_CONFLICT_CANDIDATES
+    )
+    sanitized_rows = [_sanitize_db_course_fields(r) for r in rows]
     total = 0
-    for idx in range(0, len(rows), batch_size):
-        batch = rows[idx : idx + batch_size]
-        status, _, _ = supabase_request_with_retry(
-            "POST",
-            endpoint,
-            headers={
-                "apikey": service_key,
-                "Authorization": f"Bearer {service_key}",
-                "Content-Type": "application/json",
-                "Prefer": "resolution=merge-duplicates,return=minimal",
-            },
-            data=json.dumps(batch, ensure_ascii=False).encode("utf-8"),
-            timeout=60.0,
-        )
-        if status not in (200, 201, 204):
-            raise RuntimeError(f"DB upsert failed ({status})")
-        total += len(batch)
+
+    for idx in range(0, len(sanitized_rows), batch_size):
+        raw_batch = sanitized_rows[idx : idx + batch_size]
+        sent = False
+        last_exc: Optional[Exception] = None
+        for oc in candidates:
+            batch = _dedupe_rows_for_conflict(raw_batch, oc)
+            endpoint = f"{base_url}/rest/v1/courses?on_conflict={oc}"
+            try:
+                status, _, _ = supabase_request_with_retry(
+                    "POST",
+                    endpoint,
+                    headers={
+                        "apikey": service_key,
+                        "Authorization": f"Bearer {service_key}",
+                        "Content-Type": "application/json",
+                        "Prefer": "resolution=merge-duplicates,return=minimal",
+                    },
+                    data=json.dumps(batch, ensure_ascii=False).encode("utf-8"),
+                    timeout=60.0,
+                )
+                if status not in (200, 201, 204):
+                    raise RuntimeError(f"DB upsert failed ({status})")
+                _RESOLVED_COURSES_ON_CONFLICT = oc
+                total += len(batch)
+                sent = True
+                break
+            except urllib.error.HTTPError as exc:
+                last_exc = exc
+                if exc.code == 400 and "42P10" in str(exc):
+                    continue
+                raise
+        if not sent and last_exc is not None:
+            raise last_exc
     return total
 
 
@@ -896,7 +1065,7 @@ def sync_courses_storage_then_db(
                 tags = _extract_tags_safe(c)
             db_rows.append(
                 {
-                    "university_id": univ_id,
+                    "university_id": resolve_db_university_id(univ_id),
                     "academic_year": str(year),
                     "semester": c.get("semester") or "春学期",
                     "course_code": code,
@@ -2161,9 +2330,21 @@ def run_self_test() -> None:
     finally:
         set_active_chunk_flusher(None)
 
+    # 11. DB university alias resolution + partial_time_budget health log safe mapping + field sanitization
+    assert resolve_db_university_id("ritsumeikan") == "ritsumei"
+    assert resolve_db_university_id("kwansei") == "kwangaku"
+    assert resolve_db_university_id("aoyama") == "aogaku"
+    assert resolve_db_university_id("nihon") == "nihon"
+    hl_partial = log_crawl_health("ritsumeikan", "2026", status="partial_time_budget", dry_run=True)
+    assert hl_partial["status"] == "skipped" and hl_partial["university_id"] == "ritsumei"
+    sanitized_row = _sanitize_db_course_fields({"semester": "夏学期", "category": "不明", "day": 9, "period": -1, "credits": 99})
+    assert sanitized_row["semester"] == "その他" and sanitized_row["category"] == "専門選択"
+    assert sanitized_row["day"] is None and sanitized_row["day_of_week"] == 0 and sanitized_row["period"] == 1
+    assert isinstance(sanitized_row["eval_breakdown"], dict) and sanitized_row["credits"] == 16.0
+
     print(
         "[SELF-TEST PASSED] v13.10 Crawler Engines (4 patterns, CP932-Gaiji, PreFlight-3x, "
-        "Maintenance/SSO/YearRollover, SSRF, PII mask, 100-Chunk Storage-before-DB) verified."
+        "Maintenance/SSO/YearRollover, SSRF, PII mask, 100-Chunk Storage-before-DB, on_conflict/FK-guard) verified."
     )
 
 
