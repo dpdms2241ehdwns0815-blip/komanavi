@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { isReviewBoostEnabled } from '@/config/appMode';
 import type { ReviewRewardStatus } from '@/lib/iapService';
 
 interface ReviewBoostBannerProps {
@@ -12,7 +13,7 @@ export function ReviewBoostBanner({ status, onOpenWrite }: ReviewBoostBannerProp
   const filledCount = Math.min(3, Math.max(0, status.reviewCount));
   const remainingNeeded = Math.max(0, 3 - filledCount);
 
-  if (status.rewardClaimed || remainingNeeded === 0) {
+  if (!isReviewBoostEnabled() || status.rewardClaimed || remainingNeeded === 0) {
     return null;
   }
 
@@ -34,11 +35,11 @@ export function ReviewBoostBanner({ status, onOpenWrite }: ReviewBoostBannerProp
             />
           ))}
           <span className="text-[11px] font-bold text-[#111111] leading-snug">
-            {`あと${remainingNeeded}件で「コマ友 +10いいね」獲得`}
+            {`あと${remainingNeeded}件で「コマ友 +10いいね」獲得（初回1回限定）`}
           </span>
         </div>
         <div className="text-[9.5px] text-[#71717A]">
-          25文字以上の実体験レビュー3件で自動付与（コマ友設定前でも加算）
+          50文字以上の実体験レビュー3件で初回1回のみ自動付与（コマ友設定前でも加算）
         </div>
       </div>
       {onOpenWrite && (

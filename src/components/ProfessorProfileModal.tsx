@@ -11,20 +11,22 @@ import type { UniversityName } from '@/types/komanavi';
 const PROF_STYLE_STORAGE_KEY = 'komanavi_professor_style_votes_v1';
 const PROF_AXIS_STORAGE_KEY = 'komanavi_professor_axis_ratings_v1';
 
-export type ProfAxisId = 'clarity' | 'responsiveness' | 'fairness' | 'mentoring';
+export type ProfAxisId = 'clarity' | 'responsiveness' | 'fairness' | 'mentoring' | 'examPrep';
 
 export interface ProfAxisScores {
   clarity: number;
   responsiveness: number;
   fairness: number;
   mentoring: number;
+  examPrep: number;
 }
 
 const PROF_AXIS_DEFS: { id: ProfAxisId; label: string; shortLabel: string; hint: string }[] = [
   { id: 'clarity', label: '説明のわかりやすさ', shortLabel: '伝達力', hint: '板書・スライド構造と例示の明瞭さ' },
   { id: 'responsiveness', label: '質問・連絡のしやすさ', shortLabel: '質問対応', hint: '授業後質問・メール・相談の丁寧さ' },
   { id: 'fairness', label: '採点・評価の公平性', shortLabel: '公平性', hint: 'シラバス基準との一致・一貫性' },
-  { id: 'mentoring', label: 'ゼミ・研究指導の丁寧さ', shortLabel: '研究指導', hint: '演習・実験・卒論での添削や助言' },
+  { id: 'mentoring', label: 'ゼミ・研究指導の丁寧さ', shortLabel: '指導力', hint: '演習・実験・卒論での添削や助言' },
+  { id: 'examPrep', label: '試験・課題の対策しやすさ', shortLabel: '対策容易', hint: '過去問傾向・配布資料・課題負荷のバランス' },
 ];
 
 function loadStoredMap<T>(storageKey: string): Record<string, T> {
@@ -118,6 +120,7 @@ export function buildProfessorAggregates(
       const mentoring = Number(
         Math.min(5, Math.max(3.0, hasSeminarCourse ? avgFulfillment + 0.1 : avgOverall - 0.1)).toFixed(1)
       );
+      const examPrep = Number(Math.min(5, Math.max(3.0, (avgEasiness + avgWorkload) / 2)).toFixed(1));
 
       return {
         professorName: displayNames.get(norm) ?? list[0].professor,
@@ -130,20 +133,20 @@ export function buildProfessorAggregates(
         totalReviews,
         defaultStyleTags: Array.from(new Set(autoTags)),
         hasSeminarCourse,
-        baselineAxisScores: { clarity, responsiveness, fairness, mentoring },
+        baselineAxisScores: { clarity, responsiveness, fairness, mentoring, examPrep },
         baseEndorsements,
       };
     })
     .sort((a, b) => b.courses.length - a.courses.length || b.avgOverall - a.avgOverall);
 }
 
-function FourAxisRadar({ scores }: { scores: ProfAxisScores }) {
-  const cx = 100;
-  const cy = 76;
-  const maxR = 46;
-  const values = [scores.clarity, scores.responsiveness, scores.fairness, scores.mentoring];
-  // Top (clarity), Right (responsiveness), Bottom (fairness), Left (mentoring)
-  const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+function FiveAxisPentagonRadar({ scores }: { scores: ProfAxisScores }) {
+  const cx = 125;
+  const cy = 92;
+  const maxR = 52;
+  const values = [scores.clarity, scores.responsiveness, scores.examPrep, scores.fairness, scores.mentoring];
+  // Top (clarity), Top-Right (responsiveness), Bottom-Right (examPrep), Bottom-Left (fairness), Top-Left (mentoring)
+  const angles = [0, 1, 2, 3, 4].map((i) => -Math.PI / 2 + (i * 2 * Math.PI) / 5);
 
   const pt = (idx: number, ratio: number) => {
     const a = angles[idx];
@@ -152,14 +155,14 @@ function FourAxisRadar({ scores }: { scores: ProfAxisScores }) {
 
   const dataPoly = values
     .map((val, i) => {
-      const r = Math.max(0.15, Math.min(1, val / 5));
+      const r = Math.max(0.18, Math.min(1, val / 5));
       const [x, y] = pt(i, r);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
 
   const ring = (ratio: number) =>
-    [0, 1, 2, 3]
+    [0, 1, 2, 3, 4]
       .map((i) => {
         const [x, y] = pt(i, ratio);
         return `${x.toFixed(1)},${y.toFixed(1)}`;
@@ -167,28 +170,33 @@ function FourAxisRadar({ scores }: { scores: ProfAxisScores }) {
       .join(' ');
 
   return (
-    <svg viewBox="0 0 200 156" className="w-full max-w-[205px] mx-auto block" aria-label="教授4軸レーダーチャート">
+    <svg viewBox="0 0 250 182" className="komanavi-radar-svg w-full max-w-[260px] mx-auto block" aria-label="教授5軸五角形レーダーチャート">
       {[0.4, 0.7, 1.0].map((r) => (
         <polygon key={r} points={ring(r)} fill="none" stroke="#E4E4E7" strokeWidth="1" />
       ))}
-      <line x1={cx} y1={cy - maxR} x2={cx} y2={cy + maxR} stroke="#E4E4E7" strokeWidth="1" />
-      <line x1={cx - maxR} y1={cy} x2={cx + maxR} y2={cy} stroke="#E4E4E7" strokeWidth="1" />
-      <polygon points={dataPoly} fill="rgba(17, 17, 17, 0.14)" stroke="#111111" strokeWidth="1.7" />
-      {values.map((val, i) => {
-        const [x, y] = pt(i, Math.max(0.15, Math.min(1, val / 5)));
-        return <circle key={i} cx={x} cy={y} r="3" fill="#111111" />;
+      {angles.map((_, idx) => {
+        const [x2, y2] = pt(idx, 1.0);
+        return <line key={idx} x1={cx} y1={cy} x2={x2} y2={y2} stroke="#E4E4E7" strokeWidth="1" />;
       })}
-      <text x={cx} y={14} textAnchor="middle" className="fill-[#111111] text-[9.5px] font-bold">
+      <polygon points={dataPoly} fill="rgba(17, 17, 17, 0.14)" stroke="#111111" strokeWidth="1.8" />
+      {values.map((val, i) => {
+        const [x, y] = pt(i, Math.max(0.18, Math.min(1, val / 5)));
+        return <circle key={i} cx={x} cy={y} r="3.2" fill="#111111" />;
+      })}
+      <text x={cx} y={24} textAnchor="middle" className="fill-[#111111] text-[9.5px] font-bold">
         伝達力 {scores.clarity.toFixed(1)}
       </text>
-      <text x={cx + maxR + 8} y={cy + 3} textAnchor="start" className="fill-[#111111] text-[9.5px] font-bold">
+      <text x={cx + maxR + 10} y={76} textAnchor="start" className="fill-[#111111] text-[9.5px] font-bold">
         質問 {scores.responsiveness.toFixed(1)}
       </text>
-      <text x={cx} y={146} textAnchor="middle" className="fill-[#111111] text-[9.5px] font-bold">
-        採点公平 {scores.fairness.toFixed(1)}
+      <text x={cx + 38} y={160} textAnchor="start" className="fill-[#111111] text-[9.5px] font-bold">
+        対策 {scores.examPrep.toFixed(1)}
       </text>
-      <text x={cx - maxR - 8} y={cy + 3} textAnchor="end" className="fill-[#111111] text-[9.5px] font-bold">
-        ゼミ {scores.mentoring.toFixed(1)}
+      <text x={cx - 38} y={160} textAnchor="end" className="fill-[#111111] text-[9.5px] font-bold">
+        公平 {scores.fairness.toFixed(1)}
+      </text>
+      <text x={cx - maxR - 10} y={76} textAnchor="end" className="fill-[#111111] text-[9.5px] font-bold">
+        指導 {scores.mentoring.toFixed(1)}
       </text>
     </svg>
   );
@@ -242,6 +250,7 @@ export function ProfessorProfileModal({
       responsiveness: 4.1,
       fairness: 4.2,
       mentoring: 4.0,
+      examPrep: 4.1,
     };
     const blend = (id: ProfAxisId): number => {
       const mine = myAxisRatings[id];
@@ -254,6 +263,7 @@ export function ProfessorProfileModal({
       responsiveness: blend('responsiveness'),
       fairness: blend('fairness'),
       mentoring: blend('mentoring'),
+      examPrep: blend('examPrep'),
     };
   }, [myAxisRatings, summary]);
 
@@ -317,7 +327,7 @@ export function ProfessorProfileModal({
                   {summary?.professorName ?? professorName}
                 </h3>
                 <p className="text-[10.5px] text-[#71717A]">
-                  担当科目の平均実績・学習指導4軸評価・スキル推薦
+                  担当科目の平均実績・学習指導5軸五角形評価・スキル推薦
                 </p>
               </div>
               <button
@@ -366,23 +376,23 @@ export function ProfessorProfileModal({
                   </div>
                 </div>
 
-                {/* 2. 4-Axis Academic & Mentoring Radar Evaluation */}
+                {/* 2. 5-Axis Pentagon Academic & Mentoring Radar Evaluation */}
                 <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-[11.5px] font-bold text-[#111111]">学習・指導 4軸評価</div>
-                      <div className="text-[9.5px] text-[#71717A]">授業・研究指導に限定した客観評価</div>
+                      <div className="text-[11.5px] font-bold text-[#111111]">学習・指導 5軸五角形評価</div>
+                      <div className="text-[9.5px] text-[#71717A]">授業・試験対策・研究指導の5指標</div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setRatingFormOpen((v) => !v)}
                       className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold whitespace-nowrap shrink-0 smooth-tap"
                     >
-                      {ratingFormOpen ? '完了 ∧' : '★ 4軸を評価'}
+                      {ratingFormOpen ? '完了 ∧' : '★ 5軸を評価'}
                     </button>
                   </div>
 
-                  <FourAxisRadar scores={effectiveAxisScores} />
+                  <FiveAxisPentagonRadar scores={effectiveAxisScores} />
 
                   <div className="space-y-1.5">
                     {PROF_AXIS_DEFS.map((ax) => {

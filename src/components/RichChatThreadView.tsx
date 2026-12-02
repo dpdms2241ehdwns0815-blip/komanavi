@@ -10,7 +10,8 @@ import {
   getChatMediaSignedUrl,
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
-import { applyPrivacyCaptureProtection, triggerLightHaptic } from '@/lib/native';
+import { applyPrivacyCaptureProtection, compressImageFile, triggerLightHaptic } from '@/lib/native';
+import { searchCampusNearbyPlaces, type CampusPlaceResult } from '@/lib/campusPlaceSearch';
 import { buildMeetupText, MEETUP_PRESET_SPOTS, parseMeetupText } from '@/lib/meetupMessage';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -34,6 +35,7 @@ export interface UnifiedChatMessage {
   replyToId?: string;
   replyPreview?: string;
   reactions?: Record<string, number>;
+  myReaction?: string;
 }
 
 interface RichChatThreadViewProps {
@@ -58,8 +60,18 @@ const QUICK_EMOJIS = ['😊', '😂', '❤️', '👍', '🙏', '🔥', '✨', '
 const WAVE_BARS = [35, 65, 90, 50, 80, 40, 95, 70, 55, 85, 45, 75, 60, 40];
 
 export function RichChatThreadView(props: RichChatThreadViewProps) {
+  const userScope = (props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const rxStorageKey = `komanavi_dm_my_rx_${userScope}_${props.threadId}`;
+  const draftStorageKey = `komanavi_dm_draft_${userScope}_${props.threadId}`;
   const [localMessages, setLocalMessages] = useState<UnifiedChatMessage[]>(props.messages);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return window.localStorage.getItem(draftStorageKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<UnifiedChatMessage | null>(null);
   const [contextMenuMsgId, setContextMenuMsgId] = useState<string | null>(null);
@@ -111,7 +123,21 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const defaultMapCenter: [number, number] = props.mapCenter ?? [35.0324, 135.7243];
   const [pickedPin, setPickedPin] = useState<[number, number]>(defaultMapCenter);
   const [pickedPinLabel, setPickedPinLabel] = useState('');
+  const [placeSearchQuery, setPlaceSearchQuery] = useState('');
+  const [placeSearchResults, setPlaceSearchResults] = useState<CampusPlaceResult[]>([]);
+  const [placeSearching, setPlaceSearching] = useState(false);
   const [viewingMeetupPin, setViewingMeetupPin] = useState<{ label: string; lat: number; lng: number } | null>(null);
+  const [myReactions, setMyReactions] = useState<Record<string, string>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw =
+        window.localStorage.getItem(rxStorageKey) ??
+        window.localStorage.getItem(`komanavi_dm_my_rx_${props.threadId}`);
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
   useOverlayLock(mapPickerOpen, () => setMapPickerOpen(false));
   useOverlayLock(Boolean(viewingMeetupPin), () => setViewingMeetupPin(null));
@@ -178,18 +204,92 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setTimeout(() => setHighlightedMsgId(null), 1300);
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw =
+        window.localStorage.getItem(rxStorageKey) ??
+        window.localStorage.getItem(`komanavi_dm_my_rx_${props.threadId}`);
+      setMyReactions(raw ? (JSON.parse(raw) as Record<string, string>) : {});
+    } catch {
+      setMyReactions({});
+    }
+  }, [props.threadId, rxStorageKey]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      setText(window.localStorage.getItem(draftStorageKey) ?? '');
+    } catch {
+      setText('');
+    }
+  }, [draftStorageKey]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (text) {
+        window.localStorage.setItem(draftStorageKey, text);
+      } else {
+        window.localStorage.removeItem(draftStorageKey);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [text, draftStorageKey]);
+
   const toggleReaction = (msgId: string, emoji: string) => {
     void triggerLightHaptic();
+    const prevMine = myReactions[msgId];
+    const nextMineMap = { ...myReactions };
+    if (prevMine === emoji) {
+      delete nextMineMap[msgId];
+    } else {
+      nextMineMap[msgId] = emoji;
+    }
+    setMyReactions(nextMineMap);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(rxStorageKey, JSON.stringify(nextMineMap));
+      } catch {
+        // ignore storage errors
+      }
+    }
+
     setLocalMessages((prev) =>
       prev.map((m) => {
         if (m.id !== msgId) return m;
         const nextRx = { ...(m.reactions ?? {}) };
-        nextRx[emoji] = (nextRx[emoji] ?? 0) + 1;
-        props.onUpdateMessage?.(msgId, { reactions: nextRx });
-        return { ...m, reactions: nextRx };
+        if (prevMine && nextRx[prevMine]) {
+          const decremented = nextRx[prevMine] - 1;
+          if (decremented <= 0) delete nextRx[prevMine];
+          else nextRx[prevMine] = decremented;
+        }
+        if (prevMine !== emoji) {
+          nextRx[emoji] = (nextRx[emoji] ?? 0) + 1;
+        }
+        props.onUpdateMessage?.(msgId, {
+          reactions: nextRx,
+          myReaction: prevMine === emoji ? undefined : emoji,
+        });
+        return {
+          ...m,
+          reactions: nextRx,
+          myReaction: prevMine === emoji ? undefined : emoji,
+        };
       })
     );
     setContextMenuMsgId(null);
+  };
+
+  const handleSearchMapPlaces = async () => {
+    setPlaceSearching(true);
+    try {
+      const results = await searchCampusNearbyPlaces(placeSearchQuery, defaultMapCenter);
+      setPlaceSearchResults(results);
+    } finally {
+      setPlaceSearching(false);
+    }
   };
 
   const handleBubblePointerDown = (msgId: string) => {
@@ -240,16 +340,17 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setReplyTarget(null);
   };
 
-  const handlePickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handlePickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawFile = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      props.onToast?.('画像は10MB以下を選択してください');
+    if (!rawFile) return;
+    if (rawFile.size > 12 * 1024 * 1024) {
+      props.onToast?.('画像は12MB以下を選択してください');
       return;
     }
+    const compressed = await compressImageFile(rawFile, 1280, 0.82);
     setPendingViewMode('once');
-    setPendingPhoto({ file, previewUrl: URL.createObjectURL(file) });
+    setPendingPhoto({ file: compressed, previewUrl: URL.createObjectURL(compressed) });
   };
 
   const handleSendPendingPhoto = async () => {
@@ -504,16 +605,21 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     isMe ? 'self-end' : 'self-start'
                   }`}
                 >
-                  {QUICK_REACTIONS.map((em) => (
-                    <button
-                      key={em}
-                      type="button"
-                      onClick={() => toggleReaction(m.id, em)}
-                      className="text-[15px] hover:scale-125 transition-transform px-0.5"
-                    >
-                      {em}
-                    </button>
-                  ))}
+                  {QUICK_REACTIONS.map((em) => {
+                    const active = myReactions[m.id] === em;
+                    return (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => toggleReaction(m.id, em)}
+                        className={`text-[15px] hover:scale-125 transition-transform px-1 rounded-full ${
+                          active ? 'bg-[#111111]/10 ring-1 ring-[#111111]' : ''
+                        }`}
+                      >
+                        {em}
+                      </button>
+                    );
+                  })}
                   <span className="w-[1px] h-4 bg-[#E4E4E7] mx-0.5" />
                   <button
                     type="button"
@@ -715,6 +821,23 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             <span>コマナビマップで確認</span>
                           </button>
                         )}
+                        {!isMe && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {['了解！そこへ向かいます 👍', '少し時間・場所を調整したいです'].map((replyText) => (
+                              <button
+                                key={replyText}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  props.onSendMessage({ from: 'me', text: replyText, mediaType: 'text' });
+                                }}
+                                className="px-2 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] hover:border-[#111111] text-[10px] font-bold text-[#111111] smooth-tap"
+                              >
+                                {replyText}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );
                   }
@@ -733,19 +856,26 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
                 {rxEntries.length > 0 && (
                   <div className={`flex flex-wrap gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
-                    {rxEntries.map(([em, count]) => (
-                      <button
-                        key={em}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleReaction(m.id, em);
-                        }}
-                        className="px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-num shadow-sm"
-                      >
-                        {em} {count > 1 ? count : ''}
-                      </button>
-                    ))}
+                    {rxEntries.map(([em, count]) => {
+                      const active = myReactions[m.id] === em;
+                      return (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleReaction(m.id, em);
+                          }}
+                          className={`px-1.5 py-0.5 rounded-full border text-[10px] font-num shadow-sm transition ${
+                            active
+                              ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                              : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                          }`}
+                        >
+                          {em} {count > 1 ? count : ''}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -964,6 +1094,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             </button>
             <button
               type="button"
+              data-tutorial-target="tutorial-meetup-pin-btn"
               onClick={() => setSpotDrawerOpen((v) => !v)}
               aria-label="学内待ち合わせスポット"
               className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 smooth-tap ${
@@ -1145,16 +1276,16 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         </ModalPortal>
       )}
 
-      {/* KomaNavi Map Pin Picker Modal (Karrot-style Location Selector) */}
+      {/* KomaNavi Map Pin Picker Modal (Search Nearby Places + Direct Map Tap) */}
       {mapPickerOpen && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
             <div onClick={() => setMapPickerOpen(false)} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px]" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-3 shadow-2xl anim-up">
+            <div className="relative w-full max-w-[430px] max-h-[90dvh] overflow-y-auto no-scrollbar bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-2.5 shadow-2xl anim-up">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h4 className="text-[14px] font-bold text-[#111111]">📍 コマナビマップで待ち合わせ位置を指定</h4>
-                  <p className="text-[10.5px] text-[#71717A]">地図をタップして正確なピンを立ててください</p>
+                  <p className="text-[10.5px] text-[#71717A]">周辺スポット検索または地図タップでピンを指定</p>
                 </div>
                 <button
                   type="button"
@@ -1164,7 +1295,58 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   ✕
                 </button>
               </div>
-              <div className="w-full h-[250px] rounded-2xl overflow-hidden border border-[#E4E4E7]">
+
+              {/* Nearby Place Search inside Campus Radius */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={placeSearchQuery}
+                    onChange={(e) => setPlaceSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleSearchMapPlaces();
+                      }
+                    }}
+                    placeholder="周辺検索（例：スターバックス・図書館・駅）"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] focus:border-[#111111] text-[11.5px] text-[#111111] outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={placeSearching}
+                    onClick={() => void handleSearchMapPlaces()}
+                    className="px-3.5 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+                  >
+                    {placeSearching ? '検索中' : '検索'}
+                  </button>
+                </div>
+                {placeSearchResults.length > 0 && (
+                  <div className="max-h-[115px] overflow-y-auto no-scrollbar space-y-1 p-1 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                    {placeSearchResults.map((res) => (
+                      <button
+                        key={res.id}
+                        type="button"
+                        onClick={() => {
+                          setPickedPin([res.lat, res.lng]);
+                          setPickedPinLabel(res.name.slice(0, 40));
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between gap-2 text-left smooth-tap"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold text-[#111111] truncate">📍 {res.name}</div>
+                          <div className="text-[9.5px] text-[#71717A] truncate">{res.subtitle}</div>
+                        </div>
+                        <span className="font-num text-[9.5px] font-semibold text-[#71717A] shrink-0">
+                          約{res.distanceMeters}m
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="w-full h-[230px] rounded-2xl overflow-hidden border border-[#E4E4E7]">
                 <CampusMapAdapter
                   center={pickedPin}
                   totalRadiusMeters={1000}
@@ -1184,7 +1366,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   value={pickedPinLabel}
                   onChange={(e) => setPickedPinLabel(e.target.value)}
                   maxLength={40}
-                  placeholder="場所名を入力（例：時計台前のベンチ）"
+                  placeholder="場所名を入力（検索選択で自動入力されます）"
                   className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] focus:border-[#111111] text-[12px] text-[#111111] outline-none"
                 />
                 <button
@@ -1197,6 +1379,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       mediaType: 'text',
                     });
                     setPickedPinLabel('');
+                    setPlaceSearchQuery('');
+                    setPlaceSearchResults([]);
                     setCustomSpotDraft('');
                     setMapPickerOpen(false);
                     setSpotDrawerOpen(false);

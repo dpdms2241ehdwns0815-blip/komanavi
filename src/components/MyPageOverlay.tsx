@@ -10,6 +10,7 @@ import { loadLocalReviewRewardStatus } from '@/lib/iapService';
 import { isMasterUniversityEmail } from '@/lib/komanaviService';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar } from '@/components/UserAvatar';
 import type { AccountRoleMode, ByokAiProvider, FontPresetId, ThemeMode, UniversityName } from '@/types/komanavi';
 
@@ -168,10 +169,16 @@ interface MyPageOverlayProps {
   onToggleCalendar?: () => void;
   onToggleFirstPeriodReminder?: () => void;
   onOpenLegalCenter?: (tab?: LegalDocTab) => void;
+  onOpenAdminModeration?: () => void;
+  onExportBackup?: () => void;
+  onImportBackup?: (jsonText: string) => void;
+  pendingSyncCount?: number;
+  tutorialCompletedCount?: number;
+  tutorialTotalCount?: number;
   onClearBlockedAuthors?: () => void;
   onLogout: () => void;
   onDeleteAccount: () => void;
-  onQrFriendAdded: () => void;
+  onQrFriendAdded: (friendInfo?: { name: string; uni?: string; faculty?: string }) => void;
   onReplayTutorial?: () => void;
   onStartInteractiveTutorial?: () => void;
 }
@@ -211,11 +218,15 @@ function buildQrMatrix(seedStr: string): boolean[][] {
 export function MyPageOverlay(props: MyPageOverlayProps) {
   const [nickDraft, setNickDraft] = useState(props.nickname);
   const [byokDraft, setByokDraft] = useState(props.byokGeminiKey);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [qrCodeInput, setQrCodeInput] = useState('');
+  const [qrScanStatus, setQrScanStatus] = useState<string | null>(null);
   const [highlightByok, setHighlightByok] = useState(false);
   const byokSectionRef = useRef<HTMLDivElement | null>(null);
 
+  useOverlayLock(confirmLogout, () => setConfirmLogout(false));
   useOverlayLock(confirmDelete, () => setConfirmDelete(false));
   useOverlayLock(showQrModal, () => setShowQrModal(false));
 
@@ -304,10 +315,18 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      props.isRemoteSynced ? 'bg-[#10B981]' : 'bg-[#F59E0B]'
+                      (props.pendingSyncCount ?? 0) > 0
+                        ? 'bg-[#F59E0B] animate-pulse'
+                        : props.isRemoteSynced
+                          ? 'bg-[#10B981]'
+                          : 'bg-[#F59E0B]'
                     }`}
                   />
-                  <span>{props.syncStatusLabel}</span>
+                  <span>
+                    {(props.pendingSyncCount ?? 0) > 0
+                      ? `未送信キュー ${props.pendingSyncCount}件（復帰時自動同期）`
+                      : props.syncStatusLabel}
+                  </span>
                 </div>
               )}
             </div>
@@ -709,6 +728,21 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
 
         <div className="rounded-2xl border border-[#E4E4E7] divide-y divide-[#E4E4E7] bg-[#FFFFFF] text-[13px]">
+          {isMasterUniversityEmail(verifiedEmail) && props.onOpenAdminModeration && (
+            <button
+              type="button"
+              onClick={props.onOpenAdminModeration}
+              className="w-full px-4 py-3 flex items-center justify-between text-left bg-[#FAFAFA] hover:bg-[#F4F4F5]"
+            >
+              <div>
+                <div className="font-bold text-[#111111]">🛡️ 運営モデレーション · 本人確認・商用化チェック</div>
+                <div className="text-[10px] text-[#71717A]">
+                  マスター管理者専用コンソール（AI審査通過キュー・規約フラグ確認）
+                </div>
+              </div>
+              <span className="text-[#111111] font-bold">›</span>
+            </button>
+          )}
           {(props.onStartInteractiveTutorial || props.onReplayTutorial) && (
             <button
               type="button"
@@ -716,8 +750,54 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]"
             >
               <span className="font-semibold text-[#111111]">インタラクティブチュートリアルを見る</span>
-              <span className="text-[#71717A]">›</span>
+              <span className="flex items-center gap-1.5">
+                {typeof props.tutorialCompletedCount === 'number' && typeof props.tutorialTotalCount === 'number' && (
+                  <span className="font-num text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]">
+                    {props.tutorialCompletedCount} / {props.tutorialTotalCount}
+                  </span>
+                )}
+                <span className="text-[#71717A]">›</span>
+              </span>
             </button>
+          )}
+          {props.onExportBackup && (
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
+              <div>
+                <div className="font-medium text-[#111111]">ローカルデータバックアップ</div>
+                <div className="text-[10px] text-[#71717A]">時間割・メモ・設定をJSONで保存／復元</div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={props.onExportBackup}
+                  className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111]"
+                >
+                  書き出し
+                </button>
+                {props.onImportBackup && (
+                  <label className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold cursor-pointer">
+                    復元
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        const r = new FileReader();
+                        r.onload = (ev) => {
+                          if (typeof ev.target?.result === 'string') {
+                            props.onImportBackup?.(ev.target.result);
+                          }
+                        };
+                        r.readAsText(file);
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
           )}
           {props.onClearBlockedAuthors && (props.blockedAuthorsCount ?? 0) > 0 && (
             <button onClick={props.onClearBlockedAuthors} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
@@ -741,7 +821,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <span className="font-medium text-[#111111]">大学法人・公式アカウント案内</span>
             <span className="text-[#71717A]">›</span>
           </button>
-          <button onClick={props.onLogout} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
+          <button onClick={() => setConfirmLogout(true)} className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]">
             <span className="font-semibold text-[#111111]">ログアウト</span>
             <span className="text-[#71717A]">›</span>
           </button>
@@ -752,20 +832,33 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
       </div>
 
+      <ConfirmDialog
+        open={confirmLogout}
+        title="ログアウトしますか？"
+        message="ログアウトすると、再度ログインするまで保存データにアクセスできなくなります。"
+        confirmLabel="ログアウト"
+        danger
+        onCancel={() => setConfirmLogout(false)}
+        onConfirm={() => {
+          setConfirmLogout(false);
+          props.onLogout();
+        }}
+      />
+
       {confirmDelete && (
         <div className="absolute inset-0 z-50">
           <div onClick={() => setConfirmDelete(false)} className="absolute inset-0 bg-[#111111]/30" />
           <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[#FFFFFF] rounded-3xl p-5 border border-[#E4E4E7] shadow-lg">
             <h3 className="text-[15px] font-bold text-[#111111]">アカウントを削除しますか？</h3>
             <p className="text-[12px] text-[#71717A] mt-1.5 leading-relaxed">
-              退会すると保存した時間割・ランク・貢献Pt・プロフィール設定がすべて削除されます。
+              退会すると保存した時間割・ランク・貢献Pt・プロフィール設定がすべて削除されます。なお、退会後<strong className="text-[#EF4444]">30日間</strong>は同じ大学メールアドレスでの再登録ができません（30日間再登録不可）。
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#111111]">
                 キャンセル
               </button>
-              <button onClick={props.onDeleteAccount} className="py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-semibold">
-                削除する
+              <button onClick={props.onDeleteAccount} className="py-2.5 rounded-2xl bg-[#EF4444] text-[#FFFFFF] text-[12px] font-semibold">
+                完全削除する
               </button>
             </div>
           </div>
@@ -775,15 +868,15 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       {showQrModal && (
         <div className="absolute inset-0 z-50">
           <div onClick={() => setShowQrModal(false)} className="absolute inset-0 bg-[#111111]/30" />
-          <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[#FFFFFF] rounded-3xl p-5 border border-[#E4E4E7] shadow-lg text-center">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-[15px] font-bold text-[#111111]">マイQRコード</h3>
+          <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 bg-[#FFFFFF] rounded-3xl p-5 border border-[#E4E4E7] shadow-lg text-center space-y-3 max-h-[86dvh] overflow-y-auto no-scrollbar">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[15px] font-bold text-[#111111]">マイQRコード · 友だち交換</h3>
               <button onClick={() => setShowQrModal(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
                 ✕
               </button>
             </div>
-            <div className="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] inline-block">
-              <svg viewBox="0 0 15 15" className="w-36 h-36 mx-auto">
+            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] inline-block">
+              <svg viewBox="0 0 15 15" className="w-32 h-32 mx-auto">
                 {buildQrMatrix(`${props.uni}:${props.nickname}:${props.faculty}`).map((row, r) =>
                   row.map((on, c) =>
                     on ? <rect key={`${r}-${c}`} x={c} y={r} width={0.92} height={0.92} rx={0.18} fill="#111111" /> : null
@@ -791,18 +884,106 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 )}
               </svg>
             </div>
-            <div className="text-[12.5px] font-bold text-[#111111] mt-3">{props.nickname || 'ゲスト'}</div>
-            <div className="text-[11px] text-[#71717A]">
-              {props.uni} · {props.faculty} {props.year}
+            <div>
+              <div className="text-[13px] font-bold text-[#111111]">{props.nickname || 'ゲスト'}</div>
+              <div className="text-[11px] text-[#71717A]">
+                {props.uni} · {props.faculty} {props.year}
+              </div>
             </div>
+
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  const friendCode = `KOMANAVI-FRIEND:${encodeURIComponent(props.nickname || 'コマナビ生')}:${encodeURIComponent(props.uni)}:${encodeURIComponent(props.faculty || '')}`;
+                  try {
+                    await navigator.clipboard.writeText(friendCode);
+                    setQrScanStatus('自分の友だち追加コードをコピーしました');
+                  } catch {
+                    setQrScanStatus(friendCode);
+                  }
+                }}
+                className="flex-1 py-2 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111]"
+              >
+                📋 コードをコピー
+              </button>
+              <label className="flex-1 py-2 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] cursor-pointer">
+                📷 QR画像読取
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try {
+                      const BD = (window as unknown as {
+                        BarcodeDetector?: new (opts: { formats: string[] }) => {
+                          detect: (bmp: ImageBitmap) => Promise<Array<{ rawValue?: string }>>;
+                        };
+                      }).BarcodeDetector;
+                      if (BD) {
+                        const bmp = await createImageBitmap(file);
+                        const detector = new BD({ formats: ['qr_code'] });
+                        const results = await detector.detect(bmp);
+                        const rawVal = results[0]?.rawValue ?? '';
+                        if (rawVal) {
+                          setQrCodeInput(rawVal);
+                          setQrScanStatus('QRコードを読み取りました。「コードで追加」を押してください');
+                          return;
+                        }
+                      }
+                      setQrScanStatus('画像を解析できませんでした。下のテキスト欄に直接コードを貼り付けて追加できます');
+                    } catch {
+                      setQrScanStatus('この環境では画像QR読取に非対応です。コードを直接貼り付けてください');
+                    }
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-left space-y-2">
+              <div className="text-[10.5px] font-bold text-[#111111]">受け取った友だちコードで追加</div>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={qrCodeInput}
+                  onChange={(e) => setQrCodeInput(e.target.value)}
+                  placeholder="KOMANAVI-FRIEND:名前:大学:学部"
+                  className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[10.5px] font-num"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const m = qrCodeInput.trim().match(/^KOMANAVI-FRIEND:([^:]+)(?::([^:]*))?(?::(.*))?$/i);
+                    if (!m) {
+                      setQrScanStatus('有効な KOMANAVI-FRIEND:... コードを入力してください');
+                      return;
+                    }
+                    const parsedName = decodeURIComponent(m[1] || 'QR友だち');
+                    const parsedUni = m[2] ? decodeURIComponent(m[2]) : undefined;
+                    const parsedFaculty = m[3] ? decodeURIComponent(m[3]) : undefined;
+                    props.onQrFriendAdded({ name: parsedName, uni: parsedUni, faculty: parsedFaculty });
+                    setQrCodeInput('');
+                    setShowQrModal(false);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0"
+                >
+                  追加
+                </button>
+              </div>
+              {qrScanStatus && <p className="text-[10px] text-[#059669] font-semibold">{qrScanStatus}</p>}
+            </div>
+
             <button
               onClick={() => {
                 props.onQrFriendAdded();
                 setShowQrModal(false);
               }}
-              className="mt-4 w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold"
+              className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold"
             >
-              スキャンして友だち追加 · +50 EXP
+              デモ友だちで体験追加 · +50 EXP
             </button>
           </div>
         </div>

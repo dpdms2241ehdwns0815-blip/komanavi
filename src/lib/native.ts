@@ -249,8 +249,11 @@ export async function readClipboardOtp(): Promise<{ ok: boolean; code: string | 
   }
 }
 
+const FIRST_PERIOD_WEB_TIMER_KEY = 'komanavi_first_period_reminder_v1';
+let webFirstPeriodTimer: ReturnType<typeof setTimeout> | null = null;
+
 /**
- * Schedules a local reminder 15 minutes before 1st period (08:45 JST) on native platforms.
+ * Schedules a local reminder 15 minutes before 1st period (08:45 JST) on native or Web Notification.
  */
 export async function scheduleFirstPeriodReminder(
   enabled: boolean,
@@ -258,6 +261,17 @@ export async function scheduleFirstPeriodReminder(
   room?: string
 ): Promise<{ ok: boolean; message: string }> {
   if (!enabled) {
+    if (webFirstPeriodTimer) {
+      clearTimeout(webFirstPeriodTimer);
+      webFirstPeriodTimer = null;
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(FIRST_PERIOD_WEB_TIMER_KEY);
+      } catch {
+        // Ignore storage error
+      }
+    }
     if (Capacitor.isNativePlatform()) {
       try {
         await LocalNotifications.cancel({ notifications: [{ id: 101 }] });
@@ -291,7 +305,156 @@ export async function scheduleFirstPeriodReminder(
     }
   }
 
-  return { ok: true, message: `1限15分前リマインドをONにしました · ${label}` };
+  if (typeof window !== 'undefined') {
+    const now = new Date();
+    const target = new Date(now);
+    target.setHours(8, 45, 0, 0);
+    if (target.getTime() <= now.getTime()) {
+      target.setDate(target.getDate() + 1);
+    }
+    try {
+      window.localStorage.setItem(
+        FIRST_PERIOD_WEB_TIMER_KEY,
+        JSON.stringify({
+          enabled: true,
+          nextAt: target.toISOString(),
+          label,
+        })
+      );
+    } catch {
+      // Ignore storage error
+    }
+    if ('Notification' in window) {
+      let granted = Notification.permission === 'granted';
+      if (!granted && Notification.permission !== 'denied') {
+        try {
+          granted = (await Notification.requestPermission()) === 'granted';
+        } catch {
+          granted = false;
+        }
+      }
+      if (granted) {
+        if (webFirstPeriodTimer) clearTimeout(webFirstPeriodTimer);
+        const delayMs = Math.max(1000, Math.min(24 * 60 * 60 * 1000, target.getTime() - Date.now()));
+        webFirstPeriodTimer = setTimeout(() => {
+          try {
+            new Notification('コマナビ · まもなく1限 (08:45)', {
+              body: `${label} の開始15分前です`,
+            });
+          } catch {
+            // Ignore notification errors in restricted contexts
+          }
+        }, delayMs);
+        return {
+          ok: true,
+          message: `Web通知予約をセットしました（08:45 · ${label}）`,
+        };
+      }
+    }
+  }
+
+  return { ok: true, message: `1限15分前リマインドをONにしました（アプリ起動中に通知 · ${label}）` };
+}
+
+/**
+ * Builds a Google Calendar event creation URL for a single timetable course.
+ */
+export function buildGoogleCalendarCourseUrl(uniName: string, course: {
+  day: number;
+  period: number;
+  name: string;
+  room: string;
+  prof: string;
+  examInfo?: string;
+}): string {
+  const startTimes: Record<number, string> = {
+    1: '090000',
+    2: '104000',
+    3: '130000',
+    4: '144000',
+    5: '162000',
+  };
+  const endTimes: Record<number, string> = {
+    1: '103000',
+    2: '121000',
+    3: '143000',
+    4: '161000',
+    5: '175000',
+  };
+  const dayCodes = ['MO', 'TU', 'WE', 'TH', 'FR'];
+  const dayDate = 12 + Math.max(0, Math.min(4, course.day));
+  const dateStr = `202704${String(dayDate).padStart(2, '0')}`;
+  const st = startTimes[course.period] ?? '090000';
+  const et = endTimes[course.period] ?? '103000';
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `${course.name} (${uniName})`,
+    dates: `${dateStr}T${st}/${dateStr}T${et}`,
+    ctz: 'Asia/Tokyo',
+    location: course.room || '未定',
+    details: `担当教員: ${course.prof}\n試験・評価: ${course.examInfo ?? 'シラバス基準'}\n毎週繰り返し: ${dayCodes[course.day] ?? 'MO'}`,
+    recur: `RRULE:FREQ=WEEKLY;BYDAY=${dayCodes[course.day] ?? 'MO'};COUNT=15`,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+/**
+ * Resizes and compresses image uploads client-side via Canvas to reduce mobile upload payload.
+ */
+export async function compressImageFile(
+  file: File,
+  maxDimension = 1280,
+  quality = 0.82
+): Promise<File> {
+  if (typeof window === 'undefined' || !file.type.startsWith('image/') || file.size <= 320 * 1024) {
+    return file;
+  }
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        URL.revokeObjectURL(objectUrl);
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        if (!w || !h) {
+          resolve(file);
+          return;
+        }
+        const scale = Math.min(1, maxDimension / Math.max(w, h));
+        const targetW = Math.max(1, Math.round(w * scale));
+        const targetH = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+              return;
+            }
+            const nextName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+            resolve(new File([blob], nextName, { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          quality
+        );
+      } catch {
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
+  });
 }
 
 /**

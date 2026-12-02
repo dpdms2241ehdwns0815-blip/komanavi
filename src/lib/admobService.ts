@@ -1,6 +1,7 @@
 'use client';
 
 import { Capacitor } from '@capacitor/core';
+import { isAdsEnabled } from '@/config/appMode';
 
 /**
  * Native-only Google AdMob + iOS ATT (App Tracking Transparency) controller.
@@ -40,7 +41,7 @@ export function isNativeMobile(): boolean {
 }
 
 export function shouldShowIosAttPrePrompt(): boolean {
-  if (typeof window === 'undefined') return false;
+  if (!isAdsEnabled() || typeof window === 'undefined') return false;
   if (!isNativeIos()) return false;
   return window.localStorage.getItem(ATT_PROMPTED_KEY) !== '1';
 }
@@ -54,6 +55,7 @@ export function markIosAttPrompted(): void {
  * Triggers Apple's App Tracking Transparency dialog via AdMob plugin, then initializes AdMob.
  */
 export async function requestIosAttAndInitAdMob(): Promise<{ ok: boolean }> {
+  if (!isAdsEnabled()) return { ok: false };
   markIosAttPrompted();
   const admob = getAdMobPlugin();
   if (!admob) return { ok: false };
@@ -73,7 +75,7 @@ export async function requestIosAttAndInitAdMob(): Promise<{ ok: boolean }> {
 }
 
 export async function initializeNativeAdMob(): Promise<void> {
-  if (!isNativeMobile()) return;
+  if (!isAdsEnabled() || !isNativeMobile()) return;
   if (isNativeIos() && shouldShowIosAttPrePrompt()) return;
   const admob = getAdMobPlugin();
   if (!admob) return;
@@ -90,7 +92,7 @@ export async function initializeNativeAdMob(): Promise<void> {
 }
 
 export async function showNativeBannerAd(): Promise<void> {
-  if (!isNativeMobile()) return;
+  if (!isAdsEnabled() || !isNativeMobile()) return;
   const admob = getAdMobPlugin();
   if (!admob?.showBanner) return;
   const isDev = process.env.NODE_ENV !== 'production';

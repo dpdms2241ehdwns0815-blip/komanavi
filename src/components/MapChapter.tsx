@@ -52,7 +52,7 @@ interface MapChapterProps {
   onChangeRadius: (r: MapRadiusMeters) => void;
   onToggleLocation: () => void;
   onSelectCampus: (c: CampusName) => void;
-  onSendMessageFromMap: (threadId: string, friendName: string) => void;
+  onSendMessageFromMap: (threadId: string, friendName: string, areaLabel?: string) => void;
   onOpenCourseSearchForUni?: (uniName: string, liveCourses: LiveCourseV6[]) => void;
 }
 
@@ -158,7 +158,7 @@ export function MapChapter(props: MapChapterProps) {
   const [selectedPinId, setSelectedPinId] = useState<string | null>(cInfo?.pins[0]?.id ?? null);
   const [statusCardExpanded, setStatusCardExpanded] = useState(true);
   const [mapEngine, setMapEngine] = useState<MapProvider>(configuredProvider);
-  const [, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
+  const [geofenceSnap, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
     insideSpace: true,
     distanceMeters: null,
     nativeBackgroundCapable: false,
@@ -431,11 +431,15 @@ export function MapChapter(props: MapChapterProps) {
                     </div>
                   </button>
                   <button
-                    onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name)}
+                    onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name, activeKey)}
                     className="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
                   >
-                    メッセージ
+                    合流メッセージ ›
                   </button>
+                </div>
+                <div className="px-2.5 py-1 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-[10px] text-[#71717A]">
+                  <span>🛡️ {geofenceSnap.statusText}</span>
+                  <span className="font-num font-semibold text-[#111111] shrink-0">公開半径 {radiusLabel}</span>
                 </div>
 
                 {statusCardExpanded && (

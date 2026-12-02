@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UNIVERSAL_STATUS_NOTE_PRESETS } from '@/data/constants';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
@@ -132,6 +132,50 @@ function AvatarWithCountdownRing({
 
 export function MessagesChapter(props: MessagesChapterProps) {
   const [filter, setFilter] = useState<MsgFilter>('すべて');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const prefsKey = `komanavi_dm_prefs_v1_${(props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  const [threadPrefs, setThreadPrefs] = useState<{ pinned: string[]; muted: string[] }>(() => {
+    if (typeof window === 'undefined') return { pinned: [], muted: [] };
+    try {
+      const raw = window.localStorage.getItem(prefsKey);
+      return raw ? (JSON.parse(raw) as { pinned: string[]; muted: string[] }) : { pinned: [], muted: [] };
+    } catch {
+      return { pinned: [], muted: [] };
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(prefsKey);
+      setThreadPrefs(raw ? (JSON.parse(raw) as { pinned: string[]; muted: string[] }) : { pinned: [], muted: [] });
+    } catch {
+      setThreadPrefs({ pinned: [], muted: [] });
+    }
+  }, [prefsKey]);
+
+  const togglePinThread = (threadId: string) => {
+    setThreadPrefs((prev) => {
+      const nextPinned = prev.pinned.includes(threadId)
+        ? prev.pinned.filter((x) => x !== threadId)
+        : [threadId, ...prev.pinned];
+      const next = { ...prev, pinned: nextPinned };
+      if (typeof window !== 'undefined') window.localStorage.setItem(prefsKey, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const toggleMuteThread = (threadId: string) => {
+    setThreadPrefs((prev) => {
+      const nextMuted = prev.muted.includes(threadId)
+        ? prev.muted.filter((x) => x !== threadId)
+        : [...prev.muted, threadId];
+      const next = { ...prev, muted: nextMuted };
+      if (typeof window !== 'undefined') window.localStorage.setItem(prefsKey, JSON.stringify(next));
+      return next;
+    });
+  };
+
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState(props.myNote);
   const [viewingNote, setViewingNote] = useState<FriendNote | null>(null);
@@ -153,8 +197,26 @@ export function MessagesChapter(props: MessagesChapterProps) {
   useOverlayLock(officialPortalOpen, () => setOfficialPortalOpen(false));
   useOverlayLock(Boolean(viewingNote), () => setViewingNote(null));
 
+  useEffect(() => {
+    const onRecover = (ev: Event) => {
+      const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
+      if (stepId === 'messages_meetup_pin' && props.dmThreads[0]) {
+        props.onOpenThread(props.dmThreads[0].id);
+      }
+    };
+    window.addEventListener('komanavi-tutorial-recover', onRecover);
+    return () => window.removeEventListener('komanavi-tutorial-recover', onRecover);
+  }, [props]);
+
   const filters: MsgFilter[] = ['すべて', '友だち', 'サークル', '公式・通知'];
-  const filtered = props.dmThreads.filter((t) => filter === 'すべて' || t.category === filter);
+  const filtered = props.dmThreads
+    .filter((t) => (filter === 'すべて' || t.category === filter) && (!unreadOnly || t.unread))
+    .sort((a, b) => {
+      const aPin = threadPrefs.pinned.includes(a.id) ? 1 : 0;
+      const bPin = threadPrefs.pinned.includes(b.id) ? 1 : 0;
+      return bPin - aPin;
+    });
+  const unreadCount = props.dmThreads.filter((t) => t.unread).length;
   const activeThread = props.activeThreadId
     ? props.dmThreads.find((t) => t.id === props.activeThreadId) ?? null
     : null;
@@ -188,6 +250,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
         className="px-4 pt-3.5 pb-3 border-b border-[#E4E4E7] flex items-start gap-3 overflow-x-auto no-scrollbar"
       >
         <button
+          data-tutorial-target="tutorial-my-note"
           onClick={() => {
             setNoteDraft(props.myNote);
             setEditingNote(true);
@@ -270,20 +333,46 @@ export function MessagesChapter(props: MessagesChapterProps) {
             {f}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setUnreadOnly((v) => !v)}
+          className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold shrink-0 border smooth-tap inline-flex items-center gap-1 ${
+            unreadOnly
+              ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+              : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
+          }`}
+        >
+          <span>未読</span>
+          {unreadCount > 0 && (
+            <span className="font-num px-1.5 py-0.2 rounded-full bg-[#EF4444] text-[#FFFFFF] text-[9.5px] font-bold">
+              {unreadCount}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* DM Thread List */}
       <div className="divide-y divide-[#E4E4E7]">
-        {filtered.map((th) => {
+        {filtered.length === 0 ? (
+          <div className="py-12 text-center text-[12px] text-[#71717A]">
+            {unreadOnly ? '未読メッセージはありません' : '該当するメッセージがありません'}
+          </div>
+        ) : (
+        filtered.map((th, idx) => {
           const lastMsg = th.messages[th.messages.length - 1];
           const isUniOfficial = th.category === '公式・通知';
           const verified = isThreadVerified(th);
           const displayName = isUniOfficial ? `${props.uni} 教務・学事通知` : th.name;
+          const isPinned = threadPrefs.pinned.includes(th.id);
+          const isMuted = threadPrefs.muted.includes(th.id);
           return (
             <div
               key={th.id}
+              data-tutorial-target={idx === 0 ? 'tutorial-dm-first-thread' : undefined}
               onClick={() => props.onOpenThread(th.id)}
-              className="px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-[#FAFAFA] transition"
+              className={`px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-[#FAFAFA] transition ${
+                isPinned ? 'bg-[#FAFAFA]/70' : ''
+              }`}
             >
               {isUniOfficial ? (
                 <UniversityLogo uni={props.uni} sizeClass="w-12 h-12 rounded-full" />
@@ -293,9 +382,11 @@ export function MessagesChapter(props: MessagesChapterProps) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
+                    {isPinned && <span className="text-[11px] shrink-0" title="固定表示中">📌</span>}
                     <span className={`text-[13.5px] truncate ${th.unread ? 'font-bold text-[#111111]' : 'font-semibold text-[#111111]'}`}>
                       {displayName}
                     </span>
+                    {isMuted && <span className="text-[10px] text-[#71717A] shrink-0" title="通知オフ">🔕</span>}
                     {isUniOfficial ? (
                       <span
                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
@@ -314,18 +405,47 @@ export function MessagesChapter(props: MessagesChapterProps) {
                       )
                     )}
                   </div>
-                  <span className="font-num text-[10px] text-[#71717A] shrink-0">{th.time}</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      aria-label="ピン留め"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePinThread(th.id);
+                      }}
+                      className={`px-1.5 py-0.5 rounded text-[10px] border ${
+                        isPinned ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+                      }`}
+                    >
+                      📌
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="ミュート"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMuteThread(th.id);
+                      }}
+                      className={`px-1.5 py-0.5 rounded text-[10px] border ${
+                        isMuted ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+                      }`}
+                    >
+                      🔕
+                    </button>
+                    <span className="font-num text-[10px] text-[#71717A]">{th.time}</span>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 mt-0.5">
-                  <p className={`text-[12px] truncate ${th.unread ? 'font-semibold text-[#111111]' : 'text-[#71717A]'}`}>
+                  <p className={`text-[12px] truncate ${th.unread && !isMuted ? 'font-semibold text-[#111111]' : 'text-[#71717A]'}`}>
                     {lastMsg ? formatMeetupPreview(lastMsg.text) : ''}
                   </p>
-                  {th.unread && <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読" />}
+                  {th.unread && !isMuted && <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読" />}
                 </div>
               </div>
             </div>
           );
-        })}
+        })
+        )}
       </div>
 
       {/* My 60m Note Editor Modal */}

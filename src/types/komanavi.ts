@@ -78,6 +78,7 @@ export interface PostComment {
   text: string;
   time: string;
   isOp?: boolean;
+  isMine?: boolean;
   anonNum?: number;
   replyToLabel?: string;
 }
@@ -87,6 +88,7 @@ export interface PostItem {
   board: string;
   author: string;
   authorRankBadge?: string;
+  isObOg?: boolean;
   anon: boolean;
   isMine?: boolean;
   myAnonIndex?: number;
@@ -121,6 +123,7 @@ export interface TimetableCourse {
   passFail?: boolean;
   courseCode?: string;
   absences: number;
+  maxAbsences?: number;
   examInfo: string;
   status?: 'normal' | 'cancelled' | 'makeup';
   reviews: string[];
@@ -166,6 +169,7 @@ export interface ChatMessage {
   replyToId?: string;
   replyPreview?: string;
   reactions?: Record<string, number>;
+  myReaction?: string;
 }
 
 export type OfficialVerificationTier = 'official_verified' | 'unverified_summary' | 'club_certified';
@@ -219,6 +223,7 @@ export interface KomaQaItem {
 }
 
 export interface KomaSpecs {
+  age?: string;
   height: string;
   birthplace: string;
   bloodType: string;
@@ -251,6 +256,7 @@ export interface KomaProfile {
   superLikedAt?: string;
   matched?: boolean;
   idVerified?: boolean;
+  isObOg?: boolean;
   isTodayPick?: boolean;
   commonCourses?: string[];
   nowCampusSpot?: string;
@@ -293,6 +299,8 @@ export interface KomaThread {
 export interface CourseUserReview {
   id: string;
   authorLabel: string;
+  isMine?: boolean;
+  authorUserId?: string;
   overall: number; // 1..5
   easiness: number; // 1..5
   fulfillment?: number; // 1..5

@@ -1,0 +1,267 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ModalPortal } from '@/components/ModalPortal';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import {
+  summarizeCourseReviewsFiveAxes,
+  type ReviewFiveCriteriaSummaryItem,
+} from '@/lib/reviewGuard';
+import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import type { ByokAiProvider, CourseUserReview } from '@/types/komanavi';
+
+interface StarRatingPickerModalProps {
+  open: boolean;
+  overall: number;
+  easiness: number;
+  fulfillment: number;
+  workload: number;
+  onChange: (next: { overall: number; easiness: number; fulfillment: number; workload: number }) => void;
+  onClose: () => void;
+}
+
+export function StarRatingPickerModal({
+  open,
+  overall,
+  easiness,
+  fulfillment,
+  workload,
+  onChange,
+  onClose,
+}: StarRatingPickerModalProps) {
+  useOverlayLock(open, onClose);
+  const swipe = useSwipeToClose({ onClose });
+  if (!open) return null;
+
+  const rows = [
+    { key: 'overall' as const, label: '総合評価', val: overall, hint: '授業全体の満足度' },
+    { key: 'easiness' as const, label: '楽単度', val: easiness, hint: '単位の取りやすさ' },
+    { key: 'fulfillment' as const, label: '講義充実度', val: fulfillment, hint: '内容・わかりやすさ' },
+    { key: 'workload' as const, label: '課題の少なさ', val: workload, hint: '★5ほど課題が少ない' },
+  ];
+
+  const update = (key: 'overall' | 'easiness' | 'fulfillment' | 'workload', val: number) => {
+    onChange({
+      overall: key === 'overall' ? val : overall,
+      easiness: key === 'easiness' ? val : easiness,
+      fulfillment: key === 'fulfillment' ? val : fulfillment,
+      workload: key === 'workload' ? val : workload,
+    });
+  };
+
+  return (
+    <ModalPortal>
+      <div className="absolute inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4">
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px] anim-fade" />
+        <div
+          ref={swipe.sheetRef}
+          {...swipe.sheetHandlers}
+          className="relative w-full max-w-[400px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 space-y-3.5 shadow-2xl anim-up will-change-transform"
+        >
+          <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h4 className="text-[15px] font-bold text-[#111111]">星評価を選択</h4>
+              <p className="text-[10.5px] text-[#71717A]">大きなボタンで4項目を正確に入力できます</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="space-y-2.5">
+            {rows.map((row) => (
+              <div key={row.key} className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-bold text-[#111111]">{row.label}</span>
+                  <span className="text-[10px] text-[#71717A]">{row.hint}</span>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => update(row.key, star)}
+                      className={`py-2 rounded-xl border font-num text-[13px] font-bold smooth-tap ${
+                        star <= row.val
+                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                          : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+                      }`}
+                    >
+                      ★{star}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+          >
+            この評価で決定
+          </button>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}
+
+interface AllCourseReviewsModalProps {
+  open: boolean;
+  courseTitle: string;
+  professor: string;
+  reviews: CourseUserReview[];
+  currentUserId?: string | null;
+  byokProvider?: ByokAiProvider;
+  byokApiKey?: string;
+  onDeleteReview?: (reviewId: string) => void;
+  onClose: () => void;
+}
+
+export function AllCourseReviewsModal({
+  open,
+  courseTitle,
+  professor,
+  reviews,
+  currentUserId,
+  byokProvider,
+  byokApiKey,
+  onDeleteReview,
+  onClose,
+}: AllCourseReviewsModalProps) {
+  useOverlayLock(open, onClose);
+  const swipe = useSwipeToClose({ onClose });
+  const [summaryItems, setSummaryItems] = useState<ReviewFiveCriteriaSummaryItem[]>([]);
+  const [loadingSummary, setLoadingSummary] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setLoadingSummary(true);
+    void summarizeCourseReviewsFiveAxes({
+      courseTitle,
+      professor,
+      reviews,
+      byokProvider,
+      byokApiKey,
+    }).then((items) => {
+      if (!alive) return;
+      setSummaryItems(items);
+      setLoadingSummary(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open, courseTitle, professor, reviews, byokProvider, byokApiKey]);
+
+  if (!open) return null;
+
+  return (
+    <ModalPortal>
+      <div className="absolute inset-0 z-[65] flex items-end justify-center sm:p-4">
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px] anim-fade" />
+        <div
+          ref={swipe.sheetRef}
+          {...swipe.sheetHandlers}
+          className="relative w-full max-w-[430px] h-[90dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+        >
+          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
+            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-[15px] font-bold text-[#111111] truncate">
+                  在学生レビュー全件 · {reviews.length}件
+                </h3>
+                <p className="text-[10.5px] text-[#71717A] truncate">
+                  {courseTitle} · {professor}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-3.5">
+            {/* AI 5-Criterion Summary */}
+            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-bold text-[#111111]">AI 5基準レビュー要約</span>
+                <span className="font-num text-[9.5px] px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
+                  {loadingSummary ? '解析中...' : `${reviews.length}件集計`}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {summaryItems.map((item) => (
+                  <div key={item.label} className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-0.5">
+                    <div className="text-[10.5px] font-bold text-[#111111]">{item.label}</div>
+                    <div className="text-[11px] text-[#3F3F46] leading-relaxed">{item.body}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* All Individual Reviews */}
+            <div className="space-y-2">
+              <div className="text-[11.5px] font-bold text-[#111111]">投稿されたレビュー・過去問メモ</div>
+              {reviews.map((rev) => {
+                const canDelete = Boolean(onDeleteReview && (rev.isMine || (currentUserId && rev.authorUserId === currentUserId)));
+                return (
+                  <div key={rev.id} className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-[#71717A] font-num">
+                      <span className="font-semibold text-[#111111] truncate">{rev.authorLabel}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span>
+                          総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
+                        </span>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingDeleteId(rev.id)}
+                            className="text-[#EF4444] font-bold underline"
+                          >
+                            削除
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[12px] text-[#111111] leading-relaxed">{rev.comment}</p>
+                    <div className="text-[9.5px] text-[#71717A]">
+                      出席: {rev.attendance} · {rev.createdAt}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteId)}
+        title="このレビューを削除しますか？"
+        message="あなたが投稿した授業評価・過去問メモを削除します。"
+        confirmLabel="削除する"
+        danger
+        onCancel={() => setPendingDeleteId(null)}
+        onConfirm={() => {
+          if (pendingDeleteId && onDeleteReview) {
+            onDeleteReview(pendingDeleteId);
+          }
+          setPendingDeleteId(null);
+        }}
+      />
+    </ModalPortal>
+  );
+}

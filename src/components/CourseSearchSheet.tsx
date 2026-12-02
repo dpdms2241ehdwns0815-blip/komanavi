@@ -20,7 +20,11 @@ import {
 } from '@/lib/komanaviClientV10';
 import { loadLocalReviewRewardStatus, type ReviewRewardStatus } from '@/lib/iapService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { buildGoogleCalendarCourseUrl } from '@/lib/native';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { moderateCourseReview, STANDARD_REVIEW_MIN_CHARS } from '@/lib/reviewGuard';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { AllCourseReviewsModal, StarRatingPickerModal } from '@/components/CourseReviewsSheet';
 import { ModalPortal } from '@/components/ModalPortal';
 import { ProfessorProfileModal, buildProfessorAggregates } from '@/components/ProfessorProfileModal';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
@@ -37,6 +41,8 @@ interface CourseSearchSheetProps {
   catalog: CourseCatalogItem[];
   byokAiProvider?: ByokAiProvider;
   byokApiKey?: string;
+  currentUserId?: string | null;
+  onToast?: (msg: string) => void;
   onClose: () => void;
   onAddToTimetable: (course: Omit<TimetableCourse, 'id'>) => void;
   onOpenTimetableImport?: () => void;
@@ -52,6 +58,7 @@ interface CourseSearchSheetProps {
       comment: string;
     }
   ) => void;
+  onDeleteCourseReview?: (courseCode: string, reviewId: string) => void;
   onUpdateCourseTips?: (
     courseCode: string,
     aiStudyTips: string[],
@@ -79,24 +86,43 @@ export function CourseSearchSheet({
   catalog,
   byokAiProvider = 'gemini',
   byokApiKey = '',
+  currentUserId,
+  onToast,
   onClose,
   onAddToTimetable,
   onOpenTimetableImport,
   onAddCourseReview,
+  onDeleteCourseReview,
   onUpdateCourseTips,
   onOpenLegalReport,
 }: CourseSearchSheetProps) {
   const [query, setQuery] = useState(initialQuery);
   const [tagFilter, setTagFilter] = useState<string>('すべて');
   const [v10Filter, setV10Filter] = useState<'none' | 'rakutan' | 'no_exam' | 'online'>('none');
+  const [sortBy, setSortBy] = useState<'overall' | 'rakutan' | 'fulfillment' | 'reviews'>('overall');
   const [v10Courses, setV10Courses] = useState<V10CourseSearchResult[] | null>(null);
   const [v10Loading, setV10Loading] = useState(false);
   const [selectedCode, setSelectedCode] = useState<string | null>(initialCourseCode);
   const [profProfileName, setProfProfileName] = useState<string | null>(null);
   const [lang, setLang] = useState<'jp' | 'en'>('jp');
   const [examTipsShowAll, setExamTipsShowAll] = useState(false);
-  const [proStatus, setProStatus] = useState<ReviewRewardStatus>(loadLocalReviewRewardStatus);
+  const [proStatus, setProStatus] = useState<ReviewRewardStatus>(() => loadLocalReviewRewardStatus(currentUserId));
+
+  useEffect(() => {
+    setProStatus(loadLocalReviewRewardStatus(currentUserId));
+  }, [currentUserId]);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [starPickerOpen, setStarPickerOpen] = useState(false);
+  const [allReviewsOpen, setAllReviewsOpen] = useState(false);
+  const [inlineModError, setInlineModError] = useState<string | null>(null);
+  const [inlineChecking, setInlineChecking] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
   const swipe = useSwipeToClose({ onClose });
 
   const [revOverall, setRevOverall] = useState(5);
@@ -236,7 +262,13 @@ export function CourseSearchSheet({
         (v10Filter === 'rakutan' && (c.easinessRating >= 4.0 || c.tags.includes('#楽単傾向')));
       return matchQ && matchTag && matchV10;
     })
-    .sort((a, b) => (v10Filter === 'rakutan' ? b.easinessRating - a.easinessRating : 0));
+    .sort((a, b) => {
+      const effectiveSort = v10Filter === 'rakutan' ? 'rakutan' : sortBy;
+      if (effectiveSort === 'rakutan') return b.easinessRating - a.easinessRating;
+      if (effectiveSort === 'fulfillment') return b.fulfillmentRating - a.fulfillmentRating;
+      if (effectiveSort === 'reviews') return b.userReviews.length - a.userReviews.length;
+      return b.overallRating - a.overallRating;
+    });
   const matchingProfessors = q
     ? buildProfessorAggregates(ownUniCatalog, uni).filter((p) => p.professorName.toLowerCase().includes(q))
     : [];
@@ -319,6 +351,35 @@ export function CourseSearchSheet({
                       {activeCourse.professor} ›
                     </button>
                     <span>· {activeCourse.universityName}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(activeCourse.courseCode);
+                          onToast?.(`科目コード「${activeCourse.courseCode}」をコピーしました`);
+                        } catch {
+                          onToast?.(`科目コード: ${activeCourse.courseCode}`);
+                        }
+                      }}
+                      className="font-num px-1.5 py-0.5 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[9.5px] font-bold text-[#111111]"
+                    >
+                      {activeCourse.courseCode} ⧉
+                    </button>
+                    <a
+                      href={buildGoogleCalendarCourseUrl(activeCourse.universityName || uni, {
+                        day: activeCourse.day,
+                        period: activeCourse.period,
+                        name: activeCourse.title,
+                        room: activeCourse.room,
+                        prof: activeCourse.professor,
+                        examInfo: activeCourse.examInfo,
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2 py-0.5 rounded bg-[#FAFAFA] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111] hover:border-[#111111]"
+                    >
+                      📅 カレンダー登録
+                    </a>
                   </div>
                 ) : (
                   <p className="text-[10.5px] text-[#71717A] truncate">
@@ -387,6 +448,30 @@ export function CourseSearchSheet({
                     </button>
                   ))}
                   {v10Loading && <span className="text-[9.5px] text-[#71717A] shrink-0">検索中...</span>}
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[10px] font-semibold text-[#71717A] shrink-0">並び替え</span>
+                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                    {[
+                      { id: 'overall' as const, label: '総合★' },
+                      { id: 'rakutan' as const, label: '楽単★' },
+                      { id: 'fulfillment' as const, label: '充実★' },
+                      { id: 'reviews' as const, label: 'レビュー数' },
+                    ].map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setSortBy(s.id)}
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border shrink-0 ${
+                          sortBy === s.id
+                            ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                            : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -517,8 +602,21 @@ export function CourseSearchSheet({
             )}
             {!activeCourse ? (
               filtered.length === 0 && matchingProfessors.length === 0 ? (
-                <div className="py-12 text-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
-                  該当する講義・教授が見つかりませんでした
+                <div className="py-12 px-4 text-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7] space-y-2.5">
+                  <div>該当する講義・教授が見つかりませんでした</div>
+                  {(query.trim() || tagFilter !== 'すべて' || v10Filter !== 'none') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery('');
+                        setTagFilter('すべて');
+                        setV10Filter('none');
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
+                    >
+                      検索・絞り込みをリセット
+                    </button>
+                  )}
                 </div>
               ) : (
                 <>
@@ -556,9 +654,10 @@ export function CourseSearchSheet({
                     </div>
                   )}
 
-                  {filtered.map((item) => (
+                  {filtered.map((item, idx) => (
                     <div
                       key={item.courseCode}
+                      data-tutorial-target={idx === 0 ? 'tutorial-course-card' : undefined}
                       onClick={() => setSelectedCode(item.courseCode)}
                       className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA] transition space-y-2"
                     >
@@ -866,49 +965,104 @@ export function CourseSearchSheet({
                 {/* Reviews + Multi-Criteria Rating Form */}
                 <div className="space-y-2">
                   <ReviewBoostBanner status={proStatus} onOpenWrite={() => setReviewModalOpen(true)} />
-                  <div className="text-[11.5px] font-bold text-[#111111]">
-                    在学生レビュー・過去問メモ · {activeCourse.userReviews.length}件
-                  </div>
-                  {activeCourse.userReviews.map((rev) => (
-                    <div key={rev.id} className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1">
-                      <div className="flex items-center justify-between text-[10px] text-[#71717A] font-num">
-                        <span className="font-semibold text-[#111111]">{rev.authorLabel}</span>
-                        <span>
-                          総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
-                        </span>
-                      </div>
-                      <p className="text-[12px] text-[#111111] leading-relaxed">{rev.comment}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11.5px] font-bold text-[#111111]">
+                      在学生レビュー・過去問メモ · {activeCourse.userReviews.length}件
                     </div>
-                  ))}
-
-                  <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
-                    <div className="text-[11px] font-bold text-[#111111]">授業評価・対策メモを投稿 · リアルタイム反映</div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        { label: '総合評価', val: revOverall, set: setRevOverall },
-                        { label: '楽単度', val: revEasiness, set: setRevEasiness },
-                        { label: '講義充実度', val: revFulfillment, set: setRevFulfillment },
-                        { label: '課題の少なさ', val: revWorkload, set: setRevWorkload },
-                      ].map((row) => (
-                        <div key={row.label} className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5">
-                          <div className="text-[9.5px] text-[#71717A]">{row.label}</div>
-                          <div className="flex items-center gap-0.5 mt-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
+                    {activeCourse.userReviews.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setAllReviewsOpen(true)}
+                        className="text-[10.5px] font-bold text-[#111111] underline smooth-tap"
+                      >
+                        全{activeCourse.userReviews.length}件・AI要約 ›
+                      </button>
+                    )}
+                  </div>
+                  {activeCourse.userReviews.slice(0, 5).map((rev) => {
+                    const isMine = Boolean(
+                      onDeleteCourseReview && (rev.isMine || (currentUserId && rev.authorUserId === currentUserId))
+                    );
+                    return (
+                      <div key={rev.id} className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-[#71717A] font-num">
+                          <span className="font-semibold text-[#111111] truncate">{rev.authorLabel}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span>
+                              総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
+                            </span>
+                            {isMine && (
                               <button
-                                key={star}
                                 type="button"
-                                onClick={() => row.set(star)}
-                                className={`text-[13px] leading-none ${
-                                  star <= row.val ? 'text-[#111111]' : 'text-[#D4D4D8]'
-                                }`}
+                                onClick={() =>
+                                  setPendingConfirm({
+                                    title: 'このレビューを削除しますか？',
+                                    message: 'あなたが投稿した授業評価・過去問メモを削除します。',
+                                    confirmLabel: '削除する',
+                                    danger: true,
+                                    onConfirm: () => {
+                                      setPendingConfirm(null);
+                                      onDeleteCourseReview?.(activeCourse.courseCode, rev.id);
+                                    },
+                                  })
+                                }
+                                className="text-[#EF4444] font-bold underline"
                               >
-                                ★
+                                削除
                               </button>
-                            ))}
+                            )}
                           </div>
                         </div>
-                      ))}
+                        <p className="text-[12px] text-[#111111] leading-relaxed">{rev.comment}</p>
+                      </div>
+                    );
+                  })}
+
+                  {activeCourse.userReviews.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setAllReviewsOpen(true)}
+                      className="w-full py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
+                    >
+                      すべてのレビューを見る（全{activeCourse.userReviews.length}件）＆ AI 5項目要約 ›
+                    </button>
+                  )}
+
+                  <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#111111]">授業評価・対策メモを投稿 · {STANDARD_REVIEW_MIN_CHARS}文字以上</span>
+                      <span className={`font-num text-[9.5px] font-semibold ${revComment.trim().length >= STANDARD_REVIEW_MIN_CHARS ? 'text-[#059669]' : 'text-[#71717A]'}`}>
+                        {revComment.trim().length}/{STANDARD_REVIEW_MIN_CHARS}文字
+                      </span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setStarPickerOpen(true)}
+                      className="w-full p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-left transition space-y-1.5 smooth-tap"
+                    >
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="font-bold text-[#111111]">評価スコア設定</span>
+                        <span className="font-bold text-[#111111] underline">タップして星評価を変更 ›</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 font-num text-[10.5px]">
+                        <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+                          <span className="text-[#71717A]">総合評価</span>
+                          <span className="font-bold text-[#111111]">★{revOverall}</span>
+                        </div>
+                        <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+                          <span className="text-[#71717A]">楽単度</span>
+                          <span className="font-bold text-[#111111]">★{revEasiness}</span>
+                        </div>
+                        <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+                          <span className="text-[#71717A]">講義充実</span>
+                          <span className="font-bold text-[#111111]">★{revFulfillment}</span>
+                        </div>
+                        <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+                          <span className="text-[#71717A]">課題の少なさ</span>
+                          <span className="font-bold text-[#111111]">★{revWorkload}</span>
+                        </div>
+                      </div>
+                    </button>
                     <div className="grid grid-cols-2 gap-1.5">
                       <select
                         value={revAttendance}
@@ -928,33 +1082,63 @@ export function CourseSearchSheet({
                         className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[10.5px]"
                       />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={revComment}
-                        onChange={(e) => setRevComment(e.target.value)}
-                        placeholder="出題傾向・教授の採点スタイルなど..."
-                        className="flex-1 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px]"
-                      />
-                      <button
-                        onClick={() => {
-                          if (!revComment.trim()) return;
-                          onAddCourseReview(activeCourse.courseCode, {
-                            overall: revOverall,
-                            easiness: revEasiness,
-                            fulfillment: revFulfillment,
-                            workload: revWorkload,
-                            attendance: revAttendance,
-                            examFormat: revExamFormat,
-                            comment: revComment.trim(),
-                          });
-                          setRevComment('');
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
-                      >
-                        投稿
-                      </button>
-                    </div>
+                    <textarea
+                      rows={2}
+                      value={revComment}
+                      onChange={(e) => {
+                        setRevComment(e.target.value);
+                        if (inlineModError) setInlineModError(null);
+                      }}
+                      placeholder={`出題傾向・教授の採点スタイルなど（${STANDARD_REVIEW_MIN_CHARS}文字以上）...`}
+                      className="w-full bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-2 text-[11.5px] focus:outline-none focus:border-[#111111] resize-none"
+                    />
+                    {inlineModError && (
+                      <div className="px-2.5 py-1.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[10.5px] font-semibold text-[#B91C1C]">
+                        {inlineModError}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={inlineChecking}
+                      onClick={async () => {
+                        setInlineModError(null);
+                        setInlineChecking(true);
+                        const check = await moderateCourseReview({
+                          text: revComment,
+                          isRewardEvent: false,
+                          byokProvider: byokAiProvider,
+                          byokApiKey,
+                        });
+                        setInlineChecking(false);
+                        if (!check.ok) {
+                          setInlineModError(check.error ?? 'レビュー内容を見直してください。');
+                          return;
+                        }
+                        const payload = {
+                          overall: revOverall,
+                          easiness: revEasiness,
+                          fulfillment: revFulfillment,
+                          workload: revWorkload,
+                          attendance: revAttendance,
+                          examFormat: revExamFormat,
+                          comment: revComment.trim(),
+                        };
+                        setPendingConfirm({
+                          title: 'このレビューを投稿しますか？',
+                          message: `${activeCourse.title}の授業評価・対策メモを在学生全体に公開します。`,
+                          confirmLabel: '投稿する',
+                          onConfirm: () => {
+                            setPendingConfirm(null);
+                            onAddCourseReview(activeCourse.courseCode, payload);
+                            setRevComment('');
+                            onToast?.('レビューを投稿しました');
+                          },
+                        });
+                      }}
+                      className="w-full py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold disabled:opacity-60 smooth-tap"
+                    >
+                      {inlineChecking ? 'AI内容チェック中...' : '投稿する'}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -964,6 +1148,7 @@ export function CourseSearchSheet({
           {activeCourse && (
             <div className="p-4 border-t border-[#E4E4E7] bg-[#FFFFFF] shrink-0">
               <button
+                data-tutorial-target="tutorial-course-add-btn"
                 onClick={() => {
                   onAddToTimetable({
                     day: activeCourse.day,
@@ -1010,13 +1195,61 @@ export function CourseSearchSheet({
         courseTitle={activeCourse.title}
         courseCode={activeCourse.courseCode}
         courseId={activeCourse.id}
+        userId={currentUserId}
         authorLabel="匿名在学生"
         currentStatus={proStatus}
+        byokProvider={byokAiProvider}
+        byokApiKey={byokApiKey}
         onSuccess={({ review, nextStatus }) => {
           setProStatus(nextStatus);
           onAddCourseReview(activeCourse.courseCode, review);
         }}
         onClose={() => setReviewModalOpen(false)}
+      />
+    )}
+
+    <StarRatingPickerModal
+      open={starPickerOpen}
+      overall={revOverall}
+      easiness={revEasiness}
+      fulfillment={revFulfillment}
+      workload={revWorkload}
+      onChange={(next) => {
+        setRevOverall(next.overall);
+        setRevEasiness(next.easiness);
+        setRevFulfillment(next.fulfillment);
+        setRevWorkload(next.workload);
+      }}
+      onClose={() => setStarPickerOpen(false)}
+    />
+
+    {activeCourse && (
+      <AllCourseReviewsModal
+        open={allReviewsOpen}
+        courseTitle={activeCourse.title}
+        professor={activeCourse.professor}
+        reviews={activeCourse.userReviews}
+        currentUserId={currentUserId}
+        byokProvider={byokAiProvider}
+        byokApiKey={byokApiKey}
+        onDeleteReview={
+          onDeleteCourseReview
+            ? (reviewId) => onDeleteCourseReview(activeCourse.courseCode, reviewId)
+            : undefined
+        }
+        onClose={() => setAllReviewsOpen(false)}
+      />
+    )}
+
+    {pendingConfirm && (
+      <ConfirmDialog
+        open
+        title={pendingConfirm.title}
+        message={pendingConfirm.message}
+        confirmLabel={pendingConfirm.confirmLabel}
+        danger={pendingConfirm.danger}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={pendingConfirm.onConfirm}
       />
     )}
     </>

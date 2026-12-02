@@ -518,6 +518,10 @@ export function OnboardingView(props: OnboardingViewProps) {
             <input
               type="email"
               value={props.email}
+              onBlur={() => {
+                const norm = props.email.trim().toLowerCase();
+                if (norm !== props.email) props.onChangeEmail(norm);
+              }}
               onChange={(e) => {
                 props.onChangeEmail(e.target.value);
                 if (otpSent || otpVerified || otpError || otpDeliveryHint) {
@@ -532,6 +536,14 @@ export function OnboardingView(props: OnboardingViewProps) {
               placeholder={`example${uniInfo.domain}`}
               className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-num text-[#111111] placeholder:text-[#71717A]/60 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
             />
+            {props.email.includes('@') &&
+              !isMasterUniversityEmail(props.email) &&
+              !props.email.toLowerCase().includes('.ac.jp') &&
+              !props.email.toLowerCase().includes('.edu') && (
+                <div className="mt-1.5 text-[10.5px] text-[#92400E] bg-[#FEF9C3]/70 border border-[#FDE047] rounded-xl px-2.5 py-1.5">
+                  大学の学生メールアドレス（末尾 <span className="font-num font-bold">{uniInfo.domain}</span> や <span className="font-num">.ac.jp</span>）をご入力ください。
+                </div>
+              )}
             {isMasterUniversityEmail(props.email) && (
               <div className="mt-2 p-2.5 rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 flex items-center justify-between gap-2 anim-fade">
                 <span className="text-[10.5px] font-bold text-[#065F46]">

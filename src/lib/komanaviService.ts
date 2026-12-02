@@ -32,6 +32,11 @@ import type {
 const STORAGE_KEY = 'komanavi_state_v1';
 const SEMESTER_CURRENT = '2027-spring';
 
+export function scopedStateKey(userId?: string | null): string {
+  const clean = (userId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+  return clean ? `${STORAGE_KEY}_${clean}` : STORAGE_KEY;
+}
+
 export interface PersistedAppState {
   onboarded: boolean;
   uni: UniversityName;
@@ -107,10 +112,11 @@ export interface RemoteWorkspaceSnapshot {
   komaProfiles: KomaProfile[];
 }
 
-export function loadPersistedState(): Partial<PersistedAppState> | null {
+export function loadPersistedState(userId?: string | null): Partial<PersistedAppState> | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const key = scopedStateKey(userId);
+    const raw = window.localStorage.getItem(key) ?? (userId ? window.localStorage.getItem(STORAGE_KEY) : null);
     if (!raw) return null;
     return JSON.parse(raw) as Partial<PersistedAppState>;
   } catch {
@@ -118,10 +124,15 @@ export function loadPersistedState(): Partial<PersistedAppState> | null {
   }
 }
 
-export function savePersistedState(snapshot: PersistedAppState): void {
+export function savePersistedState(snapshot: PersistedAppState, userId?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    const key = scopedStateKey(userId);
+    const serialized = JSON.stringify(snapshot);
+    window.localStorage.setItem(key, serialized);
+    if (key !== STORAGE_KEY) {
+      window.localStorage.setItem(STORAGE_KEY, serialized);
+    }
   } catch {
     // Ignore storage quota errors (e.g., oversized custom avatar upload)
   }
@@ -989,6 +1000,40 @@ export async function submitRemoteCourseReview(params: {
     key_topics: '構造化レビュー',
     comment: params.comment,
   });
+}
+
+export async function deleteRemotePost(postId: string, userId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return true;
+  if (!/^[0-9a-f-]{36}$/i.test(postId) || !/^[0-9a-f-]{36}$/i.test(userId)) return true;
+  const { error } = await supabase.from('posts').delete().eq('id', postId).eq('author_id', userId);
+  return !error;
+}
+
+export async function deleteRemotePostComment(commentId: string, userId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return true;
+  if (!/^[0-9a-f-]{36}$/i.test(commentId) || !/^[0-9a-f-]{36}$/i.test(userId)) return true;
+  const { error } = await supabase.from('post_comments').delete().eq('id', commentId).eq('author_id', userId);
+  return !error;
+}
+
+export async function deleteRemoteCourseReview(reviewId: string, userId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return true;
+  if (!/^[0-9a-f-]{36}$/i.test(reviewId) || !/^[0-9a-f-]{36}$/i.test(userId)) return true;
+  const { error } = await supabase.from('course_reviews').delete().eq('id', reviewId).eq('author_id', userId);
+  return !error;
+}
+
+export async function getAdminIdSignedUrl(storagePath?: string | null): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase || !storagePath) return null;
+  try {
+    const { data, error } = await supabase.storage
+      .from('koma-id-verify')
+      .createSignedUrl(storagePath, 180);
+    if (!error && data?.signedUrl) return data.signedUrl;
+  } catch {
+    // Ignore storage URL failure
+  }
+  return null;
 }
 
 export function subscribeRemoteUpdates(

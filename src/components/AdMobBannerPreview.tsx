@@ -1,16 +1,18 @@
 'use client';
 
 import React, { useState } from 'react';
+import { isAdsEnabled } from '@/config/appMode';
 import { isNativeMobile } from '@/lib/admobService';
 
 /**
  * Web-preview stand-in for Google AdMob 320x50 Standard Banner.
- * On native Android/iOS Capacitor builds, returns null so the native AdMob SDK handles rendering.
+ * Hidden automatically in MVP mode (`!isAdsEnabled()`).
+ * On native Android/iOS Capacitor builds in Commercial Mode, returns null so native AdMob SDK renders.
  */
 export function AdMobBannerPreview({ className = '' }: { className?: string }) {
   const [hiddenInPreview, setHiddenInPreview] = useState(false);
 
-  if (isNativeMobile() || hiddenInPreview) {
+  if (!isAdsEnabled() || isNativeMobile() || hiddenInPreview) {
     return null;
   }
 

@@ -52,11 +52,14 @@ import {
   submitRemoteCourseReview,
   submitRemoteTakedownReport,
 } from '@/lib/komanaviService';
-import { scheduleFirstPeriodReminder } from '@/lib/native';
+import { isAdsEnabled, isIapEnabled } from '@/config/appMode';
+import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
+import { saveKomaVerificationRecord } from '@/lib/komaVerification';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import {
   consumeIineAtomic,
   fetchReviewRewardStatus,
+  getActiveDailyFreeLikeLimit,
   loadLocalIineBalance,
   saveLocalIineBalance,
 } from '@/lib/iapService';
@@ -69,6 +72,9 @@ import {
   clearPersistedState,
   createRemoteMinorBoard,
   createRemotePost,
+  deleteRemoteCourseReview,
+  deleteRemotePost,
+  deleteRemotePostComment,
   deleteRemoteTimetableCourse,
   deleteRemoteUserAccount,
   fetchLiveV6CoursesByUniversity,
@@ -113,7 +119,14 @@ import { TimetableImportModal } from '@/components/TimetableImportModal';
 import { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import { KomaTomoChapter } from '@/components/KomaTomoChapter';
 import { AttConsentModal } from '@/components/AttConsentModal';
+import { AdminModerationModal } from '@/components/AdminModerationModal';
+import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { LegalCenterModal } from '@/components/LegalCenterModal';
+import {
+  enqueueOfflineMutation,
+  flushOfflineMutations,
+  usePendingOfflineSyncCount,
+} from '@/lib/offlineSyncQueue';
 import {
   hideNativeBannerAd,
   initializeNativeAdMob,
@@ -195,7 +208,7 @@ function buildCampusDataForUniversity(uniName: UniversityName): Record<CampusNam
   return entries;
 }
 
-export default function KomaNaviAppPage() {
+function KomaNaviAppPageInner() {
   const [onboarded, setOnboarded] = useState(false);
   const [uni, setUni] = useState<UniversityName>('立命館大学');
   const [email, setEmail] = useState('');
@@ -228,6 +241,7 @@ export default function KomaNaviAppPage() {
 
   const [showRankSheet, setShowRankSheet] = useState(false);
   const [showMyPage, setShowMyPage] = useState(false);
+  const [showAdminModeration, setShowAdminModeration] = useState(false);
   const [legalCenterState, setLegalCenterState] = useState<{
     tab: LegalDocTab;
     reportTarget?: string | null;
@@ -491,9 +505,77 @@ export default function KomaNaviAppPage() {
           if (detected) setByokAiProvider(detected);
         }
       }
+      try {
+        const tutScope = (saved?.email || 'local-student').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+        const tutRaw = localStorage.getItem(`komanavi_tutorial_done_v1_${tutScope}`);
+        if (tutRaw) {
+          const parsedTut = JSON.parse(tutRaw) as unknown;
+          if (Array.isArray(parsedTut)) {
+            setTutorialCompletedSteps(parsedTut.filter((x): x is string => typeof x === 'string'));
+          }
+        }
+        const params = new URLSearchParams(window.location.search);
+        const friendParam = params.get('add_friend');
+        if (friendParam) {
+          const cleanFriend = decodeURIComponent(friendParam).trim().slice(0, 24);
+          if (cleanFriend) {
+            const newId = `qr_link_${Date.now()}`;
+            setFriendNotes((prev) => [
+              {
+                id: newId,
+                threadId: `dm_qr_${Date.now()}`,
+                name: cleanFriend,
+                doodleIdx: (cleanFriend.length % 6) as 0 | 1 | 2 | 3 | 4 | 5,
+                text: 'リンク経由で友だちになりました！',
+                remaining: 86400,
+                unread: true,
+                friendsOnly: true,
+              },
+              ...prev,
+            ]);
+          }
+        }
+      } catch {
+        // Ignore query / tutorial restore error
+      }
     }
     setHydrated(true);
   }, []);
+
+  const offlineQueueScope = sessionUserId || email || 'local-student';
+  const pendingSyncCount = usePendingOfflineSyncCount(offlineQueueScope);
+
+  useEffect(() => {
+    const scope = (sessionUserId || email || 'local-student').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    if (typeof window !== 'undefined' && hydrated) {
+      try {
+        window.localStorage.setItem(`komanavi_tutorial_done_v1_${scope}`, JSON.stringify(tutorialCompletedSteps));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [tutorialCompletedSteps, sessionUserId, email, hydrated]);
+
+  useEffect(() => {
+    if (!sessionUserId || !isSupabaseConfigured) return;
+    const runFlush = () => {
+      void flushOfflineMutations(offlineQueueScope, async (item) => {
+        if (item.type === 'delete_post') {
+          return deleteRemotePost(String(item.payload.postId ?? ''), sessionUserId);
+        }
+        if (item.type === 'delete_comment') {
+          return deleteRemotePostComment(String(item.payload.commentId ?? ''), sessionUserId);
+        }
+        if (item.type === 'delete_course_review') {
+          return deleteRemoteCourseReview(String(item.payload.reviewId ?? ''), sessionUserId);
+        }
+        return true;
+      });
+    };
+    runFlush();
+    window.addEventListener('online', runFlush);
+    return () => window.removeEventListener('online', runFlush);
+  }, [sessionUserId, offlineQueueScope]);
 
   useEffect(() => {
     const nextLv = getRankForExp(exp, uni, peerDriftPts).lv;
@@ -562,7 +644,7 @@ export default function KomaNaviAppPage() {
 
   // Phase 3: Native iOS ATT Pre-Prompt, Google AdMob Banner, & Native Push Token Registration
   useEffect(() => {
-    if (!onboarded || showTutorial) return;
+    if (!onboarded || showTutorial || !isAdsEnabled()) return;
     if (shouldShowIosAttPrePrompt()) {
       const t = setTimeout(() => setShowAttModal(true), 700);
       return () => clearTimeout(t);
@@ -574,10 +656,12 @@ export default function KomaNaviAppPage() {
     if (!onboarded) return;
     const activeUid = sessionUserId || email || '';
     if (!activeUid) return;
-    void initRevenueCat(activeUid);
-    void fetchReviewRewardStatus(sessionUserId).then((st) => {
-      if (st.paidIineStock > 0) setPurchasedLikes((prev) => Math.max(prev, st.paidIineStock));
-    });
+    if (isIapEnabled()) {
+      void initRevenueCat(activeUid);
+      void fetchReviewRewardStatus(sessionUserId).then((st) => {
+        if (st.paidIineStock > 0) setPurchasedLikes((prev) => Math.max(prev, st.paidIineStock));
+      });
+    }
     const onBalChange = (ev: Event) => {
       const nextStock = Number((ev as CustomEvent<{ paidIineStock?: number }>).detail?.paidIineStock ?? 0);
       if (nextStock > 0) {
@@ -777,9 +861,10 @@ export default function KomaNaviAppPage() {
       mySpecs,
       myPhotos,
       tutorialSeen,
-    });
+    }, sessionUserId || email || null);
   }, [
     hydrated,
+    sessionUserId,
     onboarded,
     uni,
     email,
@@ -873,10 +958,60 @@ export default function KomaNaviAppPage() {
     snapTrack(clamped, true);
   }, [snapTrack]);
 
+  const tutorialAbsencesSnapshotRef = useRef<Record<string, Record<string, number>> | null>(null);
+
+  const captureTutorialAbsencesSnapshot = useCallback(() => {
+    const snap: Record<string, Record<string, number>> = {};
+    for (const planCode of Object.keys(plans) as PlanCode[]) {
+      snap[planCode] = {};
+      for (const c of plans[planCode] ?? []) {
+        snap[planCode][c.id] = c.absences;
+      }
+    }
+    tutorialAbsencesSnapshotRef.current = snap;
+  }, [plans]);
+
+  const restoreTutorialAbsencesSnapshot = useCallback(() => {
+    const snap = tutorialAbsencesSnapshotRef.current;
+    if (!snap) return;
+    tutorialAbsencesSnapshotRef.current = null;
+    let changed = false;
+    setPlans((prev) => {
+      const next = { ...prev };
+      for (const planCode of Object.keys(next) as PlanCode[]) {
+        const planSnap = snap[planCode];
+        if (!planSnap) continue;
+        next[planCode] = (next[planCode] ?? []).map((c) => {
+          const orig = planSnap[c.id];
+          if (typeof orig === 'number' && orig !== c.absences) {
+            changed = true;
+            return { ...c, absences: orig };
+          }
+          return c;
+        });
+      }
+      return changed ? next : prev;
+    });
+    if (changed) {
+      showToast('チュートリアル中に試した欠席回数を元の状態に戻しました');
+    }
+  }, [showToast]);
+
+  const recoverStepContext = useCallback(
+    (stepId: string) => {
+      closeAllOverlays();
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId } }));
+      }, 60);
+    },
+    []
+  );
+
   // Unified LIFO overlay back-button & chapter-swipe lock
   useOverlayLock(Boolean(activeDmId), () => setActiveDmId(null));
   useOverlayLock(showMyPage, () => setShowMyPage(false));
   useOverlayLock(showRankSheet, () => setShowRankSheet(false));
+  useOverlayLock(showAdminModeration, () => setShowAdminModeration(false));
   useOverlayLock(courseSearchOpen, () => {
     setCourseSearchOpen(false);
     setCourseSearchTargetCode(null);
@@ -982,6 +1117,103 @@ export default function KomaNaviAppPage() {
           ...prev,
           [activePlan]: prev[activePlan].map((c) => (c.id === tempId ? { ...c, id: created.id } : c)),
         }));
+      });
+    }
+  };
+
+  const handleAddCourseReview = (
+    courseCode: string,
+    review: {
+      overall: number;
+      easiness: number;
+      fulfillment: number;
+      workload: number;
+      attendance: string;
+      examFormat: string;
+      comment: string;
+    }
+  ) => {
+    const communityRank = formatCommunityRankLabel(exp, uni, peerDriftPts);
+    setCourseCatalog((prev) =>
+      prev.map((c) => {
+        if (c.courseCode !== courseCode && c.title !== courseCode) return c;
+        const nextReviews = [
+          {
+            id: `cr_${Date.now()}`,
+            authorLabel: `匿名 · ${communityRank}`,
+            authorUserId: sessionUserId ?? undefined,
+            isMine: true,
+            overall: review.overall,
+            easiness: review.easiness,
+            fulfillment: review.fulfillment,
+            workload: review.workload,
+            attendance: review.attendance,
+            examFormat: review.examFormat,
+            comment: review.comment,
+            createdAt: 'たった今',
+          },
+          ...c.userReviews,
+        ];
+        const avgOverall = nextReviews.reduce((s, r) => s + r.overall, 0) / nextReviews.length;
+        const avgEasy = nextReviews.reduce((s, r) => s + r.easiness, 0) / nextReviews.length;
+        const avgFulfillment = nextReviews.reduce((s, r) => s + (r.fulfillment ?? r.overall), 0) / nextReviews.length;
+        const avgWorkload = nextReviews.reduce((s, r) => s + (r.workload ?? r.easiness), 0) / nextReviews.length;
+        return {
+          ...c,
+          overallRating: Number(avgOverall.toFixed(1)),
+          easinessRating: Number(avgEasy.toFixed(1)),
+          fulfillmentRating: Number(avgFulfillment.toFixed(1)),
+          workloadRating: Number(avgWorkload.toFixed(1)),
+          userReviews: nextReviews,
+        };
+      })
+    );
+    if (sessionUserId) {
+      const matched = courseCatalog.find((c) => c.courseCode === courseCode || c.title === courseCode) as
+        | (CourseCatalogItem & { id?: string })
+        | undefined;
+      void submitRemoteCourseReview({
+        uni,
+        courseId: matched?.id,
+        userId: sessionUserId,
+        overall: review.overall,
+        easiness: review.easiness,
+        fulfillment: review.fulfillment,
+        workload: review.workload,
+        attendance: review.attendance,
+        examFormat: review.examFormat,
+        comment: review.comment,
+      });
+    }
+  };
+
+  const handleDeleteCourseReview = (courseCode: string, reviewId: string) => {
+    setCourseCatalog((prev) =>
+      prev.map((c) => {
+        if (c.courseCode !== courseCode && c.title !== courseCode) return c;
+        const nextReviews = c.userReviews.filter((r) => r.id !== reviewId);
+        if (nextReviews.length === c.userReviews.length) return c;
+        if (nextReviews.length === 0) {
+          return { ...c, userReviews: [] };
+        }
+        const avgOverall = nextReviews.reduce((s, r) => s + r.overall, 0) / nextReviews.length;
+        const avgEasy = nextReviews.reduce((s, r) => s + r.easiness, 0) / nextReviews.length;
+        const avgFulfillment = nextReviews.reduce((s, r) => s + (r.fulfillment ?? r.overall), 0) / nextReviews.length;
+        const avgWorkload = nextReviews.reduce((s, r) => s + (r.workload ?? r.easiness), 0) / nextReviews.length;
+        return {
+          ...c,
+          overallRating: Number(avgOverall.toFixed(1)),
+          easinessRating: Number(avgEasy.toFixed(1)),
+          fulfillmentRating: Number(avgFulfillment.toFixed(1)),
+          workloadRating: Number(avgWorkload.toFixed(1)),
+          userReviews: nextReviews,
+        };
+      })
+    );
+    showToast('レビューを削除しました');
+    if (sessionUserId && UUID_RE.test(reviewId)) {
+      void deleteRemoteCourseReview(reviewId, sessionUserId).then((ok) => {
+        if (!ok) enqueueOfflineMutation(offlineQueueScope, 'delete_course_review', { reviewId });
       });
     }
   };
@@ -1387,6 +1619,7 @@ export default function KomaNaviAppPage() {
               <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar">
                 <HomeBoardChapter
                   uni={uni}
+                  userId={offlineQueueScope}
                   nickname={nickname}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
@@ -1515,6 +1748,7 @@ export default function KomaNaviAppPage() {
                                 author: '匿名 · 主',
                                 authorRankBadge: myRankLabel,
                                 isOp: true,
+                                isMine: true,
                                 ...(replyToLabel ? { replyToLabel } : {}),
                                 text,
                                 time: 'たった今',
@@ -1535,6 +1769,7 @@ export default function KomaNaviAppPage() {
                               author: computedLabel,
                               authorRankBadge: myRankLabel,
                               anonNum: myNum,
+                              isMine: true,
                               ...(replyToLabel ? { replyToLabel } : {}),
                               text,
                               time: 'たった今',
@@ -1577,6 +1812,7 @@ export default function KomaNaviAppPage() {
                         board,
                         author: anon ? '匿名' : `${nickname || 'ゲスト'}`,
                         authorRankBadge: rankLabel,
+                        isObOg: accountRoleMode === 'obog',
                         anon,
                         isMine: true,
                         time: 'たった今',
@@ -1616,6 +1852,30 @@ export default function KomaNaviAppPage() {
                   onHidePost={(id) => {
                     setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, hidden: true } : p)));
                   }}
+                  onDeletePost={(postId) => {
+                    setPosts((prev) => prev.filter((p) => p.id !== postId));
+                    showToast('投稿を削除しました');
+                    if (sessionUserId && UUID_RE.test(postId)) {
+                      void deleteRemotePost(postId, sessionUserId).then((ok) => {
+                        if (!ok) enqueueOfflineMutation(offlineQueueScope, 'delete_post', { postId });
+                      });
+                    }
+                  }}
+                  onDeleteComment={(postId, commentId) => {
+                    setPosts((prev) =>
+                      prev.map((p) =>
+                        p.id === postId
+                          ? { ...p, comments: p.comments.filter((c) => c.id !== commentId) }
+                          : p
+                      )
+                    );
+                    showToast('コメントを削除しました');
+                    if (sessionUserId && UUID_RE.test(commentId)) {
+                      void deleteRemotePostComment(commentId, sessionUserId).then((ok) => {
+                        if (!ok) enqueueOfflineMutation(offlineQueueScope, 'delete_comment', { commentId });
+                      });
+                    }
+                  }}
                   onRestoreHiddenPosts={() => setPosts((prev) => prev.map((p) => ({ ...p, hidden: false })))}
                   onToast={showToast}
                 />
@@ -1629,62 +1889,30 @@ export default function KomaNaviAppPage() {
                   syllabusCourses={syllabusCourses}
                   courseCatalog={courseCatalog}
                   graduationSettings={graduationSettings}
+                  accountRoleMode={accountRoleMode}
+                  permCalendar={permCalendar}
+                  onOpenCalendarSettings={() => setShowMyPage(true)}
+                  onCopyPlan={(fromPlan, toPlan) => {
+                    const sourceCourses = plans[fromPlan] ?? [];
+                    const copied: TimetableCourse[] = sourceCourses.map((c, idx) => ({
+                      ...c,
+                      id: `cp_${Date.now()}_${idx}`,
+                    }));
+                    setPlans((prev) => ({ ...prev, [toPlan]: copied }));
+                    const targetRemotePlanId = remotePlanIds[toPlan];
+                    if (sessionUserId && targetRemotePlanId) {
+                      for (const c of copied) {
+                        void addRemoteTimetableCourse(targetRemotePlanId, c);
+                      }
+                    }
+                    showToast(`Plan ${fromPlan} を Plan ${toPlan} に複製しました`);
+                  }}
                   byokAiProvider={byokAiProvider}
                   byokGeminiKey={byokGeminiKey}
                   userId={sessionUserId}
                   authorLabel={`匿名 · ${formatCommunityRankLabel(exp, uni, peerDriftPts)}`}
-                  onAddCourseReview={(courseCode, review) => {
-                    const communityRank = formatCommunityRankLabel(exp, uni, peerDriftPts);
-                    setCourseCatalog((prev) =>
-                      prev.map((c) => {
-                        if (c.courseCode !== courseCode && c.title !== courseCode) return c;
-                        const nextReviews = [
-                          {
-                            id: `cr_${Date.now()}`,
-                            authorLabel: `匿名 · ${communityRank}`,
-                            overall: review.overall,
-                            easiness: review.easiness,
-                            fulfillment: review.fulfillment,
-                            workload: review.workload,
-                            attendance: review.attendance,
-                            examFormat: review.examFormat,
-                            comment: review.comment,
-                            createdAt: 'たった今',
-                          },
-                          ...c.userReviews,
-                        ];
-                        const avgOverall = nextReviews.reduce((s, r) => s + r.overall, 0) / nextReviews.length;
-                        const avgEasy = nextReviews.reduce((s, r) => s + r.easiness, 0) / nextReviews.length;
-                        const avgFulfillment = nextReviews.reduce((s, r) => s + (r.fulfillment ?? r.overall), 0) / nextReviews.length;
-                        const avgWorkload = nextReviews.reduce((s, r) => s + (r.workload ?? r.easiness), 0) / nextReviews.length;
-                        return {
-                          ...c,
-                          overallRating: Number(avgOverall.toFixed(1)),
-                          easinessRating: Number(avgEasy.toFixed(1)),
-                          fulfillmentRating: Number(avgFulfillment.toFixed(1)),
-                          workloadRating: Number(avgWorkload.toFixed(1)),
-                          userReviews: nextReviews,
-                        };
-                      })
-                    );
-                    if (sessionUserId) {
-                      const matched = courseCatalog.find((c) => c.courseCode === courseCode || c.title === courseCode) as
-                        | (CourseCatalogItem & { id?: string })
-                        | undefined;
-                      void submitRemoteCourseReview({
-                        uni,
-                        courseId: matched?.id,
-                        userId: sessionUserId,
-                        overall: review.overall,
-                        easiness: review.easiness,
-                        fulfillment: review.fulfillment,
-                        workload: review.workload,
-                        attendance: review.attendance,
-                        examFormat: review.examFormat,
-                        comment: review.comment,
-                      });
-                    }
-                  }}
+                  onAddCourseReview={handleAddCourseReview}
+                  onDeleteCourseReview={handleDeleteCourseReview}
                   themeMode={themeMode}
                   onToast={showToast}
                   doodleIdx={doodleIdx}
@@ -1934,23 +2162,30 @@ export default function KomaNaviAppPage() {
                     setCourseSearchTargetCode(null);
                     setCourseSearchOpen(true);
                   }}
-                  onSendMessageFromMap={(threadId) => {
+                  onSendMessageFromMap={(threadId, _friendName, areaLabel) => {
                     switchChapter(2);
                     setTimeout(() => {
                       if (dmThreads.some((t) => t.id === threadId)) {
                         setActiveDmId(threadId);
                       }
                     }, 220);
+                    if (areaLabel) {
+                      showToast(`${areaLabel}エリア周辺からDMを開きました`);
+                    }
                   }}
                 />
               </section>
 
-              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar">
+              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar flex flex-col">
                 <KomaTomoChapter
                   uni={uni}
                   userId={sessionUserId}
+                  accountRoleMode={accountRoleMode}
+                  myName={nickname}
                   mapCenter={campusData[selectedCampus]?.center}
                   myFaculty={faculty}
+                  byokAiProvider={byokAiProvider}
+                  byokApiKey={byokGeminiKey}
                   myYear={year}
                   myGender={komaGenderSelf}
                   myShowGender={komaShowGender}
@@ -1978,7 +2213,7 @@ export default function KomaNaviAppPage() {
                     return free;
                   })()}
                   dailyLikesUsed={dailyLikesUsed}
-                  dailyLikeLimit={10}
+                  dailyLikeLimit={getActiveDailyFreeLikeLimit()}
                   purchasedLikes={purchasedLikes}
                   welcomePackPurchased={welcomePackPurchased}
                   onOpenLegalCenter={(tab) => setLegalCenterState({ tab: tab ?? 'terms' })}
@@ -1994,10 +2229,13 @@ export default function KomaNaviAppPage() {
                         const nextStock = typeof res.paidIineStock === 'number' ? res.paidIineStock : purchasedLikes + cnt;
                         setPurchasedLikes(nextStock);
                         if (pid === 'komanavi_iine_welcome_15') setWelcomePackPurchased(true);
-                        saveLocalIineBalance({
-                          paidIineStock: nextStock,
-                          welcomePackPurchased: welcomePackPurchased || pid === 'komanavi_iine_welcome_15',
-                        });
+                        saveLocalIineBalance(
+                          {
+                            paidIineStock: nextStock,
+                            welcomePackPurchased: welcomePackPurchased || pid === 'komanavi_iine_welcome_15',
+                          },
+                          activeUid
+                        );
                         showToast(`♥ +${cnt} いいねを購入ストックに追加しました`);
                       } else if (res.error) {
                         showToast(res.error);
@@ -2306,17 +2544,18 @@ export default function KomaNaviAppPage() {
               onPrev={() => {
                 const prevIdx = Math.max(0, tutorialLiveStepIdx - 1);
                 const targetStep = INTERACTIVE_TUTORIAL_STEPS[prevIdx];
-                closeAllOverlays();
                 setTutorialLiveStepIdx(prevIdx);
                 switchChapter(targetStep?.chapterIdx ?? 0);
+                if (targetStep?.needsRecovery) {
+                  recoverStepContext(targetStep.id);
+                } else {
+                  closeAllOverlays();
+                }
               }}
-              onOpenSampleCourseDetail={() => {
-                closeAllOverlays();
-                const firstCode = courseCatalog[0]?.courseCode ?? null;
-                setCourseSearchQuery('');
-                setCourseSearchTargetCode(firstCode);
-                setCourseSearchOpen(true);
+              onMarkStepCompleted={(stepId) => {
+                setTutorialCompletedSteps((prev) => (prev.includes(stepId) ? prev : [...prev, stepId]));
               }}
+              onRecoverStepContext={recoverStepContext}
               onCompleteStepAndNext={() => {
                 const curStep = INTERACTIVE_TUTORIAL_STEPS[tutorialLiveStepIdx];
                 if (curStep && !tutorialCompletedSteps.includes(curStep.id)) {
@@ -2325,37 +2564,36 @@ export default function KomaNaviAppPage() {
                 const nextIdx = tutorialLiveStepIdx + 1;
                 if (nextIdx >= INTERACTIVE_TUTORIAL_STEPS.length) {
                   closeAllOverlays();
+                  restoreTutorialAbsencesSnapshot();
                   setTutorialLiveActive(false);
                   setTutorialSeen(true);
-                  switchChapter(4);
+                  switchChapter(2);
                   setTutorialCompleteBanner(true);
                 } else {
                   const nextStep = INTERACTIVE_TUTORIAL_STEPS[nextIdx];
-                  const hasRewardOpen =
-                    nextStep?.id === 'review_reward' &&
-                    typeof document !== 'undefined' &&
-                    Boolean(document.querySelector('[data-tutorial-target="tutorial-review-reward"]'));
-                  if (!hasRewardOpen) {
+                  if (!curStep?.keepOverlayOnAdvance) {
                     closeAllOverlays();
                   }
                   setTutorialLiveStepIdx(nextIdx);
                   switchChapter(nextStep?.chapterIdx ?? 0);
-                  if (nextStep?.id === 'review_reward' && !hasRewardOpen) {
+                  if (nextStep?.needsRecovery) {
                     setTimeout(() => {
-                      const stillMissing =
+                      const hasTarget =
                         typeof document !== 'undefined' &&
-                        !document.querySelector('[data-tutorial-target="tutorial-review-reward"]');
-                      if (stillMissing && courseCatalog[0]?.courseCode) {
-                        setCourseSearchQuery('');
-                        setCourseSearchTargetCode(courseCatalog[0].courseCode);
-                        setCourseSearchOpen(true);
+                        Array.from(document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${nextStep.targetId}"]`)).some((el) => {
+                          const r = el.getBoundingClientRect();
+                          return r.width > 0 && r.height > 0;
+                        });
+                      if (!hasTarget) {
+                        recoverStepContext(nextStep.id);
                       }
-                    }, 80);
+                    }, 90);
                   }
                 }
               }}
               onSkip={() => {
                 closeAllOverlays();
+                restoreTutorialAbsencesSnapshot();
                 setTutorialLiveActive(false);
                 setTutorialSeen(true);
                 showToast('チュートリアルをスキップしました · マイページからいつでも再開可');
@@ -2467,6 +2705,8 @@ export default function KomaNaviAppPage() {
           catalog={courseCatalog}
           byokAiProvider={byokAiProvider}
           byokApiKey={byokGeminiKey}
+          currentUserId={sessionUserId}
+          onToast={showToast}
           onClose={() => {
             setCourseSearchOpen(false);
             setCourseSearchTargetCode(null);
@@ -2476,58 +2716,8 @@ export default function KomaNaviAppPage() {
             setCourseSearchOpen(false);
             setSearchTriggeredImportOpen(true);
           }}
-          onAddCourseReview={(courseCode, review) => {
-            const communityRank = formatCommunityRankLabel(exp, uni, peerDriftPts);
-            setCourseCatalog((prev) =>
-              prev.map((c) => {
-                if (c.courseCode !== courseCode) return c;
-                const nextReviews = [
-                  {
-                    id: `cr_${Date.now()}`,
-                    authorLabel: `匿名 · ${communityRank}`,
-                    overall: review.overall,
-                    easiness: review.easiness,
-                    fulfillment: review.fulfillment,
-                    workload: review.workload,
-                    attendance: review.attendance,
-                    examFormat: review.examFormat,
-                    comment: review.comment,
-                    createdAt: 'たった今',
-                  },
-                  ...c.userReviews,
-                ];
-                const avgOverall = nextReviews.reduce((s, r) => s + r.overall, 0) / nextReviews.length;
-                const avgEasy = nextReviews.reduce((s, r) => s + r.easiness, 0) / nextReviews.length;
-                const avgFulfillment = nextReviews.reduce((s, r) => s + (r.fulfillment ?? r.overall), 0) / nextReviews.length;
-                const avgWorkload = nextReviews.reduce((s, r) => s + (r.workload ?? r.easiness), 0) / nextReviews.length;
-                return {
-                  ...c,
-                  overallRating: Number(avgOverall.toFixed(1)),
-                  easinessRating: Number(avgEasy.toFixed(1)),
-                  fulfillmentRating: Number(avgFulfillment.toFixed(1)),
-                  workloadRating: Number(avgWorkload.toFixed(1)),
-                  userReviews: nextReviews,
-                };
-              })
-            );
-            if (sessionUserId) {
-              const matched = courseCatalog.find((c) => c.courseCode === courseCode) as
-                | (CourseCatalogItem & { id?: string })
-                | undefined;
-              void submitRemoteCourseReview({
-                uni,
-                courseId: matched?.id,
-                userId: sessionUserId,
-                overall: review.overall,
-                easiness: review.easiness,
-                fulfillment: review.fulfillment,
-                workload: review.workload,
-                attendance: review.attendance,
-                examFormat: review.examFormat,
-                comment: review.comment,
-              });
-            }
-          }}
+          onAddCourseReview={handleAddCourseReview}
+          onDeleteCourseReview={handleDeleteCourseReview}
           onUpdateCourseTips={handleUpdateCourseTips}
           onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
         />
@@ -2657,20 +2847,52 @@ export default function KomaNaviAppPage() {
           onLoadCustomFont={handleLoadCustomFont}
           onToggleLocation={() => {
             const next = !permLocation;
-            setPermLocation(next);
-            if (sessionUserId) {
-              void updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: next });
+            if (!next) {
+              setPermLocation(false);
+              if (sessionUserId) void updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: false });
+              return;
             }
+            void requestRealOsPermission('location').then((res) => {
+              setPermLocation(res.granted);
+              if (sessionUserId) void updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: res.granted });
+              if (!res.granted && res.message) showToast(res.message);
+            });
           }}
           onTogglePush={() => {
             const next = !permPush;
-            setPermPush(next);
-            if (sessionUserId) {
-              void updateRemoteUserSettings(sessionUserId, { push_enabled: next });
+            if (!next) {
+              setPermPush(false);
+              if (sessionUserId) void updateRemoteUserSettings(sessionUserId, { push_enabled: false });
+              return;
             }
+            void requestRealOsPermission('push').then((res) => {
+              setPermPush(res.granted);
+              if (sessionUserId) void updateRemoteUserSettings(sessionUserId, { push_enabled: res.granted });
+              if (!res.granted && res.message) showToast(res.message);
+            });
           }}
-          onToggleClipboard={() => setPermClipboard((v) => !v)}
-          onToggleCamera={() => setPermCamera((v) => !v)}
+          onToggleClipboard={() => {
+            const next = !permClipboard;
+            if (!next) {
+              setPermClipboard(false);
+              return;
+            }
+            void requestRealOsPermission('clipboard').then((res) => {
+              setPermClipboard(res.granted);
+              if (!res.granted && res.message) showToast(res.message);
+            });
+          }}
+          onToggleCamera={() => {
+            const next = !permCamera;
+            if (!next) {
+              setPermCamera(false);
+              return;
+            }
+            void requestRealOsPermission('camera').then((res) => {
+              setPermCamera(res.granted);
+              if (!res.granted && res.message) showToast(res.message);
+            });
+          }}
           onToggleCalendar={() => setPermCalendar((v) => !v)}
           onToggleFirstPeriodReminder={() => {
             const next = !firstPeriodReminder;
@@ -2681,6 +2903,64 @@ export default function KomaNaviAppPage() {
             });
           }}
           onOpenLegalCenter={(tab) => setLegalCenterState({ tab: tab ?? 'terms' })}
+          onOpenAdminModeration={() => setShowAdminModeration(true)}
+          pendingSyncCount={pendingSyncCount}
+          tutorialCompletedCount={tutorialCompletedSteps.length}
+          tutorialTotalCount={INTERACTIVE_TUTORIAL_STEPS.length}
+          onExportBackup={() => {
+            if (typeof window === 'undefined') return;
+            const payload = {
+              exportedAt: new Date().toISOString(),
+              uni,
+              nickname,
+              faculty,
+              year,
+              plans,
+              graduationSettings,
+              themeMode,
+              accountRoleMode,
+              tutorialCompletedSteps,
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `komanavi-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('バックアップJSONを書き出しました');
+          }}
+          onImportBackup={(jsonText) => {
+            try {
+              const parsed = JSON.parse(jsonText) as Partial<{
+                uni: UniversityName;
+                nickname: string;
+                faculty: string;
+                year: string;
+                plans: Record<PlanCode, TimetableCourse[]>;
+                graduationSettings: GraduationSettings;
+                themeMode: ThemeMode;
+                accountRoleMode: AccountRoleMode;
+                tutorialCompletedSteps: string[];
+              }>;
+              if (parsed.uni) applyUniversityContext(parsed.uni);
+              if (typeof parsed.nickname === 'string') setNickname(parsed.nickname);
+              if (typeof parsed.faculty === 'string') setFaculty(parsed.faculty);
+              if (typeof parsed.year === 'string') setYear(parsed.year);
+              if (parsed.plans) setPlans(parsed.plans);
+              if (parsed.graduationSettings) setGraduationSettings(parsed.graduationSettings);
+              if (parsed.themeMode === 'dark' || parsed.themeMode === 'light') setThemeMode(parsed.themeMode);
+              if (parsed.accountRoleMode === 'student' || parsed.accountRoleMode === 'obog') {
+                setAccountRoleMode(parsed.accountRoleMode);
+              }
+              if (Array.isArray(parsed.tutorialCompletedSteps)) {
+                setTutorialCompletedSteps(parsed.tutorialCompletedSteps);
+              }
+              showToast('バックアップから時間割・設定を復元しました');
+            } catch {
+              showToast('バックアップファイルの形式が正しくありません');
+            }
+          }}
           onClearBlockedAuthors={() => {
             setBlockedAuthors([]);
             if (sessionUserId) void clearBlockedAuthorsRemote(sessionUserId);
@@ -2689,13 +2969,18 @@ export default function KomaNaviAppPage() {
             setShowMyPage(false);
             setOnboarded(false);
             if (sessionUserId) {
+              setSessionUserId(null);
               void signOutSupabase();
             }
           }}
           onDeleteAccount={() => {
-            if (sessionUserId) {
-              void deleteRemoteUserAccount(sessionUserId, email);
+            const prevUid = sessionUserId;
+            if (prevUid) {
+              setSessionUserId(null);
+              void deleteRemoteUserAccount(prevUid, email);
             }
+            saveKomaVerificationRecord(prevUid, { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' });
+            saveKomaVerificationRecord(null, { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' });
             clearPersistedState();
             setExp(0);
             setPeerDriftPts(0);
@@ -2718,7 +3003,7 @@ export default function KomaNaviAppPage() {
             setPermCamera(false);
             setFirstPeriodReminder(false);
             setAsiatoNotifEnabled(false);
-            setKomaGenderSelf('非公開');
+            setKomaGenderSelf('男性');
             setKomaPurposeBadge('友だち探し');
             setMyPrivateCustomCards([]);
             setDailyLikesUsed(0);
@@ -2778,24 +3063,46 @@ export default function KomaNaviAppPage() {
             setTutorialLiveStepIdx(0);
             setShowTutorial(true);
           }}
-          onQrFriendAdded={() => {
+          onQrFriendAdded={(friendInfo) => {
             setExp((v) => v + 50);
             const nextIdx = friendNotes.filter((f) => f.id.startsWith('qr_')).length + 1;
             const qrFriendId = `qr_friend_${Date.now()}`;
+            const qrThreadId = `dm_qr_${Date.now()}`;
+            const friendLabel = friendInfo?.name?.trim() || `QR友だち #${nextIdx}`;
             setFriendNotes((prev) => [
               {
                 id: qrFriendId,
-                threadId: `dm_qr_${nextIdx}`,
-                name: `QR友だち #${nextIdx}`,
+                threadId: qrThreadId,
+                name: friendLabel,
                 doodleIdx: (nextIdx % 6) as 0 | 1 | 2 | 3 | 4 | 5,
-                text: 'QRコードで友だちになりました！',
+                text: friendInfo?.faculty ? `${friendInfo.faculty} · QR友だち追加！` : 'QRコードで友だちになりました！',
                 remaining: 86400,
                 unread: true,
                 friendsOnly: true,
               },
               ...prev,
             ]);
-            showToast('QR友だちを追加しました（+50 EXP）');
+            setDmThreads((prev) => [
+              {
+                id: qrThreadId,
+                category: '友だち',
+                name: friendLabel,
+                sub: friendInfo?.uni ? `${friendInfo.uni}${friendInfo.faculty ? ` · ${friendInfo.faculty}` : ''}` : 'QRコードで追加',
+                doodleIdx: (nextIdx % 6) as 0 | 1 | 2 | 3 | 4 | 5,
+                unread: true,
+                time: 'たった今',
+                messages: [
+                  {
+                    id: `m_qr_${Date.now()}`,
+                    from: 'them',
+                    text: `${friendLabel}です！QRコードで追加ありがとう！`,
+                    time: 'たった今',
+                  },
+                ],
+              },
+              ...prev,
+            ]);
+            showToast(`${friendLabel}さんを友だちに追加しました（+50 EXP）`);
           }}
         />
       )}
@@ -2809,7 +3116,7 @@ export default function KomaNaviAppPage() {
           onClose={() => setShowRankSheet(false)}
         />
       )}
-      {showAttModal && (
+      {showAttModal && isAdsEnabled() && (
         <AttConsentModal
           onContinue={() => {
             setShowAttModal(false);
@@ -2828,25 +3135,34 @@ export default function KomaNaviAppPage() {
           nickname={nickname}
           doodleIdx={doodleIdx}
           customPhotoUrl={customPhotoUrl}
+          completedIds={tutorialCompletedSteps}
           onStartLiveTour={(startIdx = 0) => {
             closeAllOverlays();
             setShowTutorial(false);
+            captureTutorialAbsencesSnapshot();
             const targetStep = INTERACTIVE_TUTORIAL_STEPS[startIdx];
             setTutorialLiveStepIdx(startIdx);
             setTutorialLiveActive(true);
             switchChapter(targetStep?.chapterIdx ?? 0);
-            if (targetStep?.id === 'review_reward' && courseCatalog[0]?.courseCode) {
-              setTimeout(() => {
-                setCourseSearchQuery('');
-                setCourseSearchTargetCode(courseCatalog[0].courseCode);
-                setCourseSearchOpen(true);
-              }, 80);
+            if (targetStep?.needsRecovery) {
+              setTimeout(() => recoverStepContext(targetStep.id), 90);
             }
           }}
           onFinish={() => {
             setShowTutorial(false);
             setTutorialSeen(true);
           }}
+        />
+      )}
+      {showAdminModeration && (
+        <AdminModerationModal
+          currentUserId={sessionUserId}
+          currentEmail={email}
+          currentUni={uni}
+          onIdVerificationReviewed={(decision) => {
+            showToast(decision === 'verified' ? '本人確認を承認しました' : '本人確認を差し戻しました');
+          }}
+          onClose={() => setShowAdminModeration(false)}
         />
       )}
       {legalCenterState && (
@@ -2869,5 +3185,13 @@ export default function KomaNaviAppPage() {
       )}
       <div id="komanavi-modal-root" />
     </div>
+  );
+}
+
+export default function KomaNaviAppPage() {
+  return (
+    <AppErrorBoundary>
+      <KomaNaviAppPageInner />
+    </AppErrorBoundary>
   );
 }

@@ -6,6 +6,7 @@ import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge
 import { triggerLightHaptic } from '@/lib/native';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UniversityLogo } from '@/components/UniversityLogo';
@@ -14,6 +15,7 @@ import type { AccountRoleMode, BoardDirectoryItem, NoticeItem, PostItem, ThemeMo
 
 interface HomeBoardChapterProps {
   uni: UniversityName;
+  userId?: string | null;
   nickname: string;
   doodleIdx: number;
   customPhotoUrl: string | null;
@@ -37,6 +39,8 @@ interface HomeBoardChapterProps {
   onCycleFleaStatus?: (postId: string) => void;
   onReportPost: (id: string) => void;
   onBlockAuthor?: (authorLabel: string) => void;
+  onDeletePost?: (postId: string) => void;
+  onDeleteComment?: (postId: string, commentId: string) => void;
   onAddComment: (postId: string, text: string, replyToLabel?: string) => void;
   onCreatePost: (board: string, anon: boolean, title: string, body: string, fleaSpot?: string) => void;
   onHidePost: (id: string) => void;
@@ -50,9 +54,26 @@ const HOT_PAGE_SIZE = 4;
 
 export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [obogFilterOnly, setObogFilterOnly] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchQuery), 150);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  const draftKey = `komanavi_board_draft_v1_${(props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   const [drawerTab, setDrawerTab] = useState<'recent' | 'favorite'>('recent');
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [cardActionMenuId, setCardActionMenuId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
 
   useEffect(() => {
     if (!cardActionMenuId) return;
@@ -93,6 +114,37 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const [composeTitle, setComposeTitle] = useState('');
   const [composeBody, setComposeBody] = useState('');
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (raw) {
+        const saved = JSON.parse(raw) as { title?: string; body?: string; board?: string };
+        if (saved.title) setComposeTitle(saved.title);
+        if (saved.body) setComposeBody(saved.body);
+        if (saved.board) setComposeBoard(saved.board);
+      }
+    } catch {
+      // Ignore draft restore error
+    }
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!composeTitle.trim() && !composeBody.trim()) {
+        window.localStorage.removeItem(draftKey);
+      } else {
+        window.localStorage.setItem(
+          draftKey,
+          JSON.stringify({ title: composeTitle, body: composeBody, board: composeBoard })
+        );
+      }
+    } catch {
+      // Ignore draft save error
+    }
+  }, [composeTitle, composeBody, composeBoard, draftKey]);
+
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
   const [commentInput, setCommentInput] = useState('');
   const [replyToLabel, setReplyToLabel] = useState<string | null>(null);
@@ -108,6 +160,17 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   useOverlayLock(showCompose, () => setShowCompose(false));
   useOverlayLock(Boolean(detailPostId), () => setDetailPostId(null));
   useOverlayLock(Boolean(cardActionMenuId), () => setCardActionMenuId(null));
+
+  useEffect(() => {
+    const onRecover = (ev: Event) => {
+      const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
+      if (stepId === 'home_board_sort') {
+        setActiveBoardRoom('履修・過去問');
+      }
+    };
+    window.addEventListener('komanavi-tutorial-recover', onRecover);
+    return () => window.removeEventListener('komanavi-tutorial-recover', onRecover);
+  }, []);
 
   const hotSectionTopRef = useRef<HTMLDivElement | null>(null);
   const boardChipScrollRef = useRef<HTMLDivElement | null>(null);
@@ -188,13 +251,17 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
 
   const blockedSet = useMemo(() => new Set(props.blockedAuthors ?? []), [props.blockedAuthors]);
   const rankBadge = formatRankTopBadge(props.exp, props.uni, props.peerDriftPts ?? 0);
-  const q = searchQuery.trim().toLowerCase();
+  const q = debouncedQuery.trim().toLowerCase();
   const drawerItems =
     drawerTab === 'favorite' ? props.boardDirectory.filter((b) => b.fav) : props.boardDirectory.slice(0, 10);
+
+  const isPostObOg = (p: PostItem) =>
+    Boolean(p.isObOg || /ob[・/]og|キャリア|内定|先輩/i.test(`${p.authorRankBadge ?? ''} ${p.board} ${p.title}`));
 
   // Home feed is strictly HOT Board (read-only popular posts across university)
   const hotBase = props.posts.filter((p) => {
     if (p.hidden || blockedSet.has(p.author)) return false;
+    if (obogFilterOnly && !isPostObOg(p)) return false;
     return !q || p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q) || p.board.toLowerCase().includes(q);
   });
   const hotThreshold = getHotThresholdForUni(props.uni);
@@ -222,6 +289,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const roomPostsRaw = activeBoardRoom
     ? props.posts.filter((p) => {
         if (p.hidden || p.board !== activeBoardRoom || blockedSet.has(p.author)) return false;
+        if (obogFilterOnly && !isPostObOg(p)) return false;
         return !bq || p.title.toLowerCase().includes(bq) || p.body.toLowerCase().includes(bq);
       })
     : [];
@@ -412,6 +480,11 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             </div>
             <div className="flex items-center gap-1 font-num text-[10px] text-[#71717A] shrink-0">
               <span className="truncate max-w-[78px]">{p.anon ? '匿名' : p.author}</span>
+              {p.isObOg && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#111111] text-[#FFFFFF] text-[8.5px] font-bold shrink-0">
+                  OB/OG
+                </span>
+              )}
               {p.isMine && (
                 <span className="px-1 py-0.2 rounded bg-[#111111] text-[#FFFFFF] text-[8.5px] font-bold">
                   主
@@ -447,6 +520,27 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               onClick={(e) => e.stopPropagation()}
               className="absolute right-3 top-11 z-30 w-44 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] shadow-xl py-1 anim-pop divide-y divide-[#E4E4E7] text-[11px]"
             >
+              {p.isMine && props.onDeletePost && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCardActionMenuId(null);
+                    setPendingConfirm({
+                      title: 'この投稿を削除しますか？',
+                      message: 'あなたが投稿したスレッドとコメントを完全に削除します。',
+                      confirmLabel: '削除する',
+                      danger: true,
+                      onConfirm: () => {
+                        setPendingConfirm(null);
+                        props.onDeletePost?.(p.id);
+                      },
+                    });
+                  }}
+                  className="w-full px-3.5 py-2 text-left font-bold text-[#EF4444] hover:bg-[#FAFAFA]"
+                >
+                  この投稿を削除
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -460,8 +554,17 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               <button
                 type="button"
                 onClick={() => {
-                  props.onReportPost(p.id);
                   setCardActionMenuId(null);
+                  setPendingConfirm({
+                    title: 'この投稿を通報しますか？',
+                    message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
+                    confirmLabel: '通報する',
+                    danger: true,
+                    onConfirm: () => {
+                      setPendingConfirm(null);
+                      props.onReportPost(p.id);
+                    },
+                  });
                 }}
                 className="w-full px-3.5 py-2 text-left font-semibold text-[#EF4444] hover:bg-[#FAFAFA]"
               >
@@ -471,8 +574,17 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 <button
                   type="button"
                   onClick={() => {
-                    props.onBlockAuthor?.(p.author);
                     setCardActionMenuId(null);
+                    setPendingConfirm({
+                      title: `${p.author}さんをブロックしますか？`,
+                      message: '今後この投稿者の投稿がタイムラインに表示されなくなります。',
+                      confirmLabel: 'ブロックする',
+                      danger: true,
+                      onConfirm: () => {
+                        setPendingConfirm(null);
+                        props.onBlockAuthor?.(p.author);
+                      },
+                    });
                   }}
                   className="w-full px-3.5 py-2 text-left font-semibold text-[#EF4444] hover:bg-[#FAFAFA]"
                 >
@@ -628,6 +740,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         {OFFICIAL_BOARDS.map((boardName) => (
           <button
             key={boardName}
+            data-tutorial-target={boardName === '履修・過去問' ? 'tutorial-board-chip' : undefined}
             onClick={() => openBoardRoom(boardName)}
             className="px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] smooth-tap"
           >
@@ -767,6 +880,20 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setObogFilterOnly((v) => !v);
+              goToHotPage(1);
+            }}
+            className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border smooth-tap ${
+              obogFilterOnly
+                ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+            }`}
+          >
+            🎓 OB/OG
+          </button>
           <div className="flex items-center gap-0.5 bg-[#F4F4F5] p-0.5 rounded-full border border-[#E4E4E7]">
             {(['話題', '最新'] as const).map((cat) => (
               <button
@@ -912,6 +1039,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   新着
                 </button>
                 <button
+                  data-tutorial-target="tutorial-board-sort"
                   onClick={() => setBoardSort('popular')}
                   className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold ${
                     boardSort === 'popular' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
@@ -922,22 +1050,47 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5">
+            <div
+              onScroll={(e) => setShowScrollTop(e.currentTarget.scrollTop > 220)}
+              className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5"
+            >
               {roomPosts.length === 0 ? (
                 <div className="py-12 px-4 text-center rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
-                  <div className="text-[12.5px] text-[#71717A]">この掲示板にはまだ投稿がありません</div>
-                  <button
-                    onClick={() => {
-                      setComposeBoard(activeBoardRoom);
-                      setShowCompose(true);
-                    }}
-                    className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
-                  >
-                    最初の投稿を作成する
-                  </button>
+                  <div className="text-[12.5px] text-[#71717A]">
+                    {bq ? `「${boardSearch}」に一致する投稿がありません` : 'この掲示板にはまだ投稿がありません'}
+                  </div>
+                  <div className="flex items-center justify-center gap-2">
+                    {bq && (
+                      <button
+                        type="button"
+                        onClick={() => setBoardSearch('')}
+                        className="px-3.5 py-2 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-bold text-[#111111]"
+                      >
+                        検索クリア
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        setComposeBoard(activeBoardRoom);
+                        setShowCompose(true);
+                      }}
+                      className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
+                    >
+                      最初の投稿を作成する
+                    </button>
+                  </div>
                 </div>
               ) : (
                 roomPosts.map((p, idx) => renderPostCard(p, idx, false))
+              )}
+              {showScrollTop && (
+                <button
+                  type="button"
+                  onClick={(e) => e.currentTarget.parentElement?.scrollTo({ top: 0, behavior: 'smooth' })}
+                  className="sticky bottom-2 ml-auto block px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shadow-lg smooth-tap"
+                >
+                  ↑ トップへ
+                </button>
               )}
             </div>
           </div>
@@ -1086,6 +1239,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     );
                     setComposeTitle('');
                     setComposeBody('');
+                    if (typeof window !== 'undefined') window.localStorage.removeItem(draftKey);
                     setShowCompose(false);
                   }}
                   className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
@@ -1197,6 +1351,28 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">
+                      {activePost.isMine && props.onDeletePost && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingConfirm({
+                              title: 'この投稿を削除しますか？',
+                              message: 'あなたが投稿したスレッドとコメントを完全に削除します。',
+                              confirmLabel: '削除する',
+                              danger: true,
+                              onConfirm: () => {
+                                setPendingConfirm(null);
+                                const targetId = activePost.id;
+                                setDetailPostId(null);
+                                props.onDeletePost?.(targetId);
+                              },
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] text-[10px] font-bold text-[#EF4444]"
+                        >
+                          削除
+                        </button>
+                      )}
                       {props.onOpenLegalReport && (
                         <button
                           type="button"
@@ -1209,21 +1385,39 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                       {props.onBlockAuthor && !activePost.isMine && (
                         <button
                           type="button"
-                          onClick={() => {
-                            props.onBlockAuthor?.(activePost.author);
-                            setDetailPostId(null);
-                          }}
+                          onClick={() =>
+                            setPendingConfirm({
+                              title: `${activePost.author}さんをブロックしますか？`,
+                              message: '今後この投稿者の投稿がタイムラインに表示されなくなります。',
+                              confirmLabel: 'ブロックする',
+                              danger: true,
+                              onConfirm: () => {
+                                setPendingConfirm(null);
+                                props.onBlockAuthor?.(activePost.author);
+                                setDetailPostId(null);
+                              },
+                            })
+                          }
                           className="px-2.5 py-1 rounded-full border border-[#E4E4E7] bg-[#FAFAFA] text-[10px] font-semibold text-[#71717A] hover:text-[#EF4444]"
                         >
                           ブロック
                         </button>
                       )}
                       <button
-                        onClick={() => {
-                          const willBlind = activePost.reports + 1 >= 30 && !activePost.reportedByMe;
-                          props.onReportPost(activePost.id);
-                          if (willBlind) setDetailPostId(null);
-                        }}
+                        onClick={() =>
+                          setPendingConfirm({
+                            title: 'この投稿を通報しますか？',
+                            message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
+                            confirmLabel: '通報する',
+                            danger: true,
+                            onConfirm: () => {
+                              setPendingConfirm(null);
+                              const willBlind = activePost.reports + 1 >= 30 && !activePost.reportedByMe;
+                              props.onReportPost(activePost.id);
+                              if (willBlind) setDetailPostId(null);
+                            },
+                          })
+                        }
                         className={`px-2.5 py-1 rounded-full border text-[10.5px] font-num font-semibold ${
                           activePost.reports >= 25
                             ? 'border-[#EF4444]/40 text-[#EF4444] bg-[#EF4444]/5'
@@ -1262,12 +1456,16 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     activePost.comments
                       .filter((c) => {
                         if (!myCommentsOnly) return true;
+                        if (c.isMine) return true;
                         if (activePost.isMine && c.isOp) return true;
                         if (activePost.myAnonIndex && c.anonNum === activePost.myAnonIndex) return true;
                         return false;
                       })
                       .map((c) => {
                         const displayAuthor = c.isOp ? '匿名 · 主' : c.anonNum ? `匿名${c.anonNum}` : c.author;
+                        const canDeleteComment = Boolean(
+                          props.onDeleteComment && (c.isMine || (activePost.isMine && c.isOp))
+                        );
                         return (
                           <div
                             key={c.id}
@@ -1292,13 +1490,35 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                                 )}
                                 <span className="text-[9.5px]">{c.time}</span>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => setReplyToLabel(displayAuthor)}
-                                className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111] hover:border-[#111111]"
-                              >
-                                返信
-                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {canDeleteComment && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingConfirm({
+                                        title: 'このコメントを削除しますか？',
+                                        message: 'あなたが投稿したコメントを削除します。',
+                                        confirmLabel: '削除する',
+                                        danger: true,
+                                        onConfirm: () => {
+                                          setPendingConfirm(null);
+                                          props.onDeleteComment?.(activePost.id, c.id);
+                                        },
+                                      })
+                                    }
+                                    className="px-2 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[9.5px] font-bold text-[#EF4444]"
+                                  >
+                                    削除
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setReplyToLabel(displayAuthor)}
+                                  className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111] hover:border-[#111111]"
+                                >
+                                  返信
+                                </button>
+                              </div>
                             </div>
                             <p className="text-[12px] text-[#111111] mt-1 leading-relaxed">
                               {c.replyToLabel && (
@@ -1357,6 +1577,18 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             </div>
           </div>
         </ModalPortal>
+      )}
+
+      {pendingConfirm && (
+        <ConfirmDialog
+          open
+          title={pendingConfirm.title}
+          message={pendingConfirm.message}
+          confirmLabel={pendingConfirm.confirmLabel}
+          danger={pendingConfirm.danger}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={pendingConfirm.onConfirm}
+        />
       )}
     </div>
   );

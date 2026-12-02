@@ -104,20 +104,27 @@ Deno.serve(async (req) => {
     let aiStatus: 'ai_passed' | 'manual_review' | 'rejected' = 'manual_review';
     let aiReason = '事務局目視確認待ち';
     let detectedUniversity: string | null = null;
+    let documentType: string | null = null;
+    let extractedBirthDate: string | null = null;
     let ageVerified = declaredAge !== null && declaredAge >= 18;
 
     if (geminiKey) {
       const prompt = [
-        'あなたは日本の大学キャンパスアプリ「コマナビ」の1次本人確認AI審査官です。',
+        'あなたは日本の大学キャンパスアプリ「コマナビ」の厳格な1次本人確認AI審査官です。',
         `登録予定大学: ${body.expectedUniversity || '日本の大学'}`,
         `申告生年月日: ${body.declaredBirthDate || '未入力'}`,
-        'アップロードされた画像を解析し、次のJSONのみを返してください（解説文不要）:',
+        'アップロードされた画像を精査し、次のJSONのみを返してください（解説文不要）:',
         '{',
-        '  "is_valid_id": boolean, // 学生証・運転免許証・パスポート・マイナンバーカードなど公的または大学発行の本人確認書類であるか',
-        '  "is_legible": boolean, // 文字や顔写真が不鮮明すぎず判読可能か',
-        '  "appears_adult_18_plus": boolean, // 生年月日または在籍学生区分から18歳以上と判断できるか',
-        '  "detected_university": string | null, // 書類上の大学名（学生証以外や不明なら null）',
-        '  "reason_jp": string // 日本語の簡潔な判定理由',
+        '  "is_valid_id": boolean, // 学生証・運転免許証・パスポート・マイナンバーカード・在留カードなど実物の本人確認書類であるか（風景・イラスト・自撮り・白紙は false）',
+        '  "is_legible": boolean, // 文字や顔写真・生年月日・大学名/発行元がぼやけや反射なく判読可能か',
+        '  "document_type": string | null, // 例: "学生証", "運転免許証", "マイナンバーカード", "パスポート", "その他"',
+        '  "extracted_birth_date": string | null, // 書類上の生年月日を YYYY-MM-DD（不明なら null）',
+        '  "birth_date_matches_declared": boolean | null, // 書類上の生年月日と申告生年月日が一致するか（判読不可なら null）',
+        '  "appears_adult_18_plus": boolean, // 18歳以上と判断できるか',
+        '  "detected_university": string | null, // 学生証上の大学名（学生証以外や不明なら null）',
+        '  "university_mismatch": boolean, // 学生証でありながら登録予定大学と明らかに別の大学である場合 true',
+        '  "spoof_or_screen": boolean, // モニター画面撮影や加工合成が疑われる場合 true',
+        '  "reason_jp": string // 日本語の簡潔な判定理由（35字以内）',
         '}',
       ].join('\n');
 
@@ -135,7 +142,7 @@ Deno.serve(async (req) => {
           ],
           generationConfig: {
             temperature: 0.1,
-            maxOutputTokens: 300,
+            maxOutputTokens: 350,
             responseMimeType: 'application/json',
           },
         },
@@ -149,19 +156,36 @@ Deno.serve(async (req) => {
           const parsedAi = JSON.parse(rawText) as {
             is_valid_id?: boolean;
             is_legible?: boolean;
+            document_type?: string | null;
+            extracted_birth_date?: string | null;
+            birth_date_matches_declared?: boolean | null;
             appears_adult_18_plus?: boolean;
             detected_university?: string | null;
+            university_mismatch?: boolean;
+            spoof_or_screen?: boolean;
             reason_jp?: string;
           };
           detectedUniversity = parsedAi.detected_university ?? null;
+          documentType = parsedAi.document_type ?? null;
+          extractedBirthDate = parsedAi.extracted_birth_date ?? null;
           aiReason = parsedAi.reason_jp || aiReason;
 
           if (!parsedAi.is_valid_id || !parsedAi.is_legible) {
             aiStatus = 'rejected';
+            aiReason = parsedAi.reason_jp || '本人確認書類として判読できませんでした。鮮明な画像で再撮影してください。';
           } else if (parsedAi.appears_adult_18_plus === false) {
             aiStatus = 'rejected';
             ageVerified = false;
             aiReason = '18歳以上の確認ができなかったため登録できません。';
+          } else if (parsedAi.birth_date_matches_declared === false) {
+            aiStatus = 'rejected';
+            aiReason = '入力した生年月日と書類上の生年月日が一致しません。';
+          } else if (parsedAi.university_mismatch) {
+            aiStatus = 'rejected';
+            aiReason = `学生証の大学名（${parsedAi.detected_university ?? '他大学'}）が登録大学と一致しません。`;
+          } else if (parsedAi.spoof_or_screen) {
+            aiStatus = 'manual_review';
+            aiReason = '画面撮影等の確認が必要なため、事務局目視確認キューに登録しました。';
           } else {
             aiStatus = 'ai_passed';
             ageVerified = true;
@@ -203,8 +227,11 @@ Deno.serve(async (req) => {
     return jsonResponse({
       ok: true,
       status: aiStatus,
+      adminStatus: 'pending_admin',
       ageVerified,
+      documentType,
       detectedUniversity,
+      extractedBirthDate,
       reason: aiReason,
       retentionDays: 30,
     });

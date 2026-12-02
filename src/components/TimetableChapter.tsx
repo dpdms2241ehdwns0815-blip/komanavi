@@ -26,12 +26,14 @@ import {
   type ByokExclusiveToolId,
 } from '@/lib/aiClient';
 import { getUniversityId } from '@/lib/komanaviService';
-import { exportTimetableIcs } from '@/lib/native';
+import { buildGoogleCalendarCourseUrl, exportTimetableIcs } from '@/lib/native';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { CourseArchiveSheet } from '@/components/CourseArchiveSheet';
+import { AllCourseReviewsModal, StarRatingPickerModal } from '@/components/CourseReviewsSheet';
 import { GpaSimulatorModal } from '@/components/GpaSimulatorModal';
 import { ModalPortal } from '@/components/ModalPortal';
 import { ProfessorProfileModal } from '@/components/ProfessorProfileModal';
@@ -40,7 +42,9 @@ import { ReviewWriteModal } from '@/components/ReviewWriteModal';
 import { SyllabusFactCard } from '@/components/SyllabusFactCard';
 import { TimetableImportModal } from '@/components/TimetableImportModal';
 import { loadLocalReviewRewardStatus, type ReviewRewardStatus } from '@/lib/iapService';
+import { moderateCourseReview, STANDARD_REVIEW_MIN_CHARS } from '@/lib/reviewGuard';
 import type {
+  AccountRoleMode,
   ByokAiProvider,
   CourseCategory,
   GradeLabel,
@@ -59,6 +63,10 @@ interface TimetableChapterProps {
   courseCatalog: CourseCatalogItem[];
   graduationSettings: GraduationSettings;
   themeMode?: ThemeMode;
+  accountRoleMode?: AccountRoleMode;
+  permCalendar?: boolean;
+  onOpenCalendarSettings?: () => void;
+  onCopyPlan?: (fromPlan: PlanCode, toPlan: PlanCode) => void;
   byokAiProvider?: ByokAiProvider;
   byokGeminiKey?: string;
   userId?: string | null;
@@ -83,6 +91,7 @@ interface TimetableChapterProps {
       comment: string;
     }
   ) => void;
+  onDeleteCourseReview?: (courseCode: string, reviewId: string) => void;
   onDeleteCourse: (courseId: string) => void;
   onAddCourse: (course: Omit<TimetableCourse, 'id'>) => void;
   onUpdateGraduationSettings: (patch: Partial<GraduationSettings>) => void;
@@ -98,10 +107,34 @@ interface TimetableChapterProps {
   onToast?: (msg: string) => void;
 }
 
-const FRIEND_TIMETABLE_PRESETS = [
+interface FriendDraftPreset {
+  id: string;
+  name: string;
+  busyKeys: string[];
+  isCustom?: boolean;
+}
+
+const FRIEND_TIMETABLE_PRESETS: FriendDraftPreset[] = [
   { id: 'haruka', name: 'はるか · 法学', busyKeys: ['0-1', '0-2', '1-1', '2-1', '2-4', '3-1', '4-2'] },
   { id: 'kenji', name: 'けんじ · 経営', busyKeys: ['0-2', '0-3', '1-2', '1-4', '2-2', '3-2', '4-1', '4-3'] },
-] as const;
+];
+
+function customDraftStorageKey(userId?: string | null): string {
+  const clean = (userId || 'local-student').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+  return `komanavi_custom_friend_drafts_v1_${clean}`;
+}
+
+function parseKomanaviDraftCode(raw: string): { planLabel: string; busyKeys: string[] } | null {
+  const clean = raw.trim();
+  const match = clean.match(/KOMANAVI-DRAFT:([A-D]):([0-4]-[1-6](?:,[0-4]-[1-6])*)?/i);
+  if (!match) return null;
+  const planLabel = match[1].toUpperCase();
+  const pairs = (match[2] || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => /^[0-4]-[1-6]$/.test(s));
+  return { planLabel, busyKeys: Array.from(new Set(pairs)) };
+}
 
 export function TimetableChapter(props: TimetableChapterProps) {
   const [examMode, setExamMode] = useState(false);
@@ -109,7 +142,19 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [importOpen, setImportOpen] = useState(false);
   const [gpaModalOpen, setGpaModalOpen] = useState(false);
   const [draftCompareOpen, setDraftCompareOpen] = useState(false);
+  const [customFriends, setCustomFriends] = useState<FriendDraftPreset[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(customDraftStorageKey(props.userId));
+      return raw ? (JSON.parse(raw) as FriendDraftPreset[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [pasteFriendName, setPasteFriendName] = useState('');
+  const [pasteDraftInput, setPasteDraftInput] = useState('');
   const [selectedFriendPreset, setSelectedFriendPreset] = useState<string>('haruka');
+  const [copySourcePlan, setCopySourcePlan] = useState<PlanCode>('A');
   const [detailCourseId, setDetailCourseId] = useState<string | null>(null);
   const [reviewInput, setReviewInput] = useState('');
   const [revOverall, setRevOverall] = useState(5);
@@ -119,8 +164,31 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [revAttendance, setRevAttendance] = useState('毎回確認');
   const [revExamFormat, setRevExamFormat] = useState('筆記 · 持込可');
   const [reviewWriteOpen, setReviewWriteOpen] = useState(false);
+  const [starPickerOpen, setStarPickerOpen] = useState(false);
+  const [allReviewsOpen, setAllReviewsOpen] = useState(false);
+  const [inlineModError, setInlineModError] = useState<string | null>(null);
+  const [inlineChecking, setInlineChecking] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
-  const [proStatus, setProStatus] = useState<ReviewRewardStatus>(loadLocalReviewRewardStatus);
+  const [proStatus, setProStatus] = useState<ReviewRewardStatus>(() => loadLocalReviewRewardStatus(props.userId));
+
+  useEffect(() => {
+    setProStatus(loadLocalReviewRewardStatus(props.userId));
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(customDraftStorageKey(props.userId));
+        setCustomFriends(raw ? (JSON.parse(raw) as FriendDraftPreset[]) : []);
+      } catch {
+        setCustomFriends([]);
+      }
+    }
+  }, [props.userId]);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiOutput, setAiOutput] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -158,6 +226,57 @@ export function TimetableChapter(props: TimetableChapterProps) {
     setNoteQuizOpen(false);
   }, [detailCourseId]);
 
+  useEffect(() => {
+    const onRecover = (ev: Event) => {
+      const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
+      if (stepId === 'timetable_tools_import') {
+        setToolsMenuOpen(true);
+      } else if (stepId === 'timetable_course') {
+        setToolsMenuOpen(false);
+        setProfProfileName(null);
+        setDetailCourseId(null);
+      } else if (
+        stepId === 'timetable_attendance' ||
+        stepId === 'past_exam_ai' ||
+        stepId === 'my_ai_tutor' ||
+        stepId === 'professor_pentagon'
+      ) {
+        setToolsMenuOpen(false);
+        setProfProfileName(null);
+        const list = props.plans[props.activePlan] ?? [];
+        const withCatalog =
+          list.find((c) => {
+            const cat = findCatalogEntryForCourse(props.courseCatalog, c);
+            return Boolean(cat && cat.aiStudyTips.length > 4);
+          }) ??
+          list.find((c) => Boolean(findCatalogEntryForCourse(props.courseCatalog, c))) ??
+          list[0];
+        if (withCatalog) {
+          setDetailCourseId(withCatalog.id);
+        } else if (props.courseCatalog[0]) {
+          const seed = props.courseCatalog[0];
+          props.onAddCourse({
+            day: seed.day,
+            period: seed.period,
+            name: seed.title,
+            room: seed.room,
+            prof: seed.professor,
+            credits: seed.credits,
+            colorIdx: 0,
+            grade: 'A+',
+            category: seed.category,
+            courseCode: seed.courseCode,
+            absences: 0,
+            examInfo: seed.examInfo,
+            reviews: seed.userReviews.map((r) => r.comment),
+          });
+        }
+      }
+    };
+    window.addEventListener('komanavi-tutorial-recover', onRecover);
+    return () => window.removeEventListener('komanavi-tutorial-recover', onRecover);
+  }, [props.plans, props.activePlan, props.courseCatalog, props.onAddCourse]);
+
   useOverlayLock(toolsMenuOpen, () => setToolsMenuOpen(false));
   useOverlayLock(importOpen, () => setImportOpen(false));
   useOverlayLock(gpaModalOpen, () => setGpaModalOpen(false));
@@ -191,11 +310,16 @@ export function TimetableChapter(props: TimetableChapterProps) {
     return ordered[0] ?? courses[0] ?? null;
   }, [courses]);
 
+  const allFriendDrafts = useMemo(
+    () => [...FRIEND_TIMETABLE_PRESETS, ...customFriends],
+    [customFriends]
+  );
+
   // Compute Shared Free Periods for #5 Draft Comparison
   const commonFreeSlots = useMemo(() => {
     const myBusy = new Set(courses.map((c) => `${c.day}-${c.period}`));
-    const friend = FRIEND_TIMETABLE_PRESETS.find((f) => f.id === selectedFriendPreset) ?? FRIEND_TIMETABLE_PRESETS[0];
-    const friendBusy = new Set<string>(friend.busyKeys);
+    const friend = allFriendDrafts.find((f) => f.id === selectedFriendPreset) ?? allFriendDrafts[0];
+    const friendBusy = new Set<string>(friend?.busyKeys ?? []);
     const matches: { day: number; period: number; label: string }[] = [];
     for (let d = 0; d < 5; d++) {
       for (let p = 1; p <= 5; p++) {
@@ -206,7 +330,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
       }
     }
     return matches;
-  }, [courses, selectedFriendPreset]);
+  }, [courses, selectedFriendPreset, allFriendDrafts]);
 
   const syllabusList = props.syllabusCourses && props.syllabusCourses.length > 0 ? props.syllabusCourses : RITSUMEI_SYLLABUS;
   const slotSyllabus = addSlot
@@ -561,6 +685,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
             講義検索
           </button>
           <button
+            data-tutorial-target="tutorial-timetable-exam"
             onClick={() => setExamMode(!examMode)}
             className={`px-2.5 py-1.5 rounded-full border text-[10.5px] font-semibold whitespace-nowrap shrink-0 smooth-tap ${
               examMode ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
@@ -587,6 +712,22 @@ export function TimetableChapter(props: TimetableChapterProps) {
           text="講義タップで評価・AI対策を確認できます。取込や保存は右上のメニューから。"
           onDismiss={props.onDismissTip}
         />
+      )}
+
+      {props.accountRoleMode === 'obog' && (
+        <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px]">
+          <span className="font-bold text-[#111111]">🎓 OB/OGモード: 履修実績アーカイブ閲覧中</span>
+          <span className="text-[#71717A] truncate">振り返り・後輩アドバイス用に表示</span>
+        </div>
+      )}
+
+      {totalCredits > props.graduationSettings.capLimit && (
+        <div className="mx-4 mt-2 px-3 py-1.5 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-between gap-2 text-[10.5px]">
+          <span className="font-bold text-[#B91C1C]">
+            ⚠️ Plan {props.activePlan} が履修CAP上限（{props.graduationSettings.capLimit}単位）を
+            {totalCredits - props.graduationSettings.capLimit}単位超過しています
+          </span>
+        </div>
       )}
 
       {/* Next-Class Live HUD Bar */}
@@ -730,7 +871,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                                 {c.actualGrade}
                               </span>
                             )}
-                            {c.absences >= 3 && (
+                            {c.absences >= Math.max(1, (c.maxAbsences ?? 4) - 1) && (
                               <span className="font-num text-[8px] font-bold px-1 rounded bg-[#EF4444] text-[#FFFFFF] shrink-0">
                                 欠{c.absences}
                               </span>
@@ -765,28 +906,94 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   ✕
                 </button>
               </div>
-              <div className="flex items-center gap-1.5">
-                {FRIEND_TIMETABLE_PRESETS.map((fr) => (
-                  <button
-                    key={fr.id}
-                    type="button"
-                    onClick={() => setSelectedFriendPreset(fr.id)}
-                    className={`flex-1 py-2 px-3 rounded-2xl border text-[11px] font-bold smooth-tap ${
-                      selectedFriendPreset === fr.id
-                        ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                        : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
-                    }`}
-                  >
-                    {fr.name}
-                  </button>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {allFriendDrafts.map((fr) => (
+                  <div key={fr.id} className="relative flex items-center shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFriendPreset(fr.id)}
+                      className={`py-2 px-3 rounded-2xl border text-[11px] font-bold smooth-tap ${
+                        selectedFriendPreset === fr.id
+                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
+                      }`}
+                    >
+                      {fr.name}
+                    </button>
+                    {fr.isCustom && (
+                      <button
+                        type="button"
+                        aria-label="削除"
+                        onClick={() => {
+                          const next = customFriends.filter((x) => x.id !== fr.id);
+                          setCustomFriends(next);
+                          if (selectedFriendPreset === fr.id) setSelectedFriendPreset('haruka');
+                          if (typeof window !== 'undefined') {
+                            window.localStorage.setItem(customDraftStorageKey(props.userId), JSON.stringify(next));
+                          }
+                        }}
+                        className="ml-1 w-5 h-5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9px] text-[#71717A]"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                 ))}
+              </div>
+              <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                <div className="text-[10.5px] font-bold text-[#111111]">友だちのドラフトコードを取り込む</div>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    maxLength={14}
+                    value={pasteFriendName}
+                    onChange={(e) => setPasteFriendName(e.target.value)}
+                    placeholder="友だち名 (例: さくら)"
+                    className="w-28 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px]"
+                  />
+                  <input
+                    type="text"
+                    value={pasteDraftInput}
+                    onChange={(e) => setPasteDraftInput(e.target.value)}
+                    placeholder="KOMANAVI-DRAFT:A:0-1,1-2..."
+                    className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 font-num text-[10.5px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parsed = parseKomanaviDraftCode(pasteDraftInput);
+                      if (!parsed) {
+                        props.onToast?.('KOMANAVI-DRAFT:A:0-1,1-2... 形式のコードを貼付してください');
+                        return;
+                      }
+                      const newEntry: FriendDraftPreset = {
+                        id: `custom_${Date.now()}`,
+                        name: `${pasteFriendName.trim() || '友だち'} · Plan ${parsed.planLabel}`,
+                        busyKeys: parsed.busyKeys,
+                        isCustom: true,
+                      };
+                      const next = [...customFriends, newEntry];
+                      setCustomFriends(next);
+                      setSelectedFriendPreset(newEntry.id);
+                      setPasteFriendName('');
+                      setPasteDraftInput('');
+                      if (typeof window !== 'undefined') {
+                        window.localStorage.setItem(customDraftStorageKey(props.userId), JSON.stringify(next));
+                      }
+                      props.onToast?.(`「${newEntry.name}」の空きコマ比較を追加しました`);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0"
+                  >
+                    比較追加
+                  </button>
+                </div>
               </div>
               <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-bold text-[#111111]">共通空きコマ一覧</span>
                   <span className="font-num font-bold text-[#10B981]">{commonFreeSlots.length}コマ合致</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5 max-h-[160px] overflow-y-auto no-scrollbar">
+                <div className="flex flex-wrap gap-1.5 max-h-[140px] overflow-y-auto no-scrollbar">
                   {commonFreeSlots.map((slot) => (
                     <span
                       key={slot.label}
@@ -890,6 +1097,14 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     >
                       {activeCourse.status === 'cancelled' ? '休講中 · 解除' : '休講マーク'}
                     </button>
+                    <a
+                      href={buildGoogleCalendarCourseUrl(props.uni, activeCourse)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
+                    >
+                      📅 Googleカレンダーに追加 ↗
+                    </a>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1013,32 +1228,82 @@ export function TimetableChapter(props: TimetableChapterProps) {
               </div>
             </div>
 
-            <div className="mt-3 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[12px] font-bold text-[#111111]">欠席カウンター</span>
-                  {activeCourse.absences >= 3 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#EF4444]/10 text-[#EF4444] text-[9.5px] font-bold">落単注意</span>
-                  )}
+            <div className="mt-3 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[12px] font-bold text-[#111111]">欠席カウンター</span>
+                    {activeCourse.absences >= Math.max(1, (activeCourse.maxAbsences ?? 4) - 1) && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#EF4444]/10 text-[#EF4444] text-[9.5px] font-bold">
+                        {activeCourse.absences > (activeCourse.maxAbsences ?? 4) ? '上限超過' : '落単注意'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-[#71717A] mt-0.5">
+                    許容上限 {activeCourse.maxAbsences ?? 4}回 · {(activeCourse.maxAbsences ?? 4) + 1}回目で不可リスク
+                  </div>
                 </div>
-                <div className="text-[10.5px] text-[#71717A] mt-0.5">5回で自動F</div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => props.onUpdateCourse(activeCourse.id, { absences: Math.max(0, activeCourse.absences - 1) })}
+                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] font-bold text-[14px] text-[#111111]"
+                  >
+                    −
+                  </button>
+                  <span
+                    className={`font-num text-[13px] font-bold min-w-[46px] text-center ${
+                      activeCourse.absences >= Math.max(1, (activeCourse.maxAbsences ?? 4) - 1)
+                        ? 'text-[#EF4444]'
+                        : 'text-[#111111]'
+                    }`}
+                  >
+                    {activeCourse.absences} / {activeCourse.maxAbsences ?? 4}回
+                  </span>
+                  <button
+                    data-tutorial-target="tutorial-attendance-plus"
+                    onClick={() =>
+                      props.onUpdateCourse(activeCourse.id, {
+                        absences: Math.min((activeCourse.maxAbsences ?? 4) + 2, activeCourse.absences + 1),
+                      })
+                    }
+                    className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] font-bold text-[14px]"
+                  >
+                    ＋
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => props.onUpdateCourse(activeCourse.id, { absences: Math.max(0, activeCourse.absences - 1) })}
-                  className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] font-bold text-[14px] text-[#111111]"
-                >
-                  −
-                </button>
-                <span className={`font-num text-[13px] font-bold min-w-[44px] text-center ${activeCourse.absences >= 3 ? 'text-[#EF4444]' : 'text-[#111111]'}`}>
-                  {activeCourse.absences} / 4回
-                </span>
-                <button
-                  onClick={() => props.onUpdateCourse(activeCourse.id, { absences: Math.min(5, activeCourse.absences + 1) })}
-                  className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] font-bold text-[14px]"
-                >
-                  ＋
-                </button>
+              <div className="space-y-1">
+                <div className="w-full h-1.5 rounded-full bg-[#E4E4E7] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      activeCourse.absences >= Math.max(1, (activeCourse.maxAbsences ?? 4) - 1)
+                        ? 'bg-[#EF4444]'
+                        : 'bg-[#10B981]'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Math.round((activeCourse.absences / Math.max(1, activeCourse.maxAbsences ?? 4)) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                  <span>許容上限設定</span>
+                  <div className="flex items-center gap-1">
+                    {[3, 4, 5, 6].map((lim) => (
+                      <button
+                        key={lim}
+                        type="button"
+                        onClick={() => props.onUpdateCourse(activeCourse.id, { maxAbsences: lim })}
+                        className={`px-1.5 py-0.5 rounded font-num text-[9.5px] font-bold border ${
+                          (activeCourse.maxAbsences ?? 4) === lim
+                            ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                            : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+                        }`}
+                      >
+                        {lim}回
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1098,6 +1363,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    data-tutorial-target="tutorial-prof-profile-btn"
                     onClick={() => setProfProfileName(activeCourse.prof)}
                     className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap smooth-tap"
                   >
@@ -1205,6 +1471,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       {linkedCatalog.aiStudyTips.length > 4 && (
                         <button
                           type="button"
+                          data-tutorial-target="tutorial-past-exam-more"
                           onClick={() => setExamTipsShowAll((v) => !v)}
                           className="w-full py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
                         >
@@ -1224,7 +1491,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
               )}
 
               {/* Personal API AI Tutor */}
-              <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+              <div
+                data-tutorial-target="tutorial-my-ai-tutor"
+                className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] font-bold text-[#111111] truncate">マイAIチューター</span>
                   <span className="text-[10px] font-medium text-[#71717A] whitespace-nowrap shrink-0">
@@ -1409,61 +1679,118 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   <div className="text-[11.5px] font-bold text-[#111111]">
                     在学生レビュー・過去問メモ · {linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length}件
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setReviewWriteOpen(true)}
-                    className="text-[10px] font-bold text-[#111111] underline smooth-tap"
-                  >
-                    15秒ガイドで投稿 ›
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {linkedCatalog && linkedCatalog.userReviews.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setAllReviewsOpen(true)}
+                        className="text-[10px] font-bold text-[#111111] underline smooth-tap"
+                      >
+                        全{linkedCatalog.userReviews.length}件・AI要約 ›
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setReviewWriteOpen(true)}
+                      className="text-[10px] font-bold text-[#111111] underline smooth-tap"
+                    >
+                      15秒ガイドで投稿 ›
+                    </button>
+                  </div>
                 </div>
 
-                {linkedCatalog && linkedCatalog.userReviews.map((rev) => (
-                  <div key={rev.id} className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
-                    <div className="flex items-center justify-between text-[10px] text-[#71717A] font-num">
-                      <span className="font-semibold text-[#111111]">{rev.authorLabel}</span>
-                      <span>
-                        総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
-                      </span>
-                    </div>
-                    <p className="text-[11.5px] text-[#111111] leading-relaxed">{rev.comment}</p>
-                  </div>
-                ))}
+                {linkedCatalog &&
+                  linkedCatalog.userReviews.slice(0, 5).map((rev) => {
+                    const isMine = Boolean(
+                      props.onDeleteCourseReview &&
+                        (rev.isMine || (props.userId && rev.authorUserId === props.userId))
+                    );
+                    return (
+                      <div key={rev.id} className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-[#71717A] font-num">
+                          <span className="font-semibold text-[#111111] truncate">{rev.authorLabel}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span>
+                              総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
+                            </span>
+                            {isMine && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingConfirm({
+                                    title: 'このレビューを削除しますか？',
+                                    message: 'あなたが投稿した授業評価・過去問メモを削除します。',
+                                    confirmLabel: '削除する',
+                                    danger: true,
+                                    onConfirm: () => {
+                                      setPendingConfirm(null);
+                                      props.onDeleteCourseReview?.(linkedCatalog.courseCode, rev.id);
+                                    },
+                                  })
+                                }
+                                className="text-[#EF4444] font-bold underline"
+                              >
+                                削除
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-[11.5px] text-[#111111] leading-relaxed">{rev.comment}</p>
+                      </div>
+                    );
+                  })}
 
-                {(!linkedCatalog || linkedCatalog.userReviews.length === 0) && activeCourse.reviews.map((r, i) => (
+                {linkedCatalog && linkedCatalog.userReviews.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setAllReviewsOpen(true)}
+                    className="w-full py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
+                  >
+                    すべてのレビューを見る（全{linkedCatalog.userReviews.length}件）＆ AI 5項目要約 ›
+                  </button>
+                )}
+
+                {(!linkedCatalog || linkedCatalog.userReviews.length === 0) && activeCourse.reviews.slice(0, 5).map((r, i) => (
                   <div key={i} className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11.5px] text-[#111111] leading-relaxed">
                     {r}
                   </div>
                 ))}
 
                 <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
-                  <div className="text-[11px] font-bold text-[#111111]">授業評価・対策メモを投稿 · リアルタイム反映</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { label: '総合評価', val: revOverall, set: setRevOverall },
-                      { label: '楽単度', val: revEasiness, set: setRevEasiness },
-                      { label: '講義充実度', val: revFulfillment, set: setRevFulfillment },
-                      { label: '課題の少なさ', val: revWorkload, set: setRevWorkload },
-                    ].map((row) => (
-                      <div key={row.label} className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5">
-                        <div className="text-[9.5px] text-[#71717A]">{row.label}</div>
-                        <div className="flex items-center gap-0.5 mt-0.5">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <button
-                              key={star}
-                              type="button"
-                              onClick={() => row.set(star)}
-                              className={`text-[13px] leading-none ${
-                                star <= row.val ? 'text-[#111111]' : 'text-[#D4D4D8]'
-                              }`}
-                            >
-                              ★
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#111111]">授業評価・対策メモを投稿 · {STANDARD_REVIEW_MIN_CHARS}文字以上</span>
+                    <span className={`font-num text-[9.5px] font-semibold ${reviewInput.trim().length >= STANDARD_REVIEW_MIN_CHARS ? 'text-[#059669]' : 'text-[#71717A]'}`}>
+                      {reviewInput.trim().length}/{STANDARD_REVIEW_MIN_CHARS}文字
+                    </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setStarPickerOpen(true)}
+                    className="w-full p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-left transition space-y-1.5 smooth-tap"
+                  >
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="font-bold text-[#111111]">評価スコア設定</span>
+                      <span className="font-bold text-[#111111] underline">タップして星評価を変更 ›</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 font-num text-[10.5px]">
+                      <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+                        <span className="text-[#71717A]">総合評価</span>
+                        <span className="font-bold text-[#111111]">★{revOverall}</span>
+                      </div>
+                      <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+                        <span className="text-[#71717A]">楽単度</span>
+                        <span className="font-bold text-[#111111]">★{revEasiness}</span>
+                      </div>
+                      <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+                        <span className="text-[#71717A]">講義充実</span>
+                        <span className="font-bold text-[#111111]">★{revFulfillment}</span>
+                      </div>
+                      <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
+                        <span className="text-[#71717A]">課題の少なさ</span>
+                        <span className="font-bold text-[#111111]">★{revWorkload}</span>
+                      </div>
+                    </div>
+                  </button>
                   <div className="grid grid-cols-2 gap-1.5">
                     <select
                       value={revAttendance}
@@ -1483,52 +1810,66 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[10.5px]"
                     />
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={reviewInput}
-                      onChange={(e) => setReviewInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && reviewInput.trim()) {
-                          const txt = reviewInput.trim();
+                  <textarea
+                    rows={2}
+                    value={reviewInput}
+                    onChange={(e) => {
+                      setReviewInput(e.target.value);
+                      if (inlineModError) setInlineModError(null);
+                    }}
+                    placeholder={`出題傾向・教授の採点スタイルなど（${STANDARD_REVIEW_MIN_CHARS}文字以上）...`}
+                    className="w-full bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-2 text-[11.5px] focus:outline-none focus:border-[#111111] resize-none"
+                  />
+                  {inlineModError && (
+                    <div className="px-2.5 py-1.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[10.5px] font-semibold text-[#B91C1C]">
+                      {inlineModError}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={inlineChecking}
+                    onClick={async () => {
+                      setInlineModError(null);
+                      setInlineChecking(true);
+                      const check = await moderateCourseReview({
+                        text: reviewInput,
+                        isRewardEvent: false,
+                        byokProvider: props.byokAiProvider,
+                        byokApiKey: getActiveByokKey(),
+                      });
+                      setInlineChecking(false);
+                      if (!check.ok) {
+                        setInlineModError(check.error ?? 'レビュー内容を見直してください。');
+                        return;
+                      }
+                      const txt = reviewInput.trim();
+                      const courseKey = linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name;
+                      const payload = {
+                        overall: revOverall,
+                        easiness: revEasiness,
+                        fulfillment: revFulfillment,
+                        workload: revWorkload,
+                        attendance: revAttendance,
+                        examFormat: revExamFormat,
+                        comment: txt,
+                      };
+                      setPendingConfirm({
+                        title: 'このレビューを投稿しますか？',
+                        message: `${activeCourse.name}の授業評価・対策メモを公開します。`,
+                        confirmLabel: '投稿する',
+                        onConfirm: () => {
+                          setPendingConfirm(null);
                           props.onAddReview(activeCourse.id, txt);
-                          props.onAddCourseReview?.(linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name, {
-                            overall: revOverall,
-                            easiness: revEasiness,
-                            fulfillment: revFulfillment,
-                            workload: revWorkload,
-                            attendance: revAttendance,
-                            examFormat: revExamFormat,
-                            comment: txt,
-                          });
+                          props.onAddCourseReview?.(courseKey, payload);
                           setReviewInput('');
-                        }
-                      }}
-                      placeholder="出題傾向・教授の採点スタイルなど..."
-                      className="flex-1 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] focus:outline-none focus:border-[#111111]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!reviewInput.trim()) return;
-                        const txt = reviewInput.trim();
-                        props.onAddReview(activeCourse.id, txt);
-                        props.onAddCourseReview?.(linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name, {
-                          overall: revOverall,
-                          easiness: revEasiness,
-                          fulfillment: revFulfillment,
-                          workload: revWorkload,
-                          attendance: revAttendance,
-                          examFormat: revExamFormat,
-                          comment: txt,
-                        });
-                        setReviewInput('');
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
-                    >
-                      投稿
-                    </button>
-                  </div>
+                          props.onToast?.('レビューを投稿しました');
+                        },
+                      });
+                    }}
+                    className="w-full py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold disabled:opacity-60 smooth-tap"
+                  >
+                    {inlineChecking ? 'AI内容チェック中...' : '投稿する'}
+                  </button>
                 </div>
               </div>
             </div>
@@ -1538,10 +1879,19 @@ export function TimetableChapter(props: TimetableChapterProps) {
             {/* Fixed Bottom Footer (shrink-0 + Safe Area) */}
             <div className="shrink-0 px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF]">
               <button
-                onClick={() => {
-                  props.onDeleteCourse(activeCourse.id);
-                  setDetailCourseId(null);
-                }}
+                onClick={() =>
+                  setPendingConfirm({
+                    title: `「${activeCourse.name}」を削除しますか？`,
+                    message: `Plan ${props.activePlan} の時間割からこの講義を削除します。`,
+                    confirmLabel: '削除する',
+                    danger: true,
+                    onConfirm: () => {
+                      setPendingConfirm(null);
+                      props.onDeleteCourse(activeCourse.id);
+                      setDetailCourseId(null);
+                    },
+                  })
+                }
                 className="w-full py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#EF4444] text-[12px] font-semibold whitespace-nowrap shrink-0"
               >
                 この講義を削除
@@ -1747,6 +2097,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
+                  data-tutorial-target="tutorial-tools-import-btn"
                   onClick={() => {
                     setToolsMenuOpen(false);
                     setImportOpen(true);
@@ -1787,9 +2138,46 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   </div>
                   <span className="text-[#71717A]">›</span>
                 </button>
+                {props.onCopyPlan && (
+                  <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                    <div className="text-[12px] font-bold text-[#111111]">
+                      📋 別プランから現在の Plan {props.activePlan} へ複製
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={copySourcePlan}
+                        onChange={(e) => setCopySourcePlan(e.target.value as PlanCode)}
+                        className="flex-1 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px] font-bold"
+                      >
+                        {(['A', 'B', 'C', 'D'] as PlanCode[])
+                          .filter((p) => p !== props.activePlan)
+                          .map((p) => (
+                            <option key={p} value={p}>
+                              Plan {p}（{(props.plans[p] ?? []).length}科目）
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const src = copySourcePlan === props.activePlan ? (['A', 'B', 'C', 'D'] as PlanCode[]).find((x) => x !== props.activePlan) ?? 'A' : copySourcePlan;
+                          props.onCopyPlan?.(src, props.activePlan);
+                          setToolsMenuOpen(false);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
+                      >
+                        複製する
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {
+                    if (props.permCalendar === false) {
+                      props.onOpenCalendarSettings?.();
+                      props.onToast?.('マイページでOSカレンダー連携をONにすると自動同期ガイドも有効になります（.ics書き出しを実行します）');
+                    }
                     setToolsMenuOpen(false);
                     exportTimetableIcs(props.uni, courses);
                   }}
@@ -1797,7 +2185,9 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 >
                   <div>
                     <div className="text-[13px] font-bold text-[#111111]">📅 端末OSカレンダーへ出力 (.ics)</div>
-                    
+                    <div className="text-[10.5px] text-[#71717A]">
+                      {props.permCalendar ? 'カレンダー連携 ON · 同期準備完了' : '現在連携OFF（.icsダウンロード可）'}
+                    </div>
                   </div>
                   <span className="text-[#71717A]">›</span>
                 </button>
@@ -1869,6 +2259,8 @@ export function TimetableChapter(props: TimetableChapterProps) {
           userId={props.userId}
           authorLabel={props.authorLabel ?? '在学生'}
           currentStatus={proStatus}
+          byokProvider={props.byokAiProvider}
+          byokApiKey={getActiveByokKey()}
           onSuccess={({ review, nextStatus, rewardUnlocked }) => {
             setProStatus(nextStatus);
             const code = activeCourse.courseCode ?? linkedCatalog?.courseCode;
@@ -1884,6 +2276,51 @@ export function TimetableChapter(props: TimetableChapterProps) {
             }
           }}
           onClose={() => setReviewWriteOpen(false)}
+        />
+      )}
+
+      <StarRatingPickerModal
+        open={starPickerOpen}
+        overall={revOverall}
+        easiness={revEasiness}
+        fulfillment={revFulfillment}
+        workload={revWorkload}
+        onChange={(next) => {
+          setRevOverall(next.overall);
+          setRevEasiness(next.easiness);
+          setRevFulfillment(next.fulfillment);
+          setRevWorkload(next.workload);
+        }}
+        onClose={() => setStarPickerOpen(false)}
+      />
+
+      {activeCourse && linkedCatalog && (
+        <AllCourseReviewsModal
+          open={allReviewsOpen}
+          courseTitle={activeCourse.name}
+          professor={activeCourse.prof}
+          reviews={linkedCatalog.userReviews}
+          currentUserId={props.userId}
+          byokProvider={props.byokAiProvider}
+          byokApiKey={getActiveByokKey()}
+          onDeleteReview={
+            props.onDeleteCourseReview
+              ? (reviewId) => props.onDeleteCourseReview?.(linkedCatalog.courseCode, reviewId)
+              : undefined
+          }
+          onClose={() => setAllReviewsOpen(false)}
+        />
+      )}
+
+      {pendingConfirm && (
+        <ConfirmDialog
+          open
+          title={pendingConfirm.title}
+          message={pendingConfirm.message}
+          confirmLabel={pendingConfirm.confirmLabel}
+          danger={pendingConfirm.danger}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={pendingConfirm.onConfirm}
         />
       )}
 

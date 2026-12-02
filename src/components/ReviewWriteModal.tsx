@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { isReviewBoostEnabled } from '@/config/appMode';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { StarRatingPickerModal } from '@/components/CourseReviewsSheet';
 import { ModalPortal } from '@/components/ModalPortal';
 import {
   loadLocalIineBalance,
@@ -9,8 +12,10 @@ import {
   type ReviewRewardStatus,
 } from '@/lib/iapService';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { EVENT_REVIEW_MIN_CHARS, moderateCourseReview } from '@/lib/reviewGuard';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import type { ByokAiProvider } from '@/types/komanavi';
 
 const ATTENDANCE_CHIPS = ['毎回確認', '時々確認', '課題で代替', '確認なし'] as const;
 const EXAM_FORMAT_CHIPS = ['筆記・持込不可', '筆記・持込可', 'レポート中心', 'テストなし'] as const;
@@ -22,6 +27,8 @@ interface ReviewWriteModalProps {
   userId?: string | null;
   authorLabel: string;
   currentStatus: ReviewRewardStatus;
+  byokProvider?: ByokAiProvider;
+  byokApiKey?: string;
   onSuccess: (result: {
     review: {
       overall: number;
@@ -44,6 +51,8 @@ export function ReviewWriteModal({
   userId,
   authorLabel,
   currentStatus,
+  byokProvider,
+  byokApiKey,
   onSuccess,
   onClose,
 }: ReviewWriteModalProps) {
@@ -54,32 +63,45 @@ export function ReviewWriteModal({
   const [easiness, setEasiness] = useState(4);
   const [fulfillment, setFulfillment] = useState(5);
   const [workload, setWorkload] = useState(4);
+  const [starPopupOpen, setStarPopupOpen] = useState(false);
   const [attendance, setAttendance] = useState<string>(ATTENDANCE_CHIPS[0]);
   const [examFormat, setExamFormat] = useState<string>(EXAM_FORMAT_CHIPS[0]);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [celebrationStock, setCelebrationStock] = useState<number | null>(null);
 
+  const isFirstEventActive = isReviewBoostEnabled() && !currentStatus.rewardClaimed && currentStatus.reviewCount < 3;
+  const requiredChars = isFirstEventActive ? EVENT_REVIEW_MIN_CHARS : 30;
   const trimmedLen = comment.trim().length;
-  const hasRepeatSpam = /(.)\1{5,}/.test(comment.trim());
+  const hasRepeatSpam = /(.)\1{4,}/.test(comment.trim());
 
-  const handleSubmit = async () => {
+  const handleRequestSubmit = async () => {
+    setErrorMsg(null);
+    setSubmitting(true);
+    const mod = await moderateCourseReview({
+      text: comment,
+      isRewardEvent: isFirstEventActive,
+      byokProvider,
+      byokApiKey,
+    });
+    setSubmitting(false);
+    if (!mod.ok) {
+      setErrorMsg(mod.error ?? '入力内容をご確認ください');
+      return;
+    }
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmedSubmit = async () => {
+    setConfirmOpen(false);
     const clean = comment.trim();
-    if (clean.length < 25) {
-      setErrorMsg(`あと${25 - clean.length}文字以上入力してください（現在${clean.length}文字）`);
-      return;
-    }
-    if (/(.)\1{5,}/.test(clean)) {
-      setErrorMsg('同じ文字の6回以上の連続入力は登録できません。');
-      return;
-    }
-
     setErrorMsg(null);
     setSubmitting(true);
 
     let nextCount = currentStatus.reviewCount + 1;
-    let rewardUnlocked = !currentStatus.rewardClaimed && nextCount >= 3;
+    let rewardUnlocked = isReviewBoostEnabled() && !currentStatus.rewardClaimed && nextCount >= 3;
     let paidIineStock = currentStatus.paidIineStock + (rewardUnlocked ? 10 : 0);
 
     if (
@@ -123,18 +145,21 @@ export function ReviewWriteModal({
       }
     }
 
-    const curBal = loadLocalIineBalance();
+    const curBal = loadLocalIineBalance(userId);
     const targetPaidStock = rewardUnlocked
       ? Math.max(paidIineStock, curBal.paidIineStock + 10)
       : Math.max(paidIineStock, curBal.paidIineStock);
 
-    const nextStatus = saveLocalReviewRewardStatus({
-      reviewCount: nextCount,
-      rewardClaimed: currentStatus.rewardClaimed || rewardUnlocked || nextCount >= 3,
-      paidIineStock: targetPaidStock,
-    });
+    const nextStatus = saveLocalReviewRewardStatus(
+      {
+        reviewCount: nextCount,
+        rewardClaimed: currentStatus.rewardClaimed || rewardUnlocked || nextCount >= 3,
+        paidIineStock: targetPaidStock,
+      },
+      userId
+    );
     if (rewardUnlocked) {
-      saveLocalIineBalance({ paidIineStock: targetPaidStock });
+      saveLocalIineBalance({ paidIineStock: targetPaidStock }, userId);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('komanavi-iine-balance-changed', {
@@ -176,8 +201,10 @@ export function ReviewWriteModal({
                 </h3>
                 <p className="text-[10.5px] text-[#71717A]">
                   {celebrationStock !== null
-                    ? '3件のレビュー投稿を達成しました'
-                    : '星評価と1タップ条件を選んで15秒で投稿'}
+                    ? '初回3件のレビュー投稿を達成しました'
+                    : isFirstEventActive
+                      ? '50文字以上の実体験レビュー（初回特典イベント対象）'
+                      : '30文字以上の実体験レビュー・星評価を選んで投稿'}
                 </p>
               </div>
               <button
@@ -203,7 +230,7 @@ export function ReviewWriteModal({
                 <p className="text-[11.5px] text-[#71717A] leading-relaxed">
                   現在の購入ストック: <span className="font-num font-bold text-[#111111]">{celebrationStock}回</span>
                   <br />
-                  翌日リセット対象外の永久ストックとして加算されました。
+                  翌日リセット対象外の永久ストックとして加算されました（獲得は初回1回限定）。
                 </p>
                 <button
                   type="button"
@@ -215,30 +242,30 @@ export function ReviewWriteModal({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { label: '総合評価', val: overall, set: setOverall },
-                    { label: '楽単度', val: easiness, set: setEasiness },
-                    { label: '講義充実度', val: fulfillment, set: setFulfillment },
-                    { label: '課題の少なさ', val: workload, set: setWorkload },
-                  ].map((row) => (
-                    <div key={row.label} className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                      <div className="text-[9.5px] text-[#71717A]">{row.label}</div>
-                      <div className="flex items-center gap-0.5 mt-1">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                          <button
-                            key={star}
-                            type="button"
-                            onClick={() => row.set(star)}
-                            className={`text-[15px] leading-none ${star <= row.val ? 'text-[#111111]' : 'text-[#D4D4D8]'}`}
-                          >
-                            ★
-                          </button>
-                        ))}
+                {/* Clickable Star Box opening large tactile Star Picker Popup */}
+                <button
+                  type="button"
+                  onClick={() => setStarPopupOpen(true)}
+                  className="w-full p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] text-left space-y-2 transition smooth-tap"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-[#111111]">星評価（タップして変更）</span>
+                    <span className="text-[10px] font-bold text-[#71717A]">大きな画面で選ぶ ›</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-center">
+                    {[
+                      { label: '総合', val: overall },
+                      { label: '楽単', val: easiness },
+                      { label: '充実', val: fulfillment },
+                      { label: '課題少', val: workload },
+                    ].map((row) => (
+                      <div key={row.label} className="py-1.5 px-1 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7]">
+                        <div className="text-[9px] text-[#71717A]">{row.label}</div>
+                        <div className="font-num text-[11.5px] font-bold text-[#111111]">★ {row.val}</div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                </button>
 
                 <div className="space-y-1.5">
                   <div className="text-[10.5px] font-bold text-[#71717A]">出席確認（1タップ選択）</div>
@@ -282,19 +309,21 @@ export function ReviewWriteModal({
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[10px]">
-                    <span className="font-bold text-[#71717A]">受講コメント（25文字以上）</span>
-                    <span className={`font-num font-bold ${trimmedLen >= 25 && !hasRepeatSpam ? 'text-[#10B981]' : 'text-[#71717A]'}`}>
-                      {trimmedLen} / 25文字
+                    <span className="font-bold text-[#71717A]">
+                      受講コメント（{requiredChars}文字以上 · AI審査対応）
+                    </span>
+                    <span className={`font-num font-bold ${trimmedLen >= requiredChars && !hasRepeatSpam ? 'text-[#10B981]' : 'text-[#71717A]'}`}>
+                      {trimmedLen} / {requiredChars}文字
                     </span>
                   </div>
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={comment}
                     onChange={(e) => {
                       setComment(e.target.value);
                       if (errorMsg) setErrorMsg(null);
                     }}
-                    placeholder="試験の難易度、出席の厳しさ、課題の量などを具体的に記入..."
+                    placeholder="試験の傾向、出席の厳しさ、課題のボリュームや対策のポイントなどを具体的に記入..."
                     className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-2.5 text-[11.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] resize-none"
                   />
                 </div>
@@ -308,16 +337,40 @@ export function ReviewWriteModal({
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={() => void handleSubmit()}
+                  onClick={() => void handleRequestSubmit()}
                   className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold disabled:opacity-50 smooth-tap"
                 >
-                  {submitting ? '送信中...' : 'レビューを投稿する'}
+                  {submitting ? 'AI内容確認中...' : 'レビューを投稿する'}
                 </button>
               </>
             )}
           </div>
         </div>
       </div>
+
+      <StarRatingPickerModal
+        open={starPopupOpen}
+        overall={overall}
+        easiness={easiness}
+        fulfillment={fulfillment}
+        workload={workload}
+        onChange={(next) => {
+          setOverall(next.overall);
+          setEasiness(next.easiness);
+          setFulfillment(next.fulfillment);
+          setWorkload(next.workload);
+        }}
+        onClose={() => setStarPopupOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="授業レビューを投稿しますか？"
+        message={`「${courseTitle}」に実体験レビュー・過去問メモを投稿します。`}
+        confirmLabel="投稿する"
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => void handleConfirmedSubmit()}
+      />
     </ModalPortal>
   );
 }

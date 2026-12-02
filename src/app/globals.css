@@ -396,6 +396,20 @@ html[data-theme="dark"] .komanavi-leaflet .leaflet-control-attribution {
 html[data-theme="dark"] svg[aria-label*="消滅"] circle:nth-of-type(2) {
   stroke: #FDE68A !important;
 }
+html[data-theme="dark"] .komanavi-radar-svg polygon:not(:last-of-type),
+html[data-theme="dark"] .komanavi-radar-svg line {
+  stroke: rgba(255, 255, 255, 0.2) !important;
+}
+html[data-theme="dark"] .komanavi-radar-svg polygon:last-of-type {
+  fill: rgba(134, 239, 172, 0.2) !important;
+  stroke: #86EFAC !important;
+}
+html[data-theme="dark"] .komanavi-radar-svg circle {
+  fill: #86EFAC !important;
+}
+html[data-theme="dark"] .komanavi-radar-svg text {
+  fill: #F3F5F8 !important;
+}
 
 /* ── Dark mode: global button press highlight ───────────────────────────── */
 html[data-theme="dark"] button {
@@ -410,6 +424,24 @@ html[data-theme="dark"] button:focus-visible {
   outline: 1.5px solid rgba(253, 230, 138, 0.48);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(253, 230, 138, 0.10);
+}
+
+/* ── Smooth Interactive Tutorial Pulse Glow ─────────────────────────────── */
+@keyframes tutorialGlow {
+  0%, 100% {
+    outline-color: rgba(16, 185, 129, 0.95);
+    filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.45));
+  }
+  50% {
+    outline-color: rgba(52, 211, 153, 1);
+    filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.72));
+  }
+}
+
+.tutorial-glow-pulse {
+  outline: 2.5px solid #10B981;
+  outline-offset: 2px;
+  animation: tutorialGlow 1.9s ease-in-out infinite;
 }
 
 /* ── Native App Safe Area Utilities ────────────────────────────────────── */

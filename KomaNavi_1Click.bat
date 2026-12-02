@@ -1,112 +1,45 @@
 @echo off
-setlocal enabledelayedexpansion
-chcp 65001 >nul
 cd /d "%~dp0"
-
-echo ============================================================================
-echo   KomaNavi v11.0 - 1-Click Autonomous Launcher
-echo ============================================================================
-
-REM 1. Auto-detect Python (python / py -3 / py)
-set "PY_CMD="
-where python >nul 2>nul
-if %errorlevel%==0 (
-    set "PY_CMD=python"
-) else (
-    where py >nul 2>nul
-    if %errorlevel%==0 (
-        py -3 -c "import sys" >nul 2>nul
-        if !errorlevel!==0 (
-            set "PY_CMD=py -3"
-        ) else (
-            set "PY_CMD=py"
-        )
-    )
-)
-
-if "%PY_CMD%"=="" (
-    echo [ERROR] Python 3.11+ was not found in PATH. Please install Python first.
-    goto :END
-)
-echo [INFO] Detected Python: %PY_CMD%
-
-REM 2. Safe Git sync (fetch + ff-only pull; continue with local code on conflict/offline)
-where git >nul 2>nul
-if %errorlevel%==0 (
-    echo [GIT] Checking latest updates from origin/main...
-    git fetch origin main --quiet
-    if !errorlevel!==0 (
-        git pull --ff-only origin main
-        if !errorlevel!==0 (
-            echo [WARN] Fast-forward pull skipped due to local changes or divergence. Continuing with local code...
-        ) else (
-            echo [GIT] Repository is up to date with origin/main.
-        )
-    ) else (
-        echo [WARN] git fetch failed (offline or remote unreachable). Continuing with local code...
-    )
-) else (
-    echo [WARN] git not found. Continuing with local code...
-)
-
-REM 3. Run KomaNavi v13.10 Launcher (CLI pass-through OR 1-Click Menu)
-echo.
-if not "%~1"=="" (
-    %PY_CMD% -u scripts\komanavi_launcher.py %*
-    set "EXIT_CODE=%errorlevel%"
-    goto :DONE_MSG
-)
+if not exist "data" mkdir "data"
 
 :MENU
 echo ============================================================================
-echo   KomaNavi v13.10 - 1-Click Parallel Launcher Menu
+echo   KomaNavi v13.10 - 1-Click ÃÊ°í¼Ó ·±Ã³ (8-Shard º´·Ä)
+echo   * ½ÇÇà Àü ÀÏº» VPN ON + ÀýÀü ¸ðµå OFF È®ÀÎ
 echo ============================================================================
-echo   [1] 49ê°œêµ 4-Shard ì´ˆê³ ì† ë³‘ë ¬ í’€ í¬ë¡¤ë§ (ë¡œì»¬ ë¬´ì œí•œ, 4ê°œ ì°½ ìžë™ ë™ì‹œ ì‹¤í–‰)
-echo   [2] í•´ì™¸ì°¨ë‹¨ 5ê°œêµ(waseda,toyo,kyushu,tus,kumamoto)ë§Œ ì§‘ì¤‘ ìˆ˜ì§‘
-echo   [3] ìƒì„¸ ê´€ë¦¬ ë©”ë‰´ (ìƒíƒœíŒ / ìž¬ì‹œë„ í / v8 ì •ì œ / self-test)
-echo   [0] ì¢…ë£Œ
+echo   [1] 49°³±³ ÀüÃ¼ ÃÊ°í¼Ó Ç® Å©·Ñ¸µ (8°³ Ã¢ º´·Ä / ±âº»°ª - Enter)
+echo   [2] ÇØ¿ÜÂ÷´Ü 5°³±³¸¸ ÁýÁß ¼öÁý (waseda, toyo, kyushu, tus, kumamoto)
+echo   [3] 49°³±³ ºü¸¥ ÁõºÐ ¾÷µ¥ÀÌÆ® (8°³ Ã¢ / ¹Ù²ï ´ëÇÐ¸¸ °»½Å)
+echo   [4] »ó¼¼ °ü¸® ¸Þ´º (DB ÇöÈ²ÆÇ / Àç½Ãµµ Å¥ / self-test)
+echo   [0] Á¾·á
 echo ----------------------------------------------------------------------------
-set /p "MENU_CHOICE=ë©”ë‰´ ë²ˆí˜¸ë¥¼ ì„ íƒí•˜ì„¸ìš” [0-3]: "
+set "C=1"
+set /p "C=¹øÈ£ ÀÔ·Â ÈÄ Enter (±âº» 1): "
+if "%C%"=="1" goto RUN_FULL
+if "%C%"=="2" goto RUN_5
+if "%C%"=="3" goto RUN_INCR
+if "%C%"=="4" goto RUN_ADV
+if "%C%"=="0" goto END
+goto MENU
 
-if "%MENU_CHOICE%"=="1" (
-    echo.
-    echo [START] 4-Shard ë³‘ë ¬ í’€ í¬ë¡¤ë§ 4ê°œ ì°½ì„ ë™ì‹œì— ì‹œìž‘í•©ë‹ˆë‹¤... (ê° ì°½ì€ ëŒ€í•™ë³„ 100ê±´ ì²­í¬ ì‹¤ì‹œê°„ ì ìž¬)
-    start "KomaNavi Shard 0/4" /D "%~dp0" cmd /k "%PY_CMD% -u scripts\komanavi_launcher.py --auto-crawl --shard-index 0 --shard-total 4 --exclude tsukuba --max-univ-seconds 0 --force-full --shard-output data\shard_result_0.json"
-    start "KomaNavi Shard 1/4" /D "%~dp0" cmd /k "%PY_CMD% -u scripts\komanavi_launcher.py --auto-crawl --shard-index 1 --shard-total 4 --exclude tsukuba --max-univ-seconds 0 --force-full --shard-output data\shard_result_1.json"
-    start "KomaNavi Shard 2/4" /D "%~dp0" cmd /k "%PY_CMD% -u scripts\komanavi_launcher.py --auto-crawl --shard-index 2 --shard-total 4 --exclude tsukuba --max-univ-seconds 0 --force-full --shard-output data\shard_result_2.json"
-    start "KomaNavi Shard 3/4" /D "%~dp0" cmd /k "%PY_CMD% -u scripts\komanavi_launcher.py --auto-crawl --shard-index 3 --shard-total 4 --exclude tsukuba --max-univ-seconds 0 --force-full --shard-output data\shard_result_3.json"
-    set "EXIT_CODE=0"
-    goto :DONE_MSG
-)
+:RUN_FULL
+for /L %%i in (0,1,7) do start "KomaNavi Full %%i/8" /D "%~dp0" cmd /k "chcp 65001 >nul && python -u scripts\komanavi_launcher.py --auto-crawl --year 2026 --shard-index %%i --shard-total 8 --exclude omu --max-univ-seconds 0 --force-full --shard-output data\shard_result_%%i.json"
+goto END
 
-if "%MENU_CHOICE%"=="2" (
-    echo.
-    echo [START] í•´ì™¸ì°¨ë‹¨ 5ê°œêµ ì§‘ì¤‘ ìˆ˜ì§‘ ì‹œìž‘ (waseda, toyo, kyushu, tus, kumamoto)...
-    %PY_CMD% -u scripts\komanavi_launcher.py --auto-crawl --univs waseda,toyo,kyushu,tus,kumamoto --max-univ-seconds 0 --force-full
-    set "EXIT_CODE=%errorlevel%"
-    goto :DONE_MSG
-)
+:RUN_5
+chcp 65001 >nul
+python -u scripts\komanavi_launcher.py --auto-crawl --year 2026 --univs waseda,toyo,kyushu,tus,kumamoto --max-univ-seconds 0 --force-full
+pause
+goto END
 
-if "%MENU_CHOICE%"=="3" (
-    %PY_CMD% -u scripts\komanavi_launcher.py
-    set "EXIT_CODE=%errorlevel%"
-    goto :DONE_MSG
-)
+:RUN_INCR
+for /L %%i in (0,1,7) do start "KomaNavi Incr %%i/8" /D "%~dp0" cmd /k "chcp 65001 >nul && python -u scripts\komanavi_launcher.py --auto-crawl --year 2026 --shard-index %%i --shard-total 8 --exclude omu --max-univ-seconds 0 --preflight-skip --shard-output data\shard_result_%%i.json"
+goto END
 
-if "%MENU_CHOICE%"=="0" (
-    set "EXIT_CODE=0"
-    goto :END
-)
-
-echo ì˜¬ë°”ë¥¸ ë²ˆí˜¸(0-3)ë¥¼ ìž…ë ¥í•´ ì£¼ì„¸ìš”.
-echo.
-goto :MENU
-
-:DONE_MSG
-echo.
-echo [INFO] Launcher exited with code %EXIT_CODE%.
+:RUN_ADV
+chcp 65001 >nul
+python -u scripts\komanavi_launcher.py
+pause
+goto END
 
 :END
-echo.
-pause
-endlocal

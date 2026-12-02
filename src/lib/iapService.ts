@@ -1,6 +1,7 @@
 'use client';
 
 import { Capacitor } from '@capacitor/core';
+import { isIapEnabled } from '@/config/appMode';
 import { recordLikePackPurchase } from '@/lib/liveLocationAndPush';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
@@ -9,9 +10,14 @@ const RC_ANDROID_KEY = process.env.NEXT_PUBLIC_REVENUECAT_ANDROID_KEY ?? '';
 const LOCAL_REVIEW_STATUS_KEY = 'komanavi_review_iine_reward_v2';
 const LOCAL_IINE_LEDGER_KEY = 'komanavi_iine_balance_v2';
 
-export const DAILY_FREE_IINE_LIMIT = 10;
+export const DAILY_FREE_IINE_LIMIT = 5;
+export const MVP_DAILY_FREE_IINE_LIMIT = 20;
 export const SUPER_IINE_COST = 3;
 export const NORMAL_IINE_COST = 1;
+
+export function getActiveDailyFreeLikeLimit(): number {
+  return isIapEnabled() ? DAILY_FREE_IINE_LIMIT : MVP_DAILY_FREE_IINE_LIMIT;
+}
 
 export function getJstResetCountdownLabel(now = new Date()): string {
   const jstStr = new Intl.DateTimeFormat('en-GB', {
@@ -80,12 +86,18 @@ export function getTokyoDateStr(now = new Date()): string {
   }).format(now);
 }
 
-export function loadLocalReviewRewardStatus(): ReviewRewardStatus {
+function scopedStorageKey(baseKey: string, userId?: string | null): string {
+  const clean = (userId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+  return clean ? `${baseKey}_${clean}` : baseKey;
+}
+
+export function loadLocalReviewRewardStatus(userId?: string | null): ReviewRewardStatus {
   if (typeof window === 'undefined') {
     return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
   }
+  const key = scopedStorageKey(LOCAL_REVIEW_STATUS_KEY, userId);
   try {
-    const raw = window.localStorage.getItem(LOCAL_REVIEW_STATUS_KEY);
+    const raw = window.localStorage.getItem(key) ?? (userId ? window.localStorage.getItem(LOCAL_REVIEW_STATUS_KEY) : null);
     if (!raw) return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
     const parsed = JSON.parse(raw) as Partial<ReviewRewardStatus>;
     return {
@@ -98,8 +110,11 @@ export function loadLocalReviewRewardStatus(): ReviewRewardStatus {
   }
 }
 
-export function saveLocalReviewRewardStatus(status: Partial<ReviewRewardStatus>): ReviewRewardStatus {
-  const prev = loadLocalReviewRewardStatus();
+export function saveLocalReviewRewardStatus(
+  status: Partial<ReviewRewardStatus>,
+  userId?: string | null
+): ReviewRewardStatus {
+  const prev = loadLocalReviewRewardStatus(userId);
   const next: ReviewRewardStatus = {
     reviewCount: status.reviewCount ?? prev.reviewCount,
     rewardClaimed: status.rewardClaimed ?? prev.rewardClaimed,
@@ -107,7 +122,7 @@ export function saveLocalReviewRewardStatus(status: Partial<ReviewRewardStatus>)
   };
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(LOCAL_REVIEW_STATUS_KEY, JSON.stringify(next));
+      window.localStorage.setItem(scopedStorageKey(LOCAL_REVIEW_STATUS_KEY, userId), JSON.stringify(next));
     } catch {
       // ignore storage quota errors
     }
@@ -116,7 +131,7 @@ export function saveLocalReviewRewardStatus(status: Partial<ReviewRewardStatus>)
 }
 
 export async function fetchReviewRewardStatus(userId?: string | null): Promise<ReviewRewardStatus> {
-  const local = loadLocalReviewRewardStatus();
+  const local = loadLocalReviewRewardStatus(userId);
   if (!isSupabaseConfigured || !supabase || !userId) {
     return local;
   }
@@ -128,11 +143,14 @@ export async function fetchReviewRewardStatus(userId?: string | null): Promise<R
         review_reward_claimed?: boolean;
         paid_iine_stock?: number;
       };
-      return saveLocalReviewRewardStatus({
-        reviewCount: Math.max(local.reviewCount, Number(row.review_count ?? 0)),
-        rewardClaimed: Boolean(row.review_reward_claimed) || local.rewardClaimed,
-        paidIineStock: Number(row.paid_iine_stock ?? local.paidIineStock),
-      });
+      return saveLocalReviewRewardStatus(
+        {
+          reviewCount: Math.max(local.reviewCount, Number(row.review_count ?? 0)),
+          rewardClaimed: Boolean(row.review_reward_claimed) || local.rewardClaimed,
+          paidIineStock: Number(row.paid_iine_stock ?? local.paidIineStock),
+        },
+        userId
+      );
     }
   } catch {
     // safe fallback
@@ -147,13 +165,14 @@ export interface IineBalanceSnapshot {
   welcomePackPurchased: boolean;
 }
 
-export function loadLocalIineBalance(): IineBalanceSnapshot {
+export function loadLocalIineBalance(userId?: string | null): IineBalanceSnapshot {
   const today = getTokyoDateStr();
   if (typeof window === 'undefined') {
     return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
   }
+  const key = scopedStorageKey(LOCAL_IINE_LEDGER_KEY, userId);
   try {
-    const raw = window.localStorage.getItem(LOCAL_IINE_LEDGER_KEY);
+    const raw = window.localStorage.getItem(key) ?? (userId ? window.localStorage.getItem(LOCAL_IINE_LEDGER_KEY) : null);
     if (!raw) return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
     const parsed = JSON.parse(raw) as Partial<IineBalanceSnapshot>;
     const isSameDay = parsed.dailyFreeDate === today;
@@ -168,8 +187,11 @@ export function loadLocalIineBalance(): IineBalanceSnapshot {
   }
 }
 
-export function saveLocalIineBalance(snap: Partial<IineBalanceSnapshot>): IineBalanceSnapshot {
-  const prev = loadLocalIineBalance();
+export function saveLocalIineBalance(
+  snap: Partial<IineBalanceSnapshot>,
+  userId?: string | null
+): IineBalanceSnapshot {
+  const prev = loadLocalIineBalance(userId);
   const next: IineBalanceSnapshot = {
     dailyFreeUsed: Math.max(0, snap.dailyFreeUsed ?? prev.dailyFreeUsed),
     dailyFreeDate: getTokyoDateStr(),
@@ -178,7 +200,7 @@ export function saveLocalIineBalance(snap: Partial<IineBalanceSnapshot>): IineBa
   };
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(LOCAL_IINE_LEDGER_KEY, JSON.stringify(next));
+      window.localStorage.setItem(scopedStorageKey(LOCAL_IINE_LEDGER_KEY, userId), JSON.stringify(next));
     } catch {
       // ignore
     }
@@ -239,11 +261,11 @@ export async function consumeIineAtomic(params: {
     }
   }
 
-  const freeLeft = Math.max(0, DAILY_FREE_IINE_LIMIT - params.currentFreeUsed);
+  const freeLeft = Math.max(0, getActiveDailyFreeLikeLimit() - params.currentFreeUsed);
   if (freeLeft + params.currentPaidStock < cost) {
     return {
       ok: false,
-      needPack: true,
+      needPack: isIapEnabled(),
       dailyFreeUsed: params.currentFreeUsed,
       paidIineStock: params.currentPaidStock,
       cost,
@@ -275,7 +297,7 @@ async function getPurchasesModule() {
 }
 
 export async function initRevenueCat(appUserID?: string): Promise<void> {
-  if (rcConfigured || !Capacitor.isNativePlatform()) return;
+  if (!isIapEnabled() || rcConfigured || !Capacitor.isNativePlatform()) return;
   const apiKey = Capacitor.getPlatform() === 'ios' ? RC_IOS_KEY : RC_ANDROID_KEY;
   if (!apiKey) return;
   const Purchases = await getPurchasesModule();
@@ -296,6 +318,9 @@ export async function purchaseLikePackNative(params: {
   productId: string;
   likesGranted: number;
 }): Promise<{ ok: boolean; transactionId?: string; paidIineStock?: number; error?: string }> {
+  if (!isIapEnabled()) {
+    return { ok: false, error: '現在はMVP公開中のため課金機能は停止しています' };
+  }
   const Purchases = await getPurchasesModule();
 
   if (Purchases && rcConfigured) {
