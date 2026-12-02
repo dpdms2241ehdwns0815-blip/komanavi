@@ -28,6 +28,7 @@ from lib.crawler_engines import (  # noqa: E402
     SessionHttpEngine,
     is_allowed_academic_url,
     resolve_page_limit,
+    run_with_transient_retry,
 )
 
 UNIV_ID = "nihon"
@@ -36,14 +37,14 @@ GRADE = "B"
 LAW_ENTRY_URL = "https://syllabus.law.nihon-u.ac.jp/law/SDT_SSC.aspx?n=4"
 
 
-def crawl_courses(
-    year: str = "2026",
-    max_faculties: int = 0,
-    max_pages: int = 0,
-    max_details: int = 0,
-    delay: float = 0.8,
-    dry_run: bool = False,
-    existing_codes: Optional[Set[str]] = None,
+def _crawl_nihon_once(
+    year: str,
+    max_faculties: int,
+    max_pages: int,
+    max_details: int,
+    delay: float,
+    dry_run: bool,
+    existing_codes: Optional[Set[str]],
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from playwright.sync_api import sync_playwright
 
@@ -52,7 +53,8 @@ def crawl_courses(
     existing = existing_codes or set()
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": LAW_ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
-    details_done = 0
+    http_engine = SessionHttpEngine(delay_sec=delay)
+    details_remaining = eff_details
 
     browser = None
     context = None
@@ -91,26 +93,40 @@ def crawl_courses(
                     page.select_option("select[name='ddl_Type_Mandatory_Selection_1']", div_val)
                     page.wait_for_timeout(1200)
                 page.locator("#button_Search, input[value*='検索']").first.click()
+                try:
+                    page.wait_for_load_state("domcontentloaded", timeout=15000)
+                except Exception:
+                    pass
                 page.wait_for_timeout(2500)
 
+                if http_engine.session is not None:
+                    for ck in context.cookies():
+                        http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck.get("domain") or "")
+
                 guard = PaginationGuard(max_pages=page_limit)
+                div_new: List[Dict[str, Any]] = []
                 for pg in range(1, page_limit + 1):
-                    raw_rows = page.evaluate(
-                        """(cap) => {
-                            const out = [];
-                            for (const tr of document.querySelectorAll('table tr')) {
-                                const a = tr.querySelector('a[href*="SDT_SVV.aspx"]');
-                                if (!a) continue;
-                                out.push({
-                                    cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
-                                    title: (a.innerText || '').trim(),
-                                    href: a.getAttribute('href') || ''
-                                });
-                                if (cap > 0 && out.length >= cap) break;
-                            }
-                            return out;
-                        }""",
-                        30 if (dry_run and max_pages == 1) else 0,
+                    raw_rows = run_with_transient_retry(
+                        lambda: page.evaluate(
+                            """(cap) => {
+                                const out = [];
+                                for (const tr of document.querySelectorAll('table tr')) {
+                                    const a = tr.querySelector('a[href*="SDT_SVV.aspx"]');
+                                    if (!a) continue;
+                                    out.push({
+                                        cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
+                                        title: (a.innerText || '').trim(),
+                                        href: a.getAttribute('href') || ''
+                                    });
+                                    if (cap > 0 && out.length >= cap) break;
+                                }
+                                return out;
+                            }""",
+                            30 if (dry_run and max_pages == 1) else 0,
+                        ),
+                        max_retries=1,
+                        wait_sec=2.0,
+                        label="nihon_eval",
                     )
                     rows: List[Dict[str, Any]] = []
                     for item in raw_rows:
@@ -147,19 +163,35 @@ def crawl_courses(
                         break
                     diag["pages_crawled"] += 1
                     for r in rows:
-                        collected[r["course_code"]] = r
+                        if r["course_code"] not in collected:
+                            collected[r["course_code"]] = r
+                            div_new.append(r)
 
                     nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
                     if pg >= page_limit or nxt.count() == 0:
                         break
                     try:
                         nxt.first.click()
+                        try:
+                            page.wait_for_load_state("domcontentloaded", timeout=15000)
+                        except Exception:
+                            pass
                         time.sleep(max(delay, 0.8))
                         page.wait_for_timeout(1800)
                     except Exception:
                         break
 
+                if div_new and (eff_details == 0 or details_remaining > 0):
+                    batch_cap = details_remaining if eff_details > 0 else 0
+                    base.enrich_courses_http(http_engine, div_new, delay_sec=delay, existing_codes=existing, max_details=batch_cap)
+                    if eff_details > 0:
+                        details_remaining = max(0, details_remaining - len(div_new))
+
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+            try:
+                diag["raw_html"] = (page.content() or "")[:20480]
+            except Exception:
+                diag["raw_html"] = diag["body_snippet"]
     finally:
         for obj in (context, browser):
             if obj is not None:
@@ -168,11 +200,24 @@ def crawl_courses(
                 except Exception:
                     pass
 
-    courses = list(collected.values())
-    if courses:
-        http_engine = SessionHttpEngine(delay_sec=delay)
-        base.enrich_courses_http(http_engine, courses, delay_sec=delay, existing_codes=existing, max_details=eff_details)
-    return courses, diag
+    return list(collected.values()), diag
+
+
+def crawl_courses(
+    year: str = "2026",
+    max_faculties: int = 0,
+    max_pages: int = 0,
+    max_details: int = 0,
+    delay: float = 0.8,
+    dry_run: bool = False,
+    existing_codes: Optional[Set[str]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    return run_with_transient_retry(
+        lambda: _crawl_nihon_once(year, max_faculties, max_pages, max_details, delay, dry_run, existing_codes),
+        max_retries=1,
+        wait_sec=5.0,
+        label=UNIV_ID,
+    )
 
 
 def run_self_test() -> None:

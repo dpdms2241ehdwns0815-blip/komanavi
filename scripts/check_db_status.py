@@ -27,6 +27,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+from lib.crawler_engines import resolve_db_university_id  # noqa: E402
 from lib.db_skip_helper import get_supabase_env  # noqa: E402
 
 REGISTRY_PATH = os.path.join(SCRIPT_DIR, "komanavi_verified_urls_50.json")
@@ -111,13 +112,14 @@ def main() -> None:
     rows = []
     for u in univs:
         uid = u["id"]
-        tot = _count_rows(base_url, key, "courses", {"university_id": f"eq.{uid}", "academic_year": f"eq.{args.year}"})
+        db_uid = resolve_db_university_id(uid)
+        tot = _count_rows(base_url, key, "courses", {"university_id": f"eq.{db_uid}", "academic_year": f"eq.{args.year}"})
         st = (
             _count_rows(
                 base_url,
                 key,
                 "courses",
-                {"university_id": f"eq.{uid}", "academic_year": f"eq.{args.year}", "syllabus_storage_path": "not.is.null"},
+                {"university_id": f"eq.{db_uid}", "academic_year": f"eq.{args.year}", "syllabus_storage_path": "not.is.null"},
             )
             if tot > 0
             else 0

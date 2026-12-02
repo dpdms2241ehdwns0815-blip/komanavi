@@ -22,7 +22,7 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
-from lib.crawler_engines import PaginationGuard, SessionHttpEngine  # noqa: E402
+from lib.crawler_engines import PaginationGuard, SessionHttpEngine, run_with_transient_retry  # noqa: E402
 
 UNIV_ID = "rikkyo"
 ENGINE_NAME = "php_web_syllabus"
@@ -85,9 +85,22 @@ def crawl_courses(
         pass
 
     pg = 1
+    existing = existing_codes or set()
+    pending_enrich: List[Dict[str, Any]] = []
+    details_remaining = max_details
+
     while True:
         url = f"https://sy.rikkyo.ac.jp/web/web_search_show.php?search=show&nendo={year}&page={pg}&t_mode=sp&template=t1"
-        status, final_url, html, _ = engine.fetch(url)
+        try:
+            status, final_url, html, _ = run_with_transient_retry(
+                lambda u=url: engine.fetch(u),
+                max_retries=1,
+                wait_sec=3.0,
+                label=f"rikkyo_p{pg}",
+            )
+        except Exception as exc:
+            diag["body_snippet"] = str(exc)[:500]
+            break
         diag.update({"http_status": status, "final_url": final_url, "body_snippet": html[:500]})
         if status >= 400:
             break
@@ -96,14 +109,26 @@ def crawl_courses(
             break
         diag["pages_crawled"] = guard.pages_seen
         for r in rows:
-            collected[r["course_code"]] = r
+            if r["course_code"] not in collected:
+                collected[r["course_code"]] = r
+                pending_enrich.append(r)
+
+        if len(pending_enrich) >= 100 and (max_details == 0 or details_remaining > 0):
+            batch_cap = details_remaining if max_details > 0 else 0
+            base.enrich_courses_http(engine, pending_enrich, delay_sec=delay, existing_codes=existing, max_details=batch_cap)
+            if max_details > 0:
+                details_remaining = max(0, details_remaining - len(pending_enrich))
+            pending_enrich.clear()
+
         pg += 1
         if delay > 0:
             time.sleep(delay)
 
-    courses = list(collected.values())
-    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes or set(), max_details=max_details)
-    return courses, diag
+    if pending_enrich and (max_details == 0 or details_remaining > 0):
+        batch_cap = details_remaining if max_details > 0 else 0
+        base.enrich_courses_http(engine, pending_enrich, delay_sec=delay, existing_codes=existing, max_details=batch_cap)
+
+    return list(collected.values()), diag
 
 
 def run_self_test() -> None:

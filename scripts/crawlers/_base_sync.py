@@ -41,6 +41,7 @@ from lib.crawler_engines import (  # noqa: E402
     CrawlResult,
     IncrementalChunkFlusher,
     SessionHttpEngine,
+    clear_retry_queue_entry,
     decode_jp_bytes,
     evaluate_quality_gate,
     finalize_crawl_result,
@@ -49,6 +50,7 @@ from lib.crawler_engines import (  # noqa: E402
     push_course_to_active_flusher,
     register_retry_queue,
     resolve_page_limit,
+    run_with_transient_retry,
     sanitize_course_pii,
     set_active_chunk_flusher,
     sync_courses_storage_then_db,
@@ -164,6 +166,21 @@ def enrich_course_with_detail_text(course: Dict[str, Any], detail_text: str, det
     push_course_to_active_flusher(course)
 
 
+def _is_usable_syllabus_text(txt: str) -> Tuple[bool, str]:
+    """Accept Japanese syllabi AND English-taught university syllabi (`len >= 150` with syllabus cues)."""
+    if validate_japanese_text(txt, min_ratio=0.03):
+        return True, "ja"
+    clean = (txt or "").strip()
+    if len(clean) >= 300:
+        return True, "en"
+    low = clean.lower()
+    if len(clean) >= 150 and any(
+        kw in low for kw in ("syllabus", "course", "credit", "objective", "evaluation", "grade", "instructor", "semester", "lecture")
+    ):
+        return True, "en"
+    return False, "ja"
+
+
 def enrich_courses_http(
     engine: SessionHttpEngine,
     courses: List[Dict[str, Any]],
@@ -173,7 +190,8 @@ def enrich_courses_http(
     encoding_override: Optional[str] = None,
 ) -> int:
     """
-    Fetch individual detail syllabus pages using SessionHttpEngine (SSRF-guarded + JP auto-encoding).
+    Fetch individual detail syllabus pages using SessionHttpEngine (SSRF-guarded + JP auto-encoding
+    + 1-time transient retry + English-taught syllabus support).
     Skips any `course_code` present in `existing_codes` in 0 seconds!
     """
     targets = [
@@ -187,19 +205,32 @@ def enrich_courses_http(
         targets = targets[:max_details]
 
     enriched = 0
+    failed = 0
     for idx, c in enumerate(targets, 1):
         url = str(c["syllabus_url"])
         try:
-            status, final_url, html, _ = engine.fetch(url)
+            status, final_url, html, _ = run_with_transient_retry(
+                lambda u=url: engine.fetch(u),
+                max_retries=1,
+                wait_sec=2.0,
+                label=str(c.get("course_code") or "detail"),
+            )
             if status == 200 and html:
                 txt = clean_html_to_text(html)
-                if validate_japanese_text(txt, min_ratio=0.03):
+                usable, lang = _is_usable_syllabus_text(txt)
+                if usable:
+                    if lang != "ja":
+                        c["_language"] = lang
                     enrich_course_with_detail_text(c, txt, detail_url=final_url)
                     enriched += 1
+                else:
+                    failed += 1
+            else:
+                failed += 1
         except Exception:
-            pass
+            failed += 1
         if idx % 25 == 0 or idx == len(targets):
-            print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched}")
+            print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched}" + (f" failed={failed}" if failed else ""))
         if delay_sec > 0 and idx < len(targets):
             time.sleep(delay_sec)
     return enriched

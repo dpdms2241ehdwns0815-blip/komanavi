@@ -34,7 +34,7 @@ DEFAULT_OUTPUT_PATH = REPO_ROOT / "data" / "miss_sheet.csv"
 
 CSV_HEADERS = ["대학ID", "상태", "오류유형", "수집건수", "저장건수", "실제원인", "권장조치"]
 
-HEALTHY_STATUSES = frozenset({"HEALTHY", "OK", "UNCHANGED_SKIP", "SKIPPED_LOCKED"})
+HEALTHY_STATUSES = frozenset({"HEALTHY", "OK", "UNCHANGED_SKIP", "SKIPPED_LOCKED", "POLICY_EXCLUDED"})
 
 
 def load_registry_meta(registry_path: Path = REGISTRY_PATH) -> Dict[str, Dict[str, Any]]:

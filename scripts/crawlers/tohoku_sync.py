@@ -24,7 +24,7 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
-from lib.crawler_engines import SessionHttpEngine, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import SessionHttpEngine, resolve_page_limit, run_with_transient_retry  # noqa: E402
 
 UNIV_ID = "tohoku"
 ENGINE_NAME = "quicksyllabus_js"
@@ -103,8 +103,14 @@ def crawl_courses(
 
     page_limit = resolve_page_limit(max_pages)
     cap = max_faculties if max_faculties > 0 else len(find_links)
+    details_remaining = max_details
+    existing = existing_codes or set()
+
     for fl in find_links[:cap]:
-        st0, f_url0, f_html, _ = engine.fetch(fl)
+        try:
+            st0, f_url0, f_html, _ = run_with_transient_retry(lambda u=fl: engine.fetch(u), max_retries=1, wait_sec=3.0, label="tohoku_find")
+        except Exception:
+            continue
         if st0 >= 400:
             continue
         sf = BeautifulSoup(f_html, "lxml")
@@ -114,14 +120,25 @@ def crawl_courses(
         action = urllib.parse.urljoin(f_url0, form.get("action") or f"/syllabus/search?type={t_param}&year={year}") if form else f"{BASE_URL}syllabus/search?type={t_param}&year={year}"
         csrf_inp = sf.find("input", attrs={"name": "_csrf"})
         csrf_val = str(csrf_inp.get("value") or "") if csrf_inp else ""
-        st, f_url, html, _ = engine.fetch(action, method="POST", data={"_csrf": csrf_val, "query_string": ""})
+        try:
+            st, f_url, html, _ = run_with_transient_retry(
+                lambda a=action, c=csrf_val: engine.fetch(a, method="POST", data={"_csrf": c, "query_string": ""}),
+                max_retries=1,
+                wait_sec=3.0,
+                label=f"tohoku_{t_param}",
+            )
+        except Exception:
+            continue
         diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
         if st >= 400:
             continue
         diag["pages_crawled"] += 1
+        fac_new: List[Dict[str, Any]] = []
         first_rows = parse_tohoku_search_html(html, year)
         for r in first_rows:
-            collected[r["course_code"]] = r
+            if r["course_code"] not in collected:
+                collected[r["course_code"]] = r
+                fac_new.append(r)
 
         # Follow infinite-scroll JSON endpoint /syllabus/search_more
         if page_limit > 1:
@@ -134,7 +151,15 @@ def crawl_courses(
                     f"{BASE_URL}syllabus/search_more?skip={skip}&type={urllib.parse.quote(t_param)}"
                     f"&year={urllib.parse.quote(str(year))}&query_string="
                 )
-                mst, _, mbody, _ = engine.fetch(more_url)
+                try:
+                    mst, _, mbody, _ = run_with_transient_retry(
+                        lambda u=more_url: engine.fetch(u),
+                        max_retries=1,
+                        wait_sec=2.0,
+                        label=f"tohoku_more_{skip}",
+                    )
+                except Exception:
+                    break
                 if mst >= 400 or not mbody.strip().startswith("{"):
                     break
                 import json as _json
@@ -153,35 +178,42 @@ def crawl_courses(
                         continue
                     code = pg_slug.upper()
                     page_codes.append(code)
-                    day, period = base.parse_day_period(str(src.get("day") or ""))
-                    collected[code] = {
-                        "university_id": UNIV_ID,
-                        "academic_year": str(year),
-                        "semester": base.normalize_semester(str(src.get("semester") or "")),
-                        "course_code": code,
-                        "title": str(src.get("title") or code).strip(),
-                        "faculty_name": str(src.get("school") or "")[:60] or None,
-                        "campus_name": "川内キャンパス",
-                        "professor_name": str(src.get("teacher") or "")[:60] or None,
-                        "day": day,
-                        "period": period,
-                        "room": "QuickSyllabus確認",
-                        "credits": 2.0,
-                        "syllabus_url": f"{BASE_URL}syllabus/display/{pg_slug}",
-                        "raw_syllabus_text": str(src.get("summary") or "")[:300],
-                    }
+                    if code not in collected:
+                        day, period = base.parse_day_period(str(src.get("day") or ""))
+                        row_obj = {
+                            "university_id": UNIV_ID,
+                            "academic_year": str(year),
+                            "semester": base.normalize_semester(str(src.get("semester") or "")),
+                            "course_code": code,
+                            "title": str(src.get("title") or code).strip(),
+                            "faculty_name": str(src.get("school") or "")[:60] or None,
+                            "campus_name": "川内キャンパス",
+                            "professor_name": str(src.get("teacher") or "")[:60] or None,
+                            "day": day,
+                            "period": period,
+                            "room": "QuickSyllabus確認",
+                            "credits": 2.0,
+                            "syllabus_url": f"{BASE_URL}syllabus/display/{pg_slug}",
+                            "raw_syllabus_text": str(src.get("summary") or "")[:300],
+                        }
+                        collected[code] = row_obj
+                        fac_new.append(row_obj)
                 if not guard.should_continue(page_codes):
                     break
                 diag["pages_crawled"] += 1
                 skip += len(items)
                 if delay > 0:
                     time.sleep(delay)
+
+        if fac_new and (max_details == 0 or details_remaining > 0):
+            batch_cap = details_remaining if max_details > 0 else 0
+            base.enrich_courses_http(engine, fac_new, delay_sec=delay, existing_codes=existing, max_details=batch_cap)
+            if max_details > 0:
+                details_remaining = max(0, details_remaining - len(fac_new))
         if delay > 0:
             time.sleep(delay)
 
-    courses = list(collected.values())
-    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes or set(), max_details=max_details)
-    return courses, diag
+    return list(collected.values()), diag
 
 
 def run_self_test() -> None:

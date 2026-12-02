@@ -736,51 +736,29 @@ def save_failed_dom_snapshot(
     return out_path
 
 
-def register_retry_queue(
-    univ_id: str,
+def _load_retry_queue_dict(json_path: str = RETRY_QUEUE_JSON_PATH) -> Dict[str, Any]:
+    if not os.path.exists(json_path):
+        return {}
+    try:
+        with open(json_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_retry_queue_files(
+    queue: Dict[str, Any],
     year: str,
-    reason: str,
-    grade: str = "B",
     ps1_path: str = RETRY_QUEUE_PS1_PATH,
     json_path: str = RETRY_QUEUE_JSON_PATH,
-    *,
-    crawled: int = 0,
-    synced: int = 0,
-    avg_detail_chars: int = 0,
-    http_status: Optional[int] = None,
-    failed_dom_path: Optional[str] = None,
-) -> Dict[str, Any]:
-    """Register a failed university into `data/retry_queue.json` and regenerate `data/retry_queue.ps1`."""
+) -> None:
     os.makedirs(os.path.dirname(json_path), exist_ok=True)
-    queue: Dict[str, Any] = {}
-    if os.path.exists(json_path):
-        try:
-            with open(json_path, "r", encoding="utf-8") as f:
-                queue = json.load(f)
-        except Exception:
-            queue = {}
-
-    entry: Dict[str, Any] = {
-        "university_id": univ_id,
-        "year": str(year),
-        "grade": grade,
-        "reason": str(reason or "unknown_error")[:400],
-        "crawled": int(crawled),
-        "synced": int(synced),
-        "avg_detail_chars": int(avg_detail_chars),
-        "http_status": http_status,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-    }
-    if failed_dom_path:
-        entry["failed_dom_path"] = failed_dom_path
-    queue[univ_id] = entry
-
     tmp_json = f"{json_path}.{os.getpid()}.tmp"
     with open(tmp_json, "w", encoding="utf-8") as f:
         json.dump(queue, f, ensure_ascii=False, indent=2)
     os.replace(tmp_json, json_path)
 
-    # Regenerate PowerShell retry queue script
     lines = [
         "# KomaNavi v11.0 Auto-Generated Retry Queue (Failed / Quality-Gate Rejected Universities)",
         f"# Updated: {datetime.now(timezone.utc).isoformat()}",
@@ -805,6 +783,54 @@ def register_retry_queue(
     with open(tmp_ps1, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     os.replace(tmp_ps1, ps1_path)
+
+
+def clear_retry_queue_entry(
+    univ_id: str,
+    year: str = "2026",
+    ps1_path: str = RETRY_QUEUE_PS1_PATH,
+    json_path: str = RETRY_QUEUE_JSON_PATH,
+) -> bool:
+    """Remove a recovered university from `data/retry_queue.json` and refresh `data/retry_queue.ps1`."""
+    queue = _load_retry_queue_dict(json_path)
+    if univ_id not in queue:
+        return False
+    queue.pop(univ_id, None)
+    _write_retry_queue_files(queue, year=year, ps1_path=ps1_path, json_path=json_path)
+    return True
+
+
+def register_retry_queue(
+    univ_id: str,
+    year: str,
+    reason: str,
+    grade: str = "B",
+    ps1_path: str = RETRY_QUEUE_PS1_PATH,
+    json_path: str = RETRY_QUEUE_JSON_PATH,
+    *,
+    crawled: int = 0,
+    synced: int = 0,
+    avg_detail_chars: int = 0,
+    http_status: Optional[int] = None,
+    failed_dom_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Register a failed university into `data/retry_queue.json` and regenerate `data/retry_queue.ps1`."""
+    queue = _load_retry_queue_dict(json_path)
+    entry: Dict[str, Any] = {
+        "university_id": univ_id,
+        "year": str(year),
+        "grade": grade,
+        "reason": str(reason or "unknown_error")[:400],
+        "crawled": int(crawled),
+        "synced": int(synced),
+        "avg_detail_chars": int(avg_detail_chars),
+        "http_status": http_status,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if failed_dom_path:
+        entry["failed_dom_path"] = failed_dom_path
+    queue[univ_id] = entry
+    _write_retry_queue_files(queue, year=year, ps1_path=ps1_path, json_path=json_path)
     return queue[univ_id]
 
 
@@ -1564,6 +1590,13 @@ def finalize_crawl_result(
         )
     else:
         result.status = "ok"
+        if not dry_run:
+            clear_retry_queue_entry(
+                result.univ_id,
+                year=result.year,
+                ps1_path=retry_ps1_path,
+                json_path=retry_json_path,
+            )
         log_crawl_health(
             univ_id=result.univ_id,
             year=result.year,
@@ -2606,6 +2639,13 @@ def run_self_test() -> None:
         big_html = "<html><body>" + ("講義テスト" * 8000) + "</body></html>"
         dom_p = save_failed_dom_snapshot("tsukuba", big_html, failed_dom_dir=tmp_d)
         assert dom_p is not None and os.path.exists(dom_p) and os.path.getsize(dom_p) <= MAX_FAILED_DOM_BYTES
+
+        rq_json = os.path.join(tmp_d, "retry_queue.json")
+        rq_ps1 = os.path.join(tmp_d, "retry_queue.ps1")
+        register_retry_queue("tsukuba", "2026", "avg_detail_chars_267_below_500", grade="C", ps1_path=rq_ps1, json_path=rq_json)
+        assert "tsukuba" in _load_retry_queue_dict(rq_json)
+        assert clear_retry_queue_entry("tsukuba", "2026", ps1_path=rq_ps1, json_path=rq_json) is True
+        assert "tsukuba" not in _load_retry_queue_dict(rq_json)
 
     tsukuba_sample = [{"course_code": "GA101", "title": "情報科学", "raw_syllabus_text": "あ" * 267}]
     assert evaluate_quality_gate("tsukuba", tsukuba_sample)[0] is False

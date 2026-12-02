@@ -802,6 +802,7 @@ def run_distributed_crawl(
     year_not_opened: List[str] = []
     auth_wall_detected: List[str] = []
     geo_local_only: List[str] = []
+    policy_excluded: List[str] = []
     deferred_next_run: List[str] = []
     partial_time_budget: List[str] = []
     skipped_locked: List[str] = []
@@ -846,6 +847,29 @@ def run_distributed_crawl(
                 break
 
             print(f"\n[{idx}/{len(targets)}] Preparing {uid} ({u['name']}, Grade {u['grade']})...")
+
+            # Policy Guard: Grade D / allows_auto_crawl=false (e.g. omu, keio, tokai) skipped cleanly
+            if not univs_filter and u.get("allows_auto_crawl") is False and str(u.get("grade") or "").upper() == "D":
+                policy_excluded.append(uid)
+                pol_reason = f"allows_auto_crawl=false (Grade D policy exclusion: {u.get('engine', '')})"
+                per_univ_results[uid] = {
+                    "university_id": uid,
+                    "status": "POLICY_EXCLUDED",
+                    "crawled": 0,
+                    "synced": 0,
+                    "reason": pol_reason,
+                }
+                print(f"[POLICY_EXCLUDED] {uid}: {pol_reason}")
+                log_crawl_health(
+                    univ_id=uid,
+                    year=year,
+                    status="skipped",
+                    engine=u.get("engine", ""),
+                    error_summary="POLICY_EXCLUDED:grade_d",
+                    runner_id=owner_id,
+                    dry_run=dry_run,
+                )
+                continue
 
             # Cloud/CI Guard: skip Japan-IP-only universities cleanly without timeout/CB penalty
             if eff_cloud_mode and u.get("requires_jp_ip"):
@@ -1143,6 +1167,7 @@ def run_distributed_crawl(
         "year_not_opened": year_not_opened,
         "auth_wall_detected": auth_wall_detected,
         "geo_local_only": geo_local_only,
+        "policy_excluded": policy_excluded,
         "deferred_next_run": deferred_next_run,
         "partial_time_budget": partial_time_budget,
         "skipped_locked": skipped_locked,
@@ -1356,6 +1381,14 @@ def run_self_test() -> None:
     )
     assert set(cloud_geo["geo_local_only"]) == {"waseda", "toyo", "kyushu", "tus", "kumamoto"}
     assert cloud_geo["completed"] == ["utokyo"] and cloud_geo["failed"] == []
+
+    policy_res = run_distributed_crawl(
+        dry_run=True,
+        cloud_mode=True,
+        targets_override=[u for u in univs if u["id"] in ("omu", "keio", "tokai", "utokyo")],
+    )
+    assert set(policy_res["policy_excluded"]) == {"omu", "keio", "tokai"}
+    assert policy_res["completed"] == ["utokyo"] and policy_res["failed"] == []
 
     # Test 6: [SUMMARY_JSON] child output parsing (never collapses into bare exit_code_1)
     csum, creason = parse_child_summary_and_error(
