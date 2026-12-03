@@ -18,7 +18,7 @@ from typing import Any, Callable, Dict, List, Optional, Set
 
 import customtkinter as ctk
 
-from desktop_crawler.crawl_orchestrator import check_github_actions_schedule_collision
+from desktop_crawler.crawl_orchestrator import MAX_WORKERS, check_github_actions_schedule_collision
 from desktop_crawler.supabase_monitor import MonitorSnapshot, UniversitySnapshot
 from desktop_crawler.ui.theme import ui_font
 
@@ -311,7 +311,7 @@ class DashboardTab(ctk.CTkFrame):
             self._show_info_popup("실행 대상 없음", f"'{label}' 조건에 해당하는 대학이 없습니다.")
             return
 
-        workers = max(1, min(5, int(self.get_workers_count())))
+        workers = max(1, min(MAX_WORKERS, int(self.get_workers_count())))
         est_sec = math.ceil(len(targets) / float(workers)) * 35
         est_min = max(1, math.ceil(est_sec / 60.0))
         jp_list = [u.univ_id for u in targets if u.requires_jp_ip]

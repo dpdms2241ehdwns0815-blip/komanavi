@@ -3,9 +3,9 @@ KomaNavi Crawler Studio — Live Monitor & 3-Round Recovery Tab (`desktop_crawle
 ====================================================================================================
 - Strict UI-thread safety: background worker threads ONLY push events to `queue.Queue`,
   polled by `after(100ms)` on the main Tk thread.
-- Worker slider (1..5), sleep guard, R2 raw archive, Diff-Hash upsert, and 09:00 JST wait toggles.
+- Worker slider (1..15), sleep guard, R2 raw archive, Diff-Hash upsert, and 09:00 JST wait toggles.
 - Pause / Safe Stop / Resume (`이어하기` from `studio_session_state.json`).
-- Per-worker cards (1..5), overall progress bar, KPI strip, 5,000-line colored log ring buffer,
+- Per-worker cards (1..15 in 3x5 dynamic grid), overall progress bar, KPI strip, 5,000-line colored log ring buffer,
   retry/09:00 JST countdown bar with `[지금 바로 재시도]` and `[건너뛰기]`.
 - Integrates 3-round recovery loop (`NETWORK_TIMEOUT`/`SUPABASE_5XX` 15/45/120s backoff,
   `NIGHT_MAINTENANCE` 09:00 JST optional wait, `DOM_SELECTOR_ZERO` `StudioAiHealer` with 2-stage
@@ -35,6 +35,7 @@ from desktop_crawler.ai_healer import (
 )
 from desktop_crawler.config_store import ConfigStore, mask_secrets_text
 from desktop_crawler.crawl_orchestrator import (
+    MAX_WORKERS,
     CrawlJobConfig,
     CrawlOrchestrator,
     SessionState,
@@ -95,7 +96,8 @@ class MonitorTab(ctk.CTkFrame):
         self._failed_count: int = 0
         self._current_round: int = 0
         self._log_lines: deque[Tuple[str, str]] = deque(maxlen=MAX_LOG_LINES)
-        self._worker_cards: List[Tuple[ctk.CTkLabel, ctk.CTkLabel]] = []
+        self._worker_cards: List[Tuple[ctk.CTkFrame, ctk.CTkLabel, ctk.CTkLabel]] = []
+        self._last_slider_workers: int = max(1, min(MAX_WORKERS, int(self.get_settings().get("workers", 3))))
         self._pending_close_cb: Optional[Callable[[], None]] = None
 
         self._build_ui()
@@ -108,7 +110,7 @@ class MonitorTab(ctk.CTkFrame):
 
     @property
     def workers_count(self) -> int:
-        return max(1, min(5, int(round(self.slider_workers.get()))))
+        return max(1, min(MAX_WORKERS, int(round(self.slider_workers.get()))))
 
     def _build_ui(self) -> None:
         settings = self.get_settings()
@@ -121,18 +123,19 @@ class MonitorTab(ctk.CTkFrame):
         top_line.pack(fill="x", padx=10, pady=(8, 4))
 
         ctk.CTkLabel(top_line, text="병렬 워커:", font=ui_font(12, "bold")).pack(side="left", padx=(0, 6))
-        self.lbl_workers = ctk.CTkLabel(top_line, text=f"{int(settings.get('workers', 3))}개", width=36, font=ui_font(12, "bold"))
+        init_workers = max(1, min(MAX_WORKERS, int(settings.get("workers", 3))))
+        self.lbl_workers = ctk.CTkLabel(top_line, text=f"{init_workers}개", width=42, font=ui_font(12, "bold"))
         self.lbl_workers.pack(side="left")
 
         self.slider_workers = ctk.CTkSlider(
             top_line,
             from_=1,
-            to=5,
-            number_of_steps=4,
-            width=120,
+            to=MAX_WORKERS,
+            number_of_steps=MAX_WORKERS - 1,
+            width=160,
             command=self._on_worker_slider,
         )
-        self.slider_workers.set(int(settings.get("workers", 3)))
+        self.slider_workers.set(init_workers)
         self.slider_workers.pack(side="left", padx=(4, 16))
 
         self.var_sleep = ctk.BooleanVar(value=bool(settings.get("prevent_sleep", True)))
@@ -208,18 +211,21 @@ class MonitorTab(ctk.CTkFrame):
         )
         self.lbl_kpi.pack(fill="x")
 
-        # Row 3: Per-Worker Cards (5 slots)
+        # Row 3: Per-Worker Cards (up to 15 slots in 3x5 dynamic grid)
         workers_row = ctk.CTkFrame(self, fg_color="transparent")
         workers_row.pack(fill="x", padx=6, pady=(0, 6))
-        for i in range(5):
-            workers_row.columnconfigure(i, weight=1)
+        for col in range(5):
+            workers_row.columnconfigure(col, weight=1)
+        for i in range(MAX_WORKERS):
+            r, c = divmod(i, 5)
             card = ctk.CTkFrame(workers_row, corner_radius=8)
-            card.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 6, 0))
+            card.grid(row=r, column=c, sticky="nsew", padx=(0 if c == 0 else 6, 0), pady=(0 if r == 0 else 6, 0))
             lbl_title = ctk.CTkLabel(card, text=f"워커 #{i + 1} · 대기", font=ui_font(11, "bold"), anchor="w")
-            lbl_title.pack(fill="x", padx=8, pady=(6, 0))
-            lbl_state = ctk.CTkLabel(card, text="-", font=ui_font(11), text_color="#94A3B8", anchor="w")
-            lbl_state.pack(fill="x", padx=8, pady=(0, 6))
-            self._worker_cards.append((lbl_title, lbl_state))
+            lbl_title.pack(fill="x", padx=8, pady=(5, 0))
+            lbl_state = ctk.CTkLabel(card, text="-", font=ui_font(10), text_color="#94A3B8", anchor="w")
+            lbl_state.pack(fill="x", padx=8, pady=(0, 5))
+            self._worker_cards.append((card, lbl_title, lbl_state))
+        self._sync_visible_worker_cards(init_workers)
 
         # Row 4: Countdown Banner (shown during backoff / 09:00 JST wait)
         self.countdown_bar = ctk.CTkFrame(self, corner_radius=8, fg_color="#3B2F12")
@@ -269,10 +275,31 @@ class MonitorTab(ctk.CTkFrame):
             tb.tag_config("WARN", foreground=pal["log_warn"])
             tb.tag_config("ERROR", foreground=pal["log_error"])
 
+    def _sync_visible_worker_cards(self, count: int) -> None:
+        visible_rows = max(1, (max(1, min(MAX_WORKERS, count)) + 4) // 5)
+        visible_slots = visible_rows * 5
+        for i, (card, _lbl_t, _lbl_s) in enumerate(self._worker_cards):
+            if i < visible_slots:
+                r, c = divmod(i, 5)
+                card.grid(row=r, column=c, sticky="nsew", padx=(0 if c == 0 else 6, 0), pady=(0 if r == 0 else 6, 0))
+            else:
+                card.grid_remove()
+
     def _on_worker_slider(self, val: float) -> None:
-        w = max(1, min(5, int(round(val))))
+        w = max(1, min(MAX_WORKERS, int(round(val))))
+        prev_w = self._last_slider_workers
         self.lbl_workers.configure(text=f"{w}개")
-        self._persist_toggles()
+        self._sync_visible_worker_cards(w)
+        if w != prev_w:
+            self._last_slider_workers = w
+            self._persist_toggles()
+            orch = self._orchestrator
+            if orch is not None and self._is_running:
+                orch.set_target_workers(w)
+                self._append_log_ui(
+                    f"[워커 조정] 병렬 워커 목표 변경: {prev_w}개 → {w}개 (유휴 슬롯 즉시 반영)",
+                    "INFO",
+                )
 
     def _persist_toggles(self) -> None:
         self.config_store.save_settings(
@@ -289,28 +316,46 @@ class MonitorTab(ctk.CTkFrame):
         st = load_session_state(self.paths.data_dir / "studio_session_state.json")
         has_pending = bool(st and st.pending_ids())
         if not self._is_running and has_pending:
-            self.btn_resume_session.configure(state="normal", text=f"이어하기 ({len(st.pending_ids())})")
+            self.btn_resume_session.configure(
+                state="normal",
+                text=f"이어하기 ({len(st.pending_ids())})",
+                fg_color="#2563EB",
+                hover_color="#1D4ED8",
+            )
         else:
-            self.btn_resume_session.configure(state="disabled", text="이어하기")
+            self.btn_resume_session.configure(
+                state="disabled",
+                text="이어하기",
+                fg_color="gray35",
+            )
 
-    def _append_log_ui(self, message: str, level: str = "INFO") -> None:
-        tag = level if level in ("INFO", "OK", "WARN", "ERROR") else "INFO"
+    def _append_log_batch_ui(self, items: List[Tuple[str, str]]) -> None:
+        if not items:
+            return
         ts = datetime.now(JST).strftime("%H:%M:%S")
-        line = f"[{ts}] {message}\n"
-        self._log_lines.append((tag, line))
+        formatted: List[Tuple[str, str]] = []
+        for message, level in items:
+            tag = level if level in ("INFO", "OK", "WARN", "ERROR") else "INFO"
+            line = f"[{ts}] {message}\n"
+            self._log_lines.append((tag, line))
+            formatted.append((tag, line))
 
         self.txt_log.configure(state="normal")
         tb = getattr(self.txt_log, "_textbox", None)
         if tb is not None:
-            tb.insert("end", line, tag)
+            for tag, line in formatted:
+                tb.insert("end", line, tag)
             line_count = int(tb.index("end-1c").split(".")[0])
             if line_count > MAX_LOG_LINES:
                 tb.delete("1.0", f"{line_count - MAX_LOG_LINES}.0")
             tb.see("end")
         else:
-            self.txt_log.insert("end", line)
+            self.txt_log.insert("end", "".join(line for _, line in formatted))
             self.txt_log.see("end")
         self.txt_log.configure(state="disabled")
+
+    def _append_log_ui(self, message: str, level: str = "INFO") -> None:
+        self._append_log_batch_ui([(message, level)])
 
     def _clear_logs(self) -> None:
         self._log_lines.clear()
@@ -319,7 +364,7 @@ class MonitorTab(ctk.CTkFrame):
         self.txt_log.configure(state="disabled")
 
     def _reset_worker_cards(self) -> None:
-        for i, (lbl_t, lbl_s) in enumerate(self._worker_cards):
+        for i, (_card, lbl_t, lbl_s) in enumerate(self._worker_cards):
             lbl_t.configure(text=f"워커 #{i + 1} · 대기")
             lbl_s.configure(text="-", text_color="#94A3B8")
 
@@ -329,7 +374,7 @@ class MonitorTab(ctk.CTkFrame):
         if running:
             self.btn_pause.configure(state="normal", text="일시정지")
             self.btn_stop.configure(state="normal")
-            self.btn_resume_session.configure(state="disabled")
+            self.btn_resume_session.configure(state="disabled", fg_color="gray35")
         else:
             self._is_paused = False
             self.btn_pause.configure(state="disabled", text="일시정지")
@@ -586,6 +631,7 @@ class MonitorTab(ctk.CTkFrame):
             db_size_fn=db_size_fn,
         )
         self._orchestrator = orch
+        orch.set_target_workers(self.workers_count)
         healer = self._create_healer(secrets, cfg.academic_year)
 
         all_outcomes: Dict[str, Dict[str, Any]] = {}
@@ -744,7 +790,8 @@ class MonitorTab(ctk.CTkFrame):
 
     def _poll_events(self) -> None:
         processed = 0
-        while processed < 80:
+        pending_logs: List[Tuple[str, str]] = []
+        while processed < 400:
             try:
                 ev = self.event_queue.get_nowait()
             except queue.Empty:
@@ -752,16 +799,26 @@ class MonitorTab(ctk.CTkFrame):
             processed += 1
             etype = ev.get("type")
             if etype == "log":
-                self._append_log_ui(str(ev.get("message") or ""), str(ev.get("level") or "INFO"))
-            elif etype == "worker_status":
+                pending_logs.append((str(ev.get("message") or ""), str(ev.get("level") or "INFO")))
+                continue
+
+            if pending_logs:
+                self._append_log_batch_ui(pending_logs)
+                pending_logs.clear()
+
+            if etype == "worker_status":
                 slot = int(ev.get("slot", 0))
                 uid = str(ev.get("univ_id") or "-")
                 st = str(ev.get("status") or "-")
                 if 0 <= slot < len(self._worker_cards):
-                    lbl_t, lbl_s = self._worker_cards[slot]
-                    lbl_t.configure(text=f"워커 #{slot + 1} · {uid}")
-                    color = {"RUNNING": "#3B82F6", "HEALTHY": "#22C55E", "BROKEN": "#EF4444"}.get(st, "#F59E0B")
-                    lbl_s.configure(text=st, text_color=color)
+                    _card, lbl_t, lbl_s = self._worker_cards[slot]
+                    if st == "IDLE":
+                        lbl_t.configure(text=f"워커 #{slot + 1} · 대기")
+                        lbl_s.configure(text="-", text_color="#94A3B8")
+                    else:
+                        lbl_t.configure(text=f"워커 #{slot + 1} · {uid}")
+                        color = {"RUNNING": "#3B82F6", "HEALTHY": "#22C55E", "BROKEN": "#EF4444"}.get(st, "#F59E0B")
+                        lbl_s.configure(text=st, text_color=color)
                 if st == "HEALTHY":
                     self._completed_count += 1
                 elif st == "BROKEN":
@@ -788,6 +845,10 @@ class MonitorTab(ctk.CTkFrame):
                     cb()
                     return
                 self.on_batch_complete(ev["summary"], ev["errors"])
+
+        if pending_logs:
+            self._append_log_batch_ui(pending_logs)
+            pending_logs.clear()
 
         if self._is_running:
             elapsed = int(time.monotonic() - self._start_monotonic)

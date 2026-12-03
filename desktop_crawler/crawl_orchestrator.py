@@ -10,7 +10,6 @@ KomaNavi Crawler Studio — Multi-Worker Crawl Orchestrator (`desktop_crawler/cr
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 import json
@@ -31,6 +30,7 @@ from desktop_crawler.process_guard import CREATE_NO_WINDOW, WindowsJobGuard, ter
 from desktop_crawler.windows_power import PowerKeepAwakeGuard
 
 JST = timezone(timedelta(hours=9))
+MAX_WORKERS = 15
 
 
 def check_github_actions_schedule_collision(now_utc: Optional[datetime] = None) -> Optional[str]:
@@ -206,9 +206,24 @@ class CrawlOrchestrator:
         self._pause_event.set()  # set = running, clear = paused
         self._stop_event = threading.Event()
         self._state_lock = threading.Lock()
+        self._env_lock = threading.Lock()
+        self._target_workers_lock = threading.Condition()
+        self._target_workers: int = 3
         self._active_procs: Dict[str, subprocess.Popen[Any]] = {}
         self._job_guard = WindowsJobGuard()
         self._log_file_path: Optional[Path] = None
+
+    def set_target_workers(self, count: int) -> int:
+        """Dynamically adjust parallel worker target (1..MAX_WORKERS) even mid-batch."""
+        clamped = max(1, min(MAX_WORKERS, int(count)))
+        with self._target_workers_lock:
+            self._target_workers = clamped
+            self._target_workers_lock.notify_all()
+        return clamped
+
+    def get_target_workers(self) -> int:
+        with self._target_workers_lock:
+            return self._target_workers
 
     @property
     def session_file(self) -> Path:
@@ -242,6 +257,8 @@ class CrawlOrchestrator:
     def request_safe_stop(self) -> None:
         self._stop_event.set()
         self._pause_event.set()
+        with self._target_workers_lock:
+            self._target_workers_lock.notify_all()
         self._append_masked_log("안전 중단 요청됨 — 실행 중인 워커를 정리하고 세션을 저장합니다.", "WARN")
         with self._state_lock:
             procs = list(self._active_procs.values())
@@ -284,23 +301,12 @@ class CrawlOrchestrator:
         try:
             from lib.distributed_lock import FencingDistributedLock  # type: ignore
 
-            prev_u = os.environ.get("SUPABASE_URL")
-            prev_k = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-            os.environ["SUPABASE_URL"] = self.secrets["SUPABASE_URL"]
-            os.environ["SUPABASE_SERVICE_ROLE_KEY"] = self.secrets["SUPABASE_SERVICE_ROLE_KEY"]
-            try:
+            with self._env_lock:
+                os.environ["SUPABASE_URL"] = self.secrets["SUPABASE_URL"]
+                os.environ["SUPABASE_SERVICE_ROLE_KEY"] = self.secrets["SUPABASE_SERVICE_ROLE_KEY"]
                 lk = FencingDistributedLock(uid, owner_id=owner, register_signals=False)
                 tok = lk.acquire()
                 return (tok >= 1), lk
-            finally:
-                if prev_u is None:
-                    os.environ.pop("SUPABASE_URL", None)
-                else:
-                    os.environ["SUPABASE_URL"] = prev_u
-                if prev_k is None:
-                    os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
-                else:
-                    os.environ["SUPABASE_SERVICE_ROLE_KEY"] = prev_k
         except Exception:
             return True, None
 
@@ -348,7 +354,7 @@ class CrawlOrchestrator:
         *,
         resume_state: Optional[SessionState] = None,
     ) -> Tuple[SessionState, List[ClassifiedError]]:
-        """Execute a batch of universities using `1..5` concurrent workers with full safety guards."""
+        """Execute a batch of universities using `1..15` concurrent workers with full safety guards."""
         self._stop_event.clear()
         self._pause_event.set()
         self._log_file_path = self.paths.logs_dir / f"studio_{datetime.now(JST).strftime('%Y%m%d_%H%M%S')}.log"
@@ -365,7 +371,7 @@ class CrawlOrchestrator:
         save_session_state(state, self.session_file)
         errors: List[ClassifiedError] = []
         guard_mb = self._get_db_guard_limit()
-        worker_count = max(1, min(5, int(cfg.workers)))
+        initial_workers = self.set_target_workers(int(cfg.workers))
         child_env = build_worker_env(
             self.secrets,
             browsers_path=cfg.browsers_path,
@@ -479,18 +485,24 @@ class CrawlOrchestrator:
                         pass
 
         with PowerKeepAwakeGuard(enabled=cfg.prevent_sleep):
-            if worker_count == 1:
-                for uid in queue_ids:
-                    if self._stop_event.is_set():
-                        break
-                    _process_one(0, uid)
-            else:
-                q_work: queue.Queue[str] = queue.Queue()
-                for uid in queue_ids:
-                    q_work.put(uid)
+            q_work: queue.Queue[str] = queue.Queue()
+            for uid in queue_ids:
+                q_work.put(uid)
 
-                def _worker_loop(slot: int) -> None:
+            busy_slots: set[int] = set()
+            threads: List[threading.Thread] = []
+
+            def _worker_loop(slot: int) -> None:
+                try:
                     while not self._stop_event.is_set():
+                        # Scale down cleanly if user lowered worker slider mid-run
+                        with self._target_workers_lock:
+                            if slot >= self._target_workers:
+                                return
+                        while not self._pause_event.is_set():
+                            if self._stop_event.is_set():
+                                return
+                            time.sleep(0.15)
                         try:
                             uid = q_work.get_nowait()
                         except queue.Empty:
@@ -499,11 +511,36 @@ class CrawlOrchestrator:
                             _process_one(slot, uid)
                         finally:
                             q_work.task_done()
+                finally:
+                    with self._target_workers_lock:
+                        busy_slots.discard(slot)
+                        self._target_workers_lock.notify_all()
+                    self._emit("worker_status", slot=slot, univ_id="대기", status="IDLE")
 
-                with ThreadPoolExecutor(max_workers=worker_count) as pool:
-                    futs = [pool.submit(_worker_loop, s) for s in range(worker_count)]
-                    for f in futs:
-                        f.result()
+            # Coordinator loop dynamically scales worker count (1..MAX_WORKERS) up or down mid-batch
+            while not self._stop_event.is_set():
+                with self._target_workers_lock:
+                    target = self._target_workers
+                    while len(busy_slots) < target and not q_work.empty() and not self._stop_event.is_set():
+                        free_slot = next((s for s in range(MAX_WORKERS) if s not in busy_slots), None)
+                        if free_slot is None:
+                            break
+                        busy_slots.add(free_slot)
+                        t = threading.Thread(
+                            target=_worker_loop,
+                            args=(free_slot,),
+                            name=f"StudioWorker-{free_slot + 1}",
+                            daemon=True,
+                        )
+                        threads.append(t)
+                        t.start()
+
+                    if q_work.empty() and not busy_slots:
+                        break
+                    self._target_workers_lock.wait(timeout=0.25)
+
+            for t in threads:
+                t.join()
 
         save_error_report(errors, paths=self.paths)
         self._emit("batch_done", completed=len(state.completed_ids), failed=len(state.failed_ids), skipped=len(state.skipped_ids))
