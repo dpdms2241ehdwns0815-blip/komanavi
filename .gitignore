@@ -4,6 +4,9 @@ out/
 .env
 .env.*
 !.env.example
+workers/**/.dev.vars
+workers/**/.wrangler/
+.wrangler/
 env
 env.download
 android/
@@ -24,6 +27,7 @@ logs/
 
 # KomaNavi Crawler Studio (Desktop EXE & Runtime Artifacts)
 dist/
+dist_*/
 build/
 *.spec
 desktop_crawler/.venv/

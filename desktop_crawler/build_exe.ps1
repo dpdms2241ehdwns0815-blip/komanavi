@@ -22,7 +22,8 @@ param(
     [switch]$OneFile,
     [switch]$BundleBrowser,
     [switch]$IncludeEnv,
-    [switch]$SkipVenvInstall
+    [switch]$SkipVenvInstall,
+    [string]$DistRoot = "dist"
 )
 
 Set-StrictMode -Version Latest
@@ -87,12 +88,15 @@ print('ICON_OK', r'$OutIco')
 Write-Host "[5/6] Running PyInstaller build (OneFile=$($OneFile.IsPresent))..."
 $ModeFlag = if ($OneFile) { "--onefile" } else { "--onedir" }
 
+$DistRootPath = if ([System.IO.Path]::IsPathRooted($DistRoot)) { $DistRoot } else { Join-Path $RepoRoot $DistRoot }
+
 $PyInstallerArgs = @(
     "-m", "PyInstaller",
     $ModeFlag,
     "--noconsole",
     "--noconfirm",
     "--clean",
+    "--distpath", $DistRootPath,
     "--name", "KomaNaviCrawler",
     "--collect-all", "customtkinter",
     "--collect-all", "playwright",
@@ -118,7 +122,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller build failed with exit code $LASTEXITCODE"
 }
 
-$DistTargetDir = if ($OneFile) { Join-Path $RepoRoot "dist" } else { Join-Path $RepoRoot "dist\KomaNaviCrawler" }
+$DistTargetDir = if ($OneFile) { $DistRootPath } else { Join-Path $DistRootPath "KomaNaviCrawler" }
 $BuiltExe = Join-Path $DistTargetDir "KomaNaviCrawler.exe"
 if (-not (Test-Path $BuiltExe)) {
     throw "Expected executable not found at $BuiltExe"

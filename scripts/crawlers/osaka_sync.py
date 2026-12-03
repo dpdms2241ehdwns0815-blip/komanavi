@@ -48,6 +48,46 @@ def build_osaka_detail_url(nendo: str, jscd: str, jcd: str, flow_key: str) -> st
     return f"https://koan.osaka-u.ac.jp/campusweb/campussquare.do?{qs}"
 
 
+def _open_osaka_faculty_tab(page: Any) -> Tuple[Any, List[Tuple[str, str]]]:
+    """Load KOAN syllabus page, wait for JS readiness, select `#categoryFlg2`, and wait for AJAX faculties."""
+    resp = page.goto(ENTRY_URL, wait_until="load", timeout=45000)
+    try:
+        page.wait_for_load_state("networkidle", timeout=10000)
+    except Exception:
+        page.wait_for_timeout(1500)
+
+    faculties: List[Tuple[str, str]] = []
+    for _attempt in range(2):
+        radio = page.locator("#categoryFlg2")
+        if radio.count() > 0:
+            try:
+                if not radio.first.is_checked():
+                    radio.first.click()
+                else:
+                    radio.first.dispatch_event("click")
+            except Exception:
+                radio.first.click()
+        try:
+            page.wait_for_function(
+                """() => {
+                    const s = document.querySelector("select[name='jShozokuCodeMajor']");
+                    return Boolean(s && s.options && s.options.length > 5);
+                }""",
+                timeout=15000,
+            )
+        except Exception:
+            page.wait_for_timeout(2500)
+
+        fac_sel = page.locator("select[name='jShozokuCodeMajor']").first
+        if fac_sel.count() > 0:
+            raw_opts = [(o.get_attribute("value") or "", o.inner_text().strip()) for o in fac_sel.locator("option").all()]
+            faculties = [(v, l) for v, l in raw_opts if v and l and "すべて" not in l]
+            if faculties:
+                break
+        page.wait_for_timeout(1500)
+    return resp, faculties
+
+
 def crawl_courses(
     year: str = "2026",
     max_faculties: int = 0,
@@ -78,28 +118,16 @@ def crawl_courses(
                 else r.continue_(),
             )
             page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(2000)
+            resp, faculties = _open_osaka_faculty_tab(page)
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
 
-            if page.locator("#categoryFlg2").count() > 0:
-                page.locator("#categoryFlg2").click()
-                page.wait_for_timeout(2500)
-
-            fac_sel = page.locator("select[name='jShozokuCodeMajor']").first
-            raw_opts = [(o.get_attribute("value") or "", o.inner_text().strip()) for o in fac_sel.locator("option").all()]
-            faculties = [(v, l) for v, l in raw_opts if v and l and "すべて" not in l]
             targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
             detail_page = context.new_page()
 
             for idx, (fac_val, fac_lbl) in enumerate(targets):
                 if idx > 0:
-                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(2000)
-                    if page.locator("#categoryFlg2").count() > 0:
-                        page.locator("#categoryFlg2").click()
-                        page.wait_for_timeout(2500)
+                    _open_osaka_faculty_tab(page)
 
                 try:
                     page.locator("select[name='nendo']").first.select_option(value=str(year))

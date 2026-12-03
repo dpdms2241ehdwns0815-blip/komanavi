@@ -46,6 +46,7 @@ from lib.crawler_engines import (  # noqa: E402
     evaluate_quality_gate,
     finalize_crawl_result,
     is_allowed_academic_url,
+    log_crawl_health,
     mask_personal_contacts,
     push_course_to_active_flusher,
     register_retry_queue,
@@ -287,6 +288,35 @@ def build_common_arg_parser(univ_id: str, description: Optional[str] = None) -> 
     return parser
 
 
+def _filter_preexisting_or_detect_noop(
+    cleaned_courses: List[Dict[str, Any]],
+    *,
+    skip_existing: bool,
+    existing_codes: Set[str],
+    flushed_codes: Set[str],
+    dry_run: bool,
+) -> Tuple[List[Dict[str, Any]], int, int, bool]:
+    """
+    Filter out pre-existing DB codes already present before this run and detect a healthy
+    incremental no-op (all live courses discovered were already synced in DB).
+    Returns `(kept_courses, discovered_count, skipped_existing_count, is_healthy_noop)`.
+    """
+    discovered_count = len(cleaned_courses)
+    skipped_existing_count = 0
+    if skip_existing and existing_codes and not dry_run:
+        pre_existing = existing_codes - flushed_codes
+        kept = [c for c in cleaned_courses if c["course_code"] not in pre_existing]
+        skipped_existing_count = discovered_count - len(kept)
+        cleaned_courses = kept
+    is_noop = (
+        (not dry_run)
+        and (not cleaned_courses)
+        and discovered_count > 0
+        and skipped_existing_count == discovered_count
+    )
+    return cleaned_courses, discovered_count, skipped_existing_count, is_noop
+
+
 def run_crawler_pipeline(
     *,
     univ_id: str,
@@ -397,10 +427,58 @@ def run_crawler_pipeline(
         else:
             cleaned_courses = cleaned_courses[:effective_max_details]
 
-    # Filter out pre-existing DB codes (skip codes already present before this run, keeping newly flushed ones)
-    if skip_existing and existing_codes and not dry_run:
-        pre_existing = existing_codes - (flusher.flushed_codes if flusher is not None else set())
-        cleaned_courses = [c for c in cleaned_courses if c["course_code"] not in pre_existing]
+    # Filter out pre-existing DB codes and handle healthy incremental 0-new-courses no-op cleanly
+    flushed_set = flusher.flushed_codes if flusher is not None else set()
+    cleaned_courses, discovered_count, skipped_existing_count, is_healthy_noop = _filter_preexisting_or_detect_noop(
+        cleaned_courses,
+        skip_existing=skip_existing,
+        existing_codes=existing_codes,
+        flushed_codes=flushed_set,
+        dry_run=dry_run,
+    )
+
+    synced = flusher.total_synced if flusher is not None else 0
+    skipped_unchanged = (flusher.total_skipped_unchanged if flusher is not None else 0) + skipped_existing_count
+
+    if not err_msg and is_healthy_noop:
+        clear_retry_queue_entry(univ_id, year=str(year))
+        elapsed_now = round(time.time() - t0, 2)
+        log_crawl_health(
+            univ_id=univ_id,
+            year=str(year),
+            status="ok",
+            engine=engine_name,
+            crawled_count=discovered_count,
+            synced_count=synced,
+            avg_detail_chars=0,
+            http_status=diag.get("http_status"),
+            final_url=str(diag.get("final_url") or ""),
+            elapsed_sec=elapsed_now,
+            dry_run=False,
+        )
+        print(
+            f"[SKIP-EXISTING-OK] {univ_id}: discovered={discovered_count} courses, "
+            f"all already in DB (0 new, {skipped_existing_count} skipped in 0s).",
+            flush=True,
+        )
+        summary = {
+            "univ_id": univ_id,
+            "engine": engine_name,
+            "status": "ok",
+            "crawled": discovered_count,
+            "synced": synced,
+            "skipped_unchanged": skipped_unchanged,
+            "avg_detail_chars": 0,
+            "sample_rakutan_scores": [],
+            "sample_tags": {},
+            "http_status": diag.get("http_status"),
+            "final_url": str(diag.get("final_url") or ""),
+            "error": "",
+            "failed_dom_path": None,
+            "elapsed_sec": elapsed_now,
+        }
+        print("[SUMMARY_JSON]", json.dumps(summary, ensure_ascii=False))
+        return summary
 
     res = CrawlResult(
         univ_id=univ_id,
@@ -422,8 +500,6 @@ def run_crawler_pipeline(
         res.status = "failed"
     finalized = finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 
-    synced = flusher.total_synced if flusher is not None else 0
-    skipped_unchanged = flusher.total_skipped_unchanged if flusher is not None else 0
     if finalized.status == "ok" and not dry_run and flusher is not None:
         flush_targets = cleaned_courses
         if os.environ.get("KOMANAVI_R2_RAW_ARCHIVE") == "1" or os.environ.get("KOMANAVI_DIFF_HASH_UPSERT") == "1":
@@ -434,7 +510,7 @@ def run_crawler_pipeline(
                 flush_targets = cleaned_courses
         flusher.flush(flush_targets)
         synced = flusher.total_synced
-        skipped_unchanged = flusher.total_skipped_unchanged
+        skipped_unchanged = flusher.total_skipped_unchanged + skipped_existing_count
     if os.environ.get("KOMANAVI_STUDIO_SAMPLE_DUMP"):
         try:
             from lib.selector_overrides import dump_studio_sample_if_enabled
@@ -519,6 +595,19 @@ def run_base_self_test() -> None:
         assert fl.total_synced == 105 and len(uploaded) == 2 and upserted == [100, 5]
     finally:
         set_active_chunk_flusher(None)
+
+    # Verify incremental `--skip-existing` healthy no-op detection (all discovered courses already in DB)
+    kept_noop, disc_n, skip_n, is_noop = _filter_preexisting_or_detect_noop(
+        [
+            {"course_code": "K-01", "title": "基礎哲学A", "raw_syllabus_text": "概要"},
+            {"course_code": "K-02", "title": "基礎哲学B", "raw_syllabus_text": "概要"},
+        ],
+        skip_existing=True,
+        existing_codes={"K-01", "K-02"},
+        flushed_codes=set(),
+        dry_run=False,
+    )
+    assert is_noop and disc_n == 2 and skip_n == 2 and kept_noop == []
 
     print("[SELF-TEST PASSED] _base_sync.py (with 100-course incremental chunk flush) verified.")
 
