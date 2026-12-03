@@ -244,7 +244,8 @@ class CrawlJobConfig:
     auto_skip_jp_ip_when_overseas: bool = True
     ram_guard_pct: int = 90
     db_guard_manual_override: bool = False
-    max_univ_seconds: int = 3600
+    max_univ_seconds: int = 14400
+    max_idle_seconds: int = 1200
     browsers_path: Optional[str] = None
     force_frozen: Optional[bool] = None
 
@@ -388,7 +389,8 @@ class CrawlOrchestrator:
         env: Dict[str, str],
         uid: str,
         *,
-        max_univ_seconds: int = 3600,
+        max_univ_seconds: int = 14400,
+        max_idle_seconds: int = 1200,
     ) -> Tuple[int, List[str]]:
         if self._subprocess_runner is not None:
             return self._subprocess_runner(cmd, env, uid)
@@ -410,10 +412,13 @@ class CrawlOrchestrator:
         with self._state_lock:
             self._active_procs[uid] = proc
 
+        last_activity = [time.monotonic()]
+
         def _drain() -> None:
             if proc.stdout is None:
                 return
             for raw_line in proc.stdout:
+                last_activity[0] = time.monotonic()
                 line = raw_line.rstrip("\r\n")
                 captured.append(line)
                 if len(captured) > 300:
@@ -423,17 +428,29 @@ class CrawlOrchestrator:
         reader = threading.Thread(target=_drain, daemon=True)
         reader.start()
 
-        deadline = (time.monotonic() + float(max_univ_seconds)) if (max_univ_seconds and max_univ_seconds > 0) else None
+        start_mono = time.monotonic()
+        hard_deadline = (start_mono + float(max_univ_seconds)) if (max_univ_seconds and max_univ_seconds > 0) else None
+        idle_limit = float(max_idle_seconds) if (max_idle_seconds and max_idle_seconds > 0) else None
         timed_out = False
         try:
             while proc.poll() is None:
                 if self._stop_event.is_set():
                     terminate_process_safely(proc, grace_seconds=10.0)
                     break
-                if deadline is not None and time.monotonic() >= deadline:
+                now_m = time.monotonic()
+                if idle_limit is not None and (now_m - last_activity[0]) >= idle_limit:
                     timed_out = True
                     self._append_masked_log(
-                        f"[WATCHDOG_TIMEOUT] {uid}: {int(max_univ_seconds)}s 제한 초과 — 워커 슬롯 보호를 위해 안전 종료합니다.",
+                        f"[WATCHDOG_IDLE_TIMEOUT] {uid}: {int(idle_limit)}s 동안 출력 없음(무응답) — 워커 슬롯 보호를 위해 안전 종료합니다.",
+                        "WARN",
+                    )
+                    captured.append(f"WATCHDOG_TIMEOUT_IDLE_{int(idle_limit)}s")
+                    terminate_process_safely(proc, grace_seconds=10.0)
+                    break
+                if hard_deadline is not None and now_m >= hard_deadline:
+                    timed_out = True
+                    self._append_masked_log(
+                        f"[WATCHDOG_TIMEOUT] {uid}: 최대 실행 시간 {int(max_univ_seconds)}s 초과 — 워커 슬롯 보호를 위해 안전 종료합니다.",
                         "WARN",
                     )
                     captured.append(f"WATCHDOG_TIMEOUT_{int(max_univ_seconds)}s")
@@ -555,7 +572,13 @@ class CrawlOrchestrator:
             t0 = time.monotonic()
             try:
                 cmd = self._build_command(u_meta, cfg)
-                rc, lines = self._run_subprocess(cmd, child_env, uid, max_univ_seconds=int(cfg.max_univ_seconds))
+                rc, lines = self._run_subprocess(
+                    cmd,
+                    child_env,
+                    uid,
+                    max_univ_seconds=int(cfg.max_univ_seconds),
+                    max_idle_seconds=int(cfg.max_idle_seconds),
+                )
                 elapsed = round(time.monotonic() - t0, 1)
                 if self._stop_event.is_set() and rc != 0:
                     self._emit("worker_status", slot=worker_slot, univ_id=uid, status="STOPPED")

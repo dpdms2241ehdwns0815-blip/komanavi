@@ -54,6 +54,35 @@ class TestErrorClassifier(unittest.TestCase):
             self.assertEqual(saved["total_errors"], 1)
             self.assertEqual(saved["counts_by_category"]["DOM_SELECTOR_ZERO"], 1)
 
+    def test_watchdog_124_http_500_and_10054_never_misclassified_as_dom_zero(self) -> None:
+        day_utc = datetime(2026, 12, 3, 5, 0, 0, tzinfo=timezone.utc)
+        r_wd = classify_crawl_failure("tmu", "exit_code_124", now_utc=day_utc)
+        self.assertEqual(r_wd.category, "NETWORK_TIMEOUT")
+
+        r_500 = classify_crawl_failure(
+            "kyoto",
+            "urllib.error.HTTPError: HTTP Error 500: Internal Server Error",
+            dom_snippet='File "scripts/lib/db_skip_helper.py", line 170',
+            now_utc=day_utc,
+        )
+        self.assertEqual(r_500.category, "SUPABASE_5XX")
+
+        r_10054 = classify_crawl_failure(
+            "komazawa",
+            "('Connection aborted.', ConnectionResetError(10054, 'reset', None, 10054, None))",
+            now_utc=day_utc,
+        )
+        self.assertEqual(r_10054.category, "NETWORK_TIMEOUT")
+
+    def test_dispatch_worker_catches_unhandled_exception_cleanly(self) -> None:
+        from desktop_crawler.main import _dispatch_worker
+
+        with tempfile.TemporaryDirectory() as td:
+            bad_script = Path(td) / "boom.py"
+            bad_script.write_text('raise RuntimeError("simulated crash")\n', encoding="utf-8")
+            rc = _dispatch_worker(["--worker", str(bad_script)])
+            self.assertEqual(rc, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

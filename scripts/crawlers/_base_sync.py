@@ -149,7 +149,11 @@ def extract_detail_fields_jp(full_text: str) -> Dict[str, Optional[str]]:
     }
 
 
+_ENRICH_HEARTBEAT_COUNTER = 0
+
+
 def enrich_course_with_detail_text(course: Dict[str, Any], detail_text: str, detail_url: Optional[str] = None) -> None:
+    global _ENRICH_HEARTBEAT_COUNTER
     cleaned = mask_personal_contacts(re.sub(r"\n{3,}", "\n\n", (detail_text or "")).strip())
     if detail_url:
         course["syllabus_url"] = detail_url
@@ -165,6 +169,9 @@ def enrich_course_with_detail_text(course: Dict[str, Any], detail_text: str, det
         if flds["attendance_policy"]:
             course["attendance_policy"] = flds["attendance_policy"]
     push_course_to_active_flusher(course)
+    _ENRICH_HEARTBEAT_COUNTER += 1
+    if _ENRICH_HEARTBEAT_COUNTER % 25 == 0:
+        print(f"    [PROGRESS] enriched_total={_ENRICH_HEARTBEAT_COUNTER}", flush=True)
 
 
 def _is_usable_syllabus_text(txt: str) -> Tuple[bool, str]:
@@ -231,7 +238,7 @@ def enrich_courses_http(
         except Exception:
             failed += 1
         if idx % 25 == 0 or idx == len(targets):
-            print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched}" + (f" failed={failed}" if failed else ""))
+            print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched}" + (f" failed={failed}" if failed else ""), flush=True)
         if delay_sec > 0 and idx < len(targets):
             time.sleep(delay_sec)
     return enriched
@@ -350,11 +357,19 @@ def run_crawler_pipeline(
     existing_hashes: Dict[str, str] = {}
     if not dry_run:
         if skip_existing:
-            existing_codes = fetch_existing_codes(univ_id, year)
-            print(f"[SKIP-EXISTING] {univ_id}: loaded {len(existing_codes)} existing course codes (0s skip).")
+            try:
+                existing_codes = fetch_existing_codes(univ_id, year)
+                print(f"[SKIP-EXISTING] {univ_id}: loaded {len(existing_codes)} existing course codes (0s skip).", flush=True)
+            except Exception as exc:
+                print(f"[SKIP-EXISTING-WARN] {univ_id}: fallback to empty skip set ({str(exc)[:140]})", flush=True)
+                existing_codes = set()
         if mode == "incremental":
-            existing_hashes = fetch_existing_hashes(univ_id, year)
-            print(f"[INCREMENTAL] {univ_id}: loaded {len(existing_hashes)} existing course hashes.")
+            try:
+                existing_hashes = fetch_existing_hashes(univ_id, year)
+                print(f"[INCREMENTAL] {univ_id}: loaded {len(existing_hashes)} existing course hashes.", flush=True)
+            except Exception as exc:
+                print(f"[INCREMENTAL-WARN] {univ_id}: fallback to empty hash map ({str(exc)[:140]})", flush=True)
+                existing_hashes = {}
 
     # When testing `--max-faculties 1 --max-pages 1 --dry-run`, keep smoke sample focused (~10-20 courses)
     # unless caller explicitly specified `--max-details`.

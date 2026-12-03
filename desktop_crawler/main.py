@@ -100,6 +100,18 @@ def _dispatch_worker(argv: List[str]) -> int:
     except SystemExit as exc:
         code = exc.code
         return int(code) if isinstance(code, int) else (0 if code is None else 1)
+    except Exception:
+        # CRITICAL in PyInstaller `--windowed` mode: catch unhandled exceptions so the bootloader
+        # never blocks invisibly on a hidden GUI exception dialog until watchdog timeout!
+        import traceback
+
+        traceback.print_exc(file=sys.stderr)
+        try:
+            sys.stderr.flush()
+            sys.stdout.flush()
+        except Exception:
+            pass
+        return 1
     finally:
         sys.argv = old_argv
 

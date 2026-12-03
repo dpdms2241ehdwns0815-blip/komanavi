@@ -143,6 +143,10 @@ def crawl_courses(
     collected: Dict[str, Dict[str, Any]] = {}
     ref_template: Dict[str, str] = {}
     ref_action_url = ACTION_URL
+    detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
+    enriched_total = 0
+    details_attempted = 0
+    existing = existing_codes or set()
 
     for grp_idx, grp in enumerate(fac_groups):
         if grp_idx > 0:
@@ -192,6 +196,7 @@ def crawl_courses(
                 diag.update({"http_status": st_max, "final_url": fu_max})
 
         guard = PaginationGuard(max_pages=max_pages)
+        group_new_courses: List[Dict[str, Any]] = []
         while cur_html:
             rows, ref_d, next_href = parse_sophia_list_html(cur_html, year)
             if ref_d:
@@ -200,7 +205,9 @@ def crawl_courses(
                 break
             diag["pages_crawled"] += 1
             for r in rows:
-                collected[r["course_code"]] = r
+                if r["course_code"] not in collected:
+                    collected[r["course_code"]] = r
+                    group_new_courses.append(r)
             if not next_href:
                 break
             if delay > 0:
@@ -209,40 +216,44 @@ def crawl_courses(
             if st_n >= 400:
                 break
 
+        print(
+            f"  [SOPHIA-GROUP {grp_idx + 1}/{len(fac_groups)}] discovered={len(group_new_courses)} total={len(collected)}",
+            flush=True,
+        )
+
+        # Fetch full detail syllabi per faculty group immediately so IncrementalChunkFlusher saves every 100 courses!
+        for c in group_new_courses:
+            rparams = c.pop("_refer_params", None)
+            if c["course_code"] in existing:
+                continue
+            if detail_cap > 0 and details_attempted >= detail_cap:
+                continue
+            if not rparams or not ref_template:
+                continue
+            details_attempted += 1
+            post_data = dict(ref_template)
+            post_data.update(rparams)
+            try:
+                sd, _fd, h_det, _ = engine.fetch(ref_action_url, method="POST", data=post_data)
+                if sd == 200 and h_det:
+                    txt = base.clean_html_to_text(h_det)
+                    if len(txt) > 120:
+                        base.enrich_course_with_detail_text(c, txt, detail_url=ENTRY_URL)
+                        enriched_total += 1
+                        s_det = BeautifulSoup(h_det, "lxml")
+                        back_f = s_det.find("form", {"name": "ReferForm"})
+                        if back_f:
+                            for inp in back_f.find_all("input"):
+                                if inp.get("name"):
+                                    ref_template[inp["name"]] = inp.get("value") or ""
+            except Exception:
+                pass
+            if details_attempted % 25 == 0:
+                print(f"    [SOPHIA-DETAIL {details_attempted}] enriched={enriched_total}", flush=True)
+            if delay > 0:
+                time.sleep(delay)
+
     courses = list(collected.values())
-    detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
-    targets = [c for c in courses if not existing_codes or c["course_code"] not in existing_codes]
-    if detail_cap > 0:
-        targets = targets[:detail_cap]
-
-    enriched = 0
-    for idx, c in enumerate(targets, 1):
-        rparams = c.pop("_refer_params", None)
-        if not rparams or not ref_template:
-            continue
-        post_data = dict(ref_template)
-        post_data.update(rparams)
-        try:
-            sd, _fd, h_det, _ = engine.fetch(ref_action_url, method="POST", data=post_data)
-            if sd == 200 and h_det:
-                txt = base.clean_html_to_text(h_det)
-                if len(txt) > 120:
-                    base.enrich_course_with_detail_text(c, txt, detail_url=ENTRY_URL)
-                    enriched += 1
-                    # Refresh ReferForm key if present on detail page
-                    s_det = BeautifulSoup(h_det, "lxml")
-                    back_f = s_det.find("form", {"name": "ReferForm"})
-                    if back_f:
-                        for inp in back_f.find_all("input"):
-                            if inp.get("name"):
-                                ref_template[inp["name"]] = inp.get("value") or ""
-        except Exception:
-            pass
-        if idx % 25 == 0 or idx == len(targets):
-            print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched}")
-        if delay > 0 and idx < len(targets):
-            time.sleep(delay)
-
     for c in courses:
         c.pop("_refer_params", None)
     return courses, diag

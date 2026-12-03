@@ -78,20 +78,31 @@ def crawl_courses(
             detail_page = context.new_page()
 
             for idx, (maj_val, maj_lbl) in enumerate(major_targets):
-                if idx > 0:
-                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(1200)
-                if page.locator(f"#ctl00_ContentPlaceHolder1_ddl_year_from_j option[value='{year}']").count() > 0:
-                    page.select_option("#ctl00_ContentPlaceHolder1_ddl_year_from_j", str(year))
-                if page.locator(f"#ctl00_ContentPlaceHolder1_ddl_year_to_j option[value='{year}']").count() > 0:
-                    page.select_option("#ctl00_ContentPlaceHolder1_ddl_year_to_j", str(year))
-                if max_pages != 1 and page.locator("#ctl00_ContentPlaceHolder1_ddl_PageSize_j option[value='ALL']").count() > 0:
-                    page.select_option("#ctl00_ContentPlaceHolder1_ddl_PageSize_j", "ALL")
-                if maj_val:
-                    page.select_option("#ctl00_ContentPlaceHolder1_ddl_major_j", maj_val)
+                search_ok = False
+                for try_m in range(2):
+                    try:
+                        if idx > 0 or try_m > 0:
+                            page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                            page.wait_for_timeout(1500)
+                        page.locator("#ctl00_ContentPlaceHolder1_btn_search_j").wait_for(state="visible", timeout=45000)
+                        if page.locator(f"#ctl00_ContentPlaceHolder1_ddl_year_from_j option[value='{year}']").count() > 0:
+                            page.select_option("#ctl00_ContentPlaceHolder1_ddl_year_from_j", str(year))
+                        if page.locator(f"#ctl00_ContentPlaceHolder1_ddl_year_to_j option[value='{year}']").count() > 0:
+                            page.select_option("#ctl00_ContentPlaceHolder1_ddl_year_to_j", str(year))
+                        if max_pages != 1 and page.locator("#ctl00_ContentPlaceHolder1_ddl_PageSize_j option[value='ALL']").count() > 0:
+                            page.select_option("#ctl00_ContentPlaceHolder1_ddl_PageSize_j", "ALL")
+                        if maj_val:
+                            page.select_option("#ctl00_ContentPlaceHolder1_ddl_major_j", maj_val)
 
-                page.locator("#ctl00_ContentPlaceHolder1_btn_search_j").click()
-                page.wait_for_timeout(3000)
+                        page.locator("#ctl00_ContentPlaceHolder1_btn_search_j").click(timeout=45000)
+                        page.wait_for_timeout(3000)
+                        search_ok = True
+                        break
+                    except Exception as exc:
+                        print(f"    [ICU-RETRY] major={maj_lbl} try={try_m + 1}/2 err={str(exc)[:100]}", flush=True)
+                        page.wait_for_timeout(2000)
+                if not search_ok:
+                    continue
 
                 guard = PaginationGuard(max_pages=page_limit)
                 fac_courses: List[Dict[str, Any]] = []

@@ -33,15 +33,17 @@ CATEGORY_LABELS: Dict[str, str] = {
 }
 
 _SUPABASE_5XX_RE = re.compile(
-    r"(?:supabase_http_err|supabase\.co|postgrest|cloudflare).{0,120}\b(500|502|503|504|520|522|524)\b"
-    r"|\bhttp\s*(?:error\s*)?(502|503|504|520|522|524)\b.{0,80}(?:supabase|rest/v1|storage/v1)"
-    r"|\bsupabase\b.{0,60}\b5\d\d\b",
-    re.I,
+    r"(?:supabase_http_err|supabase\.co|postgrest|cloudflare|db_skip_helper).{0,180}\b(500|502|503|504|520|522|524)\b"
+    r"|\bhttp\s*(?:error\s*)?(500|502|503|504|520|522|524)\b.{0,120}(?:supabase|rest/v1|storage/v1|internal server error)"
+    r"|\bsupabase\b.{0,80}\b5\d\d\b",
+    re.I | re.S,
 )
 _MAINT_TEXT_RE = re.compile(r"(?:メンテナンス|maintenance|システム停止|サービス停止|休止中|点検中|02:00|05:30)", re.I)
 _NETWORK_RE = re.compile(
     r"(?:connecttimeouterror|read timed out|timed out|timeout\s*\d*ms|err_connection_reset|err_timed_out"
-    r"|newconnectionerror|10061|connection refused|dns|name or service not known|sslerror|503 service unavailable|403 forbidden|429)",
+    r"|newconnectionerror|10061|10054|connection refused|connection aborted|connectionreseterror"
+    r"|remotedisconnected|brokenpipeerror|chunkedencodingerror|exit_code_124|watchdog_timeout"
+    r"|dns|name or service not known|sslerror|503 service unavailable|403 forbidden|429)",
     re.I,
 )
 

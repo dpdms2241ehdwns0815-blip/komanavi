@@ -198,13 +198,130 @@ _CRAWLER_TO_DB_UNIV_ID: Dict[str, str] = {
     "aoyama": "aogaku",
 }
 _COURSES_ON_CONFLICT_CANDIDATES = (
-    "university_id,academic_year,course_code",
     "university_id,semester,course_code",
+    "university_id,academic_year,course_code",
 )
 
 
 def _resolve_db_univ(univ_id: str) -> str:
     return _CRAWLER_TO_DB_UNIV_ID.get((univ_id or "").strip(), (univ_id or "").strip())
+
+
+def _is_local_test_url(base_url: str) -> bool:
+    low = (base_url or "").lower()
+    return "127.0.0.1" in low or "localhost" in low
+
+
+def _fetch_keyset_courses(
+    univ_id: str,
+    year: str | int,
+    params: Dict[str, str],
+    *,
+    page_size: int = DEFAULT_PAGE_SIZE,
+    base_url: str,
+    service_key: str,
+    timeout: int = 35,
+) -> List[Dict[str, Any]]:
+    """
+    O(1) composite keyset pagination (`order=course_code.asc,id.asc`) without `OFFSET`
+    or `Prefer: count=exact`, plus 5x backoff retry and adaptive chunk shrink (`1000->500->250`).
+    Eliminates Supabase HTTP 500 statement timeouts on 10k-16k row universities (`utokyo`, `kyoto`, `hosei`).
+    """
+    validated_select = validate_select_columns(params.get("select", ""))
+    cols = [c.strip() for c in validated_select.split(",") if c.strip()]
+    if "id" not in cols:
+        cols.insert(0, "id")
+    if "course_code" not in cols:
+        cols.insert(1, "course_code")
+    select_expr = ",".join(cols)
+
+    base_filters = {k: v for k, v in params.items() if k != "select"}
+    db_uid = _resolve_db_univ(univ_id)
+    collected: List[Dict[str, Any]] = []
+    seen_ids: Set[str] = set()
+    last_code = ""
+    last_id = ""
+    cur_limit = max(1, int(page_size))
+    shrink_floor = min(cur_limit, 250)
+
+    while True:
+        q: Dict[str, str] = {
+            "select": select_expr,
+            "university_id": f"eq.{db_uid}",
+            "academic_year": f"eq.{str(year)}",
+            "order": "course_code.asc,id.asc",
+            "limit": str(cur_limit),
+            **base_filters,
+        }
+        if last_code or last_id:
+            esc_code = last_code.replace("\\", "\\\\").replace('"', '\\"')
+            esc_id = last_id.replace("\\", "\\\\").replace('"', '\\"')
+            if last_code and last_id:
+                q["or"] = f'(course_code.gt."{esc_code}",and(course_code.eq."{esc_code}",id.gt."{esc_id}"))'
+            elif last_code:
+                q["course_code"] = f"gt.{last_code}"
+            else:
+                q["id"] = f"gt.{last_id}"
+
+        page_rows: Optional[List[Dict[str, Any]]] = None
+        last_err: Optional[Exception] = None
+        for attempt in range(5):
+            if attempt > 0:
+                q["limit"] = str(cur_limit)
+            endpoint = f"{base_url}/rest/v1/courses?{urllib.parse.urlencode(q)}"
+            req = urllib.request.Request(
+                endpoint,
+                headers={
+                    "apikey": service_key,
+                    "Authorization": f"Bearer {service_key}",
+                    "Accept": "application/json",
+                    "Accept-Encoding": "gzip",
+                },
+                method="GET",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    decoded = decode_http_body(resp.read(), resp.headers.get("Content-Encoding"))
+                    parsed = json.loads(decoded) if decoded.strip() else []
+                    page_rows = parsed if isinstance(parsed, list) else []
+                    break
+            except urllib.error.HTTPError as exc:
+                last_err = exc
+                if exc.code in (429, 500, 502, 503, 504) and attempt < 4:
+                    cur_limit = max(shrink_floor, cur_limit // 2)
+                    time.sleep(min(10.0, 0.8 * (2**attempt)))
+                    continue
+                raise
+            except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                last_err = exc
+                if attempt < 4:
+                    cur_limit = max(shrink_floor, cur_limit // 2)
+                    time.sleep(min(10.0, 0.8 * (2**attempt)))
+                    continue
+                raise
+
+        if page_rows is None:
+            if last_err is not None:
+                raise last_err
+            break
+        if not page_rows:
+            break
+
+        for r in page_rows:
+            rid = str(r.get("id") or "")
+            if rid:
+                if rid in seen_ids:
+                    continue
+                seen_ids.add(rid)
+            collected.append(r)
+
+        tail_code = str(page_rows[-1].get("course_code") or "")
+        tail_id = str(page_rows[-1].get("id") or "")
+        if len(page_rows) < cur_limit or ((tail_code, tail_id) == (last_code, last_id)) or (not tail_code and not tail_id):
+            break
+        last_code, last_id = tail_code, tail_id
+
+    return collected
 
 
 def _fetch_paginated_courses(
@@ -221,6 +338,17 @@ def _fetch_paginated_courses(
         base_url, service_key = get_supabase_env()
     else:
         base_url = base_url.rstrip("/")
+
+    if not _is_local_test_url(base_url):
+        return _fetch_keyset_courses(
+            univ_id=univ_id,
+            year=year,
+            params=params,
+            page_size=page_size,
+            base_url=base_url,
+            service_key=service_key,
+            timeout=max(35, int(timeout)),
+        )
 
     validated_select = validate_select_columns(params.get("select", ""))
     safe_params = {**params, "select": validated_select}
@@ -268,21 +396,31 @@ def fetch_existing_codes(
 ) -> Set[str]:
     """
     Fetch all `course_code` values in Supabase `courses` for `(univ_id, year)`
-    where `syllabus_storage_path IS NOT NULL` using Range-header + gzip pagination.
+    where `syllabus_storage_path IS NOT NULL` using fast keyset + gzip pagination.
     """
+    eff_url = (base_url or os.environ.get("SUPABASE_URL") or "").strip()
+    if _is_local_test_url(eff_url):
+        params = {"select": "course_code", "syllabus_storage_path": "not.is.null"}
+    else:
+        # Filter `syllabus_storage_path` client-side after indexed `(university_id, academic_year, course_code)` keyset scan
+        params = {"select": "course_code,syllabus_storage_path"}
+
     rows = _fetch_paginated_courses(
         univ_id=univ_id,
         year=year,
-        params={
-            "select": "course_code",
-            "syllabus_storage_path": "not.is.null",
-        },
+        params=params,
         page_size=page_size,
         base_url=base_url,
         service_key=service_key,
         timeout=timeout,
     )
-    return {str(r["course_code"]).strip() for r in rows if r.get("course_code")}
+    if _is_local_test_url(eff_url):
+        return {str(r["course_code"]).strip() for r in rows if r.get("course_code")}
+    return {
+        str(r["course_code"]).strip()
+        for r in rows
+        if r.get("course_code") and r.get("syllabus_storage_path")
+    }
 
 
 def fetch_existing_hashes(

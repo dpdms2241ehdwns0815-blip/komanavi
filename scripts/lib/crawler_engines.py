@@ -92,6 +92,12 @@ _TRANSIENT_ERROR_PATTERNS = (
     "connect timeout",
     "timeout ",
     "temporarily unavailable",
+    "connection aborted",
+    "connectionreseterror",
+    "10054",
+    "remotedisconnected",
+    "brokenpipe",
+    "chunkedencodingerror",
 )
 
 
@@ -624,8 +630,8 @@ CRAWLER_TO_DB_UNIV_ID: Dict[str, str] = {
 ALLOWED_DB_SEMESTERS = frozenset({"春学期", "秋学期", "通年", "Sセメスター", "Aセメスター", "前期", "後期", "集中", "その他"})
 ALLOWED_DB_CATEGORIES = frozenset({"教養", "外国語", "専門必修", "専門選択", "自由"})
 _COURSES_CONFLICT_CANDIDATES = (
-    "university_id,academic_year,course_code",
     "university_id,semester,course_code",
+    "university_id,academic_year,course_code",
 )
 _RESOLVED_COURSES_ON_CONFLICT: Optional[str] = None
 
@@ -1729,15 +1735,35 @@ class SessionHttpEngine:
             if not is_allowed_academic_url(current_url, self.extra_allowed_domains):
                 raise SSRFBlockedError(f"Blocked disallowed URL/redirect target: {current_url}")
 
-            resp = self.session.request(
-                method=current_method,
-                url=current_url,
-                params=current_params if hop == 0 else None,
-                data=current_data if hop == 0 else None,
-                headers=headers,
-                timeout=self.request_timeout,
-                allow_redirects=False,
-            )
+            resp = None
+            last_req_exc: Optional[Exception] = None
+            for req_try in range(3):
+                try:
+                    resp = self.session.request(
+                        method=current_method,
+                        url=current_url,
+                        params=current_params if hop == 0 else None,
+                        data=current_data if hop == 0 else None,
+                        headers=headers,
+                        timeout=self.request_timeout,
+                        allow_redirects=False,
+                    )
+                    break
+                except (ConnectionResetError, BrokenPipeError, TimeoutError, OSError) as exc:
+                    last_req_exc = exc
+                    if req_try < 2:
+                        time.sleep(1.5 * (2**req_try))
+                        continue
+                    raise
+                except Exception as exc:
+                    # Retry transient `requests` ConnectionError/Timeout/ChunkedEncodingError (e.g. WinError 10054)
+                    if req_try < 2 and is_transient_crawl_error(exc):
+                        last_req_exc = exc
+                        time.sleep(1.5 * (2**req_try))
+                        continue
+                    raise
+            if resp is None and last_req_exc is not None:
+                raise last_req_exc
 
             if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("Location"):
                 next_url = urllib.parse.urljoin(current_url, resp.headers["Location"].strip())

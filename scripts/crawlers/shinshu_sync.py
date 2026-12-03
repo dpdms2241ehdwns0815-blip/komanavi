@@ -12,11 +12,13 @@ Strategy:
 from __future__ import annotations
 
 import io
+import logging
 import os
 import re
 import sys
 import time
 import urllib.parse
+import warnings
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +29,10 @@ import _base_sync as base  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
 from lib.crawler_engines import SessionHttpEngine, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+
+# Silence thousands of harmless pypdf `/90msp-RKSJ-H` CMap warnings that flood Studio logs
+logging.getLogger("pypdf").setLevel(logging.ERROR)
+warnings.filterwarnings("ignore", message=".*Advanced encoding.*")
 
 MAX_PDF_BYTES = 30 * 1024 * 1024
 
@@ -120,7 +126,8 @@ def crawl_courses(
     targets = [c for c in courses if not existing or c["course_code"] not in existing]
     if eff_details > 0:
         targets = targets[:eff_details]
-    for c in targets:
+    enriched_n = 0
+    for idx, c in enumerate(targets, 1):
         pdf_url = c["syllabus_url"]
         if not is_allowed_academic_url(pdf_url):
             continue
@@ -130,8 +137,11 @@ def crawl_courses(
                 txt = extract_pdf_text_bytes(resp.content)
                 if len(txt) >= 80:
                     base.enrich_course_with_detail_text(c, txt, detail_url=resp.url)
+                    enriched_n += 1
         except Exception:
             pass
+        if idx % 25 == 0 or idx == len(targets):
+            print(f"    [SHINSHU-PDF {idx}/{len(targets)}] enriched={enriched_n}", flush=True)
         if delay > 0:
             time.sleep(delay)
     return courses, diag
