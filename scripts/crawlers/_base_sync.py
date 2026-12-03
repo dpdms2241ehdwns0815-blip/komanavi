@@ -352,24 +352,45 @@ def run_crawler_pipeline(
 
     t0 = time.time()
     load_env()
+    r2_direct = (os.environ.get("KOMANAVI_R2_DIRECT") == "1") and (not dry_run)
 
     existing_codes: Set[str] = set()
     existing_hashes: Dict[str, str] = {}
+    r2_index_map: Dict[str, Dict[str, Any]] = {}
     if not dry_run:
-        if skip_existing:
+        if r2_direct:
+            from lib.r2_direct_store import R2DirectChunkFlusher, load_r2_university_index, publish_r2_university_catalog
+
             try:
-                existing_codes = fetch_existing_codes(univ_id, year)
-                print(f"[SKIP-EXISTING] {univ_id}: loaded {len(existing_codes)} existing course codes (0s skip).", flush=True)
+                r2_index_map = load_r2_university_index(univ_id, year)
+                if skip_existing:
+                    existing_codes = set(r2_index_map.keys())
+                    print(f"[R2-DIRECT][SKIP-EXISTING] {univ_id}: loaded {len(existing_codes)} existing codes from R2 (0 Supabase calls).", flush=True)
+                if mode == "incremental":
+                    existing_hashes = {
+                        k: str(v.get("syllabus_hash") or "")
+                        for k, v in r2_index_map.items()
+                        if isinstance(v, dict) and v.get("syllabus_hash")
+                    }
+                    print(f"[R2-DIRECT][INCREMENTAL] {univ_id}: loaded {len(existing_hashes)} hashes / {len(r2_index_map)} indexed courses from R2.", flush=True)
             except Exception as exc:
-                print(f"[SKIP-EXISTING-WARN] {univ_id}: fallback to empty skip set ({str(exc)[:140]})", flush=True)
-                existing_codes = set()
-        if mode == "incremental":
-            try:
-                existing_hashes = fetch_existing_hashes(univ_id, year)
-                print(f"[INCREMENTAL] {univ_id}: loaded {len(existing_hashes)} existing course hashes.", flush=True)
-            except Exception as exc:
-                print(f"[INCREMENTAL-WARN] {univ_id}: fallback to empty hash map ({str(exc)[:140]})", flush=True)
-                existing_hashes = {}
+                print(f"[R2-DIRECT-WARN] {univ_id}: starting with empty R2 index ({str(exc)[:140]})", flush=True)
+                r2_index_map = {}
+        else:
+            if skip_existing:
+                try:
+                    existing_codes = fetch_existing_codes(univ_id, year)
+                    print(f"[SKIP-EXISTING] {univ_id}: loaded {len(existing_codes)} existing course codes (0s skip).", flush=True)
+                except Exception as exc:
+                    print(f"[SKIP-EXISTING-WARN] {univ_id}: fallback to empty skip set ({str(exc)[:140]})", flush=True)
+                    existing_codes = set()
+            if mode == "incremental":
+                try:
+                    existing_hashes = fetch_existing_hashes(univ_id, year)
+                    print(f"[INCREMENTAL] {univ_id}: loaded {len(existing_hashes)} existing course hashes.", flush=True)
+                except Exception as exc:
+                    print(f"[INCREMENTAL-WARN] {univ_id}: fallback to empty hash map ({str(exc)[:140]})", flush=True)
+                    existing_hashes = {}
 
     # When testing `--max-faculties 1 --max-pages 1 --dry-run`, keep smoke sample focused (~10-20 courses)
     # unless caller explicitly specified `--max-details`.
@@ -377,17 +398,31 @@ def run_crawler_pipeline(
     if dry_run and max_pages == 1 and max_details == 0:
         effective_max_details = 12
 
-    flusher: Optional[IncrementalChunkFlusher] = None
+    flusher: Any = None
     if not dry_run:
-        flusher = IncrementalChunkFlusher(
-            univ_id=univ_id,
-            year=str(year),
-            existing_hashes=existing_hashes if mode == "incremental" else {},
-            existing_codes=existing_codes if skip_existing else set(),
-            chunk_size=DEFAULT_CHUNK_FLUSH_SIZE,
-            dry_run=False,
-            normalize_fn=lambda batch: normalize_and_tag_courses(univ_id, str(year), batch),
-        )
+        if r2_direct:
+            from lib.r2_direct_store import R2DirectChunkFlusher
+
+            flusher = R2DirectChunkFlusher(
+                univ_id=univ_id,
+                year=str(year),
+                index_map=r2_index_map,
+                existing_hashes=existing_hashes if mode == "incremental" else {},
+                existing_codes=existing_codes if skip_existing else set(),
+                chunk_size=DEFAULT_CHUNK_FLUSH_SIZE,
+                dry_run=False,
+                normalize_fn=lambda batch: normalize_and_tag_courses(univ_id, str(year), batch),
+            )
+        else:
+            flusher = IncrementalChunkFlusher(
+                univ_id=univ_id,
+                year=str(year),
+                existing_hashes=existing_hashes if mode == "incremental" else {},
+                existing_codes=existing_codes if skip_existing else set(),
+                chunk_size=DEFAULT_CHUNK_FLUSH_SIZE,
+                dry_run=False,
+                normalize_fn=lambda batch: normalize_and_tag_courses(univ_id, str(year), batch),
+            )
 
     diag: Dict[str, Any] = {}
     raw_courses: List[Dict[str, Any]] = []
@@ -420,6 +455,10 @@ def run_crawler_pipeline(
         if flusher is not None:
             try:
                 rem_out = flusher.flush(raw_courses)
+                if r2_direct and getattr(flusher, "total_synced", 0) > 0:
+                    from lib.r2_direct_store import publish_r2_university_catalog
+
+                    publish_r2_university_catalog(univ_id, str(year), index_map=flusher.index_map)
                 print(
                     f"[SIGTERM_FLUSH] {univ_id}: flushed={rem_out.get('synced', 0)}, "
                     f"total_synced={flusher.total_synced}",
@@ -463,22 +502,24 @@ def run_crawler_pipeline(
     if not err_msg and is_healthy_noop:
         clear_retry_queue_entry(univ_id, year=str(year))
         elapsed_now = round(time.time() - t0, 2)
-        log_crawl_health(
-            univ_id=univ_id,
-            year=str(year),
-            status="ok",
-            engine=engine_name,
-            crawled_count=discovered_count,
-            synced_count=synced,
-            avg_detail_chars=0,
-            http_status=diag.get("http_status"),
-            final_url=str(diag.get("final_url") or ""),
-            elapsed_sec=elapsed_now,
-            dry_run=False,
-        )
+        if not r2_direct:
+            log_crawl_health(
+                univ_id=univ_id,
+                year=str(year),
+                status="ok",
+                engine=engine_name,
+                crawled_count=discovered_count,
+                synced_count=synced,
+                avg_detail_chars=0,
+                http_status=diag.get("http_status"),
+                final_url=str(diag.get("final_url") or ""),
+                elapsed_sec=elapsed_now,
+                dry_run=False,
+            )
+        dest_lbl = "R2" if r2_direct else "DB"
         print(
             f"[SKIP-EXISTING-OK] {univ_id}: discovered={discovered_count} courses, "
-            f"all already in DB (0 new, {skipped_existing_count} skipped in 0s).",
+            f"all already in {dest_lbl} (0 new, {skipped_existing_count} skipped in 0s).",
             flush=True,
         )
         summary = {
@@ -518,11 +559,12 @@ def run_crawler_pipeline(
 
     if err_msg and not cleaned_courses:
         res.status = "failed"
-    finalized = finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+    # In R2-Direct mode, suppress Supabase `crawl_health_logs` writes (zero Supabase DB writes!)
+    finalized = finalize_crawl_result(res, grade=grade, dry_run=(dry_run or r2_direct))
 
     if finalized.status == "ok" and not dry_run and flusher is not None:
         flush_targets = cleaned_courses
-        if os.environ.get("KOMANAVI_R2_RAW_ARCHIVE") == "1" or os.environ.get("KOMANAVI_DIFF_HASH_UPSERT") == "1":
+        if not r2_direct and (os.environ.get("KOMANAVI_R2_RAW_ARCHIVE") == "1" or os.environ.get("KOMANAVI_DIFF_HASH_UPSERT") == "1"):
             try:
                 from lib.diff_sync_helper import apply_env_gated_pipeline_hooks
                 flush_targets, _ = apply_env_gated_pipeline_hooks(univ_id, str(year), cleaned_courses, dry_run=False)
@@ -531,6 +573,10 @@ def run_crawler_pipeline(
         flusher.flush(flush_targets)
         synced = flusher.total_synced
         skipped_unchanged = flusher.total_skipped_unchanged + skipped_existing_count
+        if r2_direct:
+            from lib.r2_direct_store import publish_r2_university_catalog
+
+            publish_r2_university_catalog(univ_id, str(year), index_map=flusher.index_map)
     if os.environ.get("KOMANAVI_STUDIO_SAMPLE_DUMP"):
         try:
             from lib.selector_overrides import dump_studio_sample_if_enabled

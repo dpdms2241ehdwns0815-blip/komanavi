@@ -142,6 +142,7 @@ def build_worker_env(
     selector_overrides: bool = False,
     r2_raw_archive: bool = False,
     diff_hash_upsert: bool = False,
+    r2_direct_mode: bool = False,
     sample_dump_dir: Optional[str] = None,
 ) -> Dict[str, str]:
     """Build sanitized child process environment with UTF-8 forcing and env-gated hooks."""
@@ -163,6 +164,10 @@ def build_worker_env(
         env["KOMANAVI_DIFF_HASH_UPSERT"] = "1"
     else:
         env.pop("KOMANAVI_DIFF_HASH_UPSERT", None)
+    if r2_direct_mode:
+        env["KOMANAVI_R2_DIRECT"] = "1"
+    else:
+        env.pop("KOMANAVI_R2_DIRECT", None)
     if sample_dump_dir:
         env["KOMANAVI_STUDIO_SAMPLE_DUMP"] = str(sample_dump_dir)
     else:
@@ -287,6 +292,7 @@ class CrawlJobConfig:
     selector_overrides: bool = True
     r2_raw_archive: bool = True
     diff_hash_upsert: bool = True
+    r2_direct_mode: bool = False
     auto_skip_jp_ip_when_overseas: bool = True
     ram_guard_pct: int = 90
     db_guard_manual_override: bool = False
@@ -582,6 +588,7 @@ class CrawlOrchestrator:
             selector_overrides=cfg.selector_overrides,
             r2_raw_archive=cfg.r2_raw_archive,
             diff_hash_upsert=cfg.diff_hash_upsert,
+            r2_direct_mode=cfg.r2_direct_mode,
         )
 
         def _process_one(worker_slot: int, uid: str) -> None:
@@ -592,8 +599,8 @@ class CrawlOrchestrator:
             if self._stop_event.is_set():
                 return
 
-            # DB 420MB guard circuit breaker
-            if self._db_size_fn is not None and not cfg.db_guard_manual_override:
+            # DB 420MB guard circuit breaker (bypassed in R2-Direct mode since Supabase DB writes = 0 bytes!)
+            if (not cfg.r2_direct_mode) and self._db_size_fn is not None and not cfg.db_guard_manual_override:
                 try:
                     cur_mb = float(self._db_size_fn())
                     if cur_mb >= guard_mb:
@@ -614,7 +621,10 @@ class CrawlOrchestrator:
             u_meta = univ_by_id[uid]
             self._emit("worker_status", slot=worker_slot, univ_id=uid, name=u_meta.get("name", uid), status="RUNNING")
 
-            acquired, lock_obj = self._acquire_lock(uid)
+            if cfg.r2_direct_mode:
+                acquired, lock_obj = True, None
+            else:
+                acquired, lock_obj = self._acquire_lock(uid)
             if not acquired:
                 self._append_masked_log(f"[LOCKED_BY_OTHER] {uid}: 다른 워커(GitHub Actions 등)가 실행 중이라 건너뜁니다.", "WARN")
                 with self._state_lock:

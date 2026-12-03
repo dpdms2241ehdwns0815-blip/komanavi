@@ -465,6 +465,9 @@ class PaginationGuard:
             self.stop_reason = "empty_page"
             return False
 
+        if self.pages_seen % 20 == 0:
+            print(f"    [PAGE_HEARTBEAT] pages_seen={self.pages_seen} page_codes={len(current)}", flush=True)
+
         if self._prev_codes is not None and current == self._prev_codes:
             self._consecutive_same += 1
             if self._consecutive_same >= self.duplicate_limit:

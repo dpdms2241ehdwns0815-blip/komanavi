@@ -176,6 +176,7 @@ class StudioApp(ctk.CTk):
             get_workers_count=lambda: self.monitor_tab.workers_count,
             initial_crawl_profile=str(self.settings.get("crawl_profile", "continue")),
             on_profile_changed=self._on_crawl_profile_changed,
+            is_r2_direct=lambda: self.monitor_tab.r2_direct_enabled,
         )
         self.dashboard_tab.pack(fill="both", expand=True)
 
@@ -289,9 +290,11 @@ class StudioApp(ctk.CTk):
     def trigger_refresh(self) -> None:
         if self._refresh_in_flight:
             return
-        if not (self.secrets.get("SUPABASE_URL") and self.secrets.get("SUPABASE_SERVICE_ROLE_KEY")):
+        prefer_r2 = bool(self.monitor_tab.r2_direct_enabled) and self._has_r2_keys()
+        has_sb = bool(self.secrets.get("SUPABASE_URL") and self.secrets.get("SUPABASE_SERVICE_ROLE_KEY"))
+        if not has_sb and not prefer_r2:
             self.card_sb_val.configure(text="키 미설정", text_color="#F59E0B")
-            self.card_sb_sub.configure(text="설정에서 Supabase 키를 입력하세요")
+            self.card_sb_sub.configure(text="설정에서 Supabase 또는 R2 키를 입력하세요")
             return
 
         self._refresh_in_flight = True
@@ -303,7 +306,13 @@ class StudioApp(ctk.CTk):
         def _work() -> None:
             try:
                 mon = SupabaseMonitor(sec.get("SUPABASE_URL", ""), sec.get("SUPABASE_SERVICE_ROLE_KEY", ""), paths=self.paths)
-                snap = mon.collect_snapshot(academic_year=year, default_threshold=thr, auto_crawl_only=True)
+                snap = mon.collect_snapshot(
+                    academic_year=year,
+                    default_threshold=thr,
+                    auto_crawl_only=True,
+                    r2_secrets=sec if prefer_r2 else None,
+                    prefer_r2_counts=prefer_r2,
+                )
                 self._ui_queue.put(("snapshot", snap))
             except Exception as exc:
                 self._ui_queue.put(("refresh_error", mask_secrets_text(str(exc), sec)))
@@ -312,24 +321,33 @@ class StudioApp(ctk.CTk):
 
     def _apply_snapshot_ui(self, snap: MonitorSnapshot) -> None:
         self._snapshot = snap
+        r2_direct = bool(self.monitor_tab.r2_direct_enabled)
         if snap.connected:
             self.card_sb_val.configure(text="정상 연결", text_color="#22C55E")
             self.card_sb_sub.configure(text=f"지연 {snap.latency_ms} ms")
+        elif snap.count_source == "r2":
+            self.card_sb_val.configure(text="R2 Direct", text_color="#22C55E")
+            self.card_sb_sub.configure(text="Supabase 미연결 (R2 단독)")
         else:
             self.card_sb_val.configure(text="연결 오류", text_color="#EF4444")
             self.card_sb_sub.configure(text=(snap.error or "응답 없음")[:44])
 
         est_tag = " (추정값)" if snap.db_size_estimated else ""
-        db_color = "#EF4444" if snap.db_size_mb >= 450.0 else ("#F59E0B" if snap.db_size_mb >= 400.0 else "#22C55E")
-        self.card_db_val.configure(text=f"{snap.db_size_mb:.1f} MB{est_tag}", text_color=db_color)
-        guard_note = "⚠ 가드 도달" if snap.db_size_mb >= snap.db_guard_limit_mb else f"안전 가드 {snap.db_guard_limit_mb:.0f} MB"
-        self.card_db_sub.configure(text=guard_note)
+        if r2_direct:
+            self.card_db_val.configure(text=f"{snap.db_size_mb:.1f} MB{est_tag}", text_color="#38BDF8")
+            self.card_db_sub.configure(text="R2 Direct 활성 (DB 쓰기 생략)")
+        else:
+            db_color = "#EF4444" if snap.db_size_mb >= 450.0 else ("#F59E0B" if snap.db_size_mb >= 400.0 else "#22C55E")
+            self.card_db_val.configure(text=f"{snap.db_size_mb:.1f} MB{est_tag}", text_color=db_color)
+            guard_note = "⚠ 가드 도달" if snap.db_size_mb >= snap.db_guard_limit_mb else f"안전 가드 {snap.db_guard_limit_mb:.0f} MB"
+            self.card_db_sub.configure(text=guard_note)
 
         self.card_st_val.configure(text=snap.storage_usage_label)
-        self.card_st_sub.configure(text="Supabase Storage")
+        self.card_st_sub.configure(text="Cloudflare R2 (10 GB 무료)" if r2_direct else "Supabase Storage")
 
         self.card_tot_val.configure(text=f"{snap.total_courses:,} 건")
-        self.card_tot_sub.configure(text=f"{snap.academic_year}학년도 ({len(snap.universities)}개교)")
+        src_lbl = "R2 카탈로그" if snap.count_source == "r2" else "Supabase DB"
+        self.card_tot_sub.configure(text=f"{snap.academic_year}학년도 {src_lbl} ({len(snap.universities)}개교)")
 
         if snap.universities:
             self.dashboard_tab.update_snapshot(snap)
@@ -405,7 +423,13 @@ class StudioApp(ctk.CTk):
     def _on_batch_complete(self, summary: RunSummaryReport, errors: List[Dict[str, Any]]) -> None:
         self.error_report_tab.set_errors(errors)
         self.trigger_refresh()
-        if (
+        if self.monitor_tab.r2_direct_enabled:
+            if self.monitor_tab.last_crawl_profile != "smoke" and summary.succeeded_count > 0:
+                self.monitor_tab._append_log_ui(
+                    "[R2-DIRECT] 각 대학 크롤러가 R2 원문(.json.gz) 및 정적 카탈로그(manifest.json)에 직접 반영 완료 (Supabase DB 증가 0 MB).",
+                    "OK",
+                )
+        elif (
             self.monitor_tab.auto_r2_sync_enabled
             and self.monitor_tab.last_crawl_profile != "smoke"
             and summary.succeeded_count > 0

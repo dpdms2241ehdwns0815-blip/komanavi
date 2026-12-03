@@ -56,12 +56,14 @@ class DashboardTab(ctk.CTkFrame):
         get_workers_count: Callable[[], int],
         initial_crawl_profile: str = "continue",
         on_profile_changed: Optional[Callable[[str], None]] = None,
+        is_r2_direct: Optional[Callable[[], bool]] = None,
     ) -> None:
         super().__init__(parent, fg_color="transparent")
         self.on_start_crawl = on_start_crawl
         self.on_deploy_r2 = on_deploy_r2
         self.get_workers_count = get_workers_count
         self.on_profile_changed = on_profile_changed
+        self.is_r2_direct = is_r2_direct
 
         self._profile_label_to_key = {lbl: k for k, lbl in _PROFILE_MENU_ITEMS}
         self._profile_key_to_label = {k: lbl for k, lbl in _PROFILE_MENU_ITEMS}
@@ -408,8 +410,10 @@ class DashboardTab(ctk.CTkFrame):
         jp_list = [u.univ_id for u in targets if u.requires_jp_ip]
         sched_warn = check_github_actions_schedule_collision()
 
+        r2_direct = bool(self.is_r2_direct()) if self.is_r2_direct else False
+
         db_warn = ""
-        if self._snapshot is not None:
+        if (not r2_direct) and self._snapshot is not None:
             db_mb = self._snapshot.db_size_mb
             limit_mb = self._snapshot.db_guard_limit_mb
             if db_mb >= limit_mb:
@@ -435,13 +439,26 @@ class DashboardTab(ctk.CTkFrame):
             f"• 대상 대학 수: {len(targets)}개교 (워커 {workers}개 병렬)",
             f"• 예상 소요 시간: 약 {est_min}분 내외 (대학 응답 속도에 따라 변동)",
         ]
-        if self._snapshot is not None:
+        if r2_direct:
+            lines.append("• 저장 방식: Cloudflare R2 Direct (무료 10 GB · Supabase DB 증가 0 MB)")
+        elif self._snapshot is not None:
             lines.append(
                 f"• 현재 DB 사용량: {self._snapshot.db_size_mb:.1f} MB / 가드 {self._snapshot.db_guard_limit_mb:.0f} MB"
                 + (" (추정값)" if self._snapshot.db_size_estimated else "")
             )
 
         ctk.CTkLabel(wrap, text="\n".join(lines), font=ui_font(12), justify="left", anchor="w").pack(fill="x", pady=(0, 8))
+
+        if r2_direct:
+            ctk.CTkLabel(
+                wrap,
+                text="✓ R2 직접 적재 모드 활성: 50개교 전수·전문 데이터가 Cloudflare R2에 직접 저장되며 Supabase 420 MB 용량 제한의 영향을 받지 않습니다.",
+                font=ui_font(11, "bold"),
+                text_color="#22C55E",
+                justify="left",
+                anchor="w",
+                wraplength=530,
+            ).pack(fill="x", pady=(0, 6))
 
         if jp_list:
             ctk.CTkLabel(

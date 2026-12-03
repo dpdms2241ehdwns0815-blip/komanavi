@@ -50,7 +50,11 @@ from desktop_crawler.paths import StudioPaths, ensure_scripts_on_syspath
 from desktop_crawler.playwright_bootstrap import resolve_playwright_browsers_path
 from desktop_crawler.process_guard import CREATE_NO_WINDOW
 from desktop_crawler.report_exporter import RunSummaryReport, build_run_summary
-from desktop_crawler.supabase_monitor import SupabaseMonitor, load_target_universities
+from desktop_crawler.supabase_monitor import (
+    SupabaseMonitor,
+    fetch_r2_manifest_counts_safe,
+    load_target_universities,
+)
 from desktop_crawler.ui.theme import get_palette, ui_font
 from desktop_crawler.windows_power import PowerKeepAwakeGuard
 
@@ -158,6 +162,16 @@ class MonitorTab(ctk.CTkFrame):
         ctk.CTkSwitch(top_line, text="절전 방지", variable=self.var_sleep, font=ui_font(11), command=self._persist_toggles).pack(
             side="left", padx=6
         )
+
+        self.var_r2_direct = ctk.BooleanVar(value=bool(settings.get("r2_direct_mode", True)))
+        ctk.CTkSwitch(
+            top_line,
+            text="R2 직접 적재 (DB 생략)",
+            variable=self.var_r2_direct,
+            font=ui_font(11, "bold"),
+            progress_color="#16A34A",
+            command=self._persist_toggles,
+        ).pack(side="left", padx=6)
 
         self.var_r2_raw = ctk.BooleanVar(value=bool(settings.get("r2_raw_archive", True)))
         ctk.CTkSwitch(top_line, text="R2 원문 아카이브", variable=self.var_r2_raw, font=ui_font(11), command=self._persist_toggles).pack(
@@ -345,6 +359,10 @@ class MonitorTab(ctk.CTkFrame):
         return bool(self.var_auto_r2.get())
 
     @property
+    def r2_direct_enabled(self) -> bool:
+        return bool(self.var_r2_direct.get())
+
+    @property
     def last_crawl_profile(self) -> str:
         return self._last_crawl_profile
 
@@ -353,6 +371,7 @@ class MonitorTab(ctk.CTkFrame):
             {
                 "workers": self.workers_count,
                 "prevent_sleep": bool(self.var_sleep.get()),
+                "r2_direct_mode": bool(self.var_r2_direct.get()),
                 "r2_raw_archive": bool(self.var_r2_raw.get()),
                 "diff_hash_upsert": bool(self.var_diff_hash.get()),
                 "wait_0900_jst": bool(self.var_wait_jst.get()),
@@ -525,6 +544,7 @@ class MonitorTab(ctk.CTkFrame):
             auto_skip_jp_ip_when_overseas=bool(self.var_skip_jp.get()),
             db_guard_manual_override=bool(settings.get("db_guard_manual_override", False)),
             browsers_path=str(resolve_playwright_browsers_path(self.paths)),
+            r2_direct_mode=bool(self.var_r2_direct.get()),
         )
         apply_crawl_profile_to_config(cfg, eff_profile)
         wait_jst_enabled = bool(self.var_wait_jst.get())
@@ -824,9 +844,16 @@ class MonitorTab(ctk.CTkFrame):
                 remaining_errors = next_errors
                 save_error_report(remaining_errors, paths=self.paths)
 
-            # Collect live after counts (fast single-RPC path with per-university fallback)
+            # Collect live after counts (R2 manifest in R2-Direct mode, else fast single-RPC Supabase)
             after_counts = dict(before_counts)
-            if secrets.get("SUPABASE_URL") and secrets.get("SUPABASE_SERVICE_ROLE_KEY"):
+            if cfg.r2_direct_mode:
+                r2_after = fetch_r2_manifest_counts_safe(self.paths, cfg.academic_year, secrets)
+                if r2_after is not None:
+                    for uid in meta_by_id:
+                        db_uid = mon._resolve_db_id(uid)
+                        if db_uid in r2_after:
+                            after_counts[uid] = r2_after[db_uid][0]
+            elif secrets.get("SUPABASE_URL") and secrets.get("SUPABASE_SERVICE_ROLE_KEY"):
                 rpc_after = mon.fetch_all_university_counts_rpc(cfg.academic_year)
                 if rpc_after is not None:
                     for uid in meta_by_id:

@@ -58,6 +58,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "default_threshold": 100,
     "workers": 3,
     "crawl_profile": "continue",
+    "r2_direct_mode": True,
     "auto_r2_catalog_sync": True,
     "wait_0900_jst": False,
     "prevent_sleep": True,

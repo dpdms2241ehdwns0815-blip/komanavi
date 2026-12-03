@@ -57,6 +57,7 @@ class MonitorSnapshot:
     total_courses: int
     universities: List[UniversitySnapshot] = field(default_factory=list)
     error: str = ""
+    count_source: str = "supabase"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -70,7 +71,41 @@ class MonitorSnapshot:
             "total_courses": self.total_courses,
             "universities": [u.to_dict() for u in self.universities],
             "error": self.error,
+            "count_source": self.count_source,
         }
+
+
+def fetch_r2_manifest_counts_safe(
+    paths: StudioPaths,
+    academic_year: int,
+    r2_secrets: Optional[Dict[str, str]] = None,
+) -> Optional[Dict[str, Tuple[int, str]]]:
+    """
+    Fast 1-request lookup of `{db_univ_id: (count, timestamp)}` from Cloudflare R2 `manifest.json`.
+    Returns None if R2 keys are missing or unreachable.
+    """
+    sec = r2_secrets or {}
+    acct = str(sec.get("R2_ACCOUNT_ID") or "").strip()
+    akey = str(sec.get("R2_ACCESS_KEY_ID") or "").strip()
+    skey = str(sec.get("R2_SECRET_ACCESS_KEY") or "").strip()
+    if not (acct and akey and skey):
+        return None
+    try:
+        ensure_scripts_on_syspath(paths)
+        from lib.r2_client import R2Config, R2SigV4Client  # type: ignore
+        from lib.r2_direct_store import fetch_r2_manifest_counts  # type: ignore
+
+        cfg = R2Config(
+            account_id=acct,
+            access_key_id=akey,
+            secret_access_key=skey,
+            bucket_raw=str(sec.get("R2_BUCKET_RAW") or "komanavi-raw-syllabi").strip(),
+            bucket_catalog=str(sec.get("R2_BUCKET_CATALOG") or "komanavi-catalog").strip(),
+        )
+        counts, _man = fetch_r2_manifest_counts(int(academic_year), r2_client=R2SigV4Client(cfg))
+        return counts if isinstance(counts, dict) else None
+    except Exception:
+        return None
 
 
 def get_db_guard_limit_mb(paths: Optional[StudioPaths] = None) -> float:
@@ -351,10 +386,17 @@ class SupabaseMonitor:
         academic_year: int = 2026,
         default_threshold: int = 100,
         auto_crawl_only: bool = True,
+        r2_secrets: Optional[Dict[str, str]] = None,
+        prefer_r2_counts: bool = False,
     ) -> MonitorSnapshot:
         guard_mb = get_db_guard_limit_mb(self.paths)
         ok, latency_ms, err = self.test_connection()
-        if not ok:
+
+        r2_counts: Optional[Dict[str, Tuple[int, str]]] = None
+        if prefer_r2_counts and r2_secrets:
+            r2_counts = fetch_r2_manifest_counts_safe(self.paths, int(academic_year), r2_secrets)
+
+        if not ok and r2_counts is None:
             return MonitorSnapshot(
                 connected=False,
                 latency_ms=latency_ms,
@@ -374,24 +416,32 @@ class SupabaseMonitor:
         fallback_syncs = load_last_sync_fallback(self.paths)
 
         results_map: Dict[str, Tuple[int, str]] = {}
-        rpc_counts = self.fetch_all_university_counts_rpc(int(academic_year))
-        if rpc_counts is not None:
+        count_source = "supabase"
+        if r2_counts is not None:
+            count_source = "r2"
             for u in targets:
                 uid = str(u["id"])
                 db_uid = self._resolve_db_id(uid)
-                results_map[uid] = rpc_counts.get(db_uid, (0, ""))
+                results_map[uid] = r2_counts.get(db_uid, (0, ""))
         else:
-            with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_COUNT_REQUESTS) as pool:
-                fut_map = {
-                    pool.submit(self.fetch_university_count_and_sync, self._resolve_db_id(u["id"]), int(academic_year)): u["id"]
-                    for u in targets
-                }
-                for fut in as_completed(fut_map):
-                    uid = fut_map[fut]
-                    try:
-                        results_map[uid] = fut.result()
-                    except Exception:
-                        results_map[uid] = (0, "")
+            rpc_counts = self.fetch_all_university_counts_rpc(int(academic_year))
+            if rpc_counts is not None:
+                for u in targets:
+                    uid = str(u["id"])
+                    db_uid = self._resolve_db_id(uid)
+                    results_map[uid] = rpc_counts.get(db_uid, (0, ""))
+            else:
+                with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_COUNT_REQUESTS) as pool:
+                    fut_map = {
+                        pool.submit(self.fetch_university_count_and_sync, self._resolve_db_id(u["id"]), int(academic_year)): u["id"]
+                        for u in targets
+                    }
+                    for fut in as_completed(fut_map):
+                        uid = fut_map[fut]
+                        try:
+                            results_map[uid] = fut.result()
+                        except Exception:
+                            results_map[uid] = (0, "")
 
         snapshots: List[UniversitySnapshot] = []
         total_courses = 0
@@ -416,11 +466,15 @@ class SupabaseMonitor:
                 )
             )
 
-        db_mb, is_est = self.fetch_db_size_mb(fallback_total_courses=total_courses)
-        storage_lbl = self.fetch_storage_usage_label()
+        if ok:
+            db_mb, is_est = self.fetch_db_size_mb(fallback_total_courses=total_courses)
+            storage_lbl = self.fetch_storage_usage_label()
+        else:
+            db_mb, is_est = 0.0, True
+            storage_lbl = "R2 Direct"
 
         return MonitorSnapshot(
-            connected=True,
+            connected=ok,
             latency_ms=latency_ms,
             academic_year=int(academic_year),
             db_size_mb=db_mb,
@@ -429,4 +483,6 @@ class SupabaseMonitor:
             storage_usage_label=storage_lbl,
             total_courses=total_courses,
             universities=snapshots,
+            error="" if ok else err,
+            count_source=count_source,
         )
