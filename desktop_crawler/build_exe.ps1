@@ -102,6 +102,12 @@ $PyInstallerArgs = @(
     "--add-data", "desktop_crawler\assets;assets",
     "--exclude-module", "desktop_crawler.tests"
 )
+foreach ($SeedDataFile in @("data\blocked_univs.json", "data\studio_thresholds.json", "data\selector_overrides.json")) {
+    $FullSeedData = Join-Path $RepoRoot $SeedDataFile
+    if (Test-Path $FullSeedData) {
+        $PyInstallerArgs += @("--add-data", "$SeedDataFile;seed_data")
+    }
+}
 if (Test-Path $OutIco) {
     $PyInstallerArgs += @("--icon", $OutIco)
 }

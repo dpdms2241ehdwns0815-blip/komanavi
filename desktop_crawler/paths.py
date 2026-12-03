@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
-BUNDLE_VERSION = "2026.12.03-v1"
+BUNDLE_VERSION = "2026.12.03-v2"
 APP_FOLDER_NAME = "KomaNaviCrawler"
 
 
@@ -74,6 +74,18 @@ def _sync_bundled_scripts_if_needed(bundled_scripts: Path, target_scripts: Path)
     target_scripts.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(bundled_scripts, target_scripts, dirs_exist_ok=True)
     stamp_file.write_text(BUNDLE_VERSION, encoding="utf-8")
+
+
+def _sync_bundled_seed_data_if_needed(bundled_seed_data: Path, target_data_dir: Path) -> None:
+    """Copy non-secret bundled reference data (`blocked_univs.json`, etc.) if not yet present."""
+    if not bundled_seed_data.exists():
+        return
+    target_data_dir.mkdir(parents=True, exist_ok=True)
+    for src in bundled_seed_data.iterdir():
+        if src.is_file():
+            dest = target_data_dir / src.name
+            if not dest.exists():
+                shutil.copy2(src, dest)
 
 
 def resolve_studio_paths(
@@ -154,6 +166,9 @@ def resolve_studio_paths(
     logs_dir = workspace_root / "logs"
     reports_dir = data_dir / "studio_reports"
     patches_dir = data_dir / "studio_patches"
+
+    if frozen:
+        _sync_bundled_seed_data_if_needed(bundled / "seed_data", data_dir)
 
     paths = StudioPaths(
         is_frozen_mode=frozen,

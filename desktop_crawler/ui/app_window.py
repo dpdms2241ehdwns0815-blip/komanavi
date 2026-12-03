@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import customtkinter as ctk
 
-from desktop_crawler.config_store import ConfigStore, mask_secrets_text
+from desktop_crawler.config_store import ConfigStore, apply_secrets_to_environ, mask_secrets_text
 from desktop_crawler.crawl_orchestrator import build_worker_env, rewrite_command_for_runtime
 from desktop_crawler.paths import StudioPaths, ensure_scripts_on_syspath, resolve_studio_paths
 from desktop_crawler.playwright_bootstrap import (
@@ -64,6 +64,7 @@ class StudioApp(ctk.CTk):
         self.config_store = config_store
         self.settings: Dict[str, Any] = self.config_store.load_settings()
         self.secrets: Dict[str, str] = self.config_store.load_secrets(auto_bootstrap_seed=True)
+        apply_secrets_to_environ(self.secrets, overwrite=True)
         self._snapshot: Optional[MonitorSnapshot] = None
         self._ui_queue: queue.Queue[Tuple[str, Any]] = queue.Queue()
         self._refresh_in_flight: bool = False
@@ -235,6 +236,7 @@ class StudioApp(ctk.CTk):
         if is_chromium_installed(bdir):
             return
 
+        self.dashboard_tab.set_crawl_busy(True)
         dlg = ctk.CTkToplevel(self)
         dlg.title("Playwright Chromium 최초 자동 설치")
         dlg.geometry("520x190")
@@ -341,6 +343,7 @@ class StudioApp(ctk.CTk):
     def _open_settings(self) -> None:
         def _on_saved(new_secrets: Dict[str, str], new_settings: Dict[str, Any]) -> None:
             self.secrets = dict(new_secrets)
+            apply_secrets_to_environ(self.secrets, overwrite=True)
             self.settings = dict(new_settings)
             self.var_year.set(str(self.settings.get("academic_year", 2026)))
             self.trigger_refresh()
@@ -438,6 +441,8 @@ class StudioApp(ctk.CTk):
                 pbar.stop()
                 if dlg.winfo_exists():
                     dlg.destroy()
+                if not self.monitor_tab.is_running:
+                    self.dashboard_tab.set_crawl_busy(False)
                 if not ok:
                     show_korean_error_dialog(self, "Chromium 자동 설치 실패", "Playwright 브라우저 자동 설치에 실패했습니다.", detail=str(msg), secrets=self.secrets)
             elif kind == "r2_done":

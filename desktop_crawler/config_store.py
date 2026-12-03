@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import ctypes
 from ctypes import wintypes
+import hashlib
 import json
 import os
 import re
@@ -248,6 +249,25 @@ def sync_secrets_to_dotenv(dotenv_path: Path, updates: Dict[str, str]) -> Path:
     return dotenv_path
 
 
+def apply_secrets_to_environ(secrets: Dict[str, str], *, overwrite: bool = True) -> int:
+    """
+    Propagate loaded DPAPI secrets into current process `os.environ` so in-process modules
+    (`ai_router`, `komanavi_v12_self_healer`, `r2_raw_archive`) work identically on clean PCs
+    without a workspace `.env` file.
+    """
+    applied = 0
+    for k, v in (secrets or {}).items():
+        if k not in MANAGED_SECRET_KEYS:
+            continue
+        val = str(v or "").strip()
+        if not val:
+            continue
+        if overwrite or not (os.environ.get(k) or "").strip():
+            os.environ[k] = val
+            applied += 1
+    return applied
+
+
 class ConfigStore:
     """Manages DPAPI-encrypted Studio secrets, zero-typing seed auto-import, and JSON settings."""
 
@@ -256,46 +276,10 @@ class ConfigStore:
         self.last_import_source: Optional[str] = None
         self.last_decrypt_failed: bool = False
 
-    def save_secrets(self, secrets: Dict[str, str], *, sync_dotenv: bool = False) -> None:
-        clean = {k: str(v).strip() for k, v in secrets.items() if k in MANAGED_SECRET_KEYS and str(v).strip()}
-        raw_bytes = json.dumps(clean, ensure_ascii=False, sort_keys=True).encode("utf-8")
-        enc_bytes = dpapi_encrypt(raw_bytes)
-        self.paths.secrets_file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.paths.secrets_file.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_bytes(enc_bytes)
-        os.replace(tmp, self.paths.secrets_file)
-        if sync_dotenv:
-            sync_secrets_to_dotenv(self.paths.dotenv_file, clean)
-
-    def load_secrets(self, *, auto_bootstrap_seed: bool = True) -> Dict[str, str]:
-        """
-        Load DPAPI secrets. On missing/undecryptable file (e.g. fresh PC), automatically
-        imports from `studio_seed.env` / `.env` and encrypts locally so zero manual typing is required.
-        """
-        self.last_decrypt_failed = False
-        self.last_import_source = None
-
-        if self.paths.secrets_file.exists():
-            try:
-                raw = dpapi_decrypt(self.paths.secrets_file.read_bytes())
-                parsed = json.loads(raw.decode("utf-8"))
-                if isinstance(parsed, dict):
-                    loaded = {k: str(v).strip() for k, v in parsed.items() if k in MANAGED_SECRET_KEYS and str(v).strip()}
-                    if loaded:
-                        return loaded
-            except Exception:
-                self.last_decrypt_failed = True
-
-        if auto_bootstrap_seed:
-            seeded = self.bootstrap_secrets_from_seed()
-            if seeded:
-                return seeded
-        return {}
-
-    def bootstrap_secrets_from_seed(self, *, delete_seed_file: Optional[bool] = None) -> Dict[str, str]:
-        """Scan seed `.env` candidates next to the EXE/workspace and encrypt into local DPAPI store."""
+    def _compute_seed_bundle(self) -> Tuple[Dict[str, str], List[Path], str]:
         merged: Dict[str, str] = {}
         used_sources: List[Path] = []
+        hasher = hashlib.sha256()
         for cand in self.paths.seed_env_candidates:
             if not cand.exists():
                 continue
@@ -305,11 +289,87 @@ class ConfigStore:
                 for k, v in matched.items():
                     merged.setdefault(k, v)
                 used_sources.append(cand)
+                if cand.name == "studio_seed.env":
+                    hasher.update(cand.read_bytes())
+        seed_sha = hasher.hexdigest() if any(s.name == "studio_seed.env" for s in used_sources) else ""
+        return merged, used_sources, seed_sha
 
+    def save_secrets(self, secrets: Dict[str, str], *, sync_dotenv: bool = False) -> None:
+        clean = {k: str(v).strip() for k, v in secrets.items() if k in MANAGED_SECRET_KEYS and str(v).strip()}
+        raw_bytes = json.dumps(clean, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        enc_bytes = dpapi_encrypt(raw_bytes)
+        self.paths.secrets_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.paths.secrets_file.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_bytes(enc_bytes)
+        os.replace(tmp, self.paths.secrets_file)
+        apply_secrets_to_environ(clean, overwrite=True)
+        if sync_dotenv:
+            sync_secrets_to_dotenv(self.paths.dotenv_file, clean)
+
+    def load_secrets(self, *, auto_bootstrap_seed: bool = True) -> Dict[str, str]:
+        """
+        Load DPAPI secrets.
+        - On missing/undecryptable file (e.g. fresh PC), auto-imports from `studio_seed.env`/`.env`.
+        - If a newer/updated `studio_seed.env` is deployed alongside the EXE (SHA-256 changed),
+          automatically merges updated keys into DPAPI `secrets.enc` while preserving user edits
+          when the seed file has not changed.
+        """
+        self.last_decrypt_failed = False
+        self.last_import_source = None
+
+        loaded: Dict[str, str] = {}
+        if self.paths.secrets_file.exists():
+            try:
+                raw = dpapi_decrypt(self.paths.secrets_file.read_bytes())
+                parsed = json.loads(raw.decode("utf-8"))
+                if isinstance(parsed, dict):
+                    loaded = {k: str(v).strip() for k, v in parsed.items() if k in MANAGED_SECRET_KEYS and str(v).strip()}
+            except Exception:
+                self.last_decrypt_failed = True
+
+        if loaded:
+            if auto_bootstrap_seed:
+                seed_kv, used_sources, seed_sha = self._compute_seed_bundle()
+                prev_sha = str(self.load_settings().get("last_imported_seed_sha256") or "")
+                updated = False
+                if seed_sha and seed_sha != prev_sha:
+                    # Newer studio_seed.env deployed -> update managed keys seamlessly
+                    loaded.update(seed_kv)
+                    self.save_secrets(loaded, sync_dotenv=False)
+                    self.save_settings({"last_imported_seed_sha256": seed_sha})
+                    self.last_import_source = str(used_sources[0])
+                    updated = True
+                elif seed_kv:
+                    # Fill any newly introduced missing keys without overwriting user settings
+                    missing_added = False
+                    for k, v in seed_kv.items():
+                        if k not in loaded:
+                            loaded[k] = v
+                            missing_added = True
+                    if missing_added:
+                        self.save_secrets(loaded, sync_dotenv=False)
+                        updated = True
+                if not updated:
+                    apply_secrets_to_environ(loaded, overwrite=True)
+            else:
+                apply_secrets_to_environ(loaded, overwrite=True)
+            return loaded
+
+        if auto_bootstrap_seed:
+            seeded = self.bootstrap_secrets_from_seed()
+            if seeded:
+                return seeded
+        return {}
+
+    def bootstrap_secrets_from_seed(self, *, delete_seed_file: Optional[bool] = None) -> Dict[str, str]:
+        """Scan seed `.env` candidates next to the EXE/workspace and encrypt into local DPAPI store."""
+        merged, used_sources, seed_sha = self._compute_seed_bundle()
         if not merged:
             return {}
 
         self.save_secrets(merged, sync_dotenv=False)
+        if seed_sha:
+            self.save_settings({"last_imported_seed_sha256": seed_sha})
         self.last_import_source = str(used_sources[0])
         self.last_decrypt_failed = False
 

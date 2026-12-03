@@ -49,7 +49,9 @@ def _dispatch_worker(argv: List[str]) -> int:
     Execute a child crawler script in-process under `--worker` without acquiring the GUI mutex.
     Works identically in both Python dev mode and PyInstaller frozen `.exe` mode!
     """
+    from desktop_crawler.config_store import ConfigStore, apply_secrets_to_environ
     from desktop_crawler.paths import ensure_scripts_on_syspath, resolve_studio_paths
+    from desktop_crawler.playwright_bootstrap import resolve_playwright_browsers_path
 
     if len(argv) < 2:
         sys.stderr.write("Usage: KomaNaviCrawler --worker <script_path> [script_args...]\n")
@@ -59,6 +61,16 @@ def _dispatch_worker(argv: List[str]) -> int:
     script_args = argv[2:]
     paths = resolve_studio_paths()
     ensure_scripts_on_syspath(paths)
+
+    # Ensure Playwright browser path and DPAPI/seed secrets are available even if `--worker` is called standalone
+    if not (os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "").strip():
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(resolve_playwright_browsers_path(paths))
+    if not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
+        try:
+            loaded = ConfigStore(paths).load_secrets(auto_bootstrap_seed=True)
+            apply_secrets_to_environ(loaded, overwrite=False)
+        except Exception:
+            pass
 
     target_path = Path(target_raw)
     if not target_path.is_absolute():
@@ -178,13 +190,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     _enable_dpi_awareness()
 
     # 4. Launch CustomTkinter GUI (implemented in Phase D3)
-    from desktop_crawler.config_store import ConfigStore
+    from desktop_crawler.config_store import ConfigStore, apply_secrets_to_environ
     from desktop_crawler.paths import ensure_scripts_on_syspath, resolve_studio_paths
+    from desktop_crawler.playwright_bootstrap import resolve_playwright_browsers_path
 
     paths = resolve_studio_paths()
     ensure_scripts_on_syspath(paths)
+    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(resolve_playwright_browsers_path(paths))
     store = ConfigStore(paths)
-    store.load_secrets(auto_bootstrap_seed=True)
+    loaded_secrets = store.load_secrets(auto_bootstrap_seed=True)
+    apply_secrets_to_environ(loaded_secrets, overwrite=True)
 
     try:
         from desktop_crawler.ui.app_window import launch_studio_app

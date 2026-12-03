@@ -58,6 +58,49 @@ class TestConfigStore(unittest.TestCase):
             self.assertEqual(empty, {})
             self.assertTrue(store.last_decrypt_failed)
 
+    def test_seed_rotation_updates_and_preserves_manual_edits_when_unchanged(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            seed = home / "studio_seed.env"
+            seed.write_text(
+                "SUPABASE_URL=https://v1.supabase.co\n"
+                + "SUPABASE_SERVICE_ROLE_KEY=" + "sb_secret_" + "VersionOne123456\n"
+                + "GEMINI_API_KEY=" + "AIza" + "SyVersionOne123456789012345678\n",
+                encoding="utf-8",
+            )
+            paths = resolve_studio_paths(studio_home_override=home)
+            store = ConfigStore(paths)
+            prev_gemini = os.environ.get("GEMINI_API_KEY")
+            try:
+                loaded1 = store.load_secrets(auto_bootstrap_seed=True)
+                self.assertEqual(loaded1["SUPABASE_URL"], "https://v1.supabase.co")
+                self.assertEqual(os.environ.get("GEMINI_API_KEY"), loaded1["GEMINI_API_KEY"])
+
+                # User manually edits SUPABASE_URL in Settings; SAME studio_seed.env must NOT clobber it!
+                loaded1["SUPABASE_URL"] = "https://manual-override.supabase.co"
+                store.save_secrets(loaded1)
+                loaded2 = store.load_secrets(auto_bootstrap_seed=True)
+                self.assertEqual(loaded2["SUPABASE_URL"], "https://manual-override.supabase.co")
+
+                # New deployment replaces studio_seed.env (new SHA-256) -> MUST auto-refresh keys!
+                seed.write_text(
+                    "SUPABASE_URL=https://v2-prod.supabase.co\n"
+                    + "SUPABASE_SERVICE_ROLE_KEY=" + "sb_secret_" + "VersionTwo987654\n"
+                    + "GEMINI_API_KEY=" + "AIza" + "SyVersionTwo987654321098765432\n"
+                    + "R2_BUCKET_CATALOG=komanavi-catalog\n",
+                    encoding="utf-8",
+                )
+                loaded3 = store.load_secrets(auto_bootstrap_seed=True)
+                self.assertEqual(loaded3["SUPABASE_URL"], "https://v2-prod.supabase.co")
+                self.assertEqual(loaded3["R2_BUCKET_CATALOG"], "komanavi-catalog")
+            finally:
+                if prev_gemini is None:
+                    os.environ.pop("GEMINI_API_KEY", None)
+                else:
+                    os.environ["GEMINI_API_KEY"] = prev_gemini
+
     def test_dotenv_sync_preserves_comments_and_creates_bak(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             env_p = Path(td) / ".env"
