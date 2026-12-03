@@ -24,7 +24,7 @@ import urllib.request
 from desktop_crawler.config_store import mask_secrets_text
 from desktop_crawler.paths import StudioPaths, ensure_scripts_on_syspath, resolve_studio_paths
 
-MAX_CONCURRENT_COUNT_REQUESTS = 6
+MAX_CONCURRENT_COUNT_REQUESTS = 4
 
 
 @dataclass
@@ -209,8 +209,7 @@ class SupabaseMonitor:
                 self.base_url,
                 self.service_key,
                 "/rest/v1/courses?select=id&limit=1",
-                extra_headers={"Prefer": "count=exact"},
-                timeout=10.0,
+                timeout=12.0,
             )
             ms = int(round((time.perf_counter() - t0) * 1000))
             return (200 <= st < 300), ms, ""
@@ -258,7 +257,43 @@ class SupabaseMonitor:
         return "N/A (설정 필요)"
 
     def fetch_university_count_and_sync(self, db_uid: str, academic_year: int) -> Tuple[int, str]:
-        qs = urllib.parse.urlencode(
+        """
+        Fetch exact course count via fast sort-free query (`select=id&limit=1`), then lookup
+        latest `updated_at` best-effort so large (>10k row) universities never time out to `0`.
+        """
+        count_qs = urllib.parse.urlencode(
+            {
+                "select": "id",
+                "university_id": f"eq.{db_uid}",
+                "academic_year": f"eq.{academic_year}",
+                "limit": "1",
+            }
+        )
+        count = 0
+        got_count = False
+        for attempt in range(2):
+            try:
+                st, hdrs, _ = self._req(
+                    self.base_url,
+                    self.service_key,
+                    f"/rest/v1/courses?{count_qs}",
+                    extra_headers={"Prefer": "count=exact"},
+                    timeout=25.0,
+                )
+                if 200 <= st < 300:
+                    cr = hdrs.get("Content-Range") or hdrs.get("content-range") or "0-0/0"
+                    tot_str = cr.split("/")[-1]
+                    count = int(tot_str) if tot_str.isdigit() else 0
+                    got_count = True
+                    break
+            except Exception:
+                if attempt == 0:
+                    time.sleep(0.4)
+        if not got_count or count <= 0:
+            return 0, ""
+
+        last_ts = ""
+        ts_qs = urllib.parse.urlencode(
             {
                 "select": "updated_at",
                 "university_id": f"eq.{db_uid}",
@@ -268,23 +303,19 @@ class SupabaseMonitor:
             }
         )
         try:
-            st, hdrs, raw = self._req(
+            st2, _, raw2 = self._req(
                 self.base_url,
                 self.service_key,
-                f"/rest/v1/courses?{qs}",
-                extra_headers={"Prefer": "count=exact"},
-                timeout=15.0,
+                f"/rest/v1/courses?{ts_qs}",
+                timeout=6.0,
             )
-            if not (200 <= st < 300):
-                return 0, ""
-            cr = hdrs.get("Content-Range") or hdrs.get("content-range") or "0-0/0"
-            tot_str = cr.split("/")[-1]
-            count = int(tot_str) if tot_str.isdigit() else 0
-            rows = json.loads(raw.decode("utf-8") or "[]")
-            last_ts = str(rows[0].get("updated_at") or "") if (rows and isinstance(rows[0], dict)) else ""
-            return count, last_ts
+            if 200 <= st2 < 300:
+                rows = json.loads(raw2.decode("utf-8") or "[]")
+                if rows and isinstance(rows[0], dict):
+                    last_ts = str(rows[0].get("updated_at") or "")
         except Exception:
-            return 0, ""
+            last_ts = ""
+        return count, last_ts
 
     def collect_snapshot(
         self,

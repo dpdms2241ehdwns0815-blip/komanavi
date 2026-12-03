@@ -407,7 +407,7 @@ class StudioApp(ctk.CTk):
                     text=True,
                     encoding="utf-8",
                     errors="replace",
-                    timeout=300,
+                    timeout=900,
                     creationflags=CREATE_NO_WINDOW,
                 )
                 out = mask_secrets_text((proc.stdout or "") + "\n" + (proc.stderr or ""), sec)

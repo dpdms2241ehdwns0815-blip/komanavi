@@ -85,11 +85,32 @@ class DashboardTab(ctk.CTkFrame):
         ctk.CTkButton(
             filter_bar,
             text="선택 반전",
-            width=82,
+            width=74,
             height=30,
             fg_color="gray35",
             font=ui_font(11),
-            command=self._toggle_visible_selection,
+            command=self._invert_visible_selection,
+        ).pack(side="right", padx=(4, 0))
+
+        ctk.CTkButton(
+            filter_bar,
+            text="선택 해제",
+            width=74,
+            height=30,
+            fg_color="gray35",
+            font=ui_font(11),
+            command=self.clear_selection,
+        ).pack(side="right", padx=(4, 0))
+
+        ctk.CTkButton(
+            filter_bar,
+            text="전체 선택",
+            width=74,
+            height=30,
+            fg_color="#334155",
+            hover_color="#1E293B",
+            font=ui_font(11, "bold"),
+            command=self.select_all_visible,
         ).pack(side="right", padx=(6, 0))
 
         self.lbl_count_info = ctk.CTkLabel(filter_bar, text="대상: 0개교 | 선택: 0개교", font=ui_font(11), text_color="#94A3B8")
@@ -164,7 +185,7 @@ class DashboardTab(ctk.CTkFrame):
         cols = ("sel", "name", "univ_id", "count", "status", "jp_ip", "last_sync")
         self.tree = ttk.Treeview(tree_wrap, columns=cols, show="headings", style="Studio.Treeview", selectmode="browse")
         col_specs = [
-            ("sel", "선택", 52, "center"),
+            ("sel", "☐ 선택", 64, "center"),
             ("name", "대학명", 230, "w"),
             ("univ_id", "대학 ID", 120, "w"),
             ("count", "현재 강의 수", 110, "e"),
@@ -246,6 +267,8 @@ class DashboardTab(ctk.CTkFrame):
                 iid=u.univ_id,
                 values=(checked, u.name, u.univ_id, f"{u.course_count:,}", st_badge, jp_badge, u.last_synced_at or "-"),
             )
+        all_vis_selected = bool(rows) and all(u.univ_id in self._selected_ids for u in rows)
+        self.tree.heading("sel", text="☑ 전체" if all_vis_selected else "☐ 선택")
         self.lbl_count_info.configure(text=f"표시: {len(rows)}/{len(self._univs)}개교 | 선택: {len(self._selected_ids)}개교")
 
     def _toggle_uid(self, uid: str) -> None:
@@ -259,9 +282,12 @@ class DashboardTab(ctk.CTkFrame):
 
     def _on_tree_click(self, event: Any) -> None:
         region = self.tree.identify("region", event.x, event.y)
+        col = self.tree.identify_column(event.x)
+        if region == "heading" and col == "#1":
+            self._toggle_visible_selection()
+            return
         if region != "cell":
             return
-        col = self.tree.identify_column(event.x)
         row_id = self.tree.identify_row(event.y)
         if row_id and col == "#1":
             self._toggle_uid(row_id)
@@ -275,6 +301,26 @@ class DashboardTab(ctk.CTkFrame):
         sel = self.tree.selection()
         if sel:
             self._toggle_uid(sel[0])
+
+    def select_all_visible(self) -> int:
+        visible_ids = [u.univ_id for u in self._filtered_universities()]
+        for uid in visible_ids:
+            self._selected_ids.add(uid)
+        self._render_rows()
+        return len(self._selected_ids)
+
+    def clear_selection(self) -> int:
+        self._selected_ids.clear()
+        self._render_rows()
+        return 0
+
+    def _invert_visible_selection(self) -> None:
+        for u in self._filtered_universities():
+            if u.univ_id in self._selected_ids:
+                self._selected_ids.remove(u.univ_id)
+            else:
+                self._selected_ids.add(u.univ_id)
+        self._render_rows()
 
     def _toggle_visible_selection(self) -> None:
         visible_ids = [u.univ_id for u in self._filtered_universities()]

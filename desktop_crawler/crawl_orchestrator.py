@@ -177,6 +177,7 @@ class CrawlJobConfig:
     r2_raw_archive: bool = True
     diff_hash_upsert: bool = True
     db_guard_manual_override: bool = False
+    max_univ_seconds: int = 3600
     browsers_path: Optional[str] = None
     force_frozen: Optional[bool] = None
 
@@ -310,7 +311,14 @@ class CrawlOrchestrator:
         except Exception:
             return True, None
 
-    def _run_subprocess(self, cmd: List[str], env: Dict[str, str], uid: str) -> Tuple[int, List[str]]:
+    def _run_subprocess(
+        self,
+        cmd: List[str],
+        env: Dict[str, str],
+        uid: str,
+        *,
+        max_univ_seconds: int = 3600,
+    ) -> Tuple[int, List[str]]:
         if self._subprocess_runner is not None:
             return self._subprocess_runner(cmd, env, uid)
 
@@ -330,19 +338,43 @@ class CrawlOrchestrator:
         self._job_guard.assign_pid(proc.pid)
         with self._state_lock:
             self._active_procs[uid] = proc
+
+        def _drain() -> None:
+            if proc.stdout is None:
+                return
+            for raw_line in proc.stdout:
+                line = raw_line.rstrip("\r\n")
+                captured.append(line)
+                if len(captured) > 300:
+                    del captured[:-300]
+                self._append_masked_log(f"[{uid}] {line}", "INFO")
+
+        reader = threading.Thread(target=_drain, daemon=True)
+        reader.start()
+
+        deadline = (time.monotonic() + float(max_univ_seconds)) if (max_univ_seconds and max_univ_seconds > 0) else None
+        timed_out = False
         try:
-            if proc.stdout is not None:
-                for raw_line in proc.stdout:
-                    line = raw_line.rstrip("\r\n")
-                    captured.append(line)
-                    if len(captured) > 300:
-                        del captured[:-300]
-                    self._append_masked_log(f"[{uid}] {line}", "INFO")
-                    if self._stop_event.is_set():
-                        terminate_process_safely(proc, grace_seconds=10.0)
-                        break
-            proc.wait()
-            return int(proc.returncode if proc.returncode is not None else 1), captured
+            while proc.poll() is None:
+                if self._stop_event.is_set():
+                    terminate_process_safely(proc, grace_seconds=10.0)
+                    break
+                if deadline is not None and time.monotonic() >= deadline:
+                    timed_out = True
+                    self._append_masked_log(
+                        f"[WATCHDOG_TIMEOUT] {uid}: {int(max_univ_seconds)}s 제한 초과 — 워커 슬롯 보호를 위해 안전 종료합니다.",
+                        "WARN",
+                    )
+                    captured.append(f"WATCHDOG_TIMEOUT_{int(max_univ_seconds)}s")
+                    terminate_process_safely(proc, grace_seconds=10.0)
+                    break
+                try:
+                    proc.wait(timeout=0.4)
+                except subprocess.TimeoutExpired:
+                    continue
+            reader.join(timeout=2.0)
+            rc = proc.returncode if proc.returncode is not None else (124 if timed_out else 1)
+            return int(124 if timed_out else rc), captured
         finally:
             with self._state_lock:
                 self._active_procs.pop(uid, None)
@@ -423,7 +455,7 @@ class CrawlOrchestrator:
             t0 = time.monotonic()
             try:
                 cmd = self._build_command(u_meta, cfg)
-                rc, lines = self._run_subprocess(cmd, child_env, uid)
+                rc, lines = self._run_subprocess(cmd, child_env, uid, max_univ_seconds=int(cfg.max_univ_seconds))
                 elapsed = round(time.monotonic() - t0, 1)
                 if self._stop_event.is_set() and rc != 0:
                     self._emit("worker_status", slot=worker_slot, univ_id=uid, status="STOPPED")

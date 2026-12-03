@@ -785,6 +785,63 @@ def _write_retry_queue_files(
     os.replace(tmp_ps1, ps1_path)
 
 
+_RETRY_QUEUE_THREAD_LOCK = threading.Lock()
+
+
+class _RetryQueueFileLock:
+    """Thread + cross-process lock protecting `retry_queue.json` across up to 15 parallel workers."""
+
+    def __init__(self, target_json_path: str) -> None:
+        self._lock_path = f"{target_json_path}.lock"
+        self._fh: Any = None
+
+    def __enter__(self) -> "_RetryQueueFileLock":
+        _RETRY_QUEUE_THREAD_LOCK.acquire()
+        try:
+            os.makedirs(os.path.dirname(self._lock_path) or ".", exist_ok=True)
+            self._fh = open(self._lock_path, "a+", encoding="utf-8")
+            deadline = time.monotonic() + 3.0
+            while True:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+
+                        self._fh.seek(0)
+                        msvcrt.locking(self._fh.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.05)
+        except Exception:
+            pass
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        try:
+            if self._fh is not None:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+
+                        self._fh.seek(0)
+                        msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass
+                self._fh.close()
+                self._fh = None
+        finally:
+            _RETRY_QUEUE_THREAD_LOCK.release()
+
+
 def clear_retry_queue_entry(
     univ_id: str,
     year: str = "2026",
@@ -792,12 +849,13 @@ def clear_retry_queue_entry(
     json_path: str = RETRY_QUEUE_JSON_PATH,
 ) -> bool:
     """Remove a recovered university from `data/retry_queue.json` and refresh `data/retry_queue.ps1`."""
-    queue = _load_retry_queue_dict(json_path)
-    if univ_id not in queue:
-        return False
-    queue.pop(univ_id, None)
-    _write_retry_queue_files(queue, year=year, ps1_path=ps1_path, json_path=json_path)
-    return True
+    with _RetryQueueFileLock(json_path):
+        queue = _load_retry_queue_dict(json_path)
+        if univ_id not in queue:
+            return False
+        queue.pop(univ_id, None)
+        _write_retry_queue_files(queue, year=year, ps1_path=ps1_path, json_path=json_path)
+        return True
 
 
 def register_retry_queue(
@@ -815,23 +873,24 @@ def register_retry_queue(
     failed_dom_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Register a failed university into `data/retry_queue.json` and regenerate `data/retry_queue.ps1`."""
-    queue = _load_retry_queue_dict(json_path)
-    entry: Dict[str, Any] = {
-        "university_id": univ_id,
-        "year": str(year),
-        "grade": grade,
-        "reason": str(reason or "unknown_error")[:400],
-        "crawled": int(crawled),
-        "synced": int(synced),
-        "avg_detail_chars": int(avg_detail_chars),
-        "http_status": http_status,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-    }
-    if failed_dom_path:
-        entry["failed_dom_path"] = failed_dom_path
-    queue[univ_id] = entry
-    _write_retry_queue_files(queue, year=year, ps1_path=ps1_path, json_path=json_path)
-    return queue[univ_id]
+    with _RetryQueueFileLock(json_path):
+        queue = _load_retry_queue_dict(json_path)
+        entry: Dict[str, Any] = {
+            "university_id": univ_id,
+            "year": str(year),
+            "grade": grade,
+            "reason": str(reason or "unknown_error")[:400],
+            "crawled": int(crawled),
+            "synced": int(synced),
+            "avg_detail_chars": int(avg_detail_chars),
+            "http_status": http_status,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if failed_dom_path:
+            entry["failed_dom_path"] = failed_dom_path
+        queue[univ_id] = entry
+        _write_retry_queue_files(queue, year=year, ps1_path=ps1_path, json_path=json_path)
+        return queue[univ_id]
 
 
 # ---------------------------------------------------------------------------

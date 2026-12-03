@@ -23,11 +23,15 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 import os
+import random
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -159,7 +163,12 @@ def fetch_university_courses_from_supabase(
     service_key: Optional[str] = None,
     page_size: int = 1000,
 ) -> List[Dict[str, Any]]:
-    """Fetch lightweight metadata columns only (explicitly omits `raw_syllabus_text`)."""
+    """
+    Fetch lightweight metadata columns only (explicitly omits `raw_syllabus_text`).
+    Uses O(1) primary-key keyset pagination (`order=id.asc` + `id=gt.<last_id>`) and
+    exponential-backoff retries with adaptive chunk size to eliminate Postgres OFFSET
+    timeouts and transient Supabase HTTP 500/502/503/504 errors.
+    """
     if not base_url or not service_key:
         base_url, service_key = get_supabase_env()
 
@@ -169,37 +178,90 @@ def fetch_university_courses_from_supabase(
         "syllabus_url,ai_tags,structured_tags"
     )
     rows: List[Dict[str, Any]] = []
-    offset = 0
+    seen_ids: set[str] = set()
+    last_code = ""
+    last_id = ""
+    cur_limit = max(1, int(page_size))
+    shrink_floor = min(cur_limit, 250)
+
     while True:
-        qs = urllib.parse.urlencode(
-            {
-                "select": select_cols,
-                "university_id": f"eq.{db_univ_id}",
-                "academic_year": f"eq.{academic_year}",
-                "order": "course_code.asc",
-                "limit": str(page_size),
-                "offset": str(offset),
-            }
-        )
-        req = urllib.request.Request(
-            f"{base_url.rstrip('/')}/rest/v1/courses?{qs}",
-            headers={
-                "apikey": service_key,
-                "Authorization": f"Bearer {service_key}",
-                "Accept": "application/json",
-                "Accept-Encoding": "gzip",
-            },
-            method="GET",
-        )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = decode_http_body(resp.read(), resp.headers.get("Content-Encoding"))
-            page = json.loads(body or "[]")
+        params: Dict[str, str] = {
+            "select": select_cols,
+            "university_id": f"eq.{db_univ_id}",
+            "academic_year": f"eq.{academic_year}",
+            "order": "course_code.asc,id.asc",
+            "limit": str(cur_limit),
+        }
+        if last_code or last_id:
+            esc_code = last_code.replace("\\", "\\\\").replace('"', '\\"')
+            esc_id = last_id.replace("\\", "\\\\").replace('"', '\\"')
+            if last_code and last_id:
+                params["or"] = f'(course_code.gt."{esc_code}",and(course_code.eq."{esc_code}",id.gt."{esc_id}"))'
+            elif last_code:
+                params["course_code"] = f"gt.{last_code}"
+            else:
+                params["id"] = f"gt.{last_id}"
+        qs = urllib.parse.urlencode(params)
+
+        page: Optional[List[Dict[str, Any]]] = None
+        last_exc: Optional[Exception] = None
+        for attempt in range(5):
+            # Re-encode if `cur_limit` was reduced after a transient 500
+            if attempt > 0:
+                params["limit"] = str(cur_limit)
+                qs = urllib.parse.urlencode(params)
+            req = urllib.request.Request(
+                f"{base_url.rstrip('/')}/rest/v1/courses?{qs}",
+                headers={
+                    "apikey": service_key,
+                    "Authorization": f"Bearer {service_key}",
+                    "Accept": "application/json",
+                    "Accept-Encoding": "gzip",
+                },
+                method="GET",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=35) as resp:
+                    body = decode_http_body(resp.read(), resp.headers.get("Content-Encoding"))
+                    parsed = json.loads(body or "[]")
+                    page = parsed if isinstance(parsed, list) else []
+                    break
+            except urllib.error.HTTPError as exc:
+                last_exc = exc
+                if exc.code in (429, 500, 502, 503, 504) and attempt < 4:
+                    cur_limit = max(shrink_floor, cur_limit // 2)
+                    time.sleep(min(12.0, (1.2 * (2 ** attempt)) + random.uniform(0.0, 0.5)))
+                    continue
+                raise
+            except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                last_exc = exc
+                if attempt < 4:
+                    cur_limit = max(shrink_floor, cur_limit // 2)
+                    time.sleep(min(12.0, (1.2 * (2 ** attempt)) + random.uniform(0.0, 0.5)))
+                    continue
+                raise
+
+        if page is None:
+            if last_exc is not None:
+                raise last_exc
+            break
         if not page:
             break
-        rows.extend(page)
-        if len(page) < page_size:
+
+        for r in page:
+            rid = str(r.get("id") or "")
+            if rid:
+                if rid in seen_ids:
+                    continue
+                seen_ids.add(rid)
+            rows.append(r)
+
+        tail_id = str(page[-1].get("id") or "")
+        tail_code = str(page[-1].get("course_code") or page[-1].get("code") or "")
+        if len(page) < cur_limit or ((tail_code, tail_id) == (last_code, last_id)) or (not tail_code and not tail_id):
             break
-        offset += page_size
+        last_code, last_id = tail_code, tail_id
+
     return rows
 
 
@@ -267,11 +329,24 @@ def export_catalog(
     fetcher = fetch_fn or fetch_university_courses_from_supabase
     univ_map: Dict[str, Tuple[str, List[Dict[str, Any]]]] = {}
 
+    unique_targets: List[Tuple[str, str]] = []
+    seen_db: set[str] = set()
     for u in targets:
         db_uid = resolve_db_university_id(u["id"])
-        rows = fetcher(db_uid, int(academic_year))
-        if rows:
-            univ_map[db_uid] = (str(u.get("name") or db_uid), rows)
+        if db_uid in seen_db:
+            continue
+        seen_db.add(db_uid)
+        unique_targets.append((db_uid, str(u.get("name") or db_uid)))
+
+    max_fetch_workers = 1 if len(unique_targets) <= 1 else min(4, len(unique_targets))
+    with ThreadPoolExecutor(max_workers=max_fetch_workers) as pool:
+        fut_map = {pool.submit(fetcher, db_uid, int(academic_year)): (db_uid, name) for db_uid, name in unique_targets}
+        for fut in as_completed(fut_map):
+            db_uid, name = fut_map[fut]
+            rows = fut.result()
+            if rows:
+                univ_map[db_uid] = (name, rows)
+                print(f"[R2-FETCH] {db_uid}: {len(rows)} courses", flush=True)
 
     bundles, manifest = build_bundle_and_manifest(int(academic_year), univ_map, now_jst=now_jst)
     manifest_key = f"catalog/{academic_year}/manifest.json"
@@ -294,15 +369,23 @@ def export_catalog(
     if not dry_run:
         r2 = r2_client or R2SigV4Client(R2Config.from_env())
         bucket = r2.config.bucket_catalog
-        for key, data in bundles.items():
-            r2.put_object(
-                bucket,
-                key,
-                data,
-                content_type="application/json; charset=utf-8",
-                cache_control=CACHE_CONTROL_BUNDLE,
-            )
-            uploaded_keys.append(key)
+        if bundles:
+            up_workers = 1 if len(bundles) <= 1 else min(6, len(bundles))
+            with ThreadPoolExecutor(max_workers=up_workers) as pool:
+                futs = {
+                    pool.submit(
+                        r2.put_object,
+                        bucket,
+                        key,
+                        data,
+                        content_type="application/json; charset=utf-8",
+                        cache_control=CACHE_CONTROL_BUNDLE,
+                    ): key
+                    for key, data in bundles.items()
+                }
+                for fut in as_completed(futs):
+                    fut.result()
+                    uploaded_keys.append(futs[fut])
         r2.put_object(
             bucket,
             manifest_key,

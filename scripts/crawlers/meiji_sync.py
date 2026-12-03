@@ -21,7 +21,13 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import (  # noqa: E402
+    BLOCKED_RESOURCE_TYPES,
+    PaginationGuard,
+    is_allowed_academic_url,
+    resolve_page_limit,
+    run_with_transient_retry,
+)
 
 UNIV_ID = "meiji"
 ENGINE_NAME = "static_ssr_get"
@@ -68,8 +74,19 @@ def crawl_courses(
                 else r.continue_(),
             )
             page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(2500)
+            resp = run_with_transient_retry(
+                lambda: page.goto(ENTRY_URL, wait_until="load", timeout=45000),
+                max_retries=1,
+                wait_sec=3.0,
+                label="meiji_entry",
+            )
+            try:
+                page.wait_for_function(
+                    "() => { const s = document.querySelector(\"select[name='category']\"); return Boolean(s && s.options && s.options.length > 1); }",
+                    timeout=15000,
+                )
+            except Exception:
+                page.wait_for_timeout(2500)
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
 

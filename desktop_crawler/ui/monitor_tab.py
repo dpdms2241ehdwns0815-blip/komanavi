@@ -97,6 +97,7 @@ class MonitorTab(ctk.CTkFrame):
         self._current_round: int = 0
         self._log_lines: deque[Tuple[str, str]] = deque(maxlen=MAX_LOG_LINES)
         self._worker_cards: List[Tuple[ctk.CTkFrame, ctk.CTkLabel, ctk.CTkLabel]] = []
+        self._worker_slot_active: Dict[int, Tuple[str, float]] = {}
         self._last_slider_workers: int = max(1, min(MAX_WORKERS, int(self.get_settings().get("workers", 3))))
         self._pending_close_cb: Optional[Callable[[], None]] = None
 
@@ -136,7 +137,19 @@ class MonitorTab(ctk.CTkFrame):
             command=self._on_worker_slider,
         )
         self.slider_workers.set(init_workers)
-        self.slider_workers.pack(side="left", padx=(4, 16))
+        self.slider_workers.pack(side="left", padx=(4, 8))
+
+        for preset in (3, 6, 10, 15):
+            ctk.CTkButton(
+                top_line,
+                text=str(preset),
+                width=28,
+                height=24,
+                fg_color="gray35",
+                hover_color="#2563EB",
+                font=ui_font(10, "bold"),
+                command=lambda n=preset: self._apply_worker_preset(n),
+            ).pack(side="left", padx=2)
 
         self.var_sleep = ctk.BooleanVar(value=bool(settings.get("prevent_sleep", True)))
         ctk.CTkSwitch(top_line, text="절전 방지", variable=self.var_sleep, font=ui_font(11), command=self._persist_toggles).pack(
@@ -285,6 +298,11 @@ class MonitorTab(ctk.CTkFrame):
             else:
                 card.grid_remove()
 
+    def _apply_worker_preset(self, count: int) -> None:
+        clamped = max(1, min(MAX_WORKERS, int(count)))
+        self.slider_workers.set(clamped)
+        self._on_worker_slider(float(clamped))
+
     def _on_worker_slider(self, val: float) -> None:
         w = max(1, min(MAX_WORKERS, int(round(val))))
         prev_w = self._last_slider_workers
@@ -364,6 +382,7 @@ class MonitorTab(ctk.CTkFrame):
         self.txt_log.configure(state="disabled")
 
     def _reset_worker_cards(self) -> None:
+        self._worker_slot_active.clear()
         for i, (_card, lbl_t, lbl_s) in enumerate(self._worker_cards):
             lbl_t.configure(text=f"워커 #{i + 1} · 대기")
             lbl_s.configure(text="-", text_color="#94A3B8")
@@ -813,9 +832,14 @@ class MonitorTab(ctk.CTkFrame):
                 if 0 <= slot < len(self._worker_cards):
                     _card, lbl_t, lbl_s = self._worker_cards[slot]
                     if st == "IDLE":
+                        self._worker_slot_active.pop(slot, None)
                         lbl_t.configure(text=f"워커 #{slot + 1} · 대기")
                         lbl_s.configure(text="-", text_color="#94A3B8")
                     else:
+                        if st == "RUNNING":
+                            self._worker_slot_active[slot] = (uid, time.monotonic())
+                        else:
+                            self._worker_slot_active.pop(slot, None)
                         lbl_t.configure(text=f"워커 #{slot + 1} · {uid}")
                         color = {"RUNNING": "#3B82F6", "HEALTHY": "#22C55E", "BROKEN": "#EF4444"}.get(st, "#F59E0B")
                         lbl_s.configure(text=st, text_color=color)
@@ -851,7 +875,14 @@ class MonitorTab(ctk.CTkFrame):
             pending_logs.clear()
 
         if self._is_running:
-            elapsed = int(time.monotonic() - self._start_monotonic)
+            now_mono = time.monotonic()
+            for slot, (uid, started_mono) in list(self._worker_slot_active.items()):
+                if 0 <= slot < len(self._worker_cards):
+                    _card, _lbl_t, lbl_s = self._worker_cards[slot]
+                    w_sec = max(0, int(now_mono - started_mono))
+                    wm, ws = divmod(w_sec, 60)
+                    lbl_s.configure(text=f"RUNNING · {wm:02d}:{ws:02d}")
+            elapsed = int(now_mono - self._start_monotonic)
             mins, secs = divmod(elapsed, 60)
             done = min(self._total_targets, self._completed_count + self._failed_count)
             self.progress_bar.set(done / float(max(1, self._total_targets)))
