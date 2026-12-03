@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import os
+import threading
 from tkinter import ttk
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional
 
 import customtkinter as ctk
 
@@ -19,6 +20,7 @@ from desktop_crawler.report_exporter import (
     RunSummaryReport,
     export_summary_csv,
     export_summary_markdown,
+    send_run_summary_notification,
 )
 from desktop_crawler.ui.theme import ui_font
 
@@ -34,17 +36,19 @@ class SummaryModal(ctk.CTkToplevel):
         *,
         report: RunSummaryReport,
         paths: StudioPaths,
+        secrets: Optional[Dict[str, str]] = None,
         on_deploy_r2: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(parent)
         self.title(f"실행 결과 요약 ({report.academic_year}학년도)")
-        self.geometry("920x640")
-        self.minsize(780, 520)
+        self.geometry("960x640")
+        self.minsize(820, 520)
         self.transient(parent)
         self.grab_set()
 
         self.report = report
         self.paths = paths
+        self.secrets = dict(secrets or {})
         self.on_deploy_r2 = on_deploy_r2
 
         self._build_ui()
@@ -147,14 +151,23 @@ class SummaryModal(ctk.CTkToplevel):
         btns.pack(fill="x")
         ctk.CTkButton(btns, text="CSV 내보내기 (utf-8-sig)", width=180, command=self._export_csv).pack(side="left", padx=(0, 8))
         ctk.CTkButton(btns, text="Markdown 내보내기", width=155, command=self._export_md).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(btns, text="리포트 폴더 열기", width=135, fg_color="gray35", command=self._open_folder).pack(
+        ctk.CTkButton(btns, text="리포트 폴더 열기", width=130, fg_color="gray35", command=self._open_folder).pack(
             side="left", padx=(0, 8)
         )
+        self.btn_notify = ctk.CTkButton(
+            btns,
+            text="결과 알림 발송",
+            width=125,
+            fg_color="#2563EB",
+            hover_color="#1D4ED8",
+            command=self._send_notification,
+        )
+        self.btn_notify.pack(side="left", padx=(0, 8))
         if self.on_deploy_r2 is not None:
             ctk.CTkButton(
                 btns,
                 text="R2 카탈로그 즉시 배포",
-                width=170,
+                width=165,
                 fg_color="#16A34A",
                 hover_color="#15803D",
                 command=self._trigger_r2_deploy,
@@ -166,13 +179,13 @@ class SummaryModal(ctk.CTkToplevel):
         ts = datetime.now(JST).strftime("%Y%m%d_%H%M%S")
         out = self.paths.reports_dir / f"studio_summary_{self.report.academic_year}_{ts}.csv"
         export_summary_csv(self.report, out)
-        self.lbl_export_status.configure(text=f"✓ CSV 저장 완료: {out}")
+        self.lbl_export_status.configure(text=f"✓ CSV 저장 완료: {out}", text_color="#22C55E")
 
     def _export_md(self) -> None:
         ts = datetime.now(JST).strftime("%Y%m%d_%H%M%S")
         out = self.paths.reports_dir / f"studio_summary_{self.report.academic_year}_{ts}.md"
         export_summary_markdown(self.report, out)
-        self.lbl_export_status.configure(text=f"✓ Markdown 저장 완료: {out}")
+        self.lbl_export_status.configure(text=f"✓ Markdown 저장 완료: {out}", text_color="#22C55E")
 
     def _open_folder(self) -> None:
         self.paths.reports_dir.mkdir(parents=True, exist_ok=True)
@@ -180,6 +193,23 @@ class SummaryModal(ctk.CTkToplevel):
             os.startfile(str(self.paths.reports_dir))
         except Exception as exc:
             self.lbl_export_status.configure(text=f"폴더 열기 오류: {exc}", text_color="#EF4444")
+
+    def _send_notification(self) -> None:
+        self.btn_notify.configure(state="disabled", text="발송 중...")
+        self.lbl_export_status.configure(text="알림 채널(Webhook / Resend)로 요약을 발송하는 중...", text_color="#94A3B8")
+
+        def _work() -> None:
+            ok, msg = send_run_summary_notification(self.report, self.secrets)
+
+            def _done() -> None:
+                if not self.winfo_exists():
+                    return
+                self.btn_notify.configure(state="normal", text="결과 알림 발송")
+                self.lbl_export_status.configure(text=msg, text_color="#22C55E" if ok else "#EF4444")
+
+            self.after(0, _done)
+
+        threading.Thread(target=_work, daemon=True).start()
 
     def _trigger_r2_deploy(self) -> None:
         if self.on_deploy_r2 is not None:

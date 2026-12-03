@@ -40,6 +40,10 @@ MANAGED_SECRET_KEYS: Tuple[str, ...] = (
     "R2_BUCKET_MEDIA",
     "R2_PUBLIC_MEDIA_URL",
     "R2_PUBLIC_CATALOG_URL",
+    "ALERT_WEBHOOK_URL",
+    "RESEND_API_KEY",
+    "ALERT_EMAIL_TO",
+    "RESEND_FROM_EMAIL",
 )
 
 REQUIRED_CORE_KEYS: Tuple[str, ...] = (
@@ -57,6 +61,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "prevent_sleep": True,
     "r2_raw_archive": True,
     "diff_hash_upsert": True,
+    "auto_skip_jp_ip_when_overseas": True,
     "db_guard_manual_override": False,
     "delete_seed_after_import": False,
 }

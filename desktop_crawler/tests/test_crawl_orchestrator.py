@@ -153,6 +153,7 @@ class TestCrawlOrchestrator(unittest.TestCase):
                 paths=paths,
                 event_queue=ev_q,
                 subprocess_runner=concurrent_fake,
+                memory_pct_fn=lambda: 40,
             )
             try:
                 univs = [{"id": f"u{i}", "name": f"Univ {i}", "grade": "A"} for i in range(18)]
@@ -204,7 +205,12 @@ class TestCrawlOrchestrator(unittest.TestCase):
                     in_flight -= 1
                 return 0, [f'[SUMMARY_JSON] {{"univ_id":"{uid}","status":"ok","crawled":5,"synced":5}}']
 
-            orch = CrawlOrchestrator(paths=paths, event_queue=ev_q, subprocess_runner=dynamic_fake)
+            orch = CrawlOrchestrator(
+                paths=paths,
+                event_queue=ev_q,
+                subprocess_runner=dynamic_fake,
+                memory_pct_fn=lambda: 40,
+            )
             try:
                 univs = [{"id": f"u{i}", "name": f"Univ {i}", "grade": "A"} for i in range(10)]
                 st, errs = orch.run_batch(univs, CrawlJobConfig(workers=2, prevent_sleep=False))

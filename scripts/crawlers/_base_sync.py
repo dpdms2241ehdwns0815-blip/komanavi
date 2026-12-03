@@ -387,14 +387,19 @@ def run_crawler_pipeline(
 
     set_active_chunk_flusher(flusher)
     try:
-        raw_courses, diag = crawl_fn(
-            year=year,
-            max_faculties=max_faculties,
-            max_pages=max_pages,
-            max_details=effective_max_details,
-            delay=delay,
-            dry_run=dry_run,
-            existing_codes=existing_codes,
+        raw_courses, diag = run_with_transient_retry(
+            lambda: crawl_fn(
+                year=year,
+                max_faculties=max_faculties,
+                max_pages=max_pages,
+                max_details=effective_max_details,
+                delay=delay,
+                dry_run=dry_run,
+                existing_codes=existing_codes,
+            ),
+            max_retries=1,
+            wait_sec=5.0,
+            label=univ_id,
         )
     except SystemExit as sig_exc:
         if flusher is not None:

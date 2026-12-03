@@ -11,9 +11,14 @@ from __future__ import annotations
 import csv
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
+import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+import urllib.error
+import urllib.request
+
+from desktop_crawler.config_store import mask_secrets_text
 
 JST = timezone(timedelta(hours=9))
 
@@ -181,3 +186,103 @@ def export_summary_markdown(summary: RunSummaryReport, out_path: Path) -> Path:
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
     os.replace(tmp, out_path)
     return out_path
+
+
+def _default_post_json(url: str, headers: Dict[str, str], payload: Dict[str, Any], timeout: float = 15.0) -> Tuple[int, str]:
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req_hdrs = {"Content-Type": "application/json", "Accept": "application/json", **headers}
+    req = urllib.request.Request(url, data=body, headers=req_hdrs, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return int(resp.status), resp.read().decode("utf-8", errors="replace")[:300]
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")[:300]
+        return int(exc.code), err_body
+
+
+def send_run_summary_notification(
+    summary: RunSummaryReport,
+    secrets: Dict[str, str],
+    *,
+    post_json_fn: Optional[Callable[[str, Dict[str, str], Dict[str, Any], float], Tuple[int, str]]] = None,
+) -> Tuple[bool, str]:
+    """
+    Send one-click run summary alert via configured Discord/Slack Webhook (`ALERT_WEBHOOK_URL`)
+    and/or Resend Email (`RESEND_API_KEY` + `ALERT_EMAIL_TO`). Masks secrets on all returned strings.
+    """
+    poster = post_json_fn or _default_post_json
+    webhook_url = (secrets.get("ALERT_WEBHOOK_URL") or "").strip()
+    resend_key = (secrets.get("RESEND_API_KEY") or "").strip()
+    email_to = (secrets.get("ALERT_EMAIL_TO") or "").strip()
+    email_from = (secrets.get("RESEND_FROM_EMAIL") or "KomaNavi Ops <onboarding@resend.dev>").strip()
+
+    if not webhook_url and not (resend_key and email_to):
+        return False, "설정 메뉴에서 ALERT_WEBHOOK_URL 또는 RESEND_API_KEY + ALERT_EMAIL_TO를 먼저 입력해 주세요."
+
+    delta_s = f"+{summary.net_added_courses:,}" if summary.net_added_courses >= 0 else f"{summary.net_added_courses:,}"
+    manual_line = (
+        f"\n수동 확인 필요: {', '.join(summary.manual_attention_univs)}"
+        if summary.manual_attention_univs
+        else "\n수동 확인 필요: 없음"
+    )
+    text_body = (
+        f"[KomaNavi Crawler Studio] {summary.academic_year}학년도 실행 결과 ({summary.generated_at_jst})\n"
+        f"- 성공률: {summary.success_rate_pct:.1f}% (성공 {summary.succeeded_count} / 실패 {summary.failed_count} / AI복구 {summary.ai_healed_count})\n"
+        f"- 총 강좌: {summary.before_total_courses:,} -> {summary.after_total_courses:,} (순증가 {delta_s})\n"
+        f"- 소요 시간: {summary.elapsed_sec:.1f}s | Gemini 비용: ${summary.est_gemini_cost_usd:.4f}"
+        f"{manual_line}"
+    )
+
+    sent_channels: List[str] = []
+    errors: List[str] = []
+
+    if webhook_url:
+        try:
+            st, resp_txt = poster(webhook_url, {}, {"content": text_body, "text": text_body}, 15.0)
+            if 200 <= st < 300:
+                sent_channels.append("Webhook")
+            else:
+                errors.append(f"Webhook HTTP {st}: {mask_secrets_text(resp_txt, secrets)[:100]}")
+        except Exception as exc:
+            errors.append(f"Webhook 오류: {mask_secrets_text(str(exc), secrets)[:100]}")
+
+    if resend_key and email_to:
+        to_list = [addr.strip() for addr in email_to.split(",") if addr.strip()]
+        rows_html = "".join(
+            f"<tr><td>{r.univ_id}</td><td>{r.name}</td><td align='right'>{r.before_count:,}</td>"
+            f"<td align='right'>{r.after_count:,}</td><td align='right'>{r.net_delta:+,}</td><td>{r.status}</td></tr>"
+            for r in summary.rows[:60]
+        )
+        html_body = (
+            f"<h2>KomaNavi Crawler Studio 실행 결과 ({summary.academic_year}학년도)</h2>"
+            f"<p>성공률: <b>{summary.success_rate_pct:.1f}%</b> (성공 {summary.succeeded_count} / 실패 {summary.failed_count})<br>"
+            f"총 강좌: {summary.before_total_courses:,} &rarr; <b>{summary.after_total_courses:,}</b> ({delta_s})<br>"
+            f"소요 시간: {summary.elapsed_sec:.1f}s</p>"
+            f"<table border='1' cellpadding='4' cellspacing='0'>"
+            f"<tr><th>ID</th><th>대학명</th><th>전</th><th>후</th><th>증감</th><th>상태</th></tr>{rows_html}</table>"
+        )
+        try:
+            st, resp_txt = poster(
+                "https://api.resend.com/emails",
+                {"Authorization": f"Bearer {resend_key}"},
+                {
+                    "from": email_from,
+                    "to": to_list,
+                    "subject": f"[KomaNavi] {summary.academic_year} 크롤링 완료 ({summary.succeeded_count}/{summary.total_targets} 성공, {delta_s})",
+                    "html": html_body,
+                    "text": text_body,
+                },
+                15.0,
+            )
+            if 200 <= st < 300:
+                sent_channels.append("Resend 이메일")
+            else:
+                errors.append(f"Resend HTTP {st}: {mask_secrets_text(resp_txt, secrets)[:100]}")
+        except Exception as exc:
+            errors.append(f"Resend 오류: {mask_secrets_text(str(exc), secrets)[:100]}")
+
+    if sent_channels and not errors:
+        return True, f"✓ 알림 발송 완료 ({', '.join(sent_channels)})"
+    if sent_channels and errors:
+        return True, f"△ 일부 발송 완료 ({', '.join(sent_channels)}) / 실패: {'; '.join(errors)}"
+    return False, f"✗ 알림 발송 실패: {'; '.join(errors)}"

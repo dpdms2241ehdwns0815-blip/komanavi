@@ -10,6 +10,8 @@ KomaNavi Crawler Studio — Multi-Worker Crawl Orchestrator (`desktop_crawler/cr
 
 from __future__ import annotations
 
+import ctypes
+from ctypes import wintypes
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 import json
@@ -20,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -31,6 +34,68 @@ from desktop_crawler.windows_power import PowerKeepAwakeGuard
 
 JST = timezone(timedelta(hours=9))
 MAX_WORKERS = 15
+
+
+class _MEMORYSTATUSEX(ctypes.Structure):
+    _fields_ = [
+        ("dwLength", wintypes.DWORD),
+        ("dwMemoryLoad", wintypes.DWORD),
+        ("ullTotalPhys", ctypes.c_uint64),
+        ("ullAvailPhys", ctypes.c_uint64),
+        ("ullTotalPageFile", ctypes.c_uint64),
+        ("ullAvailPageFile", ctypes.c_uint64),
+        ("ullTotalVirtual", ctypes.c_uint64),
+        ("ullAvailVirtual", ctypes.c_uint64),
+        ("ullAvailExtendedVirtual", ctypes.c_uint64),
+    ]
+
+
+_MEM_BOUND = False
+_mem_kernel32: Any = None
+
+
+def get_system_memory_load_pct() -> int:
+    """Return Windows physical memory utilization percentage (0..100) via 64-bit-safe GlobalMemoryStatusEx."""
+    global _MEM_BOUND, _mem_kernel32
+    if os.name != "nt":
+        return 0
+    try:
+        if not _MEM_BOUND:
+            _mem_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            _mem_kernel32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(_MEMORYSTATUSEX)]
+            _mem_kernel32.GlobalMemoryStatusEx.restype = wintypes.BOOL
+            _MEM_BOUND = True
+        st = _MEMORYSTATUSEX()
+        st.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+        if _mem_kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return max(0, min(100, int(st.dwMemoryLoad)))
+    except Exception:
+        return 0
+    return 0
+
+
+def detect_client_country_code(timeout: float = 4.0) -> str:
+    """Best-effort 2-letter ISO country code of current outbound IP (`JP`, `KR`, ...); `""` on offline/error."""
+    endpoints = (
+        ("https://api.country.is/", True),
+        ("https://ipinfo.io/country", False),
+    )
+    for url, is_json in endpoints:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "KomaNaviCrawlerStudio/1.0"}, method="GET")
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if 200 <= resp.status < 300:
+                    raw = resp.read().decode("utf-8", errors="replace").strip()
+                    if is_json:
+                        parsed = json.loads(raw or "{}")
+                        cc = str(parsed.get("country") or "").strip().upper()
+                    else:
+                        cc = raw.splitlines()[0].strip().upper() if raw else ""
+                    if len(cc) == 2 and cc.isalpha():
+                        return cc
+        except Exception:
+            continue
+    return ""
 
 
 def check_github_actions_schedule_collision(now_utc: Optional[datetime] = None) -> Optional[str]:
@@ -176,6 +241,8 @@ class CrawlJobConfig:
     selector_overrides: bool = True
     r2_raw_archive: bool = True
     diff_hash_upsert: bool = True
+    auto_skip_jp_ip_when_overseas: bool = True
+    ram_guard_pct: int = 90
     db_guard_manual_override: bool = False
     max_univ_seconds: int = 3600
     browsers_path: Optional[str] = None
@@ -194,6 +261,8 @@ class CrawlOrchestrator:
         db_size_fn: Optional[Callable[[], float]] = None,
         lock_factory: Optional[Callable[[str, str], Any]] = None,
         subprocess_runner: Optional[Callable[[List[str], Dict[str, str], str], Tuple[int, List[str]]]] = None,
+        memory_pct_fn: Optional[Callable[[], int]] = None,
+        country_code_fn: Optional[Callable[[], str]] = None,
     ) -> None:
         self.paths = paths or resolve_studio_paths()
         ensure_scripts_on_syspath(self.paths)
@@ -202,6 +271,8 @@ class CrawlOrchestrator:
         self._db_size_fn = db_size_fn
         self._lock_factory = lock_factory
         self._subprocess_runner = subprocess_runner
+        self._memory_pct_fn = memory_pct_fn or get_system_memory_load_pct
+        self._country_code_fn = country_code_fn or detect_client_country_code
 
         self._pause_event = threading.Event()
         self._pause_event.set()  # set = running, clear = paused
@@ -402,6 +473,35 @@ class CrawlOrchestrator:
 
         save_session_state(state, self.session_file)
         errors: List[ClassifiedError] = []
+
+        # (#10) Auto-detect non-JP outbound IP and skip JP-only universities cleanly before spawning workers
+        if cfg.auto_skip_jp_ip_when_overseas and any(bool(univ_by_id[u].get("requires_jp_ip")) for u in queue_ids):
+            try:
+                client_cc = (self._country_code_fn() or "").strip().upper()
+            except Exception:
+                client_cc = ""
+            if client_cc and client_cc != "JP":
+                kept_ids: List[str] = []
+                skipped_jp: List[str] = []
+                for uid in queue_ids:
+                    if bool(univ_by_id[uid].get("requires_jp_ip")):
+                        skipped_jp.append(uid)
+                        if uid not in state.skipped_ids:
+                            state.skipped_ids.append(uid)
+                        state.outcomes[uid] = {
+                            "status": "GEO_SKIPPED_OVERSEAS",
+                            "reason": f"해외 IP({client_cc}) 감지 — 일본 IP 전용 대학 자동 스킵",
+                        }
+                    else:
+                        kept_ids.append(uid)
+                if skipped_jp:
+                    queue_ids = kept_ids
+                    save_session_state(state, self.session_file)
+                    self._append_masked_log(
+                        f"[GEO_SKIP_JP] 현재 접속 국가={client_cc} (일본 외) — 일본 IP 전용 {len(skipped_jp)}개교 자동 건너뜀: {', '.join(skipped_jp)}",
+                        "WARN",
+                    )
+
         guard_mb = self._get_db_guard_limit()
         initial_workers = self.set_target_workers(int(cfg.workers))
         child_env = build_worker_env(
@@ -550,10 +650,30 @@ class CrawlOrchestrator:
                     self._emit("worker_status", slot=slot, univ_id="대기", status="IDLE")
 
             # Coordinator loop dynamically scales worker count (1..MAX_WORKERS) up or down mid-batch
+            # (#11) Applies Windows physical RAM >= ram_guard_pct backpressure when >=2 slots are already busy
+            last_ram_warn_mono = 0.0
             while not self._stop_event.is_set():
                 with self._target_workers_lock:
                     target = self._target_workers
-                    while len(busy_slots) < target and not q_work.empty() and not self._stop_event.is_set():
+                    ram_limit = int(cfg.ram_guard_pct or 0)
+                    ram_throttled = False
+                    if ram_limit > 0 and len(busy_slots) >= 2 and len(busy_slots) < target and not q_work.empty():
+                        try:
+                            cur_ram = int(self._memory_pct_fn())
+                        except Exception:
+                            cur_ram = 0
+                        if cur_ram >= ram_limit:
+                            ram_throttled = True
+                            now_m = time.monotonic()
+                            if (now_m - last_ram_warn_mono) >= 30.0:
+                                last_ram_warn_mono = now_m
+                                self._append_masked_log(
+                                    f"[RAM_BACKPRESSURE] 시스템 메모리 사용률 {cur_ram}% >= {ram_limit}% — "
+                                    f"추가 워커 투입을 잠시 보류합니다 (현재 활성 {len(busy_slots)}개 / 목표 {target}개).",
+                                    "WARN",
+                                )
+
+                    while not ram_throttled and len(busy_slots) < target and not q_work.empty() and not self._stop_event.is_set():
                         free_slot = next((s for s in range(MAX_WORKERS) if s not in busy_slots), None)
                         if free_slot is None:
                             break
@@ -566,6 +686,12 @@ class CrawlOrchestrator:
                         )
                         threads.append(t)
                         t.start()
+                        if ram_limit > 0 and len(busy_slots) >= 2 and len(busy_slots) < target and not q_work.empty():
+                            try:
+                                if int(self._memory_pct_fn()) >= ram_limit:
+                                    break
+                            except Exception:
+                                pass
 
                     if q_work.empty() and not busy_slots:
                         break

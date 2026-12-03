@@ -265,6 +265,89 @@ def fetch_university_courses_from_supabase(
     return rows
 
 
+def evaluate_catalog_quality(
+    normalized_by_univ: Dict[str, Tuple[str, List[Dict[str, Any]]]],
+) -> Dict[str, Any]:
+    """
+    Evaluate catalog metadata completeness across universities (#15):
+      - missing_professor_pct (`professor` in "", "未定")
+      - missing_day_period_pct (`day_period` in "", "その他")
+      - missing_url_pct (`syllabus_url` empty)
+      - weighted overall `quality_score` (0..100) and actionable warnings
+    """
+    per_univ: Dict[str, Dict[str, Any]] = {}
+    warnings: List[Dict[str, Any]] = []
+    tot_rows = 0
+    tot_miss_prof = 0
+    tot_miss_dp = 0
+    tot_miss_url = 0
+
+    for db_uid in sorted(normalized_by_univ.keys()):
+        name, records = normalized_by_univ[db_uid]
+        n = len(records)
+        if n <= 0:
+            continue
+        m_prof = sum(1 for r in records if str(r.get("professor") or "").strip() in ("", "未定"))
+        m_dp = sum(1 for r in records if str(r.get("day_period") or "").strip() in ("", "その他"))
+        m_url = sum(1 for r in records if not str(r.get("syllabus_url") or "").strip())
+
+        tot_rows += n
+        tot_miss_prof += m_prof
+        tot_miss_dp += m_dp
+        tot_miss_url += m_url
+
+        p_prof = round((m_prof / n) * 100.0, 1)
+        p_dp = round((m_dp / n) * 100.0, 1)
+        p_url = round((m_url / n) * 100.0, 1)
+        u_score = round(max(0.0, 100.0 - (0.45 * p_prof) - (0.35 * p_dp) - (0.20 * p_url)), 1)
+
+        per_univ[db_uid] = {
+            "name": name,
+            "count": n,
+            "missing_professor_pct": p_prof,
+            "missing_day_period_pct": p_dp,
+            "missing_url_pct": p_url,
+            "quality_score": u_score,
+        }
+        reasons: List[str] = []
+        if p_prof > 30.0:
+            reasons.append(f"교수 미기재 {p_prof}%")
+        if p_dp > 40.0:
+            reasons.append(f"요일·교시 미기재 {p_dp}%")
+        if p_url > 25.0:
+            reasons.append(f"URL 누락 {p_url}%")
+        if reasons:
+            warnings.append(
+                {
+                    "university_id": db_uid,
+                    "name": name,
+                    "count": n,
+                    "quality_score": u_score,
+                    "reasons": reasons,
+                }
+            )
+
+    if tot_rows > 0:
+        ov_prof = round((tot_miss_prof / tot_rows) * 100.0, 1)
+        ov_dp = round((tot_miss_dp / tot_rows) * 100.0, 1)
+        ov_url = round((tot_miss_url / tot_rows) * 100.0, 1)
+        overall_score = round(max(0.0, 100.0 - (0.45 * ov_prof) - (0.35 * ov_dp) - (0.20 * ov_url)), 1)
+    else:
+        ov_prof = ov_dp = ov_url = 0.0
+        overall_score = 100.0
+
+    return {
+        "overall_score": overall_score,
+        "total_courses": tot_rows,
+        "missing_professor_pct": ov_prof,
+        "missing_day_period_pct": ov_dp,
+        "missing_url_pct": ov_url,
+        "warning_count": len(warnings),
+        "warnings": warnings,
+        "per_university": per_univ,
+    }
+
+
 def build_bundle_and_manifest(
     academic_year: int,
     univ_records_map: Dict[str, Tuple[str, List[Dict[str, Any]]]],
@@ -308,11 +391,21 @@ def build_bundle_and_manifest(
     return bundles, manifest
 
 
+def _fetch_existing_manifest(r2: R2SigV4Client, bucket: str, manifest_key: str) -> Dict[str, Any]:
+    try:
+        raw = r2.get_object(bucket, manifest_key)
+        parsed = json.loads(raw.decode("utf-8") or "{}")
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
 def export_catalog(
     academic_year: int = 2026,
     *,
     univ_filter: Optional[str] = None,
     dry_run: bool = False,
+    incremental: bool = True,
     out_dir: Optional[Path] = None,
     r2_client: Optional[R2SigV4Client] = None,
     fetch_fn: Optional[Callable[[str, int], List[Dict[str, Any]]]] = None,
@@ -338,19 +431,114 @@ def export_catalog(
         seen_db.add(db_uid)
         unique_targets.append((db_uid, str(u.get("name") or db_uid)))
 
-    max_fetch_workers = 1 if len(unique_targets) <= 1 else min(4, len(unique_targets))
+    total_targets = len(unique_targets)
+    fetched_done = 0
+    max_fetch_workers = 1 if total_targets <= 1 else min(4, total_targets)
     with ThreadPoolExecutor(max_workers=max_fetch_workers) as pool:
         fut_map = {pool.submit(fetcher, db_uid, int(academic_year)): (db_uid, name) for db_uid, name in unique_targets}
         for fut in as_completed(fut_map):
             db_uid, name = fut_map[fut]
+            fetched_done += 1
             rows = fut.result()
             if rows:
                 univ_map[db_uid] = (name, rows)
-                print(f"[R2-FETCH] {db_uid}: {len(rows)} courses", flush=True)
+                print(f"[R2-FETCH] {db_uid}: {len(rows)} courses ({fetched_done}/{total_targets})", flush=True)
+            else:
+                print(f"[R2-FETCH] {db_uid}: 0 courses ({fetched_done}/{total_targets})", flush=True)
+
+    normalized_for_quality: Dict[str, Tuple[str, List[Dict[str, Any]]]] = {
+        db_uid: (name, [normalize_catalog_record(r) for r in rows])
+        for db_uid, (name, rows) in univ_map.items()
+    }
+    quality_report = evaluate_catalog_quality(normalized_for_quality)
+    print(
+        f"[R2-QUALITY] score={quality_report['overall_score']}/100 "
+        f"courses={quality_report['total_courses']} warnings={quality_report['warning_count']} "
+        f"(miss_prof={quality_report['missing_professor_pct']}%, miss_slot={quality_report['missing_day_period_pct']}%)",
+        flush=True,
+    )
+    for w in quality_report["warnings"][:8]:
+        print(f"[R2-QUALITY-WARN] {w['university_id']} ({w['name']}): {', '.join(w['reasons'])}", flush=True)
 
     bundles, manifest = build_bundle_and_manifest(int(academic_year), univ_map, now_jst=now_jst)
     manifest_key = f"catalog/{academic_year}/manifest.json"
-    manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+
+    uploaded_keys: List[str] = []
+    skipped_unchanged: List[str] = []
+    bundles_to_upload: Dict[str, bytes] = dict(bundles)
+    manifest_changed = True
+
+    if not dry_run:
+        r2 = r2_client or R2SigV4Client(R2Config.from_env())
+        bucket = r2.config.bucket_catalog
+        if incremental or univ_filter:
+            prev_manifest = _fetch_existing_manifest(r2, bucket, manifest_key)
+            prev_univs = prev_manifest.get("universities") if isinstance(prev_manifest.get("universities"), dict) else {}
+            if prev_univs:
+                changed_any = False
+                for db_uid, meta in list(manifest["universities"].items()):
+                    prev_meta = prev_univs.get(db_uid)
+                    if (
+                        incremental
+                        and isinstance(prev_meta, dict)
+                        and prev_meta.get("sha256") == meta.get("sha256")
+                        and prev_meta.get("file")
+                        and prev_meta.get("version")
+                    ):
+                        # Preserve existing immutable bundle key/version and skip redundant PUT
+                        bundles_to_upload.pop(meta["file"], None)
+                        manifest["universities"][db_uid] = dict(prev_meta)
+                        skipped_unchanged.append(db_uid)
+                    else:
+                        changed_any = True
+                # When `--univ` partial filter is used, preserve unaffected universities in manifest.json
+                if univ_filter:
+                    merged = dict(prev_univs)
+                    merged.update(manifest["universities"])
+                    manifest["universities"] = dict(sorted(merged.items()))
+                if not changed_any and set(prev_univs.keys()) == set(manifest["universities"].keys()):
+                    manifest_changed = False
+                    if prev_manifest.get("generated_at"):
+                        manifest["generated_at"] = prev_manifest["generated_at"]
+
+        print(
+            f"[R2-DIFF] upload_bundles={len(bundles_to_upload)} skipped_unchanged={len(skipped_unchanged)} "
+            f"manifest_changed={manifest_changed}",
+            flush=True,
+        )
+
+        if bundles_to_upload:
+            up_workers = 1 if len(bundles_to_upload) <= 1 else min(6, len(bundles_to_upload))
+            with ThreadPoolExecutor(max_workers=up_workers) as pool:
+                futs = {
+                    pool.submit(
+                        r2.put_object,
+                        bucket,
+                        key,
+                        data,
+                        content_type="application/json; charset=utf-8",
+                        cache_control=CACHE_CONTROL_BUNDLE,
+                    ): key
+                    for key, data in bundles_to_upload.items()
+                }
+                for fut in as_completed(futs):
+                    fut.result()
+                    uploaded_keys.append(futs[fut])
+                    print(f"[R2-PUT] {futs[fut]}", flush=True)
+
+        manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+        if manifest_changed or not incremental:
+            r2.put_object(
+                bucket,
+                manifest_key,
+                manifest_bytes,
+                content_type="application/json; charset=utf-8",
+                cache_control=CACHE_CONTROL_MANIFEST,
+            )
+            uploaded_keys.append(manifest_key)
+            print(f"[R2-PUT] {manifest_key}", flush=True)
+    else:
+        manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
 
     written_files: List[str] = []
     if out_dir is not None:
@@ -365,36 +553,6 @@ def export_catalog(
         m_dest.write_bytes(manifest_bytes)
         written_files.append(str(m_dest))
 
-    uploaded_keys: List[str] = []
-    if not dry_run:
-        r2 = r2_client or R2SigV4Client(R2Config.from_env())
-        bucket = r2.config.bucket_catalog
-        if bundles:
-            up_workers = 1 if len(bundles) <= 1 else min(6, len(bundles))
-            with ThreadPoolExecutor(max_workers=up_workers) as pool:
-                futs = {
-                    pool.submit(
-                        r2.put_object,
-                        bucket,
-                        key,
-                        data,
-                        content_type="application/json; charset=utf-8",
-                        cache_control=CACHE_CONTROL_BUNDLE,
-                    ): key
-                    for key, data in bundles.items()
-                }
-                for fut in as_completed(futs):
-                    fut.result()
-                    uploaded_keys.append(futs[fut])
-        r2.put_object(
-            bucket,
-            manifest_key,
-            manifest_bytes,
-            content_type="application/json; charset=utf-8",
-            cache_control=CACHE_CONTROL_MANIFEST,
-        )
-        uploaded_keys.append(manifest_key)
-
     return {
         "academic_year": int(academic_year),
         "universities_exported": len(manifest["universities"]),
@@ -402,6 +560,10 @@ def export_catalog(
         "manifest_key": manifest_key,
         "written_files": written_files,
         "uploaded_keys": uploaded_keys,
+        "skipped_unchanged": skipped_unchanged,
+        "incremental": incremental,
+        "quality_score": quality_report["overall_score"],
+        "quality_warnings": quality_report["warnings"],
         "dry_run": dry_run,
     }
 
@@ -442,11 +604,17 @@ def run_self_test() -> None:
 
     fixed_jst = datetime(2026, 12, 3, 4, 33, 0, tzinfo=JST)
     captured_puts: List[Tuple[str, str, Dict[str, str], bytes]] = []
+    stored_objects: Dict[Tuple[str, str], bytes] = {}
 
     def fake_transport(method: str, url: str, headers: Dict[str, str], body: bytes, _t: float) -> Tuple[int, Dict[str, str], bytes]:
         parsed = urllib.parse.urlparse(url)
         bkt, key = parsed.path.lstrip("/").split("/", 1)
+        if method.upper() == "GET":
+            if (bkt, key) in stored_objects:
+                return 200, {}, stored_objects[(bkt, key)]
+            return 404, {}, b"NotFound"
         captured_puts.append((bkt, key, dict(headers), body))
+        stored_objects[(bkt, key)] = body
         return 200, {"ETag": '"ok"'}, b""
 
     cfg = R2Config(account_id="acc01", access_key_id="key01", secret_access_key="sec01")
@@ -457,12 +625,14 @@ def run_self_test() -> None:
             2026,
             univ_filter="ritsumeikan",
             dry_run=False,
+            incremental=True,
             out_dir=Path(td),
             r2_client=r2,
             fetch_fn=_sample_offline_rows,
             now_jst=fixed_jst,
         )
         assert res["universities_exported"] == 1 and res["total_courses"] == 1
+        assert res["quality_score"] == 100.0 and res["quality_warnings"] == []
         assert len(captured_puts) == 2
 
         bundle_bkt, bundle_key, bundle_hdrs, bundle_body = captured_puts[0]
@@ -487,7 +657,20 @@ def run_self_test() -> None:
         assert u_meta["sha256"] == hashlib.sha256(bundle_body).hexdigest()
         assert u_meta["file"] == bundle_key
 
-    print("[SELF-TEST PASSED] export_r2_catalog.py verified (Contract-v1=OK, CacheControl=OK, ZeroRawLeak=OK).")
+        # Second incremental run with identical data must skip bundle & manifest PUT (0 uploads)
+        res2 = export_catalog(
+            2026,
+            univ_filter="ritsumeikan",
+            dry_run=False,
+            incremental=True,
+            r2_client=r2,
+            fetch_fn=_sample_offline_rows,
+            now_jst=fixed_jst + timedelta(minutes=10),
+        )
+        assert res2["skipped_unchanged"] == ["ritsumei"] and res2["uploaded_keys"] == []
+        assert len(captured_puts) == 2
+
+    print("[SELF-TEST PASSED] export_r2_catalog.py verified (Contract-v1=OK, DiffSkip=OK, QualityScore=OK, ZeroRawLeak=OK).")
 
 
 def main() -> None:
@@ -496,6 +679,7 @@ def main() -> None:
     parser.add_argument("--year", type=int, default=2026)
     parser.add_argument("--univ", default="", help="Optional comma-separated university IDs")
     parser.add_argument("--dry-run", action="store_true", help="Write local files only without R2 upload")
+    parser.add_argument("--force-all", action="store_true", help="Force re-uploading all bundles even if SHA-256 matches R2 manifest")
     parser.add_argument("--out-dir", default="", help="Optional local output directory (e.g. data/catalog_preview)")
     parser.add_argument("--sample-fixture", action="store_true", help="Use offline sample rows instead of Supabase query")
     parser.add_argument("--self-test", action="store_true")
@@ -510,6 +694,7 @@ def main() -> None:
         academic_year=args.year,
         univ_filter=args.univ or None,
         dry_run=args.dry_run,
+        incremental=not bool(args.force_all),
         out_dir=out_path,
         fetch_fn=_sample_offline_rows if args.sample_fixture else None,
     )

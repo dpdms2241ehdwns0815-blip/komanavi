@@ -256,6 +256,34 @@ class SupabaseMonitor:
             pass
         return "N/A (설정 필요)"
 
+    def fetch_all_university_counts_rpc(self, academic_year: int) -> Optional[Dict[str, Tuple[int, str]]]:
+        """
+        Single-shot fast SQL RPC (`get_course_counts_by_univ_v14`) returning
+        `{db_univ_id: (count, last_synced_at)}` in <0.5s. Returns None if RPC is unavailable.
+        """
+        try:
+            st, _, raw = self._req(
+                self.base_url,
+                self.service_key,
+                "/rest/v1/rpc/get_course_counts_by_univ_v14",
+                method="POST",
+                payload={"p_year": str(academic_year)},
+                timeout=15.0,
+            )
+            if 200 <= st < 300:
+                data = json.loads(raw.decode("utf-8") or "{}")
+                if isinstance(data, dict):
+                    out: Dict[str, Tuple[int, str]] = {}
+                    for k, v in data.items():
+                        if isinstance(v, dict):
+                            cnt = int(v.get("count") or 0)
+                            ts = str(v.get("last_synced_at") or "")
+                            out[str(k)] = (cnt, ts)
+                    return out
+        except Exception:
+            pass
+        return None
+
     def fetch_university_count_and_sync(self, db_uid: str, academic_year: int) -> Tuple[int, str]:
         """
         Fetch exact course count via fast sort-free query (`select=id&limit=1`), then lookup
@@ -346,17 +374,24 @@ class SupabaseMonitor:
         fallback_syncs = load_last_sync_fallback(self.paths)
 
         results_map: Dict[str, Tuple[int, str]] = {}
-        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_COUNT_REQUESTS) as pool:
-            fut_map = {
-                pool.submit(self.fetch_university_count_and_sync, self._resolve_db_id(u["id"]), int(academic_year)): u["id"]
-                for u in targets
-            }
-            for fut in as_completed(fut_map):
-                uid = fut_map[fut]
-                try:
-                    results_map[uid] = fut.result()
-                except Exception:
-                    results_map[uid] = (0, "")
+        rpc_counts = self.fetch_all_university_counts_rpc(int(academic_year))
+        if rpc_counts is not None:
+            for u in targets:
+                uid = str(u["id"])
+                db_uid = self._resolve_db_id(uid)
+                results_map[uid] = rpc_counts.get(db_uid, (0, ""))
+        else:
+            with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_COUNT_REQUESTS) as pool:
+                fut_map = {
+                    pool.submit(self.fetch_university_count_and_sync, self._resolve_db_id(u["id"]), int(academic_year)): u["id"]
+                    for u in targets
+                }
+                for fut in as_completed(fut_map):
+                    uid = fut_map[fut]
+                    try:
+                        results_map[uid] = fut.result()
+                    except Exception:
+                        results_map[uid] = (0, "")
 
         snapshots: List[UniversitySnapshot] = []
         total_courses = 0

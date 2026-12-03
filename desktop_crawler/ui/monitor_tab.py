@@ -171,6 +171,15 @@ class MonitorTab(ctk.CTkFrame):
             side="left", padx=6
         )
 
+        self.var_skip_jp = ctk.BooleanVar(value=bool(settings.get("auto_skip_jp_ip_when_overseas", True)))
+        ctk.CTkSwitch(
+            top_line,
+            text="해외 시 JP대학 스킵",
+            variable=self.var_skip_jp,
+            font=ui_font(11),
+            command=self._persist_toggles,
+        ).pack(side="left", padx=6)
+
         # Control buttons on right
         self.btn_stop = ctk.CTkButton(
             top_line,
@@ -327,6 +336,7 @@ class MonitorTab(ctk.CTkFrame):
                 "r2_raw_archive": bool(self.var_r2_raw.get()),
                 "diff_hash_upsert": bool(self.var_diff_hash.get()),
                 "wait_0900_jst": bool(self.var_wait_jst.get()),
+                "auto_skip_jp_ip_when_overseas": bool(self.var_skip_jp.get()),
             }
         )
 
@@ -474,6 +484,7 @@ class MonitorTab(ctk.CTkFrame):
             selector_overrides=True,
             r2_raw_archive=bool(self.var_r2_raw.get()),
             diff_hash_upsert=bool(self.var_diff_hash.get()),
+            auto_skip_jp_ip_when_overseas=bool(self.var_skip_jp.get()),
             db_guard_manual_override=bool(settings.get("db_guard_manual_override", False)),
             browsers_path=str(resolve_playwright_browsers_path(self.paths)),
         )
@@ -774,16 +785,22 @@ class MonitorTab(ctk.CTkFrame):
                 remaining_errors = next_errors
                 save_error_report(remaining_errors, paths=self.paths)
 
-            # Collect live after counts (best effort)
+            # Collect live after counts (fast single-RPC path with per-university fallback)
             after_counts = dict(before_counts)
             if secrets.get("SUPABASE_URL") and secrets.get("SUPABASE_SERVICE_ROLE_KEY"):
-                for uid in meta_by_id:
-                    try:
+                rpc_after = mon.fetch_all_university_counts_rpc(cfg.academic_year)
+                if rpc_after is not None:
+                    for uid in meta_by_id:
                         db_uid = mon._resolve_db_id(uid)
-                        cnt, _ = mon.fetch_university_count_and_sync(db_uid, cfg.academic_year)
-                        after_counts[uid] = cnt
-                    except Exception:
-                        pass
+                        after_counts[uid] = rpc_after.get(db_uid, (after_counts.get(uid, 0), ""))[0]
+                else:
+                    for uid in meta_by_id:
+                        try:
+                            db_uid = mon._resolve_db_id(uid)
+                            cnt, _ = mon.fetch_university_count_and_sync(db_uid, cfg.academic_year)
+                            after_counts[uid] = cnt
+                        except Exception:
+                            pass
 
             elapsed = time.monotonic() - self._start_monotonic
             summary = build_run_summary(

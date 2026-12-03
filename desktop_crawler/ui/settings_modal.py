@@ -62,11 +62,9 @@ def _test_r2_connection(secrets: Dict[str, str]) -> Tuple[bool, str]:
             bucket_catalog=bkt,
         )
         client = R2SigV4Client(cfg)
-        st, _ = client.head_object(bkt, "catalog/2026/manifest.json")
-        if st in (200, 404):
-            detail = "manifest.json 존재" if st == 200 else "버킷 인증 성공(초기 배포 전)"
-            return True, f"Cloudflare R2 연결 성공 ({bkt}: {detail})"
-        return False, f"R2 응답 코드 HTTP {st} (키 권한 또는 버킷 이름을 확인하세요)"
+        meta = client.head_object(bkt, "catalog/2026/manifest.json")
+        detail = "manifest.json 존재" if meta is not None else "버킷 인증 성공(초기 배포 전)"
+        return True, f"Cloudflare R2 연결 성공 ({bkt}: {detail})"
     except Exception as exc:
         return False, mask_secrets_text(str(exc), secrets)[:180]
 
@@ -167,8 +165,15 @@ class SettingsModal(ctk.CTkToplevel):
         self._add_key_row(scroll, "R2_BUCKET_CATALOG", "카탈로그 버킷", masked=False, default_val="komanavi-catalog")
         self._add_key_row(scroll, "R2_PUBLIC_CATALOG_URL", "카탈로그 Public URL", masked=False)
 
-        # Section 4: Studio Operational Preferences
-        self._add_section_header(scroll, "4. 운영 옵션")
+        # Section 4: Optional Completion Alert Channels (#14)
+        self._add_section_header(scroll, "4. 결과 알림 발송 채널 (선택 — Discord/Slack Webhook · Resend)")
+        self._add_key_row(scroll, "ALERT_WEBHOOK_URL", "Webhook URL", masked=True, placeholder="https://discord.com/api/webhooks/...")
+        self._add_key_row(scroll, "RESEND_API_KEY", "Resend API Key", masked=True, placeholder="re_...")
+        self._add_key_row(scroll, "ALERT_EMAIL_TO", "수신 이메일 (쉼표 구분)", masked=False, placeholder="ops@example.com")
+        self._add_key_row(scroll, "RESEND_FROM_EMAIL", "발신자 이메일", masked=False, default_val="KomaNavi Ops <onboarding@resend.dev>")
+
+        # Section 5: Studio Operational Preferences
+        self._add_section_header(scroll, "5. 운영 옵션")
         pref_grid = ctk.CTkFrame(scroll, fg_color="transparent")
         pref_grid.pack(fill="x", padx=6, pady=4)
 

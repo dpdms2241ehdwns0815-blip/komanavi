@@ -14,6 +14,7 @@ KomaNavi Crawler Studio — Main Application Window (`desktop_crawler/ui/app_win
 from __future__ import annotations
 
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -374,7 +375,13 @@ class StudioApp(ctk.CTk):
     def _on_batch_complete(self, summary: RunSummaryReport, errors: List[Dict[str, Any]]) -> None:
         self.error_report_tab.set_errors(errors)
         self.trigger_refresh()
-        SummaryModal(self, report=summary, paths=self.paths, on_deploy_r2=self._deploy_r2_catalog)
+        SummaryModal(
+            self,
+            report=summary,
+            paths=self.paths,
+            secrets=self.secrets,
+            on_deploy_r2=self._deploy_r2_catalog,
+        )
 
     def _deploy_r2_catalog(self) -> None:
         if self._r2_deploy_in_flight:
@@ -391,29 +398,82 @@ class StudioApp(ctk.CTk):
         self._r2_deploy_in_flight = True
         self.dashboard_tab.btn_deploy_r2.configure(state="disabled", text="R2 배포 중...")
 
+        # (#12) Live Streaming R2 Deploy Progress Modal
+        dlg = ctk.CTkToplevel(self)
+        dlg.title(f"R2 정적 카탈로그 배포 진행 상황 ({year}학년도)")
+        dlg.geometry("660x430")
+        dlg.minsize(560, 360)
+        dlg.transient(self)
+
+        lbl_title = ctk.CTkLabel(
+            dlg,
+            text=f"Cloudflare R2 정적 카탈로그 증분 배포 중 ({year}학년도)...",
+            font=ui_font(14, "bold"),
+            anchor="w",
+        )
+        lbl_title.pack(fill="x", padx=16, pady=(14, 4))
+
+        lbl_stage = ctk.CTkLabel(
+            dlg,
+            text="Supabase 메타데이터 조회 및 SHA-256 차분 비교 준비 중...",
+            font=ui_font(11),
+            text_color="#94A3B8",
+            anchor="w",
+        )
+        lbl_stage.pack(fill="x", padx=16, pady=(0, 6))
+
+        pbar = ctk.CTkProgressBar(dlg, height=12)
+        pbar.set(0.0)
+        pbar.pack(fill="x", padx=16, pady=(0, 8))
+
+        txt_log = ctk.CTkTextbox(dlg, font=ctk.CTkFont(family="Consolas", size=11), wrap="none")
+        txt_log.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+        txt_log.configure(state="disabled")
+
+        btn_close = ctk.CTkButton(dlg, text="배포 진행 중...", width=120, state="disabled", command=dlg.destroy)
+        btn_close.pack(pady=(0, 12))
+
+        ui_refs = {
+            "dlg": dlg,
+            "lbl_title": lbl_title,
+            "lbl_stage": lbl_stage,
+            "pbar": pbar,
+            "txt_log": txt_log,
+            "btn_close": btn_close,
+        }
         sec = dict(self.secrets)
 
         def _work() -> None:
+            collected_lines: List[str] = []
             try:
                 ensure_scripts_on_syspath(self.paths)
                 script_p = self.paths.scripts_dir / "export_r2_catalog.py"
                 cmd = rewrite_command_for_runtime([sys.executable, "-u", str(script_p), "--year", str(year)])
                 env = build_worker_env(sec)
-                proc = subprocess.run(
+                proc = subprocess.Popen(
                     cmd,
                     cwd=str(self.paths.workspace_root),
                     env=env,
-                    capture_output=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
                     text=True,
                     encoding="utf-8",
                     errors="replace",
-                    timeout=900,
+                    bufsize=1,
                     creationflags=CREATE_NO_WINDOW,
                 )
-                out = mask_secrets_text((proc.stdout or "") + "\n" + (proc.stderr or ""), sec)
-                self._ui_queue.put(("r2_done", (proc.returncode == 0, year, out.strip())))
+                if proc.stdout is not None:
+                    for raw_line in proc.stdout:
+                        line = mask_secrets_text(raw_line.rstrip("\r\n"), sec)
+                        collected_lines.append(line)
+                        if len(collected_lines) > 400:
+                            del collected_lines[:-400]
+                        self._ui_queue.put(("r2_progress", (ui_refs, line)))
+                rc = proc.wait(timeout=900)
+                out = "\n".join(collected_lines).strip()
+                self._ui_queue.put(("r2_done", (ui_refs, rc == 0, year, out)))
             except Exception as exc:
-                self._ui_queue.put(("r2_done", (False, year, mask_secrets_text(str(exc), sec))))
+                self._ui_queue.put(("r2_done", (ui_refs, False, year, mask_secrets_text(str(exc), sec))))
 
         threading.Thread(target=_work, daemon=True).start()
 
@@ -445,28 +505,55 @@ class StudioApp(ctk.CTk):
                     self.dashboard_tab.set_crawl_busy(False)
                 if not ok:
                     show_korean_error_dialog(self, "Chromium 자동 설치 실패", "Playwright 브라우저 자동 설치에 실패했습니다.", detail=str(msg), secrets=self.secrets)
+            elif kind == "r2_progress":
+                refs, line = payload
+                dlg = refs["dlg"]
+                if dlg.winfo_exists():
+                    txt_box = refs["txt_log"]
+                    txt_box.configure(state="normal")
+                    txt_box.insert("end", line + "\n")
+                    txt_box.see("end")
+                    txt_box.configure(state="disabled")
+                    m_fetch = re.search(r"\[R2-FETCH\]\s+(\S+):\s+(\d+)\s+courses\s+\((\d+)/(\d+)\)", line)
+                    if m_fetch:
+                        uid_f, cnt_f, done_n, tot_n = m_fetch.group(1), m_fetch.group(2), int(m_fetch.group(3)), max(1, int(m_fetch.group(4)))
+                        refs["pbar"].set(min(0.85, (done_n / float(tot_n)) * 0.85))
+                        refs["lbl_stage"].configure(text=f"DB 조회 중: {uid_f} ({cnt_f}건) — {done_n}/{tot_n}개교")
+                    elif "[R2-QUALITY]" in line:
+                        refs["pbar"].set(0.88)
+                        refs["lbl_stage"].configure(text=line.replace("[R2-QUALITY] ", "품질 점검: "))
+                    elif "[R2-DIFF]" in line:
+                        refs["pbar"].set(0.92)
+                        refs["lbl_stage"].configure(text=line.replace("[R2-DIFF] ", "증분 비교: "))
+                    elif "[R2-PUT]" in line:
+                        refs["pbar"].set(0.96)
+                        refs["lbl_stage"].configure(text=line.replace("[R2-PUT] ", "업로드 중: "))
             elif kind == "r2_done":
-                ok, year, out_text = payload
+                refs, ok, year, out_text = payload
                 self._r2_deploy_in_flight = False
                 self.dashboard_tab.btn_deploy_r2.configure(state="normal", text="R2 카탈로그 배포")
-                if ok:
-                    dlg = ctk.CTkToplevel(self)
-                    dlg.title("R2 카탈로그 배포 완료")
-                    dlg.geometry("500x210")
-                    dlg.transient(self)
-                    dlg.grab_set()
-                    ctk.CTkLabel(
-                        dlg,
-                        text=f"✓ {year}학년도 정적 카탈로그가 Cloudflare R2에 배포되었습니다.",
-                        font=ui_font(13, "bold"),
-                        text_color="#22C55E",
-                        wraplength=460,
-                    ).pack(padx=16, pady=(16, 8))
-                    ctk.CTkLabel(dlg, text=out_text[-260:], font=ui_font(11), wraplength=460, justify="left").pack(
-                        padx=16, pady=(0, 12)
-                    )
-                    ctk.CTkButton(dlg, text="확인", width=96, command=dlg.destroy).pack(pady=(0, 12))
-                else:
+                dlg = refs["dlg"]
+                if dlg.winfo_exists():
+                    refs["pbar"].set(1.0 if ok else 0.0)
+                    refs["btn_close"].configure(state="normal", text="확인")
+                    if ok:
+                        refs["lbl_title"].configure(
+                            text=f"✓ {year}학년도 정적 카탈로그가 Cloudflare R2에 배포되었습니다.",
+                            text_color="#22C55E",
+                        )
+                        refs["lbl_stage"].configure(text="배포 완료 — 세부 증분·품질 요약은 아래 로그를 확인하세요.")
+                    else:
+                        refs["lbl_title"].configure(
+                            text=f"✗ {year}학년도 R2 정적 카탈로그 배포 실패",
+                            text_color="#EF4444",
+                        )
+                        refs["lbl_stage"].configure(text="오류 세부 내역을 아래 로그에서 확인해 주세요.")
+                        txt_box = refs["txt_log"]
+                        txt_box.configure(state="normal")
+                        txt_box.insert("end", "\n[ERROR]\n" + out_text[-800:] + "\n")
+                        txt_box.see("end")
+                        txt_box.configure(state="disabled")
+                elif not ok:
                     show_korean_error_dialog(
                         self,
                         "R2 카탈로그 배포 실패",
