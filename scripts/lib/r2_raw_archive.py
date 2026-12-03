@@ -342,6 +342,15 @@ class R2SigV4Client:
             raise RuntimeError(f"R2 HEAD {bucket}/{key} failed (HTTP {status})")
         return resp_headers
 
+    def delete_object(self, bucket: str, key: str) -> bool:
+        """Delete an object key from R2 (`204`/`200`/`404` treated as idempotent success)."""
+        url, headers = sign_s3_v4_request(self.config, "DELETE", bucket, key)
+        status, _, resp_body = self._transport("DELETE", url, headers, b"", self.timeout_sec)
+        if status in (200, 204, 404):
+            return True
+        detail = mask_r2_secrets(resp_body.decode("utf-8", errors="replace")[:300], [self.config.secret_access_key])
+        raise RuntimeError(f"R2 DELETE {bucket}/{key} failed (HTTP {status}): {detail}")
+
     def list_objects(self, bucket: str, prefix: str = "", *, max_keys: int = 1000) -> List[Dict[str, Any]]:
         """List object keys under `prefix` using S3 ListObjectsV2 pagination."""
         keys: List[Dict[str, Any]] = []

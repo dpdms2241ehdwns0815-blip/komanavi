@@ -39,8 +39,10 @@ from desktop_crawler.crawl_orchestrator import (
     CrawlJobConfig,
     CrawlOrchestrator,
     SessionState,
+    apply_crawl_profile_to_config,
     build_worker_env,
     load_session_state,
+    resolve_crawl_profile_label,
     rewrite_command_for_runtime,
 )
 from desktop_crawler.error_classifier import ClassifiedError, save_error_report
@@ -99,6 +101,7 @@ class MonitorTab(ctk.CTkFrame):
         self._worker_cards: List[Tuple[ctk.CTkFrame, ctk.CTkLabel, ctk.CTkLabel]] = []
         self._worker_slot_active: Dict[int, Tuple[str, float]] = {}
         self._last_slider_workers: int = max(1, min(MAX_WORKERS, int(self.get_settings().get("workers", 3))))
+        self._last_crawl_profile: str = str(self.get_settings().get("crawl_profile", "continue"))
         self._pending_close_cb: Optional[Callable[[], None]] = None
 
         self._build_ui()
@@ -176,6 +179,15 @@ class MonitorTab(ctk.CTkFrame):
             top_line,
             text="해외 시 JP대학 스킵",
             variable=self.var_skip_jp,
+            font=ui_font(11),
+            command=self._persist_toggles,
+        ).pack(side="left", padx=6)
+
+        self.var_auto_r2 = ctk.BooleanVar(value=bool(settings.get("auto_r2_catalog_sync", True)))
+        ctk.CTkSwitch(
+            top_line,
+            text="완료 시 R2 자동배포",
+            variable=self.var_auto_r2,
             font=ui_font(11),
             command=self._persist_toggles,
         ).pack(side="left", padx=6)
@@ -328,6 +340,14 @@ class MonitorTab(ctk.CTkFrame):
                     "INFO",
                 )
 
+    @property
+    def auto_r2_sync_enabled(self) -> bool:
+        return bool(self.var_auto_r2.get())
+
+    @property
+    def last_crawl_profile(self) -> str:
+        return self._last_crawl_profile
+
     def _persist_toggles(self) -> None:
         self.config_store.save_settings(
             {
@@ -337,6 +357,7 @@ class MonitorTab(ctk.CTkFrame):
                 "diff_hash_upsert": bool(self.var_diff_hash.get()),
                 "wait_0900_jst": bool(self.var_wait_jst.get()),
                 "auto_skip_jp_ip_when_overseas": bool(self.var_skip_jp.get()),
+                "auto_r2_catalog_sync": bool(self.var_auto_r2.get()),
             }
         )
 
@@ -448,9 +469,21 @@ class MonitorTab(ctk.CTkFrame):
         if not st or not st.pending_ids():
             self.refresh_resume_button()
             return
-        self.start_crawl(st.target_ids, "저장된 세션 이어하기", resume_state=st)
+        self.start_crawl(
+            st.target_ids,
+            "저장된 세션 이어하기",
+            crawl_profile=st.crawl_profile or "continue",
+            resume_state=st,
+        )
 
-    def start_crawl(self, target_ids: List[str], label: str, *, resume_state: Optional[SessionState] = None) -> None:
+    def start_crawl(
+        self,
+        target_ids: List[str],
+        label: str,
+        *,
+        crawl_profile: str = "continue",
+        resume_state: Optional[SessionState] = None,
+    ) -> None:
         if self._is_running:
             return
         all_targets = load_target_universities(self.paths, auto_crawl_only=True)
@@ -459,6 +492,10 @@ class MonitorTab(ctk.CTkFrame):
         if not selected_metas:
             self._append_log_ui("실행 가능한 대상 대학이 없습니다.", "WARN")
             return
+
+        eff_profile = str(resume_state.crawl_profile if (resume_state and resume_state.crawl_profile) else crawl_profile or "continue")
+        prof_label = resolve_crawl_profile_label(eff_profile)
+        self._last_crawl_profile = eff_profile
 
         self._stop_requested.clear()
         self._start_monotonic = time.monotonic()
@@ -469,25 +506,27 @@ class MonitorTab(ctk.CTkFrame):
         self._reset_worker_cards()
         self.progress_bar.set(self._completed_count / float(max(1, self._total_targets)))
         self._set_running_ui(True)
-        self._append_log_ui(f"=== [{label}] 크롤링 시작 (대상 {len(selected_metas)}개교, 워커 {self.workers_count}개) ===", "INFO")
+        self._append_log_ui(
+            f"=== [{label}] {prof_label} 시작 (대상 {len(selected_metas)}개교, 워커 {self.workers_count}개) ===",
+            "INFO",
+        )
 
         before_counts = dict(self.get_before_counts())
         secrets = dict(self.get_secrets())
         settings = dict(self.get_settings())
         cfg = CrawlJobConfig(
             academic_year=int(settings.get("academic_year", 2026)),
-            mode="incremental",
-            max_pages=0,
-            delay=0.8,
+            delay=0.3 if eff_profile == "smoke" else 0.8,
             workers=self.workers_count,
             prevent_sleep=bool(self.var_sleep.get()),
             selector_overrides=True,
-            r2_raw_archive=bool(self.var_r2_raw.get()),
-            diff_hash_upsert=bool(self.var_diff_hash.get()),
+            r2_raw_archive=bool(self.var_r2_raw.get()) and (eff_profile != "smoke"),
+            diff_hash_upsert=bool(self.var_diff_hash.get()) and (eff_profile != "smoke"),
             auto_skip_jp_ip_when_overseas=bool(self.var_skip_jp.get()),
             db_guard_manual_override=bool(settings.get("db_guard_manual_override", False)),
             browsers_path=str(resolve_playwright_browsers_path(self.paths)),
         )
+        apply_crawl_profile_to_config(cfg, eff_profile)
         wait_jst_enabled = bool(self.var_wait_jst.get())
 
         self._worker_thread = threading.Thread(
@@ -673,8 +712,8 @@ class MonitorTab(ctk.CTkFrame):
             all_outcomes.update(state.outcomes)
             remaining_errors = list(errors)
 
-            # Rounds 1..3: Automated Recovery Engine
-            for round_num in (1, 2, 3):
+            # Rounds 1..3: Automated Recovery Engine (skipped during fast dry-run smoke checks)
+            for round_num in (() if cfg.dry_run else (1, 2, 3)):
                 if self._stop_requested.is_set() or not remaining_errors:
                     break
                 self.event_queue.put({"type": "round", "round": round_num})

@@ -57,6 +57,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "academic_year": 2026,
     "default_threshold": 100,
     "workers": 3,
+    "crawl_profile": "continue",
+    "auto_r2_catalog_sync": True,
     "wait_0900_jst": False,
     "prevent_sleep": True,
     "r2_raw_archive": True,

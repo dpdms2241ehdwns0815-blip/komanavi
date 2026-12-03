@@ -14,13 +14,26 @@ from __future__ import annotations
 
 import math
 from tkinter import ttk
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import customtkinter as ctk
 
-from desktop_crawler.crawl_orchestrator import MAX_WORKERS, check_github_actions_schedule_collision
+from desktop_crawler.crawl_orchestrator import (
+    CRAWL_PROFILES,
+    MAX_WORKERS,
+    check_github_actions_schedule_collision,
+    resolve_crawl_profile_label,
+)
 from desktop_crawler.supabase_monitor import MonitorSnapshot, UniversitySnapshot
 from desktop_crawler.ui.theme import ui_font
+
+
+_PROFILE_MENU_ITEMS: Tuple[Tuple[str, str], ...] = (
+    ("continue", "이어서 크롤링 (미수집 보충)"),
+    ("update", "업데이트 크롤링 (변경분 갱신)"),
+    ("full", "전수 크롤링 (전체 재수집)"),
+    ("smoke", "빠른 검증 (Dry-Run 점검)"),
+)
 
 
 def _classify_row_status(u: UniversitySnapshot) -> str:
@@ -38,14 +51,21 @@ class DashboardTab(ctk.CTkFrame):
         self,
         parent: ctk.CTkBaseClass,
         *,
-        on_start_crawl: Callable[[List[str], str], None],
+        on_start_crawl: Callable[..., None],
         on_deploy_r2: Callable[[], None],
         get_workers_count: Callable[[], int],
+        initial_crawl_profile: str = "continue",
+        on_profile_changed: Optional[Callable[[str], None]] = None,
     ) -> None:
         super().__init__(parent, fg_color="transparent")
         self.on_start_crawl = on_start_crawl
         self.on_deploy_r2 = on_deploy_r2
         self.get_workers_count = get_workers_count
+        self.on_profile_changed = on_profile_changed
+
+        self._profile_label_to_key = {lbl: k for k, lbl in _PROFILE_MENU_ITEMS}
+        self._profile_key_to_label = {k: lbl for k, lbl in _PROFILE_MENU_ITEMS}
+        self._crawl_profile: str = initial_crawl_profile if initial_crawl_profile in self._profile_key_to_label else "continue"
 
         self._snapshot: Optional[MonitorSnapshot] = None
         self._univs: List[UniversitySnapshot] = []
@@ -116,19 +136,32 @@ class DashboardTab(ctk.CTkFrame):
         self.lbl_count_info = ctk.CTkLabel(filter_bar, text="대상: 0개교 | 선택: 0개교", font=ui_font(11), text_color="#94A3B8")
         self.lbl_count_info.pack(side="right", padx=8)
 
-        # Row 2: One-Click Action Bar
+        # Row 2: Crawl Mode Selector + One-Click Action Bar
         action_bar = ctk.CTkFrame(self, corner_radius=8)
         action_bar.pack(fill="x", padx=6, pady=(0, 8))
+
+        ctk.CTkLabel(action_bar, text="모드:", font=ui_font(12, "bold")).pack(side="left", padx=(10, 4), pady=8)
+        self.var_profile = ctk.StringVar(value=self._profile_key_to_label[self._crawl_profile])
+        self.opt_profile = ctk.CTkOptionMenu(
+            action_bar,
+            values=[lbl for _, lbl in _PROFILE_MENU_ITEMS],
+            variable=self.var_profile,
+            width=215,
+            height=34,
+            font=ui_font(11, "bold"),
+            command=self._on_profile_menu_selected,
+        )
+        self.opt_profile.pack(side="left", padx=(0, 6), pady=8)
 
         self.btn_run_under = ctk.CTkButton(
             action_bar,
             text="임계치 미만 실행",
-            width=145,
+            width=135,
             height=34,
             font=ui_font(12, "bold"),
             command=self._launch_under_threshold,
         )
-        self.btn_run_under.pack(side="left", padx=(10, 6), pady=8)
+        self.btn_run_under.pack(side="left", padx=4, pady=8)
 
         self.btn_run_zero = ctk.CTkButton(
             action_bar,
@@ -350,6 +383,16 @@ class DashboardTab(ctk.CTkFrame):
         targets = [u for u in self._univs if u.univ_id in self._selected_ids]
         self._confirm_and_start(targets, "선택 대학")
 
+    @property
+    def selected_crawl_profile(self) -> str:
+        return self._crawl_profile
+
+    def _on_profile_menu_selected(self, label_val: str) -> None:
+        key = self._profile_label_to_key.get(label_val, "continue")
+        self._crawl_profile = key
+        if self.on_profile_changed is not None:
+            self.on_profile_changed(key)
+
     def _confirm_and_start(self, targets: List[UniversitySnapshot], label: str) -> None:
         if self._crawl_busy:
             return
@@ -358,7 +401,9 @@ class DashboardTab(ctk.CTkFrame):
             return
 
         workers = max(1, min(MAX_WORKERS, int(self.get_workers_count())))
-        est_sec = math.ceil(len(targets) / float(workers)) * 35
+        prof_key = self.selected_crawl_profile
+        prof_label = resolve_crawl_profile_label(prof_key)
+        est_sec = math.ceil(len(targets) / float(workers)) * (18 if prof_key == "smoke" else 35)
         est_min = max(1, math.ceil(est_sec / 60.0))
         jp_list = [u.univ_id for u in targets if u.requires_jp_ip]
         sched_warn = check_github_actions_schedule_collision()
@@ -374,7 +419,7 @@ class DashboardTab(ctk.CTkFrame):
 
         dlg = ctk.CTkToplevel(self)
         dlg.title("크롤링 실행 전 확인")
-        dlg.geometry("560x350")
+        dlg.geometry("580x380")
         dlg.transient(self.winfo_toplevel())
         dlg.grab_set()
 
@@ -386,6 +431,7 @@ class DashboardTab(ctk.CTkFrame):
         )
 
         lines = [
+            f"• 실행 모드: {prof_label}",
             f"• 대상 대학 수: {len(targets)}개교 (워커 {workers}개 병렬)",
             f"• 예상 소요 시간: 약 {est_min}분 내외 (대학 응답 속도에 따라 변동)",
         ]
@@ -400,12 +446,12 @@ class DashboardTab(ctk.CTkFrame):
         if jp_list:
             ctk.CTkLabel(
                 wrap,
-                text=f"⚠ 일본 IP 필요 대학 {len(jp_list)}개교 포함: {', '.join(jp_list)}\n   해외 IP 환경에서는 타임아웃/차단이 발생할 수 있습니다.",
+                text=f"⚠ 일본 IP 필요 대학 {len(jp_list)}개교 포함: {', '.join(jp_list)}\n   해외 IP 환경에서는 자동 스킵(기본 ON) 또는 타임아웃이 발생할 수 있습니다.",
                 font=ui_font(11, "bold"),
                 text_color="#F59E0B",
                 justify="left",
                 anchor="w",
-                wraplength=510,
+                wraplength=530,
             ).pack(fill="x", pady=(0, 6))
 
         if db_warn:
@@ -416,7 +462,7 @@ class DashboardTab(ctk.CTkFrame):
                 text_color="#EF4444" if "이상" in db_warn else "#F59E0B",
                 justify="left",
                 anchor="w",
-                wraplength=510,
+                wraplength=530,
             ).pack(fill="x", pady=(0, 6))
 
         if sched_warn:
@@ -427,7 +473,7 @@ class DashboardTab(ctk.CTkFrame):
                 text_color="#F59E0B",
                 justify="left",
                 anchor="w",
-                wraplength=510,
+                wraplength=530,
             ).pack(fill="x", pady=(0, 6))
 
         btns = ctk.CTkFrame(wrap, fg_color="transparent")
@@ -435,7 +481,10 @@ class DashboardTab(ctk.CTkFrame):
 
         def _confirm() -> None:
             dlg.destroy()
-            self.on_start_crawl([u.univ_id for u in targets], label)
+            try:
+                self.on_start_crawl([u.univ_id for u in targets], label, prof_key)
+            except TypeError:
+                self.on_start_crawl([u.univ_id for u in targets], label)
 
         ctk.CTkButton(btns, text="취소", width=100, fg_color="gray35", command=dlg.destroy).pack(side="right", padx=(8, 0))
         ctk.CTkButton(btns, text="실행 시작", width=130, command=_confirm).pack(side="right")

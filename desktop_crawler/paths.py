@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
-BUNDLE_VERSION = "2026.12.03-v7"
+BUNDLE_VERSION = "2026.12.03-v8"
 APP_FOLDER_NAME = "KomaNaviCrawler"
 
 

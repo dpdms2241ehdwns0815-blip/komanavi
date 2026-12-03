@@ -406,6 +406,7 @@ def export_catalog(
     univ_filter: Optional[str] = None,
     dry_run: bool = False,
     incremental: bool = True,
+    prune_superseded: bool = True,
     out_dir: Optional[Path] = None,
     r2_client: Optional[R2SigV4Client] = None,
     fetch_fn: Optional[Callable[[str, int], List[Dict[str, Any]]]] = None,
@@ -465,6 +466,7 @@ def export_catalog(
 
     uploaded_keys: List[str] = []
     skipped_unchanged: List[str] = []
+    pruned_keys: List[str] = []
     bundles_to_upload: Dict[str, bytes] = dict(bundles)
     manifest_changed = True
 
@@ -537,6 +539,28 @@ def export_catalog(
             )
             uploaded_keys.append(manifest_key)
             print(f"[R2-PUT] {manifest_key}", flush=True)
+
+        # Automatically prune superseded `.vXXXX.json` bundles not referenced by the active manifest
+        if prune_superseded:
+            try:
+                active_set = {manifest_key} | {
+                    str(v.get("file"))
+                    for v in manifest.get("universities", {}).values()
+                    if isinstance(v, dict) and v.get("file")
+                }
+                existing_objs = r2.list_objects(bucket, prefix=f"catalog/{academic_year}/")
+                stale_keys = [
+                    str(obj["key"])
+                    for obj in existing_objs
+                    if obj.get("key") and str(obj["key"]) not in active_set and str(obj["key"]).endswith(".json")
+                ]
+                for sk in stale_keys:
+                    r2.delete_object(bucket, sk)
+                    pruned_keys.append(sk)
+                if pruned_keys:
+                    print(f"[R2-PRUNE] deleted_superseded={len(pruned_keys)}", flush=True)
+            except Exception:
+                pass
     else:
         manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
 
@@ -561,6 +585,7 @@ def export_catalog(
         "written_files": written_files,
         "uploaded_keys": uploaded_keys,
         "skipped_unchanged": skipped_unchanged,
+        "pruned_keys": pruned_keys,
         "incremental": incremental,
         "quality_score": quality_report["overall_score"],
         "quality_warnings": quality_report["warnings"],

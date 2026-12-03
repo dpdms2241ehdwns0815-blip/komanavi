@@ -43,6 +43,7 @@ from desktop_crawler.supabase_monitor import (
     load_target_universities,
 )
 from desktop_crawler.ui.dashboard_tab import DashboardTab
+from desktop_crawler.ui.db_ops_tab import DbOpsTab
 from desktop_crawler.ui.error_report_tab import ErrorReportTab
 from desktop_crawler.ui.monitor_tab import MonitorTab
 from desktop_crawler.ui.settings_modal import SettingsModal
@@ -147,12 +148,13 @@ class StudioApp(ctk.CTk):
         self.card_st_val, self.card_st_sub = self._make_status_card(cards, 2, "Storage 사용량", "확인 중...", "원문/미디어")
         self.card_tot_val, self.card_tot_sub = self._make_status_card(cards, 3, "총 등록 강좌", "- 건", f"{self.var_year.get()}학년도")
 
-        # 3-Tab Workspace
+        # 4-Tab Workspace (대시보드 · 실시간 모니터 · 오류 리포트 · DB·R2 통합 관리)
         self.tabview = ctk.CTkTabview(self)
         self.tabview.pack(fill="both", expand=True, padx=14, pady=(0, 12))
         tab_dash = self.tabview.add("대시보드")
         tab_mon = self.tabview.add("실시간 모니터")
         tab_err = self.tabview.add("오류 리포트")
+        tab_db = self.tabview.add("DB · R2 통합 관리")
 
         self.monitor_tab = MonitorTab(
             tab_mon,
@@ -170,8 +172,10 @@ class StudioApp(ctk.CTk):
         self.dashboard_tab = DashboardTab(
             tab_dash,
             on_start_crawl=self._start_crawl_from_dashboard,
-            on_deploy_r2=self._deploy_r2_catalog,
+            on_deploy_r2=lambda: self._deploy_r2_catalog(force_all=False, univ_filter=None),
             get_workers_count=lambda: self.monitor_tab.workers_count,
+            initial_crawl_profile=str(self.settings.get("crawl_profile", "continue")),
+            on_profile_changed=self._on_crawl_profile_changed,
         )
         self.dashboard_tab.pack(fill="both", expand=True)
 
@@ -181,6 +185,17 @@ class StudioApp(ctk.CTk):
             on_retry_single_ai=self._retry_single_ai_from_errors,
         )
         self.error_report_tab.pack(fill="both", expand=True)
+
+        self.db_ops_tab = DbOpsTab(
+            tab_db,
+            paths=self.paths,
+            get_secrets=lambda: self.secrets,
+            get_settings=lambda: self.settings,
+            on_deploy_r2=lambda force_all, uid: self._deploy_r2_catalog(force_all=force_all, univ_filter=uid),
+            on_reset_and_recrawl=self._on_reset_and_full_recrawl,
+            on_refresh_main_dashboard=self.trigger_refresh,
+        )
+        self.db_ops_tab.pack(fill="both", expand=True)
 
     def _make_status_card(
         self, parent: ctk.CTkFrame, col: int, title: str, initial_val: str, initial_sub: str
@@ -339,7 +354,11 @@ class StudioApp(ctk.CTk):
         ctk.set_appearance_mode("Light" if nxt == "light" else "Dark")
         apply_treeview_style(self._ttk_style, nxt, root=self)
         self.monitor_tab.apply_theme_colors(nxt)
+        self.db_ops_tab.apply_theme_colors(nxt)
         self.btn_theme.configure(text="라이트 모드" if nxt == "dark" else "다크 모드")
+
+    def _on_crawl_profile_changed(self, profile_key: str) -> None:
+        self.settings = self.config_store.save_settings({"crawl_profile": str(profile_key)})
 
     def _open_settings(self) -> None:
         def _on_saved(new_secrets: Dict[str, str], new_settings: Dict[str, Any]) -> None:
@@ -360,9 +379,13 @@ class StudioApp(ctk.CTk):
     def _on_crawl_busy_changed(self, busy: bool) -> None:
         self.dashboard_tab.set_crawl_busy(busy)
 
-    def _start_crawl_from_dashboard(self, target_ids: List[str], label: str) -> None:
+    def _start_crawl_from_dashboard(self, target_ids: List[str], label: str, crawl_profile: str = "continue") -> None:
         self.tabview.set("실시간 모니터")
-        self.monitor_tab.start_crawl(target_ids, label)
+        self.monitor_tab.start_crawl(target_ids, label, crawl_profile=crawl_profile)
+
+    def _on_reset_and_full_recrawl(self, univ_id: str) -> None:
+        self.tabview.set("실시간 모니터")
+        self.monitor_tab.start_crawl([univ_id], f"{univ_id} 초기화 후 전수 재크롤링", crawl_profile="full")
 
     def _retry_single_ai_from_errors(self, univ_id: str, error_item: Dict[str, Any]) -> None:
         self.tabview.set("실시간 모니터")
@@ -372,75 +395,104 @@ class StudioApp(ctk.CTk):
         self.error_report_tab.load_from_disk()
         self.trigger_refresh()
 
+    def _has_r2_keys(self) -> bool:
+        return bool(
+            self.secrets.get("R2_ACCOUNT_ID")
+            and self.secrets.get("R2_ACCESS_KEY_ID")
+            and self.secrets.get("R2_SECRET_ACCESS_KEY")
+        )
+
     def _on_batch_complete(self, summary: RunSummaryReport, errors: List[Dict[str, Any]]) -> None:
         self.error_report_tab.set_errors(errors)
         self.trigger_refresh()
+        if (
+            self.monitor_tab.auto_r2_sync_enabled
+            and self.monitor_tab.last_crawl_profile != "smoke"
+            and summary.succeeded_count > 0
+            and self._has_r2_keys()
+        ):
+            self._deploy_r2_catalog(force_all=False, univ_filter=None, auto_triggered=True)
         SummaryModal(
             self,
             report=summary,
             paths=self.paths,
             secrets=self.secrets,
-            on_deploy_r2=self._deploy_r2_catalog,
+            on_deploy_r2=lambda: self._deploy_r2_catalog(force_all=False, univ_filter=None),
         )
 
-    def _deploy_r2_catalog(self) -> None:
+    def _deploy_r2_catalog(
+        self,
+        *,
+        force_all: bool = False,
+        univ_filter: Optional[str] = None,
+        auto_triggered: bool = False,
+    ) -> None:
         if self._r2_deploy_in_flight:
             return
-        if not (self.secrets.get("R2_ACCOUNT_ID") and self.secrets.get("R2_ACCESS_KEY_ID") and self.secrets.get("R2_SECRET_ACCESS_KEY")):
-            show_korean_error_dialog(
-                self,
-                "R2 키 미설정",
-                "Cloudflare R2 카탈로그 배포에 필요한 키(R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)가 설정되지 않았습니다.\n상단 [설정] 메뉴에서 입력해 주세요.",
-            )
+        if not self._has_r2_keys():
+            if not auto_triggered:
+                show_korean_error_dialog(
+                    self,
+                    "R2 키 미설정",
+                    "Cloudflare R2 카탈로그 배포에 필요한 키(R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)가 설정되지 않았습니다.\n상단 [설정] 메뉴에서 입력해 주세요.",
+                )
             return
 
         year = int(self.settings.get("academic_year", 2026))
         self._r2_deploy_in_flight = True
         self.dashboard_tab.btn_deploy_r2.configure(state="disabled", text="R2 배포 중...")
 
-        # (#12) Live Streaming R2 Deploy Progress Modal
-        dlg = ctk.CTkToplevel(self)
-        dlg.title(f"R2 정적 카탈로그 배포 진행 상황 ({year}학년도)")
-        dlg.geometry("660x430")
-        dlg.minsize(560, 360)
-        dlg.transient(self)
+        ui_refs: Optional[Dict[str, Any]] = None
+        if auto_triggered:
+            self.monitor_tab._append_log_ui(
+                f"[R2-AUTO] 크롤링 완료 감지 — {year}학년도 R2 정적 카탈로그 자동 증분 업데이트 및 구버전 정리를 시작합니다.",
+                "INFO",
+            )
+        else:
+            mode_desc = "전체 강제 재빌드" if force_all else (f"{univ_filter} 단독 갱신" if univ_filter else "증분 배포")
+            dlg = ctk.CTkToplevel(self)
+            dlg.title(f"R2 정적 카탈로그 {mode_desc} ({year}학년도)")
+            dlg.geometry("660x430")
+            dlg.minsize(560, 360)
+            dlg.transient(self)
 
-        lbl_title = ctk.CTkLabel(
-            dlg,
-            text=f"Cloudflare R2 정적 카탈로그 증분 배포 중 ({year}학년도)...",
-            font=ui_font(14, "bold"),
-            anchor="w",
-        )
-        lbl_title.pack(fill="x", padx=16, pady=(14, 4))
+            lbl_title = ctk.CTkLabel(
+                dlg,
+                text=f"Cloudflare R2 정적 카탈로그 {mode_desc} 중 ({year}학년도)...",
+                font=ui_font(14, "bold"),
+                anchor="w",
+            )
+            lbl_title.pack(fill="x", padx=16, pady=(14, 4))
 
-        lbl_stage = ctk.CTkLabel(
-            dlg,
-            text="Supabase 메타데이터 조회 및 SHA-256 차분 비교 준비 중...",
-            font=ui_font(11),
-            text_color="#94A3B8",
-            anchor="w",
-        )
-        lbl_stage.pack(fill="x", padx=16, pady=(0, 6))
+            lbl_stage = ctk.CTkLabel(
+                dlg,
+                text="Supabase 메타데이터 조회 및 SHA-256 차분 비교 준비 중...",
+                font=ui_font(11),
+                text_color="#94A3B8",
+                anchor="w",
+            )
+            lbl_stage.pack(fill="x", padx=16, pady=(0, 6))
 
-        pbar = ctk.CTkProgressBar(dlg, height=12)
-        pbar.set(0.0)
-        pbar.pack(fill="x", padx=16, pady=(0, 8))
+            pbar = ctk.CTkProgressBar(dlg, height=12)
+            pbar.set(0.0)
+            pbar.pack(fill="x", padx=16, pady=(0, 8))
 
-        txt_log = ctk.CTkTextbox(dlg, font=ctk.CTkFont(family="Consolas", size=11), wrap="none")
-        txt_log.pack(fill="both", expand=True, padx=16, pady=(0, 10))
-        txt_log.configure(state="disabled")
+            txt_log = ctk.CTkTextbox(dlg, font=ctk.CTkFont(family="Consolas", size=11), wrap="none")
+            txt_log.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+            txt_log.configure(state="disabled")
 
-        btn_close = ctk.CTkButton(dlg, text="배포 진행 중...", width=120, state="disabled", command=dlg.destroy)
-        btn_close.pack(pady=(0, 12))
+            btn_close = ctk.CTkButton(dlg, text="배포 진행 중...", width=120, state="disabled", command=dlg.destroy)
+            btn_close.pack(pady=(0, 12))
 
-        ui_refs = {
-            "dlg": dlg,
-            "lbl_title": lbl_title,
-            "lbl_stage": lbl_stage,
-            "pbar": pbar,
-            "txt_log": txt_log,
-            "btn_close": btn_close,
-        }
+            ui_refs = {
+                "dlg": dlg,
+                "lbl_title": lbl_title,
+                "lbl_stage": lbl_stage,
+                "pbar": pbar,
+                "txt_log": txt_log,
+                "btn_close": btn_close,
+            }
+
         sec = dict(self.secrets)
 
         def _work() -> None:
@@ -448,7 +500,12 @@ class StudioApp(ctk.CTk):
             try:
                 ensure_scripts_on_syspath(self.paths)
                 script_p = self.paths.scripts_dir / "export_r2_catalog.py"
-                cmd = rewrite_command_for_runtime([sys.executable, "-u", str(script_p), "--year", str(year)])
+                raw_args = [sys.executable, "-u", str(script_p), "--year", str(year)]
+                if force_all:
+                    raw_args.append("--force-all")
+                if univ_filter:
+                    raw_args.extend(["--univ", str(univ_filter)])
+                cmd = rewrite_command_for_runtime(raw_args)
                 env = build_worker_env(sec)
                 proc = subprocess.Popen(
                     cmd,
@@ -507,6 +564,10 @@ class StudioApp(ctk.CTk):
                     show_korean_error_dialog(self, "Chromium 자동 설치 실패", "Playwright 브라우저 자동 설치에 실패했습니다.", detail=str(msg), secrets=self.secrets)
             elif kind == "r2_progress":
                 refs, line = payload
+                if refs is None:
+                    if any(tag in line for tag in ("[R2-QUALITY]", "[R2-DIFF]", "[R2-PRUNE]")):
+                        self.monitor_tab._append_log_ui(f"[R2-AUTO] {line}", "INFO")
+                    continue
                 dlg = refs["dlg"]
                 if dlg.winfo_exists():
                     txt_box = refs["txt_log"]
@@ -532,6 +593,11 @@ class StudioApp(ctk.CTk):
                 refs, ok, year, out_text = payload
                 self._r2_deploy_in_flight = False
                 self.dashboard_tab.btn_deploy_r2.configure(state="normal", text="R2 카탈로그 배포")
+                if refs is None:
+                    lvl = "OK" if ok else "ERROR"
+                    msg_s = f"[R2-AUTO] {year}학년도 R2 카탈로그 자동 동기화 {'완료' if ok else '실패'}"
+                    self.monitor_tab._append_log_ui(msg_s, lvl)
+                    continue
                 dlg = refs["dlg"]
                 if dlg.winfo_exists():
                     refs["pbar"].set(1.0 if ok else 0.0)

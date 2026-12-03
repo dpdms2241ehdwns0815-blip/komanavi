@@ -150,6 +150,7 @@ def _run_selftest_boot() -> int:
     from desktop_crawler.playwright_bootstrap import resolve_playwright_browsers_path
     import desktop_crawler.ui.app_window as _ui_app  # noqa: F401
     import desktop_crawler.ui.dashboard_tab as _ui_dash  # noqa: F401
+    import desktop_crawler.ui.db_ops_tab as _ui_dbops  # noqa: F401
     import desktop_crawler.ui.error_report_tab as _ui_err  # noqa: F401
     import desktop_crawler.ui.monitor_tab as _ui_mon  # noqa: F401
     import desktop_crawler.ui.settings_modal as _ui_set  # noqa: F401

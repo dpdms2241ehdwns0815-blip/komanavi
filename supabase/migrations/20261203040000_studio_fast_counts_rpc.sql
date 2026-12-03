@@ -9,6 +9,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public
+set statement_timeout = '30s'
 as $$
 declare
   v_result jsonb;

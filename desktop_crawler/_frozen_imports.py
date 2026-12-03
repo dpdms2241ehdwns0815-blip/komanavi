@@ -30,6 +30,7 @@ import PIL.Image  # noqa: F401
 import desktop_crawler.ai_healer  # noqa: F401
 import desktop_crawler.config_store  # noqa: F401
 import desktop_crawler.crawl_orchestrator  # noqa: F401
+import desktop_crawler.db_ops_service  # noqa: F401
 import desktop_crawler.error_classifier  # noqa: F401
 import desktop_crawler.paths  # noqa: F401
 import desktop_crawler.playwright_bootstrap  # noqa: F401
@@ -38,6 +39,7 @@ import desktop_crawler.report_exporter  # noqa: F401
 import desktop_crawler.supabase_monitor  # noqa: F401
 import desktop_crawler.ui.app_window  # noqa: F401
 import desktop_crawler.ui.dashboard_tab  # noqa: F401
+import desktop_crawler.ui.db_ops_tab  # noqa: F401
 import desktop_crawler.ui.error_report_tab  # noqa: F401
 import desktop_crawler.ui.monitor_tab  # noqa: F401
 import desktop_crawler.ui.settings_modal  # noqa: F401

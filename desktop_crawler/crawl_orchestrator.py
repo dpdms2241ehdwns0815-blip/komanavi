@@ -179,6 +179,7 @@ class SessionState:
     academic_year: int
     mode: str
     target_ids: List[str]
+    crawl_profile: str = "continue"
     completed_ids: List[str] = field(default_factory=list)
     failed_ids: List[str] = field(default_factory=list)
     skipped_ids: List[str] = field(default_factory=list)
@@ -199,6 +200,7 @@ class SessionState:
             academic_year=int(raw.get("academic_year") or 2026),
             mode=str(raw.get("mode") or "incremental"),
             target_ids=list(raw.get("target_ids") or []),
+            crawl_profile=str(raw.get("crawl_profile") or "continue"),
             completed_ids=list(raw.get("completed_ids") or []),
             failed_ids=list(raw.get("failed_ids") or []),
             skipped_ids=list(raw.get("skipped_ids") or []),
@@ -230,11 +232,55 @@ def load_session_state(session_path: Path) -> Optional[SessionState]:
     return None
 
 
+CRAWL_PROFILES: Dict[str, Tuple[str, Dict[str, Any]]] = {
+    "continue": (
+        "이어서 크롤링 (미수집 보충 · 0초 스킵)",
+        {"mode": "incremental", "skip_existing": True, "max_faculties": 0, "max_pages": 0, "max_details": 0, "dry_run": False},
+    ),
+    "update": (
+        "업데이트 크롤링 (변경분 SHA-256 갱신)",
+        {"mode": "incremental", "skip_existing": False, "max_faculties": 0, "max_pages": 0, "max_details": 0, "dry_run": False},
+    ),
+    "full": (
+        "전수 크롤링 (처음부터 전체 재수집)",
+        {"mode": "full", "skip_existing": False, "max_faculties": 0, "max_pages": 0, "max_details": 0, "dry_run": False},
+    ),
+    "smoke": (
+        "빠른 검증 (Dry-Run 포털 점검)",
+        {"mode": "incremental", "skip_existing": False, "max_faculties": 1, "max_pages": 1, "max_details": 4, "dry_run": True},
+    ),
+}
+
+
+def resolve_crawl_profile_label(profile: str) -> str:
+    return CRAWL_PROFILES.get(str(profile or "continue"), CRAWL_PROFILES["continue"])[0]
+
+
+def apply_crawl_profile_to_config(cfg: "CrawlJobConfig", profile: str) -> "CrawlJobConfig":
+    key = str(profile or "continue")
+    if key not in CRAWL_PROFILES:
+        key = "continue"
+    _, spec = CRAWL_PROFILES[key]
+    cfg.crawl_profile = key
+    cfg.mode = str(spec["mode"])
+    cfg.skip_existing = bool(spec["skip_existing"])
+    cfg.max_faculties = int(spec["max_faculties"])
+    cfg.max_pages = int(spec["max_pages"])
+    cfg.max_details = int(spec["max_details"])
+    cfg.dry_run = bool(spec["dry_run"])
+    return cfg
+
+
 @dataclass
 class CrawlJobConfig:
     academic_year: int = 2026
+    crawl_profile: str = "continue"
     mode: str = "incremental"
+    skip_existing: Optional[bool] = None
+    max_faculties: int = 0
     max_pages: int = 0
+    max_details: int = 0
+    dry_run: bool = False
     delay: float = 0.8
     workers: int = 3
     prevent_sleep: bool = True
@@ -347,6 +393,10 @@ class CrawlOrchestrator:
             max_pages=int(cfg.max_pages),
             delay=float(cfg.delay),
             mode=str(cfg.mode),
+            skip_existing=cfg.skip_existing,
+            max_faculties=int(cfg.max_faculties),
+            max_details=int(cfg.max_details),
+            dry_run=bool(cfg.dry_run),
         )
         return rewrite_command_for_runtime(raw_cmd, force_frozen=cfg.force_frozen)
 
@@ -485,7 +535,12 @@ class CrawlOrchestrator:
             queue_ids = [uid for uid in state.pending_ids() if uid in univ_by_id]
         else:
             all_ids = [str(u["id"]) for u in universities]
-            state = SessionState(academic_year=cfg.academic_year, mode=cfg.mode, target_ids=all_ids)
+            state = SessionState(
+                academic_year=cfg.academic_year,
+                mode=cfg.mode,
+                target_ids=all_ids,
+                crawl_profile=str(cfg.crawl_profile or "continue"),
+            )
             queue_ids = list(all_ids)
 
         save_session_state(state, self.session_file)

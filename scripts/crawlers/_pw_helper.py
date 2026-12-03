@@ -274,7 +274,11 @@ def _crawl_faculty_playwright_once(
                 if faculty_select and fac_val:
                     try:
                         page.locator(faculty_select).first.select_option(value=fac_val)
-                        page.wait_for_timeout(400)
+                        try:
+                            page.wait_for_load_state("domcontentloaded", timeout=10000)
+                        except Exception:
+                            pass
+                        page.wait_for_timeout(1800)
                     except Exception:
                         pass
 

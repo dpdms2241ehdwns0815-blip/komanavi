@@ -127,25 +127,83 @@ def _get_json_gzip(
         raise
 
 
-def fetch_referenced_course_paths(base_url: str, service_key: str, page_size: int = 1000) -> Set[str]:
-    """Fetch all non-null `courses.syllabus_storage_path` values without `SELECT *`."""
-    sel = validate_select_columns("syllabus_storage_path")
-    qs = urllib.parse.urlencode({"select": sel, "syllabus_storage_path": "not.is.null", "order": "id.asc"})
-    endpoint = f"{base_url}/rest/v1/courses?{qs}"
+def _is_local_mock_url(base_url: str) -> bool:
+    low = (base_url or "").lower()
+    return "127.0.0.1" in low or "localhost" in low
 
-    paths: Set[str] = set()
-    offset = 0
+
+def fetch_referenced_course_paths(base_url: str, service_key: str, page_size: int = 1000) -> Set[str]:
+    """
+    Fetch all non-null `courses.syllabus_storage_path` values without `SELECT *`.
+    Uses O(1) `id=gt.<last_id>` PK keyset pagination + 5x retry on remote Supabase
+    to prevent PostgREST OFFSET statement timeouts on 150k+ rows.
+    """
+    if _is_local_mock_url(base_url):
+        sel = validate_select_columns("syllabus_storage_path")
+        qs = urllib.parse.urlencode({"select": sel, "syllabus_storage_path": "not.is.null", "order": "id.asc"})
+        endpoint = f"{base_url}/rest/v1/courses?{qs}"
+
+        paths: Set[str] = set()
+        offset = 0
+        while True:
+            rows, _ = _get_json_gzip(endpoint, service_key, range_header=f"{offset}-{offset + page_size - 1}")
+            if not rows:
+                break
+            for r in rows:
+                p = (r.get("syllabus_storage_path") or "").strip()
+                if p:
+                    paths.add(p)
+            if len(rows) < page_size:
+                break
+            offset += len(rows)
+        return paths
+
+    sel = validate_select_columns("id,syllabus_storage_path")
+    paths = set()
+    last_id = ""
+    cur_limit = max(200, int(page_size))
+    import time as _time
+
     while True:
-        rows, _ = _get_json_gzip(endpoint, service_key, range_header=f"{offset}-{offset + page_size - 1}")
+        params: Dict[str, str] = {
+            "select": sel,
+            "order": "id.asc",
+            "limit": str(cur_limit),
+        }
+        if last_id:
+            params["id"] = f"gt.{last_id}"
+        endpoint = f"{base_url.rstrip('/')}/rest/v1/courses?{urllib.parse.urlencode(params)}"
+
+        rows = None
+        last_exc: Optional[Exception] = None
+        for attempt in range(5):
+            if attempt > 0:
+                params["limit"] = str(cur_limit)
+                endpoint = f"{base_url.rstrip('/')}/rest/v1/courses?{urllib.parse.urlencode(params)}"
+            try:
+                rows, _ = _get_json_gzip(endpoint, service_key, timeout=40)
+                break
+            except Exception as exc:
+                last_exc = exc
+                if attempt < 4:
+                    cur_limit = max(250, cur_limit // 2)
+                    _time.sleep(1.0 * (2**attempt))
+                    continue
+                raise
+        if rows is None:
+            if last_exc is not None:
+                raise last_exc
+            break
         if not rows:
             break
         for r in rows:
             p = (r.get("syllabus_storage_path") or "").strip()
             if p:
                 paths.add(p)
-        if len(rows) < page_size:
+        tail_id = str(rows[-1].get("id") or "")
+        if len(rows) < cur_limit or not tail_id or tail_id == last_id:
             break
-        offset += len(rows)
+        last_id = tail_id
     return paths
 
 

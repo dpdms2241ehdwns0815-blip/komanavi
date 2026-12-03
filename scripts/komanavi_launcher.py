@@ -504,9 +504,15 @@ def build_crawl_command(
     max_pages: int = 0,
     delay: float = 1.0,
     mode: str = "incremental",
+    *,
+    skip_existing: Optional[bool] = None,
+    max_faculties: int = 0,
+    max_details: int = 0,
+    dry_run: bool = False,
 ) -> List[str]:
     uid = u["id"]
     eff_delay = max(float(delay), 2.0) if uid == "omu" else delay
+    eff_skip = (mode == "incremental") if skip_existing is None else bool(skip_existing)
     dedicated = os.path.join(CRAWLERS_DIR, f"{uid}_sync.py")
     if os.path.exists(dedicated):
         cmd = [
@@ -522,8 +528,14 @@ def build_crawl_command(
             "--delay",
             str(eff_delay),
         ]
-        if mode == "incremental":
+        if max_faculties > 0:
+            cmd.extend(["--max-faculties", str(int(max_faculties))])
+        if max_details > 0:
+            cmd.extend(["--max-details", str(int(max_details))])
+        if eff_skip:
             cmd.append("--skip-existing")
+        if dry_run:
+            cmd.append("--dry-run")
         return cmd
 
     if uid == "ritsumeikan":
