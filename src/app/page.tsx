@@ -1509,6 +1509,7 @@ function KomaNaviAppPageInner() {
       imported: Omit<TimetableCourse, 'id'>[],
       matchedCatalogItems?: import('@/data/courseCatalog').CourseCatalogItem[]
     ) => {
+      const applyStartMs = performance.now();
       const targetPlan = activePlan;
       const stamped: TimetableCourse[] = imported.map((c, idx) => ({
         ...c,
@@ -1549,15 +1550,19 @@ function KomaNaviAppPageInner() {
         activePlan: targetPlan,
         courses: stamped,
       });
+      const applyUiMs = Number((performance.now() - applyStartMs).toFixed(2));
       showToast(`Plan ${targetPlan} を新しい時間割（${stamped.length}科目）で更新しました`);
 
+      let remoteSyncMs = 0;
       const remotePlanId = remotePlanIds[targetPlan];
       if (sessionUserId && remotePlanId) {
+        const remoteStartMs = performance.now();
         const remoteRes = await replaceRemoteTimetablePlanAtomic({
           planId: remotePlanId,
           nextCourses: stamped,
           backupCourses: backupForTargetPlan,
         });
+        remoteSyncMs = Number((performance.now() - remoteStartMs).toFixed(2));
         if (!remoteRes.ok) {
           setPlans((prev) => ({ ...prev, [targetPlan]: backupForTargetPlan }));
           syncTimetableWidgetSnapshot({
@@ -1579,6 +1584,16 @@ function KomaNaviAppPageInner() {
           }));
         }
       }
+      console.log('[TIMETABLE_PERF] apply->save');
+      console.table([
+        {
+          apply_ui_ms: applyUiMs,
+          remote_sync_ms: remoteSyncMs,
+          total_apply_ms: Number((performance.now() - applyStartMs).toFixed(2)),
+          courses_saved: stamped.length,
+          catalog_merged: matchedCatalogItems?.length ?? 0,
+        },
+      ]);
     },
     [activePlan, plans, uni, remotePlanIds, sessionUserId, showToast]
   );

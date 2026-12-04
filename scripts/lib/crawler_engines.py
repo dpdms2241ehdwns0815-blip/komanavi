@@ -64,6 +64,13 @@ REPO_ROOT = os.path.dirname(SCRIPTS_DIR)
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
+from lib.failure_guard import (  # noqa: E402
+    CircuitBreakerTripped,
+    FailureGuard,
+    get_active_failure_guard,
+    mask_sensitive_text,
+)
+
 REGISTRY_PATH = os.path.join(SCRIPTS_DIR, "komanavi_verified_urls_50.json")
 RETRY_QUEUE_PS1_PATH = os.path.join(REPO_ROOT, "data", "retry_queue.ps1")
 RETRY_QUEUE_JSON_PATH = os.path.join(REPO_ROOT, "data", "retry_queue.json")
@@ -142,6 +149,8 @@ def run_with_transient_retry(
     while True:
         try:
             return fn()
+        except (CircuitBreakerTripped, SSRFBlockedError, CrawlTimeoutError):
+            raise
         except Exception as exc:
             if attempts >= max_retries or not is_transient_crawl_error(exc):
                 raise
@@ -750,7 +759,7 @@ def save_failed_dom_snapshot(
 ) -> Optional[str]:
     """Save masked HTML/text snapshot (up to 20 KB) to `data/failed_dom/<univ_id>.html`."""
     safe_uid = re.sub(r"[^a-zA-Z0-9_\-]", "_", (univ_id or "unknown").strip()) or "unknown"
-    content = mask_personal_contacts(str(html_or_text or "")).strip()
+    content = mask_sensitive_text(mask_personal_contacts(str(html_or_text or ""))).strip()
     if not content:
         return None
     raw_bytes = content.encode("utf-8", errors="replace")
@@ -1613,6 +1622,7 @@ class CrawlResult:
     min_avg_detail_chars: Optional[int] = None
     failed_dom_html: str = ""
     failed_dom_path: Optional[str] = None
+    failure_report: Optional[Dict[str, Any]] = None
 
 
 def finalize_crawl_result(
@@ -1636,14 +1646,19 @@ def finalize_crawl_result(
     )
     result.avg_detail_chars = avg_chars
 
-    if not passed:
-        result.status = "failed"
-        result.error_summary = result.error_summary or gate_reason
-        snippet = mask_personal_contacts((result.body_snippet or "")[:500])
-        result.body_snippet = snippet
-        dom_source = result.failed_dom_html or result.body_snippet or result.error_summary
-        saved_dom = None if dry_run else save_failed_dom_snapshot(result.univ_id, dom_source, failed_dom_dir=failed_dom_dir)
-        result.failed_dom_path = saved_dom
+        if not passed:
+            result.status = "failed"
+            result.error_summary = mask_sensitive_text(result.error_summary or gate_reason)
+            snippet = mask_sensitive_text(mask_personal_contacts((result.body_snippet or "")[:500]))
+            result.body_snippet = snippet
+            dom_source = result.failed_dom_html or result.body_snippet or result.error_summary
+            if result.failed_dom_path:
+                saved_dom = result.failed_dom_path
+            elif dry_run:
+                saved_dom = None
+            else:
+                saved_dom = save_failed_dom_snapshot(result.univ_id, dom_source, failed_dom_dir=failed_dom_dir)
+            result.failed_dom_path = saved_dom
         print(
             f"[FAILED] univ={result.univ_id} engine={result.engine} reason={result.error_summary} "
             f"courses={len(result.courses)} avg_chars={avg_chars} "
@@ -1917,28 +1932,54 @@ class SessionHttpEngine:
         max_pages: int = 0,
         grade: str = "A",
         dry_run: bool = False,
+        failure_guard: Optional[FailureGuard] = None,
     ) -> CrawlResult:
         """
         Walk pages starting at `start_url` using `parse_page_fn(html, current_url) -> (courses, next_url)`.
         """
         deadline = CrawlDeadline(self.timeout_sec)
         guard = PaginationGuard(max_pages=max_pages)
+        fg = failure_guard or get_active_failure_guard() or FailureGuard(target_id=univ_id, step="LIST")
         all_courses: Dict[str, Dict[str, Any]] = {}
         current_url: Optional[str] = start_url
         last_status: Optional[int] = None
         last_url = start_url
         last_body = ""
+        cb_tripped: Optional[CircuitBreakerTripped] = None
 
         try:
             while current_url:
                 deadline.check(f"{univ_id}:page_{guard.pages_seen + 1}")
+                req_t0 = time.monotonic()
                 status, final_url, html, _ = self.fetch(current_url, deadline=deadline)
+                elapsed_ms = (time.monotonic() - req_t0) * 1000.0
                 last_status, last_url, last_body = status, final_url, html
                 if status >= 400:
+                    fg.record_failure(
+                        url=current_url,
+                        http_status=status,
+                        final_url=final_url,
+                        body_excerpt=html,
+                        raw_html=html,
+                        elapsed_ms=elapsed_ms,
+                    )
                     break
 
                 page_courses, next_url = parse_page_fn(html, final_url)
                 codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
+
+                if not codes and guard.pages_seen == 0:
+                    fg.record_failure(
+                        url=current_url,
+                        http_status=status,
+                        final_url=final_url,
+                        body_excerpt=html,
+                        raw_html=html,
+                        elapsed_ms=elapsed_ms,
+                        empty_parse=True,
+                    )
+                elif codes:
+                    fg.record_success()
 
                 if not guard.should_continue(codes):
                     break
@@ -1956,7 +1997,21 @@ class SessionHttpEngine:
                 current_url = next_abs
                 if self.delay_sec > 0:
                     time.sleep(self.delay_sec)
+        except CircuitBreakerTripped as cb:
+            cb_tripped = cb
         except Exception as err:
+            try:
+                fg.record_failure(
+                    url=current_url or last_url,
+                    http_status=last_status,
+                    final_url=last_url,
+                    body_excerpt=last_body,
+                    raw_html=last_body,
+                    exception=err,
+                )
+            except CircuitBreakerTripped as cb:
+                cb_tripped = cb
+            rep = cb_tripped.report if cb_tripped else fg.to_diagnostic_entry()
             res = CrawlResult(
                 univ_id=univ_id,
                 year=year,
@@ -1966,10 +2021,32 @@ class SessionHttpEngine:
                 http_status=last_status,
                 final_url=last_url,
                 body_snippet=last_body[:500],
-                error_summary=str(err),
+                error_summary=str(cb_tripped or err),
                 elapsed_sec=deadline.elapsed_sec,
                 pages_crawled=guard.pages_seen,
-                stop_reason=guard.stop_reason,
+                stop_reason="CIRCUIT_BREAKER_TRIPPED" if cb_tripped else guard.stop_reason,
+                failed_dom_path=rep.get("failed_dom_path"),
+                failure_report=rep,
+            )
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+        if cb_tripped is not None:
+            rep = cb_tripped.report
+            res = CrawlResult(
+                univ_id=univ_id,
+                year=year,
+                engine=self.engine_name,
+                status="failed",
+                courses=list(all_courses.values()),
+                http_status=last_status,
+                final_url=last_url,
+                body_snippet=last_body[:500],
+                error_summary=str(cb_tripped),
+                elapsed_sec=deadline.elapsed_sec,
+                pages_crawled=guard.pages_seen,
+                stop_reason="CIRCUIT_BREAKER_TRIPPED",
+                failed_dom_path=rep.get("failed_dom_path"),
+                failure_report=rep,
             )
             return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 
@@ -1985,6 +2062,7 @@ class SessionHttpEngine:
             elapsed_sec=deadline.elapsed_sec,
             pages_crawled=guard.pages_seen,
             stop_reason=guard.stop_reason,
+            failure_report=fg.to_diagnostic_entry() if fg.failed > 0 else None,
         )
         return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 
@@ -2050,6 +2128,7 @@ class CampusSquareEngine(SessionHttpEngine):
         max_pages: int = 0,
         grade: str = "B",
         dry_run: bool = False,
+        failure_guard: Optional[FailureGuard] = None,
     ) -> CrawlResult:
         """
         1. GET `entry_url` to establish CampusSquare JSESSIONID & hidden fields.
@@ -2058,27 +2137,64 @@ class CampusSquareEngine(SessionHttpEngine):
         """
         deadline = CrawlDeadline(self.timeout_sec)
         guard = PaginationGuard(max_pages=max_pages)
+        fg = failure_guard or get_active_failure_guard() or FailureGuard(target_id=univ_id, step="LIST")
         all_courses: Dict[str, Dict[str, Any]] = {}
         last_status: Optional[int] = None
         last_url = entry_url
         last_body = ""
+        cb_tripped: Optional[CircuitBreakerTripped] = None
 
         try:
+            req_t0 = time.monotonic()
             status, final_url, entry_html, _ = self.fetch(entry_url, method="GET", deadline=deadline)
             last_status, last_url, last_body = status, final_url, entry_html
+            if status >= 400:
+                fg.record_failure(
+                    url=entry_url,
+                    http_status=status,
+                    final_url=final_url,
+                    body_excerpt=entry_html,
+                    raw_html=entry_html,
+                    elapsed_ms=(time.monotonic() - req_t0) * 1000.0,
+                )
             action, form_data = self.extract_form_payload(entry_html, year=year, extra_fields=search_overrides)
             post_url = urllib.parse.urljoin(final_url, action) if action else final_url
 
             next_payload: Optional[Dict[str, str]] = form_data
             while next_payload is not None:
                 deadline.check(f"{univ_id}:cs_page_{guard.pages_seen + 1}")
+                step_t0 = time.monotonic()
                 status, final_url, html, _ = self.fetch(post_url, method="POST", data=next_payload, deadline=deadline)
+                step_ms = (time.monotonic() - step_t0) * 1000.0
                 last_status, last_url, last_body = status, final_url, html
                 if status >= 400:
+                    fg.record_failure(
+                        url=post_url,
+                        method="POST",
+                        http_status=status,
+                        final_url=final_url,
+                        body_excerpt=html,
+                        raw_html=html,
+                        elapsed_ms=step_ms,
+                    )
                     break
 
                 page_courses, next_step = parse_page_fn(html, final_url)
                 codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
+                if not codes and guard.pages_seen == 0:
+                    fg.record_failure(
+                        url=post_url,
+                        method="POST",
+                        http_status=status,
+                        final_url=final_url,
+                        body_excerpt=html,
+                        raw_html=html,
+                        elapsed_ms=step_ms,
+                        empty_parse=True,
+                    )
+                elif codes:
+                    fg.record_success()
+
                 if not guard.should_continue(codes):
                     break
 
@@ -2094,7 +2210,21 @@ class CampusSquareEngine(SessionHttpEngine):
                 next_payload = fresh_hidden
                 if self.delay_sec > 0:
                     time.sleep(self.delay_sec)
+        except CircuitBreakerTripped as cb:
+            cb_tripped = cb
         except Exception as err:
+            try:
+                fg.record_failure(
+                    url=last_url,
+                    http_status=last_status,
+                    final_url=last_url,
+                    body_excerpt=last_body,
+                    raw_html=last_body,
+                    exception=err,
+                )
+            except CircuitBreakerTripped as cb:
+                cb_tripped = cb
+            rep = cb_tripped.report if cb_tripped else fg.to_diagnostic_entry()
             res = CrawlResult(
                 univ_id=univ_id,
                 year=year,
@@ -2104,10 +2234,32 @@ class CampusSquareEngine(SessionHttpEngine):
                 http_status=last_status,
                 final_url=last_url,
                 body_snippet=last_body[:500],
-                error_summary=str(err),
+                error_summary=str(cb_tripped or err),
                 elapsed_sec=deadline.elapsed_sec,
                 pages_crawled=guard.pages_seen,
-                stop_reason=guard.stop_reason,
+                stop_reason="CIRCUIT_BREAKER_TRIPPED" if cb_tripped else guard.stop_reason,
+                failed_dom_path=rep.get("failed_dom_path"),
+                failure_report=rep,
+            )
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+        if cb_tripped is not None:
+            rep = cb_tripped.report
+            res = CrawlResult(
+                univ_id=univ_id,
+                year=year,
+                engine=self.engine_name,
+                status="failed",
+                courses=list(all_courses.values()),
+                http_status=last_status,
+                final_url=last_url,
+                body_snippet=last_body[:500],
+                error_summary=str(cb_tripped),
+                elapsed_sec=deadline.elapsed_sec,
+                pages_crawled=guard.pages_seen,
+                stop_reason="CIRCUIT_BREAKER_TRIPPED",
+                failed_dom_path=rep.get("failed_dom_path"),
+                failure_report=rep,
             )
             return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 
@@ -2123,6 +2275,7 @@ class CampusSquareEngine(SessionHttpEngine):
             elapsed_sec=deadline.elapsed_sec,
             pages_crawled=guard.pages_seen,
             stop_reason=guard.stop_reason,
+            failure_report=fg.to_diagnostic_entry() if fg.failed > 0 else None,
         )
         return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 
@@ -2170,6 +2323,7 @@ class AspNetWebFormsEngine(SessionHttpEngine):
         max_pages: int = 0,
         grade: str = "B",
         dry_run: bool = False,
+        failure_guard: Optional[FailureGuard] = None,
     ) -> CrawlResult:
         """
         1. GET `entry_url` to capture initial `__VIEWSTATE` / `__EVENTVALIDATION`.
@@ -2178,14 +2332,26 @@ class AspNetWebFormsEngine(SessionHttpEngine):
         """
         deadline = CrawlDeadline(self.timeout_sec)
         guard = PaginationGuard(max_pages=max_pages)
+        fg = failure_guard or get_active_failure_guard() or FailureGuard(target_id=univ_id, step="LIST")
         all_courses: Dict[str, Dict[str, Any]] = {}
         last_status: Optional[int] = None
         last_url = entry_url
         last_body = ""
+        cb_tripped: Optional[CircuitBreakerTripped] = None
 
         try:
+            req_t0 = time.monotonic()
             status, final_url, entry_html, _ = self.fetch(entry_url, method="GET", deadline=deadline)
             last_status, last_url, last_body = status, final_url, entry_html
+            if status >= 400:
+                fg.record_failure(
+                    url=entry_url,
+                    http_status=status,
+                    final_url=final_url,
+                    body_excerpt=entry_html,
+                    raw_html=entry_html,
+                    elapsed_ms=(time.monotonic() - req_t0) * 1000.0,
+                )
 
             payload = self.extract_webforms_state(entry_html)
             payload.update(maximize_page_size_params(entry_html))
@@ -2195,13 +2361,38 @@ class AspNetWebFormsEngine(SessionHttpEngine):
             post_url = final_url
             while True:
                 deadline.check(f"{univ_id}:webforms_page_{guard.pages_seen + 1}")
+                step_t0 = time.monotonic()
                 status, final_url, html, _ = self.fetch(post_url, method="POST", data=payload, deadline=deadline)
+                step_ms = (time.monotonic() - step_t0) * 1000.0
                 last_status, last_url, last_body = status, final_url, html
                 if status >= 400:
+                    fg.record_failure(
+                        url=post_url,
+                        method="POST",
+                        http_status=status,
+                        final_url=final_url,
+                        body_excerpt=html,
+                        raw_html=html,
+                        elapsed_ms=step_ms,
+                    )
                     break
 
                 page_courses, next_postback = parse_page_fn(html, final_url)
                 codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
+                if not codes and guard.pages_seen == 0:
+                    fg.record_failure(
+                        url=post_url,
+                        method="POST",
+                        http_status=status,
+                        final_url=final_url,
+                        body_excerpt=html,
+                        raw_html=html,
+                        elapsed_ms=step_ms,
+                        empty_parse=True,
+                    )
+                elif codes:
+                    fg.record_success()
+
                 if not guard.should_continue(codes):
                     break
 
@@ -2220,7 +2411,21 @@ class AspNetWebFormsEngine(SessionHttpEngine):
                 post_url = final_url
                 if self.delay_sec > 0:
                     time.sleep(self.delay_sec)
+        except CircuitBreakerTripped as cb:
+            cb_tripped = cb
         except Exception as err:
+            try:
+                fg.record_failure(
+                    url=last_url,
+                    http_status=last_status,
+                    final_url=last_url,
+                    body_excerpt=last_body,
+                    raw_html=last_body,
+                    exception=err,
+                )
+            except CircuitBreakerTripped as cb:
+                cb_tripped = cb
+            rep = cb_tripped.report if cb_tripped else fg.to_diagnostic_entry()
             res = CrawlResult(
                 univ_id=univ_id,
                 year=year,
@@ -2230,10 +2435,32 @@ class AspNetWebFormsEngine(SessionHttpEngine):
                 http_status=last_status,
                 final_url=last_url,
                 body_snippet=last_body[:500],
-                error_summary=str(err),
+                error_summary=str(cb_tripped or err),
                 elapsed_sec=deadline.elapsed_sec,
                 pages_crawled=guard.pages_seen,
-                stop_reason=guard.stop_reason,
+                stop_reason="CIRCUIT_BREAKER_TRIPPED" if cb_tripped else guard.stop_reason,
+                failed_dom_path=rep.get("failed_dom_path"),
+                failure_report=rep,
+            )
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+
+        if cb_tripped is not None:
+            rep = cb_tripped.report
+            res = CrawlResult(
+                univ_id=univ_id,
+                year=year,
+                engine=self.engine_name,
+                status="failed",
+                courses=list(all_courses.values()),
+                http_status=last_status,
+                final_url=last_url,
+                body_snippet=last_body[:500],
+                error_summary=str(cb_tripped),
+                elapsed_sec=deadline.elapsed_sec,
+                pages_crawled=guard.pages_seen,
+                stop_reason="CIRCUIT_BREAKER_TRIPPED",
+                failed_dom_path=rep.get("failed_dom_path"),
+                failure_report=rep,
             )
             return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 
@@ -2249,6 +2476,7 @@ class AspNetWebFormsEngine(SessionHttpEngine):
             elapsed_sec=deadline.elapsed_sec,
             pages_crawled=guard.pages_seen,
             stop_reason=guard.stop_reason,
+            failure_report=fg.to_diagnostic_entry() if fg.failed > 0 else None,
         )
         return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 
@@ -2321,6 +2549,7 @@ class PlaywrightFormEngine:
         max_pages: int = 0,
         grade: str = "B",
         dry_run: bool = False,
+        failure_guard: Optional[FailureGuard] = None,
     ) -> CrawlResult:
         """
         Launch Playwright safely, navigate to `entry_url`, invoke `page_handler(page, guard, deadline)`,
@@ -2333,11 +2562,14 @@ class PlaywrightFormEngine:
 
         deadline = CrawlDeadline(self.timeout_sec)
         guard = PaginationGuard(max_pages=max_pages)
+        fg = failure_guard or get_active_failure_guard() or FailureGuard(target_id=univ_id, step="LIST")
         last_status: Optional[int] = None
         last_url = entry_url
         last_body = ""
+        last_html = ""
         courses: List[Dict[str, Any]] = []
         error_summary = ""
+        cb_tripped: Optional[CircuitBreakerTripped] = None
 
         browser = None
         context = None
@@ -2369,11 +2601,26 @@ class PlaywrightFormEngine:
                     page = context.new_page()
                     page.set_default_timeout(self.nav_timeout_ms)
 
+                    req_t0 = time.monotonic()
                     resp = page.goto(entry_url, wait_until="domcontentloaded", timeout=self.nav_timeout_ms)
+                    req_ms = (time.monotonic() - req_t0) * 1000.0
                     last_status = resp.status if resp else None
                     last_url = page.url
                     if not is_allowed_academic_url(last_url, self.extra_allowed_domains):
                         raise SSRFBlockedError(f"Blocked Playwright redirect outside allowed domain: {last_url}")
+                    if last_status is not None and last_status >= 400:
+                        try:
+                            last_html = (page.content() or "")[:20480]
+                        except Exception:
+                            last_html = ""
+                        fg.record_failure(
+                            url=entry_url,
+                            http_status=last_status,
+                            final_url=last_url,
+                            body_excerpt=last_html,
+                            raw_html=last_html,
+                            elapsed_ms=req_ms,
+                        )
 
                     self.maximize_playwright_page_size(page)
                     raw_courses = page_handler(page, guard, deadline)
@@ -2381,8 +2628,20 @@ class PlaywrightFormEngine:
                     last_url = page.url
                     try:
                         last_body = (page.inner_text("body") or "")[:500]
+                        last_html = (page.content() or "")[:20480]
                     except Exception:
                         last_body = ""
+                    if not courses:
+                        fg.record_failure(
+                            url=entry_url,
+                            http_status=last_status or 200,
+                            final_url=last_url,
+                            body_excerpt=last_body or last_html,
+                            raw_html=last_html or last_body,
+                            empty_parse=True,
+                        )
+                    else:
+                        fg.record_success()
                 finally:
                     for obj in (page, context, browser):
                         if obj is not None:
@@ -2390,14 +2649,30 @@ class PlaywrightFormEngine:
                                 obj.close()
                             except Exception:
                                 pass
+        except CircuitBreakerTripped as cb:
+            cb_tripped = cb
+            error_summary = str(cb)
         except Exception as err:
             error_summary = str(err)
+            try:
+                fg.record_failure(
+                    url=last_url,
+                    http_status=last_status,
+                    final_url=last_url,
+                    body_excerpt=last_body or last_html,
+                    raw_html=last_html or last_body,
+                    exception=err,
+                )
+            except CircuitBreakerTripped as cb:
+                cb_tripped = cb
+                error_summary = str(cb)
 
+        rep = cb_tripped.report if cb_tripped else (fg.to_diagnostic_entry() if fg.failed > 0 else None)
         res = CrawlResult(
             univ_id=univ_id,
             year=year,
             engine=self.engine_name,
-            status="failed" if error_summary else "ok",
+            status="failed" if (error_summary or cb_tripped) else "ok",
             courses=courses,
             http_status=last_status,
             final_url=last_url,
@@ -2405,7 +2680,10 @@ class PlaywrightFormEngine:
             error_summary=error_summary,
             elapsed_sec=deadline.elapsed_sec,
             pages_crawled=guard.pages_seen,
-            stop_reason=guard.stop_reason,
+            stop_reason="CIRCUIT_BREAKER_TRIPPED" if cb_tripped else guard.stop_reason,
+            failed_dom_html=last_html,
+            failed_dom_path=rep.get("failed_dom_path") if isinstance(rep, dict) else None,
+            failure_report=rep,
         )
         return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
 

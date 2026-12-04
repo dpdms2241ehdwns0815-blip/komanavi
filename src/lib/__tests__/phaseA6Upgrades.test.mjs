@@ -184,8 +184,7 @@ test('Task 2: Share Card Header Safe Exclusion Zone blocks header/badge doodle o
   const footerIdx = rendererSrc.lastIndexOf('drawEditorialFooterBanner(ctx, W, H, uiFont);');
   const headerIdx = rendererSrc.lastIndexOf('drawEditorialHeader(ctx, W, H, opts.planBadge, opts.logoImg, uiFont);');
   assert.ok(footerIdx > 0 && headerIdx > footerIdx, 'Header and footer must render strictly on top in fixed Z-layer order');
-  assert.ok(rendererSrc.includes('contourPasses') && rendererSrc.includes('Hand-scribbled diagonal charcoal'), 'Dynamic Island must render with hand-drawn wobbly crayon style');
-  assert.ok(rendererSrc.includes('drawOuterSketchbookDoodles(ctx, W, H, safeZone)'), 'Template compositor must draw unclipped outer doodles in canvas space');
+  assert.ok(rendererSrc.includes('contourPasses') && rendererSrc.includes('traceChildCrayonIsland'), 'Dynamic Island must render with child-drawn wobbly crayon style');
 });
 
 test('Task 3: Japanese Timetable Normalization, Multi-Period Expansion, Ambiguity Disambiguation & Atomic Active-Plan Replace', async () => {

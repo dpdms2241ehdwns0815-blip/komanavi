@@ -28,6 +28,11 @@ from lib.crawler_engines import (
     resolve_page_limit,
     run_with_transient_retry,
 )
+from lib.failure_guard import (
+    CircuitBreakerTripped,
+    FailureGuard,
+    get_active_failure_guard,
+)
 
 
 def extract_table_rows_with_links(

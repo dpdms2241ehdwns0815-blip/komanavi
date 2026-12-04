@@ -339,15 +339,65 @@ def publish_r2_university_catalog(
     prune_superseded: bool = True,
     lock_path: Path = MANIFEST_LOCK_PATH,
     now_jst: Optional[datetime] = None,
+    aborted_by_breaker: bool = False,
+    failure_category: Optional[str] = None,
+    enriched_count: Optional[int] = None,
+    min_enriched_to_publish: int = 1,
 ) -> Dict[str, Any]:
     """
     Build §0-2 catalog JSON bundle for `univ_id` directly from R2 `_index.json.gz`,
     upload immutable versioned file if SHA-256 changed, atomically merge into `manifest.json`
     under cross-process lock, and prune superseded old versions of this university.
+    Enforces No-Clobber protection when aborted by CircuitBreaker, blocked by
+    NIGHT_MAINTENANCE / GEO_OR_WAF_BLOCKED, or when `enriched_count == 0`.
     """
     r2 = _get_r2_client(r2_client)
     db_uid = resolve_db_university_id(univ_id)
     yr = str(academic_year).strip()
+    m_key = f"catalog/{yr}/manifest.json"
+    bkt_cat = r2.config.bucket_catalog
+    eff_cat = str(failure_category or "").strip().upper()
+
+    if enriched_count is not None and int(enriched_count) <= 0:
+        prev_man = fetch_r2_manifest(yr, r2_client=r2)
+        prev_univs = prev_man.get("universities") if isinstance(prev_man.get("universities"), dict) else {}
+        prev_meta = prev_univs.get(db_uid) if isinstance(prev_univs.get(db_uid), dict) else None
+        prev_cnt = int((prev_meta or {}).get("count") or 0)
+        print(
+            f"  [R2-NO-CLOBBER] {db_uid}: blocked publish because enriched=0 (preserved existing count={prev_cnt}).",
+            flush=True,
+        )
+        return {
+            "university_id": db_uid,
+            "count": prev_cnt,
+            "file": (prev_meta or {}).get("file"),
+            "uploaded": False,
+            "skipped_unchanged": False,
+            "blocked_no_clobber": True,
+            "preserved_existing": True,
+            "reason": "enriched_count_zero",
+        }
+
+    if eff_cat in ("NIGHT_MAINTENANCE", "GEO_OR_WAF_BLOCKED"):
+        prev_man = fetch_r2_manifest(yr, r2_client=r2)
+        prev_univs = prev_man.get("universities") if isinstance(prev_man.get("universities"), dict) else {}
+        prev_meta = prev_univs.get(db_uid) if isinstance(prev_univs.get(db_uid), dict) else None
+        prev_cnt = int((prev_meta or {}).get("count") or 0)
+        print(
+            f"  [R2-NO-CLOBBER] {db_uid}: blocked publish on {eff_cat} (preserved existing count={prev_cnt}).",
+            flush=True,
+        )
+        return {
+            "university_id": db_uid,
+            "count": prev_cnt,
+            "file": (prev_meta or {}).get("file"),
+            "uploaded": False,
+            "skipped_unchanged": False,
+            "blocked_no_clobber": True,
+            "preserved_existing": True,
+            "reason": f"blocked_{eff_cat}",
+        }
+
     idx_data = index_map if index_map is not None else load_r2_university_index(db_uid, yr, r2_client=r2)
     records = [
         entry["record"]
@@ -356,7 +406,38 @@ def publish_r2_university_catalog(
         if isinstance(entry, dict) and isinstance(entry.get("record"), dict)
     ]
     if not records:
-        return {"university_id": db_uid, "count": 0, "uploaded": False, "skipped_unchanged": True}
+        return {
+            "university_id": db_uid,
+            "count": 0,
+            "uploaded": False,
+            "skipped_unchanged": True,
+            "preserved_existing": True,
+        }
+
+    if aborted_by_breaker:
+        prev_man = fetch_r2_manifest(yr, r2_client=r2)
+        prev_univs = prev_man.get("universities") if isinstance(prev_man.get("universities"), dict) else {}
+        prev_meta = prev_univs.get(db_uid) if isinstance(prev_univs.get(db_uid), dict) else None
+        prev_cnt = int((prev_meta or {}).get("count") or 0)
+        below_min = enriched_count is None or int(enriched_count) < max(1, int(min_enriched_to_publish))
+        shrinks_existing = prev_cnt > 0 and len(records) < prev_cnt
+        if below_min or shrinks_existing:
+            reason = "aborted_below_min_enriched" if below_min else "aborted_shrinks_existing"
+            print(
+                f"  [R2-NO-CLOBBER] {db_uid}: blocked publish on CircuitBreakerTripped ({reason}, "
+                f"records={len(records)}, prev={prev_cnt}, enriched={enriched_count}).",
+                flush=True,
+            )
+            return {
+                "university_id": db_uid,
+                "count": prev_cnt,
+                "file": (prev_meta or {}).get("file"),
+                "uploaded": False,
+                "skipped_unchanged": False,
+                "blocked_no_clobber": True,
+                "preserved_existing": True,
+                "reason": reason,
+            }
 
     ref_now = (now_jst or datetime.now(JST)).astimezone(JST)
     version = ref_now.strftime("%Y%m%d%H%M")
@@ -364,8 +445,6 @@ def publish_r2_university_catalog(
     bundle_bytes = json.dumps(records, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     bundle_sha = hashlib.sha256(bundle_bytes).hexdigest()
     display_name = univ_name or _lookup_university_display_name(univ_id)
-    m_key = f"catalog/{yr}/manifest.json"
-    bkt_cat = r2.config.bucket_catalog
 
     with _R2ManifestFileLock(lock_path=lock_path):
         prev_man = fetch_r2_manifest(yr, r2_client=r2)

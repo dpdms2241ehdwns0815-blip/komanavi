@@ -24,10 +24,15 @@ data/*firebase*.json
 data/kdb_*.csv
 retry_queue.ps1
 logs/
+task-*.log
+*.log
+*.bak
+output.txt
 
 # KomaNavi Crawler Studio (Desktop EXE & Runtime Artifacts)
 dist/
 dist_*/
+dist_v9/
 build/
 *.spec
 desktop_crawler/.venv/
@@ -36,6 +41,7 @@ desktop_crawler/studio_seed.env
 desktop_crawler/studio_settings.json
 desktop_crawler/ms-playwright/
 data/catalog_preview/
+data/failed_dom/
 data/diff_hash_cache/
 data/ai_batches/
 data/studio_reports/
@@ -45,3 +51,8 @@ data/crawl_error_report.json
 data/selector_overrides_failed.json
 data/ai_router_cache.json
 data/ai_healer_local_ledger.json
+data/miss_sheet.csv
+data/batch_progress.json
+data/v13_canary_e2e_report.json
+data/r2_manifest.lock
+data/retry_queue.json.lock

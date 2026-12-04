@@ -87,17 +87,25 @@ export async function loadPrioritizedCatalogForUniversity(params: {
 }): Promise<{
   catalog: CourseCatalogItem[];
   source: 'r2-indexeddb' | 'supabase-courses' | 'seed-catalog';
+  perf?: { catalog_load_ms: number; source_tier: 'memory' | 'indexeddb' | 'supabase' | 'seed'; course_count: number };
 }> {
   const { universityName, existingCatalog, forceRefresh } = params;
+  const loadStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const uniId = getUniversityMeta(universityName)?.id ?? 'ritsumeikan';
 
   const cachedHit = !forceRefresh ? catalogSessionCache.get(uniId) : undefined;
   if (cachedHit && cachedHit.catalog.length > 0 && Date.now() - cachedHit.loadedAt < 60_000) {
-    return { catalog: cachedHit.catalog, source: cachedHit.source };
+    const ms = Number(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - loadStartMs).toFixed(2));
+    return {
+      catalog: cachedHit.catalog,
+      source: cachedHit.source,
+      perf: { catalog_load_ms: ms, source_tier: 'memory', course_count: cachedHit.catalog.length },
+    };
   }
 
   const merged = new Map<string, CourseCatalogItem>();
   let source: 'r2-indexeddb' | 'supabase-courses' | 'seed-catalog' = 'seed-catalog';
+  let tier: 'memory' | 'indexeddb' | 'supabase' | 'seed' = 'seed';
 
   try {
     const cached = await createIndexedDbCatalogBackend().get(uniId);
@@ -106,7 +114,10 @@ export async function loadPrioritizedCatalogForUniversity(params: {
         const item = coerceCompactCachedRecordToCatalogItem(raw, universityName, uniId, idx);
         if (item) merged.set(`${item.courseCode}|${item.title}|${item.professor}`, item);
       });
-      if (merged.size > 0) source = 'r2-indexeddb';
+      if (merged.size > 0) {
+        source = 'r2-indexeddb';
+        tier = 'indexeddb';
+      }
     }
   } catch {
     // IndexedDB unavailable
@@ -128,6 +139,7 @@ export async function loadPrioritizedCatalogForUniversity(params: {
           merged.set(`${item.courseCode}|${item.title}|${item.professor}`, item);
         }
         source = 'supabase-courses';
+        tier = 'supabase';
         void saveLocalCatalogSnapshotToCache({
           uniId,
           universityName,
@@ -140,7 +152,12 @@ export async function loadPrioritizedCatalogForUniversity(params: {
     }
   }
 
-  const result = { catalog: Array.from(merged.values()), source };
+  const list = Array.from(merged.values());
+  const loadMs = Number(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - loadStartMs).toFixed(2));
+  const result = { catalog: list, source };
   catalogSessionCache.set(uniId, { ...result, loadedAt: Date.now() });
-  return result;
+  return {
+    ...result,
+    perf: { catalog_load_ms: loadMs, source_tier: tier, course_count: list.length },
+  };
 }

@@ -13,12 +13,14 @@ import {
   renderPdfFirstPageToDataUrl,
   toTimetableCoursePayload,
   type ParsedCourseDraft,
+  type TimetableVisionPerf,
 } from '@/lib/timetableParser';
 import {
   loadPrioritizedCatalogForUniversity,
   matchExtractedSlotsToCatalog,
   type ExtractedTimetableSlot,
   type MatchedTimetableReviewItem,
+  type TimetableMatchPerf,
 } from '@/lib/timetableMatcher';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { ModalPortal } from '@/components/ModalPortal';
@@ -95,6 +97,8 @@ export function TimetableImportModal({
   const [inlineSearchQuery, setInlineSearchQuery] = useState('');
   const [catalogSourceLabel, setCatalogSourceLabel] = useState<string>('');
   const [activeUniCatalog, setActiveUniCatalog] = useState<CourseCatalogItem[]>(courseCatalog);
+  const preloadPerfRef = React.useRef<{ catalog_load_ms: number; source_tier: string; course_count: number } | null>(null);
+  const pipelinePerfRef = React.useRef<Record<string, string | number>>({});
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -107,6 +111,7 @@ export function TimetableImportModal({
     }).then((res) => {
       if (cancelled) return;
       if (res.catalog.length > 0) setActiveUniCatalog(res.catalog);
+      if (res.perf) preloadPerfRef.current = res.perf;
       setCatalogSourceLabel(
         res.source === 'r2-indexeddb'
           ? 'R2ローカルシラバス連携'
@@ -120,19 +125,40 @@ export function TimetableImportModal({
     };
   }, [uni, courseCatalog]);
 
-  const runMatchingPipeline = async (drafts: ParsedCourseDraft[], sourceNote: string) => {
+  const runMatchingPipeline = async (
+    drafts: ParsedCourseDraft[],
+    sourceNote: string,
+    perfCtx?: { startedAtMs: number; visionPerf?: TimetableVisionPerf }
+  ) => {
     if (drafts.length === 0) {
       setReviewItems([]);
       setStatusNote(sourceNote);
+      if (perfCtx?.visionPerf) {
+        console.log('[TIMETABLE_PERF] scan->empty');
+        console.table([
+          {
+            ...perfCtx.visionPerf,
+            catalog_load_ms: 0,
+            prep_ms: 0,
+            match_ms: 0,
+            total_ms: Number((performance.now() - perfCtx.startedAtMs).toFixed(1)),
+          },
+        ]);
+      }
       return;
     }
+    const catStartMs = performance.now();
     let catalog = activeUniCatalog;
+    let catSourceTier = preloadPerfRef.current?.source_tier ?? 'memory';
+    let catLoadMs = 0;
     if (catalog.length === 0) {
       const res = await loadPrioritizedCatalogForUniversity({
         universityName: uni,
         existingCatalog: courseCatalog,
       });
       catalog = res.catalog;
+      catLoadMs = res.perf?.catalog_load_ms ?? Number((performance.now() - catStartMs).toFixed(2));
+      catSourceTier = res.perf?.source_tier ?? res.source;
       if (catalog.length > 0) setActiveUniCatalog(catalog);
       setCatalogSourceLabel(
         res.source === 'r2-indexeddb'
@@ -141,16 +167,44 @@ export function TimetableImportModal({
             ? '公開シラバスDB連携'
             : '内蔵シラバス照合'
       );
+    } else {
+      catLoadMs = Number((performance.now() - catStartMs).toFixed(2));
     }
-    const matched = matchExtractedSlotsToCatalog(draftsToExtractedSlots(drafts), catalog);
+
+    const matchPerf: TimetableMatchPerf = { prep_ms: 0, match_ms: 0, catalog_count: catalog.length, slot_count: drafts.length };
+    const matched = matchExtractedSlotsToCatalog(draftsToExtractedSlots(drafts), catalog, matchPerf);
+    const uiRenderStart = performance.now();
     setReviewItems(matched);
     setExpandedAltId(null);
     setEditingItemId(null);
     setSearchingItemId(null);
     setStatusNote(sourceNote);
+
+    const totalScanMs = perfCtx ? Number((performance.now() - perfCtx.startedAtMs).toFixed(1)) : 0;
+    const vPerf = perfCtx?.visionPerf;
+    const summaryRow = {
+      preprocess_ms: vPerf?.preprocess_ms ?? 0,
+      image_resolution: vPerf?.image_resolution ?? '-',
+      image_kb: vPerf?.image_kb ?? 0,
+      vision_api_ms: vPerf?.vision_api_ms ?? 0,
+      model_used: vPerf?.model_used ?? '-',
+      extracted_count: vPerf?.extracted_count ?? drafts.length,
+      catalog_load_ms: catLoadMs,
+      preload_ms: preloadPerfRef.current?.catalog_load_ms ?? 0,
+      catalog_source: catSourceTier,
+      catalog_count: catalog.length,
+      prep_ms: matchPerf.prep_ms,
+      match_ms: matchPerf.match_ms,
+      review_state_ms: Number((performance.now() - uiRenderStart).toFixed(2)),
+      scan_total_ms: totalScanMs,
+    };
+    pipelinePerfRef.current = summaryRow;
+    console.log('[TIMETABLE_PERF] scan->review');
+    console.table([summaryRow]);
   };
 
   const handleRunSampleImageDemo = async () => {
+    const startedAtMs = performance.now();
     setBusy(true);
     setStatusNote(null);
     try {
@@ -159,7 +213,8 @@ export function TimetableImportModal({
       const res = await extractTimetableFromDataUrl(imgUrl, SAMPLE_TIMETABLE_FILENAME);
       await runMatchingPipeline(
         res.courses,
-        `チュートリアル用時間割から ${res.courses.length}科目を自動認識し、シラバスと照合しました。`
+        `チュートリアル用時間割から ${res.courses.length}科目を自動認識し、シラバスと照合しました。`,
+        { startedAtMs, visionPerf: res.perf }
       );
     } finally {
       setBusy(false);
@@ -170,6 +225,7 @@ export function TimetableImportModal({
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
+    const startedAtMs = performance.now();
     setBusy(true);
     setSamplePreviewUrl(null);
     setStatusNote(null);
@@ -181,12 +237,12 @@ export function TimetableImportModal({
         const parsed = parseTimetableFromText(text);
         setRawText(text.slice(0, 1800));
         if (parsed.length > 0) {
-          await runMatchingPipeline(parsed, `PDFから ${parsed.length}件の講義を抽出し照合しました。`);
+          await runMatchingPipeline(parsed, `PDFから ${parsed.length}件の講義を抽出し照合しました。`, { startedAtMs });
         } else {
           const pageImg = await renderPdfFirstPageToDataUrl(file);
           const vis = await extractTimetableFromDataUrl(pageImg ?? '', file.name, byokOpt);
           if (vis.courses.length > 0) {
-            await runMatchingPipeline(vis.courses, `PDF画像認識で ${vis.courses.length}件の講義を抽出しました。`);
+            await runMatchingPipeline(vis.courses, `PDF画像認識で ${vis.courses.length}件の講義を抽出しました。`, { startedAtMs, visionPerf: vis.perf });
           } else {
             setTab('text');
             setStatusNote(vis.error ?? 'PDFから講義を検出できませんでした。文字列貼付をお試しください。');
@@ -200,7 +256,8 @@ export function TimetableImportModal({
             ? res.source === 'user-byok-vision'
               ? `あなたのVision AI (${byokAiProvider === 'gemini' ? 'Gemini' : 'OpenAI'}) で ${res.courses.length}件を解析し照合しました。`
               : `AI画像認識で ${res.courses.length}件の講義を抽出し照合しました。`
-            : res.error ?? '講義を読み取れませんでした。'
+            : res.error ?? '講義を読み取れませんでした。',
+          { startedAtMs, visionPerf: res.perf }
         );
       }
     } catch {
@@ -211,12 +268,13 @@ export function TimetableImportModal({
   };
 
   const handleParseText = async () => {
+    const startedAtMs = performance.now();
     const parsed = parseTimetableFromText(rawText);
     if (parsed.length === 0) {
       setStatusNote('曜日・時限（例: 月1 基礎マクロ経済学 / 1号館 101）を含む行が見つかりませんでした。');
       return;
     }
-    await runMatchingPipeline(parsed, `${parsed.length}件の講義を抽出し、シラバスと照合しました。`);
+    await runMatchingPipeline(parsed, `${parsed.length}件の講義を抽出し、シラバスと照合しました。`, { startedAtMs });
   };
 
   const handleSelectCandidate = (itemId: string, cand: CourseCatalogItem) => {

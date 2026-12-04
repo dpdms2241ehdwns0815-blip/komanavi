@@ -100,8 +100,8 @@ let cachedTemplatePromise: Promise<HTMLImageElement | null> | null = null;
 let cachedTemplateEl: HTMLImageElement | null = null;
 let cachedCleanCrayonLayer: HTMLCanvasElement | null = null;
 
-/** Share-card geometry: crayon frame enlarged slightly around center with clean outer margins for unclipped doodles */
-const EDITORIAL_FRAME_SCALE = 1.08;
+/** Share-card geometry: crayon frame enlarged around center and pulled up so content fills the card */
+const EDITORIAL_FRAME_SCALE = 1.14;
 const EDITORIAL_FRAME_TOP = 0.105; // canvas Y fraction where the (enlarged) frame top lands
 const EDITORIAL_TPL_FRAME_TOP = 0.138; // template Y fraction of the frame top edge
 
@@ -165,12 +165,9 @@ function getCleanCrayonLayerCanvas(tplImg: HTMLImageElement): HTMLCanvasElement 
     // Gracefully skip pixel pass if environment blocks pixel read
   }
 
-  // Mask out rasterized top header band (strictly above bezel arch at 0.138*rh), outer doodle margins
-  // (re-drawn cleanly in canvas space with zero edge clipping), full phone interior, and bottom footer + Gemini watermark
+  // Mask out rasterized top header band (strictly above bezel arch at 0.138*rh), full phone interior, and bottom footer + Gemini watermark
   wCtx.fillStyle = '#FFFFFF';
   wCtx.fillRect(0, 0, rw, Math.round(rh * 0.130));
-  wCtx.fillRect(0, 0, Math.round(rw * 0.095), rh);
-  wCtx.fillRect(Math.round(rw * 0.905), 0, rw - Math.round(rw * 0.905), rh);
   wCtx.fillRect(0, Math.round(rh * 0.888), rw, rh - Math.round(rh * 0.888));
   drawTopRoundedRectPath(wCtx, rw * 0.157, rh * 0.169, rw * 0.688, rh * 0.72, rw * 0.07);
   wCtx.fill();
@@ -569,22 +566,17 @@ function drawOuterSketchbookDoodles(
   safeZone?: HeaderSafeZone
 ): void {
   const zone = safeZone ?? computeHeaderSafeZone({ canvasW: W, canvasH: H });
-  const outerPad = 22;
-  const maxSafeBottom = Math.round(H * 0.865);
-  const canPlace = (x: number, y: number, w: number, h: number, pad = 4): boolean => {
-    if (x - pad < outerPad || x + w + pad > W - outerPad) return false;
-    if (y - pad < outerPad || y + h + pad > maxSafeBottom) return false;
-    return !isInHeaderSafeZone(
+  const canPlace = (x: number, y: number, w: number, h: number, pad = 6): boolean =>
+    !isInHeaderSafeZone(
       { x: x - pad, y: y - pad, w: w + pad * 2, h: h + pad * 2 },
       zone
     );
-  };
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  const drawFivePointStar = (cx: number, cy: number, outerR: number, color: string, fillAlpha = 0.24) => {
+  const drawFivePointStar = (cx: number, cy: number, outerR: number, color: string, fillAlpha = 0.22) => {
     if (!canPlace(cx - outerR, cy - outerR, outerR * 2, outerR * 2)) return;
     const innerR = outerR * 0.46;
     ctx.beginPath();
@@ -600,121 +592,99 @@ function drawOuterSketchbookDoodles(
     ctx.fillStyle = color;
     ctx.globalAlpha = fillAlpha;
     ctx.fill();
-    ctx.globalAlpha = 0.9;
+    ctx.globalAlpha = 0.88;
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.globalAlpha = 1;
   };
 
-  const drawPlusDoodle = (cx: number, cy: number, r: number, color: string) => {
-    if (!canPlace(cx - r, cy - r, r * 2, r * 2)) return;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(cx - r, cy + 1);
-    ctx.lineTo(cx + r, cy - 1);
-    ctx.moveTo(cx - 1, cy - r);
-    ctx.lineTo(cx + 1, cy + r);
-    ctx.stroke();
-  };
-
-  // Upper corner margin stars/sparkles strictly below header safe zone & inside canvas margins
-  drawFivePointStar(W * 0.048, H * 0.145, 16, '#F59E0B', 0.28);
-  drawPlusDoodle(W * 0.084, H * 0.118, 7, '#FB7185');
-  drawFivePointStar(W * 0.922, H * 0.122, 15, '#38BDF8', 0.24);
-  if (canPlace(W * 0.958 - 12, H * 0.155 - 12, 24, 24)) {
+  // Left side margin doodles (strictly below Header Safe Exclusion Zone)
+  drawFivePointStar(W * 0.056, H * 0.205, 20, '#F59E0B', 0.26);
+  if (canPlace(W * 0.045 - 16, H * 0.285 - 16, 32, 32)) {
+    drawHandDoodleSparkle(ctx, W * 0.045, H * 0.285, 14, '#38BDF8');
+  }
+  // Coral curly loop
+  if (canPlace(W * 0.035, H * 0.35, W * 0.06, H * 0.08)) {
     ctx.strokeStyle = '#FB7185';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(W * 0.950, H * 0.148);
-    ctx.lineTo(W * 0.964, H * 0.136);
-    ctx.moveTo(W * 0.956, H * 0.162);
-    ctx.lineTo(W * 0.970, H * 0.158);
+    ctx.moveTo(W * 0.048, H * 0.37);
+    ctx.bezierCurveTo(W * 0.088, H * 0.355, W * 0.085, H * 0.405, W * 0.052, H * 0.395);
+    ctx.quadraticCurveTo(W * 0.036, H * 0.39, W * 0.068, H * 0.422);
     ctx.stroke();
   }
-
-  // Left side margin doodles (strictly inside [22px .. 68px] and completely unclipped)
-  if (canPlace(W * 0.042 - 13, H * 0.250 - 13, 26, 26)) {
-    drawHandDoodleSparkle(ctx, W * 0.042, H * 0.250, 12, '#38BDF8');
+  if (canPlace(W * 0.055 - 18, H * 0.475 - 18, 36, 36)) {
+    drawHandDoodleSparkle(ctx, W * 0.055, H * 0.475, 16, '#38BDF8');
   }
-  if (canPlace(W * 0.032, H * 0.345, W * 0.028, H * 0.055)) {
-    ctx.strokeStyle = '#FB7185';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.036, H * 0.358);
-    ctx.bezierCurveTo(W * 0.060, H * 0.348, W * 0.058, H * 0.388, W * 0.038, H * 0.382);
-    ctx.quadraticCurveTo(W * 0.032, H * 0.378, W * 0.052, H * 0.400);
-    ctx.stroke();
-  }
-  if (canPlace(W * 0.042 - 14, H * 0.475 - 14, 28, 28)) {
-    drawHandDoodleSparkle(ctx, W * 0.042, H * 0.475, 13, '#38BDF8');
-  }
-  drawFivePointStar(W * 0.044, H * 0.585, 16, '#EAB308', 0.24);
-  if (canPlace(W * 0.034, H * 0.655, W * 0.026, H * 0.052)) {
+  drawFivePointStar(W * 0.068, H * 0.59, 22, '#EAB308', 0.24);
+  // Subtle green swirl
+  if (canPlace(W * 0.04, H * 0.65, W * 0.05, H * 0.06)) {
     ctx.strokeStyle = '#34D399';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(W * 0.036, H * 0.668);
-    ctx.quadraticCurveTo(W * 0.060, H * 0.658, W * 0.052, H * 0.700);
+    ctx.moveTo(W * 0.042, H * 0.67);
+    ctx.quadraticCurveTo(W * 0.082, H * 0.655, W * 0.072, H * 0.705);
     ctx.stroke();
   }
-  if (canPlace(W * 0.045 - 12, H * 0.765 - 12, 24, 24)) {
-    drawHandDoodleSparkle(ctx, W * 0.045, H * 0.765, 11, '#F472B6');
+  if (canPlace(W * 0.072 - 15, H * 0.765 - 15, 30, 30)) {
+    drawHandDoodleSparkle(ctx, W * 0.072, H * 0.765, 13, '#F472B6');
   }
 
-  // Right side margin doodles (strictly inside [1012px .. W-22px] and completely unclipped)
-  if (canPlace(W * 0.956 - 13, H * 0.265 - 13, 26, 26)) {
-    drawHandDoodleSparkle(ctx, W * 0.956, H * 0.265, 12, '#FACC15');
+  // Right side margin doodles (strictly below Header Safe Exclusion Zone)
+  drawFivePointStar(W * 0.944, H * 0.215, 18, '#38BDF8', 0.22);
+  if (canPlace(W * 0.935 - 18, H * 0.305 - 18, 36, 36)) {
+    drawHandDoodleSparkle(ctx, W * 0.935, H * 0.305, 16, '#FACC15');
   }
-  if (canPlace(W * 0.942, H * 0.38, W * 0.030, H * 0.055)) {
+  // Diagonal crayon hatch marks
+  if (canPlace(W * 0.92, H * 0.41, W * 0.07, H * 0.05)) {
     ctx.strokeStyle = '#60A5FA';
     ctx.lineWidth = 2.8;
     for (let i = 0; i < 4; i++) {
       ctx.beginPath();
-      ctx.moveTo(W * 0.944 + i * 4, H * 0.398 + i * 9);
-      ctx.lineTo(W * 0.966 + i * 3, H * 0.384 + i * 9);
+      ctx.moveTo(W * 0.928 + i * 7, H * 0.432 + i * 10);
+      ctx.lineTo(W * 0.962 + i * 5, H * 0.415 + i * 10);
       ctx.stroke();
     }
   }
   // Tiny pink heart doodle
-  const hx = W * 0.956;
-  const hy = H * 0.545;
-  if (canPlace(hx - 14, hy - 14, 28, 28)) {
+  const hx = W * 0.938;
+  const hy = H * 0.562;
+  if (canPlace(hx - 22, hy - 20, 44, 38)) {
     ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
     ctx.strokeStyle = '#FB7185';
-    ctx.lineWidth = 2.8;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(hx, hy + 12);
-    ctx.bezierCurveTo(hx - 16, hy - 2, hx - 11, hy - 14, hx, hy - 4);
-    ctx.bezierCurveTo(hx + 11, hy - 14, hx + 16, hy - 2, hx, hy + 12);
+    ctx.moveTo(hx, hy + 14);
+    ctx.bezierCurveTo(hx - 20, hy - 2, hx - 14, hy - 18, hx, hy - 6);
+    ctx.bezierCurveTo(hx + 14, hy - 18, hx + 20, hy - 2, hx, hy + 14);
     ctx.fill();
     ctx.stroke();
   }
   // Cute flower doodle
-  const fx = W * 0.956;
+  const fx = W * 0.935;
   const fy = H * 0.642;
-  if (canPlace(fx - 16, fy - 16, 32, 32)) {
+  if (canPlace(fx - 20, fy - 20, 40, 40)) {
     ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.6;
     for (let p = 0; p < 5; p++) {
       const a = (p * Math.PI * 2) / 5;
       ctx.beginPath();
-      ctx.arc(fx + Math.cos(a) * 9, fy + Math.sin(a) * 9, 5.5, 0, Math.PI * 2);
+      ctx.arc(fx + Math.cos(a) * 11, fy + Math.sin(a) * 11, 7, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.fillStyle = '#FACC15';
     ctx.beginPath();
-    ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+    ctx.arc(fx, fy, 5.5, 0, Math.PI * 2);
     ctx.fill();
   }
   // Yellow loop bottom-right
-  if (canPlace(W * 0.942, H * 0.72, W * 0.028, H * 0.052)) {
+  if (canPlace(W * 0.92, H * 0.70, W * 0.05, H * 0.06)) {
     ctx.strokeStyle = '#FACC15';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(W * 0.945, H * 0.730);
-    ctx.bezierCurveTo(W * 0.968, H * 0.722, W * 0.966, H * 0.760, W * 0.944, H * 0.754);
+    ctx.moveTo(W * 0.928, H * 0.72);
+    ctx.bezierCurveTo(W * 0.962, H * 0.71, W * 0.958, H * 0.755, W * 0.925, H * 0.75);
     ctx.stroke();
   }
 
@@ -775,81 +745,135 @@ function drawEditorialDynamicIsland(
   const diX = Math.round(W / 2 - diW / 2);
   const diY = geo?.y ?? Math.round(H * 0.183);
 
+  // Child-like hand-drawn wobbly crayon pill trace helper (uneven segments + organic curves)
+  const traceChildCrayonIsland = (ox: number, oy: number, amp: number, seed: number) => {
+    const r = diH / 2;
+    const pts: Array<[number, number]> = [];
+    const steps = 32;
+    for (let i = 0; i < steps; i++) {
+      const t = (i / steps) * Math.PI * 2;
+      let bx: number;
+      let by: number;
+      // Capsule parameterization around center
+      const halfStraight = Math.max(8, diW / 2 - r);
+      const cx = diX + diW / 2 + ox;
+      const cy = diY + diH / 2 + oy;
+      if (Math.cos(t) >= 0) {
+        bx = cx + halfStraight + Math.cos(t) * r;
+        by = cy + Math.sin(t) * r;
+      } else {
+        bx = cx - halfStraight + Math.cos(t) * r;
+        by = cy + Math.sin(t) * r;
+      }
+      const jitterX = Math.sin(i * 2.1 + seed) * amp + Math.cos(i * 4.3 + seed * 1.7) * (amp * 0.45);
+      const jitterY = Math.cos(i * 2.7 + seed * 1.3) * amp + Math.sin(i * 3.9 - seed) * (amp * 0.55);
+      pts.push([bx + jitterX, by + jitterY]);
+    }
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 0; i < pts.length; i++) {
+      const p1 = pts[(i + 1) % pts.length];
+      const p2 = pts[(i + 2) % pts.length];
+      const mx = (p1[0] + p2[0]) / 2;
+      const my = (p1[1] + p2[1]) / 2;
+      ctx.quadraticCurveTo(p1[0], p1[1], mx, my);
+    }
+    ctx.closePath();
+  };
+
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Textured hand-drawn crayon fill inside wobbly capsule contour
+  // Slightly crooked crayon fill base + sloppy child-like back-and-forth crayon scribble strokes
   ctx.save();
-  drawSketchyRoundedRect(ctx, diX, diY, diW, diH, diH / 2, 2.8);
-  ctx.fillStyle = '#202024';
+  traceChildCrayonIsland(0, 0, 3.6, 1.1);
+  ctx.fillStyle = '#222226';
   ctx.fill();
   ctx.clip();
 
-  // Hand-scribbled diagonal charcoal & tooth strokes mimicking crayon coloring
-  const step = Math.max(7, Math.round(diW / 24));
-  for (let i = -diH; i <= diW + diH; i += step) {
-    const jitter = Math.sin(i * 0.37) * 2.2;
-    ctx.strokeStyle = i % (step * 3) === 0 ? 'rgba(17, 17, 20, 0.92)' : 'rgba(39, 39, 44, 0.72)';
-    ctx.lineWidth = 4.6;
+  // Chaotic zigzag / overlapping back-and-forth crayon strokes inside the island
+  for (let i = -8; i < diW + 18; i += 6) {
+    const slant = (Math.sin(i * 0.53) * 8) - 4;
+    const topOvershoot = -5 + Math.cos(i * 0.91) * 4;
+    const botOvershoot = diH + 5 + Math.sin(i * 0.77) * 4;
+    ctx.strokeStyle =
+      i % 18 === 0
+        ? 'rgba(17, 17, 19, 0.95)'
+        : i % 12 === 0
+          ? 'rgba(42, 42, 48, 0.78)'
+          : 'rgba(24, 24, 28, 0.88)';
+    ctx.lineWidth = 4.2 + (i % 3);
     ctx.beginPath();
-    ctx.moveTo(diX + i + jitter, diY - 4);
-    ctx.lineTo(diX + i - diH * 0.42 - jitter, diY + diH + 4);
+    ctx.moveTo(diX + i, diY + topOvershoot);
+    ctx.quadraticCurveTo(
+      diX + i + slant * 0.6,
+      diY + diH * 0.5 + Math.sin(i) * 3,
+      diX + i + slant,
+      diY + botOvershoot
+    );
     ctx.stroke();
   }
-  for (let i = 0; i < 16; i++) {
-    const tx = diX + ((i * 29) % diW);
-    const ty = diY + 6 + ((i * 17) % Math.max(10, diH - 12));
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = 1.6;
+  // Tiny paper-tooth specks where the child's crayon pressed unevenly
+  for (let i = 0; i < 22; i++) {
+    const tx = diX + 10 + ((i * 23) % Math.max(20, diW - 20));
+    const ty = diY + 5 + ((i * 19) % Math.max(8, diH - 10));
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(tx, ty);
-    ctx.lineTo(tx + 8, ty - 3);
+    ctx.lineTo(tx + 7, ty - 2.5 + (i % 3));
     ctx.stroke();
   }
   ctx.restore();
 
-  // Multi-pass irregular crayon outer contour strokes (matches frame bezel!)
+  // Multi-pass messy child-drawn crayon outline strokes sticking slightly out at uneven angles
   const contourPasses = [
-    { dx: 0, dy: 0, lw: 4.4, wobble: 3.1, color: 'rgba(24, 24, 27, 0.94)' },
-    { dx: -1.4, dy: 1.0, lw: 2.8, wobble: -2.4, color: 'rgba(24, 24, 27, 0.54)' },
-    { dx: 1.2, dy: -0.9, lw: 2.2, wobble: 2.0, color: 'rgba(24, 24, 27, 0.38)' },
+    { dx: 0.4, dy: -0.5, lw: 5.2, amp: 4.1, seed: 0.7, color: 'rgba(24, 24, 27, 0.94)' },
+    { dx: -1.8, dy: 1.4, lw: 3.4, amp: 4.8, seed: 2.3, color: 'rgba(24, 24, 27, 0.62)' },
+    { dx: 1.9, dy: -1.3, lw: 2.6, amp: 3.9, seed: 4.1, color: 'rgba(39, 39, 42, 0.45)' },
+    { dx: -0.8, dy: -1.6, lw: 1.9, amp: 5.2, seed: 5.8, color: 'rgba(24, 24, 27, 0.34)' },
   ];
   for (const p of contourPasses) {
     ctx.strokeStyle = p.color;
     ctx.lineWidth = p.lw;
-    drawSketchyRoundedRect(ctx, diX + p.dx, diY + p.dy, diW, diH, diH / 2, p.wobble);
+    traceChildCrayonIsland(p.dx, p.dy, p.amp, p.seed);
     ctx.stroke();
   }
 
-  // Subtle colored crayon flecks along bezel edge echoing frame texture
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
-  ctx.lineWidth = 2.0;
+  // Playful stray colored crayon edge flecks matching the frame border
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.46)';
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.moveTo(diX + diW * 0.22, diY - 0.5);
-  ctx.lineTo(diX + diW * 0.36, diY + 0.8);
+  ctx.moveTo(diX + diW * 0.16, diY - 1.5);
+  ctx.quadraticCurveTo(diX + diW * 0.27, diY + 1.8, diX + diW * 0.39, diY - 0.8);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(251, 113, 133, 0.32)';
+  ctx.strokeStyle = 'rgba(251, 113, 133, 0.42)';
   ctx.beginPath();
-  ctx.moveTo(diX + diW * 0.58, diY + diH + 0.5);
-  ctx.lineTo(diX + diW * 0.72, diY + diH - 0.6);
+  ctx.moveTo(diX + diW * 0.56, diY + diH + 1.4);
+  ctx.quadraticCurveTo(diX + diW * 0.69, diY + diH - 1.6, diX + diW * 0.80, diY + diH + 0.8);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.40)';
+  ctx.beginPath();
+  ctx.moveTo(diX + diW * 0.05, diY + diH * 0.72);
+  ctx.lineTo(diX + diW * 0.12, diY + diH * 0.92);
   ctx.stroke();
 
-  // Hand-drawn sketchy camera lens on right end
+  // Slightly wobbly hand-drawn camera ring & lens dot
   const lensX = diX + diW - Math.max(22, Math.round(diH * 0.52));
-  const lensY = diY + diH / 2;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
-  ctx.lineWidth = 2.2;
+  const lensY = diY + diH / 2 + 0.6;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.ellipse(lensX, lensY, 6.8, 6.3, 0.18, 0, Math.PI * 2);
+  ctx.ellipse(lensX, lensY, 7.2, 6.2, 0.28, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = '#111113';
   ctx.beginPath();
-  ctx.arc(lensX, lensY, 4.1, 0, Math.PI * 2);
+  ctx.arc(lensX - 0.4, lensY + 0.3, 4.1, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
   ctx.beginPath();
-  ctx.arc(lensX + 1.5, lensY - 1.5, 1.5, 0, Math.PI * 2);
+  ctx.arc(lensX + 1.4, lensY - 1.6, 1.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -1179,9 +1203,6 @@ export function renderEditorialIphoneScene(opts: {
     // 5) Natural bottom blur: phone layer dissolves into the gradient, frame layer dissolves into white (multiply-neutral)
     drawFadedPhoneLayer(ctx, phoneLayer, W, H, SCALE, fadeStartY, fadeEndY);
     drawFadedFrameLayer(ctx, frameLayer, W, H, SCALE, fadeStartY, fadeEndY);
-
-    // 5b) Playful unclipped outer margin stars/doodles drawn cleanly in canvas space (zero edge clipping)
-    drawOuterSketchbookDoodles(ctx, W, H, safeZone);
 
     // 6) Footer & Top Header rendered STRICTLY LAST (fixed top Z-layer)
     drawEditorialFooterBanner(ctx, W, H, uiFont);

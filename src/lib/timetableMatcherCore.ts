@@ -253,10 +253,19 @@ export function scoreCatalogCandidate(
  * - `needs_confirmation` (multiple competing prof/class candidates or medium score, top 5 attached)
  * - `unmatched` (low/no match -> direct user edit & manual syllabus link)
  */
+export interface TimetableMatchPerf {
+  prep_ms: number;
+  match_ms: number;
+  catalog_count: number;
+  slot_count: number;
+}
+
 export function matchExtractedSlotsToCatalog(
   rawSlots: ExtractedTimetableSlot[],
-  catalog: CourseCatalogItem[]
+  catalog: CourseCatalogItem[],
+  perfOut?: TimetableMatchPerf
 ): MatchedTimetableReviewItem[] {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const expanded = expandSpanPeriods(rawSlots);
 
   const preppedCatalog = catalog.map((item) => ({
@@ -265,8 +274,9 @@ export function matchExtractedSlotsToCatalog(
     normProf: normalizeProfessorName(item.professor),
     normCode: (item.courseCode ?? '').normalize('NFKC').trim().toUpperCase(),
   }));
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-  return expanded.map((slot, idx) => {
+  const results = expanded.map((slot, idx) => {
     const qTitle = normalizeJapaneseTimetableTitle(slot.rawTitle);
     const qProf = normalizeProfessorName(slot.rawProfessor);
     const qCode = (slot.rawCode ?? '').normalize('NFKC').trim().toUpperCase();
@@ -399,6 +409,14 @@ export function matchExtractedSlotsToCatalog(
       editedSyllabusUrl: selected?.syllabusUrl,
     };
   });
+  const t2 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (perfOut) {
+    perfOut.prep_ms = Number((t1 - t0).toFixed(2));
+    perfOut.match_ms = Number((t2 - t1).toFixed(2));
+    perfOut.catalog_count = catalog.length;
+    perfOut.slot_count = expanded.length;
+  }
+  return results;
 }
 
 /**

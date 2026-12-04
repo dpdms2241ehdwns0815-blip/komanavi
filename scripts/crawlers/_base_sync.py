@@ -58,6 +58,12 @@ from lib.crawler_engines import (  # noqa: E402
     validate_japanese_text,
 )
 from lib.db_skip_helper import fetch_existing_codes, fetch_existing_hashes, load_env  # noqa: E402
+from lib.failure_guard import (  # noqa: E402
+    CircuitBreakerTripped,
+    FailureGuard,
+    get_active_failure_guard,
+    set_active_failure_guard,
+)
 
 try:
     from bs4 import BeautifulSoup

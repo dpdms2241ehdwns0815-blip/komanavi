@@ -1,6 +1,27 @@
-import { extractTimetableWithByokVision } from '@/lib/aiClient';
+import { extractTimetableWithByokVision, lastVisionCallPerf } from '@/lib/aiClient';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { ByokAiProvider, CourseCategory, TimetableCourse } from '@/types/komanavi';
+
+export interface TimetableImagePreprocessPerf {
+  preprocessMs: number;
+  width: number;
+  height: number;
+  kb: number;
+}
+
+export let lastImagePreprocessPerf: TimetableImagePreprocessPerf | null = null;
+
+function recordPreprocessPerf(startMs: number, width: number, height: number, dataUrl: string): void {
+  const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const comma = dataUrl.indexOf(',');
+  const b64Len = comma >= 0 ? dataUrl.length - comma - 1 : dataUrl.length;
+  lastImagePreprocessPerf = {
+    preprocessMs: Number((endMs - startMs).toFixed(1)),
+    width,
+    height,
+    kb: Number(((b64Len * 0.75) / 1024).toFixed(1)),
+  };
+}
 
 export interface ParsedCourseDraft {
   day: number; // 0..5 (Mon..Sat)
@@ -158,6 +179,7 @@ function inferCategory(title: string): CourseCategory {
  */
 export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Promise<string> {
   if (typeof window === 'undefined') return '';
+  const preprocessStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   // Preferred path: EXIF-aware decode via createImageBitmap without full intermediate dataURL bloat
   if (typeof createImageBitmap === 'function') {
@@ -176,6 +198,7 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Pro
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(bitmap, 0, 0, w, h);
         const out = canvas.toDataURL('image/jpeg', 0.85);
+        recordPreprocessPerf(preprocessStartMs, w, h, out);
         canvas.width = 0;
         canvas.height = 0;
         bitmap.close();
@@ -212,6 +235,7 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Pro
           ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
           const out = canvas.toDataURL('image/jpeg', 0.85);
+          recordPreprocessPerf(preprocessStartMs, w, h, out);
           canvas.width = 0;
           canvas.height = 0;
           URL.revokeObjectURL(objectUrl);
@@ -391,6 +415,15 @@ export function parseTimetableFromText(rawText: string): ParsedCourseDraft[] {
  * 3) Supabase Edge Function `parse-timetable`
  * 4) Deterministic sample recognition when running the built-in sample image offline
  */
+export interface TimetableVisionPerf {
+  preprocess_ms: number;
+  image_resolution: string;
+  image_kb: number;
+  vision_api_ms: number;
+  model_used: string;
+  extracted_count: number;
+}
+
 export async function extractTimetableFromDataUrl(
   imageDataUrl: string,
   fileName: string,
@@ -399,15 +432,34 @@ export async function extractTimetableFromDataUrl(
   courses: ParsedCourseDraft[];
   source: 'user-byok-vision' | 'app-vision' | 'sample-vision' | 'failed';
   error?: string;
+  perf?: TimetableVisionPerf;
 }> {
   if (!imageDataUrl) {
     return { courses: [], source: 'failed', error: '画像データを読み込めませんでした。' };
   }
 
+  const visionStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const basePrePerf = lastImagePreprocessPerf ?? { preprocessMs: 0, width: 0, height: 0, kb: 0 };
+  const commaIdx = imageDataUrl.indexOf(',');
+  const b64Len = commaIdx >= 0 ? imageDataUrl.length - commaIdx - 1 : imageDataUrl.length;
+  const fallbackKb = Number(((b64Len * 0.75) / 1024).toFixed(1));
+  const buildPerf = (modelUsed: string, count: number): TimetableVisionPerf => ({
+    preprocess_ms: basePrePerf.preprocessMs,
+    image_resolution: basePrePerf.width > 0 ? `${basePrePerf.width}x${basePrePerf.height}` : 'dataurl',
+    image_kb: basePrePerf.kb > 0 ? basePrePerf.kb : fallbackKb,
+    vision_api_ms: Number(
+      ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - visionStartMs).toFixed(1)
+    ),
+    model_used: modelUsed,
+    extracted_count: count,
+  });
+
   if (fileName === SAMPLE_TIMETABLE_FILENAME) {
+    const sample = SAMPLE_TIMETABLE_COURSES.map((c) => ({ ...c }));
     return {
-      courses: SAMPLE_TIMETABLE_COURSES.map((c) => ({ ...c })),
+      courses: sample,
       source: 'sample-vision',
+      perf: buildPerf('sample-vision', sample.length),
     };
   }
 
@@ -418,7 +470,11 @@ export async function extractTimetableFromDataUrl(
       imageDataUrl,
     });
     if (visionCourses && visionCourses.length > 0) {
-      return { courses: visionCourses, source: 'user-byok-vision' };
+      return {
+        courses: visionCourses,
+        source: 'user-byok-vision',
+        perf: buildPerf(lastVisionCallPerf?.modelUsed ?? byok.provider, visionCourses.length),
+      };
     }
   }
 
@@ -429,7 +485,11 @@ export async function extractTimetableFromDataUrl(
       imageDataUrl,
     });
     if (appVision && appVision.length > 0) {
-      return { courses: appVision, source: 'app-vision' };
+      return {
+        courses: appVision,
+        source: 'app-vision',
+        perf: buildPerf(lastVisionCallPerf?.modelUsed ?? 'gemini-app-key', appVision.length),
+      };
     }
   }
 
@@ -439,10 +499,15 @@ export async function extractTimetableFromDataUrl(
         body: { imageDataUrl, fileName },
       });
       if (!error && data?.ok && Array.isArray(data?.courses) && data.courses.length > 0) {
-        return { courses: data.courses as ParsedCourseDraft[], source: 'app-vision' };
+        const list = data.courses as ParsedCourseDraft[];
+        return {
+          courses: list,
+          source: 'app-vision',
+          perf: buildPerf(String(data.model ?? 'edge:parse-timetable'), list.length),
+        };
       }
       if (!error && data && data.ok === false && typeof data.error === 'string' && data.error.trim()) {
-        return { courses: [], source: 'failed', error: data.error };
+        return { courses: [], source: 'failed', error: data.error, perf: buildPerf('edge:parse-timetable', 0) };
       }
     } catch {
       // ignore
@@ -454,6 +519,7 @@ export async function extractTimetableFromDataUrl(
     source: 'failed',
     error:
       '時間割画像から講義枠を検出できませんでした。全体が鮮明に写ったスクリーンショットを選ぶか、「ポータル文字列を貼付」をご利用ください。',
+    perf: buildPerf('failed', 0),
   };
 }
 
@@ -464,7 +530,9 @@ export async function extractTimetableFromImage(
   courses: ParsedCourseDraft[];
   source: 'user-byok-vision' | 'app-vision' | 'sample-vision' | 'failed';
   error?: string;
+  perf?: TimetableVisionPerf;
 }> {
+  lastImagePreprocessPerf = null;
   const dataUrl = await compressImageFileToDataUrl(file).catch(() => '');
   return extractTimetableFromDataUrl(dataUrl, file.name, byok);
 }

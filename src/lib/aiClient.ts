@@ -837,11 +837,14 @@ export async function generateAndPublishCourseTips(params: {
   };
 }
 
+export let lastVisionCallPerf: { modelUsed: string; visionApiMs: number } | null = null;
+
 export async function extractTimetableWithByokVision(params: {
   provider: ByokAiProvider;
   apiKey: string;
   imageDataUrl: string;
 }): Promise<ParsedCourseDraft[] | null> {
+  const visionStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const key = params.apiKey.trim();
   const match = params.imageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
   if (!key || !match) return null;
@@ -884,6 +887,7 @@ export async function extractTimetableWithByokVision(params: {
 
   try {
     let raw = '';
+    let usedModel = params.provider === 'openai' ? 'gpt-4o-mini' : 'gemini';
     if (params.provider === 'openai') {
       const resp = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -933,9 +937,16 @@ export async function extractTimetableWithByokVision(params: {
         true,
         9500
       );
+      usedModel = res.model ?? 'gemini-failed';
       const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined;
       raw = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
     }
+
+    const visionEndMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    lastVisionCallPerf = {
+      modelUsed: usedModel,
+      visionApiMs: Number((visionEndMs - visionStartMs).toFixed(1)),
+    };
 
     const cleaned = raw.replace(/```json\s*|```/gi, '').trim();
     let parsed: unknown;
