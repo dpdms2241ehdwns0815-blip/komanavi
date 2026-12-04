@@ -83,6 +83,14 @@ jobs:
           MAX_U="${{ github.event.inputs.max_univ_seconds || '2400' }}"
           TARGET_U="${{ github.event.inputs.target_univs || '' }}"
           TB_MODE="${{ github.event.inputs.track_b_mode || 'auto' }}"
+          EVENT_NAME="${{ github.event_name }}"
+
+          # Scheduled cron runs ONLY execute Track A (overseas 41) to avoid paid proxy usage.
+          # Track B (5 JP-IP univs) runs ONLY on manual workflow_dispatch.
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            TB_MODE="skip"
+            echo "Scheduled trigger (${EVENT_NAME}) -> Track A only (Track B skipped to avoid paid JP_PROXY_URL charges)."
+          fi
 
           RUN_PROXY="false"
           RUN_TOKYO="false"
@@ -184,7 +192,7 @@ jobs:
   track_b_jp_proxy:
     name: "Track B (JP-5 via Proxy): kyushu/waseda/tus/toyo/kumamoto"
     needs: prepare
-    if: needs.prepare.outputs.run_track_b_proxy == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.prepare.outputs.run_track_b_proxy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -248,7 +256,7 @@ jobs:
   track_b_jp_tokyo:
     name: "Track B (JP-5 on Tokyo Self-Hosted): kyushu/waseda/tus/toyo/kumamoto"
     needs: prepare
-    if: needs.prepare.outputs.run_track_b_tokyo == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.prepare.outputs.run_track_b_tokyo == 'true'
     runs-on: [self-hosted, Linux, tokyo]
     timeout-minutes: 180
     steps:

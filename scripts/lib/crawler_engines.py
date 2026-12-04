@@ -79,7 +79,28 @@ DEFAULT_CHUNK_FLUSH_SIZE = 100
 MAX_FULL_RAW_CHARS = 8000
 MIN_AVG_DETAIL_CHARS = 500
 QUALITY_GATE_EXEMPT_UNIVS = frozenset({"keio", "tokai"})
-BLOCKED_RESOURCE_TYPES = frozenset({"image", "media", "font"})
+BASE_BLOCKED_RESOURCE_TYPES = frozenset({"image", "media", "font"})
+PROXY_BLOCKED_RESOURCE_TYPES = frozenset({"image", "media", "font", "stylesheet", "imageset"})
+PROXY_BLOCKED_EXTENSIONS = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".woff",
+    ".woff2",
+    ".css",
+    ".svg",
+    ".ico",
+    ".ttf",
+    ".eot",
+    ".otf",
+)
+BLOCKED_RESOURCE_TYPES = (
+    PROXY_BLOCKED_RESOURCE_TYPES
+    if (os.environ.get("JP_PROXY_URL") or os.environ.get("KOMANAVI_JP_PROXY_URL") or "").strip()
+    else BASE_BLOCKED_RESOURCE_TYPES
+)
 
 _TRANSIENT_ERROR_PATTERNS = (
     "execution context was destroyed",
@@ -1732,6 +1753,48 @@ def launch_chromium_safe(
     if px:
         launch_kw["proxy"] = px
     return playwright_obj.chromium.launch(**launch_kw)
+
+
+def is_blocked_proxy_asset_url(url: str) -> bool:
+    """Return True if URL path targets an image, font, or stylesheet extension."""
+    try:
+        path = urllib.parse.urlparse(str(url or "").strip()).path.lower()
+    except Exception:
+        return False
+    return bool(path) and path.endswith(PROXY_BLOCKED_EXTENSIONS)
+
+
+def should_abort_playwright_request(req: Any, *, proxy_active: Optional[bool] = None) -> bool:
+    """
+    Decide whether Playwright should abort a request via `route.abort()`.
+    When `JP_PROXY_URL` is active, aggressively blocks stylesheets, images, fonts,
+    and `.png/.jpg/.jpeg/.gif/.webp/.woff/.woff2/.css` URLs to minimize paid proxy bandwidth.
+    """
+    if req.is_navigation_request() and not is_allowed_academic_url(req.url):
+        return True
+    is_proxy = bool(resolve_jp_proxy_url()) if proxy_active is None else bool(proxy_active)
+    blocked_types = PROXY_BLOCKED_RESOURCE_TYPES if is_proxy else BASE_BLOCKED_RESOURCE_TYPES
+    if getattr(req, "resource_type", "") in blocked_types:
+        return True
+    if is_proxy and is_blocked_proxy_asset_url(getattr(req, "url", "")):
+        return True
+    return False
+
+
+def install_playwright_route_guard(context: Any, *, proxy_active: Optional[bool] = None) -> None:
+    """Install SSRF + bandwidth-saving route interceptor on a Playwright BrowserContext."""
+
+    def _route_guard(route: Any) -> None:
+        req = route.request
+        if req.is_navigation_request() and not is_allowed_academic_url(req.url):
+            route.abort("blockedbyclient")
+            return
+        if should_abort_playwright_request(req, proxy_active=proxy_active):
+            route.abort()
+            return
+        route.continue_()
+
+    context.route("**/*", _route_guard)
 
 
 # ---------------------------------------------------------------------------

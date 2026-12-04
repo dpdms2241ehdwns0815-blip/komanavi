@@ -57,6 +57,59 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertIn("[self-hosted, Linux, tokyo]", wf)
         self.assertIn("JP_PROXY_URL", wf)
         self.assertIn("--rebuild-manifest", wf)
+        self.assertIn("github.event_name == 'workflow_dispatch'", wf)
+        self.assertIn('if [ "$EVENT_NAME" != "workflow_dispatch" ]; then', wf)
+
+    def test_proxy_bandwidth_guard_blocks_images_fonts_and_css(self) -> None:
+        from types import SimpleNamespace
+        from lib.crawler_engines import install_playwright_route_guard, should_abort_playwright_request  # type: ignore
+
+        def _req(url: str, rtype: str = "other", nav: bool = False):
+            return SimpleNamespace(url=url, resource_type=rtype, is_navigation_request=lambda: nav)
+
+        with patch.dict(os.environ, {"JP_PROXY_URL": "http://user:pw@jp.proxy:8080"}, clear=False):
+            # All image, font, and stylesheet extensions + resource types must abort under JP_PROXY_URL
+            for ext in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2", ".css"):
+                self.assertTrue(
+                    should_abort_playwright_request(_req(f"https://class.admin.tus.ac.jp/assets/app{ext}?v=1")),
+                    f"Expected abort for {ext}",
+                )
+            self.assertTrue(should_abort_playwright_request(_req("https://class.admin.tus.ac.jp/style", rtype="stylesheet")))
+            self.assertTrue(should_abort_playwright_request(_req("https://class.admin.tus.ac.jp/img", rtype="image")))
+            self.assertTrue(should_abort_playwright_request(_req("https://class.admin.tus.ac.jp/fnt", rtype="font")))
+            # HTML/XHR on .ac.jp continues normally
+            self.assertFalse(should_abort_playwright_request(_req("https://class.admin.tus.ac.jp/uprx/Pky00101.xhtml", rtype="document", nav=True)))
+            self.assertFalse(should_abort_playwright_request(_req("https://class.admin.tus.ac.jp/api/search", rtype="xhr")))
+
+            # Verify install_playwright_route_guard invokes route.abort() vs route.continue_()
+            actions: list[str] = []
+            handler_holder: list = []
+
+            class _FakeCtx:
+                def route(self, _pat, fn):
+                    handler_holder.append(fn)
+
+            class _FakeRoute:
+                def __init__(self, r):
+                    self.request = r
+
+                def abort(self, *_a):
+                    actions.append("abort")
+
+                def continue_(self):
+                    actions.append("continue")
+
+            install_playwright_route_guard(_FakeCtx())
+            handler = handler_holder[0]
+            handler(_FakeRoute(_req("https://g-sys.toyo.ac.jp/syllabus/theme.css", rtype="stylesheet")))
+            handler(_FakeRoute(_req("https://g-sys.toyo.ac.jp/syllabus/banner.webp")))
+            handler(_FakeRoute(_req("https://g-sys.toyo.ac.jp/syllabus/font.woff2")))
+            handler(_FakeRoute(_req("https://g-sys.toyo.ac.jp/syllabus/", rtype="document", nav=True)))
+            self.assertEqual(actions, ["abort", "abort", "abort", "continue"])
+
+        # Without JP_PROXY_URL, stylesheet CSS is allowed so normal non-proxy rendering stays intact
+        with patch.dict(os.environ, {"JP_PROXY_URL": "", "KOMANAVI_JP_PROXY_URL": ""}, clear=False):
+            self.assertFalse(should_abort_playwright_request(_req("https://class.admin.tus.ac.jp/style.css", rtype="stylesheet")))
 
 
 if __name__ == "__main__":

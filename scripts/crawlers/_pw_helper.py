@@ -22,9 +22,8 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import _base_sync as base
 from lib.crawler_engines import (
-    BLOCKED_RESOURCE_TYPES,
     PaginationGuard,
-    is_allowed_academic_url,
+    install_playwright_route_guard,
     launch_chromium_safe,
     resolve_page_limit,
     run_with_transient_retry,
@@ -220,18 +219,7 @@ def _crawl_faculty_playwright_once(
         with sync_playwright() as p:
             browser = launch_chromium_safe(p, headless=headless)
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-
-            def _route_guard(route: Any) -> None:
-                req = route.request
-                if req.resource_type in BLOCKED_RESOURCE_TYPES:
-                    route.abort()
-                    return
-                if req.is_navigation_request() and not is_allowed_academic_url(req.url):
-                    route.abort("blockedbyclient")
-                    return
-                route.continue_()
-
-            context.route("**/*", _route_guard)
+            install_playwright_route_guard(context)
             page = context.new_page()
             resp = page.goto(url, wait_until="domcontentloaded", timeout=45000)
             page.wait_for_timeout(3000)

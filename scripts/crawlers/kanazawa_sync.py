@@ -23,9 +23,8 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
-    BLOCKED_RESOURCE_TYPES,
     PaginationGuard,
-    is_allowed_academic_url,
+    install_playwright_route_guard,
     launch_chromium_safe,
     resolve_page_limit,
 )
@@ -84,12 +83,7 @@ def crawl_courses(
         with sync_playwright() as p:
             browser = launch_chromium_safe(p, headless=True)
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-            context.route(
-                "**/*",
-                lambda r: r.abort()
-                if (r.request.resource_type in BLOCKED_RESOURCE_TYPES or (r.request.is_navigation_request() and not is_allowed_academic_url(r.request.url)))
-                else r.continue_(),
-            )
+            install_playwright_route_guard(context)
             page = context.new_page()
             resp, facs = _open_kanazawa_form(page, str(year))
             diag["http_status"] = resp.status if resp else None
