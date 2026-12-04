@@ -116,13 +116,13 @@ class TestCrawlOrchestrator(unittest.TestCase):
                 orch_db.close()
 
     def test_github_actions_schedule_collision_warning(self) -> None:
-        # 2026-12-06 03:00 JST (Sunday) == 2026-12-05 18:00 UTC
-        warn_sun = check_github_actions_schedule_collision(datetime(2026, 12, 5, 18, 0, 0, tzinfo=timezone.utc))
-        self.assertIsNotNone(warn_sun)
-        # 2026-12-02 10:00 JST (Wednesday) == 2026-12-02 01:00 UTC
-        warn_wed = check_github_actions_schedule_collision(datetime(2026, 12, 2, 1, 0, 0, tzinfo=timezone.utc))
-        self.assertIsNotNone(warn_wed)
-        # 2026-12-03 15:00 JST (Thursday) == 2026-12-03 06:00 UTC -> no collision
+        # 09:30 JST == 00:30 UTC on Mar 1, Mar 20, Apr 10, Sep 5
+        for month, day in ((3, 1), (3, 20), (4, 10), (9, 5)):
+            warn = check_github_actions_schedule_collision(datetime(2027, month, day, 0, 30, 0, tzinfo=timezone.utc))
+            self.assertIsNotNone(warn, f"Expected collision warning for {month}/{day} 09:30 JST")
+        # Regular Sunday/Wednesday (old weekly schedule) -> no collision
+        self.assertIsNone(check_github_actions_schedule_collision(datetime(2026, 12, 5, 18, 0, 0, tzinfo=timezone.utc)))
+        self.assertIsNone(check_github_actions_schedule_collision(datetime(2026, 12, 2, 1, 0, 0, tzinfo=timezone.utc)))
         self.assertIsNone(check_github_actions_schedule_collision(datetime(2026, 12, 3, 6, 0, 0, tzinfo=timezone.utc)))
 
     def test_max_workers_15_concurrency_and_clamp(self) -> None:

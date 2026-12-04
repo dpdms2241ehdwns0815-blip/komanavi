@@ -50,6 +50,9 @@ class TestCloud2TrackV10(unittest.TestCase):
     def test_workflow_yaml_valid_and_has_two_tracks(self) -> None:
         repo = resolve_studio_paths().workspace_root
         wf = (repo / ".github" / "workflows" / "v12_autonomous_ops.yml").read_text(encoding="utf-8")
+        for cron_expr in ("30 0 1 3 *", "30 0 20 3 *", "30 0 10 4 *", "30 0 5 9 *"):
+            self.assertIn(cron_expr, wf)
+        self.assertNotIn("0 1 * * 0,3", wf)
         self.assertIn("track_a_overseas:", wf)
         self.assertIn("track_b_jp_proxy:", wf)
         self.assertNotIn("track_b_jp_tokyo:", wf)
@@ -60,6 +63,10 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertIn("github.event_name == 'workflow_dispatch'", wf)
         self.assertIn('if [ "$EVENT_NAME" != "workflow_dispatch" ]; then', wf)
         self.assertIn("needs: [prepare, track_a_overseas, track_b_jp_proxy]", wf)
+
+        legacy_wf = (repo / ".github" / "workflows" / "weekly_syllabus_sync.yml").read_text(encoding="utf-8")
+        self.assertNotIn("schedule:", legacy_wf)
+        self.assertIn("workflow_dispatch:", legacy_wf)
 
     def test_proxy_bandwidth_guard_blocks_images_fonts_and_css(self) -> None:
         from types import SimpleNamespace

@@ -98,15 +98,15 @@ def detect_client_country_code(timeout: float = 4.0) -> str:
     return ""
 
 
+_ANNUAL_GA_DATES_JST: Tuple[Tuple[int, int], ...] = ((3, 1), (3, 20), (4, 10), (9, 5))
+
+
 def check_github_actions_schedule_collision(now_utc: Optional[datetime] = None) -> Optional[str]:
-    """Warn if starting near scheduled GitHub Actions runs (Sun 03:00 JST, Sun/Wed 10:00 JST)."""
+    """Warn if starting near scheduled annual GitHub Actions runs (09:30 JST on Mar 1, Mar 20, Apr 10, Sep 5)."""
     ref = (now_utc or datetime.now(timezone.utc)).astimezone(JST)
-    wd = ref.weekday()  # Mon=0 .. Sun=6
     minutes = ref.hour * 60 + ref.minute
-    if wd == 6 and abs(minutes - 180) <= 60:
-        return "매주 일요일 03:00 JST GitHub Actions 정기 증분 동기화 시간대와 인접합니다."
-    if wd in (2, 6) and abs(minutes - 600) <= 60:
-        return "매주 수·일요일 10:00 JST GitHub Actions 무인 운영 스케줄 시간대와 인접합니다."
+    if (ref.month, ref.day) in _ANNUAL_GA_DATES_JST and abs(minutes - 570) <= 60:
+        return f"연 4회 GitHub Actions 정기 수집 시간({ref.month}월 {ref.day}일 09:30 JST)과 인접합니다."
     return None
 
 
