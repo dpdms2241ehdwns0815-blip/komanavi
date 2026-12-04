@@ -9,7 +9,9 @@ import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { formatMeetupPreview } from '@/lib/meetupMessage';
+import { loadDmThreadPrefs, saveDmThreadPrefs, type DmThreadPrefs } from '@/lib/unreadState';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import type { ChatMessage, DmThread, FriendNote, KomaProfile, MsgFilter, UniversityName } from '@/types/komanavi';
 
 interface MessagesChapterProps {
@@ -31,6 +33,8 @@ interface MessagesChapterProps {
   onUpdateMyNote: (text: string) => void;
   onMarkNoteRead: (noteId: string) => void;
   onOpenThread: (id: string | null) => void;
+  onMarkThreadRead?: (id: string) => void;
+  onDeleteThread?: (id: string) => void;
   onSendDm: (threadId: string, text: string, extra?: Partial<ChatMessage>) => void;
   onApplyOfficialAccount?: (payload: {
     organizationName: string;
@@ -101,7 +105,7 @@ function AvatarWithCountdownRing({
       )}
 
       <div
-        className={`relative w-14 h-14 rounded-full p-[3.5px] transition-all ${
+        className={`relative w-14 h-14 rounded-full p-[3.5px] transition-colors ${
           showSparkle ? 'note-ring-sparkle' : isExpiringSoon ? 'bg-[#FFFFFF]' : 'border border-[#E4E4E7] bg-[#FFFFFF]'
         }`}
       >
@@ -133,47 +137,29 @@ function AvatarWithCountdownRing({
 export function MessagesChapter(props: MessagesChapterProps) {
   const [filter, setFilter] = useState<MsgFilter>('すべて');
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const prefsKey = `komanavi_dm_prefs_v1_${(props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-  const [threadPrefs, setThreadPrefs] = useState<{ pinned: string[]; muted: string[] }>(() => {
-    if (typeof window === 'undefined') return { pinned: [], muted: [] };
-    try {
-      const raw = window.localStorage.getItem(prefsKey);
-      return raw ? (JSON.parse(raw) as { pinned: string[]; muted: string[] }) : { pinned: [], muted: [] };
-    } catch {
-      return { pinned: [], muted: [] };
-    }
-  });
+  const [threadPrefs, setThreadPrefs] = useState<DmThreadPrefs>(() => loadDmThreadPrefs(props.userId));
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const raw = window.localStorage.getItem(prefsKey);
-      setThreadPrefs(raw ? (JSON.parse(raw) as { pinned: string[]; muted: string[] }) : { pinned: [], muted: [] });
-    } catch {
-      setThreadPrefs({ pinned: [], muted: [] });
-    }
-  }, [prefsKey]);
+    setThreadPrefs(loadDmThreadPrefs(props.userId));
+  }, [props.userId]);
+
+  const persistPrefs = (next: DmThreadPrefs) => {
+    setThreadPrefs(next);
+    saveDmThreadPrefs(props.userId, next);
+  };
 
   const togglePinThread = (threadId: string) => {
-    setThreadPrefs((prev) => {
-      const nextPinned = prev.pinned.includes(threadId)
-        ? prev.pinned.filter((x) => x !== threadId)
-        : [threadId, ...prev.pinned];
-      const next = { ...prev, pinned: nextPinned };
-      if (typeof window !== 'undefined') window.localStorage.setItem(prefsKey, JSON.stringify(next));
-      return next;
-    });
+    const nextPinned = threadPrefs.pinned.includes(threadId)
+      ? threadPrefs.pinned.filter((x) => x !== threadId)
+      : [threadId, ...threadPrefs.pinned];
+    persistPrefs({ ...threadPrefs, pinned: nextPinned });
   };
 
   const toggleMuteThread = (threadId: string) => {
-    setThreadPrefs((prev) => {
-      const nextMuted = prev.muted.includes(threadId)
-        ? prev.muted.filter((x) => x !== threadId)
-        : [...prev.muted, threadId];
-      const next = { ...prev, muted: nextMuted };
-      if (typeof window !== 'undefined') window.localStorage.setItem(prefsKey, JSON.stringify(next));
-      return next;
-    });
+    const nextMuted = threadPrefs.muted.includes(threadId)
+      ? threadPrefs.muted.filter((x) => x !== threadId)
+      : [...threadPrefs.muted, threadId];
+    persistPrefs({ ...threadPrefs, muted: nextMuted });
   };
 
   const [editingNote, setEditingNote] = useState(false);
@@ -192,16 +178,37 @@ export function MessagesChapter(props: MessagesChapterProps) {
   const editNoteSwipe = useSwipeToClose({ onClose: () => setEditingNote(false) });
   const portalSwipe = useSwipeToClose({ onClose: () => setOfficialPortalOpen(false) });
   const viewNoteSwipe = useSwipeToClose({ onClose: () => setViewingNote(null) });
+  const notesDrag = useHorizontalDragScroll();
+  const filterDrag = useHorizontalDragScroll();
+  const [threadMenuId, setThreadMenuId] = useState<string | null>(null);
+  const locallyDeletedIds = threadPrefs.deleted;
+
+  // Muted / hidden threads never show a dot, so they must not keep the global unread badge alive
+  useEffect(() => {
+    if (!props.onMarkThreadRead) return;
+    props.dmThreads.forEach((t) => {
+      if (t.unread && (threadPrefs.muted.includes(t.id) || (t.category !== '公式・通知' && locallyDeletedIds.includes(t.id)))) {
+        props.onMarkThreadRead?.(t.id);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.dmThreads, threadPrefs.muted, locallyDeletedIds]);
+  const threadHoldTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const threadLongPressedRef = React.useRef(false);
+  const threadMenuSwipe = useSwipeToClose({ onClose: () => setThreadMenuId(null) });
 
   useOverlayLock(editingNote, () => setEditingNote(false));
   useOverlayLock(officialPortalOpen, () => setOfficialPortalOpen(false));
   useOverlayLock(Boolean(viewingNote), () => setViewingNote(null));
+  useOverlayLock(Boolean(threadMenuId), () => setThreadMenuId(null));
 
   useEffect(() => {
     const onRecover = (ev: Event) => {
       const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
-      if (stepId === 'messages_meetup_pin' && props.dmThreads[0]) {
-        props.onOpenThread(props.dmThreads[0].id);
+      if (stepId === 'messages_meetup_pin') {
+        const target =
+          props.dmThreads.find((t) => t.category !== '公式・通知') ?? props.dmThreads[0];
+        if (target) props.onOpenThread(target.id);
       }
     };
     window.addEventListener('komanavi-tutorial-recover', onRecover);
@@ -210,13 +217,20 @@ export function MessagesChapter(props: MessagesChapterProps) {
 
   const filters: MsgFilter[] = ['すべて', '友だち', 'サークル', '公式・通知'];
   const filtered = props.dmThreads
-    .filter((t) => (filter === 'すべて' || t.category === filter) && (!unreadOnly || t.unread))
+    .filter(
+      (t) =>
+        (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id)) &&
+        (filter === 'すべて' || t.category === filter) &&
+        (!unreadOnly || (t.unread && !threadPrefs.muted.includes(t.id)))
+    )
     .sort((a, b) => {
       const aPin = threadPrefs.pinned.includes(a.id) ? 1 : 0;
       const bPin = threadPrefs.pinned.includes(b.id) ? 1 : 0;
       return bPin - aPin;
     });
-  const unreadCount = props.dmThreads.filter((t) => t.unread).length;
+  const unreadCount = props.dmThreads.filter(
+    (t) => t.unread && !threadPrefs.muted.includes(t.id) && (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id))
+  ).length;
   const activeThread = props.activeThreadId
     ? props.dmThreads.find((t) => t.id === props.activeThreadId) ?? null
     : null;
@@ -246,8 +260,8 @@ export function MessagesChapter(props: MessagesChapterProps) {
 
       {/* Notes Tray with Unread White Sparkle + <=10m Shrinking Countdown Gauge */}
       <div
-        data-no-chapter-swipe="strict"
-        className="px-4 pt-3.5 pb-3 border-b border-[#E4E4E7] flex items-start gap-3 overflow-x-auto no-scrollbar"
+        {...notesDrag.handlers}
+        className="px-4 pt-3.5 pb-3 border-b border-[#E4E4E7] flex items-start gap-3 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
       >
         <button
           data-tutorial-target="tutorial-my-note"
@@ -319,7 +333,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
       </div>
 
       {/* Category Filters */}
-      <div data-no-chapter-swipe className="px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div {...filterDrag.handlers} className="px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
         {filters.map((f) => (
           <button
             key={f}
@@ -344,8 +358,8 @@ export function MessagesChapter(props: MessagesChapterProps) {
         >
           <span>未読</span>
           {unreadCount > 0 && (
-            <span className="font-num px-1.5 py-0.2 rounded-full bg-[#EF4444] text-[#FFFFFF] text-[9.5px] font-bold">
-              {unreadCount}
+            <span className="font-num text-[10px] font-bold text-current">
+              ({unreadCount})
             </span>
           )}
         </button>
@@ -369,8 +383,44 @@ export function MessagesChapter(props: MessagesChapterProps) {
             <div
               key={th.id}
               data-tutorial-target={idx === 0 ? 'tutorial-dm-first-thread' : undefined}
-              onClick={() => props.onOpenThread(th.id)}
-              className={`px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-[#FAFAFA] transition ${
+              onPointerDown={() => {
+                threadLongPressedRef.current = false;
+                if (threadHoldTimerRef.current) clearTimeout(threadHoldTimerRef.current);
+                threadHoldTimerRef.current = setTimeout(() => {
+                  threadLongPressedRef.current = true;
+                  setThreadMenuId(th.id);
+                }, 480);
+              }}
+              onPointerUp={() => {
+                if (threadHoldTimerRef.current) {
+                  clearTimeout(threadHoldTimerRef.current);
+                  threadHoldTimerRef.current = null;
+                }
+              }}
+              onPointerLeave={() => {
+                if (threadHoldTimerRef.current) {
+                  clearTimeout(threadHoldTimerRef.current);
+                  threadHoldTimerRef.current = null;
+                }
+              }}
+              onPointerCancel={() => {
+                if (threadHoldTimerRef.current) {
+                  clearTimeout(threadHoldTimerRef.current);
+                  threadHoldTimerRef.current = null;
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setThreadMenuId(th.id);
+              }}
+              onClick={() => {
+                if (threadLongPressedRef.current) {
+                  threadLongPressedRef.current = false;
+                  return;
+                }
+                props.onOpenThread(th.id);
+              }}
+              className={`px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-[#FAFAFA] transition select-none ${
                 isPinned ? 'bg-[#FAFAFA]/70' : ''
               }`}
             >
@@ -382,17 +432,33 @@ export function MessagesChapter(props: MessagesChapterProps) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    {isPinned && <span className="text-[11px] shrink-0" title="固定表示中">📌</span>}
+                    {isPinned && (
+                      <span className="text-[#111111] shrink-0 inline-flex" title="固定表示中">
+                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M12 17v5" />
+                          <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                        </svg>
+                      </span>
+                    )}
                     <span className={`text-[13.5px] truncate ${th.unread ? 'font-bold text-[#111111]' : 'font-semibold text-[#111111]'}`}>
                       {displayName}
                     </span>
-                    {isMuted && <span className="text-[10px] text-[#71717A] shrink-0" title="通知オフ">🔕</span>}
+                    {isMuted && (
+                      <span className="text-[#71717A] shrink-0 inline-flex" title="通知オフ">
+                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5" />
+                          <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
+                          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                          <path d="m2 2 20 20" />
+                        </svg>
+                      </span>
+                    )}
                     {isUniOfficial ? (
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                        className={`text-[9.5px] shrink-0 ${
                           verified
-                            ? 'bg-[#10B981]/12 border border-[#10B981]/35 text-[#065F46]'
-                            : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'
+                            ? 'font-bold text-[#111111]'
+                            : 'font-medium text-[#71717A]'
                         }`}
                       >
                         {verified ? '公式認証 ✓' : '非公式・参考要約'}
@@ -406,32 +472,6 @@ export function MessagesChapter(props: MessagesChapterProps) {
                     )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      aria-label="ピン留め"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        togglePinThread(th.id);
-                      }}
-                      className={`px-1.5 py-0.5 rounded text-[10px] border ${
-                        isPinned ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
-                      }`}
-                    >
-                      📌
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="ミュート"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleMuteThread(th.id);
-                      }}
-                      className={`px-1.5 py-0.5 rounded text-[10px] border ${
-                        isMuted ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
-                      }`}
-                    >
-                      🔕
-                    </button>
                     <span className="font-num text-[10px] text-[#71717A]">{th.time}</span>
                   </div>
                 </div>
@@ -452,7 +492,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
       {editingNote && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
-            <div onClick={() => setEditingNote(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
+            <div onClick={() => setEditingNote(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div ref={editNoteSwipe.sheetRef} {...editNoteSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
               <div {...editNoteSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
@@ -540,9 +580,11 @@ export function MessagesChapter(props: MessagesChapterProps) {
                   )
                 }
                 onBack={() => {
+                  props.onMarkThreadRead?.(activeThread.id);
                   setPartnerProfileOpen(false);
                   props.onOpenThread(null);
                 }}
+                onMarkThreadRead={props.onMarkThreadRead}
                 onOpenPartnerProfile={
                   activeThread.category !== '公式・通知'
                     ? () => setPartnerProfileOpen(true)
@@ -587,6 +629,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                   scene: m.scene,
                   fileName: m.fileName,
                   fileSize: m.fileSize,
+                  mimeType: m.mimeType,
                   voiceDurationSec: m.voiceDurationSec,
                   viewMode: m.viewMode,
                   maxViews: m.maxViews,
@@ -602,6 +645,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                     scene: msg.scene,
                     fileName: msg.fileName,
                     fileSize: msg.fileSize,
+                    mimeType: msg.mimeType,
                     voiceDurationSec: msg.voiceDurationSec,
                     viewMode: msg.viewMode,
                     maxViews: msg.maxViews,
@@ -620,7 +664,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
       {partnerProfileOpen && activeThread && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-            <div onClick={() => setPartnerProfileOpen(false)} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px] anim-fade" />
+            <div onClick={() => setPartnerProfileOpen(false)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
             <div className="relative w-full max-w-[430px] max-h-[82dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3.5 overflow-y-auto no-scrollbar">
               {(() => {
                 const matchedProf = (props.komaProfiles ?? []).find(
@@ -711,7 +755,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
       {officialPortalOpen && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-            <div onClick={() => setOfficialPortalOpen(false)} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px] anim-fade" />
+            <div onClick={() => setOfficialPortalOpen(false)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
             <div ref={portalSwipe.sheetRef} {...portalSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3 will-change-transform">
               <div {...portalSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
               <div className="flex items-center justify-between">
@@ -736,7 +780,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                 type="text"
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
-                placeholder="組織名 例: 立命館大学 教務課"
+                placeholder="組織名 例: 〇〇大学 教務課"
                 className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] font-semibold"
               />
               <div className="grid grid-cols-2 gap-2">
@@ -781,7 +825,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
       {viewingNote && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
-            <div onClick={() => setViewingNote(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
+            <div onClick={() => setViewingNote(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div ref={viewNoteSwipe.sheetRef} {...viewNoteSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
               <div {...viewNoteSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
@@ -838,6 +882,83 @@ export function MessagesChapter(props: MessagesChapterProps) {
           </div>
         </ModalPortal>
       )}
+      {/* Long-Press Thread Action Sheet (Pin / Mute / Delete) */}
+      {threadMenuId && (() => {
+        const menuThread = props.dmThreads.find((t) => t.id === threadMenuId);
+        if (!menuThread) return null;
+        const menuPinned = threadPrefs.pinned.includes(menuThread.id);
+        const menuMuted = threadPrefs.muted.includes(menuThread.id);
+        const menuTitle = menuThread.category === '公式・通知' ? `${props.uni} 教務・学事通知` : menuThread.name;
+        return (
+          <ModalPortal>
+            <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+              <div onClick={() => setThreadMenuId(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+              <div
+                ref={threadMenuSwipe.sheetRef}
+                {...threadMenuSwipe.sheetHandlers}
+                className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-4 pb-6 space-y-2 anim-up will-change-transform"
+              >
+                <div {...threadMenuSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-1 cursor-grab" />
+                <div className="px-1 pb-1 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-bold text-[#111111] truncate">{menuTitle}</span>
+                  <button
+                    type="button"
+                    onClick={() => setThreadMenuId(null)}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#71717A] text-[12px] shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    togglePinThread(menuThread.id);
+                    setThreadMenuId(null);
+                  }}
+                  className="w-full px-3.5 py-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between text-[12.5px] font-bold text-[#111111] smooth-tap"
+                >
+                  <span>{menuPinned ? '上部固定を解除する' : 'トークを上部に固定する'}</span>
+                  <span className="text-[11px] text-[#71717A]">{menuPinned ? '解除' : '固定'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleMuteThread(menuThread.id);
+                    setThreadMenuId(null);
+                  }}
+                  className="w-full px-3.5 py-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between text-[12.5px] font-bold text-[#111111] smooth-tap"
+                >
+                  <span>{menuMuted ? '通知をオンにする' : '通知をオフにする'}</span>
+                  <span className="text-[11px] text-[#71717A]">{menuMuted ? 'ON' : 'OFF'}</span>
+                </button>
+                {menuThread.category === '公式・通知' ? (
+                  <div className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] text-[#71717A] leading-snug">
+                    大学の教務・学事通知アカウントは全学生に自動配信されるため削除できません（上の「通知をオフにする」でミュートできます）。
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tid = menuThread.id;
+                      const nextDeleted = threadPrefs.deleted.includes(tid)
+                        ? threadPrefs.deleted
+                        : [...threadPrefs.deleted, tid];
+                      persistPrefs({ ...threadPrefs, deleted: nextDeleted });
+                      props.onMarkThreadRead?.(tid);
+                      props.onDeleteThread?.(tid);
+                      setThreadMenuId(null);
+                    }}
+                    className="w-full px-3.5 py-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-between text-[12.5px] font-bold text-[#DC2626] smooth-tap"
+                  >
+                    <span>このトークを削除する</span>
+                    <span className="text-[11px]">削除</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </ModalPortal>
+        );
+      })()}
     </div>
   );
 }

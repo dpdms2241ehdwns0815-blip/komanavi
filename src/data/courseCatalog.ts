@@ -1,4 +1,5 @@
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
+import { normalizeCourseSearchText } from '@/lib/textNormalize';
 import type { CourseCategory, CourseUserReview, TimetableCourse } from '@/types/komanavi';
 
 export interface CourseCatalogItem extends SyllabusCourseEntry {
@@ -7,6 +8,7 @@ export interface CourseCatalogItem extends SyllabusCourseEntry {
   universityName: string;
   campusName?: string;
   academicYear?: string;
+  syllabusUrl?: string;
   category: CourseCategory;
   overallRating: number;
   easinessRating: number;
@@ -396,12 +398,30 @@ export function findCatalogEntryForCourse(
   course: Pick<TimetableCourse, 'courseCode' | 'name' | 'prof'>
 ): CourseCatalogItem | null {
   if (course.courseCode) {
-    const byCode = catalog.find((c) => c.courseCode === course.courseCode);
+    const codeNorm = course.courseCode.trim().toUpperCase();
+    const byCode = catalog.find((c) => c.courseCode.trim().toUpperCase() === codeNorm);
     if (byCode) return byCode;
   }
+  const cleanTitle = (s: string) =>
+    normalizeCourseSearchText(
+      s.replace(/[ⅠⅡⅢⅣⅤⅥ]/g, (m) => ({ 'Ⅰ': '1', 'Ⅱ': '2', 'Ⅲ': '3', 'Ⅳ': '4', 'Ⅴ': '5', 'Ⅵ': '6' }[m] ?? m))
+    ).replace(/\s+/g, '');
+  const cleanProf = (s: string) => normalizeCourseSearchText(s).replace(/[\s・]/g, '');
+  const targetTitle = cleanTitle(course.name);
+  const targetProf = cleanProf(course.prof);
+
   const byTitleAndProf = catalog.find(
-    (c) => c.title === course.name && c.professor === course.prof
+    (c) => cleanTitle(c.title) === targetTitle && targetProf && cleanProf(c.professor).includes(targetProf)
   );
   if (byTitleAndProf) return byTitleAndProf;
-  return catalog.find((c) => c.title === course.name) ?? null;
+
+  const byExactTitle = catalog.find((c) => cleanTitle(c.title) === targetTitle);
+  if (byExactTitle) return byExactTitle;
+
+  return (
+    catalog.find((c) => {
+      const ct = cleanTitle(c.title);
+      return targetTitle.length >= 2 && (ct.includes(targetTitle) || targetTitle.includes(ct));
+    }) ?? null
+  );
 }

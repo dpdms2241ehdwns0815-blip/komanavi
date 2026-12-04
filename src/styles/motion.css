@@ -1,0 +1,26 @@
+/* Shared 120fps Compositor-Only Graceful Motion Design Tokens */
+:root {
+  --ease-graceful-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-graceful-in: cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-modal-ms: 360ms;
+  --motion-sheet-ms: 400ms;
+  --motion-popup-ms: 340ms;
+  --motion-exit-ms: 240ms;
+  --motion-tap-ms: 130ms;
+  --motion-tutorial-fadeout-ms: 240ms;
+  --motion-tutorial-fadein-ms: 360ms;
+  --motion-tutorial-popup-stagger-ms: 45ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-modal-ms: 1ms;
+    --motion-sheet-ms: 1ms;
+    --motion-popup-ms: 1ms;
+    --motion-exit-ms: 1ms;
+    --motion-tap-ms: 1ms;
+    --motion-tutorial-fadeout-ms: 1ms;
+    --motion-tutorial-fadein-ms: 1ms;
+    --motion-tutorial-popup-stagger-ms: 0ms;
+  }
+}

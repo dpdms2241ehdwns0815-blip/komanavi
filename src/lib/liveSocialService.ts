@@ -1,6 +1,9 @@
 ﻿'use client';
 
 import { getRankForExp } from '@/data/constants';
+import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
+import type { MediaPurpose, MediaQualityMode } from '@/lib/media/imageProcessor';
+import { sharedRealtimeManager } from '@/lib/realtimeManager';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
   FriendNote,
@@ -68,18 +71,37 @@ function parseDataUrlToBlob(dataUrl: string): { blob: Blob; ext: string } | null
   return { blob: new Blob([bytes], { type: mimeType }), ext };
 }
 
-export async function fetchLiveBoardPosts(universityId: string): Promise<PostItem[]> {
+export interface BoardPostsCursorOptions {
+  beforeCreatedAt?: string;
+  boardId?: string;
+  limit?: number;
+}
+
+export async function fetchLiveBoardPosts(
+  universityId: string,
+  options?: BoardPostsCursorOptions
+): Promise<PostItem[]> {
   if (!isSupabaseConfigured || !supabase || !universityId) return [];
+  const pageSize = Math.max(1, Math.min(50, options?.limit ?? 30));
   try {
+    let postsQuery = supabase
+      .from('posts')
+      .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+      .eq('university_id', universityId)
+      .eq('is_blinded', false)
+      .order('created_at', { ascending: false })
+      .limit(pageSize);
+
+    if (options?.boardId) {
+      postsQuery = postsQuery.eq('board_id', options.boardId);
+    }
+    if (options?.beforeCreatedAt) {
+      postsQuery = postsQuery.lt('created_at', options.beforeCreatedAt);
+    }
+
     const [boardsRes, postsRes, authRes] = await Promise.all([
       supabase.from('boards').select('id, name').eq('university_id', universityId),
-      supabase
-        .from('posts')
-        .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
-        .eq('university_id', universityId)
-        .eq('is_blinded', false)
-        .order('created_at', { ascending: false })
-        .limit(50),
+      postsQuery,
       supabase.auth.getUser(),
     ]);
 
@@ -395,56 +417,59 @@ export async function upsertLiveKomaProfile(
 export function subscribeUniversityRealtime(params: UniversityRealtimeParams): () => void {
   if (!isSupabaseConfigured || !supabase || !params.universityId) return () => {};
   const client = supabase;
+  const channelKey = `komanavi-uni-social-${params.universityId}-${UUID_RE.test(params.myUserId) ? params.myUserId : 'anon'}`;
 
-  let channel = client
-    .channel(`komanavi-uni-social-${params.universityId}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'posts', filter: `university_id=eq.${params.universityId}` },
-      () => {
+  return sharedRealtimeManager.subscribe(channelKey, () => {
+    let channel = client
+      .channel(channelKey)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'posts', filter: `university_id=eq.${params.universityId}` },
+        () => {
+          params.onBoardChanged?.();
+        }
+      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'post_comments' }, () => {
         params.onBoardChanged?.();
-      }
-    )
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'post_comments' }, () => {
-      params.onBoardChanged?.();
-    })
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'status_notes', filter: `university_id=eq.${params.universityId}` },
-      () => {
-        params.onNoteChanged?.();
-      }
-    );
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'status_notes', filter: `university_id=eq.${params.universityId}` },
+        () => {
+          params.onNoteChanged?.();
+        }
+      );
 
-  if (UUID_RE.test(params.myUserId)) {
-    channel = channel.on(
-      'postgres_changes',
-      {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'komatomo_footprints',
-        filter: `target_id=eq.${params.myUserId}`,
-      },
-      (payload) => {
-        const visitorId = (payload.new as { visitor_id?: string } | null)?.visitor_id;
-        if (!visitorId || !params.onNewFootprint) return;
-        void client
-          .from('users')
-          .select('nickname')
-          .eq('id', visitorId)
-          .maybeSingle()
-          .then(({ data }) => {
-            params.onNewFootprint?.(data?.nickname || 'キャンパスメンバー');
-          });
-      }
-    );
-  }
+    if (UUID_RE.test(params.myUserId)) {
+      channel = channel.on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'komatomo_footprints',
+          filter: `target_id=eq.${params.myUserId}`,
+        },
+        (payload) => {
+          const visitorId = (payload.new as { visitor_id?: string } | null)?.visitor_id;
+          if (!visitorId || !params.onNewFootprint) return;
+          void client
+            .from('users')
+            .select('nickname')
+            .eq('id', visitorId)
+            .maybeSingle()
+            .then(({ data }) => {
+              params.onNewFootprint?.(data?.nickname || 'キャンパスメンバー');
+            });
+        }
+      );
+    }
 
-  channel.subscribe();
+    channel.subscribe();
 
-  return () => {
-    void client.removeChannel(channel);
-  };
+    return () => {
+      void client.removeChannel(channel);
+    };
+  });
 }
 
 // =============================================================================
@@ -456,18 +481,43 @@ export async function uploadImageToBucket(
   bucket: 'avatars' | 'post-images' | 'komatomo-photos',
   userId: string,
   dataUrl: string,
-  prefix: string
+  prefix: string,
+  mode: MediaQualityMode = 'standard'
 ): Promise<string | null> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId) || !dataUrl.startsWith('data:')) {
     return null;
   }
   const parsed = parseDataUrlToBlob(dataUrl);
   if (!parsed) return null;
-  const objectPath = `${userId}/${prefix}_${Date.now()}.${parsed.ext}`;
+
+  const purpose: MediaPurpose = bucket === 'post-images' ? 'board' : 'avatar';
+  const effectiveMode: MediaQualityMode = purpose === 'avatar' ? 'standard' : mode;
+
+  // Phase A1 Hybrid 2-Tier WebP + R2 Zero-Egress Pipeline (safe fallback to compressed Blob on Supabase)
+  let uploadBlob: Blob = parsed.blob;
+  let uploadExt = parsed.ext;
+  try {
+    const hybrid = await uploadImageHybrid({
+      file: parsed.blob,
+      purpose,
+      mode: effectiveMode,
+    });
+    if (hybrid.ok && hybrid.publicUrl) {
+      return hybrid.publicUrl;
+    }
+    if (hybrid.processed?.blob) {
+      uploadBlob = hybrid.processed.blob;
+      uploadExt = hybrid.processed.ext;
+    }
+  } catch {
+    // Non-destructive fallback to original blob if browser Canvas/WebP fails
+  }
+
+  const objectPath = `${userId}/${prefix}_${Date.now()}.${uploadExt}`;
   try {
     const { error } = await supabase.storage
       .from(bucket)
-      .upload(objectPath, parsed.blob, { upsert: true, contentType: parsed.blob.type });
+      .upload(objectPath, uploadBlob, { upsert: true, contentType: uploadBlob.type || parsed.blob.type });
     if (error) return null;
     const { data } = supabase.storage.from(bucket).getPublicUrl(objectPath);
     return data?.publicUrl ?? null;
@@ -708,6 +758,7 @@ export async function fetchLiveKomaThreads(
               label: '1回表示の写真 · 10秒',
               opened: Boolean(m.is_opened),
               time: formatRelativeJa(m.created_at),
+              createdAtIso: m.created_at,
             }
           : {
               id: m.id,
@@ -715,6 +766,7 @@ export async function fetchLiveKomaThreads(
               type: 'text',
               text: m.body ?? '',
               time: formatRelativeJa(m.created_at),
+              createdAtIso: m.created_at,
             }
       );
       msgsByThread.set(m.thread_id, list);

@@ -1,0 +1,647 @@
+/**
+ * KomaNavi Hybrid Media Edge Worker (`workers/media-api`)
+ *
+ * Security & Architecture (Phase A1):
+ * 1) Supabase JWKS (ECC P-256 / ES256) in-memory cached verification (`exp`, `iss`, `aud`, `sub`)
+ * 2) 4-Layer Upload Gate:
+ *    - Per-user rate limit: 30/hr, 100/day -> HTTP 429
+ *    - Strict byte caps & mode policy:
+ *        avatar <= 122,880 B (hd -> HTTP 400)
+ *        standard <= 204,800 B, hd <= 512,000 B, thumb <= 40,960 B (avatar thumb <= 25,600 B)
+ *    - AWS SigV4 Presigned PUT (60s expiry) binding `Content-Length` & `Content-Type`
+ *    - Hybrid bucket isolation:
+ *        public (`R2_BUCKET_MEDIA`): avatar/{uid}/{uuid}.webp, board/{yyyy-mm}/{uuid}.webp, course_note/{yyyy-mm}/{uuid}.webp
+ *        private (`R2_BUCKET_CHAT_PRIVATE`): chat/{thread_id}/{uid}/{uuid}-{rand16}.webp
+ *        `GET /media/chat/{key}` verifies JWT + thread participant (`chat_members`/`komatomo_threads`),
+ *        streaming with `Cache-Control: private, no-store`
+ * 3) Strictly NEVER accesses `R2_BUCKET_RAW` (`komanavi-raw-syllabi`)
+ * 4) Weekly Cron Trigger purges orphan `pending > 24h` & `deleted` assets in batches up to 1,000
+ */
+
+import { runWeeklyMediaCleanup, type CleanupStoreAdapter } from './cleanup.ts';
+import { verifySupabaseJwt } from './jwks.ts';
+import { createR2PresignedPutUrl } from './r2Presign.ts';
+import { UserUploadRateLimiter } from './rateLimit.ts';
+import { parseSesSnsWebhookPayload, recordSesSuppressionsToSupabase } from './sesWebhook.ts';
+import type {
+  BucketKind,
+  MediaApiEnv,
+  MediaAssetRow,
+  MediaPurpose,
+  MediaQualityMode,
+  PresignRequestBody,
+} from './types.ts';
+
+export const STRICT_BYTE_CAPS = {
+  avatar: 122_880, // 120 KB
+  standard: 204_800, // 200 KB
+  hd: 512_000, // 500 KB
+  thumbAvatar: 25_600, // 25 KB
+  thumbDefault: 40_960, // 40 KB
+} as const;
+
+const VALID_PURPOSES = new Set<MediaPurpose>(['avatar', 'board', 'chat', 'course_note']);
+const VALID_MODES = new Set<MediaQualityMode>(['standard', 'hd']);
+const VALID_CONTENT_TYPES = new Set(['image/webp', 'image/jpeg']);
+const SHA256_RE = /^[a-f0-9]{64}$/i;
+const SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
+
+export interface MediaStoreAdapter extends CleanupStoreAdapter {
+  findReusableAsset(params: {
+    ownerId: string;
+    purpose: MediaPurpose;
+    mode: MediaQualityMode;
+    sha256: string;
+  }): Promise<MediaAssetRow | null>;
+  insertPendingAsset(row: Omit<MediaAssetRow, 'id' | 'created_at'>): Promise<MediaAssetRow>;
+  confirmAsset(assetId: string, ownerId: string): Promise<boolean>;
+  markAssetDeleted(assetId: string, ownerId: string): Promise<boolean>;
+  isThreadParticipant(threadId: string, userId: string): Promise<boolean>;
+}
+
+function buildCorsHeaders(req: Request, env: MediaApiEnv): Record<string, string> {
+  const origin = req.headers.get('Origin') ?? '';
+  const allowed = (env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowOrigin =
+    allowed.length === 0 || (origin && allowed.includes(origin)) ? origin || '*' : allowed[0];
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '600',
+    Vary: 'Origin',
+  };
+}
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number,
+  cors: Record<string, string>,
+  extraHeaders?: Record<string, string>
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      ...cors,
+      ...extraHeaders,
+    },
+  });
+}
+
+function randomHex(byteLen: number): string {
+  const arr = new Uint8Array(byteLen);
+  crypto.getRandomValues(arr);
+  return Array.from(arr)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function buildMediaObjectKeys(params: {
+  purpose: MediaPurpose;
+  userId: string;
+  ext: 'webp' | 'jpg';
+  threadId?: string;
+  now?: Date;
+}): { bucketKind: BucketKind; objectKey: string; thumbKey: string } {
+  const now = params.now ?? new Date();
+  const yyyyMm = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  const uuid = crypto.randomUUID();
+
+  if (params.purpose === 'chat') {
+    const safeThread = (params.threadId ?? '').replace(/[^a-zA-Z0-9_-]/g, '');
+    const rand16 = randomHex(8); // 16 hex chars
+    const base = `chat/${safeThread}/${params.userId}/${uuid}-${rand16}`;
+    return {
+      bucketKind: 'chat_private',
+      objectKey: `${base}.${params.ext}`,
+      thumbKey: `${base}_thumb.${params.ext}`,
+    };
+  }
+
+  if (params.purpose === 'avatar') {
+    const base = `avatar/${params.userId}/${uuid}`;
+    return {
+      bucketKind: 'public',
+      objectKey: `${base}.${params.ext}`,
+      thumbKey: `${base}_thumb.${params.ext}`,
+    };
+  }
+
+  const base = `${params.purpose}/${yyyyMm}/${uuid}`;
+  return {
+    bucketKind: 'public',
+    objectKey: `${base}.${params.ext}`,
+    thumbKey: `${base}_thumb.${params.ext}`,
+  };
+}
+
+export function validatePresignPayload(
+  body: Partial<PresignRequestBody>
+): { ok: true; data: PresignRequestBody } | { ok: false; error: string } {
+  if (!body.purpose || !VALID_PURPOSES.has(body.purpose)) {
+    return { ok: false, error: 'INVALID_PURPOSE' };
+  }
+  if (!body.mode || !VALID_MODES.has(body.mode)) {
+    return { ok: false, error: 'INVALID_MODE' };
+  }
+  if (body.purpose === 'avatar' && body.mode === 'hd') {
+    return { ok: false, error: 'AVATAR_HD_NOT_ALLOWED' };
+  }
+  if (!body.contentType || !VALID_CONTENT_TYPES.has(body.contentType)) {
+    return { ok: false, error: 'UNSUPPORTED_CONTENT_TYPE' };
+  }
+  if (typeof body.bytes !== 'number' || !Number.isFinite(body.bytes) || body.bytes <= 0) {
+    return { ok: false, error: 'INVALID_BYTES' };
+  }
+  const maxBytes =
+    body.purpose === 'avatar'
+      ? STRICT_BYTE_CAPS.avatar
+      : body.mode === 'hd'
+        ? STRICT_BYTE_CAPS.hd
+        : STRICT_BYTE_CAPS.standard;
+  if (body.bytes > maxBytes) {
+    return { ok: false, error: `BYTES_EXCEED_CAP:${maxBytes}` };
+  }
+
+  if (body.thumbBytes !== undefined) {
+    const thumbCap =
+      body.purpose === 'avatar' ? STRICT_BYTE_CAPS.thumbAvatar : STRICT_BYTE_CAPS.thumbDefault;
+    if (
+      typeof body.thumbBytes !== 'number' ||
+      !Number.isFinite(body.thumbBytes) ||
+      body.thumbBytes <= 0 ||
+      body.thumbBytes > thumbCap
+    ) {
+      return { ok: false, error: `THUMB_BYTES_EXCEED_CAP:${thumbCap}` };
+    }
+    if (body.thumbContentType && !VALID_CONTENT_TYPES.has(body.thumbContentType)) {
+      return { ok: false, error: 'UNSUPPORTED_THUMB_CONTENT_TYPE' };
+    }
+  }
+
+  if (!body.sha256 || !SHA256_RE.test(body.sha256)) {
+    return { ok: false, error: 'INVALID_SHA256' };
+  }
+
+  if (body.purpose === 'chat') {
+    if (!body.threadId || !SAFE_ID_RE.test(body.threadId)) {
+      return { ok: false, error: 'CHAT_THREAD_ID_REQUIRED' };
+    }
+  }
+
+  return { ok: true, data: body as PresignRequestBody };
+}
+
+/**
+ * Default PostgREST Store Adapter backed by Supabase Service Role (never exposes raw keys).
+ */
+export function createSupabaseRestMediaStore(
+  env: MediaApiEnv,
+  fetcher: typeof fetch = fetch
+): MediaStoreAdapter {
+  const baseUrl = env.SUPABASE_URL.replace(/\/+$/, '');
+  const authHeaders = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    'Content-Type': 'application/json',
+  };
+
+  return {
+    async findReusableAsset({ ownerId, purpose, mode, sha256 }) {
+      // Strictly scope dedup: cross-user allowed ONLY for public board/course_note, NEVER chat/avatar
+      const crossUserAllowed = purpose === 'board' || purpose === 'course_note';
+      const ownerFilter = crossUserAllowed ? '' : `&owner_id=eq.${encodeURIComponent(ownerId)}`;
+      const url =
+        `${baseUrl}/rest/v1/media_assets` +
+        `?select=id,owner_id,purpose,mode,bucket_kind,object_key,thumb_key,sha256,bytes,width,height,status,thread_id,created_at` +
+        `&sha256=eq.${encodeURIComponent(sha256)}` +
+        `&purpose=eq.${encodeURIComponent(purpose)}` +
+        `&mode=eq.${encodeURIComponent(mode)}` +
+        `&status=eq.attached${ownerFilter}&limit=1`;
+      const resp = await fetcher(url, { headers: authHeaders });
+      if (!resp.ok) return null;
+      const rows = (await resp.json()) as MediaAssetRow[];
+      return rows[0] ?? null;
+    },
+
+    async insertPendingAsset(row) {
+      const resp = await fetcher(`${baseUrl}/rest/v1/media_assets`, {
+        method: 'POST',
+        headers: { ...authHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify(row),
+      });
+      if (!resp.ok) {
+        throw new Error(`SUPABASE_INSERT_MEDIA_FAILED:${resp.status}`);
+      }
+      const inserted = (await resp.json()) as MediaAssetRow[];
+      return inserted[0];
+    },
+
+    async confirmAsset(assetId, ownerId) {
+      const url =
+        `${baseUrl}/rest/v1/media_assets` +
+        `?id=eq.${encodeURIComponent(assetId)}&owner_id=eq.${encodeURIComponent(ownerId)}&status=eq.pending`;
+      const resp = await fetcher(url, {
+        method: 'PATCH',
+        headers: { ...authHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify({ status: 'attached', updated_at: new Date().toISOString() }),
+      });
+      if (!resp.ok) return false;
+      const rows = (await resp.json()) as MediaAssetRow[];
+      return rows.length > 0;
+    },
+
+    async markAssetDeleted(assetId, ownerId) {
+      const url =
+        `${baseUrl}/rest/v1/media_assets` +
+        `?id=eq.${encodeURIComponent(assetId)}&owner_id=eq.${encodeURIComponent(ownerId)}`;
+      const resp = await fetcher(url, {
+        method: 'PATCH',
+        headers: { ...authHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify({ status: 'deleted', updated_at: new Date().toISOString() }),
+      });
+      if (!resp.ok) return false;
+      const rows = (await resp.json()) as MediaAssetRow[];
+      return rows.length > 0;
+    },
+
+    async isThreadParticipant(threadId, userId) {
+      // Check standard chat_members table first
+      const dmResp = await fetcher(
+        `${baseUrl}/rest/v1/chat_members?select=user_id&room_id=eq.${encodeURIComponent(threadId)}&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+        { headers: authHeaders }
+      );
+      if (dmResp.ok) {
+        const rows = (await dmResp.json()) as Array<{ user_id: string }>;
+        if (rows.length > 0) return true;
+      }
+
+      // Check komatomo_threads (user_a or user_b)
+      const komaResp = await fetcher(
+        `${baseUrl}/rest/v1/komatomo_threads?select=id&id=eq.${encodeURIComponent(threadId)}&or=(user_a.eq.${encodeURIComponent(userId)},user_b.eq.${encodeURIComponent(userId)})&limit=1`,
+        { headers: authHeaders }
+      );
+      if (komaResp.ok) {
+        const rows = (await komaResp.json()) as Array<{ id: string }>;
+        if (rows.length > 0) return true;
+      }
+      return false;
+    },
+
+    async listOrphanAndDeletedAssets(cutoffIso, limit) {
+      const filter = `or=(status.eq.deleted,and(status.eq.pending,created_at.lt.${encodeURIComponent(cutoffIso)}))`;
+      const url =
+        `${baseUrl}/rest/v1/media_assets` +
+        `?select=id,owner_id,purpose,mode,bucket_kind,object_key,thumb_key,sha256,bytes,width,height,status,thread_id,created_at` +
+        `&${filter}&limit=${limit}`;
+      const resp = await fetcher(url, { headers: authHeaders });
+      if (!resp.ok) throw new Error(`LIST_ORPHANS_FAILED:${resp.status}`);
+      return (await resp.json()) as MediaAssetRow[];
+    },
+
+    async markAssetsPurged(ids) {
+      if (ids.length === 0) return;
+      const encoded = ids.map((id) => encodeURIComponent(id)).join(',');
+      const resp = await fetcher(`${baseUrl}/rest/v1/media_assets?id=in.(${encoded})`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({ status: 'purged', updated_at: new Date().toISOString() }),
+      });
+      if (!resp.ok) throw new Error(`MARK_PURGED_FAILED:${resp.status}`);
+    },
+  };
+}
+
+export interface MediaApiHandlerDeps {
+  rateLimiter?: UserUploadRateLimiter;
+  fetcher?: typeof fetch;
+  storeFactory?: (env: MediaApiEnv) => MediaStoreAdapter;
+}
+
+const defaultRateLimiter = new UserUploadRateLimiter(30, 100);
+
+export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
+  const rateLimiter = deps.rateLimiter ?? defaultRateLimiter;
+  const fetcher = deps.fetcher ?? fetch;
+
+  async function authenticate(req: Request, env: MediaApiEnv): Promise<
+    | { ok: true; userId: string }
+    | { ok: false; status: number; error: string }
+  > {
+    const authHeader = req.headers.get('Authorization') ?? '';
+    if (!authHeader.startsWith('Bearer ')) {
+      return { ok: false, status: 401, error: 'MISSING_BEARER_TOKEN' };
+    }
+    const token = authHeader.slice(7).trim();
+    const expectedIssuer =
+      env.SUPABASE_JWT_ISSUER || `${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1`;
+    const verified = await verifySupabaseJwt({
+      token,
+      jwksUrl: env.SUPABASE_JWKS_URL,
+      expectedIssuer,
+      expectedAudience: 'authenticated',
+      fetcher,
+    });
+    if (!verified.ok) {
+      return { ok: false, status: 401, error: verified.error };
+    }
+    return { ok: true, userId: verified.claims.sub };
+  }
+
+  async function fetchHandler(req: Request, env: MediaApiEnv): Promise<Response> {
+    const cors = buildCorsHeaders(req, env);
+    if (req.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    const url = new URL(req.url);
+    const pathname = url.pathname;
+
+    if (req.method === 'GET' && pathname === '/health') {
+      return jsonResponse({ ok: true, service: 'komanavi-media-api' }, 200, cors);
+    }
+
+    const store = deps.storeFactory
+      ? deps.storeFactory(env)
+      : createSupabaseRestMediaStore(env, fetcher);
+
+    // -------------------------------------------------------------------------
+    // GET /media/chat/{key} — Authenticated Private Chat Media Proxy
+    // -------------------------------------------------------------------------
+    if (req.method === 'GET' && pathname.startsWith('/media/chat/')) {
+      const auth = await authenticate(req, env);
+      if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
+
+      const rawKey = decodeURIComponent(pathname.slice('/media/chat/'.length));
+      if (!rawKey.startsWith('chat/') || rawKey.includes('..')) {
+        return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_KEY' }, 400, cors);
+      }
+
+      const segments = rawKey.split('/');
+      if (segments.length < 4) {
+        return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_PATH' }, 400, cors);
+      }
+      const threadId = segments[1];
+      const uploaderId = segments[2];
+
+      const isAuthorized =
+        uploaderId === auth.userId || (await store.isThreadParticipant(threadId, auth.userId));
+      if (!isAuthorized) {
+        return jsonResponse({ ok: false, error: 'FORBIDDEN_CHAT_MEDIA' }, 403, cors);
+      }
+
+      if (!env.R2_CHAT_PRIVATE) {
+        return jsonResponse({ ok: false, error: 'PRIVATE_BUCKET_UNAVAILABLE' }, 503, cors);
+      }
+      const obj = await env.R2_CHAT_PRIVATE.get(rawKey);
+      if (!obj || !obj.body) {
+        return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404, cors);
+      }
+
+      return new Response(obj.body as BodyInit, {
+        status: 200,
+        headers: {
+          ...cors,
+          'Content-Type': obj.httpMetadata?.contentType || 'image/webp',
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /media/presign — 4-Layer Gate + SigV4 Presigned PUT (60s)
+    // -------------------------------------------------------------------------
+    if (req.method === 'POST' && pathname === '/media/presign') {
+      const auth = await authenticate(req, env);
+      if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
+
+      const rl = rateLimiter.checkAndConsume(auth.userId);
+      if (!rl.allowed) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: 'UPLOAD_RATE_LIMIT_EXCEEDED',
+            retryAfterSec: rl.retryAfterSec,
+          },
+          429,
+          cors,
+          { 'Retry-After': String(rl.retryAfterSec) }
+        );
+      }
+
+      const rawBody = (await req.json().catch(() => null)) as Partial<PresignRequestBody> | null;
+      if (!rawBody) {
+        return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400, cors);
+      }
+
+      const validated = validatePresignPayload(rawBody);
+      if (!validated.ok) {
+        return jsonResponse({ ok: false, error: validated.error }, 400, cors);
+      }
+      const data = validated.data;
+
+      // For private chat uploads, verify caller belongs to the target thread
+      if (data.purpose === 'chat' && data.threadId) {
+        const isMember = await store.isThreadParticipant(data.threadId, auth.userId);
+        if (!isMember) {
+          return jsonResponse({ ok: false, error: 'FORBIDDEN_THREAD' }, 403, cors);
+        }
+      }
+
+      // Scoped SHA-256 Deduplication
+      const reusable = await store.findReusableAsset({
+        ownerId: auth.userId,
+        purpose: data.purpose,
+        mode: data.mode,
+        sha256: data.sha256,
+      });
+      const publicBase = (env.R2_PUBLIC_MEDIA_URL ?? '').replace(/\/+$/, '');
+      if (reusable) {
+        return jsonResponse(
+          {
+            ok: true,
+            deduplicated: true,
+            assetId: reusable.id,
+            bucketKind: reusable.bucket_kind,
+            objectKey: reusable.object_key,
+            thumbKey: reusable.thumb_key,
+            publicUrl:
+              reusable.bucket_kind === 'public' && publicBase
+                ? `${publicBase}/${reusable.object_key}`
+                : undefined,
+            thumbUrl:
+              reusable.bucket_kind === 'public' && publicBase && reusable.thumb_key
+                ? `${publicBase}/${reusable.thumb_key}`
+                : undefined,
+          },
+          200,
+          cors
+        );
+      }
+
+      const ext = data.contentType === 'image/jpeg' ? 'jpg' : 'webp';
+      const { bucketKind, objectKey, thumbKey } = buildMediaObjectKeys({
+        purpose: data.purpose,
+        userId: auth.userId,
+        ext,
+        threadId: data.threadId,
+      });
+      const targetBucket =
+        bucketKind === 'chat_private' ? env.R2_BUCKET_CHAT_PRIVATE : env.R2_BUCKET_MEDIA;
+
+      const inserted = await store.insertPendingAsset({
+        owner_id: auth.userId,
+        purpose: data.purpose,
+        mode: data.mode,
+        bucket_kind: bucketKind,
+        object_key: objectKey,
+        thumb_key: data.thumbBytes ? thumbKey : null,
+        sha256: data.sha256,
+        bytes: data.bytes,
+        width: data.width ?? null,
+        height: data.height ?? null,
+        status: 'pending',
+        thread_id: data.purpose === 'chat' ? (data.threadId ?? null) : null,
+      });
+
+      const uploadUrl = await createR2PresignedPutUrl({
+        accountId: env.R2_ACCOUNT_ID,
+        accessKeyId: env.R2_ACCESS_KEY_ID,
+        secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+        bucket: targetBucket,
+        objectKey,
+        contentType: data.contentType,
+        contentLength: data.bytes,
+        expiresSec: 60,
+      });
+
+      let thumbUploadUrl: string | undefined;
+      if (data.thumbBytes) {
+        thumbUploadUrl = await createR2PresignedPutUrl({
+          accountId: env.R2_ACCOUNT_ID,
+          accessKeyId: env.R2_ACCESS_KEY_ID,
+          secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+          bucket: targetBucket,
+          objectKey: thumbKey,
+          contentType: data.thumbContentType || data.contentType,
+          contentLength: data.thumbBytes,
+          expiresSec: 60,
+        });
+      }
+
+      return jsonResponse(
+        {
+          ok: true,
+          deduplicated: false,
+          assetId: inserted.id,
+          bucketKind,
+          objectKey,
+          thumbKey: data.thumbBytes ? thumbKey : undefined,
+          uploadUrl,
+          thumbUploadUrl,
+          publicUrl:
+            bucketKind === 'public' && publicBase ? `${publicBase}/${objectKey}` : undefined,
+          thumbUrl:
+            bucketKind === 'public' && publicBase && data.thumbBytes
+              ? `${publicBase}/${thumbKey}`
+              : undefined,
+          cacheControl:
+            bucketKind === 'public'
+              ? 'public, max-age=31536000, immutable'
+              : 'private, no-store',
+        },
+        200,
+        cors
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /media/confirm — Transitions `pending` -> `attached`
+    // -------------------------------------------------------------------------
+    if (req.method === 'POST' && pathname === '/media/confirm') {
+      const auth = await authenticate(req, env);
+      if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
+
+      const body = (await req.json().catch(() => null)) as { assetId?: string } | null;
+      if (!body?.assetId) {
+        return jsonResponse({ ok: false, error: 'ASSET_ID_REQUIRED' }, 400, cors);
+      }
+
+      const updated = await store.confirmAsset(body.assetId, auth.userId);
+      if (!updated) {
+        return jsonResponse({ ok: false, error: 'ASSET_NOT_FOUND_OR_FORBIDDEN' }, 404, cors);
+      }
+      return jsonResponse({ ok: true, status: 'attached' }, 200, cors);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /media/delete — Marks asset `deleted` for weekly batch purge
+    // -------------------------------------------------------------------------
+    if (req.method === 'POST' && pathname === '/media/delete') {
+      const auth = await authenticate(req, env);
+      if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
+
+      const body = (await req.json().catch(() => null)) as { assetId?: string } | null;
+      if (!body?.assetId) {
+        return jsonResponse({ ok: false, error: 'ASSET_ID_REQUIRED' }, 400, cors);
+      }
+
+      const marked = await store.markAssetDeleted(body.assetId, auth.userId);
+      if (!marked) {
+        return jsonResponse({ ok: false, error: 'ASSET_NOT_FOUND_OR_FORBIDDEN' }, 404, cors);
+      }
+      return jsonResponse({ ok: true, status: 'deleted' }, 200, cors);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /webhooks/ses — Amazon SES Bounce / Complaint SNS Suppression Webhook
+    // -------------------------------------------------------------------------
+    if (req.method === 'POST' && pathname === '/webhooks/ses') {
+      const rawBody = await req.text();
+      const parsed = await parseSesSnsWebhookPayload(rawBody, env.SES_SNS_TOPIC_ARN);
+      if (!parsed.ok) {
+        return jsonResponse({ ok: false, error: parsed.error }, parsed.status, cors);
+      }
+      if (parsed.kind === 'subscription_confirmation' && parsed.subscribeUrl) {
+        await fetcher(parsed.subscribeUrl).catch(() => undefined);
+        return jsonResponse({ ok: true, confirmed: true }, 200, cors);
+      }
+      if (parsed.suppressions.length > 0 && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+        await recordSesSuppressionsToSupabase({
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+          entries: parsed.suppressions,
+          fetchImpl: fetcher,
+        });
+      }
+      return jsonResponse(
+        { ok: true, kind: parsed.kind, suppressedCount: parsed.suppressions.length },
+        200,
+        cors
+      );
+    }
+
+    return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404, cors);
+  }
+
+  async function scheduledHandler(_event: unknown, env: MediaApiEnv): Promise<void> {
+    const store = deps.storeFactory
+      ? deps.storeFactory(env)
+      : createSupabaseRestMediaStore(env, fetcher);
+    await runWeeklyMediaCleanup(env, store, { fetcher });
+  }
+
+  return {
+    fetch: fetchHandler,
+    scheduled: scheduledHandler,
+  };
+}
+
+const worker = createMediaApiHandler();
+export default worker;

@@ -11,9 +11,15 @@ interface EditorialPhotoProps {
 
 export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProps) {
   return (
-    <div className="komanavi-photo-frame relative w-full h-full bg-[#F4F4F5] overflow-hidden">
+    <div className="komanavi-photo-frame relative w-full h-full aspect-[4/5] bg-[#F4F4F5] overflow-hidden">
       {customUrl ? (
-        <img src={customUrl} alt={caption ?? 'プロフィール写真'} className="w-full h-full object-cover select-none" />
+        <img
+          src={customUrl}
+          alt={caption ?? 'プロフィール写真'}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-cover select-none"
+        />
       ) : null}
       {!customUrl && scene === 'matcha_film' && (
         <svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" className="w-full h-full">

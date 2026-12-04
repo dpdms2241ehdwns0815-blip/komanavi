@@ -2,16 +2,23 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
-import { CampusMapAdapter } from '@/components/map/CampusMapAdapter';
+import { AppIcon, type AppIconName } from '@/components/AppIcon';
+import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
 import { ModalPortal } from '@/components/ModalPortal';
 import {
+  CHAT_ATTACHMENT_ACCEPT,
+  CHAT_VISUAL_MEDIA_ACCEPT,
   consumeChatMediaViewRemote,
   formatFileSizeLabel,
   getChatMediaSignedUrl,
+  inferChatMediaTypeFromFile,
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
-import { applyPrivacyCaptureProtection, compressImageFile, triggerLightHaptic } from '@/lib/native';
+import { applyPrivacyCaptureProtection, triggerLightHaptic } from '@/lib/native';
+import { hapticLight } from '@/lib/haptics';
+import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 import { searchCampusNearbyPlaces, type CampusPlaceResult } from '@/lib/campusPlaceSearch';
+import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
 import { buildMeetupText, MEETUP_PRESET_SPOTS, parseMeetupText } from '@/lib/meetupMessage';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -28,6 +35,7 @@ export interface UnifiedChatMessage {
   scene?: KomaPhotoItem['scene'];
   fileName?: string;
   fileSize?: number;
+  mimeType?: string;
   voiceDurationSec?: number;
   viewMode?: ChatViewMode;
   maxViews?: number | null;
@@ -36,6 +44,18 @@ export interface UnifiedChatMessage {
   replyPreview?: string;
   reactions?: Record<string, number>;
   myReaction?: string;
+}
+
+function getReplyPreviewText(target?: UnifiedChatMessage | null): string | undefined {
+  if (!target) return undefined;
+  const cleanText = target.text?.trim();
+  if (cleanText && cleanText !== 'メディアを送信しました') return cleanText;
+  if (target.fileName) return `[ファイル] ${target.fileName}`;
+  if (target.mediaType === 'image') return '写真への返信';
+  if (target.mediaType === 'video') return '動画への返信';
+  if (target.mediaType === 'audio') return 'ボイスメッセージ';
+  if (target.mediaType === 'file') return '添付ファイル';
+  return undefined;
 }
 
 interface RichChatThreadViewProps {
@@ -49,14 +69,41 @@ interface RichChatThreadViewProps {
   mapCenter?: [number, number];
   messages: UnifiedChatMessage[];
   onBack: () => void;
+  onMarkThreadRead?: (threadId: string) => void;
   onOpenPartnerProfile?: () => void;
   onSendMessage: (msg: Omit<UnifiedChatMessage, 'id' | 'time'>) => void;
   onUpdateMessage?: (msgId: string, patch: Partial<UnifiedChatMessage>) => void;
   onToast?: (msg: string) => void;
 }
 
-const QUICK_REACTIONS = ['❤️', '👍', '😂', '🙏', '🔥'] as const;
-const QUICK_EMOJIS = ['😊', '😂', '❤️', '👍', '🙏', '🔥', '✨', '📚', '☕'] as const;
+const QUICK_REACTIONS: Array<{ key: string; icon: AppIconName; label: string }> = [
+  { key: 'heart', icon: 'heart', label: 'いいね' },
+  { key: 'thumbsUp', icon: 'thumbsUp', label: '最高' },
+  { key: 'smile', icon: 'smile', label: '笑' },
+  { key: 'pray', icon: 'pray', label: 'ありがとう' },
+  { key: 'flame', icon: 'flame', label: '熱い' },
+];
+const QUICK_STAMPS: Array<{ icon: AppIconName; insertText: string; label: string }> = [
+  { icon: 'thumbsUp', insertText: '了解！', label: '了解' },
+  { icon: 'pray', insertText: 'ありがとう！', label: '感謝' },
+  { icon: 'smile', insertText: 'いいね！', label: '笑顔' },
+  { icon: 'coffee', insertText: 'カフェ行こう！', label: 'カフェ' },
+  { icon: 'book', insertText: '勉強中！', label: '勉強' },
+  { icon: 'sparkles', insertText: 'お疲れさま！', label: '労い' },
+  { icon: 'flame', insertText: 'ファイト！', label: '応援' },
+];
+const LEGACY_REACTION_ICON: Record<string, AppIconName> = {
+  '❤️': 'heart',
+  heart: 'heart',
+  '👍': 'thumbsUp',
+  thumbsUp: 'thumbsUp',
+  '😂': 'smile',
+  smile: 'smile',
+  '🙏': 'pray',
+  pray: 'pray',
+  '🔥': 'flame',
+  flame: 'flame',
+};
 const WAVE_BARS = [35, 65, 90, 50, 80, 40, 95, 70, 55, 85, 45, 75, 60, 40];
 
 export function RichChatThreadView(props: RichChatThreadViewProps) {
@@ -79,7 +126,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
   // Photo pre-send preview
   const [pendingPhoto, setPendingPhoto] = useState<{ file: File; previewUrl: string } | null>(null);
-  const [pendingViewMode, setPendingViewMode] = useState<ChatViewMode>('once');
+  const [pendingViewMode, setPendingViewMode] = useState<ChatViewMode>('keep');
+  const [pendingQualityMode, setPendingQualityMode] = useState<MediaQualityMode>('standard');
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   // Voice recording
@@ -120,6 +169,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [spotDrawerOpen, setSpotDrawerOpen] = useState(false);
   const [customSpotDraft, setCustomSpotDraft] = useState('');
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const meetupPickerMapRef = useRef<CampusMapAdapterHandle | null>(null);
+  const meetupViewerMapRef = useRef<CampusMapAdapterHandle | null>(null);
   const defaultMapCenter: [number, number] = props.mapCenter ?? [35.0324, 135.7243];
   const [pickedPin, setPickedPin] = useState<[number, number]>(defaultMapCenter);
   const [pickedPinLabel, setPickedPinLabel] = useState('');
@@ -127,6 +178,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [placeSearchResults, setPlaceSearchResults] = useState<CampusPlaceResult[]>([]);
   const [placeSearching, setPlaceSearching] = useState(false);
   const [viewingMeetupPin, setViewingMeetupPin] = useState<{ label: string; lat: number; lng: number } | null>(null);
+  useOverlayLock(mapPickerOpen, () => setMapPickerOpen(false));
+  useOverlayLock(Boolean(viewingMeetupPin), () => setViewingMeetupPin(null));
   const [myReactions, setMyReactions] = useState<Record<string, string>>(() => {
     if (typeof window === 'undefined') return {};
     try {
@@ -139,8 +192,21 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
   });
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
-  useOverlayLock(mapPickerOpen, () => setMapPickerOpen(false));
-  useOverlayLock(Boolean(viewingMeetupPin), () => setViewingMeetupPin(null));
+
+  const onMarkReadRef = useRef(props.onMarkThreadRead);
+  useEffect(() => {
+    onMarkReadRef.current = props.onMarkThreadRead;
+  }, [props.onMarkThreadRead]);
+
+  // Mark room read on enter, when new messages arrive while open, and on exit/unmount (closing enter/exit race)
+  useEffect(() => {
+    const tid = props.threadId;
+    if (!tid) return;
+    onMarkReadRef.current?.(tid);
+    return () => {
+      onMarkReadRef.current?.(tid);
+    };
+  }, [props.threadId, props.messages.length]);
 
   useEffect(() => {
     setLocalMessages(props.messages);
@@ -178,6 +244,29 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     textareaRef.current.style.height = 'auto';
     textareaRef.current.style.height = `${Math.min(110, textareaRef.current.scrollHeight)}px`;
   }, [text]);
+
+  // Keep message list smoothly anchored above mobile soft keyboard (visualViewport + Capacitor Keyboard)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let rafId = 0;
+    const syncScrollOnKeyboard = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const scroller = scrollContainerRef.current;
+        if (scroller) {
+          scroller.scrollTop = scroller.scrollHeight;
+        }
+      });
+    };
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncScrollOnKeyboard);
+    window.addEventListener('keyboardDidShow', syncScrollOnKeyboard);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      vv?.removeEventListener('resize', syncScrollOnKeyboard);
+      window.removeEventListener('keyboardDidShow', syncScrollOnKeyboard);
+    };
+  }, []);
 
   useEffect(() => {
     applyPrivacyCaptureProtection(Boolean(viewer));
@@ -310,7 +399,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const handleBubbleTap = (msg: UnifiedChatMessage) => {
     const now = Date.now();
     if (lastTapRef.current && lastTapRef.current.id === msg.id && now - lastTapRef.current.at < 280) {
-      toggleReaction(msg.id, '❤️');
+      toggleReaction(msg.id, 'heart');
       lastTapRef.current = null;
       return;
     }
@@ -320,12 +409,23 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const handleSendText = (forceSend = false) => {
     const clean = text.trim();
     if (!clean) return;
-    const isUnsafeOrExternal = /(line\s*id|ライン|カカオ|insta|@[\w.]{2,}|0[789]0[-\s]?\d{4}|t\.me\/|discord\.gg)/i.test(clean);
     const isEarlyChat = localMessages.filter((m) => m.from === 'me').length < 2;
-    if (!forceSend && isUnsafeOrExternal && isEarlyChat) {
-      setSafetyWarning('安全ガイド：初回メッセージでの外部SNS・連絡先交換にはご注意ください。そのまま送信しますか？');
+    const safety = detectCommunitySafetyViolation(clean, { isEarlyChat });
+    if (safety.severity === 'block') {
+      setSafetyWarning(null);
+      props.onToast?.(
+        safety.message || '利用規約に反する勧誘・不適切な表現が含まれているため送信できません。'
+      );
       return;
     }
+    if (!forceSend && safety.severity === 'warn') {
+      setSafetyWarning(
+        safety.message ||
+          '安全ガイド：初回メッセージでの外部SNS・連絡先交換にはご注意ください。そのまま送信しますか？'
+      );
+      return;
+    }
+    void hapticLight();
     setSafetyWarning(null);
     broadcastTyping(false);
     props.onSendMessage({
@@ -333,7 +433,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       text: clean,
       mediaType: 'text',
       replyToId: replyTarget?.id,
-      replyPreview: replyTarget?.text || (replyTarget?.fileName ? `📎 ${replyTarget.fileName}` : 'メディア'),
+      replyPreview: replyTarget ? getReplyPreviewText(replyTarget) : undefined,
     });
     setText('');
     setEmojiOpen(false);
@@ -344,42 +444,79 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     const rawFile = e.target.files?.[0];
     e.target.value = '';
     if (!rawFile) return;
-    if (rawFile.size > 12 * 1024 * 1024) {
-      props.onToast?.('画像は12MB以下を選択してください');
+    if (rawFile.size > 25 * 1024 * 1024) {
+      props.onToast?.('メディアは25MB以下を選択してください');
       return;
     }
-    const compressed = await compressImageFile(rawFile, 1280, 0.82);
-    setPendingViewMode('once');
-    setPendingPhoto({ file: compressed, previewUrl: URL.createObjectURL(compressed) });
+    const kind = inferChatMediaTypeFromFile(rawFile);
+    if (kind === 'video') {
+      setUploading(true);
+      const up = await uploadChatMediaFile({
+        threadId: props.threadId,
+        userId: props.userId,
+        file: rawFile,
+        fileName: rawFile.name,
+        mimeType: rawFile.type || 'video/mp4',
+      });
+      setUploading(false);
+      if (!up.ok) {
+        props.onToast?.(up.error ?? '動画アップロードに失敗しました');
+        return;
+      }
+      props.onSendMessage({
+        from: 'me',
+        text: `[動画] ${rawFile.name}`,
+        mediaType: 'video',
+        mediaUrl: up.previewUrl,
+        fileName: rawFile.name,
+        fileSize: up.size,
+        mimeType: rawFile.type || 'video/mp4',
+        viewMode: 'keep',
+        maxViews: null,
+      });
+      return;
+    }
+    setPendingViewMode('keep');
+    setPendingQualityMode('standard');
+    setPhotoUploadError(null);
+    setPendingPhoto({ file: rawFile, previewUrl: URL.createObjectURL(rawFile) });
   };
 
   const handleSendPendingPhoto = async () => {
     if (!pendingPhoto) return;
     setUploading(true);
+    setPhotoUploadError(null);
     const up = await uploadChatMediaFile({
       threadId: props.threadId,
       userId: props.userId,
       file: pendingPhoto.file,
       fileName: pendingPhoto.file.name,
       mimeType: pendingPhoto.file.type || 'image/jpeg',
+      qualityMode: pendingQualityMode,
     });
     setUploading(false);
     if (!up.ok) {
-      props.onToast?.(up.error ?? 'アップロードに失敗しました');
+      const msg = up.error ?? 'アップロードに失敗しました。通信状況を確認して再試行してください。';
+      setPhotoUploadError(msg);
+      props.onToast?.(msg);
       return;
     }
     const maxViews = pendingViewMode === 'once' ? 1 : pendingViewMode === 'replay' ? 2 : null;
     props.onSendMessage({
       from: 'me',
-      text: pendingViewMode === 'keep' ? '写真' : '写真',
+      text: `[写真] ${pendingPhoto.file.name || '写真'}`,
       mediaType: 'image',
-      mediaUrl: up.path || up.previewUrl,
+      mediaUrl: up.path && up.path.startsWith('r2chat:') ? up.previewUrl : up.previewUrl,
+      fileName: pendingPhoto.file.name,
+      fileSize: up.size,
+      mimeType: up.mimeType || pendingPhoto.file.type || 'image/webp',
       viewMode: pendingViewMode,
       maxViews,
       viewCount: 0,
       replyToId: replyTarget?.id,
       replyPreview: replyTarget?.text,
     });
+    setPhotoUploadError(null);
     setPendingPhoto(null);
     setReplyTarget(null);
   };
@@ -388,6 +525,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const detectedType = inferChatMediaTypeFromFile(file);
     setUploading(true);
     const up = await uploadChatMediaFile({
       threadId: props.threadId,
@@ -398,16 +536,24 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     });
     setUploading(false);
     if (!up.ok) {
-      props.onToast?.(up.error ?? 'ファイルサイズは10MB以下にしてください');
+      props.onToast?.(up.error ?? 'ファイルサイズは25MB以下にしてください');
       return;
     }
     props.onSendMessage({
       from: 'me',
-      text: `📎 ${file.name}`,
-      mediaType: 'file',
-      mediaUrl: up.path || up.previewUrl,
+      text:
+        detectedType === 'image'
+          ? `[写真] ${file.name}`
+          : detectedType === 'video'
+            ? `[動画] ${file.name}`
+            : detectedType === 'audio'
+              ? `[音声] ${file.name}`
+              : `[ファイル] ${file.name}`,
+      mediaType: detectedType,
+      mediaUrl: up.previewUrl,
       fileName: file.name,
       fileSize: up.size,
+      mimeType: file.type || 'application/octet-stream',
       viewMode: 'keep',
       maxViews: null,
     });
@@ -468,7 +614,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         fileName: `voice_${Date.now()}.webm`,
         mimeType: 'audio/webm',
       });
-      if (up.ok) mediaUrl = up.path || up.previewUrl;
+      if (up.ok) mediaUrl = up.previewUrl;
     }
     props.onSendMessage({
       from: 'me',
@@ -543,7 +689,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={props.onBack}
+            onClick={() => {
+              onMarkReadRef.current?.(props.threadId);
+              props.onBack();
+            }}
             aria-label="戻る"
             className="p-1.5 rounded-full hover:bg-[#F4F4F5] shrink-0"
           >
@@ -605,18 +754,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     isMe ? 'self-end' : 'self-start'
                   }`}
                 >
-                  {QUICK_REACTIONS.map((em) => {
-                    const active = myReactions[m.id] === em;
+                  {QUICK_REACTIONS.map((rx) => {
+                    const active = myReactions[m.id] === rx.key;
                     return (
                       <button
-                        key={em}
+                        key={rx.key}
                         type="button"
-                        onClick={() => toggleReaction(m.id, em)}
-                        className={`text-[15px] hover:scale-125 transition-transform px-1 rounded-full ${
+                        aria-label={rx.label}
+                        onClick={() => toggleReaction(m.id, rx.key)}
+                        className={`p-1.5 hover:scale-110 transition-transform rounded-full text-[#111111] ${
                           active ? 'bg-[#111111]/10 ring-1 ring-[#111111]' : ''
                         }`}
                       >
-                        {em}
+                        <AppIcon name={rx.icon} className="w-3.5 h-3.5" />
                       </button>
                     );
                   })}
@@ -642,7 +792,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 onClick={() => handleBubbleTap(m)}
                 className="max-w-[80%] select-none"
               >
-                {m.replyPreview && (
+                {m.replyPreview && m.replyPreview !== 'メディア' && (m.replyToId || m.replyPreview.length > 0) && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -661,16 +811,34 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
                 {m.mediaType === 'image' ? (
                   m.viewMode === 'keep' && m.mediaUrl ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void openMediaBubble(m);
-                      }}
-                      className="rounded-2xl overflow-hidden border border-[#E4E4E7] block max-w-[220px]"
-                    >
-                      <img src={m.mediaUrl} alt="送信画像" className="w-full max-h-[220px] object-cover" />
-                    </button>
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openMediaBubble(m);
+                        }}
+                        className="rounded-2xl overflow-hidden border border-[#E4E4E7] block max-w-[230px] bg-[#FFFFFF]"
+                      >
+                        <img
+                          src={m.mediaUrl}
+                          alt={m.fileName || '送信画像'}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full max-h-[240px] object-cover"
+                        />
+                      </button>
+                      <a
+                        href={m.mediaUrl}
+                        download={m.fileName || 'image.jpg'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-block text-[10px] font-semibold text-[#71717A] hover:text-[#111111] underline px-1"
+                      >
+                        画像を保存 ({formatFileSizeLabel(m.fileSize)})
+                      </a>
+                    </div>
                   ) : (
                     <button
                       type="button"
@@ -704,14 +872,72 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       </div>
                     </button>
                   )
+                ) : m.mediaType === 'video' ? (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="rounded-2xl overflow-hidden border border-[#E4E4E7] bg-[#09090B] max-w-[240px]"
+                  >
+                    {m.mediaUrl ? (
+                      <video
+                        src={m.mediaUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full max-h-[260px] object-contain bg-[#09090B]"
+                      />
+                    ) : null}
+                    <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[10px]">
+                      <span className="font-semibold text-[#111111] truncate">{m.fileName || '動画'}</span>
+                      {m.mediaUrl && (
+                        <a
+                          href={m.mediaUrl}
+                          download={m.fileName || 'video.mp4'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold text-[#111111] underline shrink-0"
+                        >
+                          保存
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ) : m.mediaType === 'audio' ? (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`p-2.5 rounded-2xl border space-y-1.5 max-w-[250px] ${
+                      isMe ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                      <span className="font-bold truncate inline-flex items-center gap-1">
+                        <AppIcon name="mic" className="w-3.5 h-3.5" />
+                        <span>{m.fileName || '音声ファイル'}</span>
+                      </span>
+                      <span className={`font-num text-[9.5px] shrink-0 ${isMe ? 'text-[#FFFFFF]/70' : 'text-[#71717A]'}`}>
+                        {formatFileSizeLabel(m.fileSize)}
+                      </span>
+                    </div>
+                    {m.mediaUrl && (
+                      <audio src={m.mediaUrl} controls preload="metadata" className="w-full h-8" />
+                    )}
+                  </div>
                 ) : m.mediaType === 'file' ? (
-                  <button
-                    type="button"
+                  <a
+                    href={m.mediaUrl || '#'}
+                    download={m.fileName || 'attachment'}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onClick={async (e) => {
                       e.stopPropagation();
-                      if (!m.mediaUrl) return;
-                      const url = await getChatMediaSignedUrl(m.mediaUrl);
-                      window.open(url, '_blank', 'noopener,noreferrer');
+                      if (!m.mediaUrl) {
+                        e.preventDefault();
+                        return;
+                      }
+                      if (!m.mediaUrl.startsWith('blob:') && !m.mediaUrl.startsWith('data:') && !m.mediaUrl.startsWith('http')) {
+                        e.preventDefault();
+                        const url = await getChatMediaSignedUrl(m.mediaUrl);
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                      }
                     }}
                     className={`px-3.5 py-2.5 rounded-2xl border flex items-center gap-2.5 text-left smooth-tap ${
                       isMe
@@ -730,10 +956,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     <div className="min-w-0">
                       <div className="text-[12px] font-bold truncate max-w-[170px]">{m.fileName || '添付ファイル'}</div>
                       <div className={`font-num text-[10px] ${isMe ? 'text-[#FFFFFF]/70' : 'text-[#71717A]'}`}>
-                        {formatFileSizeLabel(m.fileSize)} · ダウンロード
+                        {formatFileSizeLabel(m.fileSize)} · タップで開く/保存
                       </div>
                     </div>
-                  </button>
+                  </a>
                 ) : m.mediaType === 'voice' ? (
                   <div
                     className={`px-3 py-2 rounded-2xl border flex items-center gap-2.5 ${
@@ -752,7 +978,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         isMe ? 'bg-[#FFFFFF] text-[#111111]' : 'bg-[#111111] text-[#FFFFFF]'
                       }`}
                     >
-                      {playingVoiceId === m.id ? '❚❚' : '▶'}
+                      <AppIcon name={playingVoiceId === m.id ? 'pause' : 'play'} className="w-3 h-3" />
                     </button>
                     <div className="flex items-center gap-[2px] h-5">
                       {WAVE_BARS.map((h, idx) => (
@@ -793,7 +1019,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         }`}
                       >
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[12px] leading-none">📍</span>
+                          <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
                           <span className={`text-[10px] font-bold ${isMe ? 'text-[#A1A1AA]' : 'text-[#71717A]'}`}>
                             待ち合わせ場所
                           </span>
@@ -817,13 +1043,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                 : 'bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7]'
                             }`}
                           >
-                            <span>🗺️</span>
+                            <AppIcon name="map" className="w-3.5 h-3.5" />
                             <span>コマナビマップで確認</span>
                           </button>
                         )}
                         {!isMe && (
                           <div className="flex flex-wrap gap-1 pt-0.5">
-                            {['了解！そこへ向かいます 👍', '少し時間・場所を調整したいです'].map((replyText) => (
+                            {['了解！そこへ向かいます', '少し時間・場所を調整したいです'].map((replyText) => (
                               <button
                                 key={replyText}
                                 type="button"
@@ -858,6 +1084,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   <div className={`flex flex-wrap gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
                     {rxEntries.map(([em, count]) => {
                       const active = myReactions[m.id] === em;
+                      const iconName = LEGACY_REACTION_ICON[em] ?? 'heart';
                       return (
                         <button
                           key={em}
@@ -866,13 +1093,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             e.stopPropagation();
                             toggleReaction(m.id, em);
                           }}
-                          className={`px-1.5 py-0.5 rounded-full border text-[10px] font-num shadow-sm transition ${
+                          className={`px-1.5 py-0.5 rounded-full border text-[10px] font-num shadow-sm inline-flex items-center gap-1 transition ${
                             active
                               ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
                               : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
                           }`}
                         >
-                          {em} {count > 1 ? count : ''}
+                          <AppIcon name={iconName} className="w-3 h-3" />
+                          {count > 1 ? <span>{count}</span> : null}
                         </button>
                       );
                     })}
@@ -927,7 +1155,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           <div className="min-w-0 border-l-2 border-[#111111] pl-2">
             <div className="text-[10px] font-bold text-[#111111]">返信先</div>
             <div className="text-[11px] text-[#71717A] truncate">
-              {replyTarget.text || replyTarget.fileName || 'メディア'}
+              {getReplyPreviewText(replyTarget) || 'メッセージ'}
             </div>
           </div>
           <button
@@ -944,7 +1172,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       {spotDrawerOpen && (
         <div className="px-3 py-2.5 bg-[#FAFAFA] border-t border-[#E4E4E7] space-y-2 shrink-0 anim-fade">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-bold text-[#111111]">📍 待ち合わせ場所を提案</span>
+            <span className="text-[10.5px] font-bold text-[#111111] inline-flex items-center gap-1">
+              <AppIcon name="pin" className="w-3.5 h-3.5" />
+              <span>待ち合わせ場所を提案</span>
+            </span>
             <button type="button" onClick={() => setSpotDrawerOpen(false)} className="text-[11px] text-[#71717A] px-1">
               ✕
             </button>
@@ -1008,6 +1239,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             </button>
             <button
               type="button"
+              data-tutorial-target="tutorial-meetup-open-map"
               title="コマナビマップで正確なピンを指定"
               onClick={() => {
                 setPickedPin(defaultMapCenter);
@@ -1016,33 +1248,34 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               }}
               className="px-2.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#111111] text-[#111111] text-[10.5px] font-bold inline-flex items-center gap-1 shrink-0 smooth-tap"
             >
-              <span>🗺️</span>
+              <AppIcon name="map" className="w-3.5 h-3.5" />
               <span>地図</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Emoji Quick Picker */}
+      {/* Quick Illustrated Stamp Picker */}
       {emojiOpen && (
-        <div className="px-4 py-2 bg-[#FFFFFF] border-t border-[#E4E4E7] flex items-center justify-between gap-1 shrink-0">
-          {QUICK_EMOJIS.map((em) => (
+        <div className="px-3.5 py-2 bg-[#FFFFFF] border-t border-[#E4E4E7] flex items-center justify-between gap-1 overflow-x-auto no-scrollbar shrink-0">
+          {QUICK_STAMPS.map((st) => (
             <button
-              key={em}
+              key={st.label}
               type="button"
-              onClick={() => setText((prev) => prev + em)}
-              className="text-[18px] p-1 hover:scale-110 transition-transform"
+              onClick={() => setText((prev) => `${prev}${prev ? ' ' : ''}${st.insertText}`)}
+              className="px-2 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] text-[10px] font-bold text-[#111111] inline-flex items-center gap-1 shrink-0 smooth-tap"
             >
-              {em}
+              <AppIcon name={st.icon} className="w-3 h-3" />
+              <span>{st.label}</span>
             </button>
           ))}
         </div>
       )}
 
       {/* Instagram + Telegram Hybrid Pill Input Bar */}
-      <div className="px-3 py-2.5 border-t border-[#E4E4E7] bg-[#FFFFFF] shrink-0">
-        <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePickPhoto} />
-        <input ref={fileInputRef} type="file" className="hidden" onChange={handlePickFile} />
+      <div className="px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] sm:pb-2.5 border-t border-[#E4E4E7] bg-[#FFFFFF] shrink-0">
+        <input ref={photoInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} className="hidden" onChange={handlePickPhoto} />
+        <input ref={fileInputRef} type="file" accept={CHAT_ATTACHMENT_ACCEPT} className="hidden" onChange={handlePickFile} />
 
         {recording ? (
           <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-full bg-[#F4F4F5] border border-[#E4E4E7]">
@@ -1147,7 +1380,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 type="button"
                 onClick={() => handleSendText()}
                 aria-label="送信"
-                className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0 transition-all smooth-tap"
+                className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
               >
                 <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="12" y1="19" x2="12" y2="5" />
@@ -1159,7 +1392,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 type="button"
                 onClick={() => void startVoiceRecording()}
                 aria-label="ボイスメッセージ"
-                className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 transition-all smooth-tap"
+                className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
               >
                 <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
@@ -1172,25 +1405,62 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         )}
       </div>
 
-      {/* Pre-Send Photo Mode Selector (3 Modes) */}
+      {/* Pre-Send Photo Mode Selector (Pure White Theme Matching Messages UI) */}
       {pendingPhoto && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 bg-[#09090B] text-[#FFFFFF] flex flex-col justify-between p-4">
-            <div className="flex items-center justify-between">
+          <div className="absolute inset-0 z-50 bg-[#FFFFFF] text-[#111111] flex flex-col justify-between p-4">
+            <div className="flex items-center justify-between pb-2 border-b border-[#E4E4E7]">
               <button
                 type="button"
                 onClick={() => setPendingPhoto(null)}
-                className="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[13px] font-bold"
+                className="w-8 h-8 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[13px] font-bold flex items-center justify-center smooth-tap"
               >
                 ✕
               </button>
-              <span className="text-[12px] font-bold">送信設定を選択</span>
+              <span className="text-[13px] font-bold text-[#111111]">送信設定を選択</span>
               <div className="w-8" />
             </div>
-            <div className="flex-1 my-3 rounded-3xl overflow-hidden flex items-center justify-center bg-[#18181B]">
-              <img src={pendingPhoto.previewUrl} alt="プレビュー" className="max-h-full max-w-full object-contain" />
+            <div className="flex-1 my-3 rounded-3xl overflow-hidden flex items-center justify-center bg-[#F4F4F5] border border-[#E4E4E7] p-2">
+              <img src={pendingPhoto.previewUrl} alt="プレビュー" className="max-h-full max-w-full object-contain rounded-2xl" />
             </div>
             <div className="space-y-2.5">
+              {/* 2-Tier WebP Quality Selector (Standard vs HD — Light Card / Black Active) */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7]">
+                {(
+                  [
+                    { id: 'standard' as const, label: '標準画質 (軽量)', sub: '最大200KB · WebP最適化' },
+                    { id: 'hd' as const, label: '高画質 (ノート/板書)', sub: '最大500KB · 文字くっきり' },
+                  ] as const
+                ).map((q) => {
+                  const selected = pendingQualityMode === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setPendingQualityMode(q.id)}
+                      className={`py-2 px-2.5 rounded-xl text-left transition ${
+                        selected
+                          ? 'bg-[#111111] text-[#FFFFFF] shadow-sm'
+                          : 'bg-transparent text-[#3F3F46] hover:bg-[#FFFFFF]/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10.5px] font-bold leading-tight">{q.label}</span>
+                        {selected && (
+                          <span className="text-[9.5px] font-bold text-[#10B981] shrink-0">✓</span>
+                        )}
+                      </div>
+                      <div
+                        className={`text-[9px] mt-0.5 ${
+                          selected ? 'text-[#D4D4D8]' : 'text-[#71717A]'
+                        }`}
+                      >
+                        {q.sub}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {[
                   { id: 'once' as const, label: '1回のみ表示' },
@@ -1203,21 +1473,33 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     onClick={() => setPendingViewMode(opt.id)}
                     className={`py-2 px-2 rounded-2xl text-[10.5px] font-bold border transition ${
                       pendingViewMode === opt.id
-                        ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#111111]'
-                        : 'bg-[#18181B] border-[#3F3F46] text-[#E4E4E7]'
+                        ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                        : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:border-[#111111]'
                     }`}
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
+              {photoUploadError && (
+                <div className="px-3 py-2 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[10.5px] text-[#B91C1C] flex items-center justify-between gap-2">
+                  <span className="truncate">{photoUploadError}</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleSendPendingPhoto()}
+                    className="shrink-0 px-2.5 py-1 rounded-xl bg-[#111111] text-[#FFFFFF] font-bold text-[10px]"
+                  >
+                    再試行
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 disabled={uploading}
                 onClick={() => void handleSendPendingPhoto()}
-                className="w-full py-3 rounded-2xl bg-[#FFFFFF] text-[#111111] text-[13px] font-bold smooth-tap"
+                className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap disabled:opacity-60"
               >
-                {uploading ? '送信中...' : '送信する'}
+                {uploading ? '最適化・送信中...' : '送信する'}
               </button>
             </div>
           </div>
@@ -1235,14 +1517,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               onPointerUp={() => setViewerPaused(false)}
               onPointerLeave={() => setViewerPaused(false)}
               onPointerCancel={() => setViewerPaused(false)}
-              className="relative w-full h-full bg-[#09090B] text-[#FFFFFF] flex flex-col justify-between p-4 select-none will-change-transform"
+              className="relative w-full h-full bg-[#09090B] text-[#FFFFFF] flex flex-col justify-between p-4 select-none"
             >
               <div className="space-y-2 pt-1">
                 {viewer.viewMode !== 'keep' && (
                   <div className="w-full h-[2px] rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(255,255,255,0.28)' }}>
                     <div
-                      className="h-full bg-[#FFFFFF] transition-all duration-1000 ease-linear"
-                      style={{ width: `${Math.max(0, Math.min(100, viewer.secLeft * 10))}%` }}
+                      className="h-full w-full origin-left bg-[#FFFFFF] transition-transform duration-1000 ease-linear"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, (viewer.secLeft * 10) / 100))})` }}
                     />
                   </div>
                 )}
@@ -1276,16 +1558,22 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         </ModalPortal>
       )}
 
-      {/* KomaNavi Map Pin Picker Modal (Search Nearby Places + Direct Map Tap) */}
+      {/* KomaNavi Map Meetup Pin Picker Modal (Vertical/horizontal swipe pans map; close via ✕ button only) */}
       {mapPickerOpen && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div onClick={() => setMapPickerOpen(false)} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px]" />
-            <div className="relative w-full max-w-[430px] max-h-[90dvh] overflow-y-auto no-scrollbar bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-2.5 shadow-2xl anim-up">
-              <div className="flex items-center justify-between gap-2">
+            <div onClick={() => setMapPickerOpen(false)} className="absolute inset-0 bg-[#111111]/45 anim-fade" />
+            <div
+              data-no-chapter-swipe="strict"
+              className="relative w-full max-w-[430px] max-h-[90dvh] flex flex-col overflow-hidden bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-2.5 shadow-2xl anim-up"
+            >
+              <div className="flex items-center justify-between gap-2 shrink-0">
                 <div>
-                  <h4 className="text-[14px] font-bold text-[#111111]">📍 コマナビマップで待ち合わせ位置を指定</h4>
-                  <p className="text-[10.5px] text-[#71717A]">周辺スポット検索または地図タップでピンを指定</p>
+                  <h4 className="text-[14px] font-bold text-[#111111] flex items-center gap-1.5">
+                    <AppIcon name="pin" className="w-4 h-4 shrink-0" />
+                    <span>コマナビマップで待ち合わせ位置を指定</span>
+                  </h4>
+                  <p className="text-[10.5px] text-[#71717A]">半径1km圏内で上下左右スワイプ・拡大・ピン設定が可能です</p>
                 </div>
                 <button
                   type="button"
@@ -1297,113 +1585,165 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               </div>
 
               {/* Nearby Place Search inside Campus Radius */}
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={placeSearchQuery}
-                    onChange={(e) => setPlaceSearchQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        void handleSearchMapPlaces();
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2.5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={placeSearchQuery}
+                      onChange={(e) => setPlaceSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleSearchMapPlaces();
+                        }
+                      }}
+                      placeholder="周辺検索（例：スターバックス・図書館・駅）"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] focus:border-[#111111] text-[11.5px] text-[#111111] outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={placeSearching}
+                      onClick={() => void handleSearchMapPlaces()}
+                      className="px-3.5 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+                    >
+                      {placeSearching ? '検索中' : '検索'}
+                    </button>
+                  </div>
+                  {placeSearchResults.length > 0 && (
+                    <div className="max-h-[115px] overflow-y-auto no-scrollbar space-y-1 p-1 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                      {placeSearchResults.map((res) => (
+                        <button
+                          key={res.id}
+                          type="button"
+                          onClick={() => {
+                            setPickedPin([res.lat, res.lng]);
+                            setPickedPinLabel(res.name.slice(0, 40));
+                            meetupPickerMapRef.current?.panTo(res.lat, res.lng);
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between gap-2 text-left smooth-tap"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-[#111111] truncate inline-flex items-center gap-1">
+                              <AppIcon name="pin" className="w-3 h-3 shrink-0" />
+                              <span className="truncate">{res.name}</span>
+                            </div>
+                            <div className="text-[9.5px] text-[#71717A] truncate">{res.subtitle}</div>
+                          </div>
+                          <span className="font-num text-[9.5px] font-semibold text-[#71717A] shrink-0">
+                            約{res.distanceMeters}m
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  data-no-chapter-swipe="strict"
+                  style={{ touchAction: 'none' }}
+                  className="relative w-full h-[240px] rounded-2xl overflow-hidden border border-[#E4E4E7]"
+                >
+                  <CampusMapAdapter
+                    ref={meetupPickerMapRef}
+                    center={defaultMapCenter}
+                    totalRadiusMeters={1000}
+                    campusEdgeRadiusMeters={1000}
+                    radiusMeters={1000}
+                    locationSharing={false}
+                    pins={[]}
+                    activePinId={null}
+                    pickerPin={pickedPin}
+                    freeZoom
+                    initialZoom={16}
+                    onMapClick={(lat, lng) => {
+                      const dLatM = (lat - defaultMapCenter[0]) * 111320;
+                      const dLngM =
+                        (lng - defaultMapCenter[1]) * 111320 * Math.max(0.25, Math.cos((defaultMapCenter[0] * Math.PI) / 180));
+                      const distM = Math.hypot(dLatM, dLngM);
+                      if (distM > 1000) {
+                        const ratio = 1000 / distM;
+                        const clampedLat = defaultMapCenter[0] + (lat - defaultMapCenter[0]) * ratio;
+                        const clampedLng = defaultMapCenter[1] + (lng - defaultMapCenter[1]) * ratio;
+                        setPickedPin([clampedLat, clampedLng]);
+                        props.onToast?.('待ち合わせ地点はキャンパス半径1km以内に収めています');
+                      } else {
+                        setPickedPin([lat, lng]);
                       }
                     }}
-                    placeholder="周辺検索（例：スターバックス・図書館・駅）"
-                    className="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] focus:border-[#111111] text-[11.5px] text-[#111111] outline-none"
+                    onSelectPin={() => {}}
+                  />
+                  <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1">
+                    <button
+                      type="button"
+                      aria-label="マップを拡大"
+                      onClick={() => meetupPickerMapRef.current?.zoomIn()}
+                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center"
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="マップを縮小"
+                      onClick={() => meetupPickerMapRef.current?.zoomOut()}
+                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center"
+                    >
+                      −
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={pickedPinLabel}
+                    onChange={(e) => setPickedPinLabel(e.target.value)}
+                    maxLength={40}
+                    placeholder="場所名を入力（検索選択で自動入力されます）"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] focus:border-[#111111] text-[12px] text-[#111111] outline-none"
                   />
                   <button
                     type="button"
-                    disabled={placeSearching}
-                    onClick={() => void handleSearchMapPlaces()}
-                    className="px-3.5 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+                    data-tutorial-target="tutorial-meetup-send-btn"
+                    onClick={() => {
+                      const label = pickedPinLabel.trim() || 'マップ指定の待ち合わせ場所';
+                      props.onSendMessage({
+                        from: 'me',
+                        text: buildMeetupText(label, pickedPin),
+                        mediaType: 'text',
+                      });
+                      setPickedPinLabel('');
+                      setPlaceSearchQuery('');
+                      setPlaceSearchResults([]);
+                      setCustomSpotDraft('');
+                      setMapPickerOpen(false);
+                      setSpotDrawerOpen(false);
+                    }}
+                    className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
                   >
-                    {placeSearching ? '検索中' : '検索'}
+                    この待ち合わせ場所を送信する
                   </button>
                 </div>
-                {placeSearchResults.length > 0 && (
-                  <div className="max-h-[115px] overflow-y-auto no-scrollbar space-y-1 p-1 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                    {placeSearchResults.map((res) => (
-                      <button
-                        key={res.id}
-                        type="button"
-                        onClick={() => {
-                          setPickedPin([res.lat, res.lng]);
-                          setPickedPinLabel(res.name.slice(0, 40));
-                        }}
-                        className="w-full px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between gap-2 text-left smooth-tap"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-bold text-[#111111] truncate">📍 {res.name}</div>
-                          <div className="text-[9.5px] text-[#71717A] truncate">{res.subtitle}</div>
-                        </div>
-                        <span className="font-num text-[9.5px] font-semibold text-[#71717A] shrink-0">
-                          約{res.distanceMeters}m
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="w-full h-[230px] rounded-2xl overflow-hidden border border-[#E4E4E7]">
-                <CampusMapAdapter
-                  center={pickedPin}
-                  totalRadiusMeters={1000}
-                  campusEdgeRadiusMeters={400}
-                  radiusMeters={1000}
-                  locationSharing={false}
-                  pins={[]}
-                  activePinId={null}
-                  pickerPin={pickedPin}
-                  onMapClick={(lat, lng) => setPickedPin([lat, lng])}
-                  onSelectPin={() => {}}
-                />
-              </div>
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  value={pickedPinLabel}
-                  onChange={(e) => setPickedPinLabel(e.target.value)}
-                  maxLength={40}
-                  placeholder="場所名を入力（検索選択で自動入力されます）"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] focus:border-[#111111] text-[12px] text-[#111111] outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const label = pickedPinLabel.trim() || 'マップ指定の待ち合わせ場所';
-                    props.onSendMessage({
-                      from: 'me',
-                      text: buildMeetupText(label, pickedPin),
-                      mediaType: 'text',
-                    });
-                    setPickedPinLabel('');
-                    setPlaceSearchQuery('');
-                    setPlaceSearchResults([]);
-                    setCustomSpotDraft('');
-                    setMapPickerOpen(false);
-                    setSpotDrawerOpen(false);
-                  }}
-                  className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
-                >
-                  この待ち合わせ場所を送信する
-                </button>
               </div>
             </div>
           </div>
         </ModalPortal>
       )}
 
-      {/* Meetup Pin Viewer Modal (KomaNavi Map) */}
+      {/* Meetup Pin Viewer Modal (KomaNavi Map — vertical swipe pans map, does not close modal) */}
       {viewingMeetupPin && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div onClick={() => setViewingMeetupPin(null)} className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px]" />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-3 shadow-2xl anim-up">
+            <div onClick={() => setViewingMeetupPin(null)} className="absolute inset-0 bg-[#111111]/45 anim-fade" />
+            <div
+              data-no-chapter-swipe="strict"
+              className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-3 shadow-2xl anim-up"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[10px] font-bold text-[#71717A]">📍 待ち合わせスポット</div>
+                  <div className="text-[10px] font-bold text-[#71717A] flex items-center gap-1">
+                    <AppIcon name="pin" className="w-3 h-3" />
+                    <span>待ち合わせスポット（1km圏内）</span>
+                  </div>
                   <h4 className="text-[14px] font-bold text-[#111111]">{viewingMeetupPin.label}</h4>
                 </div>
                 <button
@@ -1414,26 +1754,78 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   ✕
                 </button>
               </div>
-              <div className="w-full h-[260px] rounded-2xl overflow-hidden border border-[#E4E4E7]">
-                <CampusMapAdapter
-                  center={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
-                  totalRadiusMeters={1000}
-                  campusEdgeRadiusMeters={400}
-                  radiusMeters={1000}
-                  locationSharing={false}
-                  pins={[]}
-                  activePinId={null}
-                  pickerPin={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
-                  onSelectPin={() => {}}
-                />
+              <div className="space-y-3">
+                <div
+                  data-no-chapter-swipe="strict"
+                  className="relative w-full h-[268px] rounded-2xl overflow-hidden border border-[#E4E4E7]"
+                >
+                  <CampusMapAdapter
+                    ref={meetupViewerMapRef}
+                    center={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
+                    totalRadiusMeters={1000}
+                    campusEdgeRadiusMeters={1000}
+                    radiusMeters={1000}
+                    locationSharing={false}
+                    pins={[]}
+                    activePinId={null}
+                    pickerPin={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
+                    freeZoom
+                    initialZoom={16}
+                    onSelectPin={() => {}}
+                  />
+                  <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1">
+                    <button
+                      type="button"
+                      aria-label="ピン位置へ戻る"
+                      onClick={() => meetupViewerMapRef.current?.panTo(viewingMeetupPin.lat, viewingMeetupPin.lng)}
+                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] shadow-md flex items-center justify-center smooth-tap"
+                    >
+                      <AppIcon name="pin" className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="マップを拡大"
+                      onClick={() => meetupViewerMapRef.current?.zoomIn()}
+                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="マップを縮小"
+                      onClick={() => meetupViewerMapRef.current?.zoomOut()}
+                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
+                    >
+                      −
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setViewingMeetupPin(null)}
+                    className="py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[12px] font-bold smooth-tap"
+                  >
+                    閉じる
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const { lat, lng, label } = viewingMeetupPin;
+                      const isApple = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+                      const queryText = encodeURIComponent(label || `${lat},${lng}`);
+                      const externalUrl = isApple
+                        ? `https://maps.apple.com/?ll=${lat},${lng}&q=${queryText}`
+                        : `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+                      window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                    }}
+                    className="py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                  >
+                    <AppIcon name="map" className="w-3.5 h-3.5" />
+                    <span>地図アプリで開く</span>
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setViewingMeetupPin(null)}
-                className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
-              >
-                閉じる
-              </button>
             </div>
           </div>
         </ModalPortal>

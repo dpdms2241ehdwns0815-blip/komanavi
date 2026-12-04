@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '';
-    const ocrModel = Deno.env.get('GEMINI_OCR_MODEL') ?? 'gemini-3-flash-preview';
+    const ocrModel = Deno.env.get('GEMINI_OCR_MODEL') ?? 'gemini-3.5-flash-lite';
 
     if (!supabaseUrl || !serviceRoleKey) {
       return jsonResponse({ ok: false, error: 'Supabaseサーバー設定が未完了です。' }, 500);
@@ -219,11 +219,12 @@ Deno.serve(async (req) => {
         ],
         generationConfig: {
           responseMimeType: 'application/json',
-          temperature: 0.1,
+          temperature: 0.05,
           maxOutputTokens: 2048,
         },
       },
-      [ocrModel]
+      [ocrModel, 'gemini-flash-lite-latest', 'gemini-3.6-flash'],
+      { fastTier: true }
     );
 
     if (!aiResult.ok) {

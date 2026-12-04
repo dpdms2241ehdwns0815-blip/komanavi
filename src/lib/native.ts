@@ -3,9 +3,9 @@ import { Camera } from '@capacitor/camera';
 import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
-import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { hapticLight } from '@/lib/haptics';
 import type { TimetableCourse } from '@/types/komanavi';
 
 export type OsPermissionKey = 'location' | 'push' | 'camera' | 'clipboard' | 'calendar';
@@ -187,12 +187,7 @@ export async function requestRealOsPermission(
 
 /** Triggers light native haptic feedback on iOS/Android when available. */
 export async function triggerLightHaptic(): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
-  try {
-    await Haptics.impact({ style: ImpactStyle.Light });
-  } catch {
-    // Haptics may be unavailable on emulators or unsupported devices
-  }
+  await hapticLight();
 }
 
 export function isNativeRuntime(): boolean {
@@ -597,4 +592,90 @@ export function startCampusGeofenceWatch(params: {
       navigator.geolocation.clearWatch(watchId);
     }
   };
+}
+
+/**
+ * Subscribes to foreground resume across browser visibility/focus and Capacitor native App state.
+ */
+export function subscribeForegroundResume(onResume: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  let disposed = false;
+  const trigger = () => {
+    if (!disposed) onResume();
+  };
+  const onVis = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') trigger();
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVis);
+  }
+  window.addEventListener('focus', trigger);
+
+  let removeNative: (() => Promise<void>) | null = null;
+  if (Capacitor.isNativePlatform()) {
+    void App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) trigger();
+    })
+      .then((handle) => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          removeNative = () => handle.remove();
+        }
+      })
+      .catch(() => {
+        // Ignore if native listener is unavailable
+      });
+  }
+
+  return () => {
+    disposed = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVis);
+    }
+    window.removeEventListener('focus', trigger);
+    if (removeNative) {
+      void removeNative().catch(() => {});
+    }
+  };
+}
+
+/**
+ * Persists a lightweight snapshot of the active timetable plan for Capacitor/Widget extensions
+ * and notifies listeners immediately after atomic timetable replacement.
+ */
+export function syncTimetableWidgetSnapshot(params: {
+  universityName: string;
+  activePlan: string;
+  courses: Array<{
+    id: string;
+    day: number;
+    period: number;
+    name: string;
+    room: string;
+    prof: string;
+    credits: number;
+  }>;
+}): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload = {
+      updatedAt: new Date().toISOString(),
+      universityName: params.universityName,
+      activePlan: params.activePlan,
+      courses: params.courses.map((c) => ({
+        id: c.id,
+        day: c.day,
+        period: c.period,
+        name: c.name,
+        room: c.room,
+        prof: c.prof,
+        credits: c.credits,
+      })),
+    };
+    window.localStorage.setItem('komanavi_widget_timetable_snapshot_v1', JSON.stringify(payload));
+    window.dispatchEvent(new CustomEvent('komanavi-timetable-widget-sync', { detail: payload }));
+  } catch {
+    // Ignore storage quota errors
+  }
 }

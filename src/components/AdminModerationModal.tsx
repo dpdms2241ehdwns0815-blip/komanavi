@@ -17,7 +17,9 @@ import {
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { ModalPortal } from '@/components/ModalPortal';
+import { AppIcon } from '@/components/AppIcon';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 
 interface TakedownReportRow {
   id: string;
@@ -59,6 +61,7 @@ export function AdminModerationModal({
   onClose,
 }: AdminModerationModalProps) {
   const swipe = useSwipeToClose({ onClose });
+  const tabDrag = useHorizontalDragScroll();
   useOverlayLock(true, onClose);
   const [section, setSection] = useState<'reports' | 'id_verify' | 'commercial'>('id_verify');
   const [filter, setFilter] = useState<'pending' | 'resolved' | 'rejected'>('pending');
@@ -253,14 +256,14 @@ export function AdminModerationModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px] anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
           role="dialog"
           aria-modal="true"
           aria-label="運営モデレーション"
-          className="relative w-full max-w-[430px] h-[86dvh] sm:h-[710px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 flex flex-col anim-up will-change-transform"
+          className="relative w-full max-w-[430px] h-[86dvh] sm:h-[710px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 flex flex-col anim-up"
         >
           <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 shrink-0 cursor-grab" />
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E4E4E7] shrink-0">
@@ -277,7 +280,7 @@ export function AdminModerationModal({
             </button>
           </div>
 
-          <div className="flex gap-1.5 pt-3 shrink-0 overflow-x-auto no-scrollbar">
+          <div {...tabDrag.handlers} className="flex gap-1.5 pt-3 shrink-0 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
             {[
               { id: 'id_verify' as const, label: `本人確認審査 (${idRows.length})` },
               { id: 'reports' as const, label: '申告キュー' },
@@ -299,7 +302,7 @@ export function AdminModerationModal({
           </div>
 
           {feedback && (
-            <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-[11px] font-bold shrink-0">
+            <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[11px] font-bold shrink-0">
               {feedback}
             </div>
           )}
@@ -337,7 +340,7 @@ export function AdminModerationModal({
                     <span className="text-[12px] font-bold text-[#111111]">現在の動作モード</span>
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                        commercialReady ? 'bg-[#10B981] text-[#FFFFFF]' : 'bg-[#111111] text-[#FFFFFF]'
+                        commercialReady ? 'bg-[#FFFFFF] border border-[#111111] text-[#111111]' : 'bg-[#111111] text-[#FFFFFF]'
                       }`}
                     >
                       {commercialReady ? '商用リリースモード ON' : 'MVP先行公開モード（広告・課金非表示）'}
@@ -358,8 +361,8 @@ export function AdminModerationModal({
                     <span
                       className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 border ${
                         item.ok
-                          ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                          : 'bg-[#FEF9C3] border-[#FDE047] text-[#854D0E]'
+                          ? 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
+                          : 'bg-[#F4F4F5] border-[#D4D4D8] text-[#52525B]'
                       }`}
                     >
                       {item.status}
@@ -412,9 +415,10 @@ export function AdminModerationModal({
                             type="button"
                             disabled={loadingPreviewId === row.id}
                             onClick={() => void handleLoadIdImage(row)}
-                            className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
+                            className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] hover:border-[#111111] inline-flex items-center gap-1 smooth-tap"
                           >
-                            {loadingPreviewId === row.id ? '署名付きURLを取得中...' : '🔐 提出画像を表示（マスター管理者のみ）'}
+                            <AppIcon name="lock" className="w-3 h-3" />
+                            <span>{loadingPreviewId === row.id ? '署名付きURLを取得中...' : '提出画像を表示（マスター管理者のみ）'}</span>
                           </button>
                         )}
                       </div>

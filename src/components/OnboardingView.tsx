@@ -14,6 +14,7 @@ import {
 } from '@/lib/native';
 import {
   checkAccountDeletionCooldown,
+  isExperimentalTestEmail,
   isMasterUniversityEmail,
   MASTER_UNIVERSITY_EMAIL,
   OTP_LENGTH,
@@ -25,10 +26,12 @@ import {
 } from '@/lib/komanaviService';
 import { LegalCenterModal } from '@/components/LegalCenterModal';
 import { ModalPortal } from '@/components/ModalPortal';
+import { AppIcon } from '@/components/AppIcon';
+import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWidget';
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import type { UniversityName } from '@/types/komanavi';
+import type { AccountRoleMode, UniversityName } from '@/types/komanavi';
 
 interface OnboardingViewProps {
   uni: UniversityName;
@@ -38,6 +41,8 @@ interface OnboardingViewProps {
   nickname: string;
   faculty: string;
   year: string;
+  accountRoleMode?: AccountRoleMode;
+  onChangeAccountRoleMode?: (mode: AccountRoleMode) => void;
   permPush: boolean;
   permLocation: boolean;
   permClipboard: boolean;
@@ -77,6 +82,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   const [otpDeliveryHint, setOtpDeliveryHint] = useState<string | null>(null);
   const [otp, setOtp] = useState('');
   const [resendLeft, setResendLeft] = useState(0);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [nicknameError, setNicknameError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -208,7 +214,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     setOtpSending(true);
     setOtpVerified(false);
     setOtpError(null);
-    const res = await requestUniversityEmailOtp(props.email.trim(), props.uni);
+    const res = await requestUniversityEmailOtp(props.email.trim(), props.uni, turnstileToken);
     setOtpSending(false);
     if (!res.ok) {
       setOtpError(res.error ?? '認証メールの送信に失敗しました。');
@@ -254,7 +260,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         setOtpError(`退会後30日間は新規再登録できません（残り${cd.daysLeft ?? 30}日）。既存アカウントを復旧する場合は下のボタンを押してください。`);
         return;
       }
-      const res = await requestUniversityEmailOtp(props.email.trim(), props.uni);
+      const res = await requestUniversityEmailOtp(props.email.trim(), props.uni, turnstileToken);
       setOtpSending(false);
       if (!res.ok) {
         setOtpError(res.error ?? '認証メールの送信に失敗しました。');
@@ -342,7 +348,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           {[1, 2, 3, 4].map((s) => (
             <div
               key={s}
-              className={`h-1 flex-1 rounded-full transition-all duration-300 ${
+              className={`h-1 flex-1 rounded-full transition-[transform,background-color] duration-300 ${
                 s <= step ? 'bg-[#111111] komanavi-step-active' : 'bg-[#E4E4E7] komanavi-step-idle'
               }`}
             />
@@ -387,8 +393,8 @@ export function OnboardingView(props: OnboardingViewProps) {
               const targetLabel = waitlisted ? waitlisted.name : uniQuery.trim();
               return (
                 <div className="flex-1 flex flex-col items-center justify-center p-5 my-2 rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-3 anim-pop">
-                  <div className="w-11 h-11 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center text-[20px]">
-                    🏫
+                  <div className="w-11 h-11 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center text-[#111111]">
+                    <AppIcon name="school" className="w-5 h-5" />
                   </div>
                   <div>
                     <div className="text-[14px] font-bold text-[#111111]">
@@ -410,7 +416,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     )}
                   </div>
                   {requestedWaitlist === targetLabel ? (
-                    <span className="px-3.5 py-1.5 rounded-full bg-[#10B981]/12 border border-[#10B981]/35 text-[11px] font-bold text-[#065F46]">
+                    <span className="text-[11.5px] font-semibold text-[#111111]">
                       ✓ アップデート要望を受け付けました
                     </span>
                   ) : (
@@ -538,6 +544,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             />
             {props.email.includes('@') &&
               !isMasterUniversityEmail(props.email) &&
+              !isExperimentalTestEmail(props.email) &&
               !props.email.toLowerCase().includes('.ac.jp') &&
               !props.email.toLowerCase().includes('.edu') && (
                 <div className="mt-1.5 text-[10.5px] text-[#92400E] bg-[#FEF9C3]/70 border border-[#FDE047] rounded-xl px-2.5 py-1.5">
@@ -545,8 +552,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                 </div>
               )}
             {isMasterUniversityEmail(props.email) && (
-              <div className="mt-2 p-2.5 rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 flex items-center justify-between gap-2 anim-fade">
-                <span className="text-[10.5px] font-bold text-[#065F46]">
+              <div className="mt-2 p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 anim-fade">
+                <span className="text-[10.5px] font-bold text-[#111111]">
                   マスターメール認識（全大学対応）
                 </span>
                 <button
@@ -566,6 +573,14 @@ export function OnboardingView(props: OnboardingViewProps) {
             )}
           </div>
 
+          {isTurnstileConfigured() && !otpSent && (
+            <TurnstileWidget
+              action="auth_otp"
+              theme="light"
+              onToken={setTurnstileToken}
+            />
+          )}
+
           {otpDeliveryHint && (
             <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#111111]">
               {otpDeliveryHint}
@@ -579,9 +594,10 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <button
                   type="button"
                   onClick={() => void tryClipboardAutoPaste()}
-                  className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
+                  className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] inline-flex items-center gap-1 smooth-tap"
                 >
-                  📋 貼り付け
+                  <AppIcon name="clipboard" className="w-3 h-3" />
+                  <span>貼り付け</span>
                 </button>
               </div>
               <input
@@ -678,7 +694,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   pickerOpen ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
                 }`}
               >
-                35種から選ぶ {pickerOpen ? '∧' : '∨'}
+                アバター一覧 {pickerOpen ? '∧' : '∨'}
               </button>
               <label className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[11px] font-semibold cursor-pointer smooth-tap">
                 写真アップロード
@@ -782,6 +798,36 @@ export function OnboardingView(props: OnboardingViewProps) {
                 </select>
               </div>
             </div>
+
+            {props.onChangeAccountRoleMode && (
+              <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#111111]">利用区分（登録後の変更は再認証が必要です）</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: 'student' as const, label: '在学生（キャンパス・コマ友）' },
+                    { id: 'obog' as const, label: 'OB・OG（卒業生キャリア）' },
+                  ].map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => props.onChangeAccountRoleMode?.(r.id)}
+                      className={`py-2 px-2.5 rounded-xl border text-[10.5px] font-bold transition ${
+                        (props.accountRoleMode ?? 'student') === r.id
+                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                          : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#52525B]'
+                      }`}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-[#71717A] leading-snug">
+                  安全保護のため、在学生とOB・OGの学内コミュニティ・募集区分は完全に分離されます。
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

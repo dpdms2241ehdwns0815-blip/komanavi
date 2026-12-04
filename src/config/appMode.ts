@@ -12,9 +12,27 @@
  */
 export const APP_COMMERCIAL_CONFIG = {
   commercialEnabled: false,
+  nonProfitDefault: true,
 } as const;
 
+let emergencyReadOnlyRuntimeOverride: boolean | null = null;
+
+export function isNonProfitMode(): boolean {
+  if (process.env.NEXT_PUBLIC_NONPROFIT_MODE === 'false') return false;
+  return APP_COMMERCIAL_CONFIG.nonProfitDefault;
+}
+
+export function isEmergencyReadOnlyMode(): boolean {
+  if (emergencyReadOnlyRuntimeOverride !== null) return emergencyReadOnlyRuntimeOverride;
+  return process.env.NEXT_PUBLIC_EMERGENCY_READONLY_MODE === 'true';
+}
+
+export function setEmergencyReadOnlyOverride(enabled: boolean | null): void {
+  emergencyReadOnlyRuntimeOverride = enabled;
+}
+
 export function isCommercialMode(): boolean {
+  if (isNonProfitMode()) return false;
   if (process.env.NEXT_PUBLIC_COMMERCIAL_MODE === 'true') {
     return true;
   }

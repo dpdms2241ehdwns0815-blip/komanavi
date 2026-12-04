@@ -32,7 +32,7 @@ export function ConfirmDialog({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[80] flex items-center justify-center p-5">
-        <div onClick={onCancel} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px] anim-fade" />
+        <div onClick={onCancel} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           role="dialog"
           aria-modal="true"

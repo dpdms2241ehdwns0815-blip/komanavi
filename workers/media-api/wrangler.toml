@@ -1,0 +1,25 @@
+name = "komanavi-media-api"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+# Public media bucket (avatars, board posts, course notes — Zero Egress via public R2 domain)
+[[r2_buckets]]
+binding = "R2_MEDIA"
+bucket_name = "komanavi-media"
+
+# Private chat media bucket (NEVER publicly exposed; accessed ONLY via GET /media/chat/{key})
+[[r2_buckets]]
+binding = "R2_CHAT_PRIVATE"
+bucket_name = "komanavi-chat-private"
+
+# Note: R2_BUCKET_RAW (komanavi-raw-syllabi) is strictly excluded from Workers bindings.
+
+[triggers]
+# Weekly orphan (pending > 24h) and deleted object cleanup — Sunday 03:00 UTC
+crons = ["0 3 * * SUN"]
+
+[vars]
+R2_BUCKET_MEDIA = "komanavi-media"
+R2_BUCKET_CHAT_PRIVATE = "komanavi-chat-private"
+ALLOWED_ORIGINS = "https://komanavi.app,http://localhost:3000,capacitor://localhost,http://localhost"

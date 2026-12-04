@@ -18,6 +18,8 @@ export interface LiveLocationPingRow {
   updated_at: string;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function upsertCampusLocationPing(params: {
   userId: string;
   universityId: string;
@@ -29,8 +31,10 @@ export async function upsertCampusLocationPing(params: {
   radiusMeters: number;
   statusText?: string;
 }): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
   try {
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session || sess.session.user.id !== params.userId) return;
     await supabase.from('location_pings').upsert({
       user_id: params.userId,
       university_id: params.universityId,
@@ -51,8 +55,10 @@ export async function upsertCampusLocationPing(params: {
 }
 
 export async function clearCampusLocationPing(userId: string): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !userId) return;
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return;
   try {
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session || sess.session.user.id !== userId) return;
     await supabase.from('location_pings').update({ is_sharing: false }).eq('user_id', userId);
   } catch {
     // Ignore
@@ -67,11 +73,14 @@ export async function fetchLiveCampusPings(
   try {
     const { data, error } = await supabase
       .from('location_pings')
-      .select('*')
+      .select(
+        'user_id, university_id, campus_name, nickname, doodle_idx, lat, lng, radius_meters, status_text, is_sharing, updated_at'
+      )
       .eq('university_id', universityId)
       .eq('campus_name', campusName)
       .eq('is_sharing', true)
       .gt('expires_at', new Date().toISOString())
+      .order('expires_at', { ascending: false })
       .limit(50);
     if (error || !data) return [];
     return data as LiveLocationPingRow[];
@@ -120,8 +129,10 @@ export async function syncPushPreferences(params: {
   asiatoEnabled: boolean;
   firstPeriodEnabled: boolean;
 }): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !params.userId) return;
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
   try {
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session || sess.session.user.id !== params.userId) return;
     await supabase
       .from('push_tokens')
       .update({

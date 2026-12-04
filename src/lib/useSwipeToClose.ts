@@ -60,6 +60,7 @@ export function useSwipeToClose({
       };
       el.style.animation = 'none';
       el.style.transition = 'none';
+      el.style.willChange = 'transform';
     } else if (atTop || (allowHorizontalEdge && relX >= 0 && relX < 36)) {
       dragRef.current = {
         active: true,
@@ -94,11 +95,13 @@ export function useSwipeToClose({
         d.locked = true;
         el.style.animation = 'none';
         el.style.transition = 'none';
+        el.style.willChange = 'transform';
       } else if (allowHorizontalEdge && rawDx > 0 && rawDx > Math.abs(rawDy) * 1.25 && d.sx - el.getBoundingClientRect().left < 40) {
         d.mode = 'edgeswipe';
         d.locked = true;
         el.style.animation = 'none';
         el.style.transition = 'none';
+        el.style.willChange = 'transform';
       } else {
         d.active = false;
         d.mode = null;
@@ -138,12 +141,18 @@ export function useSwipeToClose({
         (mode === 'edgeswipe' && (dx > threshold || (dx > 42 && velocityX > 0.42))));
 
     if (shouldClose) {
-      el.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
+      el.style.transition = 'transform 240ms cubic-bezier(0.4, 0, 0.2, 1)';
       el.style.transform = mode === 'pulldown' ? 'translate3d(0, 100%, 0)' : 'translate3d(100%, 0, 0)';
-      setTimeout(onClose, 180);
+      setTimeout(() => {
+        el.style.willChange = '';
+        onClose();
+      }, 220);
     } else if (wasLocked) {
-      el.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+      el.style.transition = 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)';
       el.style.transform = 'translate3d(0, 0, 0)';
+      setTimeout(() => {
+        el.style.willChange = '';
+      }, 370);
     }
   };
 

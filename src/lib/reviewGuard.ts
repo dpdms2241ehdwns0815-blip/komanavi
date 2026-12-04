@@ -1,4 +1,4 @@
-import { callUserByokAi } from '@/lib/aiClient';
+import { generateWithPreferredAi } from '@/lib/aiClient';
 import type { ByokAiProvider, CourseUserReview } from '@/types/komanavi';
 
 export const STANDARD_REVIEW_MIN_CHARS = 30;
@@ -9,8 +9,6 @@ const BLOCKED_ABUSE_RE =
 
 /**
  * Real-time moderation check for student course reviews / past-exam memos.
- * Rejects gibberish, repeated character stuffing, emojis-only spam, and abusive/personal attacks,
- * and runs AI moderation when user BYOK AI key is available.
  */
 export async function moderateCourseReview(params: {
   text: string;
@@ -24,37 +22,36 @@ export async function moderateCourseReview(params: {
   if (clean.length < minLen) {
     return {
       ok: false,
-      error: `あと${minLen - clean.length}文字以上、授業内容や試験対策が伝わる文章を入力してください（現在${clean.length}文字 / 最低${minLen}文字）`,
+      error: `あと${minLen - clean.length}文字以上入力してください（現在${clean.length}文字 / 最低${minLen}文字）`,
     };
   }
 
   if (/(.)\1{4,}/.test(clean)) {
-    return { ok: false, error: '同じ文字の連続入力は登録できません。実体験に基づくレビューをご記入ください。' };
+    return { ok: false, error: '同じ文字の連続入力は登録できません。' };
   }
 
   const uniqueChars = new Set(clean.replace(/\s+/g, '').split(''));
   if (uniqueChars.size < 8) {
-    return { ok: false, error: '意味のある自然な文章として認識できませんでした。授業の様子や評価方法などを具体的にご記入ください。' };
+    return { ok: false, error: '授業の様子や評価方法などを自然な文章でご記入ください。' };
   }
 
   if (/^[0-9a-zA-Z\s!-/:-@[-`{-~]+$/.test(clean) && clean.split(/\s+/).length < 5) {
-    return { ok: false, error: 'テスト・課題・授業内容に関する自然なレビュー文をご記入ください。' };
+    return { ok: false, error: '授業・課題・試験に関する内容をご記入ください。' };
   }
 
   if (BLOCKED_ABUSE_RE.test(clean)) {
     return {
       ok: false,
-      error: '誹謗中傷・個人攻撃・外部連絡先などの不適切な表現が含まれているため投稿できません。',
+      error: '誹謗中傷・個人攻撃・外部連絡先などの表現が含まれているため投稿できません。',
     };
   }
 
-  const apiKey = params.byokApiKey?.trim();
-  if (apiKey && params.byokProvider) {
-    const aiRes = await callUserByokAi({
-      provider: params.byokProvider,
-      apiKey,
+  if (params.byokApiKey?.trim()) {
+    const aiRes = await generateWithPreferredAi({
+      userProvider: params.byokProvider,
+      userApiKey: params.byokApiKey,
       systemPrompt:
-        'あなたは大学の授業レビューのリアルタイム監視AIです。入力文が「授業・試験・課題に関するまともで健全な日本語レビュー」なら "OK"、無意味な羅列・スパム・誹謗中傷・無関係なら "NG: 理由(30字以内)" とだけ回答してください。',
+        '大学の授業レビュー監視として、健全な授業レビューなら "OK"、スパム・誹謗中傷・無関係なら "NG: 理由(25字以内)" とだけ回答してください。',
       userPrompt: clean,
     });
     if (aiRes.ok && aiRes.text) {
@@ -62,7 +59,7 @@ export async function moderateCourseReview(params: {
       if (reply.startsWith('NG')) {
         return {
           ok: false,
-          error: reply.replace(/^NG[:：\s]*/, '').trim() || 'AI審査により正常な授業レビュー文として承認されませんでした。',
+          error: reply.replace(/^NG[:：\s]*/, '').trim() || '授業レビューとして承認されませんでした。',
         };
       }
     }
@@ -76,9 +73,180 @@ export interface ReviewFiveCriteriaSummaryItem {
   body: string;
 }
 
+export interface InlineReviewAiSummary {
+  headline: string;
+  examPoint: string;
+  attendancePoint: string;
+  keywords: string[];
+  reviewCount: number;
+  source: 'ai' | 'extracted';
+}
+
+const INLINE_REVIEW_SUMMARY_CACHE_KEY = 'komanavi_inline_review_ai_v2';
+
+function computeReviewFingerprint(courseTitle: string, reviews: CourseUserReview[]): string {
+  const raw = `${courseTitle}::${reviews
+    .map((r) => `${r.id}:${r.overall}:${r.easiness}:${r.attendance}:${r.examFormat}:${r.comment}`)
+    .join('|')}`;
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `rv_${(h >>> 0).toString(16)}_${reviews.length}`;
+}
+
+function extractSalientKeywordsFromComments(comments: string[]): string[] {
+  const candidates = [
+    'レジュメ',
+    '過去問',
+    '六法',
+    '持込可',
+    '持込不可',
+    '自筆ノート',
+    'リアクションペーパー',
+    '小テスト',
+    'レポート',
+    '出席確認',
+    '板書',
+    'グループワーク',
+    'プレゼン',
+    '判例',
+    'オンデマンド',
+    'マークシート',
+    '論述',
+    '楽単',
+    '課題多め',
+  ];
+  const joined = comments.join(' ');
+  const matched = candidates.filter((kw) => joined.includes(kw));
+  return matched.slice(0, 5);
+}
+
+function buildDynamicExtractedInlineSummary(
+  courseTitle: string,
+  reviews: CourseUserReview[]
+): InlineReviewAiSummary {
+  const n = Math.max(1, reviews.length);
+  const avgOverall = (reviews.reduce((s, r) => s + r.overall, 0) / n).toFixed(1);
+  const avgEasy = (reviews.reduce((s, r) => s + r.easiness, 0) / n).toFixed(1);
+  const comments = reviews.map((r) => r.comment.trim()).filter(Boolean);
+  const keywords = extractSalientKeywordsFromComments(comments);
+
+  const attendanceCounts: Record<string, number> = {};
+  const examCounts: Record<string, number> = {};
+  reviews.forEach((r) => {
+    if (r.attendance) attendanceCounts[r.attendance] = (attendanceCounts[r.attendance] ?? 0) + 1;
+    if (r.examFormat) examCounts[r.examFormat] = (examCounts[r.examFormat] ?? 0) + 1;
+  });
+  const topAttendance = Object.entries(attendanceCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'シラバス準拠';
+  const topExam = Object.entries(examCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '期末評価';
+
+  const examSnippet =
+    comments.find((c) => /(試験|テスト|過去問|レポート|持込|出題|論述|小テスト)/.test(c)) ?? comments[0] ?? '';
+  const attSnippet =
+    comments.find((c) => /(出席|欠席|リアクション|毎回|確認|課題)/.test(c) && c !== examSnippet) ?? '';
+
+  const conciseExam = examSnippet
+    ? examSnippet.length > 56
+      ? `${examSnippet.slice(0, 55)}…`
+      : examSnippet
+    : `${topExam}中心の評価傾向が報告されています。`;
+  const conciseAtt = attSnippet
+    ? attSnippet.length > 56
+      ? `${attSnippet.slice(0, 55)}…`
+      : attSnippet
+    : `出席確認は「${topAttendance}」の報告が中心です。`;
+
+  return {
+    headline: `受講生${reviews.length}名の集計（総合★${avgOverall}・単位取得しやすさ★${avgEasy}）${
+      keywords.length > 0 ? ` · 頻出語: ${keywords.slice(0, 3).join('・')}` : ''
+    }`,
+    examPoint: `試験・評価（${topExam}）: ${conciseExam}`,
+    attendancePoint: `出席・普段の進行（${topAttendance}）: ${conciseAtt}`,
+    keywords,
+    reviewCount: reviews.length,
+    source: 'extracted',
+  };
+}
+
 /**
- * Generates a 5-criterion summary across student reviews & past-exam memos
- * (used when reviews exceed 5 and user opens the dedicated full review window).
+ * Synthesizes an inline Student Review AI Summary directly reflecting actual submitted student comments.
+ * Automatically re-computes whenever new reviews are added or deleted.
+ */
+export async function generateInlineStudentReviewSummary(params: {
+  courseTitle: string;
+  professor: string;
+  reviews: CourseUserReview[];
+  byokProvider?: ByokAiProvider;
+  byokApiKey?: string;
+}): Promise<InlineReviewAiSummary | null> {
+  const { courseTitle, professor, reviews, byokProvider, byokApiKey } = params;
+  if (!reviews || reviews.length === 0) return null;
+
+  const fp = computeReviewFingerprint(courseTitle, reviews);
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(INLINE_REVIEW_SUMMARY_CACHE_KEY);
+      const cache = raw ? (JSON.parse(raw) as Record<string, InlineReviewAiSummary>) : {};
+      if (cache[fp]) return cache[fp];
+    } catch {
+      // ignore
+    }
+  }
+
+  const extracted = buildDynamicExtractedInlineSummary(courseTitle, reviews);
+  const joined = reviews
+    .slice(0, 12)
+    .map((r, i) => `${i + 1}. ★${r.overall}/楽単★${r.easiness} 出席:${r.attendance} 試験:${r.examFormat} 「${r.comment}」`)
+    .join('\n');
+
+  const aiRes = await generateWithPreferredAi({
+    userProvider: byokProvider,
+    userApiKey: byokApiKey,
+    systemPrompt:
+      '大学の在学生授業レビューを客観的に要約するアシスタントです。宣伝文句を一切含めず、投稿されたレビュー内容のみを根拠に有効なJSONだけを返してください。',
+    userPrompt: `科目: ${courseTitle} (${professor}) / レビュー${reviews.length}件\n${joined}\n\n以下のJSON形式で出力:\n{"headline":"全体の傾向1文(45〜75字)","examPoint":"試験・課題・持込に関する具体的傾向(40〜75字)","attendancePoint":"出席・授業進行のリアル(35〜70字)","keywords":["キーワード1","キーワード2","キーワード3"]}`,
+  });
+
+  if (aiRes.ok && aiRes.text) {
+    try {
+      const cleaned = aiRes.text.replace(/```json\s*|```/gi, '').trim();
+      const parsed = JSON.parse(cleaned) as Partial<InlineReviewAiSummary>;
+      if (parsed.headline && parsed.examPoint && parsed.attendancePoint) {
+        const result: InlineReviewAiSummary = {
+          headline: String(parsed.headline).trim(),
+          examPoint: String(parsed.examPoint).trim(),
+          attendancePoint: String(parsed.attendancePoint).trim(),
+          keywords: Array.isArray(parsed.keywords)
+            ? parsed.keywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 5)
+            : extracted.keywords,
+          reviewCount: reviews.length,
+          source: 'ai',
+        };
+        if (typeof window !== 'undefined') {
+          try {
+            const raw = window.localStorage.getItem(INLINE_REVIEW_SUMMARY_CACHE_KEY);
+            const cache = raw ? (JSON.parse(raw) as Record<string, InlineReviewAiSummary>) : {};
+            cache[fp] = result;
+            window.localStorage.setItem(INLINE_REVIEW_SUMMARY_CACHE_KEY, JSON.stringify(cache));
+          } catch {
+            // ignore
+          }
+        }
+        return result;
+      }
+    } catch {
+      // fall back to extracted summary
+    }
+  }
+
+  return extracted;
+}
+
+/**
+ * Generates a 5-criterion summary across student reviews & past-exam memos.
+ * Uses Gemini 4 when available and falls back to real comment content extraction.
  */
 export async function summarizeCourseReviewsFiveAxes(params: {
   courseTitle: string;
@@ -94,17 +262,16 @@ export async function summarizeCourseReviewsFiveAxes(params: {
   const avgFulfill = (reviews.reduce((s, r) => s + (r.fulfillment ?? r.overall), 0) / n).toFixed(1);
   const avgWork = (reviews.reduce((s, r) => s + (r.workload ?? r.easiness), 0) / n).toFixed(1);
 
-  const key = byokApiKey?.trim();
-  if (key && byokProvider && reviews.length > 0) {
+  if (reviews.length > 0) {
     const joined = reviews
-      .slice(0, 12)
+      .slice(0, 15)
       .map((r, i) => `${i + 1}. ★${r.overall} / 出席:${r.attendance} / 試験:${r.examFormat} / 「${r.comment}」`)
       .join('\n');
-    const aiRes = await callUserByokAi({
-      provider: byokProvider,
-      apiKey: key,
+    const aiRes = await generateWithPreferredAi({
+      userProvider: byokProvider,
+      userApiKey: byokApiKey,
       systemPrompt:
-        'あなたは大学講義レビュー要約AIです。以下の5行をそれぞれ1行の "見出し|要約文(40〜65字)" 形式で出力してください。見出しは固定で 1)授業のわかりやすさ 2)出席・課題の負担 3)テスト・過去問傾向 4)採点・単位の取りやすさ 5)履修前アドバイス の5項目です。',
+        '大学講義レビュー要約AIとして、実際のレビューコメント内容を反映した5行を "見出し|要約文(40〜70字)" 形式で出力してください。見出しは ① 授業の進行・充実度 ② 出席確認・課題負担 ③ 試験・過去問傾向 ④ 採点・単位取得目安 ⑤ 受講時の注意点 の5項目です。',
       userPrompt: `科目: ${courseTitle} (${professor})\nレビュー数: ${reviews.length}件\n${joined}`,
     });
     if (aiRes.ok && aiRes.text) {
@@ -122,35 +289,33 @@ export async function summarizeCourseReviewsFiveAxes(params: {
     }
   }
 
-  const attendanceCounts: Record<string, number> = {};
-  const examFormats: string[] = [];
-  reviews.forEach((r) => {
-    attendanceCounts[r.attendance] = (attendanceCounts[r.attendance] ?? 0) + 1;
-    if (r.examFormat) examFormats.push(r.examFormat);
-  });
-  const topAttendance = Object.entries(attendanceCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '講義内確認';
-  const topExam = examFormats[0] ?? '定期試験・レポート';
+  const inline = buildDynamicExtractedInlineSummary(courseTitle, reviews);
+  const latestComment = reviews[0]?.comment?.trim() ?? '';
 
   return [
     {
-      label: '① 授業のわかりやすさ・充実度',
-      body: `全${reviews.length}件の平均充実度は ★${avgFulfill}。板書・配布資料をベースにポイントを押さえた進行が高評価です。`,
+      label: '① 授業の進行・充実度',
+      body: `充実度平均 ★${avgFulfill}（${reviews.length}件）。${
+        inline.keywords.length > 0 ? `${inline.keywords.join('・')}に関する言及が多く見られます。` : '講義資料と解説のバランスが評価されています。'
+      }`,
     },
     {
-      label: '② 出席確認・課題のリアルな負担',
-      body: `最多報告は「${topAttendance}」。課題の少なさ平均は ★${avgWork} で、定期提出物を溜めなければ負担は抑えられます。`,
+      label: '② 出席確認・課題負担',
+      body: `${inline.attendancePoint}（課題負担スコア ★${avgWork}）`,
     },
     {
-      label: '③ 過去問傾向・テスト形式',
-      body: `主な形式は「${topExam}」。レビューではレジュメの重要語句・過去出題パターンの復習が有効と多く挙げられています。`,
+      label: '③ 試験・過去問傾向',
+      body: inline.examPoint,
     },
     {
-      label: '④ 採点バランス・楽単目安',
-      body: `総合平均 ★${avgOverall} / 楽単度 ★${avgEasy}。評価割合に沿って中間課題と出席を押さえると安定して単位取得しやすい科目です。`,
+      label: '④ 採点・単位取得目安',
+      body: `総合 ★${avgOverall} / 単位取得しやすさ ★${avgEasy}。評価配分に沿って提出物と試験範囲を押さえるのが確実です。`,
     },
     {
-      label: '⑤ 履修前のワンポイント',
-      body: `直近の在学生メモを確認し、持ち込み可否や${professor}先生の採点基準を把握した上で履修計画に組み込むのがおすすめです。`,
+      label: '⑤ 直近の受講者コメント抜粋',
+      body: latestComment
+        ? `「${latestComment.length > 62 ? `${latestComment.slice(0, 61)}…` : latestComment}」`
+        : `${professor}教員のシラバス基準を事前に確認しておきましょう。`,
     },
   ];
 }

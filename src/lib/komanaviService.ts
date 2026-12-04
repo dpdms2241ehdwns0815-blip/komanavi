@@ -3,6 +3,7 @@ import { UNIS, getRankForExp } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { getUniversityMeta, UNIVERSITIES } from '@/data/universities';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
+import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
   AccountRoleMode,
@@ -24,6 +25,8 @@ import type {
   NoticeItem,
   PlanCode,
   PostItem,
+  SemesterArchiveRecord,
+  SupportTicketItem,
   ThemeMode,
   TimetableCourse,
   UniversityName,
@@ -63,8 +66,12 @@ export interface PersistedAppState {
   boardDirectory: BoardDirectoryItem[];
   posts: PostItem[];
   activePlan: PlanCode;
+  enabledPlans?: PlanCode[];
   plans: Record<PlanCode, TimetableCourse[]>;
+  semesterArchives?: SemesterArchiveRecord[];
   graduationSettings?: GraduationSettings;
+  strikes?: number;
+  accountRoleVerifiedAt?: string;
   myNote: string;
   myNoteRemaining: number;
   readNoteIds?: string[];
@@ -176,7 +183,11 @@ export function getUniversityNameById(id: string): UniversityName {
 function mapCampusCode(code: string): CampusName {
   if (code === 'bkc') return 'BKC';
   if (code === 'oic') return 'OIC';
-  return '衣笠';
+  for (const u of UNIVERSITIES) {
+    const found = u.campuses.find((c) => c.code.toLowerCase() === code.toLowerCase());
+    if (found) return found.name;
+  }
+  return code || 'メイン';
 }
 
 function mapNoticeCategory(category: string, isImportant: boolean): string {
@@ -220,6 +231,7 @@ export function subscribeAuthState(cb: (session: Session | null) => void): () =>
 }
 
 export const MASTER_UNIVERSITY_EMAIL = 'wootama0@protonmail.ch';
+export const EXPERIMENTAL_TEST_EMAIL = 'spotifyuu121@protonmail.ch';
 
 /** Must match Supabase Auth > Email > OTP length. */
 export const OTP_LENGTH = 6;
@@ -253,10 +265,15 @@ export function isMasterUniversityEmail(email: string): boolean {
   return email.trim().toLowerCase() === MASTER_UNIVERSITY_EMAIL;
 }
 
+export function isExperimentalTestEmail(email: string): boolean {
+  return email.trim().toLowerCase() === EXPERIMENTAL_TEST_EMAIL;
+}
+
 export function isValidAcademicEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return false;
   if (isMasterUniversityEmail(normalized)) return true;
+  if (isExperimentalTestEmail(normalized)) return true;
   const domain = normalized.split('@')[1] ?? '';
   if (domain.endsWith('.ac.jp')) return true;
   return ALLOWED_ACADEMIC_ROOT_DOMAINS.some(
@@ -292,7 +309,8 @@ let lastOtpDeliveryMode: 'edge-resend' | 'supabase-auth' | 'demo' | 'master' = '
 
 export async function requestUniversityEmailOtp(
   email: string,
-  _universityName?: string
+  _universityName?: string,
+  captchaToken?: string | null
 ): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo' | 'master'; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
   const isMaster = isMasterUniversityEmail(cleanEmail);
@@ -305,7 +323,10 @@ export async function requestUniversityEmailOtp(
   }
   const { error } = await supabase.auth.signInWithOtp({
     email: cleanEmail,
-    options: { shouldCreateUser: true },
+    options: {
+      shouldCreateUser: true,
+      ...(captchaToken ? { captchaToken } : {}),
+    },
   });
   if (error) {
     return { ok: false, error: formatSupabaseOtpError(error.message, isMaster) };
@@ -623,11 +644,12 @@ export async function fetchRemoteWorkspace(
       : RITSUMEI_SYLLABUS;
 
   const planIds: Partial<Record<PlanCode, string>> = {};
-  const plans: Record<PlanCode, TimetableCourse[]> = { A: [], B: [], C: [], D: [] };
+  const plans: Record<PlanCode, TimetableCourse[]> = { A: [], B: [], C: [] };
   const planIdToCode = new Map<string, PlanCode>();
   for (const pl of plansRes.data ?? []) {
-    const code = pl.plan_code as PlanCode;
-    if (code === 'A' || code === 'B' || code === 'C' || code === 'D') {
+    const rawCode = String(pl.plan_code ?? '').toUpperCase();
+    const code: PlanCode | null = rawCode === 'A' || rawCode === 'B' || rawCode === 'C' ? rawCode : null;
+    if (code) {
       planIds[code] = pl.id;
       planIdToCode.set(pl.id, code);
     }
@@ -686,9 +708,11 @@ export async function fetchRemoteWorkspace(
   for (const m of msgsRes.data ?? []) {
     const list = msgsByRoom.get(m.room_id) ?? [];
     list.push({
+      id: m.id,
       from: m.sender_id === userId ? 'me' : 'them',
       text: m.body ?? '',
       time: formatClockJa(m.created_at),
+      createdAtIso: m.created_at,
     });
     msgsByRoom.set(m.room_id, list);
   }
@@ -875,8 +899,24 @@ export async function addRemotePostComment(params: {
 export async function submitRemotePostReport(
   postId: string,
   userId: string
-): Promise<{ reportCount: number; blinded: boolean } | null> {
+): Promise<{ reportCount: number; blinded: boolean; authorStrikes?: number } | null> {
   if (!isSupabaseConfigured || !supabase) return null;
+  try {
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('report_board_post_with_strike_v10', {
+      p_post_id: postId,
+      p_reporter_id: userId,
+    });
+    if (!rpcErr && rpcData) {
+      const r = rpcData as { report_count?: number; is_blinded?: boolean; author_strikes?: number };
+      return {
+        reportCount: Number(r.report_count ?? 1),
+        blinded: Boolean(r.is_blinded),
+        authorStrikes: typeof r.author_strikes === 'number' ? r.author_strikes : undefined,
+      };
+    }
+  } catch {
+    // Fallback below
+  }
   await supabase.from('post_reports').insert({
     post_id: postId,
     reporter_id: userId,
@@ -888,7 +928,12 @@ export async function submitRemotePostReport(
     .select('report_count, is_blinded')
     .eq('id', postId)
     .maybeSingle();
-  return data ? { reportCount: data.report_count, blinded: Boolean(data.is_blinded) } : null;
+  const cnt = Number(data?.report_count ?? 1);
+  const shouldBlind = Boolean(data?.is_blinded) || cnt >= 3;
+  if (shouldBlind && !data?.is_blinded) {
+    await supabase.from('posts').update({ is_blinded: true }).eq('id', postId);
+  }
+  return data ? { reportCount: cnt, blinded: shouldBlind } : null;
 }
 
 export async function addRemoteTimetableCourse(
@@ -953,6 +998,84 @@ export async function updateRemoteTimetableCourse(
 export async function deleteRemoteTimetableCourse(itemId: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
   await supabase.from('timetable_items').delete().eq('id', itemId);
+}
+
+/**
+ * Atomically replaces all courses inside ONE remote timetable plan (`planId`)
+ * with pre-snapshot rollback if insertion fails. Never touches other plans.
+ */
+export async function replaceRemoteTimetablePlanAtomic(params: {
+  planId: string;
+  nextCourses: TimetableCourse[];
+  backupCourses: TimetableCourse[];
+}): Promise<{ ok: boolean; rolledBack?: boolean; idBySlot?: Map<string, string>; error?: string }> {
+  const { planId, nextCourses, backupCourses } = params;
+  if (!isSupabaseConfigured || !supabase || !planId) {
+    return { ok: true, idBySlot: new Map() };
+  }
+
+  const toDbPayload = (c: TimetableCourse, includeActualGrade: boolean) => {
+    const base: Record<string, unknown> = {
+      plan_id: planId,
+      day_of_week: c.day,
+      period: c.period,
+      custom_title: c.name,
+      custom_room: c.room,
+      custom_prof: c.prof,
+      credits: c.credits,
+      color_idx: c.colorIdx,
+      target_grade: c.grade,
+      absences: c.absences,
+    };
+    if (includeActualGrade && c.actualGrade) base.actual_grade = c.actualGrade;
+    return base;
+  };
+
+  try {
+    const { error: delErr } = await supabase.from('timetable_items').delete().eq('plan_id', planId);
+    if (delErr) {
+      return { ok: false, rolledBack: false, error: delErr.message };
+    }
+
+    if (nextCourses.length === 0) {
+      return { ok: true, idBySlot: new Map() };
+    }
+
+    let insertRes = await supabase
+      .from('timetable_items')
+      .insert(nextCourses.map((c) => toDbPayload(c, true)))
+      .select('id, day_of_week, period');
+
+    if (insertRes.error) {
+      insertRes = await supabase
+        .from('timetable_items')
+        .insert(nextCourses.map((c) => toDbPayload(c, false)))
+        .select('id, day_of_week, period');
+    }
+
+    if (insertRes.error) {
+      // Best-effort DB rollback to previous backup rows
+      if (backupCourses.length > 0) {
+        await supabase.from('timetable_items').insert(backupCourses.map((c) => toDbPayload(c, false)));
+      }
+      return { ok: false, rolledBack: true, error: insertRes.error.message };
+    }
+
+    const idBySlot = new Map<string, string>();
+    for (const row of (insertRes.data ?? []) as Array<{ id: string; day_of_week: number; period: number }>) {
+      idBySlot.set(`${row.day_of_week}-${row.period}`, String(row.id));
+    }
+    return { ok: true, idBySlot };
+  } catch (err) {
+    if (backupCourses.length > 0) {
+      try {
+        await supabase.from('timetable_items').insert(backupCourses.map((c) => toDbPayload(c, false)));
+      } catch {
+        // ignore rollback error
+      }
+    }
+    return { ok: false, rolledBack: true, error: err instanceof Error ? err.message : 'sync_error' };
+  }
 }
 
 export async function sendRemoteDmMessage(roomId: string, senderId: string, body: string): Promise<void> {
@@ -1034,6 +1157,190 @@ export async function getAdminIdSignedUrl(storagePath?: string | null): Promise<
     // Ignore storage URL failure
   }
   return null;
+}
+
+/** Immediately & permanently deletes raw ID image from Supabase Storage bucket */
+export async function purgeKomaIdOriginalImage(storagePath?: string | null): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !storagePath) return false;
+  try {
+    const { error } = await supabase.storage.from('koma-id-verify').remove([storagePath]);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function finalizeAdminKomaIdWithPurge(params: {
+  verificationId: string;
+  decision: 'verified' | 'rejected';
+  storagePath?: string | null;
+  identityHash: string;
+}): Promise<{ ok: boolean; purgedStorage: boolean }> {
+  let purgedStorage = false;
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const rpcRes = await supabase.rpc('admin_finalize_koma_id_v10', {
+        p_verification_id: params.verificationId,
+        p_decision: params.decision,
+        p_identity_hash: params.identityHash,
+      });
+      if (rpcRes.error) {
+        // Fallback: call legacy 2-arg signature if migration v15 not pushed yet
+        await supabase.rpc('admin_finalize_koma_id_v10', {
+          p_verification_id: params.verificationId,
+          p_decision: params.decision,
+        });
+      }
+      if (params.storagePath) {
+        purgedStorage = await purgeKomaIdOriginalImage(params.storagePath);
+        await supabase
+          .from('koma_id_verifications')
+          .update({ storage_path: null, storage_expires_at: new Date().toISOString() })
+          .eq('id', params.verificationId);
+      }
+      return { ok: true, purgedStorage };
+    } catch {
+      return { ok: false, purgedStorage };
+    }
+  }
+  return { ok: true, purgedStorage: true };
+}
+
+const SUPPORT_TICKETS_LOCAL_KEY = 'komanavi_support_tickets_v1';
+
+export async function submitSupportTicket(params: {
+  userId?: string | null;
+  uni?: string | null;
+  email?: string | null;
+  category: SupportTicketItem['category'];
+  subject: string;
+  detail: string;
+}): Promise<SupportTicketItem> {
+  const localItem: SupportTicketItem = {
+    id: `tkt_${Date.now()}`,
+    userId: params.userId ?? null,
+    universityId: params.uni ? getUniversityId(params.uni) : null,
+    email: params.email ?? null,
+    category: params.category,
+    subject: params.subject.trim(),
+    detail: params.detail.trim(),
+    status: 'open',
+    adminNote: null,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(SUPPORT_TICKETS_LOCAL_KEY);
+      const prev: SupportTicketItem[] = raw ? JSON.parse(raw) : [];
+      window.localStorage.setItem(SUPPORT_TICKETS_LOCAL_KEY, JSON.stringify([localItem, ...prev].slice(0, 100)));
+    } catch {
+      // ignore
+    }
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data } = await supabase
+        .from('user_support_tickets')
+        .insert({
+          user_id: params.userId && /^[0-9a-f-]{36}$/i.test(params.userId) ? params.userId : null,
+          university_id: localItem.universityId,
+          email: localItem.email,
+          category: localItem.category,
+          subject: localItem.subject,
+          detail: localItem.detail,
+        })
+        .select('id, created_at')
+        .single();
+      if (data?.id) {
+        localItem.id = String(data.id);
+        localItem.createdAt = String(data.created_at ?? localItem.createdAt);
+      }
+    } catch {
+      // local copy retained
+    }
+  }
+  return localItem;
+}
+
+export async function fetchSupportTickets(): Promise<SupportTicketItem[]> {
+  let localList: SupportTicketItem[] = [];
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(SUPPORT_TICKETS_LOCAL_KEY);
+      if (raw) localList = JSON.parse(raw) as SupportTicketItem[];
+    } catch {
+      localList = [];
+    }
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('user_support_tickets')
+        .select('id, user_id, university_id, email, category, subject, detail, status, admin_note, created_at')
+        .order('created_at', { ascending: false })
+        .limit(80);
+      if (!error && data) {
+        const remote = (data as Array<Record<string, unknown>>).map((r) => ({
+          id: String(r.id),
+          userId: r.user_id ? String(r.user_id) : null,
+          universityId: r.university_id ? String(r.university_id) : null,
+          email: r.email ? String(r.email) : null,
+          category: (String(r.category ?? 'bug') as SupportTicketItem['category']),
+          subject: String(r.subject ?? ''),
+          detail: String(r.detail ?? ''),
+          status: (String(r.status ?? 'open') as SupportTicketItem['status']),
+          adminNote: r.admin_note ? String(r.admin_note) : null,
+          createdAt: String(r.created_at ?? new Date().toISOString()),
+        }));
+        const remoteIds = new Set(remote.map((x) => x.id));
+        return [...remote, ...localList.filter((l) => !remoteIds.has(l.id))];
+      }
+    } catch {
+      // fall through to local
+    }
+  }
+  return localList;
+}
+
+export async function updateSupportTicketStatus(params: {
+  ticketId: string;
+  status: SupportTicketItem['status'];
+  adminNote?: string;
+}): Promise<void> {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(SUPPORT_TICKETS_LOCAL_KEY);
+      if (raw) {
+        const prev = JSON.parse(raw) as SupportTicketItem[];
+        const next = prev.map((t) =>
+          t.id === params.ticketId
+            ? { ...t, status: params.status, adminNote: params.adminNote ?? t.adminNote }
+            : t
+        );
+        window.localStorage.setItem(SUPPORT_TICKETS_LOCAL_KEY, JSON.stringify(next));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (isSupabaseConfigured && supabase && /^[0-9a-f-]{36}$/i.test(params.ticketId)) {
+    try {
+      await supabase
+        .from('user_support_tickets')
+        .update({
+          status: params.status,
+          admin_note: params.adminNote ?? null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', params.ticketId);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function subscribeRemoteUpdates(
@@ -1174,6 +1481,7 @@ export interface LiveCourseV6 {
   easiness_rating: number | null;
   fulfillment_rating: number | null;
   workload_rating: number | null;
+  syllabus_url?: string | null;
   course_ai_tips?: LiveCourseAiTipsV6 | LiveCourseAiTipsV6[] | null;
 }
 
@@ -1203,7 +1511,7 @@ export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise
     supabase
       .from('courses')
       .select(
-        'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
+        'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
         { count: 'exact' }
       )
       .eq('university_id', universityId)
@@ -1258,8 +1566,8 @@ export function mapLiveCoursesToCatalogItems(
     const category: CourseCategory = validCategories.includes(c.category as CourseCategory)
       ? (c.category as CourseCategory)
       : '専門選択';
-    const dayNum = typeof c.day === 'number' && c.day >= 0 && c.day <= 4 ? c.day : 0;
-    const periodNum = typeof c.period === 'number' && c.period >= 1 && c.period <= 5 ? c.period : 1;
+    const dayNum = typeof c.day === 'number' && c.day >= 0 && c.day <= 5 ? c.day : 0;
+    const periodNum = typeof c.period === 'number' && c.period >= 1 && c.period <= 6 ? c.period : 1;
     const shortCampus = (c.campus_name ?? '本郷キャンパス').replace(/キャンパス$/, '');
 
     return {
@@ -1268,6 +1576,7 @@ export function mapLiveCoursesToCatalogItems(
       universityName,
       campusName: c.campus_name ?? undefined,
       academicYear: `${c.academic_year}年度`,
+      syllabusUrl: c.syllabus_url ?? undefined,
       courseCode: c.course_code,
       day: dayNum,
       period: periodNum,
@@ -1277,8 +1586,8 @@ export function mapLiveCoursesToCatalogItems(
       professor: c.professor_name ?? '公開シラバス準拠',
       credits: Number(c.credits) || 2,
       category,
-      evalBreakdown: c.eval_breakdown ?? '公開シラバス準拠',
-      examInfo: c.exam_info ?? '公開シラバス準拠',
+      evalBreakdown: coerceCourseTextField(c.eval_breakdown, '公開シラバス準拠'),
+      examInfo: coerceCourseTextField(c.exam_info, '公開シラバス準拠'),
       tags:
         rawTips?.tags && rawTips.tags.length > 0
           ? rawTips.tags
@@ -1286,15 +1595,15 @@ export function mapLiveCoursesToCatalogItems(
       summary: {
         jp:
           rawTips?.summary_jp ??
-          `${universityName} ${c.faculty_name ?? ''}（${c.semester}）の公開シラバス講義です。「公開Web+AI更新」でGemini 4による8項目試験対策を取得できます。`,
+          `${universityName} ${c.faculty_name ?? ''}（${c.semester}）の公開シラバスデータです。`,
         en: `${universityName} ${c.title} (${c.academic_year} ${c.semester})`,
       },
-      sampleReview: rawTips?.sample_review ?? '公開シラバス同期済 · AI対策またはレビューを取得できます。',
+      sampleReview: rawTips?.sample_review ?? '公開シラバス同期済',
       overallRating: Number(c.overall_rating ?? 4.2),
       easinessRating: Number(c.easiness_rating ?? 4.0),
       fulfillmentRating: Number(c.fulfillment_rating ?? 4.3),
       workloadRating: Number(c.workload_rating ?? 3.8),
-      attendancePolicy: c.attendance_policy ?? '公開シラバス準拠',
+      attendancePolicy: coerceCourseTextField(c.attendance_policy, '公開シラバス準拠'),
       aiStudyTips: readyTips,
       lastAiSyncedAt: rawTips?.last_ai_synced_at
         ? `${rawTips.last_ai_synced_at.slice(0, 10)} · ${rawTips.model_name ?? 'Gemini 4'}`

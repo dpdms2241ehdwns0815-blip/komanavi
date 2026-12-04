@@ -26,7 +26,7 @@ export const INITIAL_BOARD_DIRECTORY: BoardDirectoryItem[] = [
   { id: 'b7', name: 'バイト・生活', minor: false, fav: true },
   { id: 'b8', name: '落とし物・情報', minor: false, fav: false },
   { id: 'b9', name: '法学部・院試', minor: true, fav: true },
-  { id: 'b10', name: '衣笠カフェ部', minor: true, fav: false },
+  { id: 'b10', name: 'カフェ巡り部', minor: true, fav: false },
 ];
 
 export const INITIAL_NOTICES: NoticeItem[] = [
@@ -34,19 +34,19 @@ export const INITIAL_NOTICES: NoticeItem[] = [
     id: 'n1',
     important: true,
     tag: '重要 · 交通',
-    title: 'JR嵯峨野線 ダイヤ乱れ · 遅延証明発行中',
+    title: '通学路線 ダイヤ乱れ · 遅延証明発行中',
     time: '08:25',
     detail:
-      '嵯峨嵐山〜二条駅間の信号確認により約15分の遅れが発生しています。1限遅刻時はJR遅延証明書をmanaba+Rから提出してください。',
+      '路線内の信号確認により約15分の遅れが発生しています。1限遅刻時は遅延証明書を学内ポータルから提出してください。',
   },
   {
     id: 'n2',
     important: false,
     tag: '大学公式',
-    title: '2027年度春学期 履修登録確認・取消期間 · 5/1締切',
+    title: '春学期 履修登録確認・取消期間 · 締切案内',
     time: '本日',
     detail:
-      'Web履修システムにて登録科目の最終確認および履修取消申請が可能です。CAP上限 22単位 を超過していないか必ず確認してください。',
+      'Web履修システムにて登録科目の最終確認および履修取消申請が可能です。CAP上限を超過していないか必ず確認してください。',
   },
   {
     id: 'n3',
@@ -55,7 +55,7 @@ export const INITIAL_NOTICES: NoticeItem[] = [
     title: '憲法Ⅰ 第4回レジュメPDF公開のお知らせ',
     time: '昨日',
     detail:
-      '来週火曜2限「憲法Ⅰ · 以学館1号ホール」の配布レジュメがmanaba+Rにアップロードされました。',
+      '来週火曜2限「憲法Ⅰ · 1号館101」の配布レジュメが学内ポータルにアップロードされました。',
   },
 ];
 
@@ -69,7 +69,7 @@ export const INITIAL_POSTS: PostItem[] = [
     time: '12分前',
     createdMinutesAgo: 12,
     title: '憲法Ⅰのレジュメ、第3回だけ印刷し忘れた人いる？',
-    body: '以学館のコピー機が10:35時点で長蛇の列で間に合わなかった…。\n第3回の重要判例3つだけ要点教えてくれると本当に助かります！',
+    body: '1号館のコピー機が10:35時点で長蛇の列で間に合わなかった…。\n第3回の重要判例3つだけ要点教えてくれると本当に助かります！',
     likes: 38,
     liked: false,
     reports: 0,
@@ -77,9 +77,9 @@ export const INITIAL_POSTS: PostItem[] = [
     blinded: false,
     hidden: false,
     comments: [
-      { id: 'c1', author: '匿名1', authorRankBadge: 'Lv.10 留年', anonNum: 1, text: 'マクリーン事件と薬事法違憲判決の2つがメインでしたよ！', time: '8分前' },
-      { id: 'c2', author: '匿名2', authorRankBadge: 'Lv.8 3回生', anonNum: 2, text: 'manaba+Rのコンテンツ欄にまだPDF残ってるから昼休みに刷れるはず。', time: '3分前' },
-      { id: 'c2b', author: '主', authorRankBadge: 'Lv.13 助教', isOp: true, text: 'お二人とも本当にありがとうございます！昼休みに確認します🙏', time: '2分前' },
+      { id: 'c1', author: '匿名1', authorRankBadge: 'Lv.10 留年', anonNum: 1, text: 'マクリーン事件と薬事法違憲判決の2つがメインでしたよ！', time: '8分前', upvotes: 6, downvotes: 0 },
+      { id: 'c2', author: '匿名2', authorRankBadge: 'Lv.8 3回生', anonNum: 2, text: '学内ポータルのコンテンツ欄にまだPDF残ってるから昼休みに刷れるはず。', time: '3分前', upvotes: 4, downvotes: 0 },
+      { id: 'c2b', author: '主', authorRankBadge: 'Lv.13 助教', isOp: true, text: 'お二人とも本当にありがとうございます！昼休みに確認します。', time: '2分前', upvotes: 2, downvotes: 0 },
     ],
   },
   {
@@ -90,8 +90,8 @@ export const INITIAL_POSTS: PostItem[] = [
     anon: true,
     time: '34分前',
     createdMinutesAgo: 34,
-    title: '衣笠キャンパスの昼休み、12:15に並ばず入れる穴場どこ？',
-    body: '存心館食堂が毎日激混みで3限にギリギリになります。\n北野白梅町方面や西門周辺で回転早いお店があれば教えてください。',
+    title: '昼休み、12:15に並ばず入れる穴場どこ？',
+    body: '中央食堂が毎日激混みで3限にギリギリになります。\n正門や西門周辺で回転早いお店があれば教えてください。',
     likes: 54,
     liked: true,
     reports: 1,
@@ -227,7 +227,7 @@ export const INITIAL_POSTS: PostItem[] = [
     time: '5時間前',
     createdMinutesAgo: 300,
     title: 'ポケット六法 2026・書き込みゼロ・1,000円で譲ります',
-    body: '衣笠キャンパス西門または図書館前で手渡し希望です。\nコメントかDMください。',
+    body: '正門または図書館前で手渡し希望です。\nコメントかDMください。',
     likes: 18,
     liked: false,
     reports: 0,
@@ -246,7 +246,7 @@ export const INITIAL_POSTS: PostItem[] = [
     anon: true,
     time: '18分前',
     createdMinutesAgo: 18,
-    title: '以学館1Fロッカー横に白いAirPodsケース落ちていました',
+    title: '1号館1Fロッカー横に白いAirPodsケース落ちていました',
     body: '落とし物BOX・総務窓口に届けてあります。心当たりのある方は確認してみてください。',
     likes: 72,
     liked: false,
@@ -261,71 +261,70 @@ export const INITIAL_POSTS: PostItem[] = [
 export const INITIAL_PLANS: Record<PlanCode, TimetableCourse[]> = {
   A: [
     {
-      id: 't1', day: 0, period: 2, name: '民法総則Ⅰ', room: '以学館2号', prof: '佐藤 健一',
-      credits: 2, colorIdx: 0, grade: 'A+', category: '専門必修', courseCode: 'LAW1010', absences: 1, examInfo: '7/21 火 2限 · 筆記 · 六法持込可',
+      id: 't1', day: 0, period: 2, name: '民法総則Ⅰ', room: '1号館 202', prof: '佐藤 健一',
+      credits: 2, colorIdx: 0, grade: 'A+', category: '専門必修', courseCode: 'LAW1010', absences: 1, examInfo: '筆記試験 · 六法持込可',
       reviews: ['出席はリアクションペーパー形式。過去問通り事例問題が出題。', 'レジュメの太字部分を覚えれば単位は安定。'],
     },
     {
-      id: 't2', day: 1, period: 2, name: '憲法Ⅰ', room: '以学館1号', prof: '高橋 誠',
-      credits: 2, colorIdx: 3, grade: 'A', category: '専門必修', courseCode: 'LAW1020', absences: 2, examInfo: '7/22 水 2限 · 論述試験',
+      id: 't2', day: 1, period: 2, name: '憲法Ⅰ', room: '1号館 101', prof: '高橋 誠',
+      credits: 2, colorIdx: 3, grade: 'A', category: '専門必修', courseCode: 'LAW1020', absences: 2, examInfo: '論述試験',
       reviews: ['判例百選の結論と理由付けを簡潔に書くと高評価。'],
     },
     {
-      id: 't3', day: 1, period: 3, name: 'Academic English', room: '敬学館204', prof: 'M. Miller',
+      id: 't3', day: 1, period: 3, name: 'Academic English', room: '2号館 204', prof: 'M. Miller',
       credits: 2, colorIdx: 1, grade: 'A+', category: '外国語', courseCode: 'ENG1011', absences: 0, examInfo: '最終週プレゼン発表',
       reviews: ['ペアワーク中心で雰囲気◎。4回欠席で即アウトなので注意。'],
     },
     {
-      id: 't4', day: 2, period: 3, name: '基礎演習ゼミ', room: '修学館301', prof: '中村 裕子',
+      id: 't4', day: 2, period: 3, name: '基礎演習ゼミ', room: '3号館 301', prof: '中村 裕子',
       credits: 2, colorIdx: 4, grade: 'A+', category: '専門必修', courseCode: 'SEM1001', absences: 0, examInfo: '期末レポート 3,000字',
       reviews: ['少人数で先輩とも仲良くなれる必修ゼミ。'],
     },
     {
-      id: 't5', day: 3, period: 2, name: 'データサイエンス入門', room: '諒友館402', prof: '鈴木 翔太',
-      credits: 2, colorIdx: 2, grade: 'A', category: '教養', courseCode: 'DAT1005', absences: 3, examInfo: '7/24 金 2限 · CBT選択式',
+      id: 't5', day: 3, period: 2, name: 'データサイエンス入門', room: '情報棟 402', prof: '鈴木 翔太',
+      credits: 2, colorIdx: 2, grade: 'A', category: '教養', courseCode: 'DAT1005', absences: 3, examInfo: 'CBT選択式',
       reviews: ['オンデマンド小テストを毎週忘れずに解けばA+狙える。'],
     },
     {
-      id: 't6', day: 4, period: 3, name: '日本経済史', room: '存心館305', prof: '山本 隆',
-      credits: 2, colorIdx: 6, grade: 'B', category: '専門選択', courseCode: 'ECN2010', absences: 1, examInfo: '7/25 土 3限 · 持込不可筆記',
+      id: 't6', day: 4, period: 3, name: '日本経済史', room: '2号館 305', prof: '山本 隆',
+      credits: 2, colorIdx: 6, grade: 'B', category: '専門選択', courseCode: 'ECN2010', absences: 1, examInfo: '筆記試験 · 持込不可',
       reviews: ['板書量が多いのでノート共有がおすすめ。'],
     },
   ],
   B: [
     {
-      id: 'tb1', day: 0, period: 1, name: '情報社会論', room: '以学館3号', prof: '伊藤 博文',
+      id: 'tb1', day: 0, period: 1, name: '情報社会論', room: '1号館 303', prof: '伊藤 博文',
       credits: 2, colorIdx: 3, grade: 'A', category: '教養', absences: 0, examInfo: 'Webレポート提出',
       reviews: ['1限だがテストなしで人気が高い。'],
     },
     {
-      id: 'tb2', day: 1, period: 2, name: '憲法Ⅰ', room: '以学館1号', prof: '高橋 誠',
-      credits: 2, colorIdx: 0, grade: 'A', category: '専門必修', absences: 0, examInfo: '7/22 水 2限 · 論述試験',
+      id: 'tb2', day: 1, period: 2, name: '憲法Ⅰ', room: '1号館 101', prof: '高橋 誠',
+      credits: 2, colorIdx: 0, grade: 'A', category: '専門必修', absences: 0, examInfo: '論述試験',
       reviews: ['判例百選の結論と理由付けが重要。'],
     },
     {
-      id: 'tb3', day: 2, period: 3, name: '基礎演習ゼミ', room: '修学館301', prof: '中村 裕子',
+      id: 'tb3', day: 2, period: 3, name: '基礎演習ゼミ', room: '3号館 301', prof: '中村 裕子',
       credits: 2, colorIdx: 4, grade: 'A+', category: '専門必修', absences: 0, examInfo: '期末レポート 3,000字',
       reviews: ['必修ゼミ。'],
     },
     {
-      id: 'tb4', day: 3, period: 4, name: '心理学概論', room: '清心館201', prof: '小林 美咲',
+      id: 'tb4', day: 3, period: 4, name: '心理学概論', room: '4号館 201', prof: '小林 美咲',
       credits: 2, colorIdx: 1, grade: 'A+', category: '自由', absences: 0, examInfo: '期末マークシート',
-      reviews: ['楽単として有名。配布プリントから9割出題。'],
+      reviews: ['配布プリント中心に出題される。'],
     },
   ],
   C: [
     {
-      id: 'tc1', day: 1, period: 3, name: 'メディア文化論', room: '充光館102', prof: '渡辺 直樹',
+      id: 'tc1', day: 1, period: 3, name: 'メディア文化論', room: '2号館 102', prof: '渡辺 直樹',
       credits: 2, colorIdx: 5, grade: 'A+', category: '教養', absences: 0, examInfo: '期末エッセイ提出',
-      reviews: ['映画・SNS分析が面白く出席点比率が高い。'],
+      reviews: ['映像・SNS分析が面白く出席点比率が高い。'],
     },
     {
-      id: 'tc2', day: 3, period: 2, name: '国際関係入門', room: '恒心館401', prof: '加藤 玲奈',
+      id: 'tc2', day: 3, period: 2, name: '国際関係入門', room: '3号館 401', prof: '加藤 玲奈',
       credits: 2, colorIdx: 6, grade: 'A', category: '専門選択', absences: 0, examInfo: '記述試験 · レジュメ持込可',
-      reviews: ['レジュメ持ち込み可なので安心。'],
+      reviews: ['レジュメ持ち込み可なので準備しやすい。'],
     },
   ],
-  D: [],
 };
 
 export const INITIAL_GRADUATION_SETTINGS: GraduationSettings = {
@@ -366,9 +365,9 @@ export const INITIAL_DM_THREADS: DmThread[] = [
     ],
   },
   {
-    id: 'dm3', category: 'サークル', name: '写真同好会 · 衣笠', sub: '公認サークル · 42名', doodleIdx: 4, unread: false, time: '1時間前', officialTier: 'club_certified', officialRole: '公認サークル',
+    id: 'dm3', category: 'サークル', name: '写真同好会', sub: '公認サークル · 42名', doodleIdx: 4, unread: false, time: '1時間前', officialTier: 'club_certified', officialRole: '公認サークル',
     messages: [
-      { from: 'them', text: '今週末の嵐山フォトウォーク、集合は9:30駅改札前です！', time: '11:05' },
+      { from: 'them', text: '今週末のフォトウォーク、集合は9:30駅改札前です！', time: '11:05' },
       { from: 'me', text: '了解です！フィルムカメラ持っていきます', time: '11:12' },
     ],
   },
@@ -381,8 +380,8 @@ export const INITIAL_DM_THREADS: DmThread[] = [
   {
     id: 'dm5', category: '公式・通知', name: '大学 教務・学事通知', sub: '学事公開情報の自動要約 · 大学公式認証待機中', doodleIdx: 9, unread: false, time: '昨日', officialTier: 'unverified_summary', officialRole: '教務課 / 学生部',
     messages: [
-      { from: 'them', text: '【重要】2027年度春学期 履修登録確認・取消期間 5/1 17:00締切 のお知らせ。詳細は公式ポータルをご確認ください', time: '昨日' },
-      { from: 'them', text: '【休講連絡】来週の「憲法Ⅰ」火曜2限・以学館1号 は学会出張のため休講となります。補講日は後日掲示', time: '本日 08:15' },
+      { from: 'them', text: '【重要】春学期 履修登録確認・取消期間のお知らせ。詳細は公式ポータルをご確認ください', time: '昨日' },
+      { from: 'them', text: '【休講連絡】来週の「憲法Ⅰ」火曜2限・1号館101 は学会出張のため休講となります。補講日は後日掲示', time: '本日 08:15' },
     ],
   },
 ];
@@ -462,7 +461,7 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
     footprintAt: '12分前',
     createdOrder: 3,
     freeMatch: ['火曜 2限', '木曜 3限'],
-    konomiCards: ['カフェ巡り・珈琲', '写真・フィルムカメラ', '京都・街歩き散歩', '映画・深夜アニメ'],
+    konomiCards: ['カフェ巡り・珈琲', '写真・フィルムカメラ', '街歩き・路地裏散歩', '映画・深夜アニメ'],
     specs: {
       height: '160cm',
       birthplace: '兵庫県',
@@ -485,7 +484,7 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
       { q: '空きコマの過ごし方', a: 'キャンパス近くの喫茶店でアイス抹茶ラテを飲みながら課題を片付けるのが好きです。' },
       { q: '最近ハマっていること', a: 'フィルム写真の現像と古着のロングスカート探しにハマっています。' },
       { q: '一緒にやってみたいこと', a: 'フィルムカメラを持って嵐山や北野天満宮周辺をゆっくり歩いてみたいです！' },
-      { q: 'キャンパスでよくいる場所', a: '以学館のラウンジか図書館2階の静かな窓側席によくいます。' },
+      { q: 'キャンパスでよくいる場所', a: '1号館のラウンジか図書館2階の静かな窓側席によくいます。' },
       { q: '休日の理想の過ごし方', a: '朝ゆっくり起きて、純喫茶でモーニングを食べてから古書店巡りをすること。' },
     ],
   },
@@ -558,7 +557,7 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
     footprintAt: '2時間前',
     createdOrder: 5,
     freeMatch: [],
-    konomiCards: ['カフェ巡り・珈琲', '海外旅行・留学志向', '読書・ビジネス・法学', '京都・街歩き散歩'],
+    konomiCards: ['カフェ巡り・珈琲', '海外旅行・留学志向', '読書・ビジネス・法学', '街歩き・路地裏散歩'],
     specs: {
       height: '158cm',
       birthplace: '愛知県',
@@ -580,7 +579,7 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
       { q: '空きコマの過ごし方', a: '語学アプリの単語復習か、図書館のグループ学習室で課題を進めています。' },
       { q: '最近ハマっていること', a: '京都の美味しいベーグルと塩パンのお店をマップにまとめること。' },
       { q: '一緒にやってみたいこと', a: '京都国立近代美術館やカフェ巡り、英語の勉強会などもご一緒したいです！' },
-      { q: 'キャンパスでよくいる場所', a: '存心館の地下食堂や、西側のベンチによく座っています。' },
+      { q: 'キャンパスでよくいる場所', a: '中央食堂のテラス席や、西側のベンチによく座っています。' },
       { q: '休日の理想の過ごし方', a: '午前中にパンを買って、公園や川沿いでゆっくり読書する休日。' },
     ],
   },
@@ -638,7 +637,7 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
     showGender: false,
     showFaculty: true,
     showGrade: true,
-    purposeBadge: '恋活・マッチング',
+    purposeBadge: 'ゼミ・研究仲間',
     doodleIdx: 25,
     liked: false,
     promotedToMap: false,
@@ -676,7 +675,7 @@ export const INITIAL_KOMA_THREADS: KomaThread[] = [
   {
     id: 'kth1', profileId: 'kt2', name: 'そうた', sub: '映像学部 · 2回生', doodleIdx: 29, unread: true, time: '5分前',
     messages: [
-      { id: 'km1', from: 'them', type: 'text', text: '写真いいねありがとうございます！水曜3限空きコマ同じですね', time: '12:10' },
+      { id: 'km1', from: 'them', type: 'text', text: 'フィード投稿見ました！水曜3限空きコマ同じですね', time: '12:10' },
       { id: 'km2', from: 'them', type: 'onetime', scene: 'vinyl_corner', label: '1回表示の写真 · 10秒', opened: false, time: '12:11' },
     ],
   },
@@ -729,5 +728,5 @@ export function getInitialDemoKomaThreads(): KomaThread[] {
 }
 
 export function getInitialDemoPlans(): Record<PlanCode, TimetableCourse[]> {
-  return IS_DEMO_SEED_ENABLED ? INITIAL_PLANS : { A: [], B: [], C: [], D: [] };
+  return { A: [], B: [], C: [] };
 }

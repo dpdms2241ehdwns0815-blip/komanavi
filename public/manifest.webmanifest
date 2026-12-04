@@ -1,53 +1,18 @@
 {
-  "name": "コマナビ",
+  "name": "コマナビ · 大学生キャンパスアプリ",
   "short_name": "コマナビ",
-  "description": "在学生専用キャンパススーパーアプリ",
+  "description": "時間割・0msオフライン講義検索・学内コミュニティ・3名以上オープンチャットを一つにまとめた非営利キャンパスアプリ",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#111111",
   "background_color": "#FFFFFF",
+  "theme_color": "#111111",
+  "lang": "ja",
   "icons": [
     {
-      "src": "/assets/icons/icon-48.webp",
-      "type": "image/webp",
-      "sizes": "48x48",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/assets/icons/icon-72.webp",
-      "type": "image/webp",
-      "sizes": "72x72",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/assets/icons/icon-96.webp",
-      "type": "image/webp",
-      "sizes": "96x96",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/assets/icons/icon-128.webp",
-      "type": "image/webp",
-      "sizes": "128x128",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/assets/icons/icon-192.webp",
-      "type": "image/webp",
-      "sizes": "192x192",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/assets/icons/icon-256.webp",
-      "type": "image/webp",
-      "sizes": "256x256",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/assets/icons/icon-512.webp",
-      "type": "image/webp",
+      "src": "/assets/brand/komanavi-logo.jpg",
       "sizes": "512x512",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ]

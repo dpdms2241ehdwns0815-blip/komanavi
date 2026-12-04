@@ -21,8 +21,8 @@ import {
   verifySupabaseUserJwt,
 } from "../_shared/security.ts";
 
-const MODEL_NAME = Deno.env.get("GEMINI_TIPS_MODEL") ?? "gemini-3-flash-preview";
-const TUTOR_MODEL_NAME = Deno.env.get("GEMINI_TUTOR_MODEL") ?? "gemini-3-flash-preview";
+const MODEL_NAME = Deno.env.get("GEMINI_TIPS_MODEL") ?? "gemini-4-hydrogen";
+const TUTOR_MODEL_NAME = Deno.env.get("GEMINI_TUTOR_MODEL") ?? "gemini-4-hydrogen";
 const DAILY_USER_LIMIT = 5;
 const RATE_LIMIT_PER_MIN = 10;
 const AI_DAILY_MAX_CALLS = Math.max(1, Number(Deno.env.get("AI_DAILY_MAX_CALLS") ?? "2000") || 2000);
@@ -84,8 +84,13 @@ async function enforceAiCallQuotas(
   return null;
 }
 
-async function callGeminiTutorText(contextHint: string, userPrompt: string, apiKey: string): Promise<string> {
-  const { fetchGeminiGenerateContent } = await import("../_shared/gemini.ts");
+async function callGeminiTutorText(
+  contextHint: string,
+  userPrompt: string,
+  apiKey: string,
+  options?: { fastTier?: boolean; maxOutputTokens?: number }
+): Promise<{ text: string; modelUsed: string }> {
+  const { fetchGeminiGenerateContent, GEMINI_ULTRAFAST_MODELS } = await import("../_shared/gemini.ts");
 
   const safeContext = sanitizeForPrompt(contextHint, 600);
   const safeUser = sanitizeForPrompt(userPrompt, 1500);
@@ -96,17 +101,23 @@ async function callGeminiTutorText(contextHint: string, userPrompt: string, apiK
     .filter(Boolean)
     .join("\n\n");
 
+  const fastTier = Boolean(options?.fastTier);
+  const maxTokens = options?.maxOutputTokens
+    ? Math.max(128, Math.min(MAX_OUTPUT_TOKENS_TUTOR, Math.trunc(options.maxOutputTokens)))
+    : MAX_OUTPUT_TOKENS_TUTOR;
+
   const res = await fetchGeminiGenerateContent(
     apiKey,
     {
       systemInstruction: { parts: [{ text: FIXED_TUTOR_SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: fencedPrompt }] }],
       generationConfig: {
-        maxOutputTokens: MAX_OUTPUT_TOKENS_TUTOR,
-        temperature: 0.4,
+        maxOutputTokens: maxTokens,
+        temperature: fastTier ? 0.35 : 0.4,
       },
     },
-    [TUTOR_MODEL_NAME]
+    fastTier ? [...GEMINI_ULTRAFAST_MODELS] : [TUTOR_MODEL_NAME],
+    { fastTier }
   );
   if (!res.ok) {
     throw new Error(`Gemini Tutor HTTP ${res.status}: ${res.errorText ?? "failed"}`);
@@ -114,7 +125,7 @@ async function callGeminiTutorText(contextHint: string, userPrompt: string, apiK
   const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text: string = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
   if (!text) throw new Error("Gemini Tutor returned empty response.");
-  return text;
+  return { text, modelUsed: res.model };
 }
 
 interface AiTipsPayloadJP {
@@ -382,8 +393,16 @@ Deno.serve(async (req: Request) => {
       }
       const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "ai-tutor", authRes.isInternalAdmin);
       if (quotaBlocked) return quotaBlocked;
-      const text = await callGeminiTutorText(contextHint, userPrompt, geminiKey);
-      return jsonResponse({ ok: true, mode: "tutor_prompt", modelUsed: TUTOR_MODEL_NAME, text }, 200);
+      const fastTier = Boolean(body.fastTier);
+      const maxOutputTokens =
+        typeof body.maxOutputTokens === "number" && Number.isFinite(body.maxOutputTokens)
+          ? body.maxOutputTokens
+          : undefined;
+      const result = await callGeminiTutorText(contextHint, userPrompt, geminiKey, {
+        fastTier,
+        maxOutputTokens,
+      });
+      return jsonResponse({ ok: true, mode: "tutor_prompt", modelUsed: result.modelUsed, text: result.text }, 200);
     }
 
     if (body.mode === "exam_planner") {

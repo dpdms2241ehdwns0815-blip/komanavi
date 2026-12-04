@@ -1,0 +1,547 @@
+/**
+ * Client 2-Tier WebP Image Processor (Zero-Egress Hybrid Media Pipeline — Phase A1)
+ *
+ * - Purposes: 'avatar' | 'board' | 'chat' | 'course_note'
+ * - Modes: 'standard' (一般) | 'hd' (高画質; forbidden for 'avatar')
+ * - Web Worker (OffscreenCanvas) first -> Canvas fallback
+ * - EXIF strip + orientation normalization + SHA-256 hash + width/height extraction
+ * - Capacitor Mobile 3 Edge Cases:
+ *   1) WebView WebP unsupported (`blob.type !== 'image/webp'`) -> JPEG fallback
+ *   2) iPhone 48MP HEIC OOM guard -> `createImageBitmap(file, { resizeWidth })` + concurrency queue (1-2)
+ *   3) Offline / unstable upload -> exponential backoff retry (max 2) preserving user text state
+ */
+
+export type MediaPurpose = 'avatar' | 'board' | 'chat' | 'course_note';
+export type MediaQualityMode = 'standard' | 'hd';
+
+export interface TierSpec {
+  maxSide: number;
+  initialQuality: number;
+  hardCapBytes: number;
+}
+
+export interface PurposeTierPolicy {
+  allowHd: boolean;
+  standard: TierSpec;
+  hd?: TierSpec;
+  thumb: TierSpec;
+}
+
+export const MEDIA_TIER_SPEC: Record<MediaPurpose, PurposeTierPolicy> = {
+  avatar: {
+    allowHd: false,
+    standard: { maxSide: 800, initialQuality: 0.8, hardCapBytes: 122_880 }, // 120 KB
+    thumb: { maxSide: 160, initialQuality: 0.78, hardCapBytes: 25_600 }, // 25 KB
+  },
+  board: {
+    allowHd: true,
+    standard: { maxSide: 1200, initialQuality: 0.8, hardCapBytes: 204_800 }, // 200 KB
+    hd: { maxSide: 1920, initialQuality: 0.86, hardCapBytes: 512_000 }, // 500 KB
+    thumb: { maxSide: 320, initialQuality: 0.78, hardCapBytes: 40_960 }, // 40 KB
+  },
+  chat: {
+    allowHd: true,
+    standard: { maxSide: 1200, initialQuality: 0.8, hardCapBytes: 204_800 }, // 200 KB
+    hd: { maxSide: 1920, initialQuality: 0.86, hardCapBytes: 512_000 }, // 500 KB
+    thumb: { maxSide: 320, initialQuality: 0.78, hardCapBytes: 40_960 }, // 40 KB
+  },
+  course_note: {
+    allowHd: true,
+    standard: { maxSide: 1200, initialQuality: 0.8, hardCapBytes: 204_800 }, // 200 KB
+    hd: { maxSide: 1920, initialQuality: 0.86, hardCapBytes: 512_000 }, // 500 KB
+    thumb: { maxSide: 320, initialQuality: 0.78, hardCapBytes: 40_960 }, // 40 KB
+  },
+};
+
+export interface AdaptiveStep {
+  maxSide: number;
+  quality: number;
+  attempt: number;
+}
+
+/**
+ * Generates the deterministic adaptive compression schedule:
+ * - Attempt 0: initial quality at maxSide
+ * - Attempts 1..3: quality -= 0.06 each step (clamped >= 0.42)
+ * - Attempt 4: maxSide reduced by 15% (1x) at lowered quality
+ */
+export function buildAdaptiveSchedule(spec: TierSpec): AdaptiveStep[] {
+  const steps: AdaptiveStep[] = [];
+  for (let i = 0; i <= 3; i++) {
+    steps.push({
+      attempt: i,
+      maxSide: spec.maxSide,
+      quality: Number(Math.max(0.42, spec.initialQuality - 0.06 * i).toFixed(2)),
+    });
+  }
+  steps.push({
+    attempt: 4,
+    maxSide: Math.max(120, Math.round(spec.maxSide * 0.85)),
+    quality: Number(Math.max(0.42, spec.initialQuality - 0.18).toFixed(2)),
+  });
+  return steps;
+}
+
+export function resolveTierSpec(purpose: MediaPurpose, mode: MediaQualityMode): TierSpec {
+  const policy = MEDIA_TIER_SPEC[purpose];
+  if (mode === 'hd') {
+    if (!policy.allowHd || !policy.hd) {
+      throw new Error(`INVALID_MODE_FOR_PURPOSE:${purpose}:hd`);
+    }
+    return policy.hd;
+  }
+  return policy.standard;
+}
+
+/**
+ * Security rule: SHA-256 deduplication is ONLY permitted within the same owner
+ * or across public board/course_note assets — NEVER cross-user for private chat or avatar.
+ */
+export function isAllowedDedupScope(purpose: MediaPurpose, isSameOwner: boolean): boolean {
+  if (isSameOwner) return true;
+  return purpose === 'board' || purpose === 'course_note';
+}
+
+export function computeScaledDimensions(
+  srcWidth: number,
+  srcHeight: number,
+  maxSide: number
+): { width: number; height: number } {
+  const safeW = Math.max(1, Math.round(srcWidth));
+  const safeH = Math.max(1, Math.round(srcHeight));
+  const longest = Math.max(safeW, safeH);
+  if (longest <= maxSide) return { width: safeW, height: safeH };
+  const ratio = maxSide / longest;
+  return {
+    width: Math.max(1, Math.round(safeW * ratio)),
+    height: Math.max(1, Math.round(safeH * ratio)),
+  };
+}
+
+export async function computeSha256Hex(buffer: ArrayBuffer | Uint8Array): Promise<string> {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  const view = new Uint8Array(bytes.byteLength);
+  view.set(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', view.buffer);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export interface ProcessedImageResult {
+  purpose: MediaPurpose;
+  mode: MediaQualityMode;
+  blob: Blob;
+  thumbBlob: Blob;
+  contentType: 'image/webp' | 'image/jpeg';
+  thumbContentType: 'image/webp' | 'image/jpeg';
+  ext: 'webp' | 'jpg';
+  width: number;
+  height: number;
+  thumbWidth: number;
+  thumbHeight: number;
+  bytes: number;
+  thumbBytes: number;
+  sha256: string;
+  usedWorker: boolean;
+  fellBackToJpeg: boolean;
+}
+
+// =============================================================================
+// Capacitor Mobile Edge Case #2: Concurrency Queue (max 1-2 to prevent 48MP OOM)
+// =============================================================================
+let activeWorkers = 0;
+const pendingQueue: Array<() => void> = [];
+
+function getMaxConcurrency(): number {
+  if (typeof navigator !== 'undefined') {
+    const devMem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    if (typeof devMem === 'number' && devMem <= 3) return 1;
+  }
+  return 2;
+}
+
+export async function enqueueImageTask<T>(task: () => Promise<T>): Promise<T> {
+  const limit = getMaxConcurrency();
+  if (activeWorkers >= limit) {
+    await new Promise<void>((resolve) => pendingQueue.push(resolve));
+  }
+  activeWorkers += 1;
+  try {
+    return await task();
+  } finally {
+    activeWorkers = Math.max(0, activeWorkers - 1);
+    const next = pendingQueue.shift();
+    if (next) next();
+  }
+}
+
+// =============================================================================
+// Capacitor Mobile Edge Case #3: Exponential Backoff Retry (max 2 retries)
+// =============================================================================
+export interface RetryOptions {
+  maxRetries?: number;
+  baseDelayMs?: number;
+  shouldRetry?: (err: unknown) => boolean;
+}
+
+export async function uploadWithExponentialBackoff<T>(
+  operation: (attempt: number) => Promise<T>,
+  options: RetryOptions = {}
+): Promise<T> {
+  const maxRetries = options.maxRetries ?? 2;
+  const baseDelayMs = options.baseDelayMs ?? 400;
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await operation(attempt);
+    } catch (err) {
+      lastError = err;
+      const retryable = options.shouldRetry ? options.shouldRetry(err) : true;
+      if (!retryable || attempt >= maxRetries) {
+        throw err;
+      }
+      const waitMs = baseDelayMs * Math.pow(3, attempt); // 400ms -> 1200ms
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+  throw lastError;
+}
+
+// =============================================================================
+// OffscreenCanvas Inline Web Worker + Main-Thread Canvas Fallback
+// =============================================================================
+interface WorkerEncodeResponse {
+  ok: boolean;
+  buffer?: ArrayBuffer;
+  mimeType?: 'image/webp' | 'image/jpeg';
+  width?: number;
+  height?: number;
+  fellBackToJpeg?: boolean;
+  error?: string;
+}
+
+const WORKER_SCRIPT = `
+self.onmessage = async (event) => {
+  const { id, blob, steps, hardCapBytes } = event.data;
+  try {
+    let bestBlob = null;
+    let bestW = 0;
+    let bestH = 0;
+    let fellBackToJpeg = false;
+
+    for (const step of steps) {
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(blob, {
+          imageOrientation: 'from-image',
+          resizeWidth: step.maxSide,
+          resizeQuality: 'high',
+        });
+        if (bitmap.height > step.maxSide) {
+          const ratio = step.maxSide / Math.max(bitmap.width, bitmap.height);
+          const tw = Math.max(1, Math.round(bitmap.width * ratio));
+          const th = Math.max(1, Math.round(bitmap.height * ratio));
+          bitmap.close();
+          bitmap = await createImageBitmap(blob, {
+            imageOrientation: 'from-image',
+            resizeWidth: tw,
+            resizeHeight: th,
+            resizeQuality: 'high',
+          });
+        }
+      } catch (_) {
+        bitmap = await createImageBitmap(blob);
+      }
+
+      const longest = Math.max(bitmap.width, bitmap.height);
+      const scale = longest > step.maxSide ? step.maxSide / longest : 1;
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        bitmap.close();
+        throw new Error('OffscreenCanvas 2d context unavailable');
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      bitmap.close();
+
+      let encoded = await canvas.convertToBlob({ type: 'image/webp', quality: step.quality });
+      if (encoded.type !== 'image/webp') {
+        fellBackToJpeg = true;
+        encoded = await canvas.convertToBlob({ type: 'image/jpeg', quality: step.quality });
+      }
+      bestBlob = encoded;
+      bestW = w;
+      bestH = h;
+      if (encoded.size <= hardCapBytes) break;
+    }
+
+    if (!bestBlob) throw new Error('Encoding produced empty blob');
+    const buf = await bestBlob.arrayBuffer();
+    const mimeType = bestBlob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+    self.postMessage(
+      { id, ok: true, buffer: buf, mimeType, width: bestW, height: bestH, fellBackToJpeg },
+      [buf]
+    );
+  } catch (err) {
+    self.postMessage({ id, ok: false, error: err && err.message ? err.message : String(err) });
+  }
+};
+`;
+
+let sharedWorker: Worker | null = null;
+let workerUnavailable = false;
+let nextWorkerReqId = 1;
+
+function getOrCreateWorker(): Worker | null {
+  if (workerUnavailable) return null;
+  if (
+    typeof window === 'undefined' ||
+    typeof Worker === 'undefined' ||
+    typeof OffscreenCanvas === 'undefined'
+  ) {
+    workerUnavailable = true;
+    return null;
+  }
+  if (sharedWorker) return sharedWorker;
+  try {
+    const scriptBlob = new Blob([WORKER_SCRIPT], { type: 'application/javascript' });
+    const url = URL.createObjectURL(scriptBlob);
+    sharedWorker = new Worker(url);
+    URL.revokeObjectURL(url);
+    return sharedWorker;
+  } catch {
+    workerUnavailable = true;
+    return null;
+  }
+}
+
+async function encodeWithWorker(
+  sourceBlob: Blob,
+  spec: TierSpec
+): Promise<{
+  blob: Blob;
+  contentType: 'image/webp' | 'image/jpeg';
+  width: number;
+  height: number;
+  fellBackToJpeg: boolean;
+} | null> {
+  const worker = getOrCreateWorker();
+  if (!worker) return null;
+  const reqId = nextWorkerReqId++;
+  const steps = buildAdaptiveSchedule(spec);
+
+  return new Promise((resolve) => {
+    const timeout = setTimeout(() => {
+      worker.removeEventListener('message', onMsg);
+      resolve(null);
+    }, 12_000);
+
+    const onMsg = (ev: MessageEvent<WorkerEncodeResponse & { id?: number }>) => {
+      if (ev.data?.id !== reqId) return;
+      clearTimeout(timeout);
+      worker.removeEventListener('message', onMsg);
+      if (!ev.data.ok || !ev.data.buffer || !ev.data.mimeType) {
+        resolve(null);
+        return;
+      }
+      resolve({
+        blob: new Blob([ev.data.buffer], { type: ev.data.mimeType }),
+        contentType: ev.data.mimeType,
+        width: ev.data.width ?? spec.maxSide,
+        height: ev.data.height ?? spec.maxSide,
+        fellBackToJpeg: Boolean(ev.data.fellBackToJpeg),
+      });
+    };
+
+    worker.addEventListener('message', onMsg);
+    worker.postMessage({
+      id: reqId,
+      blob: sourceBlob,
+      steps,
+      hardCapBytes: spec.hardCapBytes,
+    });
+  });
+}
+
+function canvasToBlobAsync(
+  canvas: HTMLCanvasElement,
+  type: 'image/webp' | 'image/jpeg',
+  quality: number
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((b) => resolve(b), type, quality);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(blob);
+  try {
+    return await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Image decode failed'));
+      img.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function encodeWithMainThreadCanvas(
+  sourceBlob: Blob,
+  spec: TierSpec
+): Promise<{
+  blob: Blob;
+  contentType: 'image/webp' | 'image/jpeg';
+  width: number;
+  height: number;
+  fellBackToJpeg: boolean;
+}> {
+  const steps = buildAdaptiveSchedule(spec);
+  let bestBlob: Blob | null = null;
+  let bestMime: 'image/webp' | 'image/jpeg' = 'image/webp';
+  let bestW = 0;
+  let bestH = 0;
+  let fellBackToJpeg = false;
+
+  const canBitmap = typeof createImageBitmap === 'function';
+  let fallbackImg: HTMLImageElement | null = null;
+
+  for (const step of steps) {
+    let bitmap: ImageBitmap | null = null;
+    if (canBitmap) {
+      try {
+        bitmap = await createImageBitmap(sourceBlob, {
+          imageOrientation: 'from-image',
+          resizeWidth: step.maxSide,
+          resizeQuality: 'high',
+        });
+      } catch {
+        bitmap = null;
+      }
+    }
+
+    let srcW: number;
+    let srcH: number;
+    if (bitmap) {
+      srcW = bitmap.width;
+      srcH = bitmap.height;
+    } else {
+      if (!fallbackImg) fallbackImg = await loadImageFromBlob(sourceBlob);
+      srcW = fallbackImg.naturalWidth || fallbackImg.width;
+      srcH = fallbackImg.naturalHeight || fallbackImg.height;
+    }
+
+    const { width, height } = computeScaledDimensions(srcW, srcH, step.maxSide);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bitmap?.close();
+      throw new Error('Canvas 2d context unavailable');
+    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    if (bitmap) {
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+    } else if (fallbackImg) {
+      ctx.drawImage(fallbackImg, 0, 0, width, height);
+    }
+
+    let encoded = await canvasToBlobAsync(canvas, 'image/webp', step.quality);
+    if (!encoded || encoded.type !== 'image/webp') {
+      fellBackToJpeg = true;
+      encoded = await canvasToBlobAsync(canvas, 'image/jpeg', step.quality);
+    }
+    if (!encoded) throw new Error('Canvas encoding returned null');
+
+    bestBlob = encoded;
+    bestMime = encoded.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+    bestW = width;
+    bestH = height;
+
+    if (encoded.size <= spec.hardCapBytes) break;
+  }
+
+  if (!bestBlob) {
+    throw new Error('Failed to encode image on canvas');
+  }
+
+  return {
+    blob: bestBlob,
+    contentType: bestMime,
+    width: bestW,
+    height: bestH,
+    fellBackToJpeg,
+  };
+}
+
+/**
+ * Full 2-tier image processing pipeline (main + thumbnail) wrapped in the OOM-safe concurrency queue.
+ */
+export async function processImageForUpload(
+  fileOrBlob: Blob,
+  purpose: MediaPurpose,
+  mode: MediaQualityMode = 'standard'
+): Promise<ProcessedImageResult> {
+  const mainSpec = resolveTierSpec(purpose, mode);
+  const thumbSpec = MEDIA_TIER_SPEC[purpose].thumb;
+
+  return enqueueImageTask(async () => {
+    let usedWorker = false;
+    let mainEncoded = await encodeWithWorker(fileOrBlob, mainSpec);
+    if (mainEncoded) {
+      usedWorker = true;
+    } else {
+      mainEncoded = await encodeWithMainThreadCanvas(fileOrBlob, mainSpec);
+    }
+
+    let thumbEncoded = usedWorker ? await encodeWithWorker(mainEncoded.blob, thumbSpec) : null;
+    if (!thumbEncoded) {
+      thumbEncoded = await encodeWithMainThreadCanvas(mainEncoded.blob, thumbSpec);
+    }
+
+    const sha256 = await computeSha256Hex(await mainEncoded.blob.arrayBuffer());
+    return {
+      purpose,
+      mode,
+      blob: mainEncoded.blob,
+      thumbBlob: thumbEncoded.blob,
+      contentType: mainEncoded.contentType,
+      thumbContentType: thumbEncoded.contentType,
+      ext: mainEncoded.contentType === 'image/webp' ? 'webp' : 'jpg',
+      width: mainEncoded.width,
+      height: mainEncoded.height,
+      thumbWidth: thumbEncoded.width,
+      thumbHeight: thumbEncoded.height,
+      bytes: mainEncoded.blob.size,
+      thumbBytes: thumbEncoded.blob.size,
+      sha256,
+      usedWorker,
+      fellBackToJpeg: mainEncoded.fellBackToJpeg || thumbEncoded.fellBackToJpeg,
+    };
+  });
+}
+
+export function dataUrlToBlob(dataUrl: string): Blob | null {
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) return null;
+  const mime = match[1];
+  const bin = atob(match[2]);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}

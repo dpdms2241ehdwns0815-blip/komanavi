@@ -1,0 +1,387 @@
+/**
+ * Single Source of Truth for message & notification unread aggregation,
+ * monotonic read watermarks, clock-skew tolerance, and REST/Realtime race reconciliation.
+ */
+
+import type { AppNotificationItem, DmThread, FriendNote, KomaThread } from '@/types/komanavi';
+
+export interface RoomReadWatermark {
+  /** Monotonically increasing epoch across read mutations to reject stale REST overrides */
+  readSeq: number;
+  /** Safe read timestamp in ms: always >= max(clientNowMs, latestServerMsgCreatedAtMs) */
+  lastReadAtMs: number;
+  /** Number of messages present when last marked read */
+  readMsgCount: number;
+  /** Signature of last known message when marked read */
+  lastMsgKey: string;
+}
+
+export interface DmThreadPrefs {
+  pinned: string[];
+  muted: string[];
+  deleted: string[];
+}
+
+export interface ThreadLikeMessage {
+  id?: string;
+  from: 'me' | 'them';
+  text?: string;
+  time?: string;
+  createdAtIso?: string;
+}
+
+export interface ThreadLike {
+  id: string;
+  unread: boolean;
+  messages: ThreadLikeMessage[];
+}
+
+export interface IncomingRequestLike {
+  id: string;
+  profileId: string;
+}
+
+export interface UnreadAggregationInput {
+  dmThreads: DmThread[];
+  friendNotes: FriendNote[];
+  readNoteIds: string[];
+  dmPrefs: DmThreadPrefs;
+  dmWatermarks: Record<string, RoomReadWatermark>;
+  activeDmId: string | null;
+  blockedPeerIds?: string[];
+  blockedAuthorLabels?: string[];
+  komaThreads: KomaThread[];
+  komaWatermarks: Record<string, RoomReadWatermark>;
+  komaPrefs?: DmThreadPrefs;
+  activeKthId?: string | null;
+  unseenKomaRequestIds?: string[];
+  notifications?: AppNotificationItem[];
+  readNotificationIds?: string[];
+  currentUserId?: string | null;
+}
+
+export interface UnreadAggregationSummary {
+  reconciledDmThreads: DmThread[];
+  unreadDmThreadCount: number;
+  unreadFriendNoteCount: number;
+  messageTabUnreadCount: number;
+  hasUnreadMessages: boolean;
+  reconciledKomaThreads: KomaThread[];
+  unreadKomaThreadCount: number;
+  unseenKomaRequestCount: number;
+  komaTabUnreadCount: number;
+  hasUnreadKoma: boolean;
+  unreadAppNotificationCount: number;
+}
+
+/**
+ * Computes a clock-skew-safe read timestamp (`>= latestMessageCreatedAtMs`).
+ * Prevents milliseconds of server/client clock skew from leaving the newest incoming message unread.
+ */
+export function computeSafeReadTimestampMs(
+  clientNowMs = Date.now(),
+  latestMessageCreatedAtMs?: number | null
+): number {
+  const safeServer =
+    typeof latestMessageCreatedAtMs === 'number' && Number.isFinite(latestMessageCreatedAtMs)
+      ? latestMessageCreatedAtMs
+      : 0;
+  return Math.max(clientNowMs, safeServer);
+}
+
+/**
+ * Extracts message timestamp in ms when available cleanly without throwing on display-only strings.
+ */
+export function parseMessageCreatedAtMs(msg?: { createdAtIso?: string; time?: string } | null): number | null {
+  if (!msg) return null;
+  const iso = msg.createdAtIso;
+  if (iso && /^\d{4}-\d{2}-\d{2}T/.test(iso)) {
+    const t = Date.parse(iso);
+    if (Number.isFinite(t)) return t;
+  }
+  return null;
+}
+
+export function buildLastMsgSignature(messages: ThreadLikeMessage[]): {
+  count: number;
+  lastKey: string;
+  lastFrom: 'me' | 'them' | null;
+  latestIncomingMs: number | null;
+  latestAnyMs: number | null;
+} {
+  if (messages.length === 0) {
+    return { count: 0, lastKey: '', lastFrom: null, latestIncomingMs: null, latestAnyMs: null };
+  }
+  const last = messages[messages.length - 1];
+  const lastKey = last.id ? `id:${last.id}` : `${last.from}|${(last.text ?? '').slice(0, 64)}|${last.time ?? ''}`;
+  let latestIncomingMs: number | null = null;
+  let latestAnyMs: number | null = null;
+
+  for (const m of messages) {
+    const ms = parseMessageCreatedAtMs(m);
+    if (ms !== null) {
+      if (latestAnyMs === null || ms > latestAnyMs) latestAnyMs = ms;
+      if (m.from === 'them' && (latestIncomingMs === null || ms > latestIncomingMs)) {
+        latestIncomingMs = ms;
+      }
+    }
+  }
+
+  return {
+    count: messages.length,
+    lastKey,
+    lastFrom: last.from,
+    latestIncomingMs,
+    latestAnyMs,
+  };
+}
+
+/**
+ * Evaluates a single message's unread state given sender ownership, server creation timestamp, and room read watermark.
+ */
+export function isMessageUnreadForUser(params: {
+  from: 'me' | 'them';
+  senderId?: string | null;
+  currentUserId?: string | null;
+  createdAtMs: number;
+  lastReadAtMs: number;
+}): boolean {
+  if (params.from === 'me') return false;
+  if (params.senderId && params.currentUserId && params.senderId === params.currentUserId) return false;
+  return params.createdAtMs > params.lastReadAtMs;
+}
+
+/**
+ * Advances or initializes a monotonic read watermark for a room when user enters, reads, sends, or exits.
+ */
+export function createReadWatermark(
+  prevMap: Record<string, RoomReadWatermark>,
+  thread: Pick<ThreadLike, 'id' | 'messages'>,
+  clientNowMs = Date.now()
+): Record<string, RoomReadWatermark> {
+  const prev = prevMap[thread.id];
+  const sig = buildLastMsgSignature(thread.messages);
+  const safeMs = computeSafeReadTimestampMs(clientNowMs, sig.latestAnyMs);
+  const nextMs = Math.max(prev?.lastReadAtMs ?? 0, safeMs);
+  const nextSeq = (prev?.readSeq ?? 0) + 1;
+
+  return {
+    ...prevMap,
+    [thread.id]: {
+      readSeq: nextSeq,
+      lastReadAtMs: nextMs,
+      readMsgCount: Math.max(prev?.readMsgCount ?? 0, sig.count),
+      lastMsgKey: sig.lastKey || prev?.lastMsgKey || '',
+    },
+  };
+}
+
+/**
+ * Merges incoming/persisted threads against deletion, block, mute, active-room focus,
+ * ownership (own sent message never unread), and monotonic read watermarks.
+ */
+export function reconcileThreadReadState<T extends ThreadLike & { profileId?: string; name?: string }>(params: {
+  threads: T[];
+  watermarks: Record<string, RoomReadWatermark>;
+  deletedIds?: string[];
+  mutedIds?: string[];
+  blockedIds?: string[];
+  activeThreadId?: string | null;
+  /** Thread IDs whose deletion is forbidden (e.g. mandatory university academic notice thread) */
+  protectedIds?: string[];
+}): T[] {
+  const deletedSet = new Set(params.deletedIds ?? []);
+  const mutedSet = new Set(params.mutedIds ?? []);
+  const blockedSet = new Set(params.blockedIds ?? []);
+  const protectedSet = new Set(params.protectedIds ?? []);
+
+  const result: T[] = [];
+
+  for (const t of params.threads) {
+    const isProtected = protectedSet.has(t.id);
+    if (!isProtected && deletedSet.has(t.id)) continue;
+    if (t.profileId && blockedSet.has(t.profileId)) continue;
+    if (t.name && blockedSet.has(t.name)) continue;
+
+    // Currently open thread or muted thread can never display unread badge
+    if (t.id === params.activeThreadId || mutedSet.has(t.id)) {
+      result.push(t.unread ? { ...t, unread: false } : t);
+      continue;
+    }
+
+    const sig = buildLastMsgSignature(t.messages);
+    // Latest message sent by self can NEVER resurrect an unread badge
+    if (sig.lastFrom === 'me') {
+      result.push(t.unread ? { ...t, unread: false } : t);
+      continue;
+    }
+
+    const wm = params.watermarks[t.id];
+    if (wm) {
+      if (sig.latestIncomingMs !== null) {
+        const shouldBeUnread = sig.latestIncomingMs > wm.lastReadAtMs;
+        result.push(t.unread !== shouldBeUnread ? { ...t, unread: shouldBeUnread } : t);
+        continue;
+      }
+
+      // Local/demo messages without ISO timestamp: only unread if strictly newer messages arrived after mark-read
+      const sameLastMsg = Boolean(sig.lastKey && wm.lastMsgKey && sig.lastKey === wm.lastMsgKey);
+      const countDidNotGrow = sig.count <= wm.readMsgCount;
+      if (sameLastMsg || countDidNotGrow) {
+        result.push(t.unread ? { ...t, unread: false } : t);
+        continue;
+      }
+    }
+
+    result.push(t);
+  }
+
+  return result;
+}
+
+/**
+ * Pure monotonic read-sync guard preventing out-of-order DB updates or foreground REST responses
+ * from reverting newer read state on rapid chat room enter/exit.
+ */
+export class MonotonicRoomReadGuard {
+  private readonly seqByRoom = new Map<string, number>();
+
+  beginRead(roomId: string): number {
+    const next = (this.seqByRoom.get(roomId) ?? 0) + 1;
+    this.seqByRoom.set(roomId, next);
+    return next;
+  }
+
+  isLatest(roomId: string, seq: number): boolean {
+    return (this.seqByRoom.get(roomId) ?? 0) === seq;
+  }
+
+  getSeq(roomId: string): number {
+    return this.seqByRoom.get(roomId) ?? 0;
+  }
+}
+
+export function loadDmThreadPrefs(userId?: string | null): DmThreadPrefs {
+  if (typeof window === 'undefined') return { pinned: [], muted: [], deleted: [] };
+  const scope = (userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const key = `komanavi_dm_prefs_v1_${scope}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return { pinned: [], muted: [], deleted: [] };
+    const parsed = JSON.parse(raw) as Partial<DmThreadPrefs>;
+    return {
+      pinned: Array.isArray(parsed.pinned) ? parsed.pinned : [],
+      muted: Array.isArray(parsed.muted) ? parsed.muted : [],
+      deleted: Array.isArray(parsed.deleted) ? parsed.deleted : [],
+    };
+  } catch {
+    return { pinned: [], muted: [], deleted: [] };
+  }
+}
+
+export function saveDmThreadPrefs(userId: string | null | undefined, prefs: DmThreadPrefs): void {
+  if (typeof window === 'undefined') return;
+  const scope = (userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const key = `komanavi_dm_prefs_v1_${scope}`;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(prefs));
+    window.dispatchEvent(new CustomEvent('komanavi-dm-prefs-changed', { detail: { scope, prefs } }));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadRoomReadWatermarks(storageKey: string): Record<string, RoomReadWatermark> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, RoomReadWatermark>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveRoomReadWatermarks(storageKey: string, map: Record<string, RoomReadWatermark>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+/**
+ * Single Source of Truth aggregator across DM threads, 60m status notes, KomaTomo threads,
+ * incoming KomaTomo talk requests, and system/app notifications.
+ */
+export function aggregateUnreadState(input: UnreadAggregationInput): UnreadAggregationSummary {
+  const blockedAll = [
+    ...(input.blockedPeerIds ?? []),
+    ...(input.blockedAuthorLabels ?? []),
+  ];
+  const blockedSet = new Set(blockedAll);
+
+  const reconciledDmThreads = reconcileThreadReadState({
+    threads: input.dmThreads,
+    watermarks: input.dmWatermarks,
+    deletedIds: input.dmPrefs.deleted,
+    mutedIds: input.dmPrefs.muted,
+    blockedIds: blockedAll,
+    activeThreadId: input.activeDmId,
+    protectedIds: input.dmThreads.filter((t) => t.category === '公式・通知').map((t) => t.id),
+  });
+
+  const activeDmThreadIds = new Set(reconciledDmThreads.map((t) => t.id));
+  const unreadDmThreadCount = reconciledDmThreads.filter((t) => t.unread).length;
+
+  const readNoteSet = new Set(input.readNoteIds);
+  const unreadFriendNoteCount = input.friendNotes.filter((n) => {
+    if (n.friendsOnly === false) return false;
+    if (n.remaining <= 0) return false;
+    if (!n.unread || readNoteSet.has(n.id)) return false;
+    if (blockedSet.has(n.name) || blockedSet.has(n.threadId)) return false;
+    if (input.dmPrefs.deleted.includes(n.threadId) || input.dmPrefs.muted.includes(n.threadId)) return false;
+    // Ignore orphaned note if matching thread exists and was deleted
+    const hadThread = input.dmThreads.some((t) => t.id === n.threadId);
+    if (hadThread && !activeDmThreadIds.has(n.threadId)) return false;
+    return true;
+  }).length;
+
+  const reconciledKomaThreads = reconcileThreadReadState({
+    threads: input.komaThreads,
+    watermarks: input.komaWatermarks,
+    deletedIds: input.komaPrefs?.deleted ?? [],
+    mutedIds: input.komaPrefs?.muted ?? [],
+    blockedIds: blockedAll,
+    activeThreadId: input.activeKthId ?? null,
+  });
+
+  const unreadKomaThreadCount = reconciledKomaThreads.filter((t) => t.unread).length;
+  const unseenKomaRequestCount = (input.unseenKomaRequestIds ?? []).filter(
+    (id) => !blockedSet.has(id)
+  ).length;
+
+  const readNotifSet = new Set(input.readNotificationIds ?? []);
+  const unreadAppNotificationCount = (input.notifications ?? []).filter(
+    (n) => !n.read && !readNotifSet.has(n.id)
+  ).length;
+
+  const messageTabUnreadCount = unreadDmThreadCount + unreadFriendNoteCount;
+  const komaTabUnreadCount = unreadKomaThreadCount + unseenKomaRequestCount;
+
+  return {
+    reconciledDmThreads,
+    unreadDmThreadCount,
+    unreadFriendNoteCount,
+    messageTabUnreadCount,
+    hasUnreadMessages: messageTabUnreadCount > 0,
+    reconciledKomaThreads,
+    unreadKomaThreadCount,
+    unseenKomaRequestCount,
+    komaTabUnreadCount,
+    hasUnreadKoma: komaTabUnreadCount > 0,
+    unreadAppNotificationCount,
+  };
+}

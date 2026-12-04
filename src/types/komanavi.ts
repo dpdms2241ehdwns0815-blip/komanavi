@@ -1,5 +1,5 @@
 export type UniversityName = string;
-export type PlanCode = 'A' | 'B' | 'C' | 'D';
+export type PlanCode = 'A' | 'B' | 'C';
 export type GpaScaleId = '5.0' | '4.3' | '4.0';
 export type CourseCategory = '教養' | '外国語' | '専門必修' | '専門選択' | '自由';
 export type GradeLabel = 'A+' | 'S' | 'A' | 'B' | 'C' | 'D' | 'F' | 'P';
@@ -12,7 +12,7 @@ export type ByokAiProvider = 'gemini' | 'openai';
 export type MapRadiusMeters = 500 | 1000 | 1500;
 export type KomaPurposeBadge =
   | '友だち探し'
-  | '恋活・マッチング'
+  | 'ゼミ・研究仲間'
   | 'ごはん・カフェ仲間'
   | 'テスト勉強仲間'
   | '趣味・サークル仲間'
@@ -39,9 +39,45 @@ export interface UniversityMaster {
   region: '北海道・東北' | '関東' | '中部・北陸' | '関西' | '中国・四国' | '九州・沖縄';
   tier: 'top' | 'large' | 'both';
   gpaScale: GpaScaleId;
+  /** Representative half-year CAP credit limit for this university */
+  capLimit?: number;
   logoPath?: string;
   campusRadiusMode?: 'urban' | 'suburban';
   campuses: CampusBoundaryDef[];
+}
+
+export interface SemesterArchiveRecord {
+  id: string;
+  semesterLabel: string;
+  savedAt: string;
+  courses: TimetableCourse[];
+  earnedCredits: number;
+  termGpa: number;
+}
+
+export interface SupportTicketItem {
+  id: string;
+  userId?: string | null;
+  universityId?: string | null;
+  email?: string | null;
+  category: 'bug' | 'feature' | 'account' | 'other';
+  subject: string;
+  detail: string;
+  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  adminNote?: string | null;
+  createdAt: string;
+}
+
+export interface AppNotificationItem {
+  id: string;
+  kind: 'reply' | 'match' | 'cancel' | 'verify' | 'system' | 'like' | 'footprint' | 'koma_msg';
+  title: string;
+  body: string;
+  time: string;
+  read: boolean;
+  targetTab?: number;
+  komaAction?: 'likes' | 'asiato' | 'messages' | 'requests' | 'profile';
+  komaProfileId?: string;
 }
 
 export interface RankTier {
@@ -81,6 +117,9 @@ export interface PostComment {
   isMine?: boolean;
   anonNum?: number;
   replyToLabel?: string;
+  upvotes?: number;
+  downvotes?: number;
+  myVote?: 'up' | 'down' | null;
 }
 
 export interface PostItem {
@@ -109,8 +148,8 @@ export interface PostItem {
 
 export interface TimetableCourse {
   id: string;
-  day: number; // 0..4 (Mon..Fri)
-  period: number; // 1..5
+  day: number; // 0..5 (Mon..Sat)
+  period: number; // 1..6
   name: string;
   room: string;
   prof: string;
@@ -122,6 +161,7 @@ export interface TimetableCourse {
   category?: CourseCategory;
   passFail?: boolean;
   courseCode?: string;
+  syllabusUrl?: string;
   absences: number;
   maxAbsences?: number;
   examInfo: string;
@@ -149,7 +189,7 @@ export interface FriendNote {
   friendsOnly?: boolean;
 }
 
-export type ChatMediaType = 'text' | 'image' | 'file' | 'voice';
+export type ChatMediaType = 'text' | 'image' | 'video' | 'audio' | 'file' | 'voice';
 export type ChatViewMode = 'once' | 'replay' | 'keep';
 
 export interface ChatMessage {
@@ -157,11 +197,13 @@ export interface ChatMessage {
   from: 'me' | 'them';
   text: string;
   time: string;
+  createdAtIso?: string;
   mediaType?: ChatMediaType;
   mediaUrl?: string;
   scene?: KomaPhotoItem['scene'];
   fileName?: string;
   fileSize?: number;
+  mimeType?: string;
   voiceDurationSec?: number;
   viewMode?: ChatViewMode;
   maxViews?: number | null;
@@ -279,9 +321,21 @@ export interface KomaMessage {
   from: 'me' | 'them';
   type: 'text' | 'onetime';
   text?: string;
+  createdAtIso?: string;
   scene?: KomaPhotoItem['scene'];
   label?: string;
   opened?: boolean;
+  mediaType?: ChatMediaType;
+  mediaUrl?: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+  voiceDurationSec?: number;
+  viewMode?: ChatViewMode;
+  maxViews?: number | null;
+  viewCount?: number;
+  replyToId?: string;
+  replyPreview?: string;
   time: string;
 }
 

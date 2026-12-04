@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { DAYS, PROFESSOR_STYLE_TAGS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { ModalPortal } from '@/components/ModalPortal';
+import { coerceCourseTextField, normalizeCourseSearchText } from '@/lib/textNormalize';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { UniversityName } from '@/types/komanavi';
@@ -51,7 +52,7 @@ function saveStoredMap<T>(storageKey: string, map: Record<string, T>): void {
 }
 
 export function normalizeProfessorLookupName(name: string): string {
-  return name.replace(/\s+/g, '').replace(/　+/g, '').trim();
+  return normalizeCourseSearchText(name);
 }
 
 export interface ProfessorAggregateSummary {
@@ -98,11 +99,14 @@ export function buildProfessorAggregates(
 
       const autoTags: string[] = [];
       if (avgFulfillment >= 4.3) autoTags.push('説明が丁寧');
-      if (list.some((c) => c.attendancePolicy.includes('出席重視'))) autoTags.push('出席厳格');
-      if (avgEasiness >= 4.2 || list.some((c) => c.tags.some((t) => t.includes('楽単') || t.includes('持込')))) {
+      if (list.some((c) => coerceCourseTextField(c.attendancePolicy, '').includes('出席重視'))) autoTags.push('出席厳格');
+      if (
+        avgEasiness >= 4.2 ||
+        list.some((c) => Array.isArray(c.tags) && c.tags.some((t) => String(t).includes('楽単') || String(t).includes('持込')))
+      ) {
         autoTags.push('試験対策しやすい');
       }
-      if (list.some((c) => c.evalBreakdown.includes('%'))) autoTags.push('採点基準が明確');
+      if (list.some((c) => coerceCourseTextField(c.evalBreakdown, '').includes('%'))) autoTags.push('採点基準が明確');
       if (avgOverall >= 4.3) autoTags.push('質問しやすい');
 
       // Deterministic baseline skill endorsement counts based on course reviews & traits
@@ -241,7 +245,33 @@ export function ProfessorProfileModal({
         normalizeProfessorLookupName(p.professorName).includes(targetNorm) ||
         targetNorm.includes(normalizeProfessorLookupName(p.professorName))
     );
-    return partial ?? null;
+    if (partial) return partial;
+    // Always synthesize a clean baseline professor profile so 5-axis radar & style endorsement tags
+    // remain accessible (and Step 7 of the interactive tutorial never clips or dead-ends).
+    return {
+      professorName: professorName || '担当教員',
+      courses: [],
+      avgOverall: 4.2,
+      avgEasiness: 4.0,
+      avgFulfillment: 4.2,
+      avgWorkload: 3.9,
+      totalReviews: 0,
+      hasSeminarCourse: false,
+      baselineAxisScores: {
+        clarity: 4.2,
+        responsiveness: 4.1,
+        fairness: 4.2,
+        mentoring: 4.0,
+        examPrep: 4.1,
+      },
+      baseEndorsements: {
+        '説明が丁寧': 3,
+        '試験対策しやすい': 2,
+        '採点基準が明確': 2,
+        '質問しやすい': 2,
+        '板書・スライド明快': 1,
+      } as Record<string, number>,
+    };
   }, [catalog, professorName, uni]);
 
   const effectiveAxisScores: ProfAxisScores = useMemo(() => {
@@ -303,11 +333,11 @@ export function ProfessorProfileModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 backdrop-blur-[1px]" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+          className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
         >
           <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
@@ -453,13 +483,14 @@ export function ProfessorProfileModal({
                     <span className="text-[9.5px] text-[#71717A]">タップで推薦 (+1)</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {PROFESSOR_STYLE_TAGS.map((tag) => {
+                    {PROFESSOR_STYLE_TAGS.map((tag, idx) => {
                       const voted = myStyleVotes.includes(tag);
                       const count = (summary.baseEndorsements[tag] ?? 1) + (voted ? 1 : 0);
                       return (
                         <button
                           key={tag}
                           type="button"
+                          data-tutorial-target={idx === 0 ? 'tutorial-prof-style-tag' : undefined}
                           onClick={() => toggleStyleTag(tag)}
                           className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition inline-flex items-center gap-1 smooth-tap ${
                             voted

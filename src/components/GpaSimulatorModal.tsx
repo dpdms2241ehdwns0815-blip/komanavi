@@ -10,6 +10,9 @@ interface GpaSimulatorModalProps {
   activePlan: PlanCode;
   courses: TimetableCourse[];
   settings: GraduationSettings;
+  capBasisLabel?: string;
+  capBasisNote?: string;
+  recommendedCap?: number;
   onUpdateSettings: (patch: Partial<GraduationSettings>) => void;
   onClose: () => void;
 }
@@ -18,6 +21,9 @@ export function GpaSimulatorModal({
   activePlan,
   courses,
   settings,
+  capBasisLabel,
+  capBasisNote,
+  recommendedCap,
   onUpdateSettings,
   onClose,
 }: GpaSimulatorModalProps) {
@@ -70,8 +76,8 @@ export function GpaSimulatorModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-        <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform">
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+        <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
           <div className="p-5 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
             <div className="flex items-center justify-between">
@@ -140,6 +146,44 @@ export function GpaSimulatorModal({
               </div>
             </div>
 
+            {/* Editable Semi-Annual CAP Setting (University × Faculty × Grade Auto-Applied) */}
+            <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-bold text-[#111111]">
+                    半期CAP上限{capBasisLabel ? `（${capBasisLabel}）` : '（大学・学部・学年基準）'}
+                  </div>
+                  <div className="text-[10px] text-[#71717A] leading-relaxed mt-0.5">
+                    {capBasisNote || '大学・学部系統・学年ごとの履修規定をもとに自動算出。GPA特例等は手動変更できます。'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <input
+                    type="number"
+                    min={10}
+                    max={48}
+                    value={settings.capLimit}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        capLimit: Math.max(10, Math.min(48, Number(e.target.value) || 24)),
+                      })
+                    }
+                    className="w-16 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-1 text-right font-num text-[12px] font-bold"
+                  />
+                  <span className="text-[11px] font-semibold text-[#71717A]">単位</span>
+                </div>
+              </div>
+              {typeof recommendedCap === 'number' && settings.capLimit !== recommendedCap && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ capLimit: recommendedCap })}
+                  className="text-[10px] font-semibold text-[#111111] underline underline-offset-2"
+                >
+                  標準上限（{recommendedCap}単位）に戻す
+                </button>
+              )}
+            </div>
+
             {/* Graduation Requirement Progress with Category Donut & Micro Bars */}
             <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
               <div className="flex items-center justify-between gap-3">
@@ -203,7 +247,10 @@ export function GpaSimulatorModal({
                         </div>
                       </div>
                       <div className="w-full h-1.5 bg-[#E4E4E7] rounded-full overflow-hidden">
-                        <div className="h-full bg-[#111111] rounded-full transition-all" style={{ width: `${catPct}%` }} />
+                        <div
+                          className="h-full w-full origin-left bg-[#111111] rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          style={{ transform: `scaleX(${Math.max(0, Math.min(1, catPct / 100))})` }}
+                        />
                       </div>
                     </div>
                   );

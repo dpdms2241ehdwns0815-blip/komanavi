@@ -9,6 +9,340 @@ const SUBURBAN_CAMPUS_IDS = new Set([
   'tsukuba', 'kyushu', 'hokudai', 'tohoku', 'hiroshima', 'okayama', 'niigata', 'chuo', 'tokai', 'apu',
 ]);
 
+/** Representative half-year CAP (credit registration upper limit) across all 50 universities */
+export const UNIVERSITY_CAP_DEFAULTS: Record<string, number> = {
+  ritsumei: 22,
+  doshisha: 24,
+  kwangaku: 24,
+  kansai: 24,
+  kyoto: 26,
+  osaka: 24,
+  kobe: 24,
+  omu: 24,
+  kindai: 24,
+  ryukoku: 24,
+  kyotosangyo: 24,
+  konan: 24,
+  kit: 24,
+  kufs: 24,
+  kansaigaidai: 24,
+  setsunan: 24,
+  mukogawa: 24,
+  hyogo: 24,
+  narawomen: 24,
+  shiga: 24,
+  utokyo: 30,
+  isct: 26,
+  hitotsubashi: 24,
+  waseda: 24,
+  keio: 24,
+  sophia: 24,
+  tus: 24,
+  icu: 21,
+  meiji: 24,
+  aogaku: 24,
+  rikkyo: 24,
+  chuo: 24,
+  hosei: 24,
+  gakushuin: 24,
+  nihon: 24,
+  toyo: 24,
+  komazawa: 24,
+  senshu: 24,
+  tokai: 24,
+  teikyo: 24,
+  kanagawa: 24,
+  kokushikan: 24,
+  meijigakuin: 24,
+  seikei: 24,
+  seijo: 24,
+  musashi: 24,
+  kokugakuin: 24,
+  shibaura: 24,
+  tcu: 24,
+  kogakuin: 24,
+  dendai: 24,
+  chibatech: 24,
+  tsukuba: 25,
+  chiba: 24,
+  ynu: 24,
+  tmu: 24,
+  yokohamacu: 24,
+  tufs: 24,
+  ocha: 24,
+  uec: 24,
+  tuat: 24,
+  saitama: 24,
+  ibaraki: 24,
+  gunma: 24,
+  daito: 24,
+  obirin: 24,
+  tamagawa: 24,
+  tsuda: 24,
+  twcu: 24,
+  jwu: 24,
+  hokudai: 26,
+  tohoku: 24,
+  aiu: 20,
+  tohokugakuin: 24,
+  hgu: 24,
+  nagoya: 24,
+  kanazawa: 24,
+  niigata: 24,
+  nitech: 24,
+  shinshu: 24,
+  shizuoka: 24,
+  nanzan: 24,
+  meijo: 24,
+  chukyo: 24,
+  aichigakuin: 24,
+  mie: 24,
+  gifu: 24,
+  hiroshima: 24,
+  okayama: 24,
+  yamaguchi: 24,
+  ehime: 24,
+  kyushu: 26,
+  kumamoto: 24,
+  nagasaki: 24,
+  kagoshima: 24,
+  ryukyu: 24,
+  kyutech: 24,
+  fukuoka: 24,
+  seinan: 24,
+  apu: 20,
+};
+
+export type FacultyCapTrack = 'medical' | 'stem' | 'international' | 'humanities';
+
+export interface StudentCapResult {
+  capLimit: number;
+  annualCapEstimate: number;
+  track: FacultyCapTrack;
+  trackLabel: string;
+  gradeNum: number;
+  basisLabel: string;
+  note: string;
+}
+
+export function detectFacultyCapTrack(faculty?: string): { track: FacultyCapTrack; label: string } {
+  const f = (faculty ?? '').trim();
+  if (/(医|歯|薬|看護|保健|獣医|リハビリ|医療)/.test(f)) {
+    return { track: 'medical', label: '医歯薬・看護系' };
+  }
+  if (/(理工|工学|理学|情報|システム|生命|建築|農学|データ|数理|環境都市|化学生命|デザイン工|基礎工|工学域)/.test(f)) {
+    return { track: 'stem', label: '理工・情報系' };
+  }
+  if (/(国際|外国語|グローバル|GLA|SILS|教養学部.*国際|言語)/.test(f)) {
+    return { track: 'international', label: '国際・外国語系' };
+  }
+  return { track: 'humanities', label: '文系・総合系' };
+}
+
+export function parseStudentGradeNumber(year?: string): number {
+  const raw = (year ?? '').trim();
+  const normalized = raw.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  if (/院|修士|博士|M[12]|D[1-3]/i.test(normalized)) return 5;
+  const m = normalized.match(/([1-6])/);
+  if (m) return Number(m[1]);
+  return 2;
+}
+
+type GradeCapCurve = [number, number, number, number]; // [1年, 2年, 3年, 4年+]
+
+const UNI_TRACK_GRADE_CAP: Record<string, Partial<Record<FacultyCapTrack, GradeCapCurve>>> = {
+  ritsumei: {
+    humanities: [20, 22, 24, 24],
+    stem: [22, 22, 24, 24],
+    international: [20, 22, 22, 24],
+    medical: [24, 26, 26, 26],
+  },
+  doshisha: {
+    humanities: [22, 22, 24, 24],
+    stem: [24, 24, 24, 24],
+    international: [22, 22, 24, 24],
+    medical: [24, 26, 26, 26],
+  },
+  kwangaku: {
+    humanities: [22, 22, 24, 24],
+    stem: [24, 24, 24, 24],
+    international: [22, 22, 24, 24],
+    medical: [24, 26, 26, 26],
+  },
+  kansai: {
+    humanities: [22, 22, 24, 24],
+    stem: [24, 24, 24, 24],
+    international: [22, 22, 24, 24],
+    medical: [24, 26, 26, 26],
+  },
+  utokyo: {
+    humanities: [30, 30, 26, 26],
+    stem: [30, 30, 26, 28],
+    international: [30, 30, 26, 26],
+    medical: [30, 30, 28, 30],
+  },
+  kyoto: {
+    humanities: [24, 26, 26, 26],
+    stem: [26, 26, 26, 28],
+    international: [24, 26, 26, 26],
+    medical: [28, 28, 30, 30],
+  },
+  osaka: {
+    humanities: [24, 24, 24, 26],
+    stem: [24, 26, 26, 26],
+    international: [24, 24, 24, 26],
+    medical: [26, 28, 28, 28],
+  },
+  kobe: {
+    humanities: [22, 24, 24, 24],
+    stem: [24, 24, 26, 26],
+    international: [22, 24, 24, 24],
+    medical: [26, 28, 28, 28],
+  },
+  waseda: {
+    humanities: [20, 22, 24, 24],
+    stem: [24, 24, 24, 26],
+    international: [20, 22, 22, 24],
+    medical: [24, 26, 26, 26],
+  },
+  keio: {
+    humanities: [22, 22, 24, 24],
+    stem: [24, 24, 24, 26],
+    international: [22, 24, 24, 24],
+    medical: [26, 28, 28, 28],
+  },
+  sophia: {
+    humanities: [22, 24, 25, 25],
+    stem: [24, 24, 25, 25],
+    international: [22, 24, 25, 25],
+    medical: [24, 26, 26, 26],
+  },
+  isct: {
+    humanities: [24, 24, 26, 26],
+    stem: [24, 26, 26, 26],
+    international: [24, 24, 26, 26],
+    medical: [26, 28, 28, 28],
+  },
+  tus: {
+    humanities: [22, 24, 24, 24],
+    stem: [24, 24, 26, 26],
+    international: [22, 24, 24, 24],
+    medical: [26, 26, 28, 28],
+  },
+  icu: {
+    humanities: [20, 21, 21, 22],
+    stem: [20, 21, 22, 22],
+    international: [20, 21, 21, 22],
+    medical: [21, 22, 22, 22],
+  },
+  apu: {
+    humanities: [18, 20, 20, 22],
+    stem: [18, 20, 20, 22],
+    international: [18, 20, 20, 22],
+    medical: [20, 22, 22, 22],
+  },
+  aiu: {
+    humanities: [18, 20, 20, 22],
+    stem: [18, 20, 20, 22],
+    international: [18, 20, 20, 22],
+    medical: [20, 22, 22, 22],
+  },
+  meiji: {
+    humanities: [22, 24, 24, 24],
+    stem: [24, 24, 24, 26],
+    international: [22, 24, 24, 24],
+    medical: [24, 26, 26, 26],
+  },
+  aogaku: {
+    humanities: [22, 24, 24, 24],
+    stem: [24, 24, 24, 26],
+    international: [22, 24, 24, 24],
+    medical: [24, 26, 26, 26],
+  },
+  rikkyo: {
+    humanities: [22, 24, 24, 24],
+    stem: [24, 24, 24, 26],
+    international: [22, 24, 24, 24],
+    medical: [24, 26, 26, 26],
+  },
+  chuo: {
+    humanities: [22, 24, 24, 24],
+    stem: [24, 24, 24, 26],
+    international: [22, 24, 24, 24],
+    medical: [24, 26, 26, 26],
+  },
+  hosei: {
+    humanities: [22, 22, 24, 24],
+    stem: [24, 24, 24, 26],
+    international: [22, 22, 24, 24],
+    medical: [24, 26, 26, 26],
+  },
+  tsukuba: {
+    humanities: [22, 24, 25, 25],
+    stem: [24, 25, 25, 26],
+    international: [22, 24, 25, 25],
+    medical: [26, 28, 28, 28],
+  },
+};
+
+export function getDefaultCapForUniversity(nameOrId: string): number {
+  const meta = UNIVERSITY_BY_NAME[nameOrId] ?? UNIVERSITIES.find((u) => u.id === nameOrId);
+  if (!meta) return 24;
+  return UNIVERSITY_CAP_DEFAULTS[meta.id] ?? meta.capLimit ?? 24;
+}
+
+/**
+ * Computes half-year credit CAP considering University × Faculty Track × Grade (1年〜4年+).
+ * Graduate students receive a lighter course cap (typically 16〜18 credits/term).
+ */
+export function getSemesterCapForStudent(
+  nameOrId: string,
+  faculty?: string,
+  year?: string
+): StudentCapResult {
+  const meta = getUniversityMeta(nameOrId);
+  const { track, label: trackLabel } = detectFacultyCapTrack(faculty);
+  const gradeNum = parseStudentGradeNumber(year);
+  const gradeLabel = gradeNum >= 5 ? '大学院' : `${Math.min(6, Math.max(1, gradeNum))}年次`;
+
+  if (gradeNum >= 5) {
+    return {
+      capLimit: 18,
+      annualCapEstimate: 36,
+      track,
+      trackLabel,
+      gradeNum,
+      basisLabel: `${meta.shortName} · 大学院基準`,
+      note: '大学院研究科の標準半期履修目安（18単位）を自動設定しています。',
+    };
+  }
+
+  const gradeIdx = Math.min(3, Math.max(0, gradeNum - 1));
+  const customCurve = UNI_TRACK_GRADE_CAP[meta.id]?.[track];
+
+  let capLimit: number;
+  if (customCurve) {
+    capLimit = customCurve[gradeIdx];
+  } else {
+    const base = UNIVERSITY_CAP_DEFAULTS[meta.id] ?? meta.capLimit ?? 24;
+    const trackDelta =
+      track === 'medical' ? 4 : track === 'stem' ? 0 : track === 'international' ? -2 : 0;
+    const gradeDelta = gradeNum === 1 ? -2 : gradeNum >= 3 ? 0 : -1;
+    capLimit = Math.max(16, Math.min(34, base + trackDelta + gradeDelta));
+  }
+
+  const facultySnippet = faculty?.trim() ? faculty.trim().replace(/学部$/, '') : trackLabel;
+  return {
+    capLimit,
+    annualCapEstimate: capLimit * 2,
+    track,
+    trackLabel,
+    gradeNum,
+    basisLabel: `${meta.shortName} · ${facultySnippet} · ${gradeLabel}基準`,
+    note: `大学・学部系統（${trackLabel}）・${gradeLabel}の履修規定をもとに半期${capLimit}単位（年間目安${capLimit * 2}単位）を自動算出しました。GPA優秀特例・教職課程等は手動で上書き可能です。`,
+  };
+}
+
 /** Helper to generate an approximate campus boundary polygon around a center coordinate */
 function rectCampus(
   code: string,
@@ -224,6 +558,7 @@ export const UNIVERSITIES: UniversityMaster[] = [
     region: '関西',
     tier: 'both',
     gpaScale: '5.0',
+    capLimit: UNIVERSITY_CAP_DEFAULTS.ritsumei ?? 22,
     logoPath: LOGO_MANIFEST.ritsumei?.path ?? '/assets/universities/ritsumei.svg',
     campusRadiusMode: 'urban',
     campuses: RITSUMEI_CAMPUSES,
@@ -238,6 +573,7 @@ export const UNIVERSITIES: UniversityMaster[] = [
       region,
       tier,
       gpaScale,
+      capLimit: UNIVERSITY_CAP_DEFAULTS[id] ?? 24,
       logoPath: LOGO_MANIFEST[id]?.path ?? logoPath,
       campusRadiusMode: SUBURBAN_CAMPUS_IDS.has(id) ? 'suburban' : 'urban',
       campuses: [rectCampus(`${id}-main`, 'メイン', station, lat, lng)],
@@ -274,6 +610,85 @@ export function getUniversityMeta(nameOrId: string): UniversityMaster {
     UNIVERSITIES.find((u) => u.id === nameOrId) ??
     UNIVERSITIES[0]
   );
+}
+
+const UNI_PREFECTURE_BY_ID: Record<string, string> = {
+  // 関西
+  osaka: '大阪府',
+  omu: '大阪府',
+  kindai: '大阪府',
+  kansaigaidai: '大阪府',
+  setsunan: '大阪府',
+  kobe: '兵庫県',
+  kwangaku: '兵庫県',
+  konan: '兵庫県',
+  mukogawa: '兵庫県',
+  hyogo: '兵庫県',
+  narawomen: '奈良県',
+  shiga: '滋賀県',
+  // 関東
+  tokai: '神奈川県',
+  kanagawa: '神奈川県',
+  ynu: '神奈川県',
+  yokohamacu: '神奈川県',
+  chibatech: '千葉県',
+  chiba: '千葉県',
+  tsukuba: '茨城県',
+  ibaraki: '茨城県',
+  saitama: '埼玉県',
+  gunma: '群馬県',
+  // 北海道・東北
+  hokudai: '北海道',
+  hgu: '北海道',
+  tohoku: '宮城県',
+  tohokugakuin: '宮城県',
+  aiu: '秋田県',
+  // 中部
+  kanazawa: '石川県',
+  niigata: '新潟県',
+  shinshu: '長野県',
+  shizuoka: '静岡県',
+  mie: '三重県',
+  gifu: '岐阜県',
+  // 中国・四国
+  hiroshima: '広島県',
+  okayama: '岡山県',
+  yamaguchi: '山口県',
+  ehime: '愛媛県',
+  // 九州・沖縄
+  kumamoto: '熊本県',
+  nagasaki: '長崎県',
+  kagoshima: '鹿児島県',
+  ryukyu: '沖縄県',
+  apu: '大分県',
+};
+
+/** Maps the user's university to its PREFECTURE_REGION_GROUPS region & default prefecture */
+export function getDefaultHomeLocationForUniversity(nameOrId: string): {
+  region: string;
+  prefecture: string;
+} {
+  const meta = getUniversityMeta(nameOrId);
+  const regionMap: Record<UniversityMaster['region'], string> = {
+    '関東': '関東',
+    '関西': '関西',
+    '北海道・東北': '北海道・東北',
+    '中部・北陸': '中部',
+    '中国・四国': '中国・四国',
+    '九州・沖縄': '九州・沖縄',
+  };
+  const fallbackPrefByRegion: Record<UniversityMaster['region'], string> = {
+    '関東': '東京都',
+    '関西': '京都府',
+    '北海道・東北': '北海道',
+    '中部・北陸': '愛知県',
+    '中国・四国': '広島県',
+    '九州・沖縄': '福岡県',
+  };
+  return {
+    region: regionMap[meta.region] || '関東',
+    prefecture: UNI_PREFECTURE_BY_ID[meta.id] || fallbackPrefByRegion[meta.region] || '東京都',
+  };
 }
 
 export function searchUniversities(query: string): UniversityMaster[] {

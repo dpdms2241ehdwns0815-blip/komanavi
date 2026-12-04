@@ -20,15 +20,15 @@ export const KOMA_AGE_OPTIONS = [
 ] as const;
 
 export const KOMA_CAPTION_SUGGESTIONS = [
-  'カフェ巡り中 ☕',
+  'カフェ巡り中',
   '空きコマの一枚',
   '最近のお気に入り',
-  'キャンパス散歩 🚶',
+  'キャンパス散歩',
 ] as const;
 
 export const KOMA_PURPOSE_DESCRIPTIONS: Record<KomaPurposeBadge, string> = {
   '友だち探し': '同じ大学で気軽に話せる同級生・先輩後輩とつながる',
-  '恋活・マッチング': '価値観や趣味の合うキャンパス内の相手をじっくり探す',
+  'ゼミ・研究仲間': '専攻・ゼミ・卒論・資格勉強について情報交換できる仲間を探す',
   'ごはん・カフェ仲間': '昼休みや空きコマに一緒に学食・カフェに行ける仲間探し',
   'テスト勉強仲間': '図書館や講義前後でノート共有・勉強会ができる仲間',
   '趣味・サークル仲間': 'カフェ・カメラ・音楽・スポーツなど共通の趣味でつながる',
@@ -44,12 +44,13 @@ export const KOMA_QA_HINTS = [
 ] as const;
 
 export const PREFECTURE_REGION_GROUPS = [
-  { label: '関西', prefs: ['大阪府', '京都府', '兵庫県', '滋賀県', '奈良県', '和歌山県'] },
   { label: '関東', prefs: ['東京都', '神奈川県', '埼玉県', '千葉県', '茨城県', '栃木県', '群馬県'] },
+  { label: '関西', prefs: ['大阪府', '京都府', '兵庫県', '滋賀県', '奈良県', '和歌山県'] },
   { label: '北海道・東北', prefs: ['北海道', '青森県', '岩手県', '宮城県', '秋田県', '山形県', '福島県'] },
   { label: '中部', prefs: ['愛知県', '静岡県', '岐阜県', '三重県', '新潟県', '富山県', '石川県', '福井県', '山梨県', '長野県'] },
   { label: '中国・四国', prefs: ['広島県', '岡山県', '山口県', '鳥取県', '島根県', '香川県', '愛媛県', '徳島県', '高知県'] },
-  { label: '九州・沖縄・海外', prefs: ['福岡県', '佐賀県', '長崎県', '熊本県', '大分県', '宮崎県', '鹿児島県', '沖縄県', '海外'] },
+  { label: '九州・沖縄', prefs: ['福岡県', '佐賀県', '長崎県', '熊本県', '大分県', '宮崎県', '鹿児島県', '沖縄県'] },
+  { label: '海外', prefs: ['中国', '韓国', 'アメリカ', 'ベトナム', '台湾', 'タイ', 'インドネシア', 'マレーシア', 'イギリス', 'オーストラリア'] },
 ] as const;
 
 export function parseFootprintMinutes(txt?: string): number {
@@ -95,7 +96,7 @@ export function FootprintSvg({ className = 'w-4 h-4' }: { className?: string }) 
   );
 }
 
-export function HeartSvg({ filled = false, className = 'w-3.5 h-3.5' }: { filled?: boolean; className?: string }) {
+export function StarConnectSvg({ filled = false, className = 'w-3.5 h-3.5' }: { filled?: boolean; className?: string }) {
   return (
     <svg
       className={className}
@@ -107,7 +108,7 @@ export function HeartSvg({ filled = false, className = 'w-3.5 h-3.5' }: { filled
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z" />
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
   );
 }
@@ -126,17 +127,10 @@ export function KomaCardPhotoOverlay({
   return (
     <>
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] backdrop-blur-[6px]"
-        style={{
-          WebkitMaskImage: 'linear-gradient(to top, black 0%, rgba(0,0,0,0.75) 55%, transparent 100%)',
-          maskImage: 'linear-gradient(to top, black 0%, rgba(0,0,0,0.75) 55%, transparent 100%)',
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[40%]"
         style={{
           background:
-            'linear-gradient(to top, rgba(9, 9, 11, 0.88) 0%, rgba(9, 9, 11, 0.62) 48%, rgba(9, 9, 11, 0.20) 80%, rgba(9, 9, 11, 0) 100%)',
+            'linear-gradient(to top, rgba(9, 9, 11, 0.90) 0%, rgba(9, 9, 11, 0.68) 48%, rgba(9, 9, 11, 0.24) 80%, rgba(9, 9, 11, 0) 100%)',
         }}
       />
       <div

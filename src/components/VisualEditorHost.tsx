@@ -1075,7 +1075,7 @@ function VisualEditorOverlay() {
             pointerEvents: 'auto',
             zIndex: 2147483010,
           }}
-          className="bg-[#18181B]/95 backdrop-blur-md text-[#F4F4F5] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          className="bg-[#18181B]/96 text-[#F4F4F5] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Panel Header */}
           <div className="px-3.5 py-2.5 border-b border-[#27272A] bg-[#09090B]/70 flex items-center justify-between gap-2 shrink-0">
@@ -1557,7 +1557,7 @@ function VisualEditorOverlay() {
           pointerEvents: 'auto',
           zIndex: 2147483030,
         }}
-        className={`hidden md:flex items-center gap-2 px-3.5 py-2 rounded-full text-[12px] font-bold whitespace-nowrap shrink-0 shadow-lg border transition-all active:scale-95 ${
+        className={`hidden md:flex items-center gap-2 px-3.5 py-2 rounded-full text-[12px] font-bold whitespace-nowrap shrink-0 shadow-lg border transition-[transform,opacity,background-color,border-color] active:scale-95 ${
           editMode
             ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-[#60A5FA]'
             : 'bg-[#18181B]/90 hover:bg-[#27272A] text-[#F4F4F5] border-[#3F3F46]'

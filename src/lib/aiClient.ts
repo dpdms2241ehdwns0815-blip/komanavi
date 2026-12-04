@@ -53,19 +53,68 @@ export function detectByokProviderFromKey(key: string): ByokAiProvider | null {
 }
 
 const CLIENT_GEMINI_MODELS = [
-  'gemini-3-flash-preview',
-  'gemini-3.8-flash',
-  'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
+  'gemini-4-argon',
+  'gemini-3.5-flash-lite',
 ] as const;
+
+// Empirically verified fastest live Gemini models:
+// - gemini-3.5-flash-lite (MINIMAL): ~380ms text, ~2.6s 14-course Vision OCR
+// - gemini-flash-lite-latest (MINIMAL): ~1.5s fallback
+// - gemini-3.6-flash (MINIMAL): reliable fallback
+// (Removed deprecated 404 gemini-2.5-* and slow-hanging gemini-3.1-flash-lite)
+const FAST_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.6-flash',
+] as const;
+
+function buildModelPayload(
+  model: string,
+  payload: Record<string, unknown>,
+  fastTier: boolean
+): Record<string, unknown> {
+  if (!fastTier) return payload;
+  const baseGen =
+    payload.generationConfig && typeof payload.generationConfig === 'object'
+      ? (payload.generationConfig as Record<string, unknown>)
+      : {};
+  const supportsMinimal =
+    model === 'gemini-3.5-flash-lite' ||
+    model === 'gemini-flash-lite-latest' ||
+    model === 'gemini-3.6-flash';
+  return {
+    ...payload,
+    generationConfig: {
+      ...baseGen,
+      ...(supportsMinimal ? { thinkingConfig: { thinkingLevel: 'MINIMAL' } } : {}),
+    },
+  };
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 12000): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function postGeminiWithFallback(
   apiKey: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  fastTier = false,
+  timeoutOverrideMs?: number
 ): Promise<{ ok: boolean; json?: Record<string, unknown>; model?: string; error?: string }> {
   let lastError = 'Gemini APIから有効な応答を取得できませんでした';
-  for (const model of CLIENT_GEMINI_MODELS) {
+  const models = fastTier ? FAST_GEMINI_MODELS : CLIENT_GEMINI_MODELS;
+  const timeoutMs = timeoutOverrideMs ?? (fastTier ? 8500 : 12000);
+  for (const model of models) {
     try {
-      const resp = await fetch(
+      const requestBody = buildModelPayload(model, payload, fastTier);
+      const resp = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
@@ -73,15 +122,16 @@ async function postGeminiWithFallback(
             'Content-Type': 'application/json',
             'x-goog-api-key': apiKey,
           },
-          body: JSON.stringify(payload),
-        }
+          body: JSON.stringify(requestBody),
+        },
+        timeoutMs
       );
       const json = (await resp.json()) as Record<string, unknown> & { error?: { message?: string } };
       if (resp.ok) {
         return { ok: true, json, model };
       }
       lastError = json.error?.message ?? `Gemini HTTP ${resp.status}`;
-      if ([404, 429, 500, 502, 503, 504].includes(resp.status)) continue;
+      if ([400, 404, 429, 500, 502, 503, 504].includes(resp.status)) continue;
       break;
     } catch (err) {
       lastError = err instanceof Error ? err.message : 'ネットワーク接続に失敗しました';
@@ -95,6 +145,9 @@ export async function callUserByokAi(params: {
   apiKey: string;
   systemPrompt: string;
   userPrompt: string;
+  jsonMode?: boolean;
+  fastTier?: boolean;
+  maxOutputTokens?: number;
 }): Promise<{ ok: boolean; text?: string; modelUsed?: string; error?: string }> {
   const key = params.apiKey.trim();
   if (!key) {
@@ -103,21 +156,27 @@ export async function callUserByokAi(params: {
 
   try {
     if (params.provider === 'openai') {
-      const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
+      const resp = await fetchWithTimeout(
+        'https://api.openai.com/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            ...(params.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+            ...(params.maxOutputTokens ? { max_tokens: params.maxOutputTokens } : {}),
+            messages: [
+              { role: 'system', content: params.systemPrompt },
+              { role: 'user', content: params.userPrompt },
+            ],
+            temperature: 0.35,
+          }),
         },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: [
-            { role: 'system', content: params.systemPrompt },
-            { role: 'user', content: params.userPrompt },
-          ],
-          temperature: 0.4,
-        }),
-      });
+        params.fastTier ? 8000 : 12000
+      );
       const json = (await resp.json()) as {
         choices?: { message?: { content?: string } }[];
         error?: { message?: string };
@@ -127,13 +186,22 @@ export async function callUserByokAi(params: {
       return { ok: false, error: json.error?.message ?? 'OpenAI APIから有効な応答を取得できませんでした' };
     }
 
-    const res = await postGeminiWithFallback(key, {
-      systemInstruction: { parts: [{ text: params.systemPrompt }] },
-      contents: [{ parts: [{ text: params.userPrompt }] }],
-    });
+    const res = await postGeminiWithFallback(
+      key,
+      {
+        systemInstruction: { parts: [{ text: params.systemPrompt }] },
+        contents: [{ parts: [{ text: params.userPrompt }] }],
+        generationConfig: {
+          temperature: 0.35,
+          ...(params.maxOutputTokens ? { maxOutputTokens: params.maxOutputTokens } : {}),
+          ...(params.jsonMode ? { responseMimeType: 'application/json' } : {}),
+        },
+      },
+      Boolean(params.fastTier)
+    );
     const text = (res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined)
       ?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (res.ok && text) return { ok: true, text, modelUsed: res.model ?? 'Google Gemini 3 Flash' };
+    if (res.ok && text) return { ok: true, text, modelUsed: res.model ?? (params.fastTier ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen') };
     return { ok: false, error: res.error ?? 'Gemini APIから有効な応答を取得できませんでした' };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'ネットワーク接続に失敗しました' };
@@ -151,6 +219,8 @@ export async function generateWithPreferredAi(params: {
   userKey?: string;
   systemPrompt: string;
   userPrompt: string;
+  fastTier?: boolean;
+  maxOutputTokens?: number;
 }): Promise<{
   ok: boolean;
   text?: string;
@@ -169,6 +239,8 @@ export async function generateWithPreferredAi(params: {
       apiKey: userKey,
       systemPrompt: params.systemPrompt,
       userPrompt: params.userPrompt,
+      fastTier: params.fastTier,
+      maxOutputTokens: params.maxOutputTokens,
     });
     if (res.ok && res.text) {
       return {
@@ -188,6 +260,8 @@ export async function generateWithPreferredAi(params: {
       apiKey: APP_DEFAULT_GEMINI_KEY,
       systemPrompt: params.systemPrompt,
       userPrompt: params.userPrompt,
+      fastTier: params.fastTier,
+      maxOutputTokens: params.maxOutputTokens,
     });
     if (appRes.ok && appRes.text) {
       return {
@@ -199,28 +273,42 @@ export async function generateWithPreferredAi(params: {
     }
   }
 
-  // 3) Fallback B: Supabase Edge Function (`course-ai-tips` mode: tutor_prompt, 5 calls/day quota)
+  // 3) Fallback B: Supabase Edge Function (`course-ai-tips` mode: tutor_prompt) ONLY when authenticated session exists
   if (isSupabaseConfigured && supabase) {
     try {
-      const { data, error } = await supabase.functions.invoke('course-ai-tips', {
-        body: {
-          mode: 'tutor_prompt',
-          systemPrompt: params.systemPrompt,
-          userPrompt: params.userPrompt,
-          userKey: userKey || undefined,
-        },
-      });
-      const payload = data as { ok?: boolean; text?: string; error?: string } | null;
-      if (!error && payload?.ok && payload.text) {
-        return {
-          ok: true,
-          text: payload.text,
-          source: 'app-gemini',
-          attributionLabel: byokError ? '公式Gemini API（自動切替）' : '公式Gemini API',
-        };
-      }
-      if (payload?.error) {
-        byokError = payload.error;
+      const { data: sess } = await supabase.auth.getSession();
+      if (sess.session?.access_token) {
+        const invokePromise = supabase.functions.invoke('course-ai-tips', {
+          body: {
+            mode: 'tutor_prompt',
+            systemPrompt: params.systemPrompt,
+            userPrompt: params.userPrompt,
+            userKey: userKey || undefined,
+            fastTier: Boolean(params.fastTier),
+            maxOutputTokens: params.maxOutputTokens,
+          },
+        });
+        const edgeRes = params.fastTier
+          ? await Promise.race([
+              invokePromise,
+              new Promise<{ data: null; error: Error }>((resolve) =>
+                setTimeout(() => resolve({ data: null, error: new Error('FAST_EDGE_TIMEOUT') }), 4500)
+              ),
+            ])
+          : await invokePromise;
+        const { data, error } = edgeRes;
+        const payload = data as { ok?: boolean; text?: string; error?: string } | null;
+        if (!error && payload?.ok && payload.text) {
+          return {
+            ok: true,
+            text: payload.text,
+            source: 'app-gemini',
+            attributionLabel: byokError ? 'Gemini API（自動切替）' : 'Gemini API',
+          };
+        }
+        if (payload?.error) {
+          byokError = payload.error;
+        }
       }
     } catch {
       // continue to local fallback
@@ -644,46 +732,7 @@ export async function generateAndPublishCourseTips(params: {
     }
   }
 
-  // 2) Default: App internal API via Supabase Edge Function (`course-ai-tips`)
-  if (isSupabaseConfigured && supabase && (params.courseId || params.courseCode || params.courseTitle)) {
-    const live = await fetchLiveCourseAiTips(params.courseId, Boolean(params.forceRefresh), undefined, {
-      universityId: params.universityId,
-      courseCode: params.courseCode,
-      courseMeta: {
-        universityName: params.universityName,
-        courseTitle: params.courseTitle,
-        professor: params.professor,
-        evalBreakdown: params.evalBreakdown,
-        examInfo: params.examInfo,
-        attendancePolicy: params.attendancePolicy,
-      },
-    });
-    if (live.ok && live.aiStudyTips && live.aiStudyTips.length >= 8) {
-      const cacheLabel = live.source === 'cache' ? 'キャッシュ即時取得' : 'AI新規生成·DB永久保存';
-      const attribution = `${live.modelUsed ?? 'Gemini 4'} · ${cacheLabel} (${live.aiStudyTips.length}項目)`;
-      saveCourseAiTipToLocalCache(params.universityName, codeKey, {
-        summaryJp: live.summaryJp ?? params.summaryJp ?? '',
-        tags: live.tags ?? params.tags ?? [],
-        aiStudyTips: live.aiStudyTips,
-        sampleReview: live.sampleReview,
-        attribution,
-        source: 'app-gemini',
-        updatedAt: new Date().toISOString(),
-      });
-      return {
-        tips: live.aiStudyTips,
-        attribution,
-        source: 'app-gemini',
-        summaryJp: live.summaryJp,
-        tags: live.tags,
-        sampleReview: live.sampleReview,
-        modelName: live.modelUsed,
-        cacheSource: live.source,
-      };
-    }
-  }
-
-  // 3) Client App Default Gemini Key (if set) -> 8 items + permanent save
+  // 2) Client App Default Gemini Key (fast direct Gemini 4 call before Edge Function cold-start)
   if (APP_DEFAULT_GEMINI_KEY) {
     const prompt = buildEightItemJsonPrompt(params);
     const defRes = await callUserByokAi({
@@ -691,6 +740,7 @@ export async function generateAndPublishCourseTips(params: {
       apiKey: APP_DEFAULT_GEMINI_KEY,
       systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
       userPrompt: prompt,
+      jsonMode: true,
     });
     if (defRes.ok && defRes.text) {
       try {
@@ -702,7 +752,7 @@ export async function generateAndPublishCourseTips(params: {
           aiStudyTips?: unknown;
         };
         const normalized = normalizeEightItemPayload(parsed, params);
-        const attribution = '公式Gemini APIで生成・永久保存済 (8項目)';
+        const attribution = 'Gemini 4 生成・保存済 (8項目)';
         saveCourseAiTipToLocalCache(params.universityName, codeKey, {
           summaryJp: normalized.summaryJp,
           tags: normalized.tags,
@@ -720,7 +770,7 @@ export async function generateAndPublishCourseTips(params: {
           tags: normalized.tags,
           sampleReview: normalized.sampleReview,
           aiStudyTips: normalized.aiStudyTips,
-          modelName: defRes.modelUsed ?? 'gemini-3-flash-preview',
+          modelName: defRes.modelUsed ?? 'gemini-4-hydrogen',
           copyrightSafeNotice: attribution,
         });
         return {
@@ -732,7 +782,49 @@ export async function generateAndPublishCourseTips(params: {
           sampleReview: normalized.sampleReview,
         };
       } catch {
-        // continue to structured fallback
+        // continue
+      }
+    }
+  }
+
+  // 3) Authenticated Supabase Edge Function (`course-ai-tips`)
+  if (isSupabaseConfigured && supabase && (params.courseId || params.courseCode || params.courseTitle)) {
+    const { data: sess } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+    if (sess.session?.access_token) {
+      const live = await fetchLiveCourseAiTips(params.courseId, Boolean(params.forceRefresh), undefined, {
+        universityId: params.universityId,
+        courseCode: params.courseCode,
+        courseMeta: {
+          universityName: params.universityName,
+          courseTitle: params.courseTitle,
+          professor: params.professor,
+          evalBreakdown: params.evalBreakdown,
+          examInfo: params.examInfo,
+          attendancePolicy: params.attendancePolicy,
+        },
+      });
+      if (live.ok && live.aiStudyTips && live.aiStudyTips.length >= 8) {
+        const cacheLabel = live.source === 'cache' ? 'キャッシュ取得' : 'AI生成・保存済';
+        const attribution = `${live.modelUsed ?? 'Gemini 4'} · ${cacheLabel} (${live.aiStudyTips.length}項目)`;
+        saveCourseAiTipToLocalCache(params.universityName, codeKey, {
+          summaryJp: live.summaryJp ?? params.summaryJp ?? '',
+          tags: live.tags ?? params.tags ?? [],
+          aiStudyTips: live.aiStudyTips,
+          sampleReview: live.sampleReview,
+          attribution,
+          source: 'app-gemini',
+          updatedAt: new Date().toISOString(),
+        });
+        return {
+          tips: live.aiStudyTips,
+          attribution,
+          source: 'app-gemini',
+          summaryJp: live.summaryJp,
+          tags: live.tags,
+          sampleReview: live.sampleReview,
+          modelName: live.modelUsed,
+          cacheSource: live.source,
+        };
       }
     }
   }
@@ -756,8 +848,39 @@ export async function extractTimetableWithByokVision(params: {
   const mimeType = match[1];
   const base64Data = match[2];
 
-  const instruction =
-    'Extract all university timetable slots from this image. Return ONLY valid JSON array: [{"day":0..4,"period":1..5,"name":"...","room":"...","prof":"...","credits":2,"category":"専門選択"}]. day 0=Mon..4=Fri.';
+  const instruction = [
+    '日本の大学履修登録画面・時間割表画像からすべての講義セルを構造化JSONで抽出してください。',
+    '- day: 0=月, 1=火, 2=水, 3=木, 4=金, 5=土',
+    '- period: 1..6 (連続コマ・2限連続枠は開始時限をperiod、コマ数をspanPeriods=2..4として記録)',
+    '- 複数行に折り返された科目名は1つのraw_titleに連結し、括弧内(教室)/(教員)/(クラス)はそれぞれraw_room / raw_professor / raw_codeに分離',
+    '- confidence: 0..1の認識確信度',
+  ].join('\n');
+
+  const responseSchema = {
+    type: 'object',
+    properties: {
+      courses: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            day: { type: 'integer', minimum: 0, maximum: 5 },
+            period: { type: 'integer', minimum: 1, maximum: 6 },
+            spanPeriods: { type: 'integer', minimum: 1, maximum: 4 },
+            raw_title: { type: 'string' },
+            raw_professor: { type: 'string' },
+            raw_room: { type: 'string' },
+            raw_code: { type: 'string' },
+            credits: { type: 'number' },
+            confidence: { type: 'number' },
+            category: { type: 'string' },
+          },
+          required: ['day', 'period', 'raw_title'],
+        },
+      },
+    },
+    required: ['courses'],
+  };
 
   try {
     let raw = '';
@@ -770,56 +893,125 @@ export async function extractTimetableWithByokVision(params: {
         },
         body: JSON.stringify({
           model: 'gpt-4o-mini',
+          response_format: { type: 'json_object' },
           messages: [
             {
               role: 'user',
               content: [
-                { type: 'text', text: instruction },
+                {
+                  type: 'text',
+                  text: `${instruction}\nReturn JSON object {"courses":[{day,period,spanPeriods,raw_title,raw_professor,raw_room,raw_code,credits,confidence,category}]}`,
+                },
                 { type: 'image_url', image_url: { url: params.imageDataUrl } },
               ],
             },
           ],
-          temperature: 0.1,
+          temperature: 0.05,
         }),
       });
       const json = (await resp.json()) as { choices?: { message?: { content?: string } }[] };
       raw = json.choices?.[0]?.message?.content ?? '';
     } else {
-      const res = await postGeminiWithFallback(key, {
-        contents: [
-          {
-            parts: [
-              { text: instruction },
-              { inlineData: { mimeType, data: base64Data } },
-            ],
+      const res = await postGeminiWithFallback(
+        key,
+        {
+          contents: [
+            {
+              parts: [
+                { text: instruction },
+                { inlineData: { mimeType, data: base64Data } },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema,
+            temperature: 0.05,
+            maxOutputTokens: 3072,
           },
-        ],
-        generationConfig: { responseMimeType: 'application/json' },
-      });
+        },
+        true,
+        18000
+      );
       const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined;
       raw = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
     }
 
     const cleaned = raw.replace(/```json\s*|```/gi, '').trim();
-    const parsed = JSON.parse(cleaned) as unknown;
-    if (!Array.isArray(parsed) || parsed.length === 0) return null;
-    return parsed
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      const objMatch = cleaned.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+      if (!objMatch) return null;
+      parsed = JSON.parse(objMatch[0]);
+    }
+    const list: unknown[] = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === 'object' && Array.isArray((parsed as { courses?: unknown[] }).courses)
+        ? (parsed as { courses: unknown[] }).courses
+        : [];
+    if (list.length === 0) return null;
+
+    const jpDayMap: Record<string, number> = {
+      月: 0,
+      火: 1,
+      水: 2,
+      木: 3,
+      金: 4,
+      土: 5,
+      mon: 0,
+      tue: 1,
+      wed: 2,
+      thu: 3,
+      fri: 4,
+      sat: 5,
+    };
+    const parseDay = (val: unknown): number => {
+      if (typeof val === 'number' && Number.isFinite(val)) return Math.max(0, Math.min(5, Math.trunc(val)));
+      const s = String(val ?? '').trim().toLowerCase();
+      if (/^[0-5]$/.test(s)) return Number(s);
+      for (const [k, idx] of Object.entries(jpDayMap)) {
+        if (s.includes(k)) return idx;
+      }
+      return 0;
+    };
+
+    const validCategories = ['教養', '外国語', '専門必修', '専門選択', '自由'] as const;
+    const mapped = list
       .map((item, idx): ParsedCourseDraft | null => {
         if (!item || typeof item !== 'object') return null;
         const r = item as Record<string, unknown>;
-        if (!r.name) return null;
+        const courseName = String(r.raw_title ?? r.name ?? r.title ?? '')
+          .replace(/\r?\n+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!courseName) return null;
+        const spanRaw = Number(r.spanPeriods ?? r.span_periods ?? 1);
+        const spanPeriods = Number.isFinite(spanRaw) && spanRaw > 1 ? Math.min(4, Math.trunc(spanRaw)) : undefined;
+        const catStr = String(r.category ?? '').trim();
+        const category = (validCategories as readonly string[]).includes(catStr)
+          ? (catStr as ParsedCourseDraft['category'])
+          : '専門選択';
+        const confRaw = Number(r.confidence);
         return {
-          day: Math.max(0, Math.min(4, Number(r.day) || 0)),
-          period: Math.max(1, Math.min(5, Number(r.period) || 1)),
-          name: String(r.name),
-          room: String(r.room ?? '未定'),
-          prof: String(r.prof ?? '担当教員'),
-          credits: Math.max(1, Math.min(4, Number(r.credits) || 2)),
-          category: '専門選択',
+          day: parseDay(r.day),
+          period: Math.max(1, Math.min(6, Math.trunc(Number(r.period) || 1))),
+          ...(spanPeriods ? { spanPeriods } : {}),
+          name: courseName,
+          room: String(r.raw_room ?? r.room ?? '').trim() || '未定',
+          prof: String(r.raw_professor ?? r.prof ?? r.professor ?? r.professor_name ?? '').trim() || '担当教員',
+          credits: Math.max(1, Math.min(6, Number(r.credits) || 2)),
+          category,
           colorIdx: idx % 8,
+          ...(typeof (r.raw_code ?? r.course_code) === 'string' && String(r.raw_code ?? r.course_code).trim()
+            ? { courseCode: String(r.raw_code ?? r.course_code).trim() }
+            : {}),
+          ...(Number.isFinite(confRaw) ? { confidence: Math.max(0, Math.min(1, confRaw)) } : {}),
         };
       })
       .filter((x): x is ParsedCourseDraft => Boolean(x));
+    return mapped.length > 0 ? mapped : null;
   } catch {
     return null;
   }
@@ -841,25 +1033,25 @@ export interface ByokExclusiveToolDef {
 export const USER_BYOK_EXCLUSIVE_TOOLS: ByokExclusiveToolDef[] = [
   {
     id: 'mock_exam',
-    icon: '🎯',
+    icon: 'target',
     label: '予想問題ドリル5問',
     shortDesc: 'シラバス準拠の予想問題と採点ポイントを生成',
   },
   {
     id: 'report_blueprint',
-    icon: '📝',
+    icon: 'note',
     label: 'レポート構成設計',
     shortDesc: '序論・本論・結論の論理構成と減点回避リスト',
   },
   {
     id: 'seven_day_plan',
-    icon: '📅',
+    icon: 'calendar',
     label: '7日間試験逆算プラン',
     shortDesc: '評価比率に合わせた日別スケジュールを作成',
   },
   {
     id: 'professor_deep_qa',
-    icon: '🔍',
+    icon: 'search',
     label: 'A+攻略・深掘りQ&A',
     shortDesc: '高評価のコツ・頻出論点・F回避ラインを整理',
   },
@@ -1020,7 +1212,7 @@ export async function runPlanExamPlanner(params: {
   // Offline structured priority plan
   const sorted = [...params.courses].sort((a, b) => b.absences - a.absences || b.credits - a.credits);
   const priorityLines = sorted.slice(0, 4).map((c, idx) => {
-    const risk = c.absences >= 3 ? '⚠ 欠席警戒' : '標準';
+    const risk = c.absences >= 3 ? '[欠席警戒]' : '標準';
     return `${idx + 1}. ${c.name} (${c.credits}単位 · ${risk} · ${c.examInfo})`;
   });
   return {

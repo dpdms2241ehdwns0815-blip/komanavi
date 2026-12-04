@@ -1,0 +1,384 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  VIRAL_LOOP_IDS,
+  buildViralCardSpec,
+  buildViralShareUrl,
+} from '../viralCardRenderer.ts';
+import {
+  MAX_DAILY_ICEBREAKERS,
+  validateCampusFeedPostDraft,
+  validateIcebreakerRequest,
+} from '../campusFeed.ts';
+import {
+  MIN_HOST_MANNER_TEMP,
+  applyMannerFeedback,
+  buildDefaultCampusGroups,
+  canHostCampusGroup,
+  isGroupAutoArchived,
+  rankCampusGroupsForStudent,
+} from '../campusGroups.ts';
+import { parseSesSnsWebhookPayload } from '../../../workers/media-api/src/sesWebhook.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+
+test('Phase A5 Viral Engine builds all 6 zero-cost viral loop cards and deep links (#1, #4, #5, #6, #8, #9)', () => {
+  assert.equal(VIRAL_LOOP_IDS.length, 6);
+  for (const loopId of VIRAL_LOOP_IDS) {
+    const spec = buildViralCardSpec(
+      {
+        loopId,
+        universityName: '立命館大学',
+        title: `テストカード ${loopId}`,
+        subtitle: '非営利キャンパス共有カード',
+        metrics: [{ label: '項目', value: '100%' }],
+        highlights: ['ハイライト1', 'ハイライト2'],
+        shareParams: { test: '1' },
+      },
+      'https://komanavi.app'
+    );
+    assert.equal(spec.loopId, loopId);
+    assert.ok(spec.shareUrl.startsWith('https://komanavi.app/?ref=viral_'));
+    assert.ok(spec.shareUrl.includes('uni='));
+    assert.ok(spec.filename.endsWith('.png'));
+  }
+
+  const groupUrl = buildViralShareUrl('campus_group_card', '同志社大学', { group: 'cg_1' }, 'https://komanavi.app');
+  assert.ok(groupUrl.includes('ref=viral_group'));
+  assert.ok(groupUrl.includes('group=cg_1'));
+});
+
+test('Instagram Campus Feed allows casual 1-char photo captions, blocks dating/scam posts, and requires explicit Purpose Tag (never preselected)', () => {
+  const casualPhoto = validateCampusFeedPostDraft({
+    caption: '☕',
+    hasPhoto: true,
+    category: 'カフェ・学食',
+    tags: [],
+  });
+  assert.equal(casualPhoto.ok, true);
+
+  const okPost = validateCampusFeedPostDraft({
+    caption: '中央図書館で憲法Iの過去問をまとめています！勉強仲間募集中です。',
+    category: '勉強・ゼミ',
+    tags: ['憲法', '過去問'],
+  });
+  assert.equal(okPost.ok, true);
+
+  const badPost = validateCampusFeedPostDraft({
+    caption: '彼氏募集！LINE交換してデート相手探してます。',
+    category: '日常・スナップ',
+    tags: [],
+  });
+  assert.equal(badPost.ok, false);
+  assert.equal(badPost.code, 'SAFETY_POLICY_VIOLATION');
+
+  const today = '2026-12-03';
+  // Empty purpose ('') must fail with PURPOSE_TAG_REQUIRED
+  const missingPurpose = validateIcebreakerRequest({
+    targetAuthorId: 'peer_1',
+    purpose: '',
+    message: '憲法の過去問ぜひ情報交換したいです！',
+    existingRequests: [],
+    todayDateKey: today,
+  });
+  assert.equal(missingPurpose.ok, false);
+  assert.equal(missingPurpose.code, 'PURPOSE_TAG_REQUIRED');
+
+  const existing = [
+    {
+      id: 'r1',
+      targetAuthorId: 'peer_1',
+      targetAuthorName: 'はるか',
+      purpose: '試験・レポート',
+      message: '憲法の過去問ぜひ交換したいです！',
+      status: 'pending',
+      createdDateKey: today,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  // Duplicate pending to same recipient must be blocked
+  const dup = validateIcebreakerRequest({
+    targetAuthorId: 'peer_1',
+    purpose: '空きコマカフェ',
+    message: 'もう一度送ってみます！返事ください！',
+    existingRequests: existing,
+    todayDateKey: today,
+  });
+  assert.equal(dup.ok, false);
+  assert.equal(dup.code, 'DUPLICATE_PENDING_REQUEST');
+
+  // 3/day cap enforced
+  const threeToday = [
+    ...existing,
+    { ...existing[0], id: 'r2', targetAuthorId: 'peer_2', status: 'accepted' },
+    { ...existing[0], id: 'r3', targetAuthorId: 'peer_3', status: 'accepted' },
+  ];
+  assert.equal(MAX_DAILY_ICEBREAKERS, 3);
+  const capped = validateIcebreakerRequest({
+    targetAuthorId: 'peer_4',
+    purpose: '学食・ランチ',
+    message: '学食一緒にどうですか？同じ3限空きです！',
+    existingRequests: threeToday,
+    todayDateKey: today,
+  });
+  assert.equal(capped.ok, false);
+  assert.equal(capped.code, 'DAILY_LIMIT_REACHED');
+});
+
+test('3+ Campus Groups rank free-slot matches first, update manner temperature, and enforce 24h auto-archive', () => {
+  const groups = buildDefaultCampusGroups('立命館大学');
+  const ranked = rankCampusGroupsForStudent(groups, ['水曜 3限'], ['カフェ巡り・珈琲']);
+  assert.equal(ranked[0].group.id, 'cg_study_lib');
+  assert.ok(ranked[0].matchedFreeSlots.includes('水曜 3限'));
+
+  assert.equal(applyMannerFeedback(75, 'focused'), 79);
+  const dropped = applyMannerFeedback(45, 'noshow');
+  assert.equal(dropped, 30);
+  assert.equal(canHostCampusGroup(MIN_HOST_MANNER_TEMP), true);
+  assert.equal(canHostCampusGroup(dropped), false);
+
+  const expiredGroup = {
+    ...groups[0],
+    autoArchiveHours: 24,
+    createdAt: new Date(Date.now() - 25 * 3600 * 1000).toISOString(),
+  };
+  assert.equal(isGroupAutoArchived(expiredGroup), true);
+  assert.equal(isGroupAutoArchived(groups[0]), false);
+});
+
+test('Amazon SES SNS Webhook validates TopicArn, suppresses Permanent Bounces & Complaints, and skips Transient Bounces', async () => {
+  const allowedArn = 'arn:aws:sns:ap-northeast-1:123456789012:komanavi-ses-events';
+
+  // Wrong TopicArn -> 403
+  const wrongArn = await parseSesSnsWebhookPayload(
+    JSON.stringify({ Type: 'Notification', TopicArn: 'arn:aws:sns:us-east-1:000:evil', Message: '{}' }),
+    allowedArn
+  );
+  assert.equal(wrongArn.ok, false);
+  assert.equal(wrongArn.status, 403);
+
+  // Permanent Bounce -> recorded with SHA-256 hash
+  const permBounce = await parseSesSnsWebhookPayload(
+    JSON.stringify({
+      Type: 'Notification',
+      TopicArn: allowedArn,
+      Message: JSON.stringify({
+        notificationType: 'Bounce',
+        mail: { messageId: 'ses-msg-001' },
+        bounce: {
+          bounceType: 'Permanent',
+          bounceSubType: 'General',
+          timestamp: '2026-12-03T06:00:00.000Z',
+          bouncedRecipients: [{ emailAddress: 'Bounced.User@ed.ritsumei.ac.jp', diagnosticCode: '550 5.1.1 User unknown' }],
+        },
+      }),
+    }),
+    allowedArn
+  );
+  assert.equal(permBounce.ok, true);
+  assert.equal(permBounce.suppressions.length, 1);
+  assert.equal(permBounce.suppressions[0].reason, 'hard_bounce');
+  assert.equal(permBounce.suppressions[0].emailNormalized, 'bounced.user@ed.ritsumei.ac.jp');
+  assert.match(permBounce.suppressions[0].emailSha256, /^[a-f0-9]{64}$/);
+
+  // Transient Bounce -> ignored (0 suppressions)
+  const transientBounce = await parseSesSnsWebhookPayload(
+    JSON.stringify({
+      Type: 'Notification',
+      TopicArn: allowedArn,
+      Message: JSON.stringify({
+        notificationType: 'Bounce',
+        bounce: {
+          bounceType: 'Transient',
+          bouncedRecipients: [{ emailAddress: 'full@ed.ritsumei.ac.jp' }],
+        },
+      }),
+    }),
+    allowedArn
+  );
+  assert.equal(transientBounce.ok, true);
+  assert.equal(transientBounce.suppressions.length, 0);
+
+  // Complaint -> recorded
+  const complaint = await parseSesSnsWebhookPayload(
+    JSON.stringify({
+      Type: 'Notification',
+      TopicArn: allowedArn,
+      Message: JSON.stringify({
+        notificationType: 'Complaint',
+        complaint: {
+          complaintFeedbackType: 'abuse',
+          complainedRecipients: [{ emailAddress: 'complain@ed.ritsumei.ac.jp' }],
+        },
+      }),
+    }),
+    allowedArn
+  );
+  assert.equal(complaint.ok, true);
+  assert.equal(complaint.suppressions.length, 1);
+  assert.equal(complaint.suppressions[0].reason, 'complaint');
+});
+
+test('10-step Campus Onboarding (No Nested Scroll/Swipe), University Hometown Default, Chat Reply Cleanliness, BYOK Tutor & Phase A5 SQL invariants hold', () => {
+  const wizard = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaOnboardingWizard.tsx'), 'utf8');
+  assert.ok(wizard.includes('const TOTAL_WIZARD_STEPS = 10;'));
+  assert.equal(wizard.includes('任意'), false, 'Onboarding must have zero optional (任意) fields');
+  assert.equal(wizard.includes('ageScrollRef'), false, 'Age selector must be static grid with zero horizontal swipe');
+  assert.equal(wizard.includes('overflow-y-auto') && wizard.includes('max-h-[86px]'), false, 'Hometown must not use nested inner scrollbox');
+  assert.ok(wizard.includes('DOODLE_LIST'), 'Onboarding must support all 35 campus character avatars');
+  assert.ok(wizard.includes('2枚以上必須'), 'Photo mode must require 2+ photos');
+  assert.ok(wizard.includes("FOCUS_AREA_DELIMITER = ' || '"), 'Focus areas must not split on ・');
+  assert.ok(wizard.includes('UNIVERSITY_LIFE_STYLES'), 'Onboarding must export 12 non-overlapping university life styles');
+  assert.equal(wizard.includes('空きコマ時間帯・活動スタイル'), false, 'Old activity style label must be replaced by 大学生活スタイル');
+
+  const universitiesData = fs.readFileSync(path.join(repoRoot, 'src/data/universities.ts'), 'utf8');
+  assert.ok(universitiesData.includes('export function getDefaultHomeLocationForUniversity'));
+  assert.ok(universitiesData.includes("fallbackPrefByRegion") && universitiesData.includes("東京都") && universitiesData.includes("京都府"));
+
+  const chatView = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  assert.equal(chatView.includes("replyPreview: replyTarget?.text || (replyTarget?.fileName ? `[ファイル] ${replyTarget.fileName}` : 'メディア')"), false);
+
+  const tutorialOverlay = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
+  assert.ok(tutorialOverlay.includes('tutorial-fade-layer') && tutorialOverlay.includes('tutorial-card-pop-out'), 'Tutorial must pop-in/out cleanly without spotlight haze');
+  assert.equal(tutorialOverlay.includes('ここをタップ'), false, 'Tap pill badge ここをタップ must be removed');
+  assert.equal(tutorialOverlay.includes('tutorial-aura-glow'), false, 'Spotlight halo glow must be removed');
+  assert.ok(tutorialOverlay.includes('tutorial-shimmer-sweep') && tutorialOverlay.includes('tutorial-sparkle-twinkle') && tutorialOverlay.includes('tutorial-next-bounce'), 'Tutorial must include shimmer, sparkle & green bouncy Next FX');
+  assert.ok(tutorialOverlay.includes('home_board_sort') && tutorialOverlay.includes('SequentialLineReveal') && tutorialOverlay.includes('onBlockPointerOrClick') && tutorialOverlay.includes('performSmoothScrollIntoSafeView'), 'Tutorial must have 10 chapters, sequential 1-2 line left-to-right wipe dialogue, strict interaction/scroll lock, and guarded smooth scroll');
+  assert.equal(tutorialOverlay.includes('tutorial-spotlight-morph'), false, 'Slide/morph transition must be completely removed');
+  assert.equal(tutorialOverlay.includes("behavior: 'instant'"), false, 'Tutorial scrolling must use smooth behavior');
+  assert.ok(tutorialOverlay.includes('KOMA_POST_ONBOARDING_STEPS'), 'Post-onboarding KomaTomo interactive tour must exist');
+  assert.equal(tutorialOverlay.includes('bg-[#FFFFFF]/96'), false, 'Tutorial popups must be solid opaque white');
+
+  const bioGen = fs.readFileSync(path.join(repoRoot, 'src/lib/komaBioGenerator.ts'), 'utf8');
+  assert.ok(bioGen.includes('PREBUILT_BIO_COUNT_PER_TONE = 40'));
+  assert.ok(bioGen.includes('TOTAL_PREBUILT_BIO_COUNT = 120'));
+  assert.ok(wizard.includes('JAPAN_ARCHIPELAGO_AREAS'), 'Step 5 must arrange areas in Japan Archipelago spatial layout');
+  assert.ok(wizard.includes("id: 'overseas'") && wizard.includes('中国') && wizard.includes('韓国') && wizard.includes('アメリカ') && wizard.includes('ベトナム') && wizard.includes('オーストラリア'), 'Step 5 must include dedicated Overseas area button with 10 countries');
+  assert.equal(wizard.includes('bg-[#ECFDF5]'), false, 'Wizard completion/auth badges must not use green');
+  assert.equal(wizard.includes('bg-[#E0F2FE]'), false, 'Wizard completion/auth badges must not use sky-blue');
+  assert.ok(wizard.includes('ExpandableBioText'), 'Step 10 must truncate bio at 150 chars with read more');
+
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  assert.equal(pageSrc.includes('global-touch-ripple'), false, 'Unwanted global touch circle ripple must be removed');
+
+  const importModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
+  assert.equal(importModalSrc.includes('サンプル時間割画像で自動認識を試す'), false, 'Sample test button must be removed for normal usage');
+  assert.ok(
+    importModalSrc.includes('tutorialActive &&') &&
+      (importModalSrc.includes('仮想の時間割を準備しました') ||
+        importModalSrc.includes('仮想の時間割を用意しました')),
+    'Virtual sample timetable must only appear during tutorial'
+  );
+
+  const seedFile = fs.readFileSync(path.join(repoRoot, 'src/data/seed.ts'), 'utf8');
+  assert.ok(seedFile.includes('return { A: [], B: [], C: [] };'), 'Default timetable plans must start empty');
+
+  const ttChapter = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  assert.equal(ttChapter.includes('空きコマ共有カード'), false, 'Empty slot share card must be removed');
+  assert.ok(ttChapter.includes('saveDataUrlPngSync') && ttChapter.includes('renderEditorialIphoneScene'), 'Timetable PNG export must use synchronous DataURL save & editorial cropped iPhone scene');
+  assert.equal(ttChapter.includes('無料で使ってみる'), false, 'Promo CTA 無料で使ってみる must be removed');
+  assert.equal(ttChapter.includes('CAP上限 ${effectiveCapLimit}単位'), false, 'Timetable PNG summary bar must omit subjects/credits/CAP');
+  assert.ok(ttChapter.includes('data-tt-trash-zone') && ttChapter.includes('handleCoursePointerDown'), 'Timetable grid must support long-press drag-and-drop move/swap/trash');
+  assert.equal(ttChapter.includes('bg-[#111111]/92'), false, 'Trash zone must not use invalid Tailwind opacity class');
+
+  const viralRenderer = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  assert.ok(viralRenderer.includes('/assets/brand/komanavi-logo.jpg'), 'Share cards must render real brand logo image');
+  assert.ok(viralRenderer.includes('saveDataUrlPngSync'), 'Share cards must support synchronous DataURL download for Samsung Internet');
+  assert.ok(viralRenderer.includes('getLiveUiFontFamily'), 'Share cards must match exact live UI font family');
+  assert.ok(ttChapter.includes('PERIODS.slice(0, 5)') && ttChapter.includes('成績・GPAカードを保存 (.PNG)'), 'Timetable PNG must show periods 1-5 and save label with (.PNG)');
+  assert.ok(viralRenderer.includes('/assets/brand/sketch-frame-template.jpg') && viralRenderer.includes('loadSketchTemplateImage') && viralRenderer.includes('成績ベスト TOP 3'), 'Share cards must composite exact crayon sketch frame template & Top 3 best grades');
+  assert.ok(viralRenderer.includes('SCALE = 2') && viralRenderer.includes('drawTopRoundedRectPath') && viralRenderer.includes('0.888'), 'Share cards must render at 2x UHD with full top-to-bottom white interior and no Gemini watermark');
+  assert.ok(viralRenderer.includes('topRightBadge') && viralRenderer.includes('広告なしの非営利アプリケーション · KomaNavi'), 'GPA milestone card must show Plan badge top-right & ad-free footer');
+  assert.ok(viralRenderer.includes("blur(14px)") && viralRenderer.includes('wrapSmartCanvasLines'), 'Share cards must blur cropped lower phone tail & avoid mid-word English breaks');
+  assert.equal(viralRenderer.includes('コマナビで始める'), false, 'Promo CTA コマナビで始める must be removed');
+  assert.equal(viralRenderer.includes('無料で使ってみる'), false, 'Promo CTA 無料で使ってみる must be removed');
+
+  const komaChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  assert.equal(komaChapterSrc.includes('w-2 h-2 rounded-full bg-[#FFFFFF]'), false, 'KomaTomo message unread dot must not be white');
+  assert.ok(komaChapterSrc.includes('w-2 h-2 rounded-full bg-[#EF4444]'), 'KomaTomo message unread dot must be red');
+
+  const campusGroupsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  assert.equal(campusGroupsSrc.includes('男女混合 · 3名以上'), false, 'Main group cards must omit 男女混合 · 3名以上 label');
+  assert.ok(tutorialOverlay.includes('男女混合3名以上・安全ルール'), 'Mixed 3+ safety rule must be placed inside KomaTomo tutorial');
+
+  const notifModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/NotificationInboxModal.tsx'), 'utf8');
+  assert.equal(notifModalSrc.includes('bg-[#ECFDF5]'), false, 'Notification inbox badges must be monochrome');
+  assert.equal(notifModalSrc.includes('bg-[#EFF6FF]'), false, 'Notification inbox badges must be monochrome');
+  assert.equal(notifModalSrc.includes('bg-[#FEF3C7]'), false, 'Notification inbox badges must be monochrome');
+
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  assert.ok(richChatSrc.includes('地図アプリで開く') && richChatSrc.includes('freeZoom'), 'Meetup map viewer must support zoom & external maps app');
+
+  const komaInboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
+  assert.ok(komaInboxSrc.includes('onAcceptRequest') && komaInboxSrc.includes('onDeclineRequest'), 'Inbox must support accepting & declining incoming message requests');
+  assert.equal(wizard.includes('500字前後'), false, 'Step 9 bio title must omit 500字前後');
+
+  const onboardingView = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  assert.equal(onboardingView.includes('userHandle'), false, 'User @handle ID feature must be removed');
+
+  const feedComp = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
+  assert.equal(feedComp.includes('w-18'), false, 'Invalid Tailwind w-18 must not exist (prevents giant avatar)');
+  assert.equal(feedComp.includes('w-13'), false, 'Invalid Tailwind w-13 must not exist (prevents giant avatar)');
+  assert.equal(feedComp.includes('ストーリーズ'), false, 'Stories feature must be completely removed');
+  assert.equal(feedComp.includes('fixed inset-0'), false, 'Modals must use absolute inset-0 inside phone frame');
+  assert.ok(feedComp.includes('sticky top-0'), 'Feed search bar must dock cleanly under fixed KomaTomo header');
+  assert.ok(feedComp.includes('externalCloseModalsSignal'), 'CampusInstagramFeed must close demo modals cleanly on tour transitions');
+
+  const notifModal = fs.readFileSync(path.join(repoRoot, 'src/components/NotificationInboxModal.tsx'), 'utf8');
+  assert.equal(notifModal.includes('いいね'), false);
+  assert.equal(notifModal.includes('マッチ'), false);
+  assert.equal(notifModal.includes('足あと'), false);
+
+  const komaChapter = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  assert.equal(komaChapter.includes('いいね'), false);
+  assert.equal(komaChapter.includes('マッチ'), false);
+  assert.equal(komaChapter.includes('足あと'), false);
+  assert.equal(komaChapter.includes('>学内コミュニティ<'), false, 'Header badge 学内コミュニティ must be removed');
+  assert.ok(komaChapter.includes('quickActionSignal'), 'KomaTomoChapter must support bottom-tab double-tap quick actions');
+  assert.ok(komaChapter.includes('komaInnerSwipeRef'), 'KomaTomoChapter must support horizontal swipe between groups and feed');
+  assert.equal(wizard.includes('40種'), false, 'Meta count (40種) must be removed from UI');
+  assert.equal(wizard.includes('120パターン'), false, 'Meta count 120パターン must be removed from UI');
+
+  const mapChapter = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  assert.ok(mapChapter.includes('data-map-edge-swipe'), 'MapChapter must expose edge-to-edge swipe rails for chapter exit');
+
+  assert.equal(feedComp.includes('キャンパスの日常・写真を投稿'), false, 'Top input must be search bar instead of post button');
+  assert.ok(feedComp.includes('searchQuery'), 'CampusInstagramFeed must support live search');
+  assert.ok(feedComp.includes('touch-pan-x'), 'Category chips must support horizontal touch swipe');
+
+  const aiTutor = fs.readFileSync(path.join(repoRoot, 'src/components/MyAiTutorPanel.tsx'), 'utf8');
+  assert.ok(aiTutor.includes('callUserByokAi'), 'My AI Tutor must call user BYOK API only');
+  assert.equal(aiTutor.includes('generateWithPreferredAi'), false, 'My AI Tutor must never fall back to app AI');
+  assert.equal(aiTutor.includes('チュートリアル体験表示'), false, 'My AI Tutor must NEVER output fake AI text without user key');
+  assert.equal(aiTutor.includes('全15回ノート'), false, 'My AI Tutor notebook must be removed');
+  assert.equal(aiTutor.includes('setQaOpen'), false, 'Question box must remain always open');
+  assert.equal(aiTutor.includes('個人API専用'), false, 'Clutter badge 個人API専用 must be removed from MyAiTutorPanel');
+  assert.ok(aiTutor.includes('if (tutorialActive)'), 'MyAiTutorPanel must prioritize tutorial preview without redirecting to settings');
+
+  assert.equal(feedComp.includes('authorTemp.toFixed'), false, 'Manner temp must be removed from Campus Feed cards');
+  assert.ok(feedComp.includes('matchedPeople'), 'Campus Feed search must also search people & @handles');
+  assert.ok(feedComp.includes('onConsumedExternalProfile'), 'Campus Feed must reset openMyProfile signal cleanly');
+
+  const groupsUi = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  assert.ok(groupsUi.includes('ConfirmDialog'), 'CampusGroupsAndOpenChat must show confirmation popups for join/share/leave');
+  assert.ok(groupsUi.includes('newUnlimited'), 'CampusGroupsAndOpenChat must support unlimited capacity toggle');
+  assert.ok(groupsUi.includes('getPastelMannerTempBadgeClass'), 'Open Chat must use 3 pastel tones for manner temperature');
+
+  const syllabusCard = fs.readFileSync(path.join(repoRoot, 'src/components/SyllabusFactCard.tsx'), 'utf8');
+  assert.equal(syllabusCard.includes('30日無料'), false);
+  assert.equal(syllabusCard.includes('公式シラバス 要点・評価分析'), false);
+
+  const migration = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261203040000_phase_a5_ses_suppression_and_groups.sql'),
+    'utf8'
+  );
+  assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.email_suppressions'));
+  assert.ok(migration.includes('campus_groups_mixed_min_3'));
+  assert.ok(migration.includes('uq_campus_icebreaker_one_pending'));
+});

@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { DAYS } from '@/data/constants';
 import { getUniversityMeta } from '@/data/universities';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { AppIcon } from '@/components/AppIcon';
+import { compressImageFileToDataUrl, type ParsedCourseDraft } from '@/lib/timetableParser';
 import type { CourseCategory, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 export const OCR_CROWDSOURCED_UNI_IDS = [
@@ -40,6 +42,7 @@ interface TimetableOcrUploaderProps {
   academicYear?: number;
   userKey?: string;
   onApplyCourses: (courses: Omit<TimetableCourse, 'id'>[]) => void;
+  onExtractedDrafts?: (drafts: ParsedCourseDraft[]) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -48,35 +51,6 @@ function inferCategory(title: string): CourseCategory {
   if (/演習|ゼミ|必修|憲法|民法|刑法|アルゴリズム/.test(title)) return '専門必修';
   if (/概論|入門|教養|社会|文化|データ/.test(title)) return '教養';
   return '専門選択';
-}
-
-async function compressScreenshotToJpeg(file: File): Promise<string> {
-  const raw = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(new Error('read failed'));
-    reader.readAsDataURL(file);
-  });
-  return new Promise<string>((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(raw);
-        return;
-      }
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.86));
-    };
-    img.onerror = () => resolve(raw);
-    img.src = raw;
-  });
 }
 
 /**
@@ -88,6 +62,7 @@ export function TimetableOcrUploader({
   academicYear = 2026,
   userKey,
   onApplyCourses,
+  onExtractedDrafts,
   onToast,
 }: TimetableOcrUploaderProps) {
   const uniMeta = getUniversityMeta(uni);
@@ -114,7 +89,7 @@ export function TimetableOcrUploader({
         setErrorMsg('Supabase接続が未設定のためAI OCRを実行できません。');
         return;
       }
-      const imageDataUrl = await compressScreenshotToJpeg(file);
+      const imageDataUrl = await compressImageFileToDataUrl(file, 1600);
       const { data, error } = await supabase.functions.invoke('timetable-ocr-import', {
         body: {
           imageDataUrl,
@@ -131,13 +106,30 @@ export function TimetableOcrUploader({
       }
 
       const list: OcrExtractedCourse[] = Array.isArray(data.courses) ? data.courses : [];
-      setExtracted(list);
       if (typeof data.quotaRemaining === 'number') {
         setQuotaRemaining(data.quotaRemaining);
       }
       if (list.length === 0) {
         setErrorMsg('画像から講義を検出できませんでした。明るいスクリーンショットでお試しください。');
+      } else if (onExtractedDrafts) {
+        onExtractedDrafts(
+          list
+            .filter((c) => c.title && c.day >= 0 && c.day <= 5 && c.period >= 1 && c.period <= 6)
+            .map((c, idx) => ({
+              day: c.day,
+              period: c.period,
+              name: c.title,
+              room: c.room || '未定',
+              prof: c.professor_name || '担当教員',
+              credits: c.credits ?? 2,
+              category: inferCategory(c.title),
+              colorIdx: idx % 8,
+              courseCode: c.course_code || undefined,
+            }))
+        );
+        onToast?.(`${list.length}件の講義をAI OCRで抽出し、シラバス照合を実行しました`);
       } else {
+        setExtracted(list);
         onToast?.(`${list.length}件の講義をAI OCRで抽出しました`);
       }
     } catch (err) {
@@ -189,8 +181,9 @@ export function TimetableOcrUploader({
       </div>
 
       <label className="block py-3 px-4 rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FFFFFF] hover:border-[#111111] text-center cursor-pointer transition smooth-tap">
-        <span className="text-[11.5px] font-bold text-[#111111]">
-          {busy ? 'AI OCRで読み取り中...' : '📷 時間割スクリーンショットをアップロード'}
+        <span className="text-[11.5px] font-bold text-[#111111] inline-flex items-center justify-center gap-1.5">
+          <AppIcon name="camera" className="w-4 h-4" />
+          <span>{busy ? 'AI OCRで読み取り中...' : '時間割スクリーンショットをアップロード'}</span>
         </span>
         <input
           type="file"

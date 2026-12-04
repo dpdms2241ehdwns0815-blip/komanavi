@@ -1,5 +1,10 @@
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import type { SyllabusCourseEntry } from '@/data/syllabus';
+import { getUniversityMeta } from '@/data/universities';
+import {
+  saveLocalCatalogSnapshotToCache,
+  syncUniversityCatalogFromR2,
+} from '@/lib/catalog/catalogCache';
 import type { GpaScaleId, UniversityName } from '@/types/komanavi';
 
 export interface UniversityAcademicRulePatch {
@@ -103,22 +108,66 @@ export async function loadAndMergeUniversityDatabase(
   }
 
   try {
-    const index = await fetchUniversityIndex();
-    const uniEntry = index?.universities?.[activeUni];
-    const targetUrl = uniEntry?.file ?? '/data/university_db.json';
-    const resp = await fetch(targetUrl, { cache: 'no-store' });
-    if (!resp.ok) {
-      return {
-        updatedAt: null,
-        catalog: ownBaseCatalog,
-        syllabus: ownBaseSyllabus,
-        uniRule: null,
-        professors: [],
-        campuses: [],
+    const uniId = getUniversityMeta(activeUni)?.id ?? 'ritsumei';
+
+    // Phase A2: R2 Static Catalog SHA-256 Delta Sync + IndexedDB Offline Cache first
+    const r2Sync = await syncUniversityCatalogFromR2<CourseCatalogItem>({
+      uniId,
+      universityName: activeUni,
+    }).catch(() => ({ status: 'not-configured' as const, record: null }));
+
+    let payload: UniversityDatabaseJson | null = null;
+    if (r2Sync.record && Array.isArray(r2Sync.record.courses) && r2Sync.record.courses.length > 0) {
+      payload = {
+        schemaVersion: 'r2-catalog-v2',
+        updatedAt: r2Sync.record.updatedAt,
+        sourcePolicy: r2Sync.record.source,
+        universityId: uniId,
+        universityName: activeUni,
+        courses: r2Sync.record.courses,
+        professors: r2Sync.record.professors,
+        campuses: r2Sync.record.campuses,
+        universityRules: r2Sync.record.uniRule
+          ? { [activeUni]: r2Sync.record.uniRule as UniversityAcademicRulePatch }
+          : undefined,
       };
     }
 
-    const payload = (await resp.json()) as UniversityDatabaseJson;
+    // Fallback to local static `/data/universities/{uniId}.json` when R2 catalog is not configured
+    if (!payload) {
+      const index = await fetchUniversityIndex();
+      const uniEntry = index?.universities?.[activeUni];
+      const targetUrl = uniEntry?.file ?? '/data/university_db.json';
+      const resp = await fetch(targetUrl, { cache: 'no-store' });
+      if (!resp.ok) {
+        return {
+          updatedAt: null,
+          catalog: ownBaseCatalog,
+          syllabus: ownBaseSyllabus,
+          uniRule: null,
+          professors: [],
+          campuses: [],
+        };
+      }
+      payload = (await resp.json()) as UniversityDatabaseJson;
+
+      // Persist local static snapshot into IndexedDB so next offline launch starts in 0ms
+      const localCourses = Array.isArray(payload.courses)
+        ? payload.courses.filter((c) => c && c.courseCode && c.title && c.universityName === activeUni)
+        : [];
+      if (localCourses.length > 0) {
+        void saveLocalCatalogSnapshotToCache({
+          uniId,
+          universityName: activeUni,
+          updatedAt: payload.updatedAt ?? new Date().toISOString(),
+          courses: localCourses,
+          professors: Array.isArray(payload.professors) ? payload.professors : undefined,
+          campuses: Array.isArray(payload.campuses) ? payload.campuses : undefined,
+          uniRule: (payload.universityRules?.[activeUni] as Record<string, unknown> | undefined) ?? null,
+        });
+      }
+    }
+
     const incomingCourses = Array.isArray(payload.courses)
       ? payload.courses.filter((c) => c && c.courseCode && c.title && c.universityName === activeUni)
       : [];

@@ -3,15 +3,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge, getHotThresholdForUni } from '@/data/constants';
+import { hapticLight } from '@/lib/haptics';
 import { triggerLightHaptic } from '@/lib/native';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ModalPortal } from '@/components/ModalPortal';
+import { AppIcon } from '@/components/AppIcon';
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
-import type { AccountRoleMode, BoardDirectoryItem, NoticeItem, PostItem, ThemeMode, UniversityName } from '@/types/komanavi';
+import type { AccountRoleMode, BoardDirectoryItem, NoticeItem, PostComment, PostItem, ThemeMode, UniversityName } from '@/types/komanavi';
 
 interface HomeBoardChapterProps {
   uni: UniversityName;
@@ -41,16 +43,20 @@ interface HomeBoardChapterProps {
   onBlockAuthor?: (authorLabel: string) => void;
   onDeletePost?: (postId: string) => void;
   onDeleteComment?: (postId: string, commentId: string) => void;
+  onVoteComment?: (postId: string, commentId: string, dir: 'up' | 'down') => void;
   onAddComment: (postId: string, text: string, replyToLabel?: string) => void;
   onCreatePost: (board: string, anon: boolean, title: string, body: string, fleaSpot?: string) => void;
   onHidePost: (id: string) => void;
   onRestoreHiddenPosts: () => void;
   onOpenCourseSearch?: (query?: string) => void;
   onOpenLegalReport?: (target: string) => void;
+  unreadNotificationsCount?: number;
+  onOpenNotifications?: () => void;
   onToast: (msg: string) => void;
 }
 
 const HOT_PAGE_SIZE = 4;
+const COMMENTS_PER_PAGE = 30;
 
 export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -149,6 +155,11 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const [commentInput, setCommentInput] = useState('');
   const [replyToLabel, setReplyToLabel] = useState<string | null>(null);
   const [myCommentsOnly, setMyCommentsOnly] = useState(false);
+  const [commentPage, setCommentPage] = useState(1);
+
+  useEffect(() => {
+    setCommentPage(1);
+  }, [detailPostId, myCommentsOnly]);
 
   const miniSwipe = useSwipeToClose({ onClose: () => setShowMiniModal(false) });
   const noticeSwipe = useSwipeToClose({ onClose: () => setActiveNotice(null) });
@@ -387,9 +398,9 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-[11.5px] text-[#71717A] leading-[1.6]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
-            <span>通報30件到達のため自動非表示になりました · {p.board}</span>
+            <span>通報3件到達のため自動非表示になりました · {p.board}</span>
           </div>
-          <span className="font-num text-[10px] font-semibold text-[#EF4444] shrink-0">30/30</span>
+          <span className="font-num text-[10px] font-semibold text-[#EF4444] shrink-0">{Math.max(3, p.reports)}件</span>
         </div>
       ) : (
         <article
@@ -439,7 +450,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               longPressTimerRef.current = null;
             }
           }}
-          className="relative p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA]/70 smooth-tap"
+          className="relative p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA]/70 smooth-tap komanavi-list-item"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -469,9 +480,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0 smooth-tap ${
                     p.fleaStatus === '手渡し完了'
                       ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'
-                      : p.fleaStatus === '取引中'
-                        ? 'bg-[#F59E0B]/15 border-[#F59E0B]/40 text-[#92400E]'
-                        : 'bg-[#10B981]/12 border-[#10B981]/35 text-[#065F46]'
+                      : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
                   }`}
                 >
                   {p.fleaStatus ?? '募集中'} · {p.fleaSpot ?? '正門前'}
@@ -615,7 +624,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  void triggerLightHaptic();
+                  void hapticLight();
                   props.onTogglePostLike(p.id);
                 }}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
@@ -654,6 +663,24 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
             <span>{rankBadge.communityLabel}</span>
           </button>
+          {props.onOpenNotifications && (
+            <button
+              type="button"
+              onClick={props.onOpenNotifications}
+              aria-label="通知ボックス"
+              className="relative w-8 h-8 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center text-[#111111] hover:border-[#111111] smooth-tap"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              {(props.unreadNotificationsCount ?? 0) > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#111111] text-[#FFFFFF] font-num text-[9px] font-bold flex items-center justify-center">
+                  {props.unreadNotificationsCount}
+                </span>
+              )}
+            </button>
+          )}
           <button onClick={props.onOpenMyPage} aria-label="マイページ" className="rounded-full smooth-tap">
             <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-8 h-8" />
           </button>
@@ -672,7 +699,10 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
 
       {props.accountRoleMode === 'obog' && (
         <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px]">
-          <span className="font-bold text-[#111111]">🎓 OB・OG キャリア相談モード中</span>
+          <span className="font-bold text-[#111111] inline-flex items-center gap-1.5">
+            <AppIcon name="gradCap" className="w-3.5 h-3.5" />
+            <span>OB・OG キャリア相談モード中</span>
+          </span>
           <span className="text-[#71717A] truncate">在学生板の一般書き込みは保護分離中</span>
         </div>
       )}
@@ -807,8 +837,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     <div className="min-w-0 flex items-center gap-1">
                       <span className="text-[11.5px] font-medium text-[#111111] truncate">{b.name}</span>
                       {b.minor && (
-                        <span className="font-num text-[9px] px-1 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] font-semibold shrink-0">
-                          Ⓜ
+                        <span className="font-num text-[9px] px-1 py-0.5 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] font-semibold inline-flex items-center shrink-0">
+                          <AppIcon name="boardM" className="w-2.5 h-2.5" />
                         </span>
                       )}
                     </div>
@@ -886,13 +916,14 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               setObogFilterOnly((v) => !v);
               goToHotPage(1);
             }}
-            className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border smooth-tap ${
+            className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border inline-flex items-center gap-1 smooth-tap ${
               obogFilterOnly
                 ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
                 : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
             }`}
           >
-            🎓 OB/OG
+            <AppIcon name="gradCap" className="w-3 h-3" />
+            <span>OB/OG</span>
           </button>
           <div className="flex items-center gap-0.5 bg-[#F4F4F5] p-0.5 rounded-full border border-[#E4E4E7]">
             {(['話題', '最新'] as const).map((cat) => (
@@ -989,8 +1020,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   <div className="flex items-center gap-1.5">
                     <h2 className="text-[15px] font-bold text-[#111111] truncate">{activeBoardRoom}</h2>
                     {activeBoardMeta?.minor && (
-                      <span className="font-num text-[9.5px] px-1.5 py-0.5 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] font-semibold shrink-0">
-                        Ⓜ
+                      <span className="font-num text-[9.5px] px-1.5 py-0.5 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] font-semibold inline-flex items-center shrink-0">
+                        <AppIcon name="boardM" className="w-3 h-3" />
                       </span>
                     )}
                   </div>
@@ -1101,11 +1132,14 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {showMiniModal && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-            <div onClick={() => setShowMiniModal(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div ref={miniSwipe.sheetRef} {...miniSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+            <div onClick={() => setShowMiniModal(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+            <div ref={miniSwipe.sheetRef} {...miniSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
               <div {...miniSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-[15px] font-bold text-[#111111]">ミニ掲示板 Ⓜ を作成</h3>
+                <h3 className="text-[15px] font-bold text-[#111111] inline-flex items-center gap-1.5">
+                  <AppIcon name="boardM" className="w-4 h-4" />
+                  <span>ミニ掲示板を作成</span>
+                </h3>
                 <button onClick={() => setShowMiniModal(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
                   ✕
                 </button>
@@ -1116,7 +1150,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 maxLength={16}
                 value={miniName}
                 onChange={(e) => setMiniName(e.target.value)}
-                placeholder="例: 経営学部2回生 / 衣笠ラーメン部"
+                placeholder="例: 経営学部2年 / カフェ巡り部"
                 className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
               />
               <button
@@ -1144,8 +1178,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {activeNotice && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-            <div onClick={() => setActiveNotice(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div ref={noticeSwipe.sheetRef} {...noticeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+            <div onClick={() => setActiveNotice(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+            <div ref={noticeSwipe.sheetRef} {...noticeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
               <div {...noticeSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#111111]">
@@ -1167,8 +1201,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {showCompose && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-            <div onClick={() => setShowCompose(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
-            <div ref={composeSwipe.sheetRef} {...composeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+            <div onClick={() => setShowCompose(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+            <div ref={composeSwipe.sheetRef} {...composeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
               <div {...composeSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div>
@@ -1203,7 +1237,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     >
                       {FLEA_MEETUP_SPOTS.map((spot) => (
                         <option key={spot} value={spot}>
-                          📍 {spot}
+                          場所: {spot}
                         </option>
                       ))}
                     </select>
@@ -1256,7 +1290,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {activePost && !activePost.blinded && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-            <div onClick={() => setDetailPostId(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px] anim-fade" />
+            <div onClick={() => setDetailPostId(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
               ref={sheetRef}
               onTouchStart={(e) => {
@@ -1279,7 +1313,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               }}
               onMouseUp={handleSheetEnd}
               onMouseLeave={handleSheetEnd}
-              className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up will-change-transform"
+              className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up"
             >
               <div
                 onTouchStart={(e) => {
@@ -1430,8 +1464,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   </div>
                 </div>
 
-                {/* Everytime-style comments with 主 badge, sequential 匿名1..N, @匿名N reply-to & my-comments filter */}
-                <div className="space-y-2">
+                {/* Comments: Upvote/Downvote, Top 4 Popular Comments Pinned, 30 Comments/Page Pagination */}
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#71717A]">コメント {activePost.comments.length}件</span>
                     <div className="flex items-center gap-1.5">
@@ -1453,30 +1487,60 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                       最初のコメントを残してみましょう
                     </div>
                   ) : (
-                    activePost.comments
-                      .filter((c) => {
+                    (() => {
+                      const filteredComments = activePost.comments.filter((c) => {
                         if (!myCommentsOnly) return true;
                         if (c.isMine) return true;
                         if (activePost.isMine && c.isOp) return true;
                         if (activePost.myAnonIndex && c.anonNum === activePost.myAnonIndex) return true;
                         return false;
-                      })
-                      .map((c) => {
+                      });
+
+                      const topPopularComments: PostComment[] = !myCommentsOnly
+                        ? [...activePost.comments]
+                            .filter((c) => (c.upvotes ?? 0) - (c.downvotes ?? 0) >= 1)
+                            .sort((a, b) => {
+                              const sa = (a.upvotes ?? 0) - (a.downvotes ?? 0);
+                              const sb = (b.upvotes ?? 0) - (b.downvotes ?? 0);
+                              return sb - sa || (b.upvotes ?? 0) - (a.upvotes ?? 0);
+                            })
+                            .slice(0, 4)
+                        : [];
+
+                      const totalPages = Math.max(1, Math.ceil(filteredComments.length / COMMENTS_PER_PAGE));
+                      const safePage = Math.min(commentPage, totalPages);
+                      const pagedComments = filteredComments.slice(
+                        (safePage - 1) * COMMENTS_PER_PAGE,
+                        safePage * COMMENTS_PER_PAGE
+                      );
+
+                      const renderCommentRow = (c: PostComment, isPinnedBest: boolean) => {
                         const displayAuthor = c.isOp ? '匿名 · 主' : c.anonNum ? `匿名${c.anonNum}` : c.author;
                         const canDeleteComment = Boolean(
                           props.onDeleteComment && (c.isMine || (activePost.isMine && c.isOp))
                         );
+                        const upCnt = c.upvotes ?? 0;
+                        const downCnt = c.downvotes ?? 0;
                         return (
                           <div
-                            key={c.id}
+                            key={`${isPinnedBest ? 'best_' : ''}${c.id}`}
                             className={`p-3 rounded-2xl border ${
-                              c.replyToLabel ? 'ml-4 ' : ''
+                              !isPinnedBest && c.replyToLabel ? 'ml-4 ' : ''
                             }${
-                              c.isOp ? 'bg-[#FFFFFF] border-[#111111]/30' : 'bg-[#FAFAFA] border-[#E4E4E7]'
+                              isPinnedBest
+                                ? 'bg-[#FEFCE8]/55 border-[#FDE047]'
+                                : c.isOp
+                                  ? 'bg-[#FFFFFF] border-[#111111]/30'
+                                  : 'bg-[#FAFAFA] border-[#E4E4E7]'
                             }`}
                           >
-                            <div className="flex items-center justify-between text-[10px] text-[#71717A] font-num">
+                            <div className="flex items-center justify-between text-[10px] text-[#71717A] font-num gap-1.5">
                               <div className="flex items-center gap-1.5 flex-wrap">
+                                {isPinnedBest && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#111111] text-[#FFFFFF] text-[8.5px] font-bold">
+                                    人気
+                                  </span>
+                                )}
                                 <span className="font-bold text-[#111111]">{displayAuthor}</span>
                                 {c.isOp && (
                                   <span className="px-1.5 py-0.2 rounded-full bg-[#111111] text-[#FFFFFF] text-[8.5px] font-bold">
@@ -1490,7 +1554,35 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                                 )}
                                 <span className="text-[9.5px]">{c.time}</span>
                               </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => props.onVoteComment?.(activePost.id, c.id, 'up')}
+                                  className={`px-1.5 py-0.5 rounded-full border text-[9.5px] font-bold inline-flex items-center gap-0.5 smooth-tap ${
+                                    c.myVote === 'up'
+                                      ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                                      : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#3F3F46]'
+                                  }`}
+                                >
+                                  <span>
+                                    <AppIcon name="thumbsUp" className="w-2.5 h-2.5" />
+                                  </span>
+                                  <span>{upCnt}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => props.onVoteComment?.(activePost.id, c.id, 'down')}
+                                  className={`px-1.5 py-0.5 rounded-full border text-[9.5px] font-bold inline-flex items-center gap-0.5 smooth-tap ${
+                                    c.myVote === 'down'
+                                      ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                                      : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+                                  }`}
+                                >
+                                  <span>
+                                    <AppIcon name="thumbsDown" className="w-2.5 h-2.5" />
+                                  </span>
+                                  <span>{downCnt}</span>
+                                </button>
                                 {canDeleteComment && (
                                   <button
                                     type="button"
@@ -1506,7 +1598,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                                         },
                                       })
                                     }
-                                    className="px-2 py-0.5 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[9.5px] font-bold text-[#EF4444]"
+                                    className="px-2 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[9.5px] font-bold text-[#111111]"
                                   >
                                     削除
                                   </button>
@@ -1528,7 +1620,49 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                             </p>
                           </div>
                         );
-                      })
+                      };
+
+                      return (
+                        <div className="space-y-2">
+                          {topPopularComments.length > 0 && (
+                            <div className="space-y-1.5 pb-2 border-b border-[#E4E4E7]">
+                              <div className="text-[10px] font-bold text-[#854D0E]">
+                                人気コメント（上位{topPopularComments.length}件）
+                              </div>
+                              {topPopularComments.map((bc) => renderCommentRow(bc, true))}
+                            </div>
+                          )}
+
+                          <div className="space-y-2">
+                            {pagedComments.map((c) => renderCommentRow(c, false))}
+                          </div>
+
+                          {totalPages > 1 && (
+                            <div className="pt-2 flex items-center justify-center gap-2 font-num text-[11px]">
+                              <button
+                                type="button"
+                                disabled={safePage <= 1}
+                                onClick={() => setCommentPage((p) => Math.max(1, p - 1))}
+                                className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] font-bold text-[#111111] disabled:opacity-40"
+                              >
+                                ‹ 前へ
+                              </button>
+                              <span className="font-bold text-[#52525B]">
+                                {safePage} / {totalPages}ページ（30件表示）
+                              </span>
+                              <button
+                                type="button"
+                                disabled={safePage >= totalPages}
+                                onClick={() => setCommentPage((p) => Math.min(totalPages, p + 1))}
+                                className="px-3 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] font-bold text-[#111111] disabled:opacity-40"
+                              >
+                                次へ ›
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
                   )}
                 </div>
               </div>

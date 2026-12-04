@@ -1,0 +1,62 @@
+export type MediaPurpose = 'avatar' | 'board' | 'chat' | 'course_note';
+export type MediaQualityMode = 'standard' | 'hd';
+export type BucketKind = 'public' | 'chat_private';
+
+export interface R2ObjectLike {
+  body: ReadableStream | ArrayBuffer | Uint8Array | null;
+  httpMetadata?: { contentType?: string; cacheControl?: string };
+  size?: number;
+  etag?: string;
+}
+
+export interface R2BucketLike {
+  get(key: string): Promise<R2ObjectLike | null>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
+export interface MediaApiEnv {
+  SUPABASE_URL: string;
+  SUPABASE_JWKS_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  SUPABASE_JWT_ISSUER?: string;
+  R2_ACCOUNT_ID: string;
+  R2_ACCESS_KEY_ID: string;
+  R2_SECRET_ACCESS_KEY: string;
+  R2_BUCKET_MEDIA: string;
+  R2_BUCKET_CHAT_PRIVATE: string;
+  R2_PUBLIC_MEDIA_URL?: string;
+  ALLOWED_ORIGINS?: string;
+  SES_SNS_TOPIC_ARN?: string;
+  R2_MEDIA?: R2BucketLike;
+  R2_CHAT_PRIVATE?: R2BucketLike;
+}
+
+export interface PresignRequestBody {
+  purpose: MediaPurpose;
+  mode: MediaQualityMode;
+  contentType: string;
+  bytes: number;
+  sha256: string;
+  width?: number;
+  height?: number;
+  thumbBytes?: number;
+  thumbContentType?: string;
+  threadId?: string;
+}
+
+export interface MediaAssetRow {
+  id: string;
+  owner_id: string;
+  purpose: MediaPurpose;
+  mode: MediaQualityMode;
+  bucket_kind: BucketKind;
+  object_key: string;
+  thumb_key: string | null;
+  sha256: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+  status: 'pending' | 'attached' | 'deleted' | 'purged';
+  thread_id: string | null;
+  created_at: string;
+}

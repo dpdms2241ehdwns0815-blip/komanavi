@@ -1,0 +1,512 @@
+import { describe, it, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createMediaApiHandler } from '../src/index.ts';
+import { clearJwksCacheForTests } from '../src/jwks.ts';
+import { UserUploadRateLimiter } from '../src/rateLimit.ts';
+import { chunkKeysForDelete } from '../src/r2Presign.ts';
+import { runWeeklyMediaCleanup } from '../src/cleanup.ts';
+
+function toBase64Url(input) {
+  const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(input);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function signEs256Jwt(privateKey, kid, payload) {
+  const header = { alg: 'ES256', typ: 'JWT', kid };
+  const h = toBase64Url(JSON.stringify(header));
+  const p = toBase64Url(JSON.stringify(payload));
+  const data = new TextEncoder().encode(`${h}.${p}`);
+  const sig = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    data
+  );
+  return `${h}.${p}.${toBase64Url(sig)}`;
+}
+
+const VALID_SHA256 = 'a'.repeat(64);
+const ISSUER = 'https://test-proj.supabase.co/auth/v1';
+const JWKS_URL = `${ISSUER}/.well-known/jwks.json`;
+
+describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
+  let keyPair;
+  let publicJwk;
+  const kid = 'test-p256-key-1';
+
+  before(async () => {
+    clearJwksCacheForTests();
+    keyPair = await crypto.subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      true,
+      ['sign', 'verify']
+    );
+    publicJwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey);
+    publicJwk.kid = kid;
+    publicJwk.alg = 'ES256';
+    publicJwk.use = 'sig';
+  });
+
+  function createHarness() {
+    const assets = new Map();
+    const privateObjects = new Map();
+    const deletedPublicKeys = [];
+    const deletedPrivateKeys = [];
+    const threadMembers = new Map([
+      ['thread_alpha', new Set(['user_1', 'user_2'])],
+    ]);
+
+    const env = {
+      SUPABASE_URL: 'https://test-proj.supabase.co',
+      SUPABASE_JWKS_URL: JWKS_URL,
+      SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+      R2_ACCOUNT_ID: 'acc123456',
+      R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+      R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+      R2_BUCKET_MEDIA: 'komanavi-media',
+      R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+      R2_PUBLIC_MEDIA_URL: 'https://media.komanavi.test',
+      ALLOWED_ORIGINS: 'http://localhost:3000',
+      R2_MEDIA: {
+        async get() {
+          return null;
+        },
+        async delete(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          deletedPublicKeys.push(...list);
+        },
+      },
+      R2_CHAT_PRIVATE: {
+        async get(key) {
+          return privateObjects.get(key) ?? null;
+        },
+        async delete(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          deletedPrivateKeys.push(...list);
+        },
+      },
+    };
+
+    const store = {
+      async findReusableAsset({ ownerId, purpose, mode, sha256 }) {
+        for (const a of assets.values()) {
+          if (a.status !== 'attached') continue;
+          if (a.sha256 !== sha256 || a.purpose !== purpose || a.mode !== mode) continue;
+          if (purpose === 'board' || purpose === 'course_note' || a.owner_id === ownerId) {
+            return a;
+          }
+        }
+        return null;
+      },
+      async insertPendingAsset(row) {
+        const id = crypto.randomUUID();
+        const full = { ...row, id, created_at: new Date().toISOString() };
+        assets.set(id, full);
+        return full;
+      },
+      async confirmAsset(assetId, ownerId) {
+        const a = assets.get(assetId);
+        if (!a || a.owner_id !== ownerId || a.status !== 'pending') return false;
+        a.status = 'attached';
+        return true;
+      },
+      async markAssetDeleted(assetId, ownerId) {
+        const a = assets.get(assetId);
+        if (!a || a.owner_id !== ownerId) return false;
+        a.status = 'deleted';
+        return true;
+      },
+      async isThreadParticipant(threadId, userId) {
+        return threadMembers.get(threadId)?.has(userId) ?? false;
+      },
+      async listOrphanAndDeletedAssets(cutoffIso, limit) {
+        return Array.from(assets.values())
+          .filter(
+            (a) =>
+              a.status === 'deleted' ||
+              (a.status === 'pending' && a.created_at < cutoffIso)
+          )
+          .slice(0, limit);
+      },
+      async markAssetsPurged(ids) {
+        for (const id of ids) {
+          const a = assets.get(id);
+          if (a) a.status = 'purged';
+        }
+      },
+    };
+
+    const rateLimiter = new UserUploadRateLimiter(30, 100);
+    const fetcher = async (url) => {
+      if (String(url) === JWKS_URL) {
+        return new Response(JSON.stringify({ keys: [publicJwk] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected fetch in test: ${url}`);
+    };
+
+    const worker = createMediaApiHandler({
+      rateLimiter,
+      fetcher,
+      storeFactory: () => store,
+    });
+
+    return { env, store, worker, assets, privateObjects, deletedPublicKeys, deletedPrivateKeys };
+  }
+
+  it('verifies Supabase JWKS ECC P-256 JWTs and rejects expired/wrong-aud/tampered tokens', async () => {
+    const { env, worker } = createHarness();
+    const now = Math.floor(Date.now() / 1000);
+
+    // Expired JWT -> 401
+    const expiredJwt = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_1',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now - 120,
+    });
+    const r1 = await worker.fetch(
+      new Request('https://worker.test/media/presign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${expiredJwt}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }),
+      env
+    );
+    assert.equal(r1.status, 401);
+    assert.equal((await r1.json()).error, 'JWT_EXPIRED');
+
+    // Wrong audience -> 401
+    const wrongAudJwt = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_1',
+      iss: ISSUER,
+      aud: 'anon',
+      exp: now + 300,
+    });
+    const r2 = await worker.fetch(
+      new Request('https://worker.test/media/presign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${wrongAudJwt}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }),
+      env
+    );
+    assert.equal(r2.status, 401);
+    assert.equal((await r2.json()).error, 'JWT_INVALID_AUDIENCE');
+
+    // Tampered signature -> 401
+    const validJwt = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_1',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now + 300,
+    });
+    const tampered = `${validJwt.slice(0, -4)}AAAA`;
+    const r3 = await worker.fetch(
+      new Request('https://worker.test/media/presign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tampered}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }),
+      env
+    );
+    assert.equal(r3.status, 401);
+    assert.equal((await r3.json()).error, 'JWT_INVALID_SIGNATURE');
+  });
+
+  it('enforces avatar HD 400 rejection, strict byte caps, and generates SigV4 Presigned PUT (60s)', async () => {
+    const { env, worker } = createHarness();
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_1',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now + 300,
+    });
+
+    const postPresign = (payload) =>
+      worker.fetch(
+        new Request('https://worker.test/media/presign', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }),
+        env
+      );
+
+    // avatar + hd -> 400
+    const rAvatarHd = await postPresign({
+      purpose: 'avatar',
+      mode: 'hd',
+      contentType: 'image/webp',
+      bytes: 80_000,
+      sha256: VALID_SHA256,
+    });
+    assert.equal(rAvatarHd.status, 400);
+    assert.equal((await rAvatarHd.json()).error, 'AVATAR_HD_NOT_ALLOWED');
+
+    // avatar > 122,880 B -> 400
+    const rAvatarCap = await postPresign({
+      purpose: 'avatar',
+      mode: 'standard',
+      contentType: 'image/webp',
+      bytes: 122_881,
+      sha256: VALID_SHA256,
+    });
+    assert.equal(rAvatarCap.status, 400);
+
+    // board standard > 204,800 B -> 400
+    const rStdCap = await postPresign({
+      purpose: 'board',
+      mode: 'standard',
+      contentType: 'image/webp',
+      bytes: 204_801,
+      sha256: VALID_SHA256,
+    });
+    assert.equal(rStdCap.status, 400);
+
+    // board hd > 512,000 B -> 400
+    const rHdCap = await postPresign({
+      purpose: 'board',
+      mode: 'hd',
+      contentType: 'image/webp',
+      bytes: 512_001,
+      sha256: VALID_SHA256,
+    });
+    assert.equal(rHdCap.status, 400);
+
+    // Valid board HD upload -> 200 + SigV4 Presigned PUT (60s, content-length & content-type signed)
+    const rOk = await postPresign({
+      purpose: 'board',
+      mode: 'hd',
+      contentType: 'image/webp',
+      bytes: 512_000,
+      thumbBytes: 40_960,
+      thumbContentType: 'image/webp',
+      sha256: VALID_SHA256,
+      width: 1920,
+      height: 1080,
+    });
+    assert.equal(rOk.status, 200);
+    const body = await rOk.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.bucketKind, 'public');
+    assert.match(body.objectKey, /^board\/\d{4}-\d{2}\/[0-9a-f-]+\.webp$/);
+    assert.equal(body.cacheControl, 'public, max-age=31536000, immutable');
+
+    const signedUrl = new URL(body.uploadUrl);
+    assert.equal(signedUrl.searchParams.get('X-Amz-Expires'), '60');
+    assert.equal(signedUrl.searchParams.get('X-Amz-Algorithm'), 'AWS4-HMAC-SHA256');
+    const signedHeaders = signedUrl.searchParams.get('X-Amz-SignedHeaders') ?? '';
+    assert.ok(signedHeaders.includes('content-length'));
+    assert.ok(signedHeaders.includes('content-type'));
+    assert.match(signedUrl.searchParams.get('X-Amz-Signature') ?? '', /^[a-f0-9]{64}$/);
+  });
+
+  it('enforces 30/hour rate limit returning HTTP 429 with Retry-After', async () => {
+    const { env, worker } = createHarness();
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_rate',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now + 300,
+    });
+
+    for (let i = 0; i < 30; i++) {
+      const resp = await worker.fetch(
+        new Request('https://worker.test/media/presign', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            purpose: 'board',
+            mode: 'standard',
+            contentType: 'image/webp',
+            bytes: 12_000,
+            sha256: i.toString(16).padStart(64, '0'),
+          }),
+        }),
+        env
+      );
+      assert.equal(resp.status, 200);
+    }
+
+    const r31 = await worker.fetch(
+      new Request('https://worker.test/media/presign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          purpose: 'board',
+          mode: 'standard',
+          contentType: 'image/webp',
+          bytes: 12_000,
+          sha256: 'f'.repeat(64),
+        }),
+      }),
+      env
+    );
+    assert.equal(r31.status, 429);
+    assert.ok(Number(r31.headers.get('Retry-After')) > 0);
+  });
+
+  it('isolates private chat media behind GET /media/chat/{key} with participant check & private, no-store', async () => {
+    const { env, worker, privateObjects } = createHarness();
+    const now = Math.floor(Date.now() / 1000);
+
+    const jwtMember1 = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_1',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now + 300,
+    });
+    const jwtMember2 = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_2',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now + 300,
+    });
+    const jwtOutsider = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_outsider',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now + 300,
+    });
+
+    // Presign chat photo as member 1
+    const preResp = await worker.fetch(
+      new Request('https://worker.test/media/presign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwtMember1}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          purpose: 'chat',
+          mode: 'standard',
+          contentType: 'image/webp',
+          bytes: 45_000,
+          sha256: 'b'.repeat(64),
+          threadId: 'thread_alpha',
+        }),
+      }),
+      env
+    );
+    assert.equal(preResp.status, 200);
+    const preBody = await preResp.json();
+    assert.equal(preBody.bucketKind, 'chat_private');
+    assert.equal(preBody.publicUrl, undefined);
+    assert.match(preBody.objectKey, /^chat\/thread_alpha\/user_1\/[0-9a-f-]+-[0-9a-f]{16}\.webp$/);
+
+    // Simulate uploaded object in R2_CHAT_PRIVATE
+    privateObjects.set(preBody.objectKey, {
+      body: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+      httpMetadata: { contentType: 'image/webp' },
+    });
+
+    // Participant (user_2) -> 200 + private, no-store
+    const okGet = await worker.fetch(
+      new Request(`https://worker.test/media/chat/${encodeURIComponent(preBody.objectKey)}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${jwtMember2}` },
+      }),
+      env
+    );
+    assert.equal(okGet.status, 200);
+    assert.equal(okGet.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(okGet.headers.get('Content-Type'), 'image/webp');
+    assert.equal((await okGet.arrayBuffer()).byteLength, 4);
+
+    // Outsider (user_outsider) -> 403
+    const forbiddenGet = await worker.fetch(
+      new Request(`https://worker.test/media/chat/${encodeURIComponent(preBody.objectKey)}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${jwtOutsider}` },
+      }),
+      env
+    );
+    assert.equal(forbiddenGet.status, 403);
+    assert.equal((await forbiddenGet.json()).error, 'FORBIDDEN_CHAT_MEDIA');
+  });
+
+  it('purges >24h pending orphans and deleted objects via weekly cron & chunks >1000 keys', async () => {
+    const { env, store, assets, deletedPublicKeys, deletedPrivateKeys } = createHarness();
+    const nowMs = Date.now();
+    const oldIso = new Date(nowMs - 30 * 3_600_000).toISOString();
+    const freshIso = new Date(nowMs - 2 * 3_600_000).toISOString();
+
+    assets.set('a1', {
+      id: 'a1',
+      owner_id: 'u1',
+      purpose: 'board',
+      mode: 'standard',
+      bucket_kind: 'public',
+      object_key: 'board/2026-12/orphan.webp',
+      thumb_key: 'board/2026-12/orphan_thumb.webp',
+      sha256: '1'.repeat(64),
+      bytes: 1000,
+      width: 100,
+      height: 100,
+      status: 'pending',
+      thread_id: null,
+      created_at: oldIso,
+    });
+    assets.set('a2', {
+      id: 'a2',
+      owner_id: 'u1',
+      purpose: 'chat',
+      mode: 'standard',
+      bucket_kind: 'chat_private',
+      object_key: 'chat/t1/u1/deleted.webp',
+      thumb_key: null,
+      sha256: '2'.repeat(64),
+      bytes: 1000,
+      width: 100,
+      height: 100,
+      status: 'deleted',
+      thread_id: 't1',
+      created_at: freshIso,
+    });
+    assets.set('a3', {
+      id: 'a3',
+      owner_id: 'u1',
+      purpose: 'board',
+      mode: 'standard',
+      bucket_kind: 'public',
+      object_key: 'board/2026-12/recent_pending.webp',
+      thumb_key: null,
+      sha256: '3'.repeat(64),
+      bytes: 1000,
+      width: 100,
+      height: 100,
+      status: 'pending',
+      thread_id: null,
+      created_at: freshIso,
+    });
+
+    const summary = await runWeeklyMediaCleanup(env, store, { nowMs });
+    assert.equal(summary.scanned, 2);
+    assert.equal(summary.purgedIds, 2);
+    assert.deepEqual(deletedPublicKeys, ['board/2026-12/orphan.webp', 'board/2026-12/orphan_thumb.webp']);
+    assert.deepEqual(deletedPrivateKeys, ['chat/t1/u1/deleted.webp']);
+    assert.equal(assets.get('a1').status, 'purged');
+    assert.equal(assets.get('a2').status, 'purged');
+    assert.equal(assets.get('a3').status, 'pending'); // fresh pending untouched!
+
+    // Verify batch chunking at 1,000 keys limit
+    const bigKeys = Array.from({ length: 1250 }, (_, i) => `board/2026-12/k${i}.webp`);
+    const chunks = chunkKeysForDelete(bigKeys, 1000);
+    assert.equal(chunks.length, 2);
+    assert.equal(chunks[0].length, 1000);
+    assert.equal(chunks[1].length, 250);
+  });
+
+  it('never binds R2_BUCKET_RAW (komanavi-raw-syllabi) in wrangler.toml', () => {
+    const wranglerPath = path.resolve(import.meta.dirname, '..', 'wrangler.toml');
+    const content = fs.readFileSync(wranglerPath, 'utf8');
+    assert.doesNotMatch(content, /bucket_name\s*=\s*"komanavi-raw-syllabi"/);
+    assert.match(content, /bucket_name\s*=\s*"komanavi-media"/);
+    assert.match(content, /bucket_name\s*=\s*"komanavi-chat-private"/);
+  });
+});

@@ -15,6 +15,7 @@ import {
   sha256Hex,
   timingSafeEqualStr,
 } from '../_shared/security.ts';
+import { verifyTurnstileToken } from '../_shared/turnstile.ts';
 
 const MASTER_BYPASS_EMAILS = new Set(['wootama0@protonmail.ch']);
 const OTP_RATE_MIN_MAX = 3;
@@ -89,10 +90,32 @@ Deno.serve(async (req) => {
       email?: string;
       universityName?: string;
       code?: string;
+      turnstileToken?: string;
     };
     const action = body.action === 'verify' ? 'verify' : 'send';
     const email = (body.email ?? '').trim().toLowerCase();
     const universityName = (body.universityName ?? '大学').trim().slice(0, 60);
+
+    // 0. Cloudflare Turnstile Bot Protection (enforced on OTP send when TURNSTILE_SECRET_KEY is configured)
+    if (action === 'send') {
+      const turnstileSecret = Deno.env.get('TURNSTILE_SECRET_KEY') ?? '';
+      const tsRes = await verifyTurnstileToken({
+        token: body.turnstileToken,
+        secretKey: turnstileSecret,
+        remoteIp: clientIp,
+        expectedAction: 'auth_otp',
+      });
+      if (!tsRes.ok) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: tsRes.error || 'TURNSTILE_FAILED',
+            error: 'ボット対策認証の確認に失敗しました。画面を再確認のうえもう一度お試しください。',
+          },
+          403
+        );
+      }
+    }
 
     // 1. Atomic IP rate limiting via check_rate_limit_v10 (3/min, 10/day -> HTTP 429)
     const ipMinBlocked = await enforceRateLimitV10(
@@ -127,6 +150,26 @@ Deno.serve(async (req) => {
     }
 
     const emailHash = await sha256Hex(email);
+
+    // 2.5. Amazon SES Bounce / Complaint Suppression Check (protects sender reputation)
+    if (action === 'send') {
+      const { data: suppressed } = await admin
+        .from('email_suppressions')
+        .select('reason')
+        .eq('email_sha256', emailHash)
+        .maybeSingle();
+      if (suppressed?.reason) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'EMAIL_SUPPRESSED',
+            error:
+              'このメールアドレスは配信不可（バウンスまたは受信拒否）として保護ブロックされています。アドレスの綴りをご確認ください。',
+          },
+          403
+        );
+      }
+    }
 
     // 3. Per-email atomic rate limiting (3/min, 10/day -> HTTP 429)
     const emailMinBlocked = await enforceRateLimitV10(

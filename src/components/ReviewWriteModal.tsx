@@ -186,11 +186,11 @@ export function ReviewWriteModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[60] flex items-end justify-center sm:p-4">
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px]" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+          className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
         >
           <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
@@ -223,14 +223,12 @@ export function ReviewWriteModal({
           >
             {celebrationStock !== null ? (
               <div className="p-5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-3 anim-pop">
-                <div className="text-[28px]">♥</div>
+                <div className="text-[28px]">★</div>
                 <div className="text-[15px] font-bold text-[#111111]">
-                  購入ストック +10いいねを獲得しました
+                  講義レビューを投稿しました
                 </div>
                 <p className="text-[11.5px] text-[#71717A] leading-relaxed">
-                  現在の購入ストック: <span className="font-num font-bold text-[#111111]">{celebrationStock}回</span>
-                  <br />
-                  翌日リセット対象外の永久ストックとして加算されました（獲得は初回1回限定）。
+                  後輩・同じ学部の学生の履修選びに役立てられます。ご協力ありがとうございます。
                 </p>
                 <button
                   type="button"

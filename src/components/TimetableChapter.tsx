@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   COURSE_CATEGORIES,
   DAYS,
@@ -14,19 +14,24 @@ import {
 } from '@/data/constants';
 import { findCatalogEntryForCourse, type CourseCatalogItem } from '@/data/courseCatalog';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
-import { getUniversityMeta } from '@/data/universities';
+import { getDefaultCapForUniversity, getSemesterCapForStudent, getUniversityMeta } from '@/data/universities';
+import { courseMatchesSearchQuery, inferCourseMaxAbsences } from '@/lib/textNormalize';
 import {
   USER_BYOK_EXCLUSIVE_TOOLS,
+  buildCourseAiCacheKey,
   generateAndPublishCourseTips,
   generateWithPreferredAi,
+  loadSavedCourseAiTipsCache,
   runNoteSummaryAndQuizWithByok,
   runPlanExamPlanner,
   runUserByokExclusiveTool,
   splitAiTipHeading,
   type ByokExclusiveToolId,
 } from '@/lib/aiClient';
+import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId } from '@/lib/komanaviService';
 import { buildGoogleCalendarCourseUrl, exportTimetableIcs } from '@/lib/native';
+import { hapticLight, hapticMedium } from '@/lib/haptics';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
@@ -36,13 +41,39 @@ import { CourseArchiveSheet } from '@/components/CourseArchiveSheet';
 import { AllCourseReviewsModal, StarRatingPickerModal } from '@/components/CourseReviewsSheet';
 import { GpaSimulatorModal } from '@/components/GpaSimulatorModal';
 import { ModalPortal } from '@/components/ModalPortal';
+import { MyAiTutorPanel } from '@/components/MyAiTutorPanel';
 import { ProfessorProfileModal } from '@/components/ProfessorProfileModal';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ReviewWriteModal } from '@/components/ReviewWriteModal';
 import { SyllabusFactCard } from '@/components/SyllabusFactCard';
 import { TimetableImportModal } from '@/components/TimetableImportModal';
+import { ViralShareModal } from '@/components/ViralShareModal';
+import {
+  buildViralCardSpec,
+  drawRoundedRect,
+  ensureUiFontsReady,
+  fitTextWithEllipsis,
+  isIosDevice,
+  loadBrandLogoImage,
+  loadSketchTemplateImage,
+  renderEditorialIphoneScene,
+  saveCanvasAsPngSync,
+  saveDataUrlPngSync,
+  saveOrShareViralCardSync,
+  wrapSmartCanvasLines,
+  type ViralCardInput,
+} from '@/lib/viralCardRenderer';
 import { loadLocalReviewRewardStatus, type ReviewRewardStatus } from '@/lib/iapService';
-import { moderateCourseReview, STANDARD_REVIEW_MIN_CHARS } from '@/lib/reviewGuard';
+import {
+  getAggregatedCourseExamSignals,
+  type CourseExamSignalAggregate,
+} from '@/lib/myAiTutorService';
+import {
+  generateInlineStudentReviewSummary,
+  moderateCourseReview,
+  STANDARD_REVIEW_MIN_CHARS,
+  type InlineReviewAiSummary,
+} from '@/lib/reviewGuard';
 import type {
   AccountRoleMode,
   ByokAiProvider,
@@ -50,13 +81,23 @@ import type {
   GradeLabel,
   GraduationSettings,
   PlanCode,
+  SemesterArchiveRecord,
   ThemeMode,
   TimetableCourse,
   UniversityName,
 } from '@/types/komanavi';
 
+export interface FriendTimetableOption {
+  id: string;
+  name: string;
+  sub?: string;
+  busyKeys: string[];
+}
+
 interface TimetableChapterProps {
   uni: UniversityName;
+  faculty?: string;
+  year?: string;
   activePlan: PlanCode;
   plans: Record<PlanCode, TimetableCourse[]>;
   syllabusCourses?: SyllabusCourseEntry[];
@@ -66,7 +107,6 @@ interface TimetableChapterProps {
   accountRoleMode?: AccountRoleMode;
   permCalendar?: boolean;
   onOpenCalendarSettings?: () => void;
-  onCopyPlan?: (fromPlan: PlanCode, toPlan: PlanCode) => void;
   byokAiProvider?: ByokAiProvider;
   byokGeminiKey?: string;
   userId?: string | null;
@@ -105,56 +145,24 @@ interface TimetableChapterProps {
   ) => void;
   onOpenLegalReport?: (target: string) => void;
   onToast?: (msg: string) => void;
-}
-
-interface FriendDraftPreset {
-  id: string;
-  name: string;
-  busyKeys: string[];
-  isCustom?: boolean;
-}
-
-const FRIEND_TIMETABLE_PRESETS: FriendDraftPreset[] = [
-  { id: 'haruka', name: 'はるか · 法学', busyKeys: ['0-1', '0-2', '1-1', '2-1', '2-4', '3-1', '4-2'] },
-  { id: 'kenji', name: 'けんじ · 経営', busyKeys: ['0-2', '0-3', '1-2', '1-4', '2-2', '3-2', '4-1', '4-3'] },
-];
-
-function customDraftStorageKey(userId?: string | null): string {
-  const clean = (userId || 'local-student').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-  return `komanavi_custom_friend_drafts_v1_${clean}`;
-}
-
-function parseKomanaviDraftCode(raw: string): { planLabel: string; busyKeys: string[] } | null {
-  const clean = raw.trim();
-  const match = clean.match(/KOMANAVI-DRAFT:([A-D]):([0-4]-[1-6](?:,[0-4]-[1-6])*)?/i);
-  if (!match) return null;
-  const planLabel = match[1].toUpperCase();
-  const pairs = (match[2] || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => /^[0-4]-[1-6]$/.test(s));
-  return { planLabel, busyKeys: Array.from(new Set(pairs)) };
+  tutorialActive?: boolean;
+  semesterArchives?: SemesterArchiveRecord[];
+  onSaveSemesterArchive?: (semesterLabel: string) => void;
 }
 
 export function TimetableChapter(props: TimetableChapterProps) {
-  const [examMode, setExamMode] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [autoRecordSignal, setAutoRecordSignal] = useState(0);
+  const [inlineReviewSummary, setInlineReviewSummary] = useState<InlineReviewAiSummary | null>(null);
+  const [collectiveSignal, setCollectiveSignal] = useState<CourseExamSignalAggregate | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [gpaModalOpen, setGpaModalOpen] = useState(false);
-  const [draftCompareOpen, setDraftCompareOpen] = useState(false);
-  const [customFriends, setCustomFriends] = useState<FriendDraftPreset[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const raw = window.localStorage.getItem(customDraftStorageKey(props.userId));
-      return raw ? (JSON.parse(raw) as FriendDraftPreset[]) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [pasteFriendName, setPasteFriendName] = useState('');
-  const [pasteDraftInput, setPasteDraftInput] = useState('');
-  const [selectedFriendPreset, setSelectedFriendPreset] = useState<string>('haruka');
-  const [copySourcePlan, setCopySourcePlan] = useState<PlanCode>('A');
+  const [semesterArchiveOpen, setSemesterArchiveOpen] = useState(false);
+  const [archiveLabelInput, setArchiveLabelInput] = useState('2026秋学期');
+  const [viewingArchiveId, setViewingArchiveId] = useState<string | null>(null);
+  const [enabledPlans, setEnabledPlans] = useState<PlanCode[]>(() =>
+    (props.plans.C ?? []).length > 0 || props.activePlan === 'C' ? ['A', 'B', 'C'] : ['A', 'B']
+  );
   const [detailCourseId, setDetailCourseId] = useState<string | null>(null);
   const [reviewInput, setReviewInput] = useState('');
   const [revOverall, setRevOverall] = useState(5);
@@ -180,14 +188,6 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
   useEffect(() => {
     setProStatus(loadLocalReviewRewardStatus(props.userId));
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem(customDraftStorageKey(props.userId));
-        setCustomFriends(raw ? (JSON.parse(raw) as FriendDraftPreset[]) : []);
-      } catch {
-        setCustomFriends([]);
-      }
-    }
   }, [props.userId]);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiOutput, setAiOutput] = useState<string | null>(null);
@@ -197,9 +197,11 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [noteQuizText, setNoteQuizText] = useState('');
   const [noteQuizImage, setNoteQuizImage] = useState<string | null>(null);
   const [examTipsRefreshing, setExamTipsRefreshing] = useState(false);
+  const [localCourseTipsMap, setLocalCourseTipsMap] = useState<Record<string, { tips: string[]; notice: string }>>({});
   const [gradeTab, setGradeTab] = useState<'goal' | 'actual'>('goal');
   const [profProfileName, setProfProfileName] = useState<string | null>(null);
   const [addSlot, setAddSlot] = useState<{ day: number; period: number } | null>(null);
+  const [addSlotQuery, setAddSlotQuery] = useState('');
   const [addMode, setAddMode] = useState<'syllabus' | 'manual'>('syllabus');
   const [summaryLang, setSummaryLang] = useState<'jp' | 'en'>('jp');
   const [examTipsShowAll, setExamTipsShowAll] = useState(false);
@@ -211,13 +213,236 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [newColorIdx, setNewColorIdx] = useState(0);
 
   const [shareOpen, setShareOpen] = useState(false);
+  const [viralShareInput, setViralShareInput] = useState<ViralCardInput | null>(null);
   const [shareCanvasEl, setShareCanvasEl] = useState<HTMLCanvasElement | null>(null);
+  const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
 
-  const draftSwipe = useSwipeToClose({ onClose: () => setDraftCompareOpen(false) });
+  // Long-press drag & drop state for reordering / swapping / trashing timetable slots
+  const [ttPressCourseId, setTtPressCourseId] = useState<string | null>(null);
+  const [ttDropBounceId, setTtDropBounceId] = useState<string | null>(null);
+  const [ttDragState, setTtDragState] = useState<{
+    course: TimetableCourse;
+    clientX: number;
+    clientY: number;
+    offsetX: number;
+    offsetY: number;
+    cardW: number;
+    cardH: number;
+    hoverDay: number | null;
+    hoverPeriod: number | null;
+    overTrash: boolean;
+  } | null>(null);
+
+  const ttGridRef = useRef<HTMLDivElement | null>(null);
+  const ttTrashRef = useRef<HTMLDivElement | null>(null);
+  const ttCellRectsRef = useRef<Array<{ day: number; period: number; rect: DOMRect }>>([]);
+  const ttPendingTimerRef = useRef<number | null>(null);
+  const ttPendingOriginRef = useRef<{
+    course: TimetableCourse;
+    startX: number;
+    startY: number;
+    offsetX: number;
+    offsetY: number;
+    cardW: number;
+    cardH: number;
+  } | null>(null);
+  const ttDragRef = useRef<typeof ttDragState>(null);
+  const ttSuppressClickUntilRef = useRef(0);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  useEffect(() => {
+    ttDragRef.current = ttDragState;
+  }, [ttDragState]);
+
+  useEffect(() => {
+    const cancelPending = () => {
+      if (ttPendingTimerRef.current !== null) {
+        window.clearTimeout(ttPendingTimerRef.current);
+        ttPendingTimerRef.current = null;
+      }
+      ttPendingOriginRef.current = null;
+      setTtPressCourseId(null);
+    };
+
+    const resolveDropTarget = (x: number, y: number) => {
+      const trashRect = ttTrashRef.current?.getBoundingClientRect();
+      const overTrash = trashRect
+        ? x >= trashRect.left - 24 &&
+          x <= trashRect.right + 24 &&
+          y >= trashRect.top - 22 &&
+          y <= trashRect.bottom + 40
+        : y >= window.innerHeight - 108;
+
+      if (overTrash) {
+        return { hoverDay: null, hoverPeriod: null, overTrash: true };
+      }
+
+      for (const item of ttCellRectsRef.current) {
+        if (x >= item.rect.left && x <= item.rect.right && y >= item.rect.top && y <= item.rect.bottom) {
+          return { hoverDay: item.day, hoverPeriod: item.period, overTrash: false };
+        }
+      }
+      return { hoverDay: null, hoverPeriod: null, overTrash: false };
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const pending = ttPendingOriginRef.current;
+      if (pending && !ttDragRef.current) {
+        const dist = Math.hypot(e.clientX - pending.startX, e.clientY - pending.startY);
+        if (dist > 8) {
+          cancelPending();
+        }
+        return;
+      }
+
+      const active = ttDragRef.current;
+      if (!active) return;
+      const target = resolveDropTarget(e.clientX, e.clientY);
+      setTtDragState((prev) =>
+        prev
+          ? {
+              ...prev,
+              clientX: e.clientX,
+              clientY: e.clientY,
+              hoverDay: target.hoverDay,
+              hoverPeriod: target.hoverPeriod,
+              overTrash: target.overTrash,
+            }
+          : null
+      );
+    };
+
+    const handleTouchMovePreventScroll = (e: TouchEvent) => {
+      if (ttDragRef.current && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    const finishDrag = () => {
+      const active = ttDragRef.current;
+      cancelPending();
+      if (!active) return;
+
+      ttSuppressClickUntilRef.current = Date.now() + 320;
+      const dragged = active.course;
+
+      if (active.overTrash) {
+        void hapticMedium();
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([12, 32, 16]);
+        }
+        propsRef.current.onDeleteCourse(dragged.id);
+        propsRef.current.onToast?.(`「${dragged.name}」を時間割から削除しました`);
+      } else if (
+        active.hoverDay !== null &&
+        active.hoverPeriod !== null &&
+        (active.hoverDay !== dragged.day || active.hoverPeriod !== dragged.period)
+      ) {
+        void hapticLight();
+        const targetDay = active.hoverDay;
+        const targetPeriod = active.hoverPeriod;
+        const activeCourses = propsRef.current.plans[propsRef.current.activePlan] ?? [];
+        const occupant = activeCourses.find(
+          (x) => x.day === targetDay && x.period === targetPeriod && x.id !== dragged.id
+        );
+
+        propsRef.current.onUpdateCourse(dragged.id, { day: targetDay, period: targetPeriod });
+        if (occupant) {
+          propsRef.current.onUpdateCourse(occupant.id, { day: dragged.day, period: dragged.period });
+          propsRef.current.onToast?.(`「${dragged.name}」と「${occupant.name}」を入れ替えました`);
+        } else {
+          propsRef.current.onToast?.(`「${dragged.name}」を${DAYS[targetDay]}${targetPeriod}限へ移動しました`);
+        }
+
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(14);
+        }
+        setTtDropBounceId(dragged.id);
+        window.setTimeout(() => setTtDropBounceId(null), 420);
+      }
+
+      setTtDragState(null);
+      ttCellRectsRef.current = [];
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    window.addEventListener('touchmove', handleTouchMovePreventScroll, { passive: false });
+
+    return () => {
+      cancelPending();
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      window.removeEventListener('touchmove', handleTouchMovePreventScroll);
+    };
+  }, []);
+
+  const handleCoursePointerDown = (e: React.PointerEvent<HTMLDivElement>, course: TimetableCourse) => {
+    if (e.button !== 0 || ttDragRef.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const offsetX = startX - rect.left;
+    const offsetY = startY - rect.top;
+
+    ttPendingOriginRef.current = {
+      course,
+      startX,
+      startY,
+      offsetX,
+      offsetY,
+      cardW: rect.width,
+      cardH: rect.height,
+    };
+    setTtPressCourseId(course.id);
+
+    if (ttPendingTimerRef.current !== null) {
+      window.clearTimeout(ttPendingTimerRef.current);
+    }
+    ttPendingTimerRef.current = window.setTimeout(() => {
+      const origin = ttPendingOriginRef.current;
+      if (!origin) return;
+      ttPendingTimerRef.current = null;
+      ttPendingOriginRef.current = null;
+      setTtPressCourseId(null);
+
+      // Snapshot grid cell bounding boxes once at drag activation
+      const cells = ttGridRef.current?.querySelectorAll<HTMLElement>('[data-tt-cell="true"]') ?? [];
+      ttCellRectsRef.current = Array.from(cells)
+        .map((el) => ({
+          day: Number(el.dataset.ttDay),
+          period: Number(el.dataset.ttPeriod),
+          rect: el.getBoundingClientRect(),
+        }))
+        .filter((item) => Number.isFinite(item.day) && Number.isFinite(item.period));
+
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(20);
+      }
+
+      setTtDragState({
+        course: origin.course,
+        clientX: origin.startX,
+        clientY: origin.startY,
+        offsetX: origin.offsetX,
+        offsetY: origin.offsetY,
+        cardW: origin.cardW,
+        cardH: origin.cardH,
+        hoverDay: origin.course.day,
+        hoverPeriod: origin.course.period,
+        overTrash: false,
+      });
+    }, 280);
+  };
+
   const shareSwipe = useSwipeToClose({ onClose: () => setShareOpen(false) });
   const courseSwipe = useSwipeToClose({ onClose: () => setDetailCourseId(null) });
   const addSlotSwipe = useSwipeToClose({ onClose: () => setAddSlot(null) });
   const toolsSwipe = useSwipeToClose({ onClose: () => setToolsMenuOpen(false) });
+  const semesterArchiveSwipe = useSwipeToClose({ onClose: () => setSemesterArchiveOpen(false) });
 
   useEffect(() => {
     setExamTipsShowAll(false);
@@ -243,6 +468,9 @@ export function TimetableChapter(props: TimetableChapterProps) {
       ) {
         setToolsMenuOpen(false);
         setProfProfileName(null);
+        if (stepId === 'past_exam_ai') {
+          setExamTipsShowAll(false);
+        }
         const list = props.plans[props.activePlan] ?? [];
         const withCatalog =
           list.find((c) => {
@@ -280,7 +508,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
   useOverlayLock(toolsMenuOpen, () => setToolsMenuOpen(false));
   useOverlayLock(importOpen, () => setImportOpen(false));
   useOverlayLock(gpaModalOpen, () => setGpaModalOpen(false));
-  useOverlayLock(draftCompareOpen, () => setDraftCompareOpen(false));
+  useOverlayLock(semesterArchiveOpen, () => setSemesterArchiveOpen(false));
   useOverlayLock(shareOpen, () => setShareOpen(false));
   useOverlayLock(Boolean(detailCourseId), () => setDetailCourseId(null));
   useOverlayLock(Boolean(addSlot), () => setAddSlot(null));
@@ -302,6 +530,9 @@ export function TimetableChapter(props: TimetableChapterProps) {
   }
   const gpa = gpaCreditDenom > 0 ? (weightedSum / gpaCreditDenom).toFixed(2) : '0.00';
   const uniMeta = getUniversityMeta(props.uni);
+  const studentCapSpec = getSemesterCapForStudent(props.uni, props.faculty, props.year);
+  const representativeCap = studentCapSpec.capLimit || getDefaultCapForUniversity(props.uni);
+  const effectiveCapLimit = props.graduationSettings.capLimit || representativeCap;
   const activeCourse = detailCourseId ? courses.find((c) => c.id === detailCourseId) ?? null : null;
 
   // Compute Next Class HUD for Lockscreen / Widget preview
@@ -310,142 +541,313 @@ export function TimetableChapter(props: TimetableChapterProps) {
     return ordered[0] ?? courses[0] ?? null;
   }, [courses]);
 
-  const allFriendDrafts = useMemo(
-    () => [...FRIEND_TIMETABLE_PRESETS, ...customFriends],
-    [customFriends]
-  );
-
-  // Compute Shared Free Periods for #5 Draft Comparison
-  const commonFreeSlots = useMemo(() => {
-    const myBusy = new Set(courses.map((c) => `${c.day}-${c.period}`));
-    const friend = allFriendDrafts.find((f) => f.id === selectedFriendPreset) ?? allFriendDrafts[0];
-    const friendBusy = new Set<string>(friend?.busyKeys ?? []);
-    const matches: { day: number; period: number; label: string }[] = [];
-    for (let d = 0; d < 5; d++) {
-      for (let p = 1; p <= 5; p++) {
-        const key = `${d}-${p}`;
-        if (!myBusy.has(key) && !friendBusy.has(key)) {
-          matches.push({ day: d, period: p, label: `${DAYS[d]}曜 ${p}限` });
-        }
-      }
-    }
-    return matches;
-  }, [courses, selectedFriendPreset, allFriendDrafts]);
+  useEffect(() => {
+    setAddSlotQuery('');
+  }, [addSlot]);
 
   const syllabusList = props.syllabusCourses && props.syllabusCourses.length > 0 ? props.syllabusCourses : RITSUMEI_SYLLABUS;
-  const slotSyllabus = addSlot
-    ? syllabusList.filter((s) => s.day === addSlot.day && s.period === addSlot.period)
-    : [];
-  const fallbackSyllabus = addSlot
-    ? syllabusList.filter((s) => !(s.day === addSlot.day && s.period === addSlot.period)).slice(0, 4)
-    : [];
+
+  const addSlotCandidates = useMemo(() => {
+    if (!addSlot) return [];
+    type CandidateItem = SyllabusCourseEntry & {
+      overallRating: number;
+      easinessRating: number;
+      reviewCount: number;
+    };
+    const byCode = new Map<string, CandidateItem>();
+    const ownCatalog = props.courseCatalog.filter((c) => c.universityName === props.uni);
+    for (const c of ownCatalog) {
+      byCode.set(c.courseCode, {
+        courseCode: c.courseCode,
+        day: c.day,
+        period: c.period,
+        campus: c.campus,
+        title: c.title,
+        room: c.room,
+        professor: c.professor,
+        credits: c.credits,
+        evalBreakdown: c.evalBreakdown,
+        examInfo: c.examInfo,
+        tags: c.tags,
+        summary: c.summary,
+        sampleReview: c.sampleReview,
+        overallRating: c.overallRating,
+        easinessRating: c.easinessRating,
+        reviewCount: c.userReviews.length,
+      });
+    }
+    for (const s of syllabusList) {
+      if (byCode.has(s.courseCode)) continue;
+      byCode.set(s.courseCode, {
+        ...s,
+        overallRating: 4.2,
+        easinessRating: 4.0,
+        reviewCount: s.sampleReview ? 1 : 0,
+      });
+    }
+
+    const all = Array.from(byCode.values());
+    const q = addSlotQuery.trim();
+    const matched = q
+      ? all.filter((item) =>
+          courseMatchesSearchQuery(
+            [item.title, item.professor, item.courseCode, item.room, ...item.tags],
+            q
+          )
+        )
+      : all;
+
+    matched.sort((a, b) => {
+      const aExact = a.day === addSlot.day && a.period === addSlot.period ? 1 : 0;
+      const bExact = b.day === addSlot.day && b.period === addSlot.period ? 1 : 0;
+      if (aExact !== bExact) return bExact - aExact;
+      return b.overallRating - a.overallRating;
+    });
+
+    return q ? matched.slice(0, 30) : matched.slice(0, 12);
+  }, [addSlot, addSlotQuery, props.courseCatalog, props.uni, syllabusList]);
 
   useEffect(() => {
-    if (!shareOpen || !shareCanvasEl) return;
+    if (!shareOpen) {
+      setSharePreviewUrl(null);
+      return;
+    }
+    if (!shareCanvasEl) return;
     let cancelled = false;
     const drawShareCanvas = async () => {
-      try {
-        if (document.fonts?.ready) await document.fonts.ready;
-      } catch {
-        // Ignore font readiness errors and draw immediately
-      }
+      const [logoImg, templateImg] = await Promise.all([
+        loadBrandLogoImage(),
+        loadSketchTemplateImage(),
+        ensureUiFontsReady(),
+      ]);
       if (cancelled) return;
-      const canvas = shareCanvasEl;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
 
-      const activeFont =
-        getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() ||
-        '"Noto Serif JP", serif';
+      const dataUrl = renderEditorialIphoneScene({
+        targetCanvas: shareCanvasEl,
+        universityName: props.uni || uniMeta.shortName || 'キャンパス',
+        planBadge: `PLAN ${props.activePlan}`,
+        logoImg,
+        templateImg,
+        renderPhoneScreen: (ctx, scr) => {
+          const { innerX, innerW, subHeaderY, contentY, contentH, uiFont } = scr;
 
-      const W = 720;
-      const H = 900;
-      canvas.width = W;
-      canvas.height = H;
+          // Sub-header shares the Dynamic Island row: マイ時間割 (left) + 試算GPA (right)
+          ctx.fillStyle = '#111111';
+          ctx.font = `700 30px ${uiFont}`;
+          ctx.fillText('マイ時間割', innerX, subHeaderY);
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, W, H);
+          const gpaStr = `試算GPA ${gpa} / ${scaleSpec.max.toFixed(1)}`;
+          ctx.font = `700 22px ${uiFont}`;
+          ctx.fillStyle = '#111111';
+          ctx.textAlign = 'right';
+          ctx.fillText(gpaStr, innerX + innerW, subHeaderY);
+          ctx.textAlign = 'left';
 
-      ctx.fillStyle = '#111111';
-      ctx.font = `bold 28px ${activeFont}`;
-      ctx.fillText(`コマナビ 時間割 · Plan ${props.activePlan}`, 40, 64);
+          // Large 5x5 Timetable Grid filling the phone width (period col 8.5%, 5 day cols 18.3%, header 6.5%, 5 rows 18.7%)
+          const visiblePeriods = PERIODS.slice(0, 5);
+          const gx = innerX;
+          const gy = contentY;
+          const gw = innerW;
+          const gh = contentH;
+          const leftW = gw * 0.085;
+          const colW = gw * 0.183;
+          const headH = gh * 0.065;
+          const rowH = gh * 0.187;
 
-      ctx.fillStyle = '#71717A';
-      ctx.font = `600 18px ${activeFont}`;
-      ctx.fillText(`${props.uni} 2027 春学期 · GPA ${gpa}/${scaleSpec.max.toFixed(1)} · ${totalCredits}単位`, 40, 96);
+          ctx.fillStyle = '#FFFFFF';
+          drawRoundedRect(ctx, gx, gy, gw, gh, 24);
+          ctx.fill();
+          ctx.strokeStyle = '#D4D4D8';
+          ctx.lineWidth = 2;
+          ctx.stroke();
 
-      const gx = 40;
-      const gy = 130;
-      const gw = 640;
-      const gh = 670;
-      const leftW = 54;
-      const headH = 44;
-      const colW = (gw - leftW) / 5;
-      const rowH = (gh - headH) / 5;
+          // Day Header Row
+          DAYS.forEach((d, i) => {
+            const cx = gx + leftW + i * colW;
+            ctx.fillStyle = '#111111';
+            ctx.font = `700 27px ${uiFont}`;
+            ctx.textAlign = 'center';
+            ctx.fillText(d, cx + colW / 2, gy + headH * 0.7);
+            ctx.textAlign = 'left';
 
-      ctx.strokeStyle = '#E4E4E7';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(gx, gy, gw, gh);
+            ctx.strokeStyle = '#F0F0F2';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cx, gy);
+            ctx.lineTo(cx, gy + gh);
+            ctx.stroke();
+          });
 
-      DAYS.forEach((d, i) => {
-        const cx = gx + leftW + i * colW;
-        ctx.fillStyle = '#FAFAFA';
-        ctx.fillRect(cx, gy, colW, headH);
-        ctx.strokeRect(cx, gy, colW, headH);
-        ctx.fillStyle = '#111111';
-        ctx.font = `bold 18px ${activeFont}`;
-        ctx.fillText(d, cx + colW / 2 - 9, gy + 28);
-      });
-
-      PERIODS.forEach((p, r) => {
-        const ry = gy + headH + r * rowH;
-        ctx.fillStyle = '#FAFAFA';
-        ctx.fillRect(gx, ry, leftW, rowH);
-        ctx.strokeRect(gx, ry, leftW, rowH);
-        ctx.fillStyle = '#111111';
-        ctx.font = `bold 18px ${activeFont}`;
-        ctx.fillText(String(p.num), gx + 20, ry + rowH / 2 + 6);
-
-        DAYS.forEach((_, cIdx) => {
-          const cx = gx + leftW + cIdx * colW;
+          // Header horizontal divider
           ctx.strokeStyle = '#E4E4E7';
-          ctx.strokeRect(cx, ry, colW, rowH);
-          const course = courses.find((x) => x.day === cIdx && x.period === p.num);
-          if (course) {
-            const col = TT_COLORS[course.colorIdx] ?? TT_COLORS[0];
-            ctx.fillStyle = col.bg;
-            ctx.fillRect(cx + 6, ry + 6, colW - 12, rowH - 12);
-            ctx.fillStyle = col.ink;
-            ctx.font = `bold 15px ${activeFont}`;
-            ctx.fillText(course.name.slice(0, 7), cx + 14, ry + 34);
-            ctx.font = `500 13px ${activeFont}`;
-            ctx.fillText(course.room.slice(0, 8), cx + 14, ry + 58);
-          }
-        });
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy + headH);
+          ctx.lineTo(gx + gw, gy + headH);
+          ctx.stroke();
+
+          visiblePeriods.forEach((p, r) => {
+            const ry = gy + headH + r * rowH;
+            if (r > 0) {
+              ctx.strokeStyle = '#F0F0F2';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(gx, ry);
+              ctx.lineTo(gx + gw, ry);
+              ctx.stroke();
+            }
+
+            // Period column
+            ctx.fillStyle = '#111111';
+            ctx.font = `700 28px ${uiFont}`;
+            ctx.textAlign = 'center';
+            ctx.fillText(String(p.num), gx + leftW / 2, ry + rowH * 0.5);
+            ctx.fillStyle = '#71717A';
+            ctx.font = `600 13px ${uiFont}`;
+            ctx.fillText(p.time, gx + leftW / 2, ry + rowH * 0.66);
+            ctx.textAlign = 'left';
+
+            DAYS.forEach((_, cIdx) => {
+              const cx = gx + leftW + cIdx * colW;
+              const course = courses.find((x) => x.day === cIdx && x.period === p.num);
+              if (course) {
+                const col = TT_COLORS[course.colorIdx] ?? TT_COLORS[0];
+                const tileX = cx + 6;
+                const tileY = ry + 5;
+                const tileW = colW - 12;
+                const tileH = rowH - 10;
+
+                ctx.fillStyle = col.bg;
+                drawRoundedRect(ctx, tileX, tileY, tileW, tileH, 16);
+                ctx.fill();
+
+                // Left ink accent stripe
+                ctx.fillStyle = col.ink;
+                drawRoundedRect(ctx, tileX + 6, tileY + 10, 5, tileH - 20, 2.5);
+                ctx.fill();
+
+                // Title: pick the largest font whose smart-wrapped text fits (<=3 lines) without truncation
+                const titleX = tileX + 18;
+                const titleMaxW = tileW - 26;
+                const roomBlockH = 34;
+                const maxTitleH = tileH - roomBlockH - 14;
+                let fontSize = 23;
+                let lines: string[] = [];
+                for (const fs of [23, 21, 19, 17, 15, 13.5]) {
+                  fontSize = fs;
+                  ctx.font = `700 ${fs}px ${uiFont}`;
+                  lines = wrapSmartCanvasLines(ctx, course.name, titleMaxW, 4);
+                  const noEllipsis = !lines.some((l) => l.includes('…'));
+                  // Reject sizes that would split an English word mid-way (e.g. "Academi / c")
+                  const words = course.name.match(/[A-Za-z0-9.+_-]+/g) ?? [];
+                  const wordsIntact = words.every((w) => ctx.measureText(w).width <= titleMaxW);
+                  if (noEllipsis && wordsIntact && lines.length * Math.round(fs * 1.2) <= maxTitleH) break;
+                }
+
+                const lineGap = Math.round(fontSize * 1.2);
+                ctx.fillStyle = col.ink;
+                ctx.font = `700 ${fontSize}px ${uiFont}`;
+                lines.forEach((line, lIdx) => {
+                  ctx.fillText(line, titleX, tileY + 12 + fontSize + lIdx * lineGap);
+                });
+
+                // Room (+ credits when they fit) capsule
+                const roomBase = (course.room || '教室未定').trim();
+                ctx.font = `700 14px ${uiFont}`;
+                const capW = tileW - 14;
+                const fullTxt = `${roomBase} · ${course.credits}単位`;
+                const roomTxt = ctx.measureText(fullTxt).width <= capW - 14 ? fullTxt : roomBase;
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                drawRoundedRect(ctx, tileX + 7, tileY + tileH - 29, capW, 23, 11.5);
+                ctx.fill();
+                ctx.fillStyle = col.ink;
+                ctx.fillText(fitTextWithEllipsis(ctx, roomTxt, capW - 14), tileX + 14, tileY + tileH - 12.5);
+              } else {
+                ctx.fillStyle = '#D4D4D8';
+                ctx.font = `700 22px ${uiFont}`;
+                ctx.textAlign = 'center';
+                ctx.fillText('·', cx + colW / 2, ry + rowH / 2 + 6);
+                ctx.textAlign = 'left';
+              }
+            });
+          });
+        },
       });
 
-      ctx.fillStyle = '#71717A';
-      ctx.font = `600 16px ${activeFont}`;
-      ctx.fillText(`#春から${uniMeta.shortName} · komanavi.jp`, 40, 855);
+      setSharePreviewUrl(dataUrl);
     };
     void drawShareCanvas();
     return () => {
       cancelled = true;
     };
-  }, [shareOpen, shareCanvasEl, props.activePlan, props.uni, uniMeta.shortName, scaleSpec.max, courses, gpa, totalCredits]);
+  }, [shareOpen, shareCanvasEl, props.activePlan, props.uni, uniMeta.shortName, scaleSpec.max, courses, gpa, totalCredits, effectiveCapLimit]);
 
+  const buildTimetableShareSpec = () =>
+    buildViralCardSpec({
+      loopId: 'timetable_card',
+      universityName: props.uni,
+      title: `マイ時間割 Plan ${props.activePlan}`,
+      subtitle: `${courses.length}科目履修`,
+      metrics: [
+        { label: '試算GPA', value: gpa },
+        { label: '履修単位', value: `${totalCredits}/${effectiveCapLimit}単位` },
+      ],
+      highlights: courses.slice(0, 3).map((c) => c.name),
+    });
+
+  // Synchronous click handlers preserve User Gesture Activation on Samsung Internet & iOS Safari
   const handleDownloadShareImage = () => {
-    if (!shareCanvasEl) return;
-    const url = shareCanvasEl.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `komanavi-plan-${props.activePlan}.png`;
-    a.click();
+    const filename = `komanavi-timetable-plan-${props.activePlan}.png`;
+    if (isIosDevice() && sharePreviewUrl) {
+      const outcome = saveOrShareViralCardSync(buildTimetableShareSpec(), sharePreviewUrl, 'share');
+      if (outcome === 'shared') {
+        props.onToast?.('「画像を保存」で写真アプリに保存できます');
+        return;
+      }
+    }
+
+    const ok = sharePreviewUrl
+      ? saveDataUrlPngSync(sharePreviewUrl, filename)
+      : shareCanvasEl
+        ? saveCanvasAsPngSync(shareCanvasEl, filename)
+        : false;
+    if (ok) {
+      props.onToast?.('高画質時間割画像 (PNG) を保存しました');
+    } else {
+      props.onToast?.('画像を長押しして「画像を保存」をお試しください');
+    }
+  };
+
+  const handleShareTimetableSheet = () => {
+    const readyUrl =
+      sharePreviewUrl ??
+      (() => {
+        try {
+          return shareCanvasEl?.toDataURL('image/png', 1.0) ?? null;
+        } catch {
+          return null;
+        }
+      })();
+    const outcome = saveOrShareViralCardSync(buildTimetableShareSpec(), readyUrl, 'share');
+    if (outcome === 'shared') {
+      props.onToast?.('シェアシートを開きました');
+    } else if (outcome === 'downloaded') {
+      props.onToast?.('高画質時間割画像 (PNG) を保存しました');
+    } else {
+      props.onToast?.('共有できない場合は「PNGとして保存」をお使いください');
+    }
   };
 
   const handlePickSyllabus = (entry: SyllabusCourseEntry) => {
     if (!addSlot) return;
+    void hapticLight();
     const distinctColor = pickDistinctDayColor(courses, addSlot.day);
+    const { maxAbsences } = inferCourseMaxAbsences({
+      evalBreakdown: entry.evalBreakdown,
+      examInfo: entry.examInfo,
+      reviews: [entry.sampleReview],
+      tags: entry.tags,
+    });
     props.onAddCourse({
       day: addSlot.day,
       period: addSlot.period,
@@ -457,6 +859,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
       grade: 'A+',
       courseCode: entry.courseCode,
       absences: 0,
+      maxAbsences,
       examInfo: entry.examInfo,
       reviews: [`[${entry.evalBreakdown}] ${entry.sampleReview}`],
     });
@@ -467,16 +870,40 @@ export function TimetableChapter(props: TimetableChapterProps) {
     ? findCatalogEntryForCourse(props.courseCatalog, activeCourse)
     : null;
 
+  const activeCourseCacheKey = activeCourse
+    ? buildCourseAiCacheKey(
+        linkedCatalog?.universityName || props.uni,
+        linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name
+      )
+    : '';
+
+  const resolvedExamTips: string[] = useMemo(() => {
+    if (!activeCourse) return [];
+    const localHit = localCourseTipsMap[activeCourseCacheKey];
+    if (localHit && localHit.tips.length >= 8) return localHit.tips;
+    if (linkedCatalog && linkedCatalog.aiStudyTips.length >= 8) return linkedCatalog.aiStudyTips;
+    const savedMap = loadSavedCourseAiTipsCache();
+    const cached = savedMap[activeCourseCacheKey];
+    if (cached && Array.isArray(cached.aiStudyTips) && cached.aiStudyTips.length >= 8) {
+      return cached.aiStudyTips;
+    }
+    return linkedCatalog?.aiStudyTips ?? localHit?.tips ?? [];
+  }, [activeCourse, activeCourseCacheKey, linkedCatalog, localCourseTipsMap]);
+
+  const resolvedTipsNotice =
+    localCourseTipsMap[activeCourseCacheKey]?.notice ??
+    linkedCatalog?.copyrightSafeNotice ??
+    '公開シラバス＋AI構造化要約 · 著作物転載なし';
+
   const handleRefreshLinkedExamTips = async (forceRefresh = true) => {
     if (!activeCourse || examTipsRefreshing) return;
     setExamTipsRefreshing(true);
-    const byokKey =
-      props.byokGeminiKey?.trim() ||
-      (typeof window !== 'undefined' ? localStorage.getItem('komanavi_byok_api_key')?.trim() ?? '' : '');
+    const codeKey = linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name;
+    const targetCacheKey = buildCourseAiCacheKey(linkedCatalog?.universityName || props.uni, codeKey);
     const res = await generateAndPublishCourseTips({
       courseId: linkedCatalog?.id,
       universityId: linkedCatalog?.universityId ?? getUniversityId(props.uni),
-      courseCode: linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name,
+      courseCode: codeKey,
       forceRefresh,
       universityName: linkedCatalog?.universityName || props.uni,
       courseTitle: linkedCatalog?.title ?? activeCourse.name,
@@ -486,24 +913,67 @@ export function TimetableChapter(props: TimetableChapterProps) {
       attendancePolicy: linkedCatalog?.attendancePolicy,
       tags: linkedCatalog?.tags,
       summaryJp: linkedCatalog?.summary.jp,
-      userProvider: props.byokAiProvider ?? 'gemini',
-      userApiKey: byokKey,
     });
-    const codeKey = linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name;
+    setLocalCourseTipsMap((prev) => ({
+      ...prev,
+      [targetCacheKey]: { tips: res.tips, notice: res.attribution },
+    }));
     props.onUpdateCourseTips?.(codeKey, res.tips, res.attribution, {
       summaryJp: res.summaryJp,
       tags: res.tags,
       sampleReview: res.sampleReview,
     });
     setExamTipsRefreshing(false);
-    props.onToast?.(`${res.attribution} で更新しました`);
+    if (forceRefresh) {
+      props.onToast?.(`${res.attribution} で更新しました`);
+    }
   };
 
   useEffect(() => {
-    if (!activeCourse || !linkedCatalog || linkedCatalog.aiStudyTips.length >= 8 || examTipsRefreshing) return;
+    if (!activeCourse || resolvedExamTips.length >= 8 || examTipsRefreshing) return;
     void handleRefreshLinkedExamTips(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCourse?.id, linkedCatalog?.courseCode]);
+  }, [activeCourse?.id, activeCourseCacheKey]);
+
+  useEffect(() => {
+    if (!activeCourse) {
+      setInlineReviewSummary(null);
+      setCollectiveSignal(null);
+      return;
+    }
+    const codeKey = linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name;
+    setCollectiveSignal(getAggregatedCourseExamSignals(props.uni, codeKey));
+    const revs = linkedCatalog?.userReviews ?? [];
+    if (revs.length === 0) {
+      setInlineReviewSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void generateInlineStudentReviewSummary({
+      courseTitle: linkedCatalog?.title ?? activeCourse.name,
+      professor: linkedCatalog?.professor ?? activeCourse.prof,
+      reviews: revs,
+      byokProvider: props.byokAiProvider,
+      byokApiKey: props.byokGeminiKey,
+    }).then((res) => {
+      if (!cancelled) setInlineReviewSummary(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeCourse?.id,
+    activeCourse?.name,
+    activeCourse?.prof,
+    activeCourse?.courseCode,
+    linkedCatalog?.courseCode,
+    linkedCatalog?.title,
+    linkedCatalog?.professor,
+    linkedCatalog?.userReviews,
+    props.uni,
+    props.byokAiProvider,
+    props.byokGeminiKey,
+  ]);
 
   const buildStructuredPromptForCourse = (modeLabel: string): string => {
     if (!activeCourse) return '';
@@ -679,19 +1149,12 @@ export function TimetableChapter(props: TimetableChapterProps) {
         <h1 className="text-[16px] font-bold tracking-tight text-[#111111] whitespace-nowrap shrink-0">時間割</h1>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
+            type="button"
+            data-tutorial-target="tutorial-course-search-btn"
             onClick={() => props.onOpenCourseSearch()}
             className="px-2.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 transition"
           >
             講義検索
-          </button>
-          <button
-            data-tutorial-target="tutorial-timetable-exam"
-            onClick={() => setExamMode(!examMode)}
-            className={`px-2.5 py-1.5 rounded-full border text-[10.5px] font-semibold whitespace-nowrap shrink-0 smooth-tap ${
-              examMode ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
-            }`}
-          >
-            試験
           </button>
           <button
             type="button"
@@ -716,16 +1179,22 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
       {props.accountRoleMode === 'obog' && (
         <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px]">
-          <span className="font-bold text-[#111111]">🎓 OB/OGモード: 履修実績アーカイブ閲覧中</span>
+          <span className="font-bold text-[#111111] inline-flex items-center gap-1.5">
+            <AppIcon name="gradCap" className="w-3.5 h-3.5" />
+            <span>OB/OGモード: 履修実績アーカイブ閲覧中</span>
+          </span>
           <span className="text-[#71717A] truncate">振り返り・後輩アドバイス用に表示</span>
         </div>
       )}
 
-      {totalCredits > props.graduationSettings.capLimit && (
+      {totalCredits > effectiveCapLimit && (
         <div className="mx-4 mt-2 px-3 py-1.5 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-between gap-2 text-[10.5px]">
-          <span className="font-bold text-[#B91C1C]">
-            ⚠️ Plan {props.activePlan} が履修CAP上限（{props.graduationSettings.capLimit}単位）を
-            {totalCredits - props.graduationSettings.capLimit}単位超過しています
+          <span className="font-bold text-[#B91C1C] inline-flex items-center gap-1.5">
+            <AppIcon name="alert" className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Plan {props.activePlan} が履修CAP上限（{studentCapSpec.basisLabel} {effectiveCapLimit}単位）を
+              {totalCredits - effectiveCapLimit}単位超過しています
+            </span>
           </span>
         </div>
       )}
@@ -744,32 +1213,33 @@ export function TimetableChapter(props: TimetableChapterProps) {
         </div>
       </div>
 
-      {/* Exam D-Day Pack Summary Banner */}
-      {examMode && (
-        <div className="mx-4 mt-2 px-3 py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] flex items-center justify-between gap-2 anim-pop">
-          <div className="min-w-0 flex-1">
-            <div className="font-num text-[11px] font-bold truncate">期末テスト D-14 · 全{courses.length}科目</div>
-          </div>
-          <span className="font-num text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#FFFFFF]/15 whitespace-nowrap shrink-0">
-            集中モード
-          </span>
-        </div>
-      )}
-
-      {/* 2-Row Split: Row 1 = Plan A~D, Row 2 = GPA & CAP */}
+      {/* 2-Row Split: Row 1 = Plan A/B (+Plan C up to 3), Row 2 = GPA & CAP */}
       <div className="px-4 pt-2.5 pb-2.5 flex flex-col gap-2">
-        <div className="grid grid-cols-4 gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
-          {(['A', 'B', 'C', 'D'] as PlanCode[]).map((p) => (
+        <div className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
+          {enabledPlans.map((p) => (
             <button
               key={p}
               onClick={() => props.onSelectPlan(p)}
-              className={`py-1.5 px-2 rounded-xl font-num text-[11px] font-bold whitespace-nowrap shrink-0 text-center transition ${
+              className={`flex-1 py-1.5 px-2 rounded-xl font-num text-[11px] font-bold whitespace-nowrap shrink-0 text-center transition ${
                 props.activePlan === p ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
               }`}
             >
               Plan {p}
             </button>
           ))}
+          {enabledPlans.length < 3 && (
+            <button
+              type="button"
+              onClick={() => {
+                setEnabledPlans(['A', 'B', 'C']);
+                props.onSelectPlan('C');
+                props.onToast?.('Plan C を追加しました（最大3プラン）');
+              }}
+              className="py-1.5 px-2.5 rounded-xl font-num text-[10.5px] font-bold text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] whitespace-nowrap shrink-0 transition"
+            >
+              + プラン追加
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -785,17 +1255,22 @@ export function TimetableChapter(props: TimetableChapterProps) {
             <span className="text-[#71717A]">CAP</span>
             <span
               className={`font-bold ml-1.5 ${
-                totalCredits > props.graduationSettings.capLimit ? 'text-[#EF4444]' : 'text-[#111111]'
+                totalCredits > effectiveCapLimit ? 'text-[#EF4444]' : 'text-[#111111]'
               }`}
             >
               {totalCredits}
             </span>
-            <span className="text-[#71717A] text-[9.5px]">/{props.graduationSettings.capLimit}</span>
+            <span className="text-[#71717A] text-[9.5px]">/{effectiveCapLimit}</span>
           </div>
         </button>
       </div>
 
-      <div className="px-3 pt-1">
+      <div
+        ref={ttGridRef}
+        data-no-chapter-swipe={ttDragState ? 'strict' : undefined}
+        className={`px-3 pt-1 ${ttDragState ? 'select-none' : ''}`}
+        style={ttDragState ? { touchAction: 'none' } : undefined}
+      >
         <div className="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] overflow-hidden">
           <div className="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] border-b border-[#E4E4E7] bg-[#FAFAFA]">
             <div className="py-2 text-center font-num text-[9.5px] font-semibold text-[#71717A]">限</div>
@@ -815,54 +1290,92 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
               {DAYS.map((dayLabel, dayIdx) => {
                 const c = courses.find((x) => x.day === dayIdx && x.period === per.num);
+                const isHoverTarget =
+                  ttDragState !== null &&
+                  !ttDragState.overTrash &&
+                  ttDragState.hoverDay === dayIdx &&
+                  ttDragState.hoverPeriod === per.num &&
+                  (ttDragState.course.day !== dayIdx || ttDragState.course.period !== per.num);
+
                 if (!c) {
                   const isEmptyTutorialSlot = courses.length === 0 && dayIdx === 0 && per.num === 2;
                   return (
                     <button
                       key={dayLabel}
+                      data-tt-cell="true"
+                      data-tt-day={dayIdx}
+                      data-tt-period={per.num}
                       data-tutorial-target={isEmptyTutorialSlot ? 'tutorial-timetable-course' : undefined}
                       data-tutorial-empty-slot={isEmptyTutorialSlot ? 'true' : undefined}
                       onClick={() => {
+                        if (Date.now() < ttSuppressClickUntilRef.current || ttDragState) return;
                         setAddMode('syllabus');
                         setNewColorIdx(pickDistinctDayColor(courses, dayIdx));
                         setAddSlot({ day: dayIdx, period: per.num });
                       }}
                       aria-label={`${dayLabel}曜${per.num}限に講義追加`}
-                      className="border-l border-[#E4E4E7] flex items-center justify-center text-[#E4E4E7] hover:text-[#111111] hover:bg-[#FAFAFA] transition"
+                      className={`border-l border-[#E4E4E7] flex items-center justify-center transition-colors duration-150 ${
+                        isHoverTarget
+                          ? 'bg-[#111111]/8 ring-2 ring-inset ring-[#111111] text-[#111111]'
+                          : 'text-[#E4E4E7] hover:text-[#111111] hover:bg-[#FAFAFA]'
+                      }`}
                     >
-                      <span className="text-[14px] font-medium">+</span>
+                      {isHoverTarget ? (
+                        <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
+                          移動
+                        </span>
+                      ) : (
+                        <span className="text-[14px] font-medium">+</span>
+                      )}
                     </button>
                   );
                 }
+
                 const col = palette[c.colorIdx] ?? palette[0];
+                const isDraggingThis = ttDragState?.course.id === c.id;
+                const isPressingThis = ttPressCourseId === c.id && !ttDragState;
+                const isBounceTarget = ttDropBounceId === c.id;
+
                 return (
                   <div
                     key={dayLabel}
+                    data-tt-cell="true"
+                    data-tt-day={dayIdx}
+                    data-tt-period={per.num}
                     data-tutorial-target="tutorial-timetable-course"
                     data-tutorial-empty-slot="false"
+                    onPointerDown={(e) => handleCoursePointerDown(e, c)}
+                    onContextMenu={(e) => e.preventDefault()}
                     onClick={() => {
+                      if (Date.now() < ttSuppressClickUntilRef.current || ttDragState) return;
                       setAiOutput(null);
                       setAiPrompt('');
                       setDetailCourseId(c.id);
                     }}
-                    className="border-l border-[#E4E4E7] p-1 cursor-pointer"
+                    className={`border-l border-[#E4E4E7] p-1 cursor-pointer relative select-none transition-transform duration-150 ${
+                      isPressingThis ? 'scale-[0.95]' : ''
+                    } ${isHoverTarget ? 'scale-[1.04] z-10' : ''} ${isBounceTarget ? 'tt-drop-pop' : ''}`}
                   >
                     <div
-                      className={`w-full h-full rounded-xl p-1.5 flex flex-col justify-between smooth-tap ${
+                      className={`w-full h-full rounded-xl p-1.5 flex flex-col justify-between smooth-tap transition-[transform,opacity] duration-150 ${
                         c.status === 'cancelled' ? 'opacity-65 ring-1 ring-[#EF4444]/60' : ''
+                      } ${isDraggingThis ? 'opacity-25 scale-95 ring-1 ring-dashed ring-[#71717A]' : ''} ${
+                        isHoverTarget ? 'ring-2 ring-[#111111] shadow-md' : ''
                       }`}
                       style={{ background: col.bg, color: col.ink }}
                     >
-                      <div className={`text-[10.5px] font-bold leading-tight line-clamp-2 ${c.status === 'cancelled' ? 'line-through' : ''}`}>
+                      <div className={`text-[10.5px] font-bold leading-tight line-clamp-2 [word-break:normal] break-words ${c.status === 'cancelled' ? 'line-through' : ''}`}>
                         {c.name}
                       </div>
                       <div className="mt-1">
-                        {c.status === 'cancelled' ? (
-                          <span className="font-num text-[8px] font-bold px-1 rounded bg-[#EF4444] text-[#FFFFFF]">
+                        {isHoverTarget ? (
+                          <span className="font-num text-[8.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
+                            入替
+                          </span>
+                        ) : c.status === 'cancelled' ? (
+                          <span className="font-num text-[9px] font-semibold text-[#111111]">
                             休講
                           </span>
-                        ) : examMode ? (
-                          <div className="text-[8.5px] font-semibold leading-tight opacity-90 line-clamp-2">{c.examInfo}</div>
                         ) : (
                           <div className="flex items-center justify-between gap-0.5">
                             <span className="text-[8.5px] font-medium truncate opacity-85">{c.room}</span>
@@ -872,7 +1385,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                               </span>
                             )}
                             {c.absences >= Math.max(1, (c.maxAbsences ?? 4) - 1) && (
-                              <span className="font-num text-[8px] font-bold px-1 rounded bg-[#EF4444] text-[#FFFFFF] shrink-0">
+                              <span className="font-num text-[9px] font-bold text-[#111111] shrink-0">
                                 欠{c.absences}
                               </span>
                             )}
@@ -887,138 +1400,97 @@ export function TimetableChapter(props: TimetableChapterProps) {
           ))}
         </div>
 
+        {courses.some((c) => c.day > 4 || c.period > 5) && (
+          <div className="mt-2.5 p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+            <div className="text-[10.5px] font-bold text-[#71717A]">土曜・6限の登録講義</div>
+            <div className="flex flex-wrap gap-1.5">
+              {courses
+                .filter((c) => c.day > 4 || c.period > 5)
+                .map((c) => {
+                  const dayCh = ['月', '火', '水', '木', '金', '土'][c.day] ?? '土';
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setAiOutput(null);
+                        setAiPrompt('');
+                        setDetailCourseId(c.id);
+                      }}
+                      className="px-2.5 py-1 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-[11px] font-bold text-[#111111] smooth-tap"
+                    >
+                      {dayCh}{c.period} · {c.name}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
         <AdMobBannerPreview className="mt-3" />
       </div>
 
-      {/* Friend Timetable Draft Share & Common Free-Period Compare Modal (#5) */}
-      {draftCompareOpen && (
+      {/* Floating Drag Ghost + Slide-Up Bottom Trash Zone during Long-Press Drag */}
+      {ttDragState && (
         <ModalPortal>
-          <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
-            <div onClick={() => setDraftCompareOpen(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-            <div ref={draftSwipe.sheetRef} {...draftSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3.5 will-change-transform">
-              <div {...draftSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-[15px] font-bold text-[#111111]">履修ドラフト共有 · 共通空きコマ比較</h3>
-                  
-                </div>
-                <button onClick={() => setDraftCompareOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
-                  ✕
-                </button>
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                {allFriendDrafts.map((fr) => (
-                  <div key={fr.id} className="relative flex items-center shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedFriendPreset(fr.id)}
-                      className={`py-2 px-3 rounded-2xl border text-[11px] font-bold smooth-tap ${
-                        selectedFriendPreset === fr.id
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
-                      }`}
-                    >
-                      {fr.name}
-                    </button>
-                    {fr.isCustom && (
-                      <button
-                        type="button"
-                        aria-label="削除"
-                        onClick={() => {
-                          const next = customFriends.filter((x) => x.id !== fr.id);
-                          setCustomFriends(next);
-                          if (selectedFriendPreset === fr.id) setSelectedFriendPreset('haruka');
-                          if (typeof window !== 'undefined') {
-                            window.localStorage.setItem(customDraftStorageKey(props.userId), JSON.stringify(next));
-                          }
-                        }}
-                        className="ml-1 w-5 h-5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9px] text-[#71717A]"
-                      >
-                        ✕
-                      </button>
-                    )}
+          <div className="absolute inset-0 z-50 pointer-events-none select-none overflow-hidden">
+            {/* Floating Course Tile Ghost */}
+            {(() => {
+              const dragCol = palette[ttDragState.course.colorIdx] ?? palette[0];
+              return (
+                <div
+                  className={`fixed pointer-events-none z-50 rounded-xl p-1.5 flex flex-col justify-between transition-transform duration-100 ${
+                    ttDragState.overTrash
+                      ? 'scale-90 opacity-85 ring-2 ring-[#EF4444]'
+                      : 'scale-[1.08] rotate-[1.5deg]'
+                  }`}
+                  style={{
+                    left: ttDragState.clientX - ttDragState.offsetX,
+                    top: ttDragState.clientY - ttDragState.offsetY,
+                    width: Math.max(64, ttDragState.cardW),
+                    height: Math.max(64, ttDragState.cardH),
+                    background: ttDragState.overTrash ? '#FEE2E2' : dragCol.bg,
+                    color: ttDragState.overTrash ? '#B91C1C' : dragCol.ink,
+                    boxShadow: '0 20px 36px -8px rgba(17, 17, 17, 0.28)',
+                  }}
+                >
+                  <div className="text-[10.5px] font-bold leading-tight line-clamp-2">
+                    {ttDragState.course.name}
                   </div>
-                ))}
-              </div>
-              <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
-                <div className="text-[10.5px] font-bold text-[#111111]">友だちのドラフトコードを取り込む</div>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    maxLength={14}
-                    value={pasteFriendName}
-                    onChange={(e) => setPasteFriendName(e.target.value)}
-                    placeholder="友だち名 (例: さくら)"
-                    className="w-28 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px]"
-                  />
-                  <input
-                    type="text"
-                    value={pasteDraftInput}
-                    onChange={(e) => setPasteDraftInput(e.target.value)}
-                    placeholder="KOMANAVI-DRAFT:A:0-1,1-2..."
-                    className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 font-num text-[10.5px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const parsed = parseKomanaviDraftCode(pasteDraftInput);
-                      if (!parsed) {
-                        props.onToast?.('KOMANAVI-DRAFT:A:0-1,1-2... 形式のコードを貼付してください');
-                        return;
-                      }
-                      const newEntry: FriendDraftPreset = {
-                        id: `custom_${Date.now()}`,
-                        name: `${pasteFriendName.trim() || '友だち'} · Plan ${parsed.planLabel}`,
-                        busyKeys: parsed.busyKeys,
-                        isCustom: true,
-                      };
-                      const next = [...customFriends, newEntry];
-                      setCustomFriends(next);
-                      setSelectedFriendPreset(newEntry.id);
-                      setPasteFriendName('');
-                      setPasteDraftInput('');
-                      if (typeof window !== 'undefined') {
-                        window.localStorage.setItem(customDraftStorageKey(props.userId), JSON.stringify(next));
-                      }
-                      props.onToast?.(`「${newEntry.name}」の空きコマ比較を追加しました`);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0"
-                  >
-                    比較追加
-                  </button>
+                  <div className="text-[8.5px] font-bold truncate opacity-90">
+                    {ttDragState.overTrash
+                      ? '離して削除'
+                      : ttDragState.hoverDay !== null && ttDragState.hoverPeriod !== null
+                        ? `${DAYS[ttDragState.hoverDay]}${ttDragState.hoverPeriod}限`
+                        : ttDragState.course.room}
+                  </div>
                 </div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-[#111111]">共通空きコマ一覧</span>
-                  <span className="font-num font-bold text-[#10B981]">{commonFreeSlots.length}コマ合致</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5 max-h-[140px] overflow-y-auto no-scrollbar">
-                  {commonFreeSlots.map((slot) => (
-                    <span
-                      key={slot.label}
-                      className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] font-num text-[10.5px] font-semibold text-[#111111]"
-                    >
-                      {slot.label}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  const busyStr = courses.map((c) => `${c.day}-${c.period}`).join(',');
-                  try {
-                    await navigator.clipboard.writeText(`KOMANAVI-DRAFT:${props.activePlan}:${busyStr}`);
-                    props.onToast?.('自分の履修ドラフトコードをコピーしました');
-                  } catch {
-                    props.onToast?.('ドラフトコードを生成しました');
-                  }
+              );
+            })()}
+
+            {/* Bottom Trash Drop Zone */}
+            <div className="absolute inset-x-0 bottom-3 px-4 flex justify-center">
+              <div
+                ref={ttTrashRef}
+                data-tt-trash-zone="true"
+                className={`w-full max-w-[360px] py-3.5 px-4 rounded-2xl border-2 flex items-center justify-center gap-2 transition-[transform,opacity] duration-150 tt-trash-slide-up ${
+                  ttDragState.overTrash ? 'scale-[1.04] shadow-xl' : 'shadow-xl'
+                }`}
+                style={{
+                  backgroundColor: ttDragState.overTrash ? '#DC2626' : '#18181B',
+                  borderColor: ttDragState.overTrash ? '#991B1B' : '#3F3F46',
+                  color: '#FFFFFF',
                 }}
-                className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
               >
-                ドラフトをコピー
-              </button>
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4h8v2" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                </svg>
+                <span className="text-[12px] font-bold tracking-wide">
+                  {ttDragState.overTrash ? '指を離して時間割から削除' : '下にドラッグして時間割から削除'}
+                </span>
+              </div>
             </div>
           </div>
         </ModalPortal>
@@ -1028,25 +1500,51 @@ export function TimetableChapter(props: TimetableChapterProps) {
       {shareOpen && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
-            <div onClick={() => setShareOpen(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-            <div ref={shareSwipe.sheetRef} {...shareSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+            <div onClick={() => setShareOpen(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+            <div ref={shareSwipe.sheetRef} {...shareSwipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[90dvh] overflow-y-auto no-scrollbar bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
               <div {...shareSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <h3 className="text-[15px] font-bold text-[#111111]">時間割シェア画像 · X / IG</h3>
-                  <p className="text-[11px] text-[#71717A]">#春から{uniMeta.shortName} 用の画像を生成します</p>
+                  <h3 className="text-[15px] font-bold text-[#111111]">時間割シェア画像</h3>
+                  <p className="text-[11px] text-[#71717A]">選択中のプランを高画質PNG画像として保存できます</p>
                 </div>
                 <button onClick={() => setShareOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
                   ✕
                 </button>
               </div>
-              <canvas ref={setShareCanvasEl} className="w-full rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF]" />
-              <button
-                onClick={handleDownloadShareImage}
-                className="mt-3.5 w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold"
-              >
-                PNGとして保存
-              </button>
+              <canvas ref={setShareCanvasEl} className="hidden" />
+              {sharePreviewUrl ? (
+                <img
+                  src={sharePreviewUrl}
+                  alt="時間割シェア画像プレビュー"
+                  className="w-full max-h-[56dvh] object-contain mx-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] select-none"
+                />
+              ) : (
+                <div className="h-64 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11.5px] text-[#71717A]">
+                  高画質プレビューを生成中...
+                </div>
+              )}
+              <p className="mt-2 text-[10px] text-[#71717A] text-center">
+                ※ iPhone/iPadでは画像を長押しして「写真に追加」もできます
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!sharePreviewUrl}
+                  onClick={handleDownloadShareImage}
+                  className="py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap disabled:opacity-50"
+                >
+                  PNGとして保存
+                </button>
+                <button
+                  type="button"
+                  disabled={!sharePreviewUrl}
+                  onClick={handleShareTimetableSheet}
+                  className="py-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[12.5px] font-bold smooth-tap disabled:opacity-50"
+                >
+                  アプリへ共有
+                </button>
+              </div>
             </div>
           </div>
         </ModalPortal>
@@ -1056,7 +1554,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
       {activeCourse && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
-          <div onClick={() => setDetailCourseId(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
+          <div onClick={() => setDetailCourseId(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
           <div ref={courseSwipe.sheetRef} {...courseSwipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform">
             {/* Fixed Top Header (shrink-0) */}
             <div className="shrink-0 px-5 pt-3 pb-3 border-b border-[#E4E4E7] bg-[#FFFFFF]">
@@ -1097,14 +1595,31 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     >
                       {activeCourse.status === 'cancelled' ? '休講中 · 解除' : '休講マーク'}
                     </button>
-                    <a
-                      href={buildGoogleCalendarCourseUrl(props.uni, activeCourse)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const url = buildGoogleCalendarCourseUrl(props.uni, activeCourse);
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                        props.onToast?.('Googleカレンダーの予定作成画面を開きました');
+                      }}
+                      className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 inline-flex items-center gap-1"
                     >
-                      📅 Googleカレンダーに追加 ↗
-                    </a>
+                      <AppIcon name="calendar" className="w-3 h-3" />
+                      <span>Googleカレンダーに追加 ↗</span>
+                    </button>
+                    {(activeCourse.syllabusUrl || linkedCatalog?.syllabusUrl) && (
+                      <a
+                        href={activeCourse.syllabusUrl || linkedCatalog?.syllabusUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                      >
+                        <AppIcon name="book" className="w-3 h-3" />
+                        <span>公式シラバスを開く ↗</span>
+                      </a>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1234,8 +1749,8 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   <div className="flex items-center gap-1.5">
                     <span className="text-[12px] font-bold text-[#111111]">欠席カウンター</span>
                     {activeCourse.absences >= Math.max(1, (activeCourse.maxAbsences ?? 4) - 1) && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#EF4444]/10 text-[#EF4444] text-[9.5px] font-bold">
-                        {activeCourse.absences > (activeCourse.maxAbsences ?? 4) ? '上限超過' : '落単注意'}
+                      <span className="text-[10.5px] font-semibold text-[#111111]">
+                        {activeCourse.absences > (activeCourse.maxAbsences ?? 4) ? '· 上限超過' : '· 落単注意'}
                       </span>
                     )}
                   </div>
@@ -1275,13 +1790,13 @@ export function TimetableChapter(props: TimetableChapterProps) {
               <div className="space-y-1">
                 <div className="w-full h-1.5 rounded-full bg-[#E4E4E7] overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all ${
+                    className={`h-full w-full origin-left rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       activeCourse.absences >= Math.max(1, (activeCourse.maxAbsences ?? 4) - 1)
                         ? 'bg-[#EF4444]'
                         : 'bg-[#10B981]'
                     }`}
                     style={{
-                      width: `${Math.min(100, Math.round((activeCourse.absences / Math.max(1, activeCourse.maxAbsences ?? 4)) * 100))}%`,
+                      transform: `scaleX(${Math.min(1, Math.max(0, activeCourse.absences / Math.max(1, activeCourse.maxAbsences ?? 4)))})`,
                     }}
                   />
                 </div>
@@ -1311,8 +1826,9 @@ export function TimetableChapter(props: TimetableChapterProps) {
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11.5px] font-bold text-[#111111]">ブロックカラー · 8色</span>
-                  <span className="font-num text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]">
-                    {activeCourse.colorLocked ? '🔒 固定中' : '自動 · 同曜日重複なし'}
+                  <span className="font-num text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] inline-flex items-center gap-1">
+                    {activeCourse.colorLocked && <AppIcon name="lock" className="w-2.5 h-2.5" />}
+                    <span>{activeCourse.colorLocked ? '固定中' : '自動 · 同曜日重複なし'}</span>
                   </span>
                 </div>
                 <button
@@ -1373,83 +1889,81 @@ export function TimetableChapter(props: TimetableChapterProps) {
               </div>
 
               {linkedCatalog && (
-                <>
-                  <div className="grid grid-cols-4 gap-1.5 text-center">
-                    {[
-                      { k: '総合', v: linkedCatalog.overallRating },
-                      { k: '楽単', v: linkedCatalog.easinessRating },
-                      { k: '充実', v: linkedCatalog.fulfillmentRating },
-                      { k: '課題少', v: linkedCatalog.workloadRating },
-                    ].map((s) => (
-                      <div key={s.k} className="p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                        <div className="text-[9.5px] text-[#71717A]">{s.k}</div>
-                        <div className="font-num text-[12px] font-bold text-[#111111]">★ {s.v.toFixed(1)}</div>
-                      </div>
-                    ))}
-                  </div>
+                <div className="grid grid-cols-4 gap-1.5 text-center">
+                  {[
+                    { k: '総合', v: linkedCatalog.overallRating },
+                    { k: '楽単', v: linkedCatalog.easinessRating },
+                    { k: '充実', v: linkedCatalog.fulfillmentRating },
+                    { k: '課題少', v: linkedCatalog.workloadRating },
+                  ].map((s) => (
+                    <div key={s.k} className="p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                      <div className="text-[9.5px] text-[#71717A]">{s.k}</div>
+                      <div className="font-num text-[12px] font-bold text-[#111111]">★ {s.v.toFixed(1)}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-                  {/* Bilingual Syllabus Summary & Tags integrated directly */}
-                  <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-bold text-[#111111]">シラバス要約 · JP / EN</span>
-                      <div className="flex items-center gap-1 bg-[#FFFFFF] p-0.5 rounded-lg border border-[#E4E4E7]">
-                        {(['jp', 'en'] as const).map((l) => (
-                          <button
-                            key={l}
-                            type="button"
-                            onClick={() => setSummaryLang(l)}
-                            className={`px-1.5 py-0.5 rounded font-num text-[9px] font-bold uppercase ${
-                              summaryLang === l ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
-                            }`}
-                          >
-                            {l}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <p className="text-[11px] text-[#111111]/90 leading-[1.6]">{linkedCatalog.summary[summaryLang]}</p>
-                    <div className="text-[9.5px] text-[#71717A] pt-1 border-t border-[#E4E4E7]">
-                      評価: {linkedCatalog.evalBreakdown} · 出席: {linkedCatalog.attendancePolicy}
-                    </div>
+              {/* App-API 8-item Course Evaluation & Past-Exam Prep (Always visible for ALL courses) */}
+              <div className="rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
+                <div className="px-2.5 py-2 flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0 text-left">
+                    <span className="text-[10.5px] font-bold text-[#111111] truncate">過去問傾向・AI試験対策</span>
+                    <span className="font-num text-[9px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] whitespace-nowrap shrink-0">
+                      {resolvedExamTips.length || 8}項目
+                    </span>
                   </div>
-
-                  {/* 8-item AI Exam Prep (Shows 1-4 immediately; expand 5-8 via もっと見る without extra collapse step) */}
-                  <div className="rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
-                    <div className="px-2.5 py-2 flex items-center justify-between gap-1.5">
-                      <div className="flex items-center gap-1.5 min-w-0 text-left">
-                        <span className="text-[10.5px] font-bold text-[#111111] truncate">過去問傾向・AI試験対策</span>
-                        <span className="font-num text-[9px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] whitespace-nowrap shrink-0">
-                          {linkedCatalog.aiStudyTips.length}項目
-                        </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={examTipsRefreshing}
+                      onClick={() => void handleRefreshLinkedExamTips(true)}
+                      className="px-2 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                    >
+                      {examTipsRefreshing ? '更新中...' : '↻ 再生成'}
+                    </button>
+                    {props.onOpenLegalReport && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tgt = `${linkedCatalog?.courseCode ?? activeCourse.courseCode ?? ''} ${activeCourse.name}`.trim();
+                          setDetailCourseId(null);
+                          props.onOpenLegalReport?.(tgt);
+                        }}
+                        className="text-[9px] font-semibold text-[#71717A] hover:text-[#EF4444] underline whitespace-nowrap shrink-0"
+                      >
+                        申告
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#E4E4E7] space-y-1.5">
+                  {collectiveSignal && collectiveSignal.activeUpdateUnlocked && (
+                    <div className="p-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-0.5">
+                      <div className="text-[10px] font-bold text-[#111111]">
+                        今期受講生シグナル反映（匿名{collectiveSignal.signalCount}件集約）
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          disabled={examTipsRefreshing}
-                          onClick={() => void handleRefreshLinkedExamTips(true)}
-                          className="px-2 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
-                        >
-                          {examTipsRefreshing ? '更新中...' : '↻ 再生成'}
-                        </button>
-                        {props.onOpenLegalReport && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const tgt = `${linkedCatalog.courseCode} ${activeCourse.name}`;
-                              setDetailCourseId(null);
-                              props.onOpenLegalReport?.(tgt);
-                            }}
-                            className="text-[9px] font-semibold text-[#71717A] hover:text-[#EF4444] underline whitespace-nowrap shrink-0"
-                          >
-                            申告
-                          </button>
-                        )}
-                      </div>
+                      {collectiveSignal.topTopics.length > 0 && (
+                        <div className="text-[10px] text-[#52525B]">
+                          強調トピック: {collectiveSignal.topTopics.join('・')}
+                        </div>
+                      )}
+                      {collectiveSignal.latestCarryInRule && (
+                        <div className="text-[10px] text-[#52525B]">
+                          持込・実施ルール: {collectiveSignal.latestCarryInRule}
+                        </div>
+                      )}
                     </div>
-                    <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#E4E4E7] space-y-1.5">
+                  )}
+                  {examTipsRefreshing && resolvedExamTips.length < 8 ? (
+                    <div className="py-3 text-[10.5px] text-[#71717A]">
+                      8項目の過去問対策・評価傾向を生成中...
+                    </div>
+                  ) : (
+                    <>
                       {(examTipsShowAll
-                        ? linkedCatalog.aiStudyTips
-                        : linkedCatalog.aiStudyTips.slice(0, 4)
+                        ? resolvedExamTips
+                        : resolvedExamTips.slice(0, 4)
                       ).map((tip, i) => {
                         const parsed = splitAiTipHeading(tip);
                         return (
@@ -1468,7 +1982,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                           </div>
                         );
                       })}
-                      {linkedCatalog.aiStudyTips.length > 4 && (
+                      {resolvedExamTips.length > 4 && (
                         <button
                           type="button"
                           data-tutorial-target="tutorial-past-exam-more"
@@ -1477,204 +1991,43 @@ export function TimetableChapter(props: TimetableChapterProps) {
                         >
                           {examTipsShowAll
                             ? '5〜8項目を折りたたむ ∧'
-                            : `もっと見る（残り${linkedCatalog.aiStudyTips.length - 4}項目） ∨`}
+                            : `もっと見る（残り${resolvedExamTips.length - 4}項目） ∨`}
                         </button>
                       )}
-                      {linkedCatalog.copyrightSafeNotice && (
-                        <div className="text-[9px] text-[#71717A] pt-0.5 truncate">
-                          {linkedCatalog.copyrightSafeNotice}
-                        </div>
-                      )}
-                    </div>
+                    </>
+                  )}
+                  <div className="text-[9px] text-[#71717A] pt-0.5 truncate">
+                    {resolvedTipsNotice}
                   </div>
-                </>
-              )}
-
-              {/* Personal API AI Tutor */}
-              <div
-                data-tutorial-target="tutorial-my-ai-tutor"
-                className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-bold text-[#111111] truncate">マイAIチューター</span>
-                  <span className="text-[10px] font-medium text-[#71717A] whitespace-nowrap shrink-0">
-                    {props.byokGeminiKey?.trim()
-                      ? `${(props.byokAiProvider ?? 'gemini') === 'openai' ? 'ChatGPT API連携' : 'Gemini API連携'}`
-                      : '個人API未登録 · 設定が必要'}
-                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runHybridAiTutor('report')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
-                  >
-                    レポート構成
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runHybridAiTutor('pass_plan')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
-                  >
-                    F回避・目標達成
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runHybridAiTutor('summary')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
-                  >
-                    要点整理
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runHybridAiTutor('exam_plan')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
-                  >
-                    全科目試験プラン
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runHybridAiTutor('weekly')}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
-                  >
-                    週間バランス診断
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => {
-                      if (!getActiveByokKey()) {
-                        setApiKeyRequiredOpen(true);
-                        return;
-                      }
-                      setNoteQuizOpen((v) => !v);
-                    }}
-                    className={`px-2.5 py-1 rounded-full border text-[10px] font-semibold whitespace-nowrap shrink-0 ${
-                      noteQuizOpen
-                        ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                        : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111] hover:border-[#111111]'
-                    }`}
-                  >
-                    ノート・資料クイズ
-                  </button>
-                </div>
-
-                {/* Integrated 4 BYOK Drills */}
-                <div className="flex flex-wrap gap-1 pt-0.5">
-                  {USER_BYOK_EXCLUSIVE_TOOLS.map((tool) => (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      disabled={aiLoading}
-                      onClick={() => void runByokDrillInTutor(tool.id, tool.label)}
-                      className="px-2 py-0.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-medium text-[#71717A] hover:text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0"
-                    >
-                      {tool.icon} {tool.label}
-                    </button>
-                  ))}
-                </div>
-
-                {noteQuizOpen && (
-                  <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2 anim-fade">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-bold text-[#111111]">
-                        ノート・資料から1分要約＆予想クイズ
-                      </span>
-                      <span className="text-[9px] text-[#71717A]">個人API連携専用</span>
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={noteQuizText}
-                      onChange={(e) => setNoteQuizText(e.target.value)}
-                      placeholder="授業メモやレジュメの文章を貼り付け（または下の写真選択）..."
-                      className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-2 text-[10.5px] focus:outline-none focus:border-[#111111] resize-none"
-                    />
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] cursor-pointer">
-                        {noteQuizImage ? '📷 画像選択済' : '📷 ノート写真を選択'}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (!f) return;
-                            const reader = new FileReader();
-                            reader.onload = () => setNoteQuizImage(String(reader.result ?? ''));
-                            reader.readAsDataURL(f);
-                          }}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        disabled={aiLoading}
-                        onClick={() => void runNoteQuizInTutor()}
-                        className="px-3 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0"
-                      >
-                        {aiLoading ? '生成中...' : '要約・クイズ生成'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={aiPrompt}
-                    onChange={(e) => setAiPrompt(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && aiPrompt.trim()) void runHybridAiTutor('ask');
-                    }}
-                    placeholder="AIにこの講義・試験対策を質問..."
-                    className="flex-1 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1 text-[11px]"
-                  />
-                  <button
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void runHybridAiTutor('ask')}
-                    className="px-2.5 py-1 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shrink-0"
-                  >
-                    {aiLoading ? '解析中' : 'AI質問'}
-                  </button>
-                </div>
-                {aiOutput && (
-                  <div className="p-3 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2">
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E4E4E7]">
-                      <span className="text-[10px] font-bold text-[#71717A]">AI回答</span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyAiOutput()}
-                        aria-label="回答をコピー"
-                        className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] flex items-center gap-1 smooth-tap"
-                      >
-                        {copiedAiAnswer ? '✓ コピー済' : '📋 コピー'}
-                      </button>
-                    </div>
-                    <div className="text-[11px] text-[#111111] whitespace-pre-line leading-[1.68]">
-                      {aiOutput}
-                    </div>
-                  </div>
-                )}
               </div>
 
-              <SyllabusFactCard
+              {/* Always-Open BYOK My AI Tutor (Strictly User API Key Gated) */}
+              <MyAiTutorPanel
+                uni={props.uni}
+                userId={props.userId}
+                courseCodeOrTitle={linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name}
+                courseTitle={linkedCatalog?.title ?? activeCourse.name}
+                professor={linkedCatalog?.professor ?? activeCourse.prof}
                 evalBreakdown={linkedCatalog?.evalBreakdown ?? activeCourse.examInfo}
-                examInfo={activeCourse.examInfo}
-                attendancePolicy={linkedCatalog?.attendancePolicy ?? 'シラバス準拠'}
-                tags={linkedCatalog?.tags ?? []}
-                academicYear={linkedCatalog?.academicYear}
-                reviewCount={linkedCatalog?.userReviews.length ?? activeCourse.reviews.length}
-                onStartReview={() => setReviewWriteOpen(true)}
+                examInfo={linkedCatalog?.examInfo ?? activeCourse.examInfo}
+                pastTips={resolvedExamTips}
+                reviewComments={
+                  linkedCatalog
+                    ? linkedCatalog.userReviews.map((r) => r.comment)
+                    : activeCourse.reviews
+                }
+                byokProvider={props.byokAiProvider}
+                byokApiKey={props.byokGeminiKey}
+                tutorialActive={props.tutorialActive}
+                onNavigateToAiSettings={() => {
+                  setDetailCourseId(null);
+                  props.onNavigateToAiSettings?.();
+                }}
               />
 
-              {/* Image 5 Complete Student Reviews & Multi-Criteria Rating Form */}
+              {/* Student Reviews + Dynamic AI Summary */}
               <div className="space-y-2 pt-1">
-                <ReviewBoostBanner status={proStatus} onOpenWrite={() => setReviewWriteOpen(true)} />
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[11.5px] font-bold text-[#111111]">
                     在学生レビュー・過去問メモ · {linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length}件
@@ -1694,10 +2047,30 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       onClick={() => setReviewWriteOpen(true)}
                       className="text-[10px] font-bold text-[#111111] underline smooth-tap"
                     >
-                      15秒ガイドで投稿 ›
+                      レビューを投稿 ›
                     </button>
                   </div>
                 </div>
+
+                {inlineReviewSummary && (
+                  <div className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-bold text-[#111111]">在学生レビューAI要約</span>
+                      <span className="font-num text-[9px] text-[#71717A]">
+                        投稿{inlineReviewSummary.reviewCount}件から集計
+                      </span>
+                    </div>
+                    <p className="text-[10.5px] font-semibold text-[#111111] leading-[1.55]">
+                      {inlineReviewSummary.headline}
+                    </p>
+                    <div className="text-[10px] text-[#3F3F46] leading-[1.55]">
+                      ・{inlineReviewSummary.examPoint}
+                    </div>
+                    <div className="text-[10px] text-[#3F3F46] leading-[1.55]">
+                      ・{inlineReviewSummary.attendancePoint}
+                    </div>
+                  </div>
+                )}
 
                 {linkedCatalog &&
                   linkedCatalog.userReviews.slice(0, 5).map((rev) => {
@@ -1906,7 +2279,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
       {addSlot && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
-          <div onClick={() => setAddSlot(null)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
+          <div onClick={() => setAddSlot(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
           <div ref={addSlotSwipe.sheetRef} {...addSlotSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 max-h-[84vh] overflow-y-auto no-scrollbar anim-up will-change-transform">
             <div {...addSlotSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
             <div className="flex items-center justify-between mb-3">
@@ -1960,41 +2333,85 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
             {addMode === 'syllabus' ? (
               <div className="space-y-2.5">
-                {[...slotSyllabus, ...fallbackSyllabus].map((item) => {
-                  const isExactSlot = item.day === addSlot.day && item.period === addSlot.period;
-                  return (
-                    <div key={item.courseCode} className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]">
-                              {item.campus} · {isExactSlot ? '同時限開講' : `${DAYS[item.day]}${item.period}候補`}
-                            </span>
-                            <span className="font-num text-[10px] text-[#71717A]">{item.courseCode}</span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={addSlotQuery}
+                    onChange={(e) => setAddSlotQuery(e.target.value)}
+                    placeholder="講義名・教授名・コードで検索..."
+                    className="flex-1 min-w-0 bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                  />
+                  {addSlotQuery.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setAddSlotQuery('')}
+                      className="px-2.5 py-2 rounded-2xl bg-[#F4F4F5] text-[#52525B] text-[11px] font-bold shrink-0"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                {addSlotCandidates.length === 0 ? (
+                  <div className="py-8 px-4 text-center rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11.5px] text-[#71717A]">
+                    一致する講義が見つかりませんでした
+                  </div>
+                ) : (
+                  addSlotCandidates.map((item) => {
+                    const isExactSlot = item.day === addSlot.day && item.period === addSlot.period;
+                    return (
+                      <div
+                        key={item.courseCode}
+                        onClick={() => {
+                          setAddSlot(null);
+                          props.onOpenCourseSearch(item.title, item.courseCode);
+                        }}
+                        className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] cursor-pointer transition space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]">
+                                {item.campus} · {isExactSlot ? '同時限開講' : `${DAYS[item.day] ?? '月'}${item.period}候補`}
+                              </span>
+                              <span className="font-num text-[10px] font-bold text-[#111111]">
+                                ★ {item.overallRating.toFixed(1)}
+                              </span>
+                              <span className="font-num text-[9.5px] text-[#71717A]">
+                                楽単 ★{item.easinessRating.toFixed(1)}
+                              </span>
+                            </div>
+                            <div className="text-[13.5px] font-bold text-[#111111] mt-1">{item.title}</div>
+                            <div className="text-[11px] text-[#71717A]">
+                              {item.room} · {item.professor} · {item.evalBreakdown}
+                            </div>
                           </div>
-                          <div className="text-[13.5px] font-bold text-[#111111] mt-1">{item.title}</div>
-                          <div className="text-[11px] text-[#71717A]">
-                            {item.room} · {item.professor} · {item.evalBreakdown}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePickSyllabus(item);
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
+                          >
+                            追加
+                          </button>
                         </div>
-                        <button
-                          onClick={() => handlePickSyllabus(item)}
-                          className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
-                        >
-                          追加
-                        </button>
+                        <p className="text-[11.5px] text-[#111111]/85 leading-relaxed line-clamp-2">{item.summary[summaryLang]}</p>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap gap-1 min-w-0">
+                            {item.tags.slice(0, 3).map((tg) => (
+                              <span key={tg} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-medium text-[#71717A]">
+                                {tg}
+                              </span>
+                            ))}
+                          </div>
+                          <span className="text-[10px] font-semibold text-[#52525B] shrink-0">詳細を見る ›</span>
+                        </div>
                       </div>
-                      <p className="text-[11.5px] text-[#111111]/85 mt-2 leading-relaxed">{item.summary[summaryLang]}</p>
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {item.tags.map((tg) => (
-                          <span key={tg} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-medium text-[#71717A]">
-                            {tg}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -2047,8 +2464,14 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={() => {
                     if (!newName.trim()) return;
+                    void hapticLight();
+                    const { maxAbsences } = inferCourseMaxAbsences({
+                      examInfo: '期末試験・レポート',
+                      reviews: [],
+                    });
                     props.onAddCourse({
                       day: addSlot.day,
                       period: addSlot.period,
@@ -2059,6 +2482,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       colorIdx: newColorIdx,
                       grade: 'A+',
                       absences: 0,
+                      maxAbsences,
                       examInfo: '期末試験・レポート',
                       reviews: ['新規追加された講義です。'],
                     });
@@ -2082,7 +2506,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
       {toolsMenuOpen && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
-            <div onClick={() => setToolsMenuOpen(false)} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
+            <div onClick={() => setToolsMenuOpen(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div ref={toolsSwipe.sheetRef} {...toolsSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-2.5 will-change-transform">
               <div {...toolsSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-1 cursor-grab" />
               <div className="flex items-center justify-between">
@@ -2105,21 +2529,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-left hover:border-[#111111] smooth-tap"
                 >
                   <div>
-                    <div className="text-[13px] font-bold text-[#111111]">📷 時間割AI自動取込 (写真・PDF)</div>
-                    
-                  </div>
-                  <span className="text-[#71717A]">›</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToolsMenuOpen(false);
-                    setDraftCompareOpen(true);
-                  }}
-                  className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-left hover:border-[#111111] smooth-tap"
-                >
-                  <div>
-                    <div className="text-[13px] font-bold text-[#111111]">👥 履修ドラフト共有・共通空きコマ比較</div>
+                    <div className="text-[13px] font-bold text-[#111111] flex items-center gap-1.5">
+                      <AppIcon name="camera" className="w-4 h-4" />
+                      <span>時間割AI自動取込 (写真・PDF)</span>
+                    </div>
                     
                   </div>
                   <span className="text-[#71717A]">›</span>
@@ -2133,60 +2546,89 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-left hover:border-[#111111] smooth-tap"
                 >
                   <div>
-                    <div className="text-[13px] font-bold text-[#111111]">🖼 時間割シェア画像保存 (PNG)</div>
-                    <div className="text-[10.5px] text-[#71717A]">#春から{uniMeta.shortName} 用カードを書き出し</div>
+                    <div className="text-[13px] font-bold text-[#111111] flex items-center gap-1.5">
+                      <AppIcon name="image" className="w-4 h-4" />
+                      <span>時間割シェア画像保存 (PNG)</span>
+                    </div>
+                    <div className="text-[10.5px] text-[#71717A]">選択中のプランを高画質画像として書き出し</div>
                   </div>
                   <span className="text-[#71717A]">›</span>
                 </button>
-                {props.onCopyPlan && (
-                  <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
-                    <div className="text-[12px] font-bold text-[#111111]">
-                      📋 別プランから現在の Plan {props.activePlan} へ複製
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={copySourcePlan}
-                        onChange={(e) => setCopySourcePlan(e.target.value as PlanCode)}
-                        className="flex-1 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px] font-bold"
-                      >
-                        {(['A', 'B', 'C', 'D'] as PlanCode[])
-                          .filter((p) => p !== props.activePlan)
-                          .map((p) => (
-                            <option key={p} value={p}>
-                              Plan {p}（{(props.plans[p] ?? []).length}科目）
-                            </option>
-                          ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const src = copySourcePlan === props.activePlan ? (['A', 'B', 'C', 'D'] as PlanCode[]).find((x) => x !== props.activePlan) ?? 'A' : copySourcePlan;
-                          props.onCopyPlan?.(src, props.activePlan);
-                          setToolsMenuOpen(false);
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
-                      >
-                        複製する
-                      </button>
-                    </div>
-                  </div>
-                )}
                 <button
                   type="button"
                   onClick={() => {
-                    if (props.permCalendar === false) {
-                      props.onOpenCalendarSettings?.();
-                      props.onToast?.('マイページでOSカレンダー連携をONにすると自動同期ガイドも有効になります（.ics書き出しを実行します）');
-                    }
                     setToolsMenuOpen(false);
-                    exportTimetableIcs(props.uni, courses);
+                    const topGradeCourses = [...courses]
+                      .sort((a, b) => {
+                        const pa = getGradePoints(getEffectiveCourseGrade(a), props.graduationSettings.gpaScale, a.passFail) ?? -1;
+                        const pb = getGradePoints(getEffectiveCourseGrade(b), props.graduationSettings.gpaScale, b.passFail) ?? -1;
+                        if (pb !== pa) return pb - pa;
+                        return (Number(b.credits) || 0) - (Number(a.credits) || 0);
+                      })
+                      .slice(0, 3);
+                    setViralShareInput({
+                      loopId: 'gpa_milestone_card',
+                      universityName: props.uni,
+                      title: `GPA ${gpa} · 成績サマリー`,
+                      subtitle: `${props.uni} Plan ${props.activePlan} (${scaleSpec.label})`,
+                      metrics: [
+                        { label: '見込/実績GPA', value: gpa },
+                        { label: '登録単位', value: `${totalCredits}/${effectiveCapLimit}` },
+                        { label: '履修科目数', value: `${courses.length}科目` },
+                      ],
+                      highlights: topGradeCourses.map(
+                        (c) => `${c.name}｜${getEffectiveCourseGrade(c)}｜${DAYS[c.day]}${c.period}・${c.credits}単位`
+                      ),
+                      planLabel: `PLAN ${props.activePlan}`,
+                      shareParams: { gpa, credits: String(totalCredits), plan: props.activePlan },
+                    });
                   }}
                   className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-left hover:border-[#111111] smooth-tap"
                 >
                   <div>
-                    <div className="text-[13px] font-bold text-[#111111]">📅 端末OSカレンダーへ出力 (.ics)</div>
+                    <div className="text-[13px] font-bold text-[#111111] flex items-center gap-1.5">
+                      <AppIcon name="gradCap" className="w-4 h-4" />
+                      <span>成績・GPAカードを保存 (.PNG)</span>
+                    </div>
+                    <div className="text-[10.5px] text-[#71717A]">GPAと成績上位ベスト3科目を高画質PNG画像で保存</div>
+                  </div>
+                  <span className="text-[#71717A]">›</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    exportTimetableIcs(props.uni, courses);
+                    props.onToast?.('時間割 .ics ファイルをダウンロードしました');
+                  }}
+                  className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-left hover:border-[#111111] smooth-tap"
+                >
+                  <div>
+                    <div className="text-[13px] font-bold text-[#111111] flex items-center gap-1.5">
+                      <AppIcon name="calendar" className="w-4 h-4" />
+                      <span>端末OSカレンダーへ出力 (.ics)</span>
+                    </div>
                     <div className="text-[10.5px] text-[#71717A]">
-                      {props.permCalendar ? 'カレンダー連携 ON · 同期準備完了' : '現在連携OFF（.icsダウンロード可）'}
+                      ワンタップで Apple / Google カレンダー取込ファイルを保存
+                    </div>
+                  </div>
+                  <span className="text-[#71717A]">›</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    setSemesterArchiveOpen(true);
+                  }}
+                  className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-left hover:border-[#111111] smooth-tap"
+                >
+                  <div>
+                    <div className="text-[13px] font-bold text-[#111111] flex items-center gap-1.5">
+                      <AppIcon name="folder" className="w-4 h-4" />
+                      <span>学期切替・過去学期アーカイブ</span>
+                    </div>
+                    <div className="text-[10.5px] text-[#71717A]">
+                      現在の時間割を履歴保存 · {(props.semesterArchives ?? []).length}学期分を保存済
                     </div>
                   </div>
                   <span className="text-[#71717A]">›</span>
@@ -2203,9 +2645,102 @@ export function TimetableChapter(props: TimetableChapterProps) {
           activePlan={props.activePlan}
           byokAiProvider={props.byokAiProvider}
           byokApiKey={props.byokGeminiKey}
+          tutorialActive={props.tutorialActive}
+          courseCatalog={props.courseCatalog}
+          existingCourseCount={courses.length}
+          onOpenCourseSearch={(q) => props.onOpenCourseSearch(q ?? '', null)}
           onClose={() => setImportOpen(false)}
           onApplyCourses={props.onImportCourses}
         />
+      )}
+
+      <ViralShareModal
+        input={viralShareInput}
+        onClose={() => setViralShareInput(null)}
+        onToast={props.onToast}
+      />
+
+      {semesterArchiveOpen && (
+        <ModalPortal>
+          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+            <div onClick={() => setSemesterArchiveOpen(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+            <div
+              ref={semesterArchiveSwipe.sheetRef}
+              {...semesterArchiveSwipe.sheetHandlers}
+              className="relative w-full max-w-[430px] max-h-[84dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 flex flex-col overflow-hidden anim-up space-y-3 will-change-transform"
+            >
+              <div {...semesterArchiveSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto -mt-1 mb-0.5 cursor-grab shrink-0" />
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-[15px] font-bold text-[#111111]">学期アーカイブ・履歴保存</h3>
+                  <p className="text-[10.5px] text-[#71717A] mt-0.5">現在のPlan {props.activePlan}を過去学期として記録できます</p>
+                </div>
+                <button onClick={() => setSemesterArchiveOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
+                  ✕
+                </button>
+              </div>
+              {props.onSaveSemesterArchive && (
+                <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex gap-2">
+                  <input
+                    type="text"
+                    value={archiveLabelInput}
+                    onChange={(e) => setArchiveLabelInput(e.target.value)}
+                    placeholder="例: 2026秋学期"
+                    className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lbl = archiveLabelInput.trim() || '2026秋学期';
+                      props.onSaveSemesterArchive?.(lbl);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
+                  >
+                    現在を保存
+                  </button>
+                </div>
+              )}
+              <div ref={semesterArchiveSwipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar space-y-2">
+                {(props.semesterArchives ?? []).length === 0 ? (
+                  <div className="py-10 text-center text-[11.5px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
+                    保存済みの過去学期データはありません
+                  </div>
+                ) : (
+                  (props.semesterArchives ?? []).map((arch) => {
+                    const expanded = viewingArchiveId === arch.id;
+                    return (
+                      <div key={arch.id} className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setViewingArchiveId(expanded ? null : arch.id)}
+                          className="w-full flex items-center justify-between text-left"
+                        >
+                          <div>
+                            <div className="text-[13px] font-bold text-[#111111]">{arch.semesterLabel}</div>
+                            <div className="font-num text-[10px] text-[#71717A]">
+                              {arch.courses.length}科目 · {arch.earnedCredits}単位 · GPA {arch.termGpa.toFixed(2)}
+                            </div>
+                          </div>
+                          <span className="text-[11px] text-[#71717A]">{expanded ? '▲' : '▼'}</span>
+                        </button>
+                        {expanded && (
+                          <div className="pt-2 border-t border-[#E4E4E7] space-y-1">
+                            {arch.courses.map((c) => (
+                              <div key={c.id} className="flex items-center justify-between text-[11px] bg-[#FFFFFF] px-2.5 py-1.5 rounded-xl border border-[#E4E4E7]">
+                                <span className="font-semibold truncate">{DAYS[c.day]}{c.period} {c.name}</span>
+                                <span className="font-num text-[#71717A] shrink-0">{c.actualGrade ?? c.grade} · {c.credits}単位</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
       )}
 
       {gpaModalOpen && (
@@ -2213,6 +2748,9 @@ export function TimetableChapter(props: TimetableChapterProps) {
           activePlan={props.activePlan}
           courses={courses}
           settings={props.graduationSettings}
+          capBasisLabel={studentCapSpec.basisLabel}
+          capBasisNote={studentCapSpec.note}
+          recommendedCap={studentCapSpec.capLimit}
           onUpdateSettings={props.onUpdateGraduationSettings}
           onClose={() => setGpaModalOpen(false)}
         />
@@ -2269,11 +2807,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
             } else {
               props.onAddReview(activeCourse.id, review.comment);
             }
-            if (rewardUnlocked) {
-              props.onToast?.('レビュー3件達成！購入ストック +10いいねが加算されました');
-            } else {
-              props.onToast?.('在学生レビューを投稿しました');
-            }
+            props.onToast?.('在学生レビューを投稿しました');
           }}
           onClose={() => setReviewWriteOpen(false)}
         />
@@ -2329,11 +2863,11 @@ export function TimetableChapter(props: TimetableChapterProps) {
           <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
             <div
               onClick={() => setApiKeyRequiredOpen(false)}
-              className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px] anim-fade"
+              className="absolute inset-0 bg-[#111111]/45 anim-fade"
             />
             <div className="relative w-full max-w-[340px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 shadow-xl anim-pop space-y-3 text-center">
-              <div className="w-10 h-10 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] mx-auto flex items-center justify-center text-[18px]">
-                🔑
+              <div className="w-10 h-10 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] mx-auto flex items-center justify-center text-[#111111]">
+                <AppIcon name="key" className="w-5 h-5" />
               </div>
               <h3 className="text-[15px] font-bold text-[#111111]">個人AI APIキーが未登録です</h3>
               <p className="text-[11.5px] text-[#71717A] leading-relaxed">

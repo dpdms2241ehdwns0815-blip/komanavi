@@ -69,17 +69,26 @@ Deno.serve(async (req) => {
 {"courses":[{"day":0,"period":1,"name":"講義名","room":"教室","prof":"担当教員","credits":2,"category":"教養|外国語|専門必修|専門選択|自由","colorIdx":0}]}
 ルール: dayは月=0,火=1,水=2,木=3,金=4。periodは1..5。不明な教室は"未定"、教員は"担当教員"。`;
 
-    const aiResult = await fetchGeminiGenerateContent(geminiKey, {
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            { inlineData: { mimeType, data: base64Data } },
-          ],
+    const aiResult = await fetchGeminiGenerateContent(
+      geminiKey,
+      {
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType, data: base64Data } },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.05,
+          maxOutputTokens: 2048,
         },
-      ],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
-    });
+      },
+      ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.6-flash'],
+      { fastTier: true }
+    );
 
     if (!aiResult.ok) {
       return new Response(

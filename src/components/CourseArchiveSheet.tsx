@@ -44,11 +44,11 @@ export function CourseArchiveSheet({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[55] flex items-end justify-center sm:p-4">
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 backdrop-blur-[1px]" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] h-[90dvh] sm:h-[800px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+          className="relative w-full max-w-[430px] h-[90dvh] sm:h-[800px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
         >
           <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />

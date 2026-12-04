@@ -1,0 +1,8 @@
+# Local wrangler dev secrets (copy to .dev.vars — NEVER commit .dev.vars)
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_JWKS_URL=https://your-project.supabase.co/auth/v1/.well-known/jwks.json
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+R2_ACCOUNT_ID=your-r2-account-id
+R2_ACCESS_KEY_ID=your-r2-access-key-id
+R2_SECRET_ACCESS_KEY=your-r2-secret-access-key
+R2_PUBLIC_MEDIA_URL=https://pub-xxxx.r2.dev

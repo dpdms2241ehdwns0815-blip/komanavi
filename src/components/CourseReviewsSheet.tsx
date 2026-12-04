@@ -53,11 +53,11 @@ export function StarRatingPickerModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4">
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px] anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
-          className="relative w-full max-w-[400px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 space-y-3.5 shadow-2xl anim-up will-change-transform"
+          className="relative w-full max-w-[400px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 space-y-3.5 shadow-2xl anim-up"
         >
           <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
           <div className="flex items-center justify-between gap-2">
@@ -166,11 +166,11 @@ export function AllCourseReviewsModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[65] flex items-end justify-center sm:p-4">
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 backdrop-blur-[2px] anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] h-[90dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform"
+          className="relative w-full max-w-[430px] h-[90dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
         >
           <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
             <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />

@@ -1,8 +1,55 @@
 'use client';
 
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  R2_CHAT_KEY_PREFIX,
+  resolvePrivateChatMediaUrl,
+  uploadImageHybrid,
+} from '@/lib/media/mediaUploadClient';
+import type { MediaQualityMode } from '@/lib/media/imageProcessor';
+import type { ChatMediaType } from '@/types/komanavi';
 
-const MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024; // 10MB
+export const MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024; // 25MB
+
+export const CHAT_VISUAL_MEDIA_ACCEPT =
+  'image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,video/mp4,video/webm,video/quicktime';
+
+export const CHAT_ATTACHMENT_ACCEPT = [
+  'image/*',
+  'video/mp4,video/webm,video/quicktime',
+  'audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/ogg,audio/webm',
+  'application/pdf',
+  '.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.md,.json,.zip',
+].join(',');
+
+export function inferChatMediaTypeFromFile(file: File): Exclude<ChatMediaType, 'text' | 'voice'> {
+  const mime = (file.type || '').toLowerCase();
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic', 'heif'].includes(ext)) {
+    return 'image';
+  }
+  if (mime.startsWith('video/') || ['mp4', 'webm', 'mov', 'm4v'].includes(ext)) {
+    return 'video';
+  }
+  if (mime.startsWith('audio/') || ['mp3', 'm4a', 'aac', 'wav', 'ogg'].includes(ext)) {
+    return 'audio';
+  }
+  return 'file';
+}
+
+async function blobToPersistentPreviewUrl(blob: Blob): Promise<string> {
+  // For compressed images (<= 600KB), Data URL survives localStorage persistence & reload without breaking
+  if (blob.type.startsWith('image/') && blob.size <= 600 * 1024 && typeof FileReader !== 'undefined') {
+    const dataUrl = await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+    if (dataUrl) return dataUrl;
+  }
+  return URL.createObjectURL(blob);
+}
 
 export async function uploadChatMediaFile(params: {
   threadId: string;
@@ -10,34 +57,83 @@ export async function uploadChatMediaFile(params: {
   file: Blob;
   fileName: string;
   mimeType: string;
-}): Promise<{ ok: boolean; path?: string; previewUrl: string; size: number; error?: string }> {
+  qualityMode?: MediaQualityMode;
+}): Promise<{
+  ok: boolean;
+  path?: string;
+  previewUrl: string;
+  size: number;
+  mimeType?: string;
+  mode?: MediaQualityMode;
+  error?: string;
+}> {
   if (params.file.size > MAX_CHAT_FILE_BYTES) {
     return {
       ok: false,
       previewUrl: '',
       size: params.file.size,
-      error: 'ファイルサイズは10MB以下にしてください。',
+      error: 'ファイルサイズは25MB以下にしてください。',
     };
   }
 
-  const localUrl = URL.createObjectURL(params.file);
+  const isStaticRasterImage =
+    /^image\/(jpeg|jpg|png|webp|heic|heif|avif|bmp)$/i.test(params.mimeType || '') ||
+    (/\.(jpe?g|png|webp|heic|heif|avif)$/i.test(params.fileName) && !/\.gif$/i.test(params.fileName));
+
+  let payloadBlob: Blob = params.file;
+  let payloadMime = params.mimeType || 'application/octet-stream';
+  let payloadName = params.fileName;
+  const mode: MediaQualityMode = params.qualityMode ?? 'standard';
+
+  if (isStaticRasterImage) {
+    try {
+      const hybrid = await uploadImageHybrid({
+        file: params.file,
+        purpose: 'chat',
+        mode,
+        threadId: params.threadId,
+      });
+
+      if (hybrid.processed?.blob) {
+        payloadBlob = hybrid.processed.blob;
+        payloadMime = hybrid.processed.contentType;
+        payloadName = params.fileName.replace(/\.[^.]+$/, '') + `.${hybrid.processed.ext}`;
+      }
+
+      if (hybrid.ok && hybrid.objectKey) {
+        const localPreview = await blobToPersistentPreviewUrl(payloadBlob);
+        return {
+          ok: true,
+          path: `${R2_CHAT_KEY_PREFIX}${hybrid.objectKey}`,
+          previewUrl: localPreview,
+          size: payloadBlob.size,
+          mimeType: payloadMime,
+          mode,
+        };
+      }
+    } catch {
+      // Fallback safely to original/compressed blob on Supabase chat-media
+    }
+  }
+
+  const localUrl = await blobToPersistentPreviewUrl(payloadBlob);
 
   if (!isSupabaseConfigured || !supabase || !params.userId) {
-    return { ok: true, previewUrl: localUrl, size: params.file.size };
+    return { ok: true, previewUrl: localUrl, size: payloadBlob.size, mimeType: payloadMime, mode };
   }
 
   try {
-    const safeName = params.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const safeName = payloadName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storagePath = `${params.threadId}/${params.userId}/${Date.now()}_${safeName}`;
     const { error } = await supabase.storage
       .from('chat-media')
-      .upload(storagePath, params.file, {
-        contentType: params.mimeType || 'application/octet-stream',
+      .upload(storagePath, payloadBlob, {
+        contentType: payloadMime,
         upsert: false,
       });
 
     if (error) {
-      return { ok: true, previewUrl: localUrl, size: params.file.size };
+      return { ok: true, previewUrl: localUrl, size: payloadBlob.size, mimeType: payloadMime, mode };
     }
 
     const { data: signed } = await supabase.storage
@@ -48,10 +144,12 @@ export async function uploadChatMediaFile(params: {
       ok: true,
       path: storagePath,
       previewUrl: signed?.signedUrl || localUrl,
-      size: params.file.size,
+      size: payloadBlob.size,
+      mimeType: payloadMime,
+      mode,
     };
   } catch {
-    return { ok: true, previewUrl: localUrl, size: params.file.size };
+    return { ok: true, previewUrl: localUrl, size: payloadBlob.size, mimeType: payloadMime, mode };
   }
 }
 
@@ -59,6 +157,10 @@ export async function getChatMediaSignedUrl(pathOrUrl: string): Promise<string> 
   if (!pathOrUrl) return '';
   if (pathOrUrl.startsWith('blob:') || pathOrUrl.startsWith('data:') || pathOrUrl.startsWith('http')) {
     return pathOrUrl;
+  }
+  if (pathOrUrl.startsWith(R2_CHAT_KEY_PREFIX) || pathOrUrl.startsWith('chat/')) {
+    const proxied = await resolvePrivateChatMediaUrl(pathOrUrl);
+    if (proxied) return proxied;
   }
   if (!isSupabaseConfigured || !supabase) return pathOrUrl;
   try {

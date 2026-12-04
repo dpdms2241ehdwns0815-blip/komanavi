@@ -36,7 +36,7 @@ export function parseMeetupText(text: string): ParsedMeetupMessage | null {
 export function formatMeetupPreview(text: string): string {
   const meetup = parseMeetupText(text);
   if (meetup) {
-    return `📍 待ち合わせ場所: ${meetup.label}`;
+    return `[場所] 待ち合わせ場所: ${meetup.label}`;
   }
   return text;
 }

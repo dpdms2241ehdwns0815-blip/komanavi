@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  MIN_MIXED_GENDER_GROUP_MEMBERS,
+  buildDefaultCampusGroups,
+  validateCampusGroupDraft,
+} from '../campusGroups.ts';
+import { RealtimeChannelManager } from '../realtimeManager.ts';
+import {
+  isEmergencyReadOnlyMode,
+  isNonProfitMode,
+  setEmergencyReadOnlyOverride,
+} from '../../config/appMode.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+
+test('validateCampusGroupDraft strictly rejects 2-person mixed-gender groups', () => {
+  assert.equal(MIN_MIXED_GENDER_GROUP_MEMBERS, 3);
+
+  const res = validateCampusGroupDraft({
+    title: '空きコマカフェ雑談',
+    description: '3限空きの学生で静かにカフェでレポートを進めたいです。',
+    category: '空きコマ',
+    campusSpot: '学生会館カフェ',
+    scheduleLabel: '木曜 3限',
+    genderPolicy: 'mixed_3plus',
+    maxMembers: 2,
+  });
+
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'MIN_3_REQUIRED_FOR_MIXED');
+});
+
+test('validateCampusGroupDraft allows 3+ mixed-gender study/hobby groups and blocks dating/scam phrasing', () => {
+  const okRes = validateCampusGroupDraft({
+    title: '憲法I 過去問シェア＆試験対策会',
+    description: 'テスト前に図書館2階で過去問の論点を確認し合いましょう。途中参加OKです。',
+    category: '勉強・試験',
+    campusSpot: '中央図書館 2F',
+    scheduleLabel: '火曜 4限',
+    genderPolicy: 'mixed_3plus',
+    maxMembers: 5,
+  });
+  assert.equal(okRes.ok, true);
+
+  const unlimitedRes = validateCampusGroupDraft({
+    title: '空きコマカフェ・雑談オープン会',
+    description: '人数無制限で誰でも途中参加できる学内オープンチャットです。',
+    category: '空きコマ',
+    campusSpot: '生協カフェ',
+    scheduleLabel: '水曜 昼',
+    genderPolicy: 'mixed_3plus',
+    maxMembers: 0,
+    isUnlimited: true,
+  });
+  assert.equal(unlimitedRes.ok, true);
+
+  const largeCustomRes = validateCampusGroupDraft({
+    title: '全学部向けキャリア相談会',
+    description: '直接人数入力で50名まで受け入れる大規模な学習・相談グループです。',
+    category: '就活・ゼミ',
+    campusSpot: '中央講堂',
+    scheduleLabel: '金曜 5限',
+    genderPolicy: 'mixed_3plus',
+    maxMembers: 50,
+  });
+  assert.equal(largeCustomRes.ok, true);
+
+  const datingRes = validateCampusGroupDraft({
+    title: '彼氏募集！二人きりでデート相手探し',
+    description: '恋愛目的で楽しくカフェに行ける人を探しています。LINE交換しましょう。',
+    category: 'ごはん・カフェ',
+    campusSpot: '駅前カフェ',
+    scheduleLabel: '金曜 夜',
+    genderPolicy: 'mixed_3plus',
+    maxMembers: 4,
+  });
+  assert.equal(datingRes.ok, false);
+  assert.equal(datingRes.code, 'SAFETY_POLICY_VIOLATION');
+});
+
+test('buildDefaultCampusGroups seeds valid 3+ mixed or same-gender groups with open chat', () => {
+  const groups = buildDefaultCampusGroups('立命館大学');
+  assert.ok(groups.length >= 3);
+  for (const g of groups) {
+    if (g.genderPolicy === 'mixed_3plus') {
+      assert.ok(g.minMembers >= 3, `group ${g.id} minMembers must be >= 3`);
+      assert.ok(g.maxMembers >= 3, `group ${g.id} maxMembers must be >= 3`);
+    }
+    assert.ok(g.messages.length >= 1, `group ${g.id} should have open chat starter messages`);
+  }
+});
+
+test('RealtimeChannelManager deduplicates channels, pauses on background, resumes on foreground, and cleans up', () => {
+  const mgr = new RealtimeChannelManager(10);
+  let connectCount = 0;
+  let disconnectCount = 0;
+
+  const factory = () => {
+    connectCount += 1;
+    return () => {
+      disconnectCount += 1;
+    };
+  };
+
+  const unsub1 = mgr.subscribe('uni:rits:social', factory);
+  const unsub2 = mgr.subscribe('uni:rits:social', factory);
+  assert.equal(connectCount, 1, 'duplicate key should reuse existing active connection');
+  assert.equal(mgr.getStats().activeConnections, 1);
+
+  mgr.pauseNow();
+  assert.equal(disconnectCount, 1, 'pauseNow should disconnect active WebSocket');
+  assert.equal(mgr.getStats().activeConnections, 0);
+  assert.equal(mgr.getStats().paused, true);
+
+  mgr.resumeAll();
+  assert.equal(connectCount, 2, 'resumeAll should reconnect active subscribers');
+  assert.equal(mgr.getStats().activeConnections, 1);
+
+  unsub1();
+  assert.equal(disconnectCount, 1, 'first unsubscribe keeps connection alive while refCount > 0');
+  unsub2();
+  assert.equal(disconnectCount, 2, 'final unsubscribe tears down connection cleanly');
+  assert.equal(mgr.getStats().totalKeys, 0);
+});
+
+test('Non-profit mode stays locked on and emergency read-only override toggles safely', () => {
+  assert.equal(isNonProfitMode(), true);
+  setEmergencyReadOnlyOverride(null);
+  assert.equal(isEmergencyReadOnlyMode(), false);
+
+  setEmergencyReadOnlyOverride(true);
+  assert.equal(isEmergencyReadOnlyMode(), true);
+
+  setEmergencyReadOnlyOverride(false);
+  assert.equal(isEmergencyReadOnlyMode(), false);
+  setEmergencyReadOnlyOverride(null);
+});
+
+test('KomaTomo UI has zero HeartSvg/heart symbols, hides connected cards, and PWA shell artifacts exist', () => {
+  const komaFiles = [
+    'src/components/KomaTomoChapter.tsx',
+    'src/components/koma/komaShared.tsx',
+    'src/components/koma/KomaFeedCard.tsx',
+    'src/components/koma/KomaOnboardingWizard.tsx',
+    'src/components/koma/KomaProfileDetailModal.tsx',
+    'src/components/koma/KomaSecondaryModals.tsx',
+    'src/components/koma/CampusGroupsAndOpenChat.tsx',
+  ];
+
+  for (const rel of komaFiles) {
+    const content = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+    assert.equal(content.includes('HeartSvg'), false, `${rel} must not contain HeartSvg`);
+    assert.equal(content.includes('♥'), false, `${rel} must not contain ♥ symbol`);
+  }
+
+  const komaChapter = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  assert.ok(komaChapter.includes('if (p.matched) return false;'), 'Connected profiles must be hidden from discovery feed');
+  assert.ok(komaChapter.includes('CampusGroupsAndOpenChat'), 'KomaTomoChapter must embed 3+ Campus Groups & Open Chat');
+
+  const bioGen = fs.readFileSync(path.join(repoRoot, 'src/lib/komaBioGenerator.ts'), 'utf8');
+  assert.ok(bioGen.includes('trimToAround500'), 'AI bio generator must target ~500 chars by default');
+
+  const manifestRaw = fs.readFileSync(path.join(repoRoot, 'public/manifest.webmanifest'), 'utf8');
+  const manifest = JSON.parse(manifestRaw);
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
+
+  const swRaw = fs.readFileSync(path.join(repoRoot, 'public/sw.js'), 'utf8');
+  assert.ok(swRaw.includes('/media/chat/'), 'Service worker must explicitly bypass private chat media');
+  assert.ok(swRaw.includes('/auth/'), 'Service worker must explicitly bypass auth routes');
+});

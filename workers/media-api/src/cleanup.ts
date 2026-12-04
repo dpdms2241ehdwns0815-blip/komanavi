@@ -1,0 +1,105 @@
+import { chunkKeysForDelete, deleteR2ObjectsViaS3 } from './r2Presign.ts';
+import type { BucketKind, MediaApiEnv, MediaAssetRow } from './types.ts';
+
+export interface CleanupStoreAdapter {
+  listOrphanAndDeletedAssets(cutoffIso: string, limit: number): Promise<MediaAssetRow[]>;
+  markAssetsPurged(ids: string[]): Promise<void>;
+}
+
+export interface CleanupSummary {
+  scanned: number;
+  purgedIds: number;
+  publicKeysDeleted: number;
+  privateKeysDeleted: number;
+  batches: number;
+}
+
+/**
+ * Weekly Cron Handler:
+ * 1) Finds `media_assets` where `(status = 'pending' AND created_at < now() - 24h) OR status = 'deleted'`
+ * 2) Groups object_key + thumb_key by bucket (`public` -> R2_MEDIA, `chat_private` -> R2_CHAT_PRIVATE)
+ * 3) Deletes objects in batches up to 1,000 keys (native R2 binding or S3 DeleteObjects API)
+ * 4) Updates rows to `status = 'purged'`
+ */
+export async function runWeeklyMediaCleanup(
+  env: MediaApiEnv,
+  store: CleanupStoreAdapter,
+  options?: { nowMs?: number; batchLimit?: number; fetcher?: typeof fetch }
+): Promise<CleanupSummary> {
+  const nowMs = options?.nowMs ?? Date.now();
+  const cutoffIso = new Date(nowMs - 24 * 3_600_000).toISOString();
+  const rows = await store.listOrphanAndDeletedAssets(cutoffIso, options?.batchLimit ?? 1000);
+
+  if (rows.length === 0) {
+    return {
+      scanned: 0,
+      purgedIds: 0,
+      publicKeysDeleted: 0,
+      privateKeysDeleted: 0,
+      batches: 0,
+    };
+  }
+
+  const keysByBucket: Record<BucketKind, string[]> = {
+    public: [],
+    chat_private: [],
+  };
+  for (const row of rows) {
+    const target = row.bucket_kind === 'chat_private' ? keysByBucket.chat_private : keysByBucket.public;
+    if (row.object_key) target.push(row.object_key);
+    if (row.thumb_key) target.push(row.thumb_key);
+  }
+
+  let batches = 0;
+  let publicKeysDeleted = 0;
+  let privateKeysDeleted = 0;
+
+  // Delete public media keys (R2_BUCKET_MEDIA)
+  const publicChunks = chunkKeysForDelete(keysByBucket.public, 1000);
+  for (const chunk of publicChunks) {
+    if (env.R2_MEDIA) {
+      await env.R2_MEDIA.delete(chunk);
+    } else {
+      await deleteR2ObjectsViaS3({
+        accountId: env.R2_ACCOUNT_ID,
+        accessKeyId: env.R2_ACCESS_KEY_ID,
+        secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+        bucket: env.R2_BUCKET_MEDIA,
+        keys: chunk,
+        fetcher: options?.fetcher,
+      });
+    }
+    batches += 1;
+    publicKeysDeleted += chunk.length;
+  }
+
+  // Delete private chat keys (R2_BUCKET_CHAT_PRIVATE)
+  const privateChunks = chunkKeysForDelete(keysByBucket.chat_private, 1000);
+  for (const chunk of privateChunks) {
+    if (env.R2_CHAT_PRIVATE) {
+      await env.R2_CHAT_PRIVATE.delete(chunk);
+    } else {
+      await deleteR2ObjectsViaS3({
+        accountId: env.R2_ACCOUNT_ID,
+        accessKeyId: env.R2_ACCESS_KEY_ID,
+        secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+        bucket: env.R2_BUCKET_CHAT_PRIVATE,
+        keys: chunk,
+        fetcher: options?.fetcher,
+      });
+    }
+    batches += 1;
+    privateKeysDeleted += chunk.length;
+  }
+
+  const ids = rows.map((r) => r.id);
+  await store.markAssetsPurged(ids);
+
+  return {
+    scanned: rows.length,
+    purgedIds: ids.length,
+    publicKeysDeleted,
+    privateKeysDeleted,
+    batches,
+  };
+}

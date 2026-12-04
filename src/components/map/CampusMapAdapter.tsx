@@ -30,6 +30,8 @@ export interface CampusMapAdapterProps {
   activePinId: string | null;
   provider?: MapProvider;
   pickerPin?: [number, number] | null;
+  freeZoom?: boolean;
+  initialZoom?: number;
   onMapClick?: (lat: number, lng: number) => void;
   onSelectPin: (pinId: string) => void;
   onEngineChange?: (engine: MapProvider) => void;
@@ -52,6 +54,10 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
   function CampusMapAdapter(props, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const leafletMapRef = useRef<import('leaflet').Map | null>(null);
+    const leafletModuleRef = useRef<typeof import('leaflet') | null>(null);
+    const circleLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
+    const pinsLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
+    const pickerLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
 
     const onSelectPinRef = useRef(props.onSelectPin);
     onSelectPinRef.current = props.onSelectPin;
@@ -59,6 +65,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     onMapClickRef.current = props.onMapClick;
     const onEngineChangeRef = useRef(props.onEngineChange);
     onEngineChangeRef.current = props.onEngineChange;
+
+    const latestPropsRef = useRef(props);
+    latestPropsRef.current = props;
 
     useEffect(() => {
       onEngineChangeRef.current?.('osm');
@@ -80,9 +89,68 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       []
     );
 
+    const syncPinsLayer = () => {
+      const L = leafletModuleRef.current;
+      const pinsLayer = pinsLayerRef.current;
+      if (!L || !pinsLayer) return;
+      pinsLayer.clearLayers();
+      const { locationSharing, pins, activePinId } = latestPropsRef.current;
+      if (!locationSharing) return;
+
+      for (const pin of pins) {
+        const isSel = pin.id === activePinId;
+        const doodle = DOODLE_LIST[((pin.doodleIdx % 35) + 35) % 35] ?? DOODLE_LIST[0];
+        const safeName = escapeHtmlAttr(pin.name);
+        const icon = L.divIcon({
+          className: 'komanavi-zone-marker',
+          html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-58%);cursor:pointer;">
+            <div style="width:32px;height:32px;border-radius:9999px;background:#ffffff;border:2px solid ${
+              isSel ? '#111111' : '#10B981'
+            };box-shadow:0 3px 8px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;">
+              <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${safeName}" style="width:24px;height:24px;object-fit:contain;" />
+            </div>
+            <div style="margin-top:3px;padding:1px 7px;border-radius:9999px;background:${
+              isSel ? '#111111' : '#ffffff'
+            };border:1px solid ${
+              isSel ? '#111111' : '#d4d4d8'
+            };font-size:10px;font-weight:700;color:${
+              isSel ? '#ffffff' : '#111111'
+            };white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.12);">${safeName}</div>
+          </div>`,
+          iconSize: [0, 0],
+        });
+
+        const marker = L.marker([pin.lat, pin.lng], { icon });
+        marker.on('click', () => {
+          onSelectPinRef.current(pin.id);
+        });
+        marker.addTo(pinsLayer);
+      }
+    };
+
+    const syncPickerLayer = () => {
+      const L = leafletModuleRef.current;
+      const pickerLayer = pickerLayerRef.current;
+      if (!L || !pickerLayer) return;
+      pickerLayer.clearLayers();
+      const { pickerPin } = latestPropsRef.current;
+      if (!pickerPin) return;
+
+      const pIcon = L.divIcon({
+        className: 'komanavi-picker-marker',
+        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;">
+          <div style="padding:3px 9px;border-radius:9999px;background:#111111;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">待ち合わせピン</div>
+          <div style="width:16px;height:16px;margin-top:3px;border-radius:9999px;background:#10B981;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>
+        </div>`,
+        iconSize: [0, 0],
+      });
+      L.marker(pickerPin, { icon: pIcon, interactive: false }).addTo(pickerLayer);
+    };
+
     const centerLat = props.center[0];
     const centerLng = props.center[1];
 
+    // Mount Leaflet once per center/radius change; overlay updates NEVER reset zoom!
     useEffect(() => {
       if (!containerRef.current) return;
       let disposed = false;
@@ -92,6 +160,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         try {
           const L = (await import('leaflet')).default;
           if (disposed || !containerRef.current) return;
+          leafletModuleRef.current = L;
 
           if (leafletMapRef.current) {
             leafletMapRef.current.remove();
@@ -105,15 +174,27 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             [centerLat - latDelta, centerLng - lngDelta],
             [centerLat + latDelta, centerLng + lngDelta]
           );
-          const minAllowedZoom = props.radiusMeters <= 500 ? 15 : props.radiusMeters <= 1000 ? 14 : 13;
+          const minAllowedZoom = props.freeZoom
+            ? 11
+            : props.radiusMeters <= 500
+              ? 15
+              : props.radiusMeters <= 1000
+                ? 14
+                : 13;
+          const startZoom = props.initialZoom ?? (props.freeZoom ? 16 : minAllowedZoom);
+          const startCenter: [number, number] =
+            props.freeZoom && props.pickerPin ? props.pickerPin : [centerLat, centerLng];
 
           const map = L.map(containerRef.current, {
-            center: [centerLat, centerLng],
-            zoom: minAllowedZoom,
+            center: startCenter,
+            zoom: startZoom,
             minZoom: minAllowedZoom,
-            maxZoom: 18,
-            maxBounds: campusBounds,
-            maxBoundsViscosity: 1.0,
+            maxZoom: 19,
+            maxBounds: props.freeZoom ? undefined : campusBounds,
+            maxBoundsViscosity: props.freeZoom ? 0 : 1.0,
+            scrollWheelZoom: true,
+            touchZoom: true,
+            doubleClickZoom: true,
             zoomControl: false,
             attributionControl: true,
           });
@@ -121,60 +202,26 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
           L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '© OpenStreetMap',
-            maxZoom: 18,
+            maxZoom: 19,
           }).addTo(map);
 
-          const outerCircleLayer = L.circle([centerLat, centerLng], {
+          const circleLayer = L.layerGroup().addTo(map);
+          const pinsLayer = L.layerGroup().addTo(map);
+          const pickerLayer = L.layerGroup().addTo(map);
+          circleLayerRef.current = circleLayer;
+          pinsLayerRef.current = pinsLayer;
+          pickerLayerRef.current = pickerLayer;
+
+          // Single circular campus radius ring only (500m / 1km / 1.5km)
+          L.circle([centerLat, centerLng], {
             radius: props.radiusMeters,
             color: '#111111',
             weight: 1.8,
             dashArray: '6 5',
             fillColor: '#10B981',
             fillOpacity: 0.05,
-          }).addTo(map);
-
-          if (props.locationSharing) {
-            for (const pin of props.pins) {
-              const isSel = pin.id === props.activePinId;
-              const doodle = DOODLE_LIST[((pin.doodleIdx % 35) + 35) % 35] ?? DOODLE_LIST[0];
-              const safeName = escapeHtmlAttr(pin.name);
-              const icon = L.divIcon({
-                className: 'komanavi-zone-marker',
-                html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-58%);cursor:pointer;">
-                  <div style="width:32px;height:32px;border-radius:9999px;background:#ffffff;border:2px solid ${
-                    isSel ? '#111111' : '#10B981'
-                  };box-shadow:0 3px 8px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-                    <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${safeName}" style="width:24px;height:24px;object-fit:contain;" />
-                  </div>
-                  <div style="margin-top:3px;padding:1px 7px;border-radius:9999px;background:${
-                    isSel ? '#111111' : '#ffffff'
-                  };border:1px solid ${
-                    isSel ? '#111111' : '#d4d4d8'
-                  };font-size:10px;font-weight:700;color:${
-                    isSel ? '#ffffff' : '#111111'
-                  };white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.12);">${safeName}</div>
-                </div>`,
-                iconSize: [0, 0],
-              });
-
-              const marker = L.marker([pin.lat, pin.lng], { icon }).addTo(map);
-              marker.on('click', () => {
-                onSelectPinRef.current(pin.id);
-              });
-            }
-          }
-
-          if (props.pickerPin) {
-            const pIcon = L.divIcon({
-              className: 'komanavi-picker-marker',
-              html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;">
-                <div style="padding:3px 9px;border-radius:9999px;background:#111111;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">待ち合わせピン</div>
-                <div style="width:16px;height:16px;margin-top:3px;border-radius:9999px;background:#10B981;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>
-              </div>`,
-              iconSize: [0, 0],
-            });
-            L.marker(props.pickerPin, { icon: pIcon }).addTo(map);
-          }
+            interactive: false,
+          }).addTo(circleLayer);
 
           if (props.onMapClick) {
             map.on('click', (ev) => {
@@ -182,7 +229,10 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             });
           }
 
-          map.fitBounds(outerCircleLayer.getBounds(), { padding: [22, 22] });
+          syncPinsLayer();
+          syncPickerLayer();
+
+          map.setView(startCenter, startZoom);
           invalidateTimer = setTimeout(() => {
             if (!disposed && leafletMapRef.current === map) {
               map.invalidateSize();
@@ -198,26 +248,32 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       return () => {
         disposed = true;
         if (invalidateTimer) clearTimeout(invalidateTimer);
+        circleLayerRef.current = null;
+        pinsLayerRef.current = null;
+        pickerLayerRef.current = null;
         if (leafletMapRef.current) {
           leafletMapRef.current.remove();
           leafletMapRef.current = null;
         }
       };
-    }, [
-      centerLat,
-      centerLng,
-      props.radiusMeters,
-      props.locationSharing,
-      props.pins,
-      props.activePinId,
-      props.pickerPin?.[0],
-      props.pickerPin?.[1],
-    ]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [centerLat, centerLng, props.radiusMeters]);
+
+    useEffect(() => {
+      syncPinsLayer();
+    }, [props.locationSharing, props.pins, props.activePinId]);
+
+    const pickerLat = props.pickerPin?.[0];
+    const pickerLng = props.pickerPin?.[1];
+    useEffect(() => {
+      syncPickerLayer();
+    }, [pickerLat, pickerLng]);
 
     return (
       <div
         ref={containerRef}
         data-map-provider="osm"
+        data-no-chapter-swipe="strict"
         className="komanavi-leaflet w-full h-full z-0"
         style={{
           backgroundImage:

@@ -27,9 +27,12 @@
     "@fontsource/noto-serif-jp": "^5.3.1",
     "@revenuecat/purchases-capacitor": "^9.2.1",
     "@supabase/supabase-js": "^2.46.1",
+    "@types/qrcode": "^1.5.6",
+    "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "next": "^15.1.0",
     "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

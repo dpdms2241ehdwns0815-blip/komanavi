@@ -20,18 +20,26 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
 
   if (customPhotoUrl) {
     return (
-      <div className={`${sizeClass} rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark shrink-0`}>
-        <img src={customPhotoUrl} alt="プロフィール写真" className="w-full h-full object-cover" />
+      <div className={`${sizeClass} aspect-square rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark shrink-0`}>
+        <img
+          src={customPhotoUrl}
+          alt="プロフィール写真"
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-cover"
+        />
       </div>
     );
   }
 
   return (
-    <div className={`${sizeClass} rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark flex items-center justify-center shrink-0`}>
+    <div className={`${sizeClass} aspect-square rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark flex items-center justify-center shrink-0`}>
       {!imgFailed ? (
         <img
           src={`/assets/doodles/doodle_${doodle.no}.png`}
           alt={`No.${doodle.no} ${doodle.name}`}
+          loading="lazy"
+          decoding="async"
           className="w-[88%] h-[88%] object-contain select-none"
           onError={() => setImgFailed(true)}
         />

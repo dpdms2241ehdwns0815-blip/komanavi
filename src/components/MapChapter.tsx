@@ -19,6 +19,7 @@ import {
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { UserAvatar } from '@/components/UserAvatar';
+import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import {
   CampusMapAdapter,
   resolveConfiguredMapProvider,
@@ -63,6 +64,7 @@ function formatRadiusLabel(meters: MapRadiusMeters): string {
 export function MapChapter(props: MapChapterProps) {
   const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
   const [livePings, setLivePings] = useState<LiveLocationPingRow[]>([]);
+  const campusChipDrag = useHorizontalDragScroll();
   const ownUniId = getUniversityId(props.uni);
 
   useEffect(() => {
@@ -70,7 +72,6 @@ export function MapChapter(props: MapChapterProps) {
     let cancelled = false;
     void fetchLiveV6DirectoryData(ownUniId).then((snap) => {
       if (cancelled) return;
-      // Strictly keep only campuses belonging to the user's own university
       setLiveCampuses(snap.campuses.filter((c) => c.university_id === ownUniId));
     });
     return () => {
@@ -133,7 +134,7 @@ export function MapChapter(props: MapChapterProps) {
   }, [liveCampuses, ownUniId, props.campusData]);
 
   const campusKeys = Object.keys(mergedCampusData);
-  const activeKey = mergedCampusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? '衣笠';
+  const activeKey = mergedCampusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? 'メイン';
   const baseCampusInfo = mergedCampusData[activeKey];
   const cInfo = useMemo(() => {
     if (!baseCampusInfo) return baseCampusInfo;
@@ -155,31 +156,39 @@ export function MapChapter(props: MapChapterProps) {
   }, [baseCampusInfo, livePings, props.userId]);
 
   const configuredProvider = resolveConfiguredMapProvider();
-  const [selectedPinId, setSelectedPinId] = useState<string | null>(cInfo?.pins[0]?.id ?? null);
-  const [statusCardExpanded, setStatusCardExpanded] = useState(true);
+  // On initial entry, show the Friends List first; tapping a friend opens their Memo card
+  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+  const [friendSearch, setFriendSearch] = useState('');
   const [mapEngine, setMapEngine] = useState<MapProvider>(configuredProvider);
-  const [geofenceSnap, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
+  const [, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
     insideSpace: true,
     distanceMeters: null,
     nativeBackgroundCapable: false,
-    statusText: '公開スペース入域中のみ自動で位置表示',
+    statusText: '公開範囲内のみ自動で位置表示',
   });
 
   const mapAdapterRef = useRef<CampusMapAdapterHandle | null>(null);
 
-  const activePin = props.locationSharing
-    ? cInfo?.pins.find((p) => p.id === selectedPinId) ?? cInfo?.pins[0] ?? null
-    : null;
+  const visiblePins = useMemo(() => {
+    const list = cInfo?.pins ?? [];
+    const q = friendSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((p) => `${p.name} ${p.sub}`.toLowerCase().includes(q));
+  }, [cInfo?.pins, friendSearch]);
 
-  const matchedFriendNote = activePin
-    ? (props.friendNotes ?? []).find(
-        (fn) => fn.threadId === activePin.threadId || fn.name === activePin.name
-      ) ?? null
-    : null;
+  const activePin =
+    props.locationSharing && selectedPinId
+      ? (cInfo?.pins ?? []).find((p) => p.id === selectedPinId) ?? null
+      : null;
+
+  const findFriendMemoText = (threadId: string, name: string, fallbackSub: string) => {
+    const fn = (props.friendNotes ?? []).find((x) => x.threadId === threadId || x.name === name);
+    if (fn?.text) return { text: fn.text, remaining: fn.remaining };
+    return { text: fallbackSub || `${activeKey}周辺にいます`, remaining: null };
+  };
 
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
 
-  // Anchor strictly on the campus center coordinate with exact radius (500m / 1km / 1.5km)
   const outerCircle = useMemo(() => {
     if (!cInfo) return null;
     const base = computeCampusOuterCircle(cInfo.boundary, props.radiusMeters, 72);
@@ -190,7 +199,6 @@ export function MapChapter(props: MapChapterProps) {
     };
   }, [cInfo, props.radiusMeters]);
 
-  // Fetch + Realtime subscribe to live campus location pings
   useEffect(() => {
     if (!isSupabaseConfigured || !props.locationSharing || !activeKey) return;
     let cancelled = false;
@@ -208,38 +216,61 @@ export function MapChapter(props: MapChapterProps) {
     };
   }, [ownUniId, activeKey, props.locationSharing]);
 
-  // Geofence watch + automatic upsert/clear of own location ping
+  const lastGeofenceSnapRef = useRef<{ inside: boolean; dist: number | null }>({ inside: true, dist: null });
+  const lastRemotePingAtRef = useRef<number>(0);
+  const sentClearPingRef = useRef<boolean>(false);
+
+  const watchCenterLat = outerCircle?.center[0] ?? null;
+  const watchCenterLng = outerCircle?.center[1] ?? null;
+
   useEffect(() => {
-    if (!props.locationSharing || !outerCircle) return;
+    if (!props.locationSharing || watchCenterLat === null || watchCenterLng === null) return;
     const activeUid = props.userId || '';
     return startCampusGeofenceWatch({
       enabled: props.locationSharing,
-      centerLat: outerCircle.center[0],
-      centerLng: outerCircle.center[1],
+      centerLat: watchCenterLat,
+      centerLng: watchCenterLng,
       totalRadiusMeters: props.radiusMeters,
       onUpdate: (snap) => {
-        setGeofenceSnap(snap);
-        if (!activeUid) return;
+        const prev = lastGeofenceSnapRef.current;
+        const distChanged =
+          snap.distanceMeters === null
+            ? prev.dist !== null
+            : prev.dist === null || Math.abs(snap.distanceMeters - prev.dist) >= 35;
+        if (snap.insideSpace !== prev.inside || distChanged) {
+          lastGeofenceSnapRef.current = { inside: snap.insideSpace, dist: snap.distanceMeters };
+          setGeofenceSnap(snap);
+        }
+        if (!activeUid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activeUid)) {
+          return;
+        }
+        const now = Date.now();
         if (snap.insideSpace && typeof snap.lat === 'number' && typeof snap.lng === 'number') {
-          void upsertCampusLocationPing({
-            userId: activeUid,
-            universityId: ownUniId,
-            campusName: activeKey,
-            nickname: props.nickname || '学生',
-            doodleIdx: props.doodleIdx ?? 0,
-            lat: snap.lat,
-            lng: snap.lng,
-            radiusMeters: props.radiusMeters,
-            statusText: props.myStatusText,
-          });
-        } else if (!snap.insideSpace) {
+          sentClearPingRef.current = false;
+          if (now - lastRemotePingAtRef.current >= 20_000) {
+            lastRemotePingAtRef.current = now;
+            void upsertCampusLocationPing({
+              userId: activeUid,
+              universityId: ownUniId,
+              campusName: activeKey,
+              nickname: props.nickname || '学生',
+              doodleIdx: props.doodleIdx ?? 0,
+              lat: snap.lat,
+              lng: snap.lng,
+              radiusMeters: props.radiusMeters,
+              statusText: props.myStatusText,
+            });
+          }
+        } else if (!snap.insideSpace && !sentClearPingRef.current) {
+          sentClearPingRef.current = true;
           void clearCampusLocationPing(activeUid);
         }
       },
     });
   }, [
     props.locationSharing,
-    outerCircle,
+    watchCenterLat,
+    watchCenterLng,
     props.radiusMeters,
     props.userId,
     props.nickname,
@@ -275,21 +306,23 @@ export function MapChapter(props: MapChapterProps) {
           doodleIdx={props.doodleIdx ?? 0}
           customPhotoUrl={props.customPhotoUrl ?? null}
           badge="マップ"
-          text="位置共有ONでキャンパス周辺の友だちを表示します。アイコンをタップすると状態メッセージを見られます。"
+          text="位置共有ONでキャンパス周辺の友だちを表示します。友だちを選ぶとメモを確認できます。"
           onDismiss={props.onDismissTip}
         />
       )}
 
-      {/* Campus Switcher + Perimeter Distance Switcher */}
+      {/* Campus Switcher + Perimeter Distance Switcher (500m / 1km / 1.5km) */}
       <div className="px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7] overflow-x-auto no-scrollbar">
+        <div
+          {...campusChipDrag.handlers}
+          className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7] overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
+        >
           {campusKeys.map((camp) => (
             <button
               key={camp}
               onClick={() => {
                 props.onSelectCampus(camp);
-                setSelectedPinId(mergedCampusData[camp]?.pins[0]?.id ?? null);
-                setStatusCardExpanded(true);
+                setSelectedPinId(null);
               }}
               className={`px-2.5 py-1 rounded-xl text-[11px] font-bold smooth-tap shrink-0 ${
                 activeKey === camp ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
@@ -319,7 +352,27 @@ export function MapChapter(props: MapChapterProps) {
         </div>
       </div>
 
-      {/* Interactive Map Canvas via CampusMapAdapter (OpenStreetMap / Leaflet) */}
+      {/* Friend Search Bar */}
+      <div className="px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center gap-1.5 shrink-0">
+        <input
+          type="text"
+          value={friendSearch}
+          onChange={(e) => setFriendSearch(e.target.value)}
+          placeholder="友だち名で検索"
+          className="flex-1 min-w-0 bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+        />
+        {friendSearch.trim() && (
+          <button
+            type="button"
+            onClick={() => setFriendSearch('')}
+            className="px-2.5 py-1.5 rounded-xl bg-[#F4F4F5] text-[#52525B] text-[11px] font-bold shrink-0"
+          >
+            クリア
+          </button>
+        )}
+      </div>
+
+      {/* Interactive Map Canvas */}
       <div
         data-no-chapter-swipe="strict"
         style={{ touchAction: 'none' }}
@@ -334,19 +387,39 @@ export function MapChapter(props: MapChapterProps) {
             campusEdgeRadiusMeters={outerCircle.campusEdgeRadiusMeters}
             radiusMeters={props.radiusMeters}
             locationSharing={props.locationSharing}
-            pins={cInfo.pins}
+            pins={visiblePins}
             activePinId={activePin?.id ?? null}
+            pickerPin={null}
             onSelectPin={(pinId) => {
               setSelectedPinId(pinId);
-              setStatusCardExpanded(true);
+              const found = cInfo.pins.find((p) => p.id === pinId);
+              if (found) {
+                mapAdapterRef.current?.panTo(found.lat, found.lng);
+              }
             }}
             onEngineChange={setMapEngine}
           />
         )}
 
-        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] px-3.5 py-1.5 rounded-full bg-[#FFFFFF]/92 backdrop-blur-md border border-[#E4E4E7] inline-flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#111111] shadow-sm whitespace-nowrap">
+        {/* Transparent Left/Right Edge Rails for Deliberate Edge-to-Edge Chapter Swiping */}
+        <div
+          data-map-edge-swipe="left"
+          aria-hidden="true"
+          style={{ touchAction: 'pan-y' }}
+          className="absolute left-0 top-0 bottom-0 w-9 z-[415]"
+        />
+        <div
+          data-map-edge-swipe="right"
+          aria-hidden="true"
+          style={{ touchAction: 'pan-y' }}
+          className="absolute right-0 top-0 bottom-0 w-9 z-[415]"
+        />
+
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] px-3.5 py-1.5 rounded-full bg-[#FFFFFF]/96 border border-[#E4E4E7] inline-flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#111111] shadow-sm whitespace-nowrap">
           <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
-          <span>{activeKey}中心 · 半径{radiusLabel}</span>
+          <span>
+            {activeKey} · 半径{radiusLabel}
+          </span>
         </div>
 
         {mapEngine === 'osm' && (
@@ -371,96 +444,68 @@ export function MapChapter(props: MapChapterProps) {
         )}
 
         {!props.locationSharing ? (
-          <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[400] p-4 rounded-2xl bg-[#FFFFFF]/94 backdrop-blur-md border border-[#E4E4E7] text-center shadow-sm anim-pop">
+          <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[400] p-4 rounded-2xl bg-[#FFFFFF]/96 border border-[#E4E4E7] text-center shadow-sm anim-pop">
             <div className="text-[12.5px] font-bold text-[#111111]">位置共有がOFFになっています</div>
             <div className="text-[11px] text-[#71717A] mt-0.5 leading-[1.6]">
               位置共有をONにするとキャンパス中心から半径{radiusLabel}圏内の友だちが表示されます
             </div>
           </div>
-        ) : (
-          <div className="absolute bottom-3 left-3 right-3 z-[400] space-y-2">
-            {cInfo && cInfo.pins.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                {cInfo.pins.map((pin) => {
-                  const isSel = activePin?.id === pin.id;
-                  return (
-                    <button
-                      key={pin.id}
-                      onClick={() => {
-                        setSelectedPinId(pin.id);
-                        setStatusCardExpanded(true);
-                        mapAdapterRef.current?.panTo(pin.lat, pin.lng);
-                      }}
-                      className={`px-2.5 py-1 rounded-full border text-[10.5px] font-semibold shrink-0 inline-flex items-center gap-1.5 shadow-sm smooth-tap ${
-                        isSel
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FFFFFF]/95 border-[#E4E4E7] text-[#111111]'
-                      }`}
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                      <span>{pin.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {activePin && (
-              <div
-                data-allow-chapter-swipe="true"
-                style={{ touchAction: 'pan-y' }}
-                className="p-3.5 rounded-3xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E4E4E7] shadow-[0_10px_28px_-10px_rgba(17,17,17,0.14)] space-y-2.5 anim-pop"
-              >
-                <div className="flex items-center justify-between gap-2.5">
+        ) : activePin ? (
+          <div className="absolute bottom-3 left-3 right-3 z-[400]">
+            {(() => {
+              const memoInfo = findFriendMemoText(activePin.threadId, activePin.name, activePin.sub);
+              return (
+                <div
+                  data-allow-chapter-swipe="true"
+                  style={{ touchAction: 'pan-y' }}
+                  className="relative p-3 rounded-2xl bg-[#FFFFFF]/96 border border-[#E4E4E7] shadow-[0_10px_24px_-10px_rgba(17,17,17,0.16)] space-y-2 anim-pop"
+                >
                   <button
                     type="button"
-                    onClick={() => setStatusCardExpanded((v) => !v)}
-                    className="flex items-center gap-3 min-w-0 text-left flex-1 smooth-tap"
+                    aria-label="閉じる"
+                    onClick={() => setSelectedPinId(null)}
+                    className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] text-[11px] font-bold flex items-center justify-center smooth-tap"
                   >
-                    <UserAvatar doodleIdx={activePin.doodleIdx} sizeClass="w-11 h-11" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[13.5px] font-bold text-[#111111] truncate">{activePin.name}</span>
-                        <span className="text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#111111] shrink-0">
-                          現在地ピン
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#71717A] truncate mt-0.5">
-                        {activePin.sub} · {activeKey}エリア
-                      </div>
-                    </div>
+                    ✕
                   </button>
-                  <button
-                    onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name, activeKey)}
-                    className="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
-                  >
-                    合流メッセージ ›
-                  </button>
-                </div>
-                <div className="px-2.5 py-1 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-[10px] text-[#71717A]">
-                  <span>🛡️ {geofenceSnap.statusText}</span>
-                  <span className="font-num font-semibold text-[#111111] shrink-0">公開半径 {radiusLabel}</span>
-                </div>
 
-                {statusCardExpanded && (
-                  <div className="px-3 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[11.5px] anim-fade">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-[9.5px] font-bold text-[#71717A]">状態メッセージ</div>
-                      <div className="font-semibold text-[#111111] leading-[1.5]">
-                        {matchedFriendNote ? matchedFriendNote.text : `${activeKey}エリア周辺にいます`}
+                  <div className="flex items-center justify-between gap-2 pr-7">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <UserAvatar doodleIdx={activePin.doodleIdx} sizeClass="w-9 h-9" />
+                      <div className="min-w-0">
+                        <div className="text-[12.5px] font-bold text-[#111111] truncate">{activePin.name}</div>
+                        <div className="text-[10px] text-[#71717A] truncate">
+                          {activePin.sub} · {activeKey}
+                        </div>
                       </div>
                     </div>
-                    {matchedFriendNote && (
-                      <span className="font-num text-[10px] font-semibold text-[#71717A] shrink-0">
-                        残{matchedFriendNote.remaining}m
+                    <button
+                      type="button"
+                      onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name)}
+                      className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
+                    >
+                      メッセージを送る
+                    </button>
+                  </div>
+
+                  <div className="px-2.5 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[11px]">
+                    <div className="min-w-0 flex items-center gap-1.5">
+                      <span className="text-[9.5px] font-bold text-[#71717A] shrink-0">メモ</span>
+                      <span className="font-semibold text-[#111111] truncate">
+                        {memoInfo.text}
+                      </span>
+                    </div>
+                    {memoInfo.remaining !== null && (
+                      <span className="font-num text-[9.5px] font-semibold text-[#71717A] shrink-0">
+                        残{memoInfo.remaining}m
                       </span>
                     )}
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              );
+            })()}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

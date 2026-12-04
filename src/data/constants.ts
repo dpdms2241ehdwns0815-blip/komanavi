@@ -109,7 +109,7 @@ export const COURSE_CATEGORIES: CourseCategory[] = ['教養', '外国語', '専�
 
 export const GPA_SCALES: Record<GpaScaleId, { label: string; max: number; grades: { label: GradeLabel; pts: number | null }[] }> = {
   '5.0': {
-    label: '5.0制 · 立命館型',
+    label: '5.0制 · 5段階評価',
     max: 5.0,
     grades: [
       { label: 'A+', pts: 5.0 },
@@ -191,7 +191,7 @@ export const KONOMI_CARD_CATALOG = [
   'カフェ巡り・珈琲',
   'インディーズ・邦ロック',
   '映画・深夜アニメ',
-  '京都・街歩き散歩',
+  '街歩き・路地裏散歩',
   '海外旅行・留学志向',
   '筋トレ・スポーツ観戦',
   '写真・フィルムカメラ',
@@ -212,7 +212,7 @@ export const KONOMI_CARD_CATALOG = [
 
 export const KOMA_PURPOSE_BADGES = [
   '友だち探し',
-  '恋活・マッチング',
+  'ゼミ・研究仲間',
   'ごはん・カフェ仲間',
   'テスト勉強仲間',
   '趣味・サークル仲間',
@@ -232,12 +232,12 @@ export const BLOOD_TYPE_OPTIONS = ['A型', 'B型', 'O型', 'AB型', '不明'] as
 export const FLEA_MEETUP_SPOTS = ['正門前', '図書館エントランス', '生協・購買前', '中央ラウンジ'] as const;
 
 export const UNIVERSAL_STATUS_NOTE_PRESETS = [
-  'いま暇してる ☕',
-  '作業・勉強集中モード 🎧',
-  '誰かおしゃべりしよ 💬',
-  'ごはん・カフェ行きたい 🍽️',
-  '眠い…ちょっと休憩中 🫧',
-  '移動中・お散歩なう 🚶',
+  'いま暇してる',
+  '作業・勉強集中モード',
+  '誰かおしゃべりしよ',
+  'ごはん・カフェ行きたい',
+  '眠い…ちょっと休憩中',
+  '移動中・お散歩なう',
 ] as const;
 
 export const HEIGHT_OPTIONS = [

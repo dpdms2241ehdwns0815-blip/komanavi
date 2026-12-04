@@ -25,8 +25,8 @@ const DEFAULT_FEEDS: FeedSource[] = [
 
 function extractNoticesFromXml(
   xml: string
-): Array<{ title: string; link: string; noticeType: 'cancelled' | 'makeup' | 'room_change' }> {
-  const items: Array<{ title: string; link: string; noticeType: 'cancelled' | 'makeup' | 'room_change' }> = [];
+): Array<{ title: string; link: string; noticeType: 'cancelled' | 'makeup' | 'room_change' | 'academic' }> {
+  const items: Array<{ title: string; link: string; noticeType: 'cancelled' | 'makeup' | 'room_change' | 'academic' }> = [];
   const itemMatches = xml.matchAll(/<item[\s\S]*?<\/item>/gi);
   for (const m of itemMatches) {
     const block = m[0];
@@ -39,6 +39,8 @@ function extractNoticesFromXml(
       items.push({ title, link, noticeType: 'makeup' });
     } else if (title.includes('教室変更')) {
       items.push({ title, link, noticeType: 'room_change' });
+    } else if (/(履修|定期試験|期末試験|休校|警報|学事|奨学金|教務)/.test(title)) {
+      items.push({ title, link, noticeType: 'academic' });
     }
   }
   return items;

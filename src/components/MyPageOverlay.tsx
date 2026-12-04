@@ -1,17 +1,20 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import jsQR from 'jsqr';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { GEMINI_FREE_KEY_URL, USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
 import { loadLocalReviewRewardStatus } from '@/lib/iapService';
-import { isMasterUniversityEmail } from '@/lib/komanaviService';
+import { isMasterUniversityEmail, submitSupportTicket } from '@/lib/komanaviService';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar } from '@/components/UserAvatar';
+import { AppIcon } from '@/components/AppIcon';
 import type { AccountRoleMode, ByokAiProvider, FontPresetId, ThemeMode, UniversityName } from '@/types/komanavi';
 
 interface RankSheetProps {
@@ -39,8 +42,8 @@ export function RankSheet({
 
   return (
     <div className="absolute inset-0 z-40">
-      <div onClick={onClose} className="absolute inset-0 bg-[#111111]/25 backdrop-blur-[1px]" />
-      <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 max-h-[85%] overflow-y-auto no-scrollbar anim-up will-change-transform">
+      <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+      <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 max-h-[85%] overflow-y-auto no-scrollbar anim-up">
         <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -88,7 +91,7 @@ export function RankSheet({
                 : lastRankDelta === 'demoted'
                   ? '▼ 他学生の活動増・未活動により自動降格しました'
                   : rankData.demotionRisk
-                    ? `⚠️ 降格ラインまで余裕 ${rankData.demotionMarginPct}%`
+                    ? `要注意: 降格ラインまで余裕 ${rankData.demotionMarginPct}%`
                     : `維持ライン余裕 +${rankData.demotionMarginPct}%`}
             </span>
           </div>
@@ -183,36 +186,40 @@ interface MyPageOverlayProps {
   onStartInteractiveTutorial?: () => void;
 }
 
-function buildQrMatrix(seedStr: string): boolean[][] {
-  const size = 15;
-  const grid = Array.from({ length: size }, () => Array<boolean>(size).fill(false));
-  const drawFinder = (r0: number, c0: number) => {
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 5; c++) {
-        const edge = r === 0 || r === 4 || c === 0 || c === 4;
-        const center = r === 2 && c === 2;
-        grid[r0 + r][c0 + c] = edge || center;
+function buildInviteLinkUrl(params: { nickname: string; uni: string; faculty: string }): string {
+  const payload = `${encodeURIComponent(params.nickname || 'コマナビ生')}|${encodeURIComponent(params.uni)}|${encodeURIComponent(params.faculty || '')}`;
+  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://komanavi.jp';
+  return `${origin}/?add_friend=${encodeURIComponent(payload)}`;
+}
+
+function parseFriendInvitePayload(rawText: string): { name: string; uni?: string; faculty?: string } | null {
+  const raw = rawText.trim();
+  if (!raw) return null;
+  try {
+    if (raw.includes('add_friend=')) {
+      const url = new URL(raw.startsWith('http') ? raw : `https://komanavi.jp/${raw.replace(/^\/+/, '')}`);
+      const token = url.searchParams.get('add_friend');
+      if (token) {
+        const [n, u, f] = decodeURIComponent(token).split('|');
+        return {
+          name: decodeURIComponent(n || 'QR友だち'),
+          uni: u ? decodeURIComponent(u) : undefined,
+          faculty: f ? decodeURIComponent(f) : undefined,
+        };
       }
     }
-  };
-  drawFinder(0, 0);
-  drawFinder(0, size - 5);
-  drawFinder(size - 5, 0);
-  let hash = 2166136261;
-  for (let i = 0; i < seedStr.length; i++) {
-    hash ^= seedStr.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+  } catch {
+    // try legacy token format silently
   }
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const inFinder = (r < 6 && c < 6) || (r < 6 && c >= size - 6) || (r >= size - 6 && c < 6);
-      if (!inFinder) {
-        hash = Math.imul(hash ^ (r * 31 + c), 16777619);
-        grid[r][c] = (hash >>> 0) % 2 === 0;
-      }
-    }
+  const legacy = raw.match(/^KOMANAVI-FRIEND:([^:]+)(?::([^:]*))?(?::(.*))?$/i);
+  if (legacy) {
+    return {
+      name: decodeURIComponent(legacy[1] || 'QR友だち'),
+      uni: legacy[2] ? decodeURIComponent(legacy[2]) : undefined,
+      faculty: legacy[3] ? decodeURIComponent(legacy[3]) : undefined,
+    };
   }
-  return grid;
+  return null;
 }
 
 export function MyPageOverlay(props: MyPageOverlayProps) {
@@ -221,25 +228,128 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
-  const [qrCodeInput, setQrCodeInput] = useState('');
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qrCameraOn, setQrCameraOn] = useState(false);
+  const [qrLinkInput, setQrLinkInput] = useState('');
   const [qrScanStatus, setQrScanStatus] = useState<string | null>(null);
+  const qrVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [showRoleReverifyModal, setShowRoleReverifyModal] = useState(false);
+  const [roleReverifyNote, setRoleReverifyNote] = useState('');
+  const [showSupportModal, setShowSupportModal] = useState(false);
+  const [supportCategory, setSupportCategory] = useState<'bug' | 'feature' | 'account' | 'other'>('bug');
+  const [supportSubject, setSupportSubject] = useState('');
+  const [supportDetail, setSupportDetail] = useState('');
+  const [supportDone, setSupportDone] = useState<string | null>(null);
   const [highlightByok, setHighlightByok] = useState(false);
   const byokSectionRef = useRef<HTMLDivElement | null>(null);
 
   useOverlayLock(confirmLogout, () => setConfirmLogout(false));
   useOverlayLock(confirmDelete, () => setConfirmDelete(false));
-  useOverlayLock(showQrModal, () => setShowQrModal(false));
+  useOverlayLock(showQrModal, () => {
+    setQrCameraOn(false);
+    setShowQrModal(false);
+  });
+  useOverlayLock(showRoleReverifyModal, () => setShowRoleReverifyModal(false));
+  useOverlayLock(showSupportModal, () => setShowSupportModal(false));
+
+  const inviteUrl = buildInviteLinkUrl({
+    nickname: props.nickname || 'コマナビ生',
+    uni: props.uni,
+    faculty: props.faculty || '',
+  });
+
+  useEffect(() => {
+    if (!showQrModal) return;
+    let cancelled = false;
+    void QRCode.toDataURL(inviteUrl, {
+      width: 320,
+      margin: 2,
+      errorCorrectionLevel: 'H',
+      color: { dark: '#111111', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showQrModal, inviteUrl]);
+
+  useEffect(() => {
+    if (!qrCameraOn || !showQrModal) return;
+    let disposed = false;
+    let stream: MediaStream | null = null;
+    let rafId = 0;
+
+    const startScan = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          setQrScanStatus('この環境ではライブカメラQRスキャンに非対応です。「QR画像読取」をご利用ください。');
+          setQrCameraOn(false);
+          return;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        if (disposed || !qrVideoRef.current) return;
+        qrVideoRef.current.srcObject = stream;
+        await qrVideoRef.current.play();
+
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+        const tick = () => {
+          if (disposed) return;
+          const v = qrVideoRef.current;
+          if (v && v.readyState >= 2 && v.videoWidth > 0 && ctx) {
+            canvas.width = v.videoWidth;
+            canvas.height = v.videoHeight;
+            ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+            if (decoded?.data) {
+              const parsed = parseFriendInvitePayload(decoded.data);
+              if (parsed) {
+                setQrCameraOn(false);
+                props.onQrFriendAdded(parsed);
+                setQrScanStatus(`✓ ${parsed.name}さんを友だち追加しました`);
+                setShowQrModal(false);
+                return;
+              }
+            }
+          }
+          rafId = window.requestAnimationFrame(tick);
+        };
+        rafId = window.requestAnimationFrame(tick);
+      } catch {
+        setQrScanStatus('カメラを起動できませんでした。権限を確認するか「QR画像読取」をご利用ください。');
+        setQrCameraOn(false);
+      }
+    };
+
+    void startScan();
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qrCameraOn, showQrModal]);
 
   useEffect(() => {
     if (props.focusSection !== 'byok') return;
     const t = setTimeout(() => {
-      byokSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      byokSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       setHighlightByok(true);
-    }, 80);
+    }, 120);
     const t2 = setTimeout(() => {
       setHighlightByok(false);
       props.onClearFocusSection?.();
-    }, 2400);
+    }, 3000);
     return () => {
       clearTimeout(t);
       clearTimeout(t2);
@@ -610,21 +720,17 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             {/* #9 Promotion / Alumni Role Separation Preview */}
           <div className="p-3.5 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[13px] font-semibold text-[#111111]">在学生 / OB・OG 分離モード</div>
+              <div className="text-[13px] font-semibold text-[#111111]">利用区分（エブリタイム分離基準）</div>
               <div className="text-[10.5px] text-[#71717A]">
-                在学生 / OB・OG切替
+                現在: <span className="font-bold text-[#111111]">{props.accountRoleMode === 'obog' ? 'OB・OG（卒業生）' : '在学生'}</span> · 1タップ変更ロック中
               </div>
             </div>
             <button
               type="button"
-              onClick={props.onToggleAccountRoleMode}
-              className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                props.accountRoleMode === 'obog'
-                  ? 'bg-[#111111] text-[#FFFFFF]'
-                  : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]'
-              }`}
+              onClick={() => setShowRoleReverifyModal(true)}
+              className="px-3 py-1.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[10.5px] font-bold shrink-0 hover:border-[#111111] smooth-tap"
             >
-              {props.accountRoleMode === 'obog' ? 'OB/OG' : '在学生'}
+              再認証で区分変更
             </button>
           </div>
           <div className="p-3.5 flex items-center justify-between gap-3">
@@ -728,21 +834,20 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
 
         <div className="rounded-2xl border border-[#E4E4E7] divide-y divide-[#E4E4E7] bg-[#FFFFFF] text-[13px]">
-          {isMasterUniversityEmail(verifiedEmail) && props.onOpenAdminModeration && (
-            <button
-              type="button"
-              onClick={props.onOpenAdminModeration}
-              className="w-full px-4 py-3 flex items-center justify-between text-left bg-[#FAFAFA] hover:bg-[#F4F4F5]"
-            >
-              <div>
-                <div className="font-bold text-[#111111]">🛡️ 運営モデレーション · 本人確認・商用化チェック</div>
-                <div className="text-[10px] text-[#71717A]">
-                  マスター管理者専用コンソール（AI審査通過キュー・規約フラグ確認）
-                </div>
-              </div>
-              <span className="text-[#111111] font-bold">›</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setSupportDone(null);
+              setShowSupportModal(true);
+            }}
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]"
+          >
+            <div>
+              <div className="font-semibold text-[#111111]">お問い合わせ・バグ報告</div>
+              <div className="text-[10px] text-[#71717A]">不具合報告・改善要望を運営へ直接送信</div>
+            </div>
+            <span className="text-[#71717A]">›</span>
+          </button>
           {(props.onStartInteractiveTutorial || props.onReplayTutorial) && (
             <button
               type="button"
@@ -867,48 +972,98 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
       {showQrModal && (
         <div className="absolute inset-0 z-50">
-          <div onClick={() => setShowQrModal(false)} className="absolute inset-0 bg-[#111111]/30" />
+          <div
+            onClick={() => {
+              setQrCameraOn(false);
+              setShowQrModal(false);
+            }}
+            className="absolute inset-0 bg-[#111111]/30"
+          />
           <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 bg-[#FFFFFF] rounded-3xl p-5 border border-[#E4E4E7] shadow-lg text-center space-y-3 max-h-[86dvh] overflow-y-auto no-scrollbar">
             <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-bold text-[#111111]">マイQRコード · 友だち交換</h3>
-              <button onClick={() => setShowQrModal(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
+              <div className="text-left">
+                <h3 className="text-[15px] font-bold text-[#111111]">KomaNavi ブランドQR · 友だち交換</h3>
+                <p className="text-[10px] text-[#71717A]">iOS Safari / Android 標準カメラ＆画像読取対応</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setQrCameraOn(false);
+                  setShowQrModal(false);
+                }}
+                className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+              >
                 ✕
               </button>
             </div>
-            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] inline-block">
-              <svg viewBox="0 0 15 15" className="w-32 h-32 mx-auto">
-                {buildQrMatrix(`${props.uni}:${props.nickname}:${props.faculty}`).map((row, r) =>
-                  row.map((on, c) =>
-                    on ? <rect key={`${r}-${c}`} x={c} y={r} width={0.92} height={0.92} rx={0.18} fill="#111111" /> : null
-                  )
-                )}
-              </svg>
-            </div>
-            <div>
-              <div className="text-[13px] font-bold text-[#111111]">{props.nickname || 'ゲスト'}</div>
-              <div className="text-[11px] text-[#71717A]">
-                {props.uni} · {props.faculty} {props.year}
-              </div>
-            </div>
 
-            <div className="flex gap-1.5">
+            {qrCameraOn ? (
+              <div className="rounded-2xl overflow-hidden border border-[#111111] bg-[#111111] relative">
+                <video ref={qrVideoRef} playsInline muted className="w-full h-52 object-cover" />
+                <div className="p-2 bg-[#111111] text-[#FFFFFF] text-[10.5px] flex items-center justify-between">
+                  <span>相手のQRコードを枠内に映してください</span>
+                  <button
+                    type="button"
+                    onClick={() => setQrCameraOn(false)}
+                    className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] text-[#111111] font-bold"
+                  >
+                    停止
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 rounded-3xl bg-[#111111] text-[#FFFFFF] inline-flex flex-col items-center gap-2 shadow-sm">
+                <div className="relative p-2.5 rounded-2xl bg-[#FFFFFF]">
+                  {qrDataUrl ? (
+                    <img src={qrDataUrl} alt="KomaNavi マイQRコード" className="w-36 h-36 block" />
+                  ) : (
+                    <div className="w-36 h-36 flex items-center justify-center text-[11px] text-[#71717A]">生成中...</div>
+                  )}
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="w-8 h-8 rounded-xl bg-[#111111] border-2 border-[#FFFFFF] flex items-center justify-center font-bold text-[13px] text-[#FFFFFF] shadow">
+                      K
+                    </div>
+                  </div>
+                </div>
+                <div className="text-center">
+                  <div className="text-[13px] font-bold text-[#FFFFFF]">{props.nickname || 'ゲスト'}</div>
+                  <div className="text-[10.5px] text-[#D4D4D8]">
+                    {props.uni} · {props.faculty} {props.year}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={async () => {
-                  const friendCode = `KOMANAVI-FRIEND:${encodeURIComponent(props.nickname || 'コマナビ生')}:${encodeURIComponent(props.uni)}:${encodeURIComponent(props.faculty || '')}`;
                   try {
-                    await navigator.clipboard.writeText(friendCode);
-                    setQrScanStatus('自分の友だち追加コードをコピーしました');
+                    await navigator.clipboard.writeText(inviteUrl);
+                    setQrScanStatus('短縮招待リンクをコピーしました');
                   } catch {
-                    setQrScanStatus(friendCode);
+                    setQrScanStatus('招待リンクの準備ができました');
                   }
                 }}
-                className="flex-1 py-2 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111]"
+                className="py-2 px-2 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] inline-flex items-center justify-center gap-1"
               >
-                📋 コードをコピー
+                <AppIcon name="link" className="w-3 h-3" />
+                <span>招待リンク</span>
               </button>
-              <label className="flex-1 py-2 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] cursor-pointer">
-                📷 QR画像読取
+              <button
+                type="button"
+                onClick={() => {
+                  setQrScanStatus(null);
+                  setQrCameraOn((v) => !v);
+                }}
+                className="py-2 px-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold inline-flex items-center justify-center gap-1"
+              >
+                <AppIcon name="camera" className="w-3 h-3" />
+                <span>{qrCameraOn ? '閉じる' : 'カメラ読取'}</span>
+              </button>
+              <label className="py-2 px-2 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] cursor-pointer flex items-center justify-center gap-1">
+                <AppIcon name="image" className="w-3 h-3" />
+                <span>画像から</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -918,25 +1073,49 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     e.target.value = '';
                     if (!file) return;
                     try {
-                      const BD = (window as unknown as {
-                        BarcodeDetector?: new (opts: { formats: string[] }) => {
-                          detect: (bmp: ImageBitmap) => Promise<Array<{ rawValue?: string }>>;
-                        };
-                      }).BarcodeDetector;
-                      if (BD) {
-                        const bmp = await createImageBitmap(file);
-                        const detector = new BD({ formats: ['qr_code'] });
-                        const results = await detector.detect(bmp);
-                        const rawVal = results[0]?.rawValue ?? '';
-                        if (rawVal) {
-                          setQrCodeInput(rawVal);
-                          setQrScanStatus('QRコードを読み取りました。「コードで追加」を押してください');
-                          return;
+                      const bmpUrl = URL.createObjectURL(file);
+                      const img = new Image();
+                      img.onload = () => {
+                        try {
+                          const maxDim = 960;
+                          const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+                          const w = Math.max(1, Math.round(img.naturalWidth * scale));
+                          const h = Math.max(1, Math.round(img.naturalHeight * scale));
+                          const canvas = document.createElement('canvas');
+                          canvas.width = w;
+                          canvas.height = h;
+                          const ctx = canvas.getContext('2d');
+                          if (!ctx) {
+                            setQrScanStatus('画像を解析できませんでした');
+                            return;
+                          }
+                          ctx.drawImage(img, 0, 0, w, h);
+                          const data = ctx.getImageData(0, 0, w, h);
+                          const decoded = jsQR(data.data, w, h);
+                          if (decoded?.data) {
+                            const parsed = parseFriendInvitePayload(decoded.data);
+                            if (parsed) {
+                              props.onQrFriendAdded(parsed);
+                              setQrScanStatus(`✓ ${parsed.name}さんを友だち追加しました`);
+                              setShowQrModal(false);
+                              return;
+                            }
+                            setQrLinkInput(decoded.data);
+                            setQrScanStatus('QRを読み取りました。招待リンクを確認してください');
+                            return;
+                          }
+                          setQrScanStatus('画像内のQRコードを検出できませんでした。明るい画像でお試しください');
+                        } finally {
+                          URL.revokeObjectURL(bmpUrl);
                         }
-                      }
-                      setQrScanStatus('画像を解析できませんでした。下のテキスト欄に直接コードを貼り付けて追加できます');
+                      };
+                      img.onerror = () => {
+                        URL.revokeObjectURL(bmpUrl);
+                        setQrScanStatus('画像ファイルを読み込めませんでした');
+                      };
+                      img.src = bmpUrl;
                     } catch {
-                      setQrScanStatus('この環境では画像QR読取に非対応です。コードを直接貼り付けてください');
+                      setQrScanStatus('画像の解析中にエラーが発生しました');
                     }
                   }}
                 />
@@ -944,28 +1123,25 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             </div>
 
             <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-left space-y-2">
-              <div className="text-[10.5px] font-bold text-[#111111]">受け取った友だちコードで追加</div>
+              <div className="text-[10.5px] font-bold text-[#111111]">招待リンクを貼り付けて友だち追加</div>
               <div className="flex gap-1.5">
                 <input
-                  type="text"
-                  value={qrCodeInput}
-                  onChange={(e) => setQrCodeInput(e.target.value)}
-                  placeholder="KOMANAVI-FRIEND:名前:大学:学部"
+                  type="url"
+                  value={qrLinkInput}
+                  onChange={(e) => setQrLinkInput(e.target.value)}
+                  placeholder="https://komanavi.jp/?add_friend=..."
                   className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[10.5px] font-num"
                 />
                 <button
                   type="button"
                   onClick={() => {
-                    const m = qrCodeInput.trim().match(/^KOMANAVI-FRIEND:([^:]+)(?::([^:]*))?(?::(.*))?$/i);
-                    if (!m) {
-                      setQrScanStatus('有効な KOMANAVI-FRIEND:... コードを入力してください');
+                    const parsed = parseFriendInvitePayload(qrLinkInput);
+                    if (!parsed) {
+                      setQrScanStatus('有効なコマナビ招待リンク（?add_friend=...）を入力してください');
                       return;
                     }
-                    const parsedName = decodeURIComponent(m[1] || 'QR友だち');
-                    const parsedUni = m[2] ? decodeURIComponent(m[2]) : undefined;
-                    const parsedFaculty = m[3] ? decodeURIComponent(m[3]) : undefined;
-                    props.onQrFriendAdded({ name: parsedName, uni: parsedUni, faculty: parsedFaculty });
-                    setQrCodeInput('');
+                    props.onQrFriendAdded(parsed);
+                    setQrLinkInput('');
                     setShowQrModal(false);
                   }}
                   className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0"
@@ -984,6 +1160,120 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold"
             >
               デモ友だちで体験追加 · +50 EXP
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showRoleReverifyModal && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
+          <div onClick={() => setShowRoleReverifyModal(false)} className="absolute inset-0 bg-[#111111]/35" />
+          <div className="relative w-full max-w-[360px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 space-y-3 shadow-xl anim-pop">
+            <h3 className="text-[15px] font-bold text-[#111111]">卒業・在学 再認証手続き</h3>
+            <p className="text-[11px] text-[#52525B] leading-relaxed">
+              安全保護のため、<strong>在学生</strong>と<strong>OB・OG</strong>の学内コミュニティ・募集区分および掲示板権限は厳格に分離されています。
+              区分を「{props.accountRoleMode === 'obog' ? '在学生' : 'OB・OG（卒業生）'}」へ変更すると、現在の公開設定は自動更新されます。
+            </p>
+            <input
+              type="text"
+              value={roleReverifyNote}
+              onChange={(e) => setRoleReverifyNote(e.target.value)}
+              placeholder={props.accountRoleMode === 'obog' ? '確認: 在学再認証と入力（例: 在学生）' : '卒業年度・確認入力（例: 2026年卒）'}
+              className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-3 py-2 text-[11.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRoleReverifyModal(false)}
+                className="flex-1 py-2 rounded-xl bg-[#F4F4F5] text-[#52525B] text-[11.5px] font-bold"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                disabled={!roleReverifyNote.trim()}
+                onClick={() => {
+                  props.onToggleAccountRoleMode();
+                  setRoleReverifyNote('');
+                  setShowRoleReverifyModal(false);
+                }}
+                className="flex-1 py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold disabled:opacity-40"
+              >
+                再認証して切替
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSupportModal && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
+          <div onClick={() => setShowSupportModal(false)} className="absolute inset-0 bg-[#111111]/35" />
+          <div className="relative w-full max-w-[360px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 space-y-3 shadow-xl anim-pop">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[15px] font-bold text-[#111111]">お問い合わせ・バグ報告</h3>
+              <button onClick={() => setShowSupportModal(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[12px] text-[#71717A]">
+                ✕
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {[
+                { id: 'bug' as const, label: '不具合' },
+                { id: 'feature' as const, label: '要望' },
+                { id: 'account' as const, label: '認証' },
+                { id: 'other' as const, label: 'その他' },
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSupportCategory(cat.id)}
+                  className={`py-1.5 rounded-xl text-[10.5px] font-bold border ${
+                    supportCategory === cat.id
+                      ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                      : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={supportSubject}
+              onChange={(e) => setSupportSubject(e.target.value)}
+              placeholder="件名（例: 時間割の登録画面について）"
+              className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-3 py-2 text-[12px]"
+            />
+            <textarea
+              rows={4}
+              value={supportDetail}
+              onChange={(e) => setSupportDetail(e.target.value)}
+              placeholder="詳しい状況やご要望をご記入ください..."
+              className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-3 py-2 text-[12px] resize-none"
+            />
+            {supportDone && (
+              <div className="p-2.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857] text-[11px] font-bold">
+                {supportDone}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={!supportSubject.trim() || !supportDetail.trim()}
+              onClick={async () => {
+                await submitSupportTicket({
+                  uni: props.uni,
+                  email: verifiedEmail,
+                  category: supportCategory,
+                  subject: supportSubject,
+                  detail: supportDetail,
+                });
+                setSupportSubject('');
+                setSupportDetail('');
+                setSupportDone('送信しました。運営チーム（/admin）が確認いたします。');
+              }}
+              className="w-full py-2.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold disabled:opacity-40"
+            >
+              運営へ送信する
             </button>
           </div>
         </div>
