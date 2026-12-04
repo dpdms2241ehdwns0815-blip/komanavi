@@ -24,7 +24,13 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import (  # noqa: E402
+    BLOCKED_RESOURCE_TYPES,
+    PaginationGuard,
+    is_allowed_academic_url,
+    launch_chromium_safe,
+    resolve_page_limit,
+)
 
 UNIV_ID = "osaka"
 ENGINE_NAME = "campussquare"
@@ -100,6 +106,7 @@ def crawl_courses(
     from playwright.sync_api import sync_playwright
 
     page_limit = resolve_page_limit(max_pages)
+    eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
     existing = existing_codes or set()
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
@@ -109,7 +116,7 @@ def crawl_courses(
     context = None
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=["--disable-http2"])
+            browser = launch_chromium_safe(p, headless=True)
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
             context.route(
                 "**/*",
@@ -123,7 +130,6 @@ def crawl_courses(
             diag["final_url"] = page.url
 
             targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
-            detail_page = context.new_page()
 
             for idx, (fac_val, fac_lbl) in enumerate(targets):
                 if idx > 0:
@@ -131,13 +137,20 @@ def crawl_courses(
 
                 try:
                     page.locator("select[name='nendo']").first.select_option(value=str(year))
-                    page.wait_for_timeout(800)
+                    page.wait_for_timeout(400)
                 except Exception:
                     pass
                 page.locator("select[name='jShozokuCodeMajor']").first.select_option(value=fac_val)
-                page.wait_for_timeout(1200)
+                page.wait_for_timeout(800)
                 page.locator("#tabs-1 input[onclick*='searchJikanwari']").first.click()
-                page.wait_for_timeout(4000)
+                try:
+                    page.wait_for_function(
+                        """() => Boolean(document.querySelector('input[onclick*="referW"]'))
+                                 || /該当する.*ありません|該当データ|0件/.test(document.body?.innerText || '')""",
+                        timeout=25000,
+                    )
+                except Exception:
+                    page.wait_for_timeout(3000)
 
                 # Extract live _flowExecutionKey from URL or form
                 flow_key = (urllib.parse.parse_qs(urllib.parse.urlparse(page.url).query).get("_flowExecutionKey") or [""])[0]
@@ -195,29 +208,36 @@ def crawl_courses(
                     nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
                     if pg >= page_limit or nxt.count() == 0:
                         break
+                    prev_first = rows[0]["course_code"] if rows else ""
                     try:
                         nxt.first.click()
-                        time.sleep(max(delay, 0.8))
-                        page.wait_for_timeout(1800)
+                        page.wait_for_function(
+                            """(prev) => {
+                                const btn = document.querySelector('input[onclick*="referW"]');
+                                return Boolean(btn && !(btn.getAttribute('onclick') || '').includes(prev));
+                            }""",
+                            arg=prev_first,
+                            timeout=15000,
+                        )
                     except Exception:
                         break
 
                 for c in fac_courses:
                     if c["course_code"] in existing:
                         continue
-                    if max_details > 0 and details_done >= max_details:
+                    if eff_details > 0 and details_done >= eff_details:
                         break
                     try:
-                        dresp = detail_page.goto(c["syllabus_url"], wait_until="domcontentloaded", timeout=25000)
-                        detail_page.wait_for_timeout(700)
-                        txt = detail_page.locator("body").inner_text()
-                        base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
-                        if dresp and dresp.status == 200:
-                            details_done += 1
+                        dr = context.request.get(c["syllabus_url"], timeout=25000)
+                        if dr.status == 200:
+                            txt = base.clean_html_to_text(dr.text())
+                            if len(txt) > 100:
+                                base.enrich_course_with_detail_text(c, txt, detail_url=dr.url)
+                                details_done += 1
                     except Exception:
                         pass
                     if delay > 0:
-                        time.sleep(delay)
+                        time.sleep(min(delay, 0.25))
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:

@@ -1681,6 +1681,59 @@ def finalize_crawl_result(
     return result
 
 
+def resolve_jp_proxy_url() -> Optional[str]:
+    """Return configured Japan HTTP/SOCKS proxy URL when `JP_PROXY_URL` (or `KOMANAVI_JP_PROXY_URL`) is set."""
+    for k in ("JP_PROXY_URL", "KOMANAVI_JP_PROXY_URL"):
+        val = (os.environ.get(k) or "").strip()
+        if val:
+            return val
+    return None
+
+
+def resolve_playwright_proxy(proxy_url: Optional[str] = None) -> Optional[Dict[str, str]]:
+    """Convert `http(s)://[user:pass@]host:port` into Playwright `proxy={...}` dict."""
+    raw = (proxy_url or resolve_jp_proxy_url() or "").strip()
+    if not raw:
+        return None
+    parsed = urllib.parse.urlparse(raw)
+    if not parsed.scheme or not parsed.hostname:
+        return {"server": raw}
+    port_part = f":{parsed.port}" if parsed.port else ""
+    cfg: Dict[str, str] = {"server": f"{parsed.scheme}://{parsed.hostname}{port_part}"}
+    if parsed.username:
+        cfg["username"] = urllib.parse.unquote(parsed.username)
+    if parsed.password:
+        cfg["password"] = urllib.parse.unquote(parsed.password)
+    return cfg
+
+
+def launch_chromium_safe(
+    playwright_obj: Any,
+    *,
+    headless: bool = True,
+    extra_args: Optional[Sequence[str]] = None,
+) -> Any:
+    """
+    Launch Chromium safely across Windows Desktop, Ubuntu CI containers, and optional `JP_PROXY_URL`.
+    Forces `headless=True` on headless Linux/CI where `DISPLAY` is absent so `headless=False` crawlers never crash.
+    """
+    eff_headless = bool(headless)
+    if not eff_headless and sys.platform != "win32" and not (os.environ.get("DISPLAY") or "").strip():
+        eff_headless = True
+    args_list: List[str] = ["--disable-http2"]
+    if sys.platform != "win32":
+        args_list.extend(["--no-sandbox", "--disable-dev-shm-usage"])
+    if extra_args:
+        for a in extra_args:
+            if a not in args_list:
+                args_list.append(a)
+    launch_kw: Dict[str, Any] = {"headless": eff_headless, "args": args_list}
+    px = resolve_playwright_proxy()
+    if px:
+        launch_kw["proxy"] = px
+    return playwright_obj.chromium.launch(**launch_kw)
+
+
 # ---------------------------------------------------------------------------
 # 8. Pattern 1: SessionHttpEngine (Session-Preserving HTTP + SSRF Guard)
 # ---------------------------------------------------------------------------
@@ -1710,6 +1763,9 @@ class SessionHttpEngine:
         self.session = requests.Session() if requests is not None else None
         if self.session is not None:
             self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "ja,en;q=0.5"})
+            jp_px = resolve_jp_proxy_url()
+            if jp_px:
+                self.session.proxies.update({"http": jp_px, "https": jp_px})
 
     def fetch(
         self,

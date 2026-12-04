@@ -24,7 +24,13 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import (  # noqa: E402
+    BLOCKED_RESOURCE_TYPES,
+    PaginationGuard,
+    is_allowed_academic_url,
+    launch_chromium_safe,
+    resolve_page_limit,
+)
 
 UNIV_ID = "tus"
 ENGINE_NAME = "unipa_guest"
@@ -94,7 +100,7 @@ def crawl_courses(
     context = None
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=["--disable-http2"])
+            browser = launch_chromium_safe(p, headless=True)
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
             context.route(
                 "**/*",

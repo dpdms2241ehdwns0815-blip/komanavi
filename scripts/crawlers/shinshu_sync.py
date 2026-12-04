@@ -11,11 +11,14 @@ Strategy:
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import redirect_stderr
 import io
 import logging
 import os
 import re
 import sys
+import threading
 import time
 import urllib.parse
 import warnings
@@ -28,10 +31,13 @@ if CRAWLERS_DIR not in sys.path:
 import _base_sync as base  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
-from lib.crawler_engines import SessionHttpEngine, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import SessionHttpEngine, is_allowed_academic_url, resolve_jp_proxy_url, resolve_page_limit  # noqa: E402
 
-# Silence thousands of harmless pypdf `/90msp-RKSJ-H` CMap warnings that flood Studio logs
-logging.getLogger("pypdf").setLevel(logging.ERROR)
+# Silence thousands of harmless pypdf `/90msp-RKSJ-H` CMap warnings that flood logs
+for _pname in ("pypdf", "pypdf.generic", "pypdf.generic._data_structures", "pypdf._cmap"):
+    _lg = logging.getLogger(_pname)
+    _lg.setLevel(logging.CRITICAL)
+    _lg.propagate = False
 warnings.filterwarnings("ignore", message=".*Advanced encoding.*")
 
 MAX_PDF_BYTES = 30 * 1024 * 1024
@@ -73,8 +79,10 @@ def parse_shinshu_fac_html(html: str, fac_url: str, fac_lbl: str, year: str) -> 
 
 
 def extract_pdf_text_bytes(raw_bytes: bytes) -> str:
-    reader = PdfReader(io.BytesIO(raw_bytes))
-    parts = [(page.extract_text() or "").strip() for page in reader.pages]
+    sink = io.StringIO()
+    with redirect_stderr(sink):
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        parts = [(page.extract_text() or "").strip() for page in reader.pages]
     return "\n".join(p for p in parts if p).strip()
 
 
@@ -126,24 +134,53 @@ def crawl_courses(
     targets = [c for c in courses if not existing or c["course_code"] not in existing]
     if eff_details > 0:
         targets = targets[:eff_details]
-    enriched_n = 0
-    for idx, c in enumerate(targets, 1):
+
+    enrich_lock = threading.Lock()
+    stats = {"done": 0, "enriched": 0}
+    tls = threading.local()
+    jp_px = resolve_jp_proxy_url()
+
+    def _get_sess():
+        s = getattr(tls, "sess", None)
+        if s is None:
+            import requests
+
+            s = requests.Session()
+            s.headers.update({"User-Agent": engine.session.headers.get("User-Agent", "Mozilla/5.0")})
+            if jp_px:
+                s.proxies.update({"http": jp_px, "https": jp_px})
+            tls.sess = s
+        return s
+
+    def _process_one_pdf(c: Dict[str, Any]) -> None:
         pdf_url = c["syllabus_url"]
-        if not is_allowed_academic_url(pdf_url):
-            continue
-        try:
-            resp = engine.session.get(pdf_url, timeout=30)
-            if resp.status_code == 200 and len(resp.content) <= MAX_PDF_BYTES:
-                txt = extract_pdf_text_bytes(resp.content)
-                if len(txt) >= 80:
-                    base.enrich_course_with_detail_text(c, txt, detail_url=resp.url)
-                    enriched_n += 1
-        except Exception:
-            pass
-        if idx % 25 == 0 or idx == len(targets):
-            print(f"    [SHINSHU-PDF {idx}/{len(targets)}] enriched={enriched_n}", flush=True)
-        if delay > 0:
-            time.sleep(delay)
+        if is_allowed_academic_url(pdf_url):
+            for attempt in range(2):
+                try:
+                    resp = _get_sess().get(pdf_url, timeout=30)
+                    if resp.status_code == 200 and len(resp.content) <= MAX_PDF_BYTES:
+                        txt = extract_pdf_text_bytes(resp.content)
+                        if len(txt) >= 80:
+                            with enrich_lock:
+                                base.enrich_course_with_detail_text(c, txt, detail_url=resp.url)
+                                stats["enriched"] += 1
+                        break
+                except Exception:
+                    if attempt == 0:
+                        time.sleep(0.5)
+        with enrich_lock:
+            stats["done"] += 1
+            dn = stats["done"]
+            enr = stats["enriched"]
+            if dn % 25 == 0 or dn == len(targets):
+                print(f"    [SHINSHU-PDF {dn}/{len(targets)}] enriched={enr}", flush=True)
+
+    worker_count = 1 if len(targets) <= 15 else 6
+    if targets:
+        with ThreadPoolExecutor(max_workers=worker_count) as pool:
+            futs = [pool.submit(_process_one_pdf, c) for c in targets]
+            for fut in as_completed(futs):
+                fut.result()
     return courses, diag
 
 

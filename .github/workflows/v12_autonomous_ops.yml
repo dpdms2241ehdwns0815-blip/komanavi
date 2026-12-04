@@ -1,4 +1,4 @@
-name: KomaNavi v13 Autonomous 50-University Operations
+name: KomaNavi R2-Direct 46-University 2-Track Crawl
 
 on:
   schedule:
@@ -6,70 +6,122 @@ on:
     - cron: '0 1 * * 0,3'
   workflow_dispatch:
     inputs:
-      force_full:
-        description: 'Bypass Tier-1 preflight fingerprint skip and run full crawl'
-        required: false
-        default: 'false'
+      crawl_mode:
+        description: 'Crawl mode: incremental (skip already in R2) or full (re-crawl & refresh)'
+        type: choice
+        required: true
+        default: 'incremental'
+        options:
+          - incremental
+          - full
       academic_year:
         description: 'Target academic year'
+        type: string
         required: false
         default: '2026'
+      track_b_mode:
+        description: 'Track B (5 JP-IP universities): auto (JP_PROXY_URL if set else self-hosted tokyo), self-hosted-tokyo, ubuntu-jp-proxy, or skip'
+        type: choice
+        required: true
+        default: 'auto'
+        options:
+          - auto
+          - self-hosted-tokyo
+          - ubuntu-jp-proxy
+          - skip
+      max_univ_seconds:
+        description: 'Per-university timeout seconds inside shard (0 = unlimited, 2400 = 40m)'
+        type: string
+        required: false
+        default: '2400'
+      target_univs:
+        description: 'Optional comma-separated univ IDs override for Track A (leave blank for all 41 overseas univs)'
+        type: string
+        required: false
+        default: ''
 
 concurrency:
-  group: komanavi-v12-autonomous-ops
+  group: komanavi-r2-direct-crawl
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Job 0: Schedule & Capacity Pre-Check Gate (5m)
+  # Job 0: Validate R2 Secrets & Resolve 2-Track Parameters
   # ---------------------------------------------------------------------------
-  schedule_gate:
-    name: "Job 0: Capacity & Schedule Pre-Check"
+  prepare:
+    name: "Job 0: Prepare 2-Track R2-Direct Run"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      allow_crawl: ${{ steps.gate.outputs.allow_crawl }}
-      academic_year: ${{ steps.gate.outputs.academic_year }}
-      force_full: ${{ steps.gate.outputs.force_full }}
+      academic_year: ${{ steps.cfg.outputs.academic_year }}
+      crawl_mode: ${{ steps.cfg.outputs.crawl_mode }}
+      max_univ_seconds: ${{ steps.cfg.outputs.max_univ_seconds }}
+      target_univs: ${{ steps.cfg.outputs.target_univs }}
+      run_track_b_proxy: ${{ steps.cfg.outputs.run_track_b_proxy }}
+      run_track_b_tokyo: ${{ steps.cfg.outputs.run_track_b_tokyo }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Check DB Stage-3 capacity guard & resolve parameters
-        id: gate
+      - name: Validate R2 keys & compute Track A / Track B routing
+        id: cfg
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          HAS_JP_PROXY: ${{ secrets.JP_PROXY_URL != '' }}
         run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "::error::Missing R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, or R2_SECRET_ACCESS_KEY repository secrets!"
+            exit 1
+          fi
           YEAR="${{ github.event.inputs.academic_year || '2026' }}"
-          FORCE="${{ github.event.inputs.force_full || 'false' }}"
-          python scripts/lib/distributed_lock.py --self-test
-          echo "allow_crawl=true" >> "$GITHUB_OUTPUT"
+          MODE="${{ github.event.inputs.crawl_mode || 'incremental' }}"
+          MAX_U="${{ github.event.inputs.max_univ_seconds || '2400' }}"
+          TARGET_U="${{ github.event.inputs.target_univs || '' }}"
+          TB_MODE="${{ github.event.inputs.track_b_mode || 'auto' }}"
+
+          RUN_PROXY="false"
+          RUN_TOKYO="false"
+          if [ "$TB_MODE" = "ubuntu-jp-proxy" ]; then
+            if [ "$HAS_JP_PROXY" != "true" ]; then
+              echo "::error::track_b_mode=ubuntu-jp-proxy selected, but JP_PROXY_URL secret is not set!"
+              exit 1
+            fi
+            RUN_PROXY="true"
+          elif [ "$TB_MODE" = "self-hosted-tokyo" ]; then
+            RUN_TOKYO="true"
+          elif [ "$TB_MODE" = "auto" ]; then
+            if [ "$HAS_JP_PROXY" = "true" ]; then
+              RUN_PROXY="true"
+            else
+              RUN_TOKYO="true"
+            fi
+          fi
+
           echo "academic_year=${YEAR}" >> "$GITHUB_OUTPUT"
-          echo "force_full=${FORCE}" >> "$GITHUB_OUTPUT"
+          echo "crawl_mode=${MODE}" >> "$GITHUB_OUTPUT"
+          echo "max_univ_seconds=${MAX_U}" >> "$GITHUB_OUTPUT"
+          echo "target_univs=${TARGET_U}" >> "$GITHUB_OUTPUT"
+          echo "run_track_b_proxy=${RUN_PROXY}" >> "$GITHUB_OUTPUT"
+          echo "run_track_b_tokyo=${RUN_TOKYO}" >> "$GITHUB_OUTPUT"
+          echo "Prepared: year=${YEAR}, mode=${MODE}, TrackB_proxy=${RUN_PROXY}, TrackB_tokyo=${RUN_TOKYO}"
 
   # ---------------------------------------------------------------------------
-  # Job 1: LPT 4-Shard Parallel Crawl Matrix (45m cap, graceful checkpoint @38m)
+  # Track A: 41 Overseas-Accessible Universities (8-Shard Parallel on ubuntu-latest -> R2)
   # ---------------------------------------------------------------------------
-  crawl_shards:
-    name: "Job 1: Crawl Shard ${{ matrix.shard }}/4"
-    needs: schedule_gate
-    if: needs.schedule_gate.outputs.allow_crawl == 'true'
+  track_a_overseas:
+    name: "Track A (Overseas 41): Shard ${{ matrix.shard }}/8"
+    needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -83,143 +135,184 @@ jobs:
       - name: Install crawler dependencies & Chromium
         run: |
           python -m pip install --upgrade pip
-          pip install beautifulsoup4 lxml requests pypdf playwright
+          pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
           playwright install --with-deps chromium
 
-      - name: Run LPT Shard ${{ matrix.shard }} with Tier-1 Pre-Flight & 38m Budget
+      - name: Run Track A Shard ${{ matrix.shard }}/8 (R2-Direct)
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_RAW: ${{ secrets.R2_BUCKET_RAW || 'komanavi-raw-syllabi' }}
+          R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
+          KOMANAVI_R2_DIRECT: "1"
+          KOMANAVI_R2_RAW_ARCHIVE: "1"
         run: |
-          EXTRA_FLAGS="--preflight-skip"
-          if [ "${{ needs.schedule_gate.outputs.force_full }}" = "true" ]; then
-            EXTRA_FLAGS="--force-full"
+          EXTRA_ARGS=""
+          if [ "${{ needs.prepare.outputs.crawl_mode }}" = "full" ]; then
+            EXTRA_ARGS="--force-full"
+          fi
+          if [ -n "${{ needs.prepare.outputs.target_univs }}" ]; then
+            EXTRA_ARGS="${EXTRA_ARGS} --univs ${{ needs.prepare.outputs.target_univs }}"
           fi
           python -u scripts/komanavi_launcher.py \
             --auto-crawl \
             --cloud-mode \
-            --year "${{ needs.schedule_gate.outputs.academic_year }}" \
+            --r2-direct \
+            --track overseas \
+            --year "${{ needs.prepare.outputs.academic_year }}" \
             --shard-index "${{ matrix.shard }}" \
-            --shard-total 4 \
-            --max-runtime-minutes 38 \
-            --max-univ-seconds 180 \
-            --shard-output "data/shard_result_${{ matrix.shard }}.json" \
-            ${EXTRA_FLAGS}
+            --shard-total 8 \
+            --delay 0.5 \
+            --max-runtime-minutes 150 \
+            --max-univ-seconds "${{ needs.prepare.outputs.max_univ_seconds }}" \
+            --shard-output "data/shard_overseas_${{ matrix.shard }}.json" \
+            ${EXTRA_ARGS}
 
-      - name: Upload Shard ${{ matrix.shard }} artifact
+      - name: Upload Track A shard summary
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shard-result-${{ matrix.shard }}
-          path: |
-            data/shard_result_${{ matrix.shard }}.json
-            data/shard_slice_checkpoint_${{ matrix.shard }}.json
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # ---------------------------------------------------------------------------
-  # Job 2: Integrity/Contract Guardian, 3s DR Rollback & Lock-Aware Storage GC (15m)
-  # ---------------------------------------------------------------------------
-  verify_and_guardian:
-    name: "Job 2: Guardian, DR Rollback & Storage GC"
-    needs: [schedule_gate, crawl_shards]
-    if: always() && needs.schedule_gate.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Download all 4 shard artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: shard-result-*
-          path: data
-          merge-multiple: true
-
-      - name: Run Guardian verification, DR rollback check & lock-aware Storage GC
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          python scripts/komanavi_v12_guardian.py \
-            --shards-dir data \
-            --output data/v12_health_report.json \
-            --trigger-source "${{ github.event_name }}"
-          python scripts/build_miss_sheet.py \
-            --shards-dir data \
-            --output data/miss_sheet.csv
-
-      - name: Upload Guardian health report
-        uses: actions/upload-artifact@v4
-        with:
-          name: v12-health-report
-          path: |
-            data/v12_health_report.json
-            data/miss_sheet.csv
-          retention-days: 14
-
-  # ---------------------------------------------------------------------------
-  # Job 3: Surgical AI Self-Healer PR Generator (20m, ZERO SUPABASE_SERVICE_ROLE_KEY!)
-  # ---------------------------------------------------------------------------
-  self_heal_pr:
-    name: "Job 3: Isolated Surgical AI Self-Healer"
-    needs: verify_and_guardian
-    if: always() && needs.verify_and_guardian.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install BS4/lxml for AST & Sandbox Golden Regression
-        run: pip install beautifulsoup4 lxml
-
-      - name: Download Guardian health report
-        uses: actions/download-artifact@v4
-        with:
-          name: v12-health-report
-          path: data
-
-      - name: Run Surgical AI Self-Healer (SUPABASE_SERVICE_ROLE_KEY intentionally omitted!)
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python scripts/komanavi_v12_self_healer.py \
-            --health-report data/v12_health_report.json \
-            --output data/v12_self_heal_results.json
-
-      - name: Upload Self-Healer results & diffs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: v12-self-heal-results
-          path: |
-            data/v12_self_heal_results.json
-            data/autofix_patches/*.diff
+          name: shard-overseas-${{ matrix.shard }}
+          path: data/shard_overseas_${{ matrix.shard }}.json
           if-no-files-found: ignore
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # Job 4: P0 / P1 / P2 Zero-Noise Observability Notifier (`if: always()`, 5m)
+  # Track B Option 1: 5 Japan-IP Universities via JP_PROXY_URL on ubuntu-latest -> R2
   # ---------------------------------------------------------------------------
-  notify_report:
-    name: "Job 4: P0/P1/P2 Zero-Noise Notifier"
-    needs: [verify_and_guardian, self_heal_pr]
-    if: always()
+  track_b_jp_proxy:
+    name: "Track B (JP-5 via Proxy): kyushu/waseda/tus/toyo/kumamoto"
+    needs: prepare
+    if: needs.prepare.outputs.run_track_b_proxy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 150
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install crawler dependencies & Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
+          playwright install --with-deps chromium
+
+      - name: Run Track B JP-5 via JP_PROXY_URL (R2-Direct)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_RAW: ${{ secrets.R2_BUCKET_RAW || 'komanavi-raw-syllabi' }}
+          R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
+          JP_PROXY_URL: ${{ secrets.JP_PROXY_URL }}
+          KOMANAVI_R2_DIRECT: "1"
+          KOMANAVI_R2_RAW_ARCHIVE: "1"
+          KOMANAVI_ALLOW_JP_IP: "1"
+        run: |
+          EXTRA_ARGS=""
+          if [ "${{ needs.prepare.outputs.crawl_mode }}" = "full" ]; then
+            EXTRA_ARGS="--force-full"
+          fi
+          python -u scripts/komanavi_launcher.py \
+            --auto-crawl \
+            --cloud-mode \
+            --r2-direct \
+            --track jp_only \
+            --allow-jp-ip \
+            --year "${{ needs.prepare.outputs.academic_year }}" \
+            --delay 0.7 \
+            --max-runtime-minutes 130 \
+            --max-univ-seconds "${{ needs.prepare.outputs.max_univ_seconds }}" \
+            --shard-output "data/shard_jp_only.json" \
+            ${EXTRA_ARGS}
+          python -u scripts/lib/r2_direct_store.py --rebuild-manifest --year "${{ needs.prepare.outputs.academic_year }}"
+
+      - name: Upload Track B summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-jp-only
+          path: data/shard_jp_only.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Track B Option 2: 5 Japan-IP Universities on Self-Hosted Tokyo Runner -> R2
+  # ---------------------------------------------------------------------------
+  track_b_jp_tokyo:
+    name: "Track B (JP-5 on Tokyo Self-Hosted): kyushu/waseda/tus/toyo/kumamoto"
+    needs: prepare
+    if: needs.prepare.outputs.run_track_b_tokyo == 'true'
+    runs-on: [self-hosted, Linux, tokyo]
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure Python venv & Playwright Chromium on Tokyo runner
+        run: |
+          VENV_DIR="${HOME}/.komanavi_venv"
+          if [ ! -x "${VENV_DIR}/bin/python" ]; then
+            python3 -m venv "${VENV_DIR}"
+          fi
+          "${VENV_DIR}/bin/pip" install --upgrade pip
+          "${VENV_DIR}/bin/pip" install requests beautifulsoup4 lxml pypdf playwright python-dotenv
+          "${VENV_DIR}/bin/python" -m playwright install chromium
+
+      - name: Run Track B JP-5 natively from Tokyo IP (R2-Direct)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_RAW: ${{ secrets.R2_BUCKET_RAW || 'komanavi-raw-syllabi' }}
+          R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
+          KOMANAVI_R2_DIRECT: "1"
+          KOMANAVI_R2_RAW_ARCHIVE: "1"
+          KOMANAVI_ALLOW_JP_IP: "1"
+        run: |
+          VENV_PY="${HOME}/.komanavi_venv/bin/python"
+          EXTRA_ARGS=""
+          if [ "${{ needs.prepare.outputs.crawl_mode }}" = "full" ]; then
+            EXTRA_ARGS="--force-full"
+          fi
+          "${VENV_PY}" -u scripts/komanavi_launcher.py \
+            --auto-crawl \
+            --cloud-mode \
+            --r2-direct \
+            --track jp_only \
+            --allow-jp-ip \
+            --year "${{ needs.prepare.outputs.academic_year }}" \
+            --delay 0.6 \
+            --max-runtime-minutes 150 \
+            --max-univ-seconds "${{ needs.prepare.outputs.max_univ_seconds }}" \
+            --shard-output "data/shard_jp_only.json" \
+            ${EXTRA_ARGS}
+          "${VENV_PY}" -u scripts/lib/r2_direct_store.py --rebuild-manifest --year "${{ needs.prepare.outputs.academic_year }}"
+
+      - name: Upload Track B Tokyo summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-jp-only
+          path: data/shard_jp_only.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Job 2: Rebuild Unified R2 manifest.json & Report Track A Summary Immediately
+  # ---------------------------------------------------------------------------
+  consolidate_r2_manifest:
+    name: "Job 2: Rebuild Unified R2 Manifest & Summary"
+    needs: [prepare, track_a_overseas]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -229,23 +322,46 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Download Guardian & Self-Healer artifacts
+      - name: Download Track A shard summaries
         uses: actions/download-artifact@v4
         with:
+          pattern: shard-overseas-*
           path: data
           merge-multiple: true
         continue-on-error: true
 
-      - name: Route P0/P1/P2 alert with 12h dedup & 100% secret redaction
+      - name: Rebuild unified R2 manifest.json & write GitHub Summary
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
-          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_RAW: ${{ secrets.R2_BUCKET_RAW || 'komanavi-raw-syllabi' }}
+          R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
         run: |
-          python scripts/komanavi_v12_notifier.py \
-            --health-report data/v12_health_report.json \
-            --heal-results data/v12_self_heal_results.json \
-            --output data/v12_notification_out.json
+          python -u scripts/lib/r2_direct_store.py --rebuild-manifest --year "${{ needs.prepare.outputs.academic_year }}"
+          python - <<'PY'
+          import glob, json, os, sys
+          sys.path.insert(0, "scripts")
+          from lib.r2_direct_store import fetch_r2_manifest_counts
+          year = "${{ needs.prepare.outputs.academic_year }}"
+          counts, man = fetch_r2_manifest_counts(year)
+          tot = sum(v[0] for v in counts.values())
+          lines = [
+              f"## KomaNavi R2-Direct Crawl Summary ({year})",
+              f"- **R2 Catalog Universities**: `{len(counts)}`",
+              f"- **Total Courses in R2**: `{tot:,}`",
+              "",
+              "| Shard | Completed | Failed | Partial | Runtime |",
+              "|---|---:|---:|---:|---:|",
+          ]
+          for fp in sorted(glob.glob("data/shard_overseas_*.json")):
+              d = json.load(open(fp, encoding="utf-8"))
+              lines.append(
+                  f"| {d.get('shard')} | {len(d.get('completed', []))} | {len(d.get('failed', []))} | {len(d.get('partial_time_budget', []))} | {d.get('runtime_sec')}s |"
+              )
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY

@@ -13,9 +13,11 @@ Strategy:
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 import re
 import sys
+import threading
 import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -26,7 +28,7 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
-from lib.crawler_engines import PaginationGuard, SessionHttpEngine  # noqa: E402
+from lib.crawler_engines import PaginationGuard, SessionHttpEngine, run_with_transient_retry  # noqa: E402
 
 UNIV_ID = "sophia"
 ENGINE_NAME = "campussquare"
@@ -114,6 +116,63 @@ def _extract_faculty_groups(html: str) -> List[str]:
     return vals
 
 
+def _init_search_session(
+    year: str,
+    fac_group: List[str],
+    delay: float,
+    max_pages: int = 0,
+) -> Tuple[SessionHttpEngine, int, str, str, Dict[str, str]]:
+    """Initialize a fresh CampusSquare session, submit search for `fac_group`, and maximize page size."""
+    engine = SessionHttpEngine(delay_sec=delay, request_timeout=25.0)
+    st0, fu0, html0, _ = engine.fetch(ENTRY_URL)
+    if st0 >= 400 or not html0 or "sso.sophia.ac.jp" in fu0:
+        return engine, st0, fu0, html0, {}
+
+    soup0 = BeautifulSoup(html0, "lxml")
+    search_form = None
+    for f in soup0.find_all("form"):
+        ev = f.find("input", {"name": "_eventId"})
+        if ev and ev.get("value") == "search":
+            search_form = f
+            break
+    if search_form is None:
+        return engine, st0, fu0, html0, {}
+
+    payload: Dict[str, Any] = {}
+    for inp in search_form.find_all(["input", "select"]):
+        nm = inp.get("name")
+        if not nm or inp.get("type") == "checkbox":
+            continue
+        if inp.name == "select":
+            opts = [o.get("value", "") for o in inp.find_all("option") if o.get("value") is not None]
+            payload[nm] = opts[0] if opts else ""
+        else:
+            payload[nm] = inp.get("value") or ""
+    payload["nendo"] = str(year)
+    payload["jikanwariShozokuCodes"] = fac_group
+
+    st1, fu1, html1, _ = engine.fetch(ACTION_URL, method="POST", data=payload)
+    if st1 >= 400 or not html1:
+        return engine, st1, fu1, html1, {}
+
+    cur_html = html1
+    cur_st, cur_fu = st1, fu1
+    s1 = BeautifulSoup(html1, "lxml")
+    paging_a = s1.find("a", href=lambda h: h and "_eventId_paging" in h)
+    if paging_a:
+        disp_n = 100 if max_pages == 1 else 500
+        max_url = urllib.parse.urljoin(ACTION_URL, paging_a["href"])
+        max_url = re.sub(r"_displayCount=\d+", f"_displayCount={disp_n}", max_url)
+        max_url = re.sub(r"_pageCount=\d+", "_pageCount=1", max_url)
+        st_max, fu_max, html_max, _ = engine.fetch(max_url)
+        if st_max < 400 and html_max:
+            cur_html = html_max
+            cur_st, cur_fu = st_max, fu_max
+
+    _, ref_d, _ = parse_sophia_list_html(cur_html, year)
+    return engine, cur_st, cur_fu, cur_html, ref_d
+
+
 def crawl_courses(
     year: str = "2026",
     max_faculties: int = 0,
@@ -123,140 +182,142 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    engine = SessionHttpEngine(delay_sec=delay, request_timeout=25.0)
-    st0, fu0, html0, _ = engine.fetch(ENTRY_URL)
+    probe_engine = SessionHttpEngine(delay_sec=delay, request_timeout=25.0)
+    st0, fu0, html0, _ = probe_engine.fetch(ENTRY_URL)
     diag: Dict[str, Any] = {"http_status": st0, "final_url": fu0, "body_snippet": html0[:500], "pages_crawled": 0}
     if st0 >= 400 or not html0 or "sso.sophia.ac.jp" in fu0:
         return [], diag
 
     fac_codes = _extract_faculty_groups(html0)
-    fac_groups = [fac_codes] if fac_codes else [["S1"]]
-    # When max_faculties == 1 in dry-run, use top groups only; full mode submits top campus/faculty groups
     if max_faculties == 1 and fac_codes:
         fac_groups = [fac_codes[:3]]
+    elif max_faculties > 1 and fac_codes:
+        chunked = [fac_codes[i : i + 20] for i in range(0, len(fac_codes), 20)]
+        fac_groups = chunked[:max_faculties]
     elif fac_codes:
-        # Chunk faculty codes cleanly (e.g. 5 per search slice) to stay below any search timeout
-        fac_groups = [fac_codes[i : i + 5] for i in range(0, len(fac_codes), 5)]
-        if max_faculties > 0:
-            fac_groups = fac_groups[:max_faculties]
+        # Submit all faculty codes in ONE CampusSquare search query (up to ~7,200 courses at 500/page = 15 pages)
+        fac_groups = [fac_codes]
+    else:
+        fac_groups = [["S1"]]
 
     collected: Dict[str, Dict[str, Any]] = {}
     ref_template: Dict[str, str] = {}
-    ref_action_url = ACTION_URL
     detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
-    enriched_total = 0
-    details_attempted = 0
     existing = existing_codes or set()
 
     for grp_idx, grp in enumerate(fac_groups):
-        if grp_idx > 0:
-            st0, fu0, html0, _ = engine.fetch(ENTRY_URL)
-            if st0 >= 400 or not html0:
-                continue
-
-        soup0 = BeautifulSoup(html0, "lxml")
-        search_form = None
-        for f in soup0.find_all("form"):
-            ev = f.find("input", {"name": "_eventId"})
-            if ev and ev.get("value") == "search":
-                search_form = f
-                break
-        if search_form is None:
+        engine, st1, fu1, cur_html, ref_d = _init_search_session(year, grp, delay=delay, max_pages=max_pages)
+        diag.update({"http_status": st1, "final_url": fu1, "body_snippet": cur_html[:500]})
+        if st1 >= 400 or not cur_html:
             continue
-
-        payload: Dict[str, Any] = {}
-        for inp in search_form.find_all(["input", "select"]):
-            nm = inp.get("name")
-            if not nm or inp.get("type") == "checkbox":
-                continue
-            if inp.name == "select":
-                opts = [o.get("value", "") for o in inp.find_all("option") if o.get("value") is not None]
-                payload[nm] = opts[0] if opts else ""
-            else:
-                payload[nm] = inp.get("value") or ""
-        payload["nendo"] = str(year)
-        payload["jikanwariShozokuCodes"] = grp
-
-        st1, fu1, html1, _ = engine.fetch(ACTION_URL, method="POST", data=payload)
-        diag.update({"http_status": st1, "final_url": fu1, "body_snippet": html1[:500]})
-        if st1 >= 400 or not html1:
-            continue
-
-        # Maximize display count to 100/200 via paging URL if available
-        s1 = BeautifulSoup(html1, "lxml")
-        paging_a = s1.find("a", href=lambda h: h and "_eventId_paging" in h)
-        cur_html = html1
-        if paging_a:
-            max_url = urllib.parse.urljoin(ACTION_URL, paging_a["href"])
-            max_url = re.sub(r"_displayCount=\d+", "_displayCount=100", max_url)
-            max_url = re.sub(r"_pageCount=\d+", "_pageCount=1", max_url)
-            st_max, fu_max, html_max, _ = engine.fetch(max_url)
-            if st_max < 400 and html_max:
-                cur_html = html_max
-                diag.update({"http_status": st_max, "final_url": fu_max})
+        if ref_d:
+            ref_template = ref_d
 
         guard = PaginationGuard(max_pages=max_pages)
-        group_new_courses: List[Dict[str, Any]] = []
+        grp_count = 0
         while cur_html:
-            rows, ref_d, next_href = parse_sophia_list_html(cur_html, year)
-            if ref_d:
-                ref_template = ref_d
+            rows, r_d, next_href = parse_sophia_list_html(cur_html, year)
+            if r_d:
+                ref_template = r_d
             if not guard.should_continue([r["course_code"] for r in rows]):
                 break
             diag["pages_crawled"] += 1
             for r in rows:
                 if r["course_code"] not in collected:
                     collected[r["course_code"]] = r
-                    group_new_courses.append(r)
+                    grp_count += 1
             if not next_href:
                 break
             if delay > 0:
-                time.sleep(delay)
-            st_n, fu_n, cur_html, _ = engine.fetch(next_href)
+                time.sleep(min(delay, 0.4))
+            st_n, _, cur_html, _ = engine.fetch(next_href)
             if st_n >= 400:
                 break
 
         print(
-            f"  [SOPHIA-GROUP {grp_idx + 1}/{len(fac_groups)}] discovered={len(group_new_courses)} total={len(collected)}",
+            f"  [SOPHIA-GROUP {grp_idx + 1}/{len(fac_groups)}] discovered={grp_count} total={len(collected)}",
             flush=True,
         )
 
-        # Fetch full detail syllabi per faculty group immediately so IncrementalChunkFlusher saves every 100 courses!
-        for c in group_new_courses:
-            rparams = c.pop("_refer_params", None)
-            if c["course_code"] in existing:
-                continue
-            if detail_cap > 0 and details_attempted >= detail_cap:
-                continue
-            if not rparams or not ref_template:
-                continue
-            details_attempted += 1
-            post_data = dict(ref_template)
-            post_data.update(rparams)
-            try:
-                sd, _fd, h_det, _ = engine.fetch(ref_action_url, method="POST", data=post_data)
-                if sd == 200 and h_det:
-                    txt = base.clean_html_to_text(h_det)
-                    if len(txt) > 120:
-                        base.enrich_course_with_detail_text(c, txt, detail_url=ENTRY_URL)
-                        enriched_total += 1
-                        s_det = BeautifulSoup(h_det, "lxml")
-                        back_f = s_det.find("form", {"name": "ReferForm"})
-                        if back_f:
-                            for inp in back_f.find_all("input"):
-                                if inp.get("name"):
-                                    ref_template[inp["name"]] = inp.get("value") or ""
-            except Exception:
-                pass
-            if details_attempted % 25 == 0:
-                print(f"    [SOPHIA-DETAIL {details_attempted}] enriched={enriched_total}", flush=True)
-            if delay > 0:
-                time.sleep(delay)
+    all_courses = list(collected.values())
+    detail_targets = [c for c in all_courses if c["course_code"] not in existing]
+    if detail_cap > 0:
+        detail_targets = detail_targets[:detail_cap]
 
-    courses = list(collected.values())
-    for c in courses:
+    # Fast 4-worker detail fetch (each worker owns an isolated JSESSIONID + ReferForm flow)
+    enrich_lock = threading.Lock()
+    stats = {"attempted": 0, "enriched": 0}
+    worker_count = 1 if len(detail_targets) <= 25 else 4
+    seed_group = fac_groups[0] if fac_groups else ["S1"]
+    eff_sleep = min(max(0.0, float(delay)), 0.15) if worker_count > 1 else max(0.0, float(delay))
+
+    def _fetch_detail_batch(slice_courses: List[Dict[str, Any]], use_existing_engine: bool = False) -> None:
+        w_eng: SessionHttpEngine
+        w_tmpl: Dict[str, str]
+        if use_existing_engine and ref_template:
+            w_eng = probe_engine
+            w_tmpl = dict(ref_template)
+        else:
+            w_eng, _st, _fu, _ch, w_tmpl = _init_search_session(year, seed_group, delay=eff_sleep, max_pages=1)
+        if not w_tmpl:
+            w_tmpl = dict(ref_template)
+
+        for c in slice_courses:
+            rparams = c.get("_refer_params")
+            if not rparams or not w_tmpl:
+                continue
+            done_ok = False
+            for attempt in range(2):
+                post_data = dict(w_tmpl)
+                post_data.update(rparams)
+                try:
+                    sd, _fd, h_det, _ = run_with_transient_retry(
+                        lambda pd=post_data: w_eng.fetch(ACTION_URL, method="POST", data=pd),
+                        max_retries=1,
+                        wait_sec=1.0,
+                        label=str(c["course_code"]),
+                    )
+                    if sd == 200 and h_det and "総合検索" not in h_det[:400]:
+                        txt = base.clean_html_to_text(h_det)
+                        if len(txt) > 120:
+                            with enrich_lock:
+                                base.enrich_course_with_detail_text(c, txt, detail_url=ENTRY_URL)
+                                stats["enriched"] += 1
+                            done_ok = True
+                            break
+                except Exception:
+                    pass
+                if attempt == 0:
+                    w_eng, _st, _fu, _ch, fresh_t = _init_search_session(year, seed_group, delay=eff_sleep, max_pages=1)
+                    if fresh_t:
+                        w_tmpl = fresh_t
+            with enrich_lock:
+                stats["attempted"] += 1
+                att = stats["attempted"]
+                enr = stats["enriched"]
+                if att % 25 == 0 or att == len(detail_targets):
+                    print(f"    [SOPHIA-DETAIL {att}/{len(detail_targets)}] enriched={enr}", flush=True)
+            if eff_sleep > 0 and done_ok:
+                time.sleep(eff_sleep)
+
+    if detail_targets:
+        if worker_count <= 1:
+            # Initialize one clean session for sequential small cap
+            seq_eng, _s, _f, _h, seq_t = _init_search_session(year, seed_group, delay=eff_sleep, max_pages=1)
+            if seq_t:
+                probe_engine = seq_eng
+                ref_template = seq_t
+            _fetch_detail_batch(detail_targets, use_existing_engine=True)
+        else:
+            slices = [detail_targets[i::worker_count] for i in range(worker_count) if detail_targets[i::worker_count]]
+            with ThreadPoolExecutor(max_workers=len(slices)) as pool:
+                futs = [pool.submit(_fetch_detail_batch, sl, False) for sl in slices]
+                for fut in as_completed(futs):
+                    fut.result()
+
+    for c in all_courses:
         c.pop("_refer_params", None)
-    return courses, diag
+    return all_courses, diag
 
 
 def run_self_test() -> None:

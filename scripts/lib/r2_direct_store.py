@@ -391,8 +391,7 @@ def publish_r2_university_catalog(
             cache_control=CACHE_CONTROL_BUNDLE,
         )
 
-        merged_univs = dict(prev_univs)
-        merged_univs[db_uid] = {
+        entry_meta = {
             "name": display_name,
             "version": version,
             "sha256": bundle_sha,
@@ -400,6 +399,17 @@ def publish_r2_university_catalog(
             "bytes": len(bundle_bytes),
             "file": bundle_key,
         }
+        # Disjoint per-university entry key prevents lost-updates across parallel GitHub Actions VMs
+        r2.put_object(
+            bkt_cat,
+            f"catalog/{yr}/_entries/{db_uid}.json",
+            json.dumps(entry_meta, ensure_ascii=False).encode("utf-8"),
+            content_type="application/json; charset=utf-8",
+            cache_control=CACHE_CONTROL_MANIFEST,
+        )
+
+        merged_univs = dict(prev_univs)
+        merged_univs[db_uid] = entry_meta
         new_man = {
             "academic_year": int(yr),
             "generated_at": ref_now.isoformat(timespec="seconds"),
@@ -573,6 +583,71 @@ class R2DirectChunkFlusher:
         return {"synced": synced_now, "skipped": skipped_now}
 
 
+def rebuild_r2_manifest_from_entries(
+    academic_year: Any = 2026,
+    *,
+    r2_client: Optional[R2SigV4Client] = None,
+    now_jst: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """
+    Merge existing `catalog/{year}/manifest.json` with all disjoint `catalog/{year}/_entries/{db_uid}.json`
+    objects so parallel GitHub Actions shards + Tokyo runner never lose updates.
+    """
+    r2 = _get_r2_client(r2_client)
+    yr = str(academic_year).strip()
+    bkt_cat = r2.config.bucket_catalog
+    prev_man = fetch_r2_manifest(yr, r2_client=r2)
+    merged: Dict[str, Dict[str, Any]] = {}
+    prev_univs = prev_man.get("universities") if isinstance(prev_man.get("universities"), dict) else {}
+    for k, v in prev_univs.items():
+        if isinstance(v, dict):
+            merged[str(k)] = dict(v)
+
+    entry_objs = r2.list_objects(bkt_cat, prefix=f"catalog/{yr}/_entries/")
+    entries_read = 0
+    for obj in entry_objs:
+        ekey = str(obj.get("key") or "")
+        if not ekey.endswith(".json"):
+            continue
+        db_uid = ekey.rsplit("/", 1)[-1][:-5]
+        try:
+            meta = json.loads(r2.get_object(bkt_cat, ekey).decode("utf-8") or "{}")
+            if not isinstance(meta, dict) or not meta.get("file"):
+                continue
+            entries_read += 1
+            cur = merged.get(db_uid)
+            if cur is None or str(meta.get("version") or "") >= str(cur.get("version") or ""):
+                merged[db_uid] = meta
+        except Exception:
+            continue
+
+    ref_now = (now_jst or datetime.now(JST)).astimezone(JST)
+    new_man = {
+        "academic_year": int(yr),
+        "generated_at": ref_now.isoformat(timespec="seconds"),
+        "schema_version": CATALOG_SCHEMA_VERSION,
+        "universities": dict(sorted(merged.items())),
+    }
+    r2.put_object(
+        bkt_cat,
+        f"catalog/{yr}/manifest.json",
+        json.dumps(new_man, ensure_ascii=False, indent=2).encode("utf-8"),
+        content_type="application/json; charset=utf-8",
+        cache_control=CACHE_CONTROL_MANIFEST,
+    )
+    tot = sum(int(v.get("count") or 0) for v in merged.values())
+    print(
+        f"[R2-MANIFEST-REBUILT] year={yr} universities={len(merged)} total_courses={tot:,} entries_merged={entries_read}",
+        flush=True,
+    )
+    return {
+        "academic_year": int(yr),
+        "universities_count": len(merged),
+        "total_courses": tot,
+        "entries_merged": entries_read,
+    }
+
+
 def run_self_test() -> None:
     """Offline end-to-end test of R2DirectChunkFlusher, _index.json.gz, catalog publish, and superseded prune."""
     import tempfile
@@ -664,11 +739,31 @@ def run_self_test() -> None:
         counts, _ = fetch_r2_manifest_counts("2026", r2_client=r2)
         assert counts["ritsumei"][0] == 4
 
-    print("[SELF-TEST PASSED] r2_direct_store.py verified (ChunkFlush=OK, Index=OK, Publish=OK, DiffSkip=OK, Prune=OK).")
+        # 6) Cross-VM distributed _entries merge check
+        stored[(r2.config.bucket_catalog, "catalog/2026/_entries/waseda.json")] = json.dumps(
+            {
+                "name": "早稲田大学",
+                "version": "202612041200",
+                "sha256": "ws1",
+                "count": 8500,
+                "bytes": 123456,
+                "file": "catalog/2026/waseda.v202612041200.json",
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        reb = rebuild_r2_manifest_from_entries("2026", r2_client=r2)
+        assert reb["universities_count"] == 2 and reb["total_courses"] == 8504
+
+    print("[SELF-TEST PASSED] r2_direct_store.py verified (ChunkFlush=OK, Index=OK, Publish=OK, DiffSkip=OK, Prune=OK, Rebuild=OK).")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--self-test", action="store_true")
-    if ap.parse_args().self_test:
+    ap.add_argument("--rebuild-manifest", action="store_true")
+    ap.add_argument("--year", default="2026")
+    ns = ap.parse_args()
+    if ns.self_test:
         run_self_test()
+    elif ns.rebuild_manifest:
+        rebuild_r2_manifest_from_entries(ns.year)

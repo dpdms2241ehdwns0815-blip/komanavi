@@ -25,12 +25,63 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import (  # noqa: E402
+    BLOCKED_RESOURCE_TYPES,
+    PaginationGuard,
+    is_allowed_academic_url,
+    launch_chromium_safe,
+    resolve_page_limit,
+)
 
 UNIV_ID = "hokudai"
 ENGINE_NAME = "aspnet_webforms"
 GRADE = "B"
 ENTRY_URL = "https://gakumu.academic.hokudai.ac.jp/Portal/Public/Syllabus/SearchMain.aspx"
+
+
+def _wait_aspnet_idle(page: Any, timeout_ms: int = 12000) -> None:
+    try:
+        page.wait_for_load_state("networkidle", timeout=timeout_ms)
+    except Exception:
+        page.wait_for_timeout(1200)
+
+
+def _select_year_and_org(page: Any, year: str, org_val: Optional[str] = None) -> List[Tuple[str, str]]:
+    """Open ENTRY_URL, select academic year (waiting for `ddl_org` postback), and optionally select `ddl_org`."""
+    for attempt in range(2):
+        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+        _wait_aspnet_idle(page, 10000)
+        yr_loc = page.locator("select[name='ctl00$phContents$ddl_year']")
+        if yr_loc.count() > 0:
+            yr_loc.select_option(value=str(year))
+            try:
+                page.wait_for_function(
+                    "() => (document.querySelector(\"select[name='ctl00$phContents$ddl_org']\")?.options.length || 0) > 1",
+                    timeout=15000,
+                )
+            except Exception:
+                _wait_aspnet_idle(page, 8000)
+            _wait_aspnet_idle(page, 6000)
+
+        orgs = [
+            (o.get_attribute("value") or "", o.inner_text().strip())
+            for o in page.locator("select[name='ctl00$phContents$ddl_org'] option").all()
+            if (o.get_attribute("value") or "") not in ("", "NULL")
+        ]
+        if not orgs and attempt == 0:
+            continue
+        if org_val is not None:
+            page.locator("select[name='ctl00$phContents$ddl_org']").select_option(value=org_val)
+            try:
+                page.wait_for_function(
+                    "() => (document.querySelector(\"select[name='ctl00$phContents$ddl_fac']\")?.options.length || 0) > 1",
+                    timeout=15000,
+                )
+            except Exception:
+                _wait_aspnet_idle(page, 8000)
+            _wait_aspnet_idle(page, 6000)
+        return orgs
+    return []
 
 
 def crawl_courses(
@@ -45,6 +96,7 @@ def crawl_courses(
     from playwright.sync_api import sync_playwright
 
     page_limit = resolve_page_limit(max_pages)
+    eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
     existing = existing_codes or set()
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
@@ -54,7 +106,7 @@ def crawl_courses(
     context = None
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = launch_chromium_safe(p, headless=True)
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
             context.route(
                 "**/*",
@@ -63,29 +115,16 @@ def crawl_courses(
                 else r.continue_(),
             )
             page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(1500)
-            diag["http_status"] = resp.status if resp else None
+            orgs = _select_year_and_org(page, str(year))
+            diag["http_status"] = 200
             diag["final_url"] = page.url
 
-            page.locator("select[name='ctl00$phContents$ddl_year']").select_option(value=str(year))
-            page.wait_for_timeout(2000)
-            orgs = [
-                (o.get_attribute("value") or "", o.inner_text().strip())
-                for o in page.locator("select[name='ctl00$phContents$ddl_org'] option").all()
-                if (o.get_attribute("value") or "") not in ("", "NULL")
-            ]
             org_targets = orgs[:1] if max_faculties == 1 else orgs
-            detail_page = context.new_page()
-
             facs_done = 0
             for org_val, _ in org_targets:
-                page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                page.wait_for_timeout(1500)
-                page.locator("select[name='ctl00$phContents$ddl_year']").select_option(value=str(year))
-                page.wait_for_timeout(1800)
-                page.locator("select[name='ctl00$phContents$ddl_org']").select_option(value=org_val)
-                page.wait_for_timeout(1800)
+                if max_faculties > 0 and facs_done >= max_faculties:
+                    break
+                _select_year_and_org(page, str(year), org_val=org_val)
                 facs = [
                     (o.get_attribute("value") or "", o.inner_text().strip())
                     for o in page.locator("select[name='ctl00$phContents$ddl_fac'] option").all()
@@ -100,16 +139,25 @@ def crawl_courses(
                     facs_done += 1
                     if fac_val:
                         page.locator("select[name='ctl00$phContents$ddl_fac']").select_option(value=fac_val)
-                        page.wait_for_timeout(1200)
-                    page.locator("#ctl00_phContents_ctl22_btnSearch").click()
-                    page.wait_for_timeout(3500)
+                        _wait_aspnet_idle(page, 10000)
 
-                    # Switch display count to 全件 or 100件毎 if available
-                    all_btn = page.locator("a:has-text('全件'), a:has-text('100件毎')").first
+                    page.locator("#ctl00_phContents_ctl22_btnSearch").click()
+                    try:
+                        page.wait_for_function(
+                            """() => Boolean(document.querySelector("a[href*='DetailMain.aspx']"))
+                                     || /該当する.*ありません|検索結果はありません|0件/.test(document.body?.innerText || '')""",
+                            timeout=25000,
+                        )
+                    except Exception:
+                        _wait_aspnet_idle(page, 8000)
+
+                    # Prefer `100件毎` over `全件` so massive faculties never trigger ASP.NET ViewState timeout
+                    all_btn = page.locator("a:has-text('100件毎'), a:has-text('全件')").first
                     if max_pages != 1 and all_btn.count() > 0:
                         try:
                             all_btn.click()
-                            page.wait_for_timeout(3000)
+                            page.wait_for_selector("a[href*='DetailMain.aspx']", timeout=20000)
+                            _wait_aspnet_idle(page, 8000)
                         except Exception:
                             pass
 
@@ -169,38 +217,41 @@ def crawl_courses(
                         nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
                         if pg >= page_limit or nxt.count() == 0:
                             break
+                        prev_first = rows[0]["course_code"] if rows else ""
                         try:
                             nxt.first.click()
-                            time.sleep(max(delay, 0.8))
-                            page.wait_for_timeout(1800)
+                            page.wait_for_function(
+                                """(prev) => {
+                                    const a = document.querySelector("a[href*='DetailMain.aspx']");
+                                    return Boolean(a && !a.href.includes('lct_cd=' + prev));
+                                }""",
+                                arg=prev_first,
+                                timeout=15000,
+                            )
+                            _wait_aspnet_idle(page, 6000)
                         except Exception:
                             break
 
                     for c in fac_courses:
                         if c["course_code"] in existing:
                             continue
-                        if max_details > 0 and details_done >= max_details:
+                        if eff_details > 0 and details_done >= eff_details:
                             break
                         try:
-                            dresp = detail_page.goto(c["syllabus_url"], wait_until="domcontentloaded", timeout=25000)
-                            detail_page.wait_for_timeout(600)
-                            txt = detail_page.locator("body").inner_text()
-                            base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
-                            if dresp and dresp.status == 200:
-                                details_done += 1
+                            dr = context.request.get(c["syllabus_url"], timeout=25000)
+                            if dr.status == 200:
+                                txt = base.clean_html_to_text(dr.text())
+                                if len(txt) > 100:
+                                    base.enrich_course_with_detail_text(c, txt, detail_url=dr.url)
+                                    details_done += 1
                         except Exception:
                             pass
                         if delay > 0:
-                            time.sleep(delay)
+                            time.sleep(min(delay, 0.25))
 
-                    # Reset back to search form for next faculty
+                    # Reset back to search form for next faculty inside this org
                     if max_faculties == 0 or facs_done < max_faculties:
-                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                        page.wait_for_timeout(1500)
-                        page.locator("select[name='ctl00$phContents$ddl_year']").select_option(value=str(year))
-                        page.wait_for_timeout(1500)
-                        page.locator("select[name='ctl00$phContents$ddl_org']").select_option(value=org_val)
-                        page.wait_for_timeout(1500)
+                        _select_year_and_org(page, str(year), org_val=org_val)
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:

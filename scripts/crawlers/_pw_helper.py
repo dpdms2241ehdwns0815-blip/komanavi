@@ -25,6 +25,7 @@ from lib.crawler_engines import (
     BLOCKED_RESOURCE_TYPES,
     PaginationGuard,
     is_allowed_academic_url,
+    launch_chromium_safe,
     resolve_page_limit,
     run_with_transient_retry,
 )
@@ -217,7 +218,7 @@ def _crawl_faculty_playwright_once(
     context = None
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=headless, args=["--disable-http2"])
+            browser = launch_chromium_safe(p, headless=headless)
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
 
             def _route_guard(route: Any) -> None:

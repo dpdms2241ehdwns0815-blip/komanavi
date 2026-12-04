@@ -80,23 +80,37 @@ DB_SIZE_GUARD_MB = 420.0
 LOCK_TTL_SEC = 1800
 HEARTBEAT_INTERVAL_SEC = 600
 
-# Estimated relative crawl runtime weights (seconds) for LPT 4-Shard balancing
+# Estimated relative crawl runtime weights (seconds) for LPT 4/8-Shard balancing
 HEAVY_UNIV_WEIGHTS: Dict[str, int] = {
     "ritsumeikan": 420,
+    "utokyo": 420,
+    "kyoto": 400,
+    "shinshu": 390,
+    "tsukuba": 390,
+    "hosei": 380,
+    "chuo": 380,
     "waseda": 380,
+    "nagoya": 360,
+    "kobe": 360,
     "nihon": 360,
-    "osaka": 320,
+    "kansai": 350,
+    "hiroshima": 350,
+    "sophia": 340,
+    "osaka": 340,
+    "chiba": 320,
+    "tohoku": 320,
+    "rikkyo": 310,
+    "isct": 300,
+    "tmu": 300,
     "kindai": 300,
-    "hosei": 290,
-    "rikkyo": 280,
+    "hitotsubashi": 280,
+    "komazawa": 270,
     "meiji": 270,
-    "chuo": 260,
-    "kansai": 260,
-    "doshisha": 250,
-    "utokyo": 240,
-    "kyoto": 240,
-    "tohoku": 230,
-    "tsukuba": 210,
+    "doshisha": 260,
+    "kwansei": 250,
+    "senshu": 240,
+    "niigata": 240,
+    "hokudai": 230,
 }
 
 GUEST_SYLLABUS_FALLBACKS: Dict[str, str] = {
@@ -763,17 +777,39 @@ def run_distributed_crawl(
     exclude_univs: Optional[List[str]] = None,
     cloud_mode: Optional[bool] = None,
     transient_retry_wait_sec: float = 5.0,
+    r2_direct: Optional[bool] = None,
+    track: str = "all",
+    allow_jp_ip: bool = False,
 ) -> Dict[str, Any]:
     """
     Execute sharded crawl with:
-      - LPT 4-Shard partitioning (when `shard_index` is specified) or PC odd/even sharding
-      - Optional `--univs` / `--exclude` filtering (for focused or 49-univ runs)
+      - LPT 4/8-Shard partitioning (when `shard_index` is specified) or PC odd/even sharding
+      - Optional `--track` (`all` / `overseas` / `jp_only`), `--univs`, `--exclude` filtering
+      - Optional `--r2-direct` (sets `KOMANAVI_R2_DIRECT=1` & skips ALL Supabase locks/logs/420MB guard)
       - Tier-1 3-part composite Pre-Flight (`--preflight-skip`)
       - v13 Fencing Token Distributed Lock (with v10 fallback)
       - Real-time unbuffered stdout streaming + `touch_progress()` per output line
-      - Per-university timeout (`--max-univ-seconds`, `PARTIAL_TIME_BUDGET`) + 38m checkpointing
+      - Per-university timeout (`--max-univ-seconds`, `PARTIAL_TIME_BUDGET`) + checkpointing
     """
+    eff_r2_direct = (
+        bool(r2_direct)
+        if r2_direct is not None
+        else (os.environ.get("KOMANAVI_R2_DIRECT", "").strip() == "1")
+    )
+    if eff_r2_direct:
+        os.environ["KOMANAVI_R2_DIRECT"] = "1"
+        os.environ["KOMANAVI_R2_RAW_ARCHIVE"] = "1"
+
+    eff_track = (track or "all").strip().lower()
+    eff_allow_jp_ip = bool(allow_jp_ip) or eff_track == "jp_only" or bool((os.environ.get("JP_PROXY_URL") or "").strip()) or (
+        os.environ.get("KOMANAVI_ALLOW_JP_IP", "").strip() == "1"
+    )
+
     all_univs = targets_override if targets_override is not None else load_crawlable_universities()
+    if eff_track == "overseas":
+        all_univs = [u for u in all_univs if u.get("allows_auto_crawl") is True and not u.get("requires_jp_ip")]
+    elif eff_track == "jp_only":
+        all_univs = [u for u in all_univs if u.get("allows_auto_crawl") is True and bool(u.get("requires_jp_ip"))]
     if univs_filter:
         wanted = {u.strip() for u in univs_filter if u.strip()}
         all_univs = [u for u in all_univs if str(u.get("id") or "") in wanted]
@@ -879,14 +915,14 @@ def run_distributed_crawl(
                     engine=u.get("engine", ""),
                     error_summary="POLICY_EXCLUDED:grade_d",
                     runner_id=owner_id,
-                    dry_run=dry_run,
+                    dry_run=dry_run or eff_r2_direct,
                 )
                 continue
 
-            # Cloud/CI Guard: skip Japan-IP-only universities cleanly without timeout/CB penalty
-            if eff_cloud_mode and u.get("requires_jp_ip"):
+            # Cloud/CI Guard: skip Japan-IP-only universities cleanly unless Track B / JP proxy enabled
+            if eff_cloud_mode and u.get("requires_jp_ip") and not eff_allow_jp_ip:
                 geo_local_only.append(uid)
-                geo_reason = "requires_jp_ip=true skipped in cloud mode (run locally with JP VPN)"
+                geo_reason = "requires_jp_ip=true skipped in cloud mode (run on Tokyo self-hosted runner or with JP_PROXY_URL)"
                 per_univ_results[uid] = {
                     "university_id": uid,
                     "status": "GEO_LOCAL_ONLY",
@@ -902,14 +938,14 @@ def run_distributed_crawl(
                     engine=u.get("engine", ""),
                     error_summary="GEO_LOCAL_ONLY:requires_jp_ip",
                     runner_id=owner_id,
-                    dry_run=dry_run,
+                    dry_run=dry_run or eff_r2_direct,
                 )
                 continue
 
             # Tier-1 Pre-Flight Skip Check (before acquiring heavy Playwright resources)
             entry_fp: Optional[str] = None
             if preflight_skip and not force_full:
-                prev_fp = None if dry_run else fetch_previous_entry_fingerprint(uid)
+                prev_fp = None if (dry_run or eff_r2_direct) else fetch_previous_entry_fingerprint(uid)
                 pf = run_tier1_preflight_check(u, year=year, previous_fingerprint=prev_fp, force_full=force_full)
                 entry_fp = pf.get("entry_fingerprint")
                 if pf["action"] == "SKIP":
@@ -937,14 +973,14 @@ def run_distributed_crawl(
                         error_summary=f"{pf_status}:{pf.get('reason', '')}",
                         runner_id=owner_id,
                         entry_fingerprint=entry_fp,
-                        dry_run=dry_run,
+                        dry_run=dry_run or eff_r2_direct,
                     )
                     continue
 
-            # Acquire v13 Fencing Lock (with fallback to v10 lock if v13 migration not yet applied)
+            # Acquire v13 Fencing Lock (skipped in dry-run or R2-Direct disjoint mode)
             fencing_lock: Optional[FencingDistributedLock] = None
             legacy_lock: Optional[DistributedCrawlLock] = None
-            if not dry_run and os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
+            if not dry_run and not eff_r2_direct and os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
                 try:
                     fencing_lock = FencingDistributedLock(uid, owner_id=owner_id, register_signals=False)
                     tok = fencing_lock.acquire()
@@ -1052,7 +1088,7 @@ def run_distributed_crawl(
                         elapsed_sec=elapsed,
                         runner_id=owner_id,
                         entry_fingerprint=entry_fp,
-                        dry_run=dry_run,
+                        dry_run=dry_run or eff_r2_direct,
                     )
                     print(
                         f"[PARTIAL_TIME_BUDGET] {uid} stopped at {elapsed}s "
@@ -1085,7 +1121,7 @@ def run_distributed_crawl(
                             elapsed_sec=elapsed,
                             runner_id=owner_id,
                             entry_fingerprint=entry_fp,
-                            dry_run=dry_run,
+                            dry_run=dry_run or eff_r2_direct,
                         )
                     print(f"[OK] {uid} completed in {elapsed}s.")
                 else:
@@ -1125,7 +1161,7 @@ def run_distributed_crawl(
                         error_summary=real_reason,
                         elapsed_sec=elapsed,
                         runner_id=owner_id,
-                        dry_run=dry_run,
+                        dry_run=dry_run or eff_r2_direct,
                     )
                     register_retry_queue(
                         uid,
@@ -1144,7 +1180,7 @@ def run_distributed_crawl(
                 if legacy_lock is not None:
                     legacy_lock.release()
 
-            if not dry_run and os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
+            if not dry_run and not eff_r2_direct and os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
                 should_pause, size_mb = check_db_size_guard(
                     limit_mb=DB_SIZE_GUARD_MB,
                     ignore_guard=ignore_size_guard,
@@ -1207,7 +1243,7 @@ def run_distributed_crawl(
         except Exception as exc:
             print(f"[WARN] Auto miss_sheet.csv generation skipped: {exc}", file=sys.stderr)
 
-    if not dry_run and shard_index is None and completed:
+    if not dry_run and not eff_r2_direct and shard_index is None and completed:
         run_post_crawl_pipeline(completed, year=year, run_cmd_fn=run_cmd_fn)
 
     return summary
@@ -1415,21 +1451,28 @@ def run_self_test() -> None:
     filtered_49 = [u for u in univs if u["id"] != "tsukuba"]
     assert len(filtered_49) == 49
 
+    # Test 7: 2-Track Cloud R2-Direct partitioning (overseas=41, jp_only=5)
+    tr_over = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="overseas")
+    assert len(tr_over["completed"]) == 41 and tr_over["failed"] == []
+    tr_jp = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only")
+    assert set(tr_jp["completed"]) == {"kyushu", "waseda", "tus", "toyo", "kumamoto"}
+
     print(
         f"[SELF-TEST PASSED] v13.10 Launcher verified "
-        f"(50-Univ LPT 4-Shards={[len(s) for s in shards_4]}, PreFlight-Skip=OK, Lock+420MB=OK, UnivTimeout+Stream=OK, CloudGeo=OK)."
+        f"(50-Univ LPT 4-Shards={[len(s) for s in shards_4]}, PreFlight-Skip=OK, Lock+420MB=OK, UnivTimeout+Stream=OK, CloudGeo=OK, R2TrackAB=41+5)."
     )
 
 
 def main() -> None:
     load_dotenv_files()
-    parser = argparse.ArgumentParser(description="KomaNavi v13.10 1-Click & 4-Shard Autonomous Launcher")
+    parser = argparse.ArgumentParser(description="KomaNavi v13.10 1-Click & 4/8-Shard Autonomous Launcher")
     parser.add_argument("--year", default="2026")
     parser.add_argument("--max-pages", type=int, default=0, help="0 = auto to last page (max 5000)")
     parser.add_argument("--delay", type=float, default=1.0)
     parser.add_argument("--shard", choices=["all", "odd", "even", "a", "1", "2"], default="all")
     parser.add_argument("--shard-index", type=int, default=None, help="0-based LPT shard index (0..shard_total-1)")
     parser.add_argument("--shard-total", type=int, default=4, help="Total LPT shards (default: 4)")
+    parser.add_argument("--track", choices=["all", "overseas", "jp_only"], default="all", help="University track filter")
     parser.add_argument("--univs", default="", help="Comma-separated university IDs to target")
     parser.add_argument("--exclude", default="", help="Comma-separated university IDs to exclude")
     parser.add_argument("--preflight-skip", action="store_true", help="Enable 2s Tier-1 3-part fingerprint skip")
@@ -1439,10 +1482,12 @@ def main() -> None:
         "--max-univ-seconds",
         type=int,
         default=0,
-        help="0 = unlimited (local full crawl); e.g. 180 in CI to cap per-university runtime",
+        help="0 = unlimited (local full crawl); e.g. 2400 in CI to cap per-university runtime",
     )
     parser.add_argument("--shard-output", default=None, help="Output JSON path for shard summary")
     parser.add_argument("--cloud-mode", action="store_true", help="Skip requires_jp_ip=true universities as GEO_LOCAL_ONLY")
+    parser.add_argument("--allow-jp-ip", action="store_true", help="Allow requires_jp_ip=true universities in cloud mode (Tokyo runner / JP_PROXY_URL)")
+    parser.add_argument("--r2-direct", action="store_true", help="Write directly to Cloudflare R2 (0 MB Supabase DB growth)")
     parser.add_argument("--ignore-size-guard", action="store_true", help="Ignore 420 MB Postgres DB size pause guard")
     parser.add_argument("--auto-crawl", action="store_true", help="Run crawl non-interactively")
     parser.add_argument("--dry-run", action="store_true")
@@ -1456,7 +1501,7 @@ def main() -> None:
     univs_list = [u.strip() for u in str(args.univs or "").split(",") if u.strip()]
     exclude_list = [u.strip() for u in str(args.exclude or "").split(",") if u.strip()]
 
-    if args.auto_crawl or args.shard_index is not None or univs_list:
+    if args.auto_crawl or args.shard_index is not None or univs_list or args.track != "all":
         summary = run_distributed_crawl(
             shard=args.shard,
             year=args.year,
@@ -1474,6 +1519,9 @@ def main() -> None:
             univs_filter=univs_list or None,
             exclude_univs=exclude_list or None,
             cloud_mode=True if args.cloud_mode else None,
+            r2_direct=True if args.r2_direct else None,
+            track=args.track,
+            allow_jp_ip=args.allow_jp_ip,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return
