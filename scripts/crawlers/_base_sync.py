@@ -202,10 +202,12 @@ def enrich_courses_http(
     existing_codes: Optional[Set[str]] = None,
     max_details: int = 0,
     encoding_override: Optional[str] = None,
+    univ_id: Optional[str] = None,
+    guard: Optional[FailureGuard] = None,
 ) -> int:
     """
     Fetch individual detail syllabus pages using SessionHttpEngine (SSRF-guarded + JP auto-encoding
-    + 1-time transient retry + English-taught syllabus support).
+    + 1-time transient retry + English-taught syllabus support + FailureGuard Circuit Breaker).
     Skips any `course_code` present in `existing_codes` in 0 seconds!
     """
     targets = [
@@ -218,10 +220,23 @@ def enrich_courses_http(
     if max_details > 0:
         targets = targets[:max_details]
 
+    eff_uid = (
+        univ_id
+        or (str(targets[0].get("university_id") or "") if targets else "")
+        or (str(courses[0].get("university_id") or "") if courses else "")
+        or "detail"
+    )
+    active_guard = guard or get_active_failure_guard()
+    if active_guard is None:
+        active_guard = FailureGuard(target_id=eff_uid, step="DETAIL")
+    elif active_guard.step != "DETAIL":
+        active_guard.step = "DETAIL"
+
     enriched = 0
     failed = 0
     for idx, c in enumerate(targets, 1):
         url = str(c["syllabus_url"])
+        t_req = time.monotonic()
         try:
             status, final_url, html, _ = run_with_transient_retry(
                 lambda u=url: engine.fetch(u),
@@ -229,6 +244,7 @@ def enrich_courses_http(
                 wait_sec=2.0,
                 label=str(c.get("course_code") or "detail"),
             )
+            elapsed_ms = (time.monotonic() - t_req) * 1000.0
             if status == 200 and html:
                 txt = clean_html_to_text(html)
                 usable, lang = _is_usable_syllabus_text(txt)
@@ -237,12 +253,37 @@ def enrich_courses_http(
                         c["_language"] = lang
                     enrich_course_with_detail_text(c, txt, detail_url=final_url)
                     enriched += 1
+                    active_guard.record_success()
                 else:
                     failed += 1
+                    active_guard.record_failure(
+                        url=url,
+                        http_status=status,
+                        final_url=final_url,
+                        body_excerpt=txt or html,
+                        raw_html=html,
+                        elapsed_ms=elapsed_ms,
+                        empty_parse=True,
+                    )
             else:
                 failed += 1
-        except Exception:
+                active_guard.record_failure(
+                    url=url,
+                    http_status=status,
+                    final_url=final_url,
+                    body_excerpt=html or "",
+                    raw_html=html or "",
+                    elapsed_ms=elapsed_ms,
+                )
+        except CircuitBreakerTripped:
+            raise
+        except Exception as exc:
             failed += 1
+            active_guard.record_failure(
+                url=url,
+                exception=exc,
+                elapsed_ms=(time.monotonic() - t_req) * 1000.0,
+            )
         if idx % 25 == 0 or idx == len(targets):
             print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched}" + (f" failed={failed}" if failed else ""), flush=True)
         if delay_sec > 0 and idx < len(targets):
@@ -433,6 +474,8 @@ def run_crawler_pipeline(
     diag: Dict[str, Any] = {}
     raw_courses: List[Dict[str, Any]] = []
     err_msg = ""
+    tripped_cb: Optional[CircuitBreakerTripped] = None
+    pipeline_guard = FailureGuard(target_id=univ_id, step="DETAIL")
     prev_sigterm = None
     has_sigterm = hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread()
     if has_sigterm and flusher is not None:
@@ -442,6 +485,7 @@ def run_crawler_pipeline(
         prev_sigterm = signal.signal(signal.SIGTERM, _sigterm_raise)
 
     set_active_chunk_flusher(flusher)
+    set_active_failure_guard(pipeline_guard)
     try:
         raw_courses, diag = run_with_transient_retry(
             lambda: crawl_fn(
@@ -464,7 +508,14 @@ def run_crawler_pipeline(
                 if r2_direct and getattr(flusher, "total_synced", 0) > 0:
                     from lib.r2_direct_store import publish_r2_university_catalog
 
-                    publish_r2_university_catalog(univ_id, str(year), index_map=flusher.index_map)
+                    publish_r2_university_catalog(
+                        univ_id,
+                        str(year),
+                        index_map=flusher.index_map,
+                        aborted_by_breaker=False,
+                        failure_category=pipeline_guard.last_category,
+                        enriched_count=int(getattr(flusher, "total_synced", 0)),
+                    )
                 print(
                     f"[SIGTERM_FLUSH] {univ_id}: flushed={rem_out.get('synced', 0)}, "
                     f"total_synced={flusher.total_synced}",
@@ -473,9 +524,25 @@ def run_crawler_pipeline(
             except Exception as flush_exc:
                 print(f"[SIGTERM_FLUSH_ERR] {univ_id}: {flush_exc}", flush=True)
         raise sig_exc
+    except CircuitBreakerTripped as cb_exc:
+        tripped_cb = cb_exc
+        err_msg = str(cb_exc)
     except Exception as exc:
         err_msg = str(exc)
+        try:
+            pipeline_guard.record_failure(
+                url=str(diag.get("final_url") or ""),
+                http_status=diag.get("http_status"),
+                final_url=str(diag.get("final_url") or ""),
+                body_excerpt=str(diag.get("body_snippet") or ""),
+                raw_html=str(diag.get("raw_html") or ""),
+                exception=exc,
+            )
+        except CircuitBreakerTripped as cb_exc:
+            tripped_cb = cb_exc
+            err_msg = str(cb_exc)
     finally:
+        set_active_failure_guard(None)
         set_active_chunk_flusher(None)
         if prev_sigterm is not None:
             signal.signal(signal.SIGTERM, prev_sigterm)
@@ -547,11 +614,17 @@ def run_crawler_pipeline(
         print("[SUMMARY_JSON]", json.dumps(summary, ensure_ascii=False))
         return summary
 
+    guard_report: Optional[Dict[str, Any]] = None
+    if tripped_cb is not None:
+        guard_report = tripped_cb.report
+    elif pipeline_guard.failed > 0:
+        guard_report = pipeline_guard.to_diagnostic_entry()
+
     res = CrawlResult(
         univ_id=univ_id,
         year=str(year),
         engine=engine_name,
-        status="ok",
+        status="failed" if tripped_cb is not None else "ok",
         courses=cleaned_courses,
         http_status=diag.get("http_status"),
         final_url=str(diag.get("final_url") or ""),
@@ -559,14 +632,39 @@ def run_crawler_pipeline(
         error_summary=err_msg,
         elapsed_sec=round(time.time() - t0, 2),
         pages_crawled=int(diag.get("pages_crawled") or 0),
+        stop_reason="CIRCUIT_BREAKER_TRIPPED" if tripped_cb is not None else None,
         min_avg_detail_chars=min_avg_detail_chars,
         failed_dom_html=str(diag.get("raw_html") or diag.get("body_snippet") or err_msg or ""),
+        failed_dom_path=(guard_report.get("failed_dom_path") if isinstance(guard_report, dict) else None),
+        failure_report=guard_report,
     )
 
-    if err_msg and not cleaned_courses:
+    if (err_msg and not cleaned_courses) or tripped_cb is not None:
         res.status = "failed"
     # In R2-Direct mode, suppress Supabase `crawl_health_logs` writes (zero Supabase DB writes!)
     finalized = finalize_crawl_result(res, grade=grade, dry_run=(dry_run or r2_direct))
+    if tripped_cb is not None and finalized.status == "ok":
+        # Preserve partial failure classification when circuit breaker aborted mid-run
+        finalized.status = "failed"
+        finalized.error_summary = finalized.error_summary or str(tripped_cb)
+
+    if finalized.status == "failed" and guard_report is None:
+        try:
+            pipeline_guard.record_failure(
+                url=str(finalized.final_url or ""),
+                http_status=finalized.http_status,
+                final_url=str(finalized.final_url or ""),
+                body_excerpt=str(finalized.body_snippet or ""),
+                raw_html=str(diag.get("raw_html") or finalized.body_snippet or ""),
+                empty_parse=(len(cleaned_courses) == 0),
+                missing_fields=(len(cleaned_courses) > 0 and finalized.avg_detail_chars < (min_avg_detail_chars or 500)),
+            )
+        except CircuitBreakerTripped as cb_fin:
+            guard_report = cb_fin.report
+        else:
+            guard_report = pipeline_guard.to_diagnostic_entry()
+        if isinstance(guard_report, dict) and not finalized.failed_dom_path:
+            finalized.failed_dom_path = guard_report.get("failed_dom_path")
 
     if finalized.status == "ok" and not dry_run and flusher is not None:
         flush_targets = cleaned_courses
@@ -582,7 +680,33 @@ def run_crawler_pipeline(
         if r2_direct:
             from lib.r2_direct_store import publish_r2_university_catalog
 
-            publish_r2_university_catalog(univ_id, str(year), index_map=flusher.index_map)
+            enriched_n = (
+                int(pipeline_guard.succeeded)
+                if pipeline_guard.attempted > 0
+                else sum(1 for c in cleaned_courses if len(str(c.get("raw_syllabus_text") or "")) >= 150)
+            )
+            publish_r2_university_catalog(
+                univ_id,
+                str(year),
+                index_map=flusher.index_map,
+                aborted_by_breaker=bool(tripped_cb is not None),
+                failure_category=(guard_report.get("category") if isinstance(guard_report, dict) else None),
+                enriched_count=enriched_n,
+            )
+    elif finalized.status != "ok" and r2_direct and not dry_run and flusher is not None:
+        # Preserve existing R2 catalog & manifest whenever run failed or circuit breaker tripped
+        from lib.r2_direct_store import publish_r2_university_catalog
+
+        publish_r2_university_catalog(
+            univ_id,
+            str(year),
+            index_map=flusher.index_map,
+            aborted_by_breaker=bool(tripped_cb is not None),
+            failure_category=(guard_report.get("category") if isinstance(guard_report, dict) else None),
+            enriched_count=int(pipeline_guard.succeeded),
+            min_enriched_to_publish=5,
+        )
+
     if os.environ.get("KOMANAVI_STUDIO_SAMPLE_DUMP"):
         try:
             from lib.selector_overrides import dump_studio_sample_if_enabled
@@ -611,6 +735,7 @@ def run_crawler_pipeline(
         "error": finalized.error_summary,
         "failed_dom_path": finalized.failed_dom_path,
         "elapsed_sec": finalized.elapsed_sec,
+        "failure_guard": guard_report,
     }
     print("[SUMMARY_JSON]", json.dumps(summary, ensure_ascii=False))
     return summary

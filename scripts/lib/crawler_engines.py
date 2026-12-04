@@ -1646,19 +1646,19 @@ def finalize_crawl_result(
     )
     result.avg_detail_chars = avg_chars
 
-        if not passed:
-            result.status = "failed"
-            result.error_summary = mask_sensitive_text(result.error_summary or gate_reason)
-            snippet = mask_sensitive_text(mask_personal_contacts((result.body_snippet or "")[:500]))
-            result.body_snippet = snippet
-            dom_source = result.failed_dom_html or result.body_snippet or result.error_summary
-            if result.failed_dom_path:
-                saved_dom = result.failed_dom_path
-            elif dry_run:
-                saved_dom = None
-            else:
-                saved_dom = save_failed_dom_snapshot(result.univ_id, dom_source, failed_dom_dir=failed_dom_dir)
-            result.failed_dom_path = saved_dom
+    if not passed:
+        result.status = "failed"
+        result.error_summary = mask_sensitive_text(result.error_summary or gate_reason)
+        snippet = mask_sensitive_text(mask_personal_contacts((result.body_snippet or "")[:500]))
+        result.body_snippet = snippet
+        dom_source = result.failed_dom_html or result.body_snippet or result.error_summary
+        if result.failed_dom_path:
+            saved_dom = result.failed_dom_path
+        elif dry_run:
+            saved_dom = None
+        else:
+            saved_dom = save_failed_dom_snapshot(result.univ_id, dom_source, failed_dom_dir=failed_dom_dir)
+        result.failed_dom_path = saved_dom
         print(
             f"[FAILED] univ={result.univ_id} engine={result.engine} reason={result.error_summary} "
             f"courses={len(result.courses)} avg_chars={avg_chars} "

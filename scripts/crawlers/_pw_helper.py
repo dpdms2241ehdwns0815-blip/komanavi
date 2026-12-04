@@ -217,6 +217,7 @@ def _crawl_faculty_playwright_once(
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": url, "body_snippet": "", "raw_html": "", "pages_crawled": 0}
     details_done = 0
+    fg = get_active_failure_guard() or FailureGuard(target_id=univ_id, step="DETAIL")
 
     browser = None
     context = None
@@ -226,13 +227,29 @@ def _crawl_faculty_playwright_once(
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
             install_playwright_route_guard(context)
             page = context.new_page()
+            nav_t0 = time.monotonic()
             resp = page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            nav_ms = (time.monotonic() - nav_t0) * 1000.0
             page.wait_for_timeout(3000)
             if pre_hook:
                 pre_hook(page)
                 page.wait_for_timeout(1500)
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
+            if diag["http_status"] is not None and diag["http_status"] >= 400:
+                try:
+                    err_html = (page.content() or "")[:20480]
+                except Exception:
+                    err_html = ""
+                fg.step = "LIST"
+                fg.record_failure(
+                    url=url,
+                    http_status=diag["http_status"],
+                    final_url=diag["final_url"],
+                    body_excerpt=err_html,
+                    raw_html=err_html,
+                    elapsed_ms=nav_ms,
+                )
 
             faculties: List[Tuple[str, str]] = [("", "全学")]
             if faculty_select:
@@ -337,15 +354,41 @@ def _crawl_faculty_playwright_once(
                     durl = str(c.get("syllabus_url") or "")
                     if not durl.startswith("http") or durl == url:
                         continue
+                    fg.step = "DETAIL"
+                    dt0 = time.monotonic()
                     try:
                         dresp = detail_page.goto(durl, wait_until="domcontentloaded", timeout=25000)
+                        d_ms = (time.monotonic() - dt0) * 1000.0
                         detail_page.wait_for_timeout(700)
+                        d_status = dresp.status if dresp else None
+                        d_final = detail_page.url
                         txt = detail_page.locator("body").inner_text()
-                        base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
-                        if dresp and dresp.status == 200:
+                        if (d_status is None or d_status == 200) and base._is_usable_syllabus_text(txt)[0]:
+                            base.enrich_course_with_detail_text(c, txt, detail_url=d_final)
                             details_done += 1
-                    except Exception:
-                        pass
+                            fg.record_success()
+                        else:
+                            try:
+                                d_html = (detail_page.content() or "")[:20480]
+                            except Exception:
+                                d_html = txt
+                            fg.record_failure(
+                                url=durl,
+                                http_status=d_status,
+                                final_url=d_final,
+                                body_excerpt=txt or d_html,
+                                raw_html=d_html,
+                                elapsed_ms=d_ms,
+                                empty_parse=(d_status == 200),
+                            )
+                    except CircuitBreakerTripped:
+                        raise
+                    except Exception as exc:
+                        fg.record_failure(
+                            url=durl,
+                            exception=exc,
+                            elapsed_ms=(time.monotonic() - dt0) * 1000.0,
+                        )
                     if delay > 0:
                         time.sleep(delay)
 
