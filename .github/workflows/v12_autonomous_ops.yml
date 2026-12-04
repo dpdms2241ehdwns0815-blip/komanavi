@@ -20,13 +20,12 @@ on:
         required: false
         default: '2026'
       track_b_mode:
-        description: 'Track B (5 JP-IP universities): auto (JP_PROXY_URL if set else self-hosted tokyo), self-hosted-tokyo, ubuntu-jp-proxy, or skip'
+        description: 'Track B (5 JP-IP universities via JP_PROXY_URL): auto (skip if JP_PROXY_URL empty), ubuntu-jp-proxy, or skip'
         type: choice
         required: true
         default: 'auto'
         options:
           - auto
-          - self-hosted-tokyo
           - ubuntu-jp-proxy
           - skip
       max_univ_seconds:
@@ -61,7 +60,6 @@ jobs:
       max_univ_seconds: ${{ steps.cfg.outputs.max_univ_seconds }}
       target_univs: ${{ steps.cfg.outputs.target_univs }}
       run_track_b_proxy: ${{ steps.cfg.outputs.run_track_b_proxy }}
-      run_track_b_tokyo: ${{ steps.cfg.outputs.run_track_b_tokyo }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -93,20 +91,17 @@ jobs:
           fi
 
           RUN_PROXY="false"
-          RUN_TOKYO="false"
           if [ "$TB_MODE" = "ubuntu-jp-proxy" ]; then
             if [ "$HAS_JP_PROXY" != "true" ]; then
               echo "::error::track_b_mode=ubuntu-jp-proxy selected, but JP_PROXY_URL secret is not set!"
               exit 1
             fi
             RUN_PROXY="true"
-          elif [ "$TB_MODE" = "self-hosted-tokyo" ]; then
-            RUN_TOKYO="true"
           elif [ "$TB_MODE" = "auto" ]; then
             if [ "$HAS_JP_PROXY" = "true" ]; then
               RUN_PROXY="true"
             else
-              RUN_TOKYO="true"
+              echo "JP_PROXY_URL secret is empty -> Track B cleanly skipped (will run Track A 41 univs + manifest rebuild)."
             fi
           fi
 
@@ -115,8 +110,7 @@ jobs:
           echo "max_univ_seconds=${MAX_U}" >> "$GITHUB_OUTPUT"
           echo "target_univs=${TARGET_U}" >> "$GITHUB_OUTPUT"
           echo "run_track_b_proxy=${RUN_PROXY}" >> "$GITHUB_OUTPUT"
-          echo "run_track_b_tokyo=${RUN_TOKYO}" >> "$GITHUB_OUTPUT"
-          echo "Prepared: year=${YEAR}, mode=${MODE}, TrackB_proxy=${RUN_PROXY}, TrackB_tokyo=${RUN_TOKYO}"
+          echo "Prepared: year=${YEAR}, mode=${MODE}, TrackB_proxy=${RUN_PROXY}"
 
   # ---------------------------------------------------------------------------
   # Track A: 41 Overseas-Accessible Universities (8-Shard Parallel on ubuntu-latest -> R2)
@@ -251,74 +245,12 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # Track B Option 2: 5 Japan-IP Universities on Self-Hosted Tokyo Runner -> R2
-  # ---------------------------------------------------------------------------
-  track_b_jp_tokyo:
-    name: "Track B (JP-5 on Tokyo Self-Hosted): kyushu/waseda/tus/toyo/kumamoto"
-    needs: prepare
-    if: github.event_name == 'workflow_dispatch' && needs.prepare.outputs.run_track_b_tokyo == 'true'
-    runs-on: [self-hosted, Linux, tokyo]
-    timeout-minutes: 180
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Ensure Python venv & Playwright Chromium on Tokyo runner
-        run: |
-          VENV_DIR="${HOME}/.komanavi_venv"
-          if [ ! -x "${VENV_DIR}/bin/python" ]; then
-            python3 -m venv "${VENV_DIR}"
-          fi
-          "${VENV_DIR}/bin/pip" install --upgrade pip
-          "${VENV_DIR}/bin/pip" install requests beautifulsoup4 lxml pypdf playwright python-dotenv
-          "${VENV_DIR}/bin/python" -m playwright install chromium
-
-      - name: Run Track B JP-5 natively from Tokyo IP (R2-Direct)
-        env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET_RAW: ${{ secrets.R2_BUCKET_RAW || 'komanavi-raw-syllabi' }}
-          R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
-          KOMANAVI_R2_DIRECT: "1"
-          KOMANAVI_R2_RAW_ARCHIVE: "1"
-          KOMANAVI_ALLOW_JP_IP: "1"
-        run: |
-          VENV_PY="${HOME}/.komanavi_venv/bin/python"
-          EXTRA_ARGS=""
-          if [ "${{ needs.prepare.outputs.crawl_mode }}" = "full" ]; then
-            EXTRA_ARGS="--force-full"
-          fi
-          "${VENV_PY}" -u scripts/komanavi_launcher.py \
-            --auto-crawl \
-            --cloud-mode \
-            --r2-direct \
-            --track jp_only \
-            --allow-jp-ip \
-            --year "${{ needs.prepare.outputs.academic_year }}" \
-            --delay 0.6 \
-            --max-runtime-minutes 150 \
-            --max-univ-seconds "${{ needs.prepare.outputs.max_univ_seconds }}" \
-            --shard-output "data/shard_jp_only.json" \
-            ${EXTRA_ARGS}
-          "${VENV_PY}" -u scripts/lib/r2_direct_store.py --rebuild-manifest --year "${{ needs.prepare.outputs.academic_year }}"
-
-      - name: Upload Track B Tokyo summary
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shard-jp-only
-          path: data/shard_jp_only.json
-          if-no-files-found: ignore
-          retention-days: 14
-
-  # ---------------------------------------------------------------------------
-  # Job 2: Rebuild Unified R2 manifest.json & Report Track A Summary Immediately
+  # Job 2: Rebuild Unified R2 manifest.json & Report Combined Summary
   # ---------------------------------------------------------------------------
   consolidate_r2_manifest:
     name: "Job 2: Rebuild Unified R2 Manifest & Summary"
-    needs: [prepare, track_a_overseas]
-    if: always() && needs.prepare.result == 'success'
+    needs: [prepare, track_a_overseas, track_b_jp_proxy]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -330,10 +262,9 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Download Track A shard summaries
+      - name: Download Track A & Track B shard summaries
         uses: actions/download-artifact@v4
         with:
-          pattern: shard-overseas-*
           path: data
           merge-multiple: true
         continue-on-error: true
@@ -362,7 +293,7 @@ jobs:
               "| Shard | Completed | Failed | Partial | Runtime |",
               "|---|---:|---:|---:|---:|",
           ]
-          for fp in sorted(glob.glob("data/shard_overseas_*.json")):
+          for fp in sorted(glob.glob("data/shard_*.json")):
               d = json.load(open(fp, encoding="utf-8"))
               lines.append(
                   f"| {d.get('shard')} | {len(d.get('completed', []))} | {len(d.get('failed', []))} | {len(d.get('partial_time_budget', []))} | {d.get('runtime_sec')}s |"

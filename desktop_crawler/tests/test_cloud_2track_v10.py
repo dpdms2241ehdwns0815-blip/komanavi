@@ -52,13 +52,14 @@ class TestCloud2TrackV10(unittest.TestCase):
         wf = (repo / ".github" / "workflows" / "v12_autonomous_ops.yml").read_text(encoding="utf-8")
         self.assertIn("track_a_overseas:", wf)
         self.assertIn("track_b_jp_proxy:", wf)
-        self.assertIn("track_b_jp_tokyo:", wf)
+        self.assertNotIn("track_b_jp_tokyo:", wf)
+        self.assertNotIn("self-hosted", wf)
         self.assertIn("shard: [0, 1, 2, 3, 4, 5, 6, 7]", wf)
-        self.assertIn("[self-hosted, Linux, tokyo]", wf)
         self.assertIn("JP_PROXY_URL", wf)
         self.assertIn("--rebuild-manifest", wf)
         self.assertIn("github.event_name == 'workflow_dispatch'", wf)
         self.assertIn('if [ "$EVENT_NAME" != "workflow_dispatch" ]; then', wf)
+        self.assertIn("needs: [prepare, track_a_overseas, track_b_jp_proxy]", wf)
 
     def test_proxy_bandwidth_guard_blocks_images_fonts_and_css(self) -> None:
         from types import SimpleNamespace
