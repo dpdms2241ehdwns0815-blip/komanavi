@@ -1,4 +1,7 @@
-import { MOTION_DURATIONS_MS } from './motionTokens';
+/**
+ * Pure 3-Phase Synchronized Tutorial Transition State Machine:
+ * Phase 1 Fade-Out (240ms) -> Phase 2 Reposition & Data Swap at opacity 0 (0ms) -> Phase 3 Fade-In (360ms, popup +45ms stagger).
+ */
 
 export type TutorialTransitionPhase = 'fadeOut' | 'reposition' | 'fadeIn' | 'idle';
 
@@ -23,10 +26,10 @@ export interface TutorialTransitionState {
 }
 
 export const TUTORIAL_PHASE_TIMINGS_MS = {
-  fadeOut: MOTION_DURATIONS_MS.tutorialFadeOut, // 240ms
-  reposition: MOTION_DURATIONS_MS.tutorialReposition, // 0ms visual frame
-  fadeIn: MOTION_DURATIONS_MS.tutorialFadeIn, // 360ms
-  popupStagger: MOTION_DURATIONS_MS.tutorialPopupStagger, // 45ms
+  fadeOut: 240,
+  reposition: 0,
+  fadeIn: 360,
+  popupStagger: 45,
 } as const;
 
 export function createInitialTutorialTransitionState(

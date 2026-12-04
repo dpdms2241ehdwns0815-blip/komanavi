@@ -212,7 +212,10 @@ html[data-theme="dark"] .glass-bar {
   .tutorial-card-pop-out,
   .tutorial-popup-spring,
   .tutorial-shimmer-sweep,
+  .tutorial-sparkle-twinkle,
+  .tutorial-orbit-dot,
   .tutorial-next-bounce,
+  .tutorial-next-bounce::after,
   .tutorial-sparkle-burst {
     animation: none !important;
     transition: none !important;
@@ -635,21 +638,50 @@ summary {
 }
 
 .tutorial-ring-static {
-  /* Borderless highlight ring container; composited strictly via transform + opacity */
+  /* Borderless highlight container; composited strictly via transform + opacity */
   backface-visibility: hidden;
+  border: none;
+  box-shadow: none;
 }
 
 .tutorial-shimmer-sweep {
   backface-visibility: hidden;
   animation:
-    tutorialStageFadeIn 340ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) 120ms both;
+    tutorialStageFadeIn 280ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) 260ms both,
+    tutorialShimmerSweep 3.1s ease-in-out 260ms infinite;
+}
+
+.tutorial-sparkle-twinkle {
+  backface-visibility: hidden;
+  animation:
+    tutorialStageFadeIn 260ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both,
+    tutorialSparkleTwinkle 2.2s ease-in-out infinite;
+}
+
+.tutorial-orbit-dot {
+  backface-visibility: hidden;
+  animation:
+    tutorialStageFadeIn 260ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both,
+    tutorialOrbitMote 2.4s ease-in-out infinite;
 }
 
 .tutorial-next-bounce {
   position: relative;
   backface-visibility: hidden;
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.22);
-  animation: tutorialStageFadeIn var(--motion-popup-ms, 340ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.34);
+  animation:
+    tutorialStageFadeIn 280ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both,
+    tutorialBadgeBounce 1.85s ease-in-out 280ms infinite;
+}
+
+.tutorial-next-bounce::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28);
+  animation: tutorialAuraBreathe 1.85s ease-in-out 280ms infinite;
 }
 
 .tutorial-sparkle-burst {

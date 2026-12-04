@@ -176,12 +176,55 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Pro
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(bitmap, 0, 0, w, h);
         const out = canvas.toDataURL('image/jpeg', 0.85);
+        canvas.width = 0;
+        canvas.height = 0;
         bitmap.close();
         return out;
       }
       bitmap.close();
     } catch {
       bitmap?.close();
+    }
+  }
+
+  // Fallback path using ObjectURL (avoids duplicating giant 48MP raw data URLs in JS heap)
+  const objectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+    ? URL.createObjectURL(file)
+    : '';
+  if (objectUrl) {
+    try {
+      return await new Promise<string>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxDim / Math.max(1, img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            URL.revokeObjectURL(objectUrl);
+            resolve('');
+            return;
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const out = canvas.toDataURL('image/jpeg', 0.85);
+          canvas.width = 0;
+          canvas.height = 0;
+          URL.revokeObjectURL(objectUrl);
+          resolve(out);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve('');
+        };
+        img.src = objectUrl;
+      });
+    } catch {
+      URL.revokeObjectURL(objectUrl);
     }
   }
 
@@ -211,7 +254,10 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Pro
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
-      resolve(canvas.toDataURL('image/jpeg', 0.85));
+      const out = canvas.toDataURL('image/jpeg', 0.85);
+      canvas.width = 0;
+      canvas.height = 0;
+      resolve(out);
     };
     img.onerror = () => resolve(rawUrl);
     img.src = rawUrl;
@@ -359,8 +405,6 @@ export async function extractTimetableFromDataUrl(
   }
 
   if (fileName === SAMPLE_TIMETABLE_FILENAME) {
-    // Give realistic ~450ms visual recognition beat and return exact extracted slots from sample canvas
-    await new Promise((r) => setTimeout(r, 420));
     return {
       courses: SAMPLE_TIMETABLE_COURSES.map((c) => ({ ...c })),
       source: 'sample-vision',

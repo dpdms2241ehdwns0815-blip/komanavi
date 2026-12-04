@@ -23,7 +23,6 @@ import {
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { ModalPortal } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
-import { TimetableOcrUploader } from '@/components/TimetableOcrUploader';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type {
   ByokAiProvider,
@@ -45,7 +44,10 @@ interface TimetableImportModalProps {
   existingCourseCount?: number;
   onOpenCourseSearch?: (initialQuery?: string) => void;
   onClose: () => void;
-  onApplyCourses: (courses: Omit<TimetableCourse, 'id'>[]) => void;
+  onApplyCourses: (
+    courses: Omit<TimetableCourse, 'id'>[],
+    matchedCatalogItems?: CourseCatalogItem[]
+  ) => void;
 }
 
 const SAMPLE_PORTAL_TEXT = `月1 基礎マクロ経済学 / 伊藤 健二 / 1号館 101 / 2単位
@@ -88,6 +90,9 @@ export function TimetableImportModal({
   const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
   const [reviewItems, setReviewItems] = useState<MatchedTimetableReviewItem[]>([]);
   const [expandedAltId, setExpandedAltId] = useState<string | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [searchingItemId, setSearchingItemId] = useState<string | null>(null);
+  const [inlineSearchQuery, setInlineSearchQuery] = useState('');
   const [catalogSourceLabel, setCatalogSourceLabel] = useState<string>('');
   const [activeUniCatalog, setActiveUniCatalog] = useState<CourseCatalogItem[]>(courseCatalog);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -121,19 +126,27 @@ export function TimetableImportModal({
       setStatusNote(sourceNote);
       return;
     }
-    const { catalog, source } = await loadPrioritizedCatalogForUniversity({
-      universityName: uni,
-      existingCatalog: activeUniCatalog.length > 0 ? activeUniCatalog : courseCatalog,
-    });
+    let catalog = activeUniCatalog;
+    if (catalog.length === 0) {
+      const res = await loadPrioritizedCatalogForUniversity({
+        universityName: uni,
+        existingCatalog: courseCatalog,
+      });
+      catalog = res.catalog;
+      if (catalog.length > 0) setActiveUniCatalog(catalog);
+      setCatalogSourceLabel(
+        res.source === 'r2-indexeddb'
+          ? 'R2ローカルシラバス連携'
+          : res.source === 'supabase-courses'
+            ? '公開シラバスDB連携'
+            : '内蔵シラバス照合'
+      );
+    }
     const matched = matchExtractedSlotsToCatalog(draftsToExtractedSlots(drafts), catalog);
     setReviewItems(matched);
-    setCatalogSourceLabel(
-      source === 'r2-indexeddb'
-        ? 'R2ローカルシラバス連携'
-        : source === 'supabase-courses'
-          ? '公開シラバスDB連携'
-          : '内蔵シラバス照合'
-    );
+    setExpandedAltId(null);
+    setEditingItemId(null);
+    setSearchingItemId(null);
     setStatusNote(sourceNote);
   };
 
@@ -264,13 +277,37 @@ export function TimetableImportModal({
     return [...reviewItems].sort((a, b) => rank[a.status] - rank[b.status]);
   }, [reviewItems]);
 
+  const inlineSearchResults = useMemo(() => {
+    const q = inlineSearchQuery.trim().toLowerCase();
+    if (!searchingItemId) return [];
+    const pool = activeUniCatalog.length > 0 ? activeUniCatalog : courseCatalog;
+    if (!q) return pool.slice(0, 6);
+    return pool
+      .filter(
+        (c) =>
+          c.title.toLowerCase().includes(q) ||
+          c.professor.toLowerCase().includes(q) ||
+          c.courseCode.toLowerCase().includes(q)
+      )
+      .slice(0, 6);
+  }, [searchingItemId, inlineSearchQuery, activeUniCatalog, courseCatalog]);
+
   const handleConfirmReplaceTimetable = () => {
     const active = reviewItems.filter((it) => it.included && it.editedName.trim());
     if (active.length === 0) return;
 
     void hapticSuccess();
     const usedByDay: Record<number, number[]> = {};
+    const matchedCatalogItems: CourseCatalogItem[] = [];
+    const seenCatalogKeys = new Set<string>();
     const assigned = active.map((it) => {
+      if (it.selectedCandidate) {
+        const ck = `${it.selectedCandidate.courseCode}|${it.selectedCandidate.professor}`;
+        if (!seenCatalogKeys.has(ck)) {
+          seenCatalogKeys.add(ck);
+          matchedCatalogItems.push(it.selectedCandidate);
+        }
+      }
       const extra = usedByDay[it.editedDay] ?? [];
       const colorIdx = pickDistinctDayColor([], it.editedDay, extra);
       usedByDay[it.editedDay] = [...extra, colorIdx];
@@ -292,7 +329,7 @@ export function TimetableImportModal({
         examInfo: it.selectedCandidate?.examInfo ?? basePayload.examInfo,
       };
     });
-    onApplyCourses(assigned);
+    onApplyCourses(assigned, matchedCatalogItems);
   };
 
   return (
@@ -356,23 +393,12 @@ export function TimetableImportModal({
           <div className="flex-1 overflow-y-auto no-scrollbar py-3 space-y-3">
             {tab === 'file' ? (
               <div className="space-y-2.5">
-                <TimetableOcrUploader
-                  uni={uni}
-                  onExtractedDrafts={(drafts) => {
-                    void runMatchingPipeline(
-                      drafts,
-                      `${drafts.length}件をAI OCRで抽出しシラバスと照合しました。`
-                    );
-                  }}
-                  onApplyCourses={onApplyCourses}
-                  onToast={(m) => setStatusNote(m)}
-                />
                 <label className="block p-4 rounded-2xl border border-dashed border-[#18181B]/30 bg-[#FAFAFA] hover:border-[#111111] cursor-pointer text-center space-y-1.5">
                   <div className="text-[12.5px] font-bold text-[#111111]">
                     {busy ? 'AI解析・シラバス照合中...' : '時間割スクショ・登録画面PDFを選択'}
                   </div>
                   <div className="text-[10.5px] text-[#71717A]">
-                    JPG / PNG / PDF対応 · EXIF回転自動補正・最大1600px最適化 · 端末外に公開保存されません
+                    JPG / PNG / PDF対応 · EXIF自動補正・最大1600px最適化 · 端末外に公開保存されません
                   </div>
                   <input
                     type="file"
@@ -476,11 +502,14 @@ export function TimetableImportModal({
                   </div>
                 </div>
 
-                {/* Ordered Cards: Disambiguation Questions FIRST, then Unmatched, then Matched */}
+                {/* Ordered Cards: Disambiguation Questions FIRST, then Unmatched, then Compact Matched */}
                 {orderedReviewItems.map((it) => {
                   const dayLabel = DAY_LABELS_WITH_SAT[it.editedDay] ?? '月';
                   const showCandidates =
                     it.status === 'needs_confirmation' || expandedAltId === it.id;
+                  const showInlineSearch = searchingItemId === it.id;
+                  const showEditForm =
+                    editingItemId === it.id || it.status === 'unmatched';
                   return (
                     <div
                       key={it.id}
@@ -494,41 +523,53 @@ export function TimetableImportModal({
                               : 'bg-[#FFFFFF] border-[#D4D4D8]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
                           <input
                             type="checkbox"
                             checked={it.included}
                             onChange={(e) => patchReviewItem(it.id, { included: e.target.checked })}
                             aria-label={`${it.editedName}を登録に含める`}
-                            className="w-4 h-4 accent-[#111111] shrink-0"
+                            className="w-4 h-4 mt-0.5 accent-[#111111] shrink-0"
                           />
-                          <span className="text-[11px] font-bold text-[#111111] truncate">
-                            {dayLabel}曜{it.editedPeriod}限
-                            {it.extracted.isSpanContinuation && (
-                              <span className="ml-1 text-[9.5px] font-semibold text-[#71717A]">
-                                （連続枠）
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-num text-[10.5px] font-bold text-[#111111]">
+                                {dayLabel}曜{it.editedPeriod}限
                               </span>
-                            )}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
-                              it.status === 'matched'
-                                ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
-                                : it.status === 'needs_confirmation'
-                                  ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
-                                  : 'bg-[#F4F4F5] text-[#52525B] border border-[#E4E4E7]'
-                            }`}
-                          >
-                            {it.status === 'matched'
-                              ? '自動連携 ✓'
-                              : it.status === 'needs_confirmation'
-                                ? '要確認'
-                                : '未一致'}
-                          </span>
+                              {it.extracted.isSpanContinuation && (
+                                <span className="text-[9.5px] font-semibold text-[#71717A]">
+                                  （連続枠）
+                                </span>
+                              )}
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
+                                  it.status === 'matched'
+                                    ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                    : it.status === 'needs_confirmation'
+                                      ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
+                                      : 'bg-[#F4F4F5] text-[#52525B] border border-[#E4E4E7]'
+                                }`}
+                              >
+                                {it.status === 'matched'
+                                  ? '自動連携 ✓'
+                                  : it.status === 'needs_confirmation'
+                                    ? '要確認'
+                                    : '未一致'}
+                              </span>
+                            </div>
+                            <div className="text-[12.5px] font-bold text-[#111111] truncate mt-0.5">
+                              {it.editedName}
+                            </div>
+                            <div className="text-[10.5px] text-[#71717A] truncate">
+                              {it.editedProf} · {it.editedRoom} · {it.editedCredits}単位
+                              {it.editedCourseCode ? ` · ${it.editedCourseCode}` : ''}
+                            </div>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {it.candidates.length > 0 && (
+
+                        <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                          {it.candidates.length > 0 && it.status !== 'needs_confirmation' && (
                             <button
                               type="button"
                               onClick={() =>
@@ -536,21 +577,32 @@ export function TimetableImportModal({
                               }
                               className="text-[10px] font-bold text-[#52525B] underline"
                             >
-                              {showCandidates ? '候補を閉じる' : '別候補'}
+                              {showCandidates ? '閉じる' : '別候補'}
                             </button>
                           )}
-                          {onOpenCourseSearch && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onOpenCourseSearch(it.editedName || it.extracted.rawTitle);
-                              }}
-                              className="text-[10px] font-bold text-[#111111] underline"
-                            >
-                              シラバス検索
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (showInlineSearch) {
+                                setSearchingItemId(null);
+                              } else {
+                                setSearchingItemId(it.id);
+                                setInlineSearchQuery(it.editedName || it.extracted.rawTitle);
+                              }
+                            }}
+                            className="text-[10px] font-bold text-[#111111] underline"
+                          >
+                            {showInlineSearch ? '検索閉じる' : 'シラバス検索'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingItemId((prev) => (prev === it.id ? null : it.id))
+                            }
+                            className="text-[10px] font-bold text-[#52525B] underline"
+                          >
+                            {editingItemId === it.id ? '完了' : '編集'}
+                          </button>
                         </div>
                       </div>
 
@@ -585,7 +637,7 @@ export function TimetableImportModal({
                                         picked ? 'text-[#E4E4E7]' : 'text-[#71717A]'
                                       }`}
                                     >
-                                      担当: {cand.course.professor} · {cand.course.room} · {cand.course.credits}単位 ({cand.course.courseCode})
+                                      担当: {cand.course.professor} · {cand.course.campus} · {cand.course.room} · {cand.course.credits}単位 ({cand.course.courseCode})
                                     </div>
                                   </div>
                                   <span
@@ -604,74 +656,130 @@ export function TimetableImportModal({
                         </div>
                       )}
 
-                      {/* Direct Inline Edit Grid */}
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          value={it.editedName}
-                          onChange={(e) => patchReviewItem(it.id, { editedName: e.target.value })}
-                          placeholder="講義名"
-                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                        />
-                        <select
-                          value={it.editedDay}
-                          onChange={(e) =>
-                            patchReviewItem(it.id, { editedDay: Number(e.target.value) })
-                          }
-                          aria-label="曜日"
-                          className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
-                        >
-                          {DAY_LABELS_WITH_SAT.map((d, di) => (
-                            <option key={d} value={di}>
-                              {d}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          value={it.editedPeriod}
-                          onChange={(e) =>
-                            patchReviewItem(it.id, { editedPeriod: Number(e.target.value) })
-                          }
-                          aria-label="時限"
-                          className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
-                        >
-                          {[1, 2, 3, 4, 5, 6].map((p) => (
-                            <option key={p} value={p}>
-                              {p}限
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      {/* Inline Quick Syllabus Search (links course without losing scan state) */}
+                      {showInlineSearch && (
+                        <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <input
+                              value={inlineSearchQuery}
+                              onChange={(e) => setInlineSearchQuery(e.target.value)}
+                              placeholder="講義名・教員名・科目コードで検索"
+                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-[11.5px] focus:outline-none focus:border-[#111111]"
+                            />
+                            {onOpenCourseSearch && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  onOpenCourseSearch(inlineSearchQuery || it.editedName);
+                                }}
+                                className="text-[10px] font-bold text-[#52525B] underline shrink-0"
+                              >
+                                詳細検索
+                              </button>
+                            )}
+                          </div>
+                          {inlineSearchResults.length === 0 ? (
+                            <div className="text-[10.5px] text-[#71717A] py-1">
+                              一致するシラバスが見つかりませんでした。下の編集欄でそのまま登録できます。
+                            </div>
+                          ) : (
+                            <div className="space-y-1 max-h-[150px] overflow-y-auto no-scrollbar">
+                              {inlineSearchResults.map((cand, sIdx) => (
+                                <button
+                                  key={`quick-${cand.courseCode}-${sIdx}`}
+                                  type="button"
+                                  onClick={() => {
+                                    handleSelectCandidate(it.id, cand);
+                                    setSearchingItemId(null);
+                                  }}
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-left smooth-tap"
+                                >
+                                  <div className="text-[11px] font-bold text-[#111111] truncate">
+                                    {cand.title}
+                                  </div>
+                                  <div className="text-[9.5px] text-[#71717A] truncate">
+                                    {cand.professor} · {DAY_LABELS_WITH_SAT[cand.day] ?? '月'}{cand.period}限 · {cand.room} · {cand.credits}単位 ({cand.courseCode})
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
-                      <div className="grid grid-cols-3 gap-1.5 text-[10.5px]">
-                        <input
-                          value={it.editedProf}
-                          onChange={(e) => patchReviewItem(it.id, { editedProf: e.target.value })}
-                          placeholder="担当教員"
-                          className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
-                        />
-                        <input
-                          value={it.editedRoom}
-                          onChange={(e) => patchReviewItem(it.id, { editedRoom: e.target.value })}
-                          placeholder="教室"
-                          className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
-                        />
-                        <select
-                          value={it.editedCategory}
-                          onChange={(e) =>
-                            patchReviewItem(it.id, {
-                              editedCategory: e.target.value as CourseCategory,
-                            })
-                          }
-                          aria-label="科目区分"
-                          className="px-1.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
-                        >
-                          {COURSE_CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      {/* Direct Inline Edit Grid (shown on toggle or for unmatched items) */}
+                      {showEditForm && (
+                        <div className="space-y-1.5 pt-1 border-t border-[#E4E4E7]">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              value={it.editedName}
+                              onChange={(e) => patchReviewItem(it.id, { editedName: e.target.value })}
+                              placeholder="講義名"
+                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                            />
+                            <select
+                              value={it.editedDay}
+                              onChange={(e) =>
+                                patchReviewItem(it.id, { editedDay: Number(e.target.value) })
+                              }
+                              aria-label="曜日"
+                              className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
+                            >
+                              {DAY_LABELS_WITH_SAT.map((d, di) => (
+                                <option key={d} value={di}>
+                                  {d}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={it.editedPeriod}
+                              onChange={(e) =>
+                                patchReviewItem(it.id, { editedPeriod: Number(e.target.value) })
+                              }
+                              aria-label="時限"
+                              className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
+                            >
+                              {[1, 2, 3, 4, 5, 6].map((p) => (
+                                <option key={p} value={p}>
+                                  {p}限
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-1.5 text-[10.5px]">
+                            <input
+                              value={it.editedProf}
+                              onChange={(e) => patchReviewItem(it.id, { editedProf: e.target.value })}
+                              placeholder="担当教員"
+                              className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                            />
+                            <input
+                              value={it.editedRoom}
+                              onChange={(e) => patchReviewItem(it.id, { editedRoom: e.target.value })}
+                              placeholder="教室"
+                              className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                            />
+                            <select
+                              value={it.editedCategory}
+                              onChange={(e) =>
+                                patchReviewItem(it.id, {
+                                  editedCategory: e.target.value as CourseCategory,
+                                })
+                              }
+                              aria-label="科目区分"
+                              className="px-1.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                            >
+                              {COURSE_CATEGORIES.map((cat) => (
+                                <option key={cat} value={cat}>
+                                  {cat}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

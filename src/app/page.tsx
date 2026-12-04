@@ -373,7 +373,7 @@ function KomaNaviAppPageInner() {
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [remoteSynced, setRemoteSynced] = useState(false);
 
-  const unreadUserScope = (sessionUserId || email || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const unreadUserScope = (sessionUserId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
   const dmWmStorageKey = `komanavi_dm_watermarks_v1_${unreadUserScope}`;
   const komaWmStorageKey = `komanavi_koma_watermarks_v1_${unreadUserScope}`;
   const [dmWatermarks, setDmWatermarks] = useState<Record<string, RoomReadWatermark>>({});
@@ -397,7 +397,7 @@ function KomaNaviAppPageInner() {
   useEffect(() => { activeDmIdRef.current = activeDmId; }, [activeDmId]);
 
   const reloadLocalReadPreferences = useCallback(() => {
-    const loadedDmPrefs = loadDmThreadPrefs(sessionUserId || email || 'local');
+    const loadedDmPrefs = loadDmThreadPrefs(sessionUserId);
     setDmPrefs(loadedDmPrefs);
     setDmWatermarks(loadRoomReadWatermarks(dmWmStorageKey));
     setKomaWatermarks(loadRoomReadWatermarks(komaWmStorageKey));
@@ -416,7 +416,7 @@ function KomaNaviAppPageInner() {
         // ignore storage parse error
       }
     }
-  }, [sessionUserId, email, dmWmStorageKey, komaWmStorageKey]);
+  }, [sessionUserId, dmWmStorageKey, komaWmStorageKey]);
 
   useEffect(() => {
     reloadLocalReadPreferences();
@@ -435,6 +435,12 @@ function KomaNaviAppPageInner() {
     (threadId: string) => {
       if (!threadId) return;
       dmReadGuardRef.current.beginRead(threadId);
+      setFriendNotes((prevNotes) => {
+        const matchedIds = prevNotes.filter((n) => n.threadId === threadId && n.unread).map((n) => n.id);
+        if (matchedIds.length === 0) return prevNotes;
+        setReadNoteIds((prevIds) => Array.from(new Set([...prevIds, ...matchedIds])));
+        return prevNotes.map((n) => (n.threadId === threadId ? { ...n, unread: false } : n));
+      });
       setDmThreads((prev) => {
         const target = prev.find((t) => t.id === threadId);
         setDmWatermarks((prevWm) => {
@@ -1499,7 +1505,10 @@ function KomaNaviAppPageInner() {
   };
 
   const handleReplaceActivePlanCourses = useCallback(
-    async (imported: Omit<TimetableCourse, 'id'>[]) => {
+    async (
+      imported: Omit<TimetableCourse, 'id'>[],
+      matchedCatalogItems?: import('@/data/courseCatalog').CourseCatalogItem[]
+    ) => {
       const targetPlan = activePlan;
       const stamped: TimetableCourse[] = imported.map((c, idx) => ({
         ...c,
@@ -1518,6 +1527,22 @@ function KomaNaviAppPageInner() {
       }
 
       const backupForTargetPlan = (plans[targetPlan] ?? []).map((c) => ({ ...c }));
+      if (matchedCatalogItems && matchedCatalogItems.length > 0) {
+        setCourseCatalog((prev) => {
+          const next = [...prev];
+          const existingKeys = new Set(
+            prev.map((c) => `${c.courseCode.trim().toUpperCase()}|${c.professor}`)
+          );
+          for (const m of matchedCatalogItems) {
+            const mk = `${m.courseCode.trim().toUpperCase()}|${m.professor}`;
+            if (!existingKeys.has(mk)) {
+              existingKeys.add(mk);
+              next.push(m);
+            }
+          }
+          return next;
+        });
+      }
       setPlans(localResult.plans);
       syncTimetableWidgetSnapshot({
         universityName: uni,
@@ -2458,8 +2483,8 @@ function KomaNaviAppPageInner() {
                   }}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
                   onSelectPlan={setActivePlan}
-                  onImportCourses={(imported) => {
-                    void handleReplaceActivePlanCourses(imported);
+                  onImportCourses={(imported, matchedCatalogItems) => {
+                    void handleReplaceActivePlanCourses(imported, matchedCatalogItems);
                   }}
                   onUpdateCourse={(courseId, patch) => {
                     setPlans((prev) => ({
@@ -3334,8 +3359,8 @@ function KomaNaviAppPageInner() {
             setCourseSearchOpen(true);
           }}
           onClose={() => setSearchTriggeredImportOpen(false)}
-          onApplyCourses={(imported) => {
-            void handleReplaceActivePlanCourses(imported);
+          onApplyCourses={(imported, matchedCatalogItems) => {
+            void handleReplaceActivePlanCourses(imported, matchedCatalogItems);
             setSearchTriggeredImportOpen(false);
           }}
         />
@@ -3744,7 +3769,11 @@ function KomaNaviAppPageInner() {
       {showNotificationInbox && (
         <NotificationInboxModal
           items={notifications}
-          onMarkAllRead={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
+          onMarkAllRead={() => {
+            setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+            setReadNoteIds((prev) => Array.from(new Set([...prev, ...friendNotes.map((n) => n.id)])));
+            setFriendNotes((prev) => prev.map((n) => (n.unread ? { ...n, unread: false } : n)));
+          }}
           onSelectItem={(item) => {
             setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, read: true } : n)));
             setShowNotificationInbox(false);

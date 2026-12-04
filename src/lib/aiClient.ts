@@ -927,11 +927,11 @@ export async function extractTimetableWithByokVision(params: {
             responseMimeType: 'application/json',
             responseSchema,
             temperature: 0.05,
-            maxOutputTokens: 3072,
+            maxOutputTokens: 2048,
           },
         },
         true,
-        18000
+        9500
       );
       const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined;
       raw = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';

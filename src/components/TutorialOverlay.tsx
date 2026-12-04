@@ -810,9 +810,11 @@ export function TutorialLiveCoachHud({
     let fadeOutTimer: ReturnType<typeof setTimeout> | null = null;
     let scrollWaitTimer: ReturnType<typeof setTimeout> | null = null;
     let settleRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    let stabilityRaf = 0;
     let fadeInRaf = 0;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+    let layoutObserver: ResizeObserver | null = null;
     let epoch = 0;
 
     setTransState((prev) => {
@@ -867,20 +869,27 @@ export function TutorialLiveCoachHud({
       const isNavTarget = Boolean(target.closest('nav'));
       const scroller = isNavTarget ? null : findScrollableAncestor(target, shellEl);
       const r = target.getBoundingClientRect();
+      const scRect = scroller?.getBoundingClientRect() ?? null;
+      if (scRect && (r.bottom <= scRect.top + 4 || r.top >= scRect.bottom - 4)) {
+        return false;
+      }
+
+      const visTop = scRect ? Math.max(r.top, scRect.top + 2) : r.top;
+      const visBottom = scRect ? Math.min(r.bottom, scRect.bottom - 2) : r.bottom;
       const pad = 4;
-      const relTop = r.top - sTop - pad;
-      const relLeft = r.left - sLeft - pad;
+      const rawTop = visTop - sTop - pad;
+      const rawLeft = r.left - sLeft - pad;
       const width = Math.max(24, r.width + pad * 2);
-      const height = Math.max(24, r.height + pad * 2);
+      const height = Math.max(24, visBottom - visTop + pad * 2);
       const inShell =
-        relTop + height > 6 && relTop < sHeight - 6 && relLeft + width > 4 && relLeft < sWidth - 4;
+        rawTop + height > 6 && rawTop < sHeight - 6 && rawLeft + width > 4 && rawLeft < sWidth - 4;
       if (!inShell) return false;
 
       const emptyFlag = target.dataset.tutorialEmptySlot === 'true';
       setIsEmptyTimetableSlot((prev) => (prev === emptyFlag ? prev : emptyFlag));
       setBox({
-        top: Math.round(Math.max(4, Math.min(sHeight - height - 4, relTop))),
-        left: Math.round(Math.max(4, Math.min(sWidth - width - 4, relLeft))),
+        top: Math.round(Math.max(4, Math.min(sHeight - height - 4, rawTop))),
+        left: Math.round(Math.max(4, Math.min(sWidth - width - 4, rawLeft))),
         width: Math.round(width),
         height: Math.round(height),
         shellW: Math.round(sWidth),
@@ -894,6 +903,20 @@ export function TutorialLiveCoachHud({
       }
       scrollLockedRef.current = true;
       return true;
+    };
+
+    const attachSettledObservers = (target: HTMLElement, scroller: HTMLElement | null) => {
+      layoutObserver?.disconnect();
+      if (typeof ResizeObserver === 'undefined') return;
+      layoutObserver = new ResizeObserver(() => {
+        if (disposed || resizeTimer) return;
+        resizeTimer = setTimeout(() => {
+          resizeTimer = null;
+          if (!disposed) measureSingleBox();
+        }, 60);
+      });
+      layoutObserver.observe(target);
+      if (scroller) layoutObserver.observe(scroller);
     };
 
     const finishRepositionAndFadeIn = () => {
@@ -923,7 +946,7 @@ export function TutorialLiveCoachHud({
 
       const { shellEl, sTop, sHeight, target } = resolveTargetAndShell();
       if (!target) {
-        if (attempt < 20) {
+        if (attempt < 24) {
           settleRetryTimer = setTimeout(() => runPhase2Reposition(allowScroll, attempt + 1), 50);
           return;
         }
@@ -932,40 +955,76 @@ export function TutorialLiveCoachHud({
         return;
       }
 
-      const isNavTarget = Boolean(target.closest('nav'));
-      const scroller = isNavTarget ? null : findScrollableAncestor(target, shellEl);
-      if (allowScroll && scroller) {
-        const scRect = scroller.getBoundingClientRect();
-        const tRect = target.getBoundingClientRect();
-        const safeTop = Math.max(scRect.top + 46, sTop + 84);
-        const safeBottom = Math.min(scRect.bottom - 38, sTop + sHeight - 92);
-        if (tRect.top < safeTop || tRect.bottom > safeBottom) {
-          const desiredRatio = 0.62;
-          const rawDesiredTop = scroller.scrollTop + (tRect.top - scRect.top - scRect.height * desiredRatio);
-          const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-          const desiredTop = Math.max(0, Math.min(maxScroll, rawDesiredTop));
-          scroller.scrollTo({ top: desiredTop, behavior: 'smooth' });
-          let checks = 0;
-          let lastTop = scroller.scrollTop;
-          const pollScrollDone = () => {
-            if (disposed) return;
-            checks += 1;
-            const curTop = scroller.scrollTop;
-            if (Math.abs(curTop - desiredTop) <= 2.5 || (Math.abs(curTop - lastTop) <= 1 && checks >= 4) || checks >= 12) {
-              measureSingleBox();
-              finishRepositionAndFadeIn();
-              return;
-            }
-            lastTop = curTop;
-            scrollWaitTimer = setTimeout(pollScrollDone, 65);
-          };
-          scrollWaitTimer = setTimeout(pollScrollDone, 140);
-          return;
-        }
-      }
+      // Wait for slide-in/modal entrance animations so coordinates never capture mid-flight
+      const waitRectStable = (prevRect: DOMRect, frames: number, onStable: () => void) => {
+        stabilityRaf = requestAnimationFrame(() => {
+          if (disposed) return;
+          const nextRect = target.getBoundingClientRect();
+          const delta =
+            Math.abs(nextRect.top - prevRect.top) +
+            Math.abs(nextRect.left - prevRect.left) +
+            Math.abs(nextRect.width - prevRect.width) +
+            Math.abs(nextRect.height - prevRect.height);
+          if (delta <= 1.2 || frames >= 14) {
+            onStable();
+          } else {
+            waitRectStable(nextRect, frames + 1, onStable);
+          }
+        });
+      };
 
-      measureSingleBox();
-      finishRepositionAndFadeIn();
+      const performAlignAndLock = () => {
+        if (disposed) return;
+        const isNavTarget = Boolean(target.closest('nav'));
+        const scroller = isNavTarget ? null : findScrollableAncestor(target, shellEl);
+        if (allowScroll && scroller) {
+          const scRect = scroller.getBoundingClientRect();
+          const tRect = target.getBoundingClientRect();
+          const safeTop = Math.max(scRect.top + 36, sTop + 76);
+          const safeBottom = Math.min(scRect.bottom - 28, sTop + sHeight - 88);
+          if (tRect.top < safeTop || tRect.bottom > safeBottom) {
+            const desiredRatio = tRect.height > scRect.height * 0.42 ? 0.36 : 0.62;
+            const rawDesiredTop = scroller.scrollTop + (tRect.top - scRect.top - scRect.height * desiredRatio);
+            const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            const desiredTop = Math.max(0, Math.min(maxScroll, rawDesiredTop));
+            scroller.scrollTo({ top: desiredTop, behavior: 'smooth' });
+            let checks = 0;
+            let lastTop = scroller.scrollTop;
+            const pollScrollDone = () => {
+              if (disposed) return;
+              checks += 1;
+              const curTop = scroller.scrollTop;
+              const settled =
+                Math.abs(curTop - desiredTop) <= 2.5 ||
+                (Math.abs(curTop - lastTop) <= 0.8 && checks >= 4) ||
+                checks >= 16;
+              if (settled) {
+                const afterRect = target.getBoundingClientRect();
+                if (afterRect.top < scRect.top + 12 || afterRect.bottom > scRect.bottom - 12) {
+                  scroller.scrollTop = desiredTop;
+                }
+                stabilityRaf = requestAnimationFrame(() => {
+                  if (disposed) return;
+                  measureSingleBox();
+                  attachSettledObservers(target, scroller);
+                  finishRepositionAndFadeIn();
+                });
+                return;
+              }
+              lastTop = curTop;
+              scrollWaitTimer = setTimeout(pollScrollDone, 65);
+            };
+            scrollWaitTimer = setTimeout(pollScrollDone, 120);
+            return;
+          }
+        }
+
+        measureSingleBox();
+        attachSettledObservers(target, scroller);
+        finishRepositionAndFadeIn();
+      };
+
+      waitRectStable(target.getBoundingClientRect(), 0, performAlignAndLock);
     };
 
     const fadeOutWaitMs = Math.max(
@@ -980,22 +1039,35 @@ export function TutorialLiveCoachHud({
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (!disposed) measureSingleBox();
-      }, 140);
+      }, 120);
+    };
+
+    const onShellMotionEnd = (ev: Event) => {
+      const node = ev.target as HTMLElement | null;
+      if (!node || node.closest('#komanavi-tutorial-layer')) return;
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!disposed) measureSingleBox();
+      }, 50);
     };
 
     window.addEventListener('resize', onViewportResize, { passive: true });
     window.addEventListener('orientationchange', onViewportResize, { passive: true });
+    document.addEventListener('animationend', onShellMotionEnd, true);
 
     return () => {
       disposed = true;
       if (fadeOutTimer) clearTimeout(fadeOutTimer);
       if (scrollWaitTimer) clearTimeout(scrollWaitTimer);
       if (settleRetryTimer) clearTimeout(settleRetryTimer);
+      if (stabilityRaf) cancelAnimationFrame(stabilityRaf);
       if (fadeInRaf) cancelAnimationFrame(fadeInRaf);
       if (settleTimer) clearTimeout(settleTimer);
       if (resizeTimer) clearTimeout(resizeTimer);
+      layoutObserver?.disconnect();
       window.removeEventListener('resize', onViewportResize);
       window.removeEventListener('orientationchange', onViewportResize);
+      document.removeEventListener('animationend', onShellMotionEnd, true);
     };
   }, [stepIdx, subActionIdx, steps]);
 
@@ -1147,13 +1219,14 @@ export function TutorialLiveCoachHud({
   return (
     <ModalPortal>
       <div
+        id="komanavi-tutorial-layer"
         className="absolute inset-0 z-[75] overflow-hidden pointer-events-none sm:rounded-[40px]"
         style={{ contain: 'layout style paint' }}
       >
-        {/* Synchronized 3-Phase Target Highlight Ring (GPU transform + opacity ONLY, zero infinite aura loops) */}
+        {/* Synchronized 3-Phase Borderless Target Highlight (Shimmer + Sequential Corner Sparkles + Orbit Dots) */}
         {phase === 'prompt' && box && readyForTargetTap && (
           <div
-            className="absolute top-0 left-0 pointer-events-none rounded-2xl ring-2 ring-[#10B981]/85 shadow-[0_0_0_4px_rgba(16,185,129,0.16)] tutorial-fade-layer"
+            className="absolute top-0 left-0 pointer-events-none rounded-2xl tutorial-ring-static tutorial-fade-layer"
             style={{
               opacity: transState.ringOpacity,
               transform: `translate3d(${box.left}px, ${box.top}px, 0) scale3d(${transState.ringScale}, ${transState.ringScale}, 1)`,
@@ -1166,7 +1239,61 @@ export function TutorialLiveCoachHud({
                   : `opacity ${TUTORIAL_PHASE_TIMINGS_MS.fadeIn}ms ${EASE_GRACEFUL_OUT}, transform ${TUTORIAL_PHASE_TIMINGS_MS.fadeIn}ms ${EASE_GRACEFUL_OUT}`,
               backfaceVisibility: 'hidden',
             }}
-          />
+          >
+            {/* Diagonal shimmer reflection sweep (260ms delay, 3.1s period) */}
+            <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none">
+              <div
+                className="w-1/2 h-full tutorial-shimmer-sweep"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.52) 50%, rgba(255,255,255,0) 100%)',
+                }}
+              />
+            </div>
+
+            {/* 4-point staggered corner sparkles (440ms / 600ms / 760ms -> 2.2s twinkle) */}
+            <svg
+              className="absolute -top-2 -right-2 w-4 h-4 text-[#10B981] tutorial-sparkle-twinkle"
+              style={{ animationDelay: '440ms, 440ms' }}
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+            </svg>
+            <svg
+              className="absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 text-[#FBBF24] tutorial-sparkle-twinkle"
+              style={{ animationDelay: '600ms, 600ms' }}
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+            </svg>
+            <svg
+              className="absolute -top-1.5 -left-1.5 w-3 h-3 text-[#34D399] tutorial-sparkle-twinkle"
+              style={{ animationDelay: '760ms, 760ms' }}
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+            </svg>
+
+            {/* Staggered glimmer orbit dots (440ms / 600ms / 760ms -> 2.4s orbit) */}
+            <span
+              className="absolute top-[calc(50%-3px)] -right-2 w-1.5 h-1.5 rounded-full bg-[#10B981] tutorial-orbit-dot"
+              style={{ animationDelay: '440ms, 440ms' }}
+            />
+            <span
+              className="absolute -bottom-1.5 right-3 w-1.5 h-1.5 rounded-full bg-[#38BDF8] tutorial-orbit-dot"
+              style={{ animationDelay: '600ms, 600ms' }}
+            />
+            <span
+              className="absolute -top-1 right-4 w-1.5 h-1.5 rounded-full bg-[#34D399] tutorial-orbit-dot"
+              style={{ animationDelay: '760ms, 760ms' }}
+            />
+          </div>
         )}
 
         {/* Sparkle Starburst Feedback on Target Tap */}

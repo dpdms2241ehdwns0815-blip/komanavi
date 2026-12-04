@@ -1,0 +1,417 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  MonotonicRoomReadGuard,
+  aggregateUnreadState,
+  computeSafeReadTimestampMs,
+  createReadWatermark,
+  isMessageUnreadForUser,
+  reconcileThreadReadState,
+} from '../unreadState.ts';
+import {
+  computeHeaderSafeZone,
+  isInHeaderSafeZone,
+} from '../viralCardRenderer.ts';
+import {
+  atomicReplaceTimetablePlan,
+  expandSpanPeriods,
+  matchExtractedSlotsToCatalog,
+  normalizeJapaneseTimetableTitle,
+  normalizeProfessorName,
+} from '../timetableMatcherCore.ts';
+import {
+  TUTORIAL_PHASE_TIMINGS_MS,
+  advanceToFadeInPhase,
+  advanceToRepositionPhase,
+  beginTutorialTransition,
+  createInitialTutorialTransitionState,
+  settleTutorialTransition,
+} from '../tutorialTransitionMachine.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+
+function walkSourceFiles(dir) {
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkSourceFiles(full));
+    } else if (/\.(ts|tsx|css)$/.test(entry.name)) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+test('Task 1: Unread State Single Source of Truth eliminates clock skew, own messages, deleted/blocked/muted & REST race ghosts', () => {
+  const serverCreatedMs = 1_765_000_005_250;
+  const skewedClientNowMs = 1_765_000_005_000; // client clock behind server by 250ms
+  const safeReadMs = computeSafeReadTimestampMs(skewedClientNowMs, serverCreatedMs);
+  assert.ok(safeReadMs >= serverCreatedMs, 'Read timestamp must cover latest server message despite ms clock skew');
+
+  assert.equal(
+    isMessageUnreadForUser({
+      from: 'me',
+      senderId: 'user-1',
+      currentUserId: 'user-1',
+      createdAtMs: serverCreatedMs + 1000,
+      lastReadAtMs: safeReadMs,
+    }),
+    false,
+    'Own sent message must never count as unread'
+  );
+
+  assert.equal(
+    isMessageUnreadForUser({
+      from: 'them',
+      senderId: 'peer-2',
+      currentUserId: 'user-1',
+      createdAtMs: serverCreatedMs,
+      lastReadAtMs: safeReadMs,
+    }),
+    false,
+    'Incoming message covered by safe read watermark must be read'
+  );
+
+  const dmThreads = [
+    {
+      id: 't1',
+      category: '友だち',
+      name: '佐藤',
+      sub: '2年',
+      doodleIdx: 1,
+      unread: true,
+      time: '10:00',
+      messages: [{ id: 'm1', from: 'them', text: 'こんにちは', time: '10:00', createdAtIso: new Date(serverCreatedMs).toISOString() }],
+    },
+    {
+      id: 't_own',
+      category: '友だち',
+      name: '高橋',
+      sub: '3年',
+      doodleIdx: 2,
+      unread: true,
+      time: '10:05',
+      messages: [{ id: 'm2', from: 'me', text: '了解です！', time: '10:05', createdAtIso: new Date(serverCreatedMs).toISOString() }],
+    },
+    {
+      id: 't_deleted',
+      category: 'サークル',
+      name: '退室済',
+      sub: '3年',
+      doodleIdx: 3,
+      unread: true,
+      time: '09:00',
+      messages: [{ id: 'm3', from: 'them', text: '古い通知', time: '09:00' }],
+    },
+    {
+      id: 't_blocked',
+      category: '友だち',
+      name: 'ブロック済ユーザー',
+      sub: '1年',
+      doodleIdx: 4,
+      unread: true,
+      time: '08:00',
+      messages: [{ id: 'm4', from: 'them', text: 'spam', time: '08:00' }],
+    },
+  ];
+
+  // Mark t1 read with skewed clock; subsequent foreground REST sync still claims unread:true
+  const wm = createReadWatermark({}, dmThreads[0], skewedClientNowMs);
+  const reconciled = reconcileThreadReadState({
+    threads: dmThreads,
+    watermarks: wm,
+    deletedIds: ['t_deleted'],
+    blockedIds: ['ブロック済ユーザー'],
+  });
+
+  assert.equal(reconciled.find((t) => t.id === 't1')?.unread, false, 'Opened room must stay read across stale REST sync');
+  assert.equal(reconciled.find((t) => t.id === 't_own')?.unread, false, 'Thread whose latest message is from me must stay read');
+  assert.equal(reconciled.find((t) => t.id === 't_deleted'), undefined, 'Deleted thread must not remain in unread source');
+  assert.equal(reconciled.find((t) => t.id === 't_blocked'), undefined, 'Blocked sender thread must not count');
+
+  const guard = new MonotonicRoomReadGuard();
+  const seq1 = guard.beginRead('t1');
+  const seq2 = guard.beginRead('t1');
+  assert.equal(guard.isLatest('t1', seq1), false);
+  assert.equal(guard.isLatest('t1', seq2), true);
+
+  const summaryZero = aggregateUnreadState({
+    dmThreads: [dmThreads[0]],
+    friendNotes: [{ id: 'n1', threadId: 't1', name: '佐藤', doodleIdx: 1, text: 'hi', remaining: 30, unread: true, friendsOnly: true }],
+    readNoteIds: [], // Even with active 60m status note, read DM threads leave messageTabUnreadCount === 0
+    dmPrefs: { pinned: [], muted: [], deleted: [] },
+    dmWatermarks: wm,
+    activeDmId: null,
+    komaThreads: [],
+    komaWatermarks: {},
+    notifications: [{ id: 'notif1', kind: 'system', title: 'test', body: 'ok', time: 'now', read: false }],
+    readNotificationIds: ['notif1'],
+  });
+  assert.equal(summaryZero.messageTabUnreadCount, 0);
+  assert.equal(summaryZero.hasUnreadMessages, false);
+  assert.equal(summaryZero.komaTabUnreadCount, 0);
+  assert.equal(summaryZero.hasUnreadKoma, false);
+  assert.equal(summaryZero.unreadAppNotificationCount, 0);
+});
+
+test('Task 2: Share Card Header Safe Exclusion Zone blocks header/badge doodle overlaps without clipping iPhone bezel', () => {
+  const safeNarrow = computeHeaderSafeZone({
+    canvasW: 1080,
+    canvasH: 1350,
+    planBadge: 'PLAN A',
+  });
+  const safeWide = computeHeaderSafeZone({
+    canvasW: 1080,
+    canvasH: 1350,
+    planBadge: 'PLAN A · 試算GPA 4.88',
+  });
+
+  assert.ok(safeWide.badgeSafeRect.w > safeNarrow.badgeSafeRect.w, 'Badge safe zone must widen dynamically for wide badge text');
+  assert.equal(safeNarrow.outerWingRects.length, 0, 'Outer wing rects must not slice rounded iPhone bezel corners');
+  assert.equal(isInHeaderSafeZone({ x: 80, y: 40, w: 40, h: 40 }, safeNarrow), true, 'Logo collision must be blocked');
+  assert.equal(isInHeaderSafeZone({ x: 960, y: 60, w: 32, h: 32 }, safeNarrow), true, 'Top-right badge collision must be blocked');
+  assert.equal(isInHeaderSafeZone({ x: 160, y: 142, w: 48, h: 48 }, safeNarrow), false, 'Top-left iPhone bezel shoulder must stay completely intact');
+  assert.equal(isInHeaderSafeZone({ x: 890, y: 142, w: 48, h: 48 }, safeNarrow), false, 'Top-right iPhone bezel shoulder must stay completely intact');
+  assert.equal(isInHeaderSafeZone({ x: 42, y: 310, w: 36, h: 36 }, safeNarrow), false, 'Side margin doodle below header safe zone must be permitted');
+
+  const rendererSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  const footerIdx = rendererSrc.lastIndexOf('drawEditorialFooterBanner(ctx, W, H, uiFont);');
+  const headerIdx = rendererSrc.lastIndexOf('drawEditorialHeader(ctx, W, H, opts.planBadge, opts.logoImg, uiFont);');
+  assert.ok(footerIdx > 0 && headerIdx > footerIdx, 'Header and footer must render strictly on top in fixed Z-layer order');
+  assert.ok(rendererSrc.includes('contourPasses') && rendererSrc.includes('Hand-scribbled diagonal charcoal'), 'Dynamic Island must render with hand-drawn wobbly crayon style');
+  assert.ok(rendererSrc.includes('drawOuterSketchbookDoodles(ctx, W, H, safeZone)'), 'Template compositor must draw unclipped outer doodles in canvas space');
+});
+
+test('Task 3: Japanese Timetable Normalization, Multi-Period Expansion, Ambiguity Disambiguation & Atomic Active-Plan Replace', async () => {
+  assert.equal(
+    normalizeJapaneseTimetableTitle('2026年度 春学期 民法総則 Ⅱ ―【オンライン】(Aクラス)'),
+    normalizeJapaneseTimetableTitle('民法総則2')
+  );
+  assert.equal(
+    normalizeProfessorName('佐藤 健一 教授'),
+    normalizeProfessorName('佐藤健一')
+  );
+
+  const expanded = expandSpanPeriods([
+    {
+      day: 5, // Saturday
+      period: 4,
+      spanPeriods: 2, // 4~5限 continuous lab
+      rawTitle: '基礎物理学実験',
+      rawProfessor: '田中 太郎',
+      rawRoom: '理学部301',
+    },
+  ]);
+  assert.equal(expanded.length, 2);
+  assert.equal(expanded[0].day, 5);
+  assert.equal(expanded[0].period, 4);
+  assert.equal(expanded[0].isSpanContinuation, false);
+  assert.equal(expanded[1].period, 5);
+  assert.equal(expanded[1].isSpanContinuation, true);
+
+  const sampleCatalog = [
+    {
+      universityName: '立命館大学',
+      courseCode: 'LAW101',
+      day: 0,
+      period: 1,
+      campus: '衣笠',
+      title: '民法総則Ⅰ',
+      room: '1号館 101',
+      professor: '佐藤 健一',
+      credits: 2,
+      category: '専門必修',
+      syllabusUrl: 'https://example.edu/law101',
+      evalBreakdown: '期末試験100%',
+      examInfo: '六法持込可',
+      tags: ['#必修'],
+      summary: { jp: '民法総則' },
+      sampleReview: '明快',
+      overallRating: 4.5,
+      easinessRating: 4.0,
+      fulfillmentRating: 4.4,
+      workloadRating: 4.1,
+      attendancePolicy: '試験重視',
+      aiStudyTips: [],
+      lastAiSyncedAt: '2026-12-01',
+      copyrightSafeNotice: '公開',
+      userReviews: [],
+    },
+    {
+      universityName: '立命館大学',
+      courseCode: 'ENG201A',
+      day: 1,
+      period: 2,
+      campus: '衣笠',
+      title: 'Academic Writing',
+      room: '2号館 201',
+      professor: 'M. Smith',
+      credits: 2,
+      category: '外国語',
+      evalBreakdown: 'レポート',
+      examInfo: '課題',
+      tags: ['#英語'],
+      summary: { jp: 'Writing A' },
+      sampleReview: '良い',
+      overallRating: 4.4,
+      easinessRating: 4.1,
+      fulfillmentRating: 4.2,
+      workloadRating: 4.0,
+      attendancePolicy: '出席重視',
+      aiStudyTips: [],
+      lastAiSyncedAt: '2026-12-01',
+      copyrightSafeNotice: '公開',
+      userReviews: [],
+    },
+    {
+      universityName: '立命館大学',
+      courseCode: 'ENG201B',
+      day: 1,
+      period: 2,
+      campus: '衣笠',
+      title: 'Academic Writing',
+      room: '2号館 205',
+      professor: 'K. Johnson',
+      credits: 2,
+      category: '外国語',
+      evalBreakdown: 'プレゼン',
+      examInfo: '課題',
+      tags: ['#英語'],
+      summary: { jp: 'Writing B' },
+      sampleReview: '丁寧',
+      overallRating: 4.3,
+      easinessRating: 4.2,
+      fulfillmentRating: 4.1,
+      workloadRating: 4.0,
+      attendancePolicy: '出席重視',
+      aiStudyTips: [],
+      lastAiSyncedAt: '2026-12-01',
+      copyrightSafeNotice: '公開',
+      userReviews: [],
+    },
+  ];
+
+  const reviewed = matchExtractedSlotsToCatalog(
+    [
+      { day: 0, period: 1, rawTitle: '民法総則1', rawProfessor: '', rawRoom: '1号館 101' }, // Unique slot match even without professor name!
+      { day: 2, period: 1, rawTitle: '民法総則Ⅰ', rawProfessor: '', rawRoom: '1号館 101' }, // Twice-a-week match for unique syllabus course!
+      { day: 1, period: 2, rawTitle: 'Academic Writing', rawProfessor: '', rawRoom: '' },
+      { day: 4, period: 3, rawTitle: '存在しない特殊ゼミ', rawProfessor: '未詳', rawRoom: '未定' },
+    ],
+    sampleCatalog
+  );
+
+  assert.equal(reviewed[0].status, 'matched', 'Unique course in matching slot without prof name must auto-match');
+  assert.equal(reviewed[0].selectedCandidate?.courseCode, 'LAW101');
+  assert.equal(reviewed[0].editedSyllabusUrl, 'https://example.edu/law101');
+  assert.equal(reviewed[1].status, 'matched', 'Second meeting day of unique course must also auto-match cleanly');
+  assert.equal(reviewed[1].selectedCandidate?.courseCode, 'LAW101');
+  assert.equal(reviewed[2].status, 'needs_confirmation', 'Same title with 2 distinct profs must require confirmation');
+  assert.equal(reviewed[2].candidates.length, 2);
+  assert.equal(reviewed[3].status, 'unmatched');
+
+  const initialPlans = {
+    A: [{ id: 'oldA', day: 0, period: 1, name: '旧講義A', room: 'R1', prof: 'P1', credits: 2, colorIdx: 0, grade: 'A+', absences: 0, examInfo: '試験', reviews: [] }],
+    B: [{ id: 'keepB', day: 2, period: 2, name: '保護PlanB', room: 'R2', prof: 'P2', credits: 2, colorIdx: 1, grade: 'A', absences: 0, examInfo: '試験', reviews: [] }],
+    C: [],
+  };
+  const nextA = [{ id: 'newA', day: 1, period: 2, name: '新講義A', room: 'R9', prof: 'P9', credits: 2, colorIdx: 2, grade: 'A+', absences: 0, examInfo: '試験', reviews: [] }];
+
+  // Rollback on remote error must preserve Plan A backup AND leave Plan B completely untouched
+  const failedReplace = await atomicReplaceTimetablePlan({
+    plans: initialPlans,
+    activePlan: 'A',
+    nextCourses: nextA,
+    persistRemote: async () => ({ ok: false, error: 'network_down' }),
+  });
+  assert.equal(failedReplace.ok, false);
+  assert.equal(failedReplace.rolledBack, true);
+  assert.equal(failedReplace.plans.A[0].id, 'oldA');
+  assert.equal(failedReplace.plans.B[0].id, 'keepB');
+
+  const okReplace = await atomicReplaceTimetablePlan({
+    plans: initialPlans,
+    activePlan: 'A',
+    nextCourses: nextA,
+  });
+  assert.equal(okReplace.ok, true);
+  assert.equal(okReplace.plans.A[0].id, 'newA');
+  assert.equal(okReplace.plans.B[0].id, 'keepB');
+});
+
+test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur Audit, and Synchronized 3-Phase Tutorial Machine', () => {
+  assert.equal(TUTORIAL_PHASE_TIMINGS_MS.fadeOut, 240);
+  assert.equal(TUTORIAL_PHASE_TIMINGS_MS.fadeIn, 360);
+  assert.equal(TUTORIAL_PHASE_TIMINGS_MS.popupStagger, 45);
+
+  const s0 = createInitialTutorialTransitionState(0, 0);
+  const sFadeOut = beginTutorialTransition(s0, 1, 0);
+  assert.equal(sFadeOut.phase, 'fadeOut');
+  assert.equal(sFadeOut.displayedStepIdx, 0, 'Displayed step must freeze on outgoing step during Fade-Out');
+  assert.equal(sFadeOut.ringOpacity, 0);
+  assert.equal(sFadeOut.popupTranslateY, 6);
+
+  // Rapid skip invalidates old epoch
+  const staleEpoch = sFadeOut.transitionEpoch;
+  const sRapidSkip = beginTutorialTransition(sFadeOut, 3, 1);
+  assert.equal(advanceToRepositionPhase(sRapidSkip, staleEpoch).transitionEpoch, sRapidSkip.transitionEpoch);
+  assert.equal(advanceToRepositionPhase(sRapidSkip, staleEpoch).displayedStepIdx, 0, 'Stale epoch must be ignored cleanly');
+
+  const sRepo = advanceToRepositionPhase(sRapidSkip, sRapidSkip.transitionEpoch);
+  assert.equal(sRepo.phase, 'reposition');
+  assert.equal(sRepo.displayedStepIdx, 3);
+  assert.equal(sRepo.displayedSubActionIdx, 1);
+  assert.equal(sRepo.ringOpacity, 0, 'Coordinates & step must swap while strictly invisible');
+
+  const sFadeIn = advanceToFadeInPhase(sRepo, sRepo.transitionEpoch);
+  assert.equal(sFadeIn.phase, 'fadeIn');
+  assert.equal(sFadeIn.ringOpacity, 1);
+  assert.equal(sFadeIn.popupOpacity, 1);
+  assert.equal(sFadeIn.popupTranslateY, 0);
+
+  const sIdle = settleTutorialTransition(sFadeIn, sFadeIn.transitionEpoch);
+  assert.equal(sIdle.phase, 'idle');
+
+  const srcDir = path.join(repoRoot, 'src');
+  const files = walkSourceFiles(srcDir);
+  let transitionAllCount = 0;
+  let backdropBlurCount = 0;
+
+  for (const fp of files) {
+    const content = fs.readFileSync(fp, 'utf8');
+    const taMatches = content.match(/transition-all/g);
+    if (taMatches) transitionAllCount += taMatches.length;
+    const bbMatches = content.match(/backdrop-blur|backdrop-filter/g);
+    if (bbMatches) backdropBlurCount += bbMatches.length;
+  }
+
+  assert.equal(transitionAllCount, 0, `Expected 0 transition-all across src/, found ${transitionAllCount}`);
+  assert.equal(backdropBlurCount, 0, `Expected 0 backdrop-blur/backdrop-filter across src/, found ${backdropBlurCount}`);
+
+  const motionCss = fs.readFileSync(path.join(repoRoot, 'src/styles/motion.css'), 'utf8');
+  assert.ok(motionCss.includes('--ease-graceful-out: cubic-bezier(0.22, 1, 0.36, 1)'));
+  assert.ok(motionCss.includes('--ease-graceful-in: cubic-bezier(0.4, 0, 0.2, 1)'));
+  assert.ok(motionCss.includes('prefers-reduced-motion: reduce'));
+
+  const globalsCss = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
+  assert.equal(globalsCss.includes('clip-path'), false, 'Animated clip-path must be replaced by GPU transform/opacity');
+  assert.ok(globalsCss.includes('backface-visibility: hidden'));
+  assert.ok(globalsCss.includes('tutorialShimmerSweep 3.1s ease-in-out 260ms infinite'));
+  assert.ok(globalsCss.includes('tutorialSparkleTwinkle 2.2s ease-in-out infinite'));
+  assert.ok(globalsCss.includes('tutorialOrbitMote 2.4s ease-in-out infinite'));
+  assert.ok(globalsCss.includes('tutorialBadgeBounce 1.85s ease-in-out 280ms infinite'));
+
+  const tutorialOverlaySrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
+  assert.ok(tutorialOverlaySrc.includes('440ms, 440ms') && tutorialOverlaySrc.includes('600ms, 600ms') && tutorialOverlaySrc.includes('760ms, 760ms'));
+  assert.ok(tutorialOverlaySrc.includes('waitRectStable') && tutorialOverlaySrc.includes('ResizeObserver'));
+
+  const importModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
+  assert.ok(importModalSrc.includes('現在の時間割を削除して新しい時間割を登録する'));
+  assert.equal(/[\uAC00-\uD7AF]/.test(importModalSrc), false, 'Import Modal UI must contain zero Korean strings');
+});

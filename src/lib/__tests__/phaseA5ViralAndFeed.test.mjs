@@ -245,11 +245,12 @@ test('10-step Campus Onboarding (No Nested Scroll/Swipe), University Hometown De
   assert.equal(chatView.includes("replyPreview: replyTarget?.text || (replyTarget?.fileName ? `[ファイル] ${replyTarget.fileName}` : 'メディア')"), false);
 
   const tutorialOverlay = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
-  assert.ok(tutorialOverlay.includes('tutorial-fade-layer') && tutorialOverlay.includes('tutorial-card-pop-out'), 'Tutorial must pop-in/out cleanly without spotlight haze');
+  assert.ok(tutorialOverlay.includes('tutorial-fade-layer') && tutorialOverlay.includes('beginTutorialTransition'), 'Tutorial must use synchronized 3-phase fade transitions without spotlight haze');
   assert.equal(tutorialOverlay.includes('ここをタップ'), false, 'Tap pill badge ここをタップ must be removed');
   assert.equal(tutorialOverlay.includes('tutorial-aura-glow'), false, 'Spotlight halo glow must be removed');
-  assert.ok(tutorialOverlay.includes('tutorial-shimmer-sweep') && tutorialOverlay.includes('tutorial-sparkle-twinkle') && tutorialOverlay.includes('tutorial-next-bounce'), 'Tutorial must include shimmer, sparkle & green bouncy Next FX');
-  assert.ok(tutorialOverlay.includes('home_board_sort') && tutorialOverlay.includes('SequentialLineReveal') && tutorialOverlay.includes('onBlockPointerOrClick') && tutorialOverlay.includes('performSmoothScrollIntoSafeView'), 'Tutorial must have 10 chapters, sequential 1-2 line left-to-right wipe dialogue, strict interaction/scroll lock, and guarded smooth scroll');
+  assert.ok(tutorialOverlay.includes('tutorial-shimmer-sweep') && tutorialOverlay.includes('tutorial-sparkle-twinkle') && tutorialOverlay.includes('tutorial-orbit-dot'), 'Staggered shimmer, 4-point corner sparkles, and orbit dots must be active');
+  assert.ok(tutorialOverlay.includes('tutorial-next-bounce'), 'Tutorial must keep Next button indicator');
+  assert.ok(tutorialOverlay.includes('home_board_sort') && tutorialOverlay.includes('SequentialLineReveal') && tutorialOverlay.includes('onBlockPointerOrClick') && tutorialOverlay.includes('runPhase2Reposition'), 'Tutorial must have 10 chapters, sequential 1-2 line left-to-right wipe dialogue, strict interaction/scroll lock, and single-measurement reposition');
   assert.equal(tutorialOverlay.includes('tutorial-spotlight-morph'), false, 'Slide/morph transition must be completely removed');
   assert.equal(tutorialOverlay.includes("behavior: 'instant'"), false, 'Tutorial scrolling must use smooth behavior');
   assert.ok(tutorialOverlay.includes('KOMA_POST_ONBOARDING_STEPS'), 'Post-onboarding KomaTomo interactive tour must exist');

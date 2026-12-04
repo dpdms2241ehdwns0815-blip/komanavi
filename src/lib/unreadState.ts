@@ -368,7 +368,7 @@ export function aggregateUnreadState(input: UnreadAggregationInput): UnreadAggre
     (n) => !n.read && !readNotifSet.has(n.id)
   ).length;
 
-  const messageTabUnreadCount = unreadDmThreadCount + unreadFriendNoteCount;
+  const messageTabUnreadCount = unreadDmThreadCount;
   const komaTabUnreadCount = unreadKomaThreadCount + unseenKomaRequestCount;
 
   return {

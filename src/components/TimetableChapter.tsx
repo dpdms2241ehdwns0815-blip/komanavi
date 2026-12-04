@@ -116,7 +116,10 @@ interface TimetableChapterProps {
   showDelayedTip?: boolean;
   onDismissTip?: () => void;
   onSelectPlan: (p: PlanCode) => void;
-  onImportCourses: (courses: Omit<TimetableCourse, 'id'>[]) => void;
+  onImportCourses: (
+    courses: Omit<TimetableCourse, 'id'>[],
+    matchedCatalogItems?: CourseCatalogItem[]
+  ) => void;
   onUpdateCourse: (courseId: string, patch: Partial<TimetableCourse>) => void;
   onAddReview: (courseId: string, text: string) => void;
   onAddCourseReview?: (
@@ -1501,7 +1504,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setShareOpen(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-            <div ref={shareSwipe.sheetRef} {...shareSwipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[90dvh] overflow-y-auto no-scrollbar bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+            <div ref={shareSwipe.sheetRef} {...shareSwipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[90dvh] overflow-y-auto no-scrollbar bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
               <div {...shareSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div>
@@ -1555,7 +1558,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
           <div onClick={() => setDetailCourseId(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-          <div ref={courseSwipe.sheetRef} {...courseSwipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up will-change-transform">
+          <div ref={courseSwipe.sheetRef} {...courseSwipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
             {/* Fixed Top Header (shrink-0) */}
             <div className="shrink-0 px-5 pt-3 pb-3 border-b border-[#E4E4E7] bg-[#FFFFFF]">
               <div {...courseSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
@@ -2280,7 +2283,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
           <div onClick={() => setAddSlot(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-          <div ref={addSlotSwipe.sheetRef} {...addSlotSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 max-h-[84vh] overflow-y-auto no-scrollbar anim-up will-change-transform">
+          <div ref={addSlotSwipe.sheetRef} {...addSlotSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 max-h-[84vh] overflow-y-auto no-scrollbar anim-up">
             <div {...addSlotSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
             <div className="flex items-center justify-between mb-3">
               <div>
@@ -2507,7 +2510,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setToolsMenuOpen(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-            <div ref={toolsSwipe.sheetRef} {...toolsSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-2.5 will-change-transform">
+            <div ref={toolsSwipe.sheetRef} {...toolsSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-2.5">
               <div {...toolsSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-1 cursor-grab" />
               <div className="flex items-center justify-between">
                 <div>
@@ -2650,7 +2653,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
           existingCourseCount={courses.length}
           onOpenCourseSearch={(q) => props.onOpenCourseSearch(q ?? '', null)}
           onClose={() => setImportOpen(false)}
-          onApplyCourses={props.onImportCourses}
+          onApplyCourses={(imported, matchedCatalogItems) => {
+            props.onImportCourses(imported, matchedCatalogItems);
+            setImportOpen(false);
+          }}
         />
       )}
 
@@ -2667,7 +2673,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
             <div
               ref={semesterArchiveSwipe.sheetRef}
               {...semesterArchiveSwipe.sheetHandlers}
-              className="relative w-full max-w-[430px] max-h-[84dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 flex flex-col overflow-hidden anim-up space-y-3 will-change-transform"
+              className="relative w-full max-w-[430px] max-h-[84dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 flex flex-col overflow-hidden anim-up space-y-3"
             >
               <div {...semesterArchiveSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto -mt-1 mb-0.5 cursor-grab shrink-0" />
               <div className="flex items-center justify-between">

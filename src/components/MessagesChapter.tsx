@@ -493,7 +493,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setEditingNote(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-            <div ref={editNoteSwipe.sheetRef} {...editNoteSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+            <div ref={editNoteSwipe.sheetRef} {...editNoteSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
               <div {...editNoteSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div>
@@ -756,7 +756,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setOfficialPortalOpen(false)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
-            <div ref={portalSwipe.sheetRef} {...portalSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3 will-change-transform">
+            <div ref={portalSwipe.sheetRef} {...portalSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up space-y-3">
               <div {...portalSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -826,7 +826,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setViewingNote(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-            <div ref={viewNoteSwipe.sheetRef} {...viewNoteSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up will-change-transform">
+            <div ref={viewNoteSwipe.sheetRef} {...viewNoteSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
               <div {...viewNoteSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
@@ -896,7 +896,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
               <div
                 ref={threadMenuSwipe.sheetRef}
                 {...threadMenuSwipe.sheetHandlers}
-                className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-4 pb-6 space-y-2 anim-up will-change-transform"
+                className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-4 pb-6 space-y-2 anim-up"
               >
                 <div {...threadMenuSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-1 cursor-grab" />
                 <div className="px-1 pb-1 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
