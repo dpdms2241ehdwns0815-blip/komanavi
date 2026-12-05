@@ -174,35 +174,102 @@ export function expandSpanPeriods(slots: ExtractedTimetableSlot[]): ExtractedTim
   return expanded;
 }
 
+export interface PreppedCourse {
+  item: CourseCatalogItem;
+  normTitle: string;
+  titleBigrams: Set<string>;
+  normProf: string;
+  profSurname: string;
+  normCode: string;
+  normRoom: string;
+}
+
+export interface PreparedCatalogIndex {
+  courses: PreppedCourse[];
+  bySlot: Map<string, PreppedCourse[]>;
+}
+
+interface PreppedSlotQuery {
+  day: number;
+  period: number;
+  qCode: string;
+  qTitle: string;
+  qTitleBigrams: Set<string>;
+  qProf: string;
+  qProfSurname: string;
+  qRoom: string;
+}
+
+function buildPreppedSlotQuery(slot: ExtractedTimetableSlot): PreppedSlotQuery {
+  const qTitle = normalizeJapaneseTimetableTitle(slot.rawTitle);
+  const qProf = normalizeProfessorName(slot.rawProfessor);
+  return {
+    day: slot.day,
+    period: slot.period,
+    qCode: (slot.rawCode ?? '').normalize('NFKC').trim().toUpperCase(),
+    qTitle,
+    qTitleBigrams: buildBigrams(qTitle),
+    qProf,
+    qProfSurname: extractProfessorSurname(slot.rawProfessor),
+    qRoom: canonicalizeKanaAndDigits(slot.rawRoom).replace(/[\s・\-_]/g, ''),
+  };
+}
+
+function computeSetDiceSimilarity(biA: Set<string>, biB: Set<string>): number {
+  if (biA.size === 0 || biB.size === 0) return 0;
+  let overlap = 0;
+  for (const bg of biA) {
+    if (biB.has(bg)) overlap += 1;
+  }
+  return (2 * overlap) / (biA.size + biB.size);
+}
+
 /**
- * Scores how strongly an OCR-extracted slot matches a catalog syllabus entry.
+ * Builds an indexed, pre-normalized catalog (`courses` + O(1) `bySlot` Map) once per university session.
  */
-export function scoreCatalogCandidate(
-  slot: ExtractedTimetableSlot,
-  item: CourseCatalogItem
-): SyllabusMatchCandidate {
+export function prepareCatalogIndex(catalog: CourseCatalogItem[]): PreparedCatalogIndex {
+  const bySlot = new Map<string, PreppedCourse[]>();
+  const courses: PreppedCourse[] = catalog.map((item) => {
+    const normTitle = normalizeJapaneseTimetableTitle(item.title);
+    const prepped: PreppedCourse = {
+      item,
+      normTitle,
+      titleBigrams: buildBigrams(normTitle),
+      normProf: normalizeProfessorName(item.professor),
+      profSurname: extractProfessorSurname(item.professor),
+      normCode: (item.courseCode ?? '').normalize('NFKC').trim().toUpperCase(),
+      normRoom: canonicalizeKanaAndDigits(item.room).replace(/[\s・\-_]/g, ''),
+    };
+    const slotKey = `${item.day}-${item.period}`;
+    const bucket = bySlot.get(slotKey);
+    if (bucket) bucket.push(prepped);
+    else bySlot.set(slotKey, [prepped]);
+    return prepped;
+  });
+  return { courses, bySlot };
+}
+
+function scorePreppedCandidate(q: PreppedSlotQuery, c: PreppedCourse): SyllabusMatchCandidate {
   const reasons: string[] = [];
   let score = 0;
 
-  const qCode = (slot.rawCode ?? '').normalize('NFKC').trim().toUpperCase();
-  const cCode = (item.courseCode ?? '').normalize('NFKC').trim().toUpperCase();
-  if (qCode && cCode && (qCode === cCode || cCode.includes(qCode))) {
+  if (q.qCode && c.normCode && (q.qCode === c.normCode || c.normCode.includes(q.qCode))) {
     score += 0.55;
     reasons.push('科目コード一致');
   }
 
-  const qTitle = normalizeJapaneseTimetableTitle(slot.rawTitle);
-  const cTitle = normalizeJapaneseTimetableTitle(item.title);
-  if (qTitle && cTitle) {
-    if (qTitle === cTitle) {
+  if (q.qTitle && c.normTitle) {
+    if (q.qTitle === c.normTitle) {
       score += 0.54;
       reasons.push('講義名完全一致');
-    } else if (cTitle.includes(qTitle) || qTitle.includes(cTitle)) {
-      const lenRatio = Math.min(qTitle.length, cTitle.length) / Math.max(qTitle.length, cTitle.length);
+    } else if (c.normTitle.includes(q.qTitle) || q.qTitle.includes(c.normTitle)) {
+      const lenRatio =
+        Math.min(q.qTitle.length, c.normTitle.length) /
+        Math.max(q.qTitle.length, c.normTitle.length);
       score += 0.36 + lenRatio * 0.14;
       reasons.push('講義名部分一致');
     } else {
-      const dice = computeDiceSimilarity(qTitle, cTitle);
+      const dice = computeSetDiceSimilarity(q.qTitleBigrams, c.titleBigrams);
       if (dice >= 0.42) {
         score += dice * 0.45;
         reasons.push('講義名類似');
@@ -210,48 +277,60 @@ export function scoreCatalogCandidate(
     }
   }
 
-  const qProf = normalizeProfessorName(slot.rawProfessor);
-  const cProf = normalizeProfessorName(item.professor);
-  if (qProf && cProf) {
-    if (qProf === cProf) {
+  if (q.qProf && c.normProf) {
+    if (q.qProf === c.normProf) {
       score += 0.24;
       reasons.push('担当教員一致');
-    } else {
-      const qSur = extractProfessorSurname(slot.rawProfessor);
-      const cSur = extractProfessorSurname(item.professor);
-      if ((qSur.length >= 2 && cProf.includes(qSur)) || (cSur.length >= 2 && qProf.includes(cSur))) {
-        score += 0.17;
-        reasons.push('教員名部分一致');
-      }
+    } else if (
+      (q.qProfSurname.length >= 2 && c.normProf.includes(q.qProfSurname)) ||
+      (c.profSurname.length >= 2 && q.qProf.includes(c.profSurname))
+    ) {
+      score += 0.17;
+      reasons.push('教員名部分一致');
     }
   }
 
-  if (item.day === slot.day && item.period === slot.period) {
+  if (c.item.day === q.day && c.item.period === q.period) {
     score += 0.12;
     reasons.push('曜限一致');
-  } else if (item.day === slot.day) {
+  } else if (c.item.day === q.day) {
     score += 0.04;
   }
 
-  const qRoom = canonicalizeKanaAndDigits(slot.rawRoom).replace(/[\s・\-_]/g, '');
-  const cRoom = canonicalizeKanaAndDigits(item.room).replace(/[\s・\-_]/g, '');
-  if (qRoom && cRoom && qRoom !== '未定' && (cRoom.includes(qRoom) || qRoom.includes(cRoom))) {
+  if (q.qRoom && c.normRoom && q.qRoom !== '未定' && (c.normRoom.includes(q.qRoom) || q.qRoom.includes(c.normRoom))) {
     score += 0.06;
     reasons.push('教室一致');
   }
 
   return {
-    course: item,
+    course: c.item,
     score: Number(Math.min(1, score).toFixed(3)),
     matchReasons: reasons,
   };
 }
 
 /**
- * Matches expanded OCR slots against syllabus catalog items and classifies each slot as:
- * - `matched` (high-confidence unique match)
- * - `needs_confirmation` (multiple competing prof/class candidates or medium score, top 5 attached)
- * - `unmatched` (low/no match -> direct user edit & manual syllabus link)
+ * Scores how strongly an OCR-extracted slot matches a catalog syllabus entry.
+ */
+export function scoreCatalogCandidate(
+  slot: ExtractedTimetableSlot,
+  item: CourseCatalogItem
+): SyllabusMatchCandidate {
+  const normTitle = normalizeJapaneseTimetableTitle(item.title);
+  return scorePreppedCandidate(buildPreppedSlotQuery(slot), {
+    item,
+    normTitle,
+    titleBigrams: buildBigrams(normTitle),
+    normProf: normalizeProfessorName(item.professor),
+    profSurname: extractProfessorSurname(item.professor),
+    normCode: (item.courseCode ?? '').normalize('NFKC').trim().toUpperCase(),
+    normRoom: canonicalizeKanaAndDigits(item.room).replace(/[\s・\-_]/g, ''),
+  });
+}
+
+/**
+ * Matches expanded OCR slots against syllabus catalog items (accepting raw array or pre-cached
+ * `PreparedCatalogIndex`) via O(1) `${day}-${period}` slot bucket lookup + fallback when needed.
  */
 export interface TimetableMatchPerf {
   prep_ms: number;
@@ -262,75 +341,86 @@ export interface TimetableMatchPerf {
 
 export function matchExtractedSlotsToCatalog(
   rawSlots: ExtractedTimetableSlot[],
-  catalog: CourseCatalogItem[],
+  catalogOrIndex: CourseCatalogItem[] | PreparedCatalogIndex,
   perfOut?: TimetableMatchPerf
 ): MatchedTimetableReviewItem[] {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const expanded = expandSpanPeriods(rawSlots);
 
-  const preppedCatalog = catalog.map((item) => ({
-    item,
-    normTitle: normalizeJapaneseTimetableTitle(item.title),
-    normProf: normalizeProfessorName(item.professor),
-    normCode: (item.courseCode ?? '').normalize('NFKC').trim().toUpperCase(),
-  }));
+  const index: PreparedCatalogIndex = Array.isArray(catalogOrIndex)
+    ? prepareCatalogIndex(catalogOrIndex)
+    : catalogOrIndex;
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   const results = expanded.map((slot, idx) => {
-    const qTitle = normalizeJapaneseTimetableTitle(slot.rawTitle);
-    const qProf = normalizeProfessorName(slot.rawProfessor);
-    const qCode = (slot.rawCode ?? '').normalize('NFKC').trim().toUpperCase();
+    const q = buildPreppedSlotQuery(slot);
+    const scoredPairs: Array<{ cand: SyllabusMatchCandidate; prepped: PreppedCourse }> = [];
+    const seenPrepped = new Set<PreppedCourse>();
 
-    const scoredAll: SyllabusMatchCandidate[] = [];
-    for (const p of preppedCatalog) {
-      // Fast coarse filter before bigram scoring on huge 5000+ catalogs
-      const quickTitleHit =
-        qTitle &&
-        p.normTitle &&
-        (p.normTitle === qTitle ||
-          p.normTitle.includes(qTitle) ||
-          qTitle.includes(p.normTitle) ||
-          (p.normTitle[0] === qTitle[0] && Math.abs(p.normTitle.length - qTitle.length) <= 8) ||
-          p.normTitle.length <= 12);
-      const quickCodeHit = qCode && p.normCode && p.normCode.includes(qCode);
-      if (!quickTitleHit && !quickCodeHit && catalog.length > 150) {
-        // Still allow bigram check if they share at least one 2-char bigram
-        let hasBigram = false;
-        for (let i = 0; i < qTitle.length - 1; i++) {
-          if (p.normTitle.includes(qTitle.slice(i, i + 2))) {
-            hasBigram = true;
-            break;
+    // Step 1: O(1) slot bucket check
+    const slotBucket = index.bySlot.get(`${slot.day}-${slot.period}`) ?? [];
+    let bestBucketScore = 0;
+    for (const p of slotBucket) {
+      seenPrepped.add(p);
+      const cand = scorePreppedCandidate(q, p);
+      if (cand.score >= 0.24) {
+        scoredPairs.push({ cand, prepped: p });
+        if (cand.score > bestBucketScore) bestBucketScore = cand.score;
+      }
+    }
+
+    // Step 2: Full pre-normalized fallback ONLY when O(1) slot bucket has no strong candidate (< 0.50)
+    if (bestBucketScore < 0.50) {
+      const largeCatalog = index.courses.length > 150;
+      for (const p of index.courses) {
+        if (seenPrepped.has(p)) continue;
+        if (largeCatalog && q.qTitle) {
+          const quickTitleHit =
+            p.normTitle === q.qTitle ||
+            p.normTitle.includes(q.qTitle) ||
+            q.qTitle.includes(p.normTitle) ||
+            (q.qCode && p.normCode.includes(q.qCode));
+          if (!quickTitleHit) {
+            let hasBigram = false;
+            for (const bg of q.qTitleBigrams) {
+              if (p.titleBigrams.has(bg)) {
+                hasBigram = true;
+                break;
+              }
+            }
+            if (!hasBigram) continue;
           }
         }
-        if (!hasBigram) continue;
+        const cand = scorePreppedCandidate(q, p);
+        if (cand.score >= 0.24) scoredPairs.push({ cand, prepped: p });
       }
-
-      const cand = scoreCatalogCandidate(slot, p.item);
-      if (cand.score >= 0.24) scoredAll.push(cand);
     }
 
-    scoredAll.sort((a, b) => b.score - a.score);
+    scoredPairs.sort((a, b) => b.cand.score - a.cand.score);
 
-    const deduped: SyllabusMatchCandidate[] = [];
+    const dedupedPairs: Array<{ cand: SyllabusMatchCandidate; prepped: PreppedCourse }> = [];
     const seenKeys = new Set<string>();
-    for (const c of scoredAll) {
-      const key = `${c.course.courseCode}|${c.course.title}|${c.course.professor}`;
+    for (const pair of scoredPairs) {
+      const key = `${pair.cand.course.courseCode}|${pair.cand.course.title}|${pair.cand.course.professor}`;
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
-      deduped.push(c);
-      if (deduped.length >= 5) break;
+      dedupedPairs.push(pair);
+      if (dedupedPairs.length >= 5) break;
     }
+    const deduped = dedupedPairs.map((x) => x.cand);
 
-    const top = deduped[0];
-    const second = deduped[1];
+    const topPair = dedupedPairs[0];
+    const secondPair = dedupedPairs[1];
+    const top = topPair?.cand;
+    const second = secondPair?.cand;
     const topScore = top?.score ?? 0;
     const scoreGap = top && second ? top.score - second.score : topScore;
 
-    const topNormTitle = top ? normalizeJapaneseTimetableTitle(top.course.title) : '';
+    const topNormTitle = topPair?.prepped.normTitle ?? '';
     const sameTitleProfs = new Set(
-      deduped
-        .filter((c) => normalizeJapaneseTimetableTitle(c.course.title) === topNormTitle)
-        .map((c) => normalizeProfessorName(c.course.professor))
+      dedupedPairs
+        .filter((x) => x.prepped.normTitle === topNormTitle)
+        .map((x) => x.prepped.normProf)
         .filter(Boolean)
     );
     const sameSlotUniqueCourse = Boolean(
@@ -342,25 +432,23 @@ export function matchExtractedSlotsToCatalog(
     );
     const uniqueTwiceAWeekMatch = Boolean(
       top &&
-        qTitle &&
-        topNormTitle === qTitle &&
+        q.qTitle &&
+        topNormTitle === q.qTitle &&
         sameTitleProfs.size <= 1 &&
         deduped.length === 1
     );
 
     const profMatched = Boolean(
-      top &&
-        qProf &&
-        (normalizeProfessorName(top.course.professor) === qProf ||
-          extractProfessorSurname(top.course.professor) === extractProfessorSurname(slot.rawProfessor))
+      topPair &&
+        q.qProf &&
+        (topPair.prepped.normProf === q.qProf || topPair.prepped.profSurname === q.qProfSurname)
     );
 
     const sameTitleCompetingProf = Boolean(
-      top &&
-        second &&
-        topNormTitle === normalizeJapaneseTimetableTitle(second.course.title) &&
-        normalizeProfessorName(top.course.professor) !==
-          normalizeProfessorName(second.course.professor) &&
+      topPair &&
+        secondPair &&
+        topNormTitle === secondPair.prepped.normTitle &&
+        topPair.prepped.normProf !== secondPair.prepped.normProf &&
         !profMatched &&
         scoreGap < 0.16
     );
@@ -413,7 +501,7 @@ export function matchExtractedSlotsToCatalog(
   if (perfOut) {
     perfOut.prep_ms = Number((t1 - t0).toFixed(2));
     perfOut.match_ms = Number((t2 - t1).toFixed(2));
-    perfOut.catalog_count = catalog.length;
+    perfOut.catalog_count = index.courses.length;
     perfOut.slot_count = expanded.length;
   }
   return results;
@@ -497,3 +585,74 @@ export async function atomicReplaceTimetablePlan(params: {
     backupCount: backupSnapshot.length,
   };
 }
+
+/**
+ * Extracts course objects from Vision JSON output cleanly, recovering complete `{...}` items
+ * even when a dense timetable response truncates near `maxOutputTokens`.
+ */
+export function extractCoursesArrayFromJsonText(rawText: string): unknown[] {
+  const cleaned = rawText.replace(/```json\s*|```/gi, '').trim();
+  if (!cleaned) return [];
+
+  try {
+    const parsed: unknown = JSON.parse(cleaned);
+    if (Array.isArray(parsed)) return parsed;
+    if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { courses?: unknown[] }).courses)) {
+      return (parsed as { courses: unknown[] }).courses;
+    }
+  } catch {
+    // Fall through to bracket recovery
+  }
+
+  const fullMatch = cleaned.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+  if (fullMatch) {
+    try {
+      const parsed: unknown = JSON.parse(fullMatch[0]);
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { courses?: unknown[] }).courses)) {
+        return (parsed as { courses: unknown[] }).courses;
+      }
+    } catch {
+      // Recover complete objects from truncated array
+    }
+  }
+
+  const arrayStart = cleaned.search(/\[/);
+  if (arrayStart === -1) return [];
+  const slice = cleaned.slice(arrayStart + 1);
+  const recovered: unknown[] = [];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let objStart = -1;
+
+  for (let i = 0; i < slice.length; i++) {
+    const ch = slice[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === '{') {
+      if (depth === 0) objStart = i;
+      depth += 1;
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && objStart !== -1) {
+        try {
+          recovered.push(JSON.parse(slice.slice(objStart, i + 1)));
+        } catch {
+          // Skip malformed fragment
+        }
+        objStart = -1;
+      }
+    }
+  }
+  return recovered;
+}
+

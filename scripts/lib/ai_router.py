@@ -3,7 +3,7 @@
 KomaNavi Data Pipeline — Gemini AI 3-Tier Model Router & Cost Guard (`scripts/lib/ai_router.py`)
 ================================================================================================
 Env-configurable 3-tier model routing with SHA-256 permanent caching and hard budget protection:
-  - Tier `bulk`    (`AI_MODEL_BULK`,    default `gemini-2.5-flash`)       : high-volume parsing / 1st-pass filtering
+  - Tier `bulk`    (`AI_MODEL_BULK`,    default `gemini-3.1-flash-lite`)  : high-volume parsing / 1st-pass filtering
   - Tier `quality` (`AI_MODEL_QUALITY`, default `gemini-3-flash-preview`) : JP user content / review synthesis / 1st-pass DOM healing
   - Tier `patch`   (`AI_MODEL_PATCH`,   default `gemini-3.1-pro-preview`) : 2nd+ round deep diagnosis / custom crawler code patches
 
@@ -46,7 +46,7 @@ from komanavi_v12_self_healer import (  # noqa: E402
     reserve_healer_budget,
 )
 
-DEFAULT_MODEL_BULK = "gemini-2.5-flash"
+DEFAULT_MODEL_BULK = "gemini-3.1-flash-lite"
 DEFAULT_MODEL_QUALITY = "gemini-3-flash-preview"
 DEFAULT_MODEL_PATCH = "gemini-3.1-pro-preview"
 

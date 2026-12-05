@@ -629,9 +629,9 @@ export function CampusInstagramFeed({
 
   return (
     <div className="pb-8 bg-[#FAFAFA] min-h-full">
-      {/* Sticky KomaTomo Search, Post & Filter Bar (Docked right below fixed top header!) */}
-      <div className="sticky top-0 z-10 bg-[#FFFFFF]/96 border-b border-[#E4E4E7] px-3.5 py-2 space-y-2">
-        <div className="flex items-center gap-2">
+      {/* Sticky KomaTomo Search, Post & Filter Bar (Opaque layer strictly above scrolled feed cards) */}
+      <div className="sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#E4E4E7] px-3.5 py-2.5 space-y-2 shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={openMyProfile}
@@ -666,7 +666,7 @@ export function CampusInstagramFeed({
               setComposerError(null);
               setComposerOpen(true);
             }}
-            className="px-3 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
+            className="px-2.5 sm:px-3 py-2 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold whitespace-nowrap shrink-0 smooth-tap"
           >
             ＋ 投稿
           </button>
@@ -687,13 +687,13 @@ export function CampusInstagramFeed({
         {/* Category + Active Tag / Spot Filter Pills (Smooth horizontal swipe & drag scroll) */}
         <div
           {...chipDrag.handlers}
-          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+          className="w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5"
         >
           {activeSpotFilter && (
             <button
               type="button"
               onClick={() => setActiveSpotFilter(null)}
-              className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0 inline-flex items-center gap-1"
+              className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1"
             >
               <AppIcon name="pin" className="w-2.5 h-2.5" />
               <span>{activeSpotFilter} ✕</span>
@@ -703,7 +703,7 @@ export function CampusInstagramFeed({
             <button
               type="button"
               onClick={() => setActiveTagFilter(null)}
-              className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0"
+              className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shrink-0"
             >
               #{activeTagFilter} ✕
             </button>
@@ -713,7 +713,7 @@ export function CampusInstagramFeed({
               key={cat}
               type="button"
               onClick={() => setCatFilter(cat)}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 smooth-tap ${
+              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 smooth-tap ${
                 catFilter === cat
                   ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
                   : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B]'
@@ -725,8 +725,8 @@ export function CampusInstagramFeed({
         </div>
       </div>
 
-      {/* Signature KomaTomo Editorial Feed Cards (Blended KomaNavi Paper-Card + Photo Feed) */}
-      <div className="px-3.5 pt-3 space-y-3.5">
+      {/* Signature KomaTomo Editorial Feed Cards (Isolated stacking context below sticky bar) */}
+      <div className="relative z-0 isolate px-3.5 pt-3 space-y-3.5">
         {searchQuery.trim().length > 0 && matchedPeople.length > 0 && (
           <div className="p-3 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2 anim-fade">
             <div className="flex items-center justify-between">

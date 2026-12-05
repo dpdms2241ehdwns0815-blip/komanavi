@@ -5,9 +5,14 @@ Unit tests for 2-Track Cloud R2-Direct Operations & JP_PROXY_URL / Crawler Fixes
 from __future__ import annotations
 
 import os
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 from desktop_crawler.paths import ensure_scripts_on_syspath, resolve_studio_paths
 
@@ -63,6 +68,11 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertIn("github.event_name == 'workflow_dispatch'", wf)
         self.assertIn('if [ "$EVENT_NAME" != "workflow_dispatch" ]; then', wf)
         self.assertIn("needs: [prepare, track_a_overseas, track_b_jp_proxy]", wf)
+        self.assertIn("merged-autofix-payload", wf)
+        self.assertIn("auto_heal_pr:", wf)
+        self.assertIn("needs.consolidate_r2_manifest.outputs.has_eligible_fixes == 'true'", wf)
+        self.assertIn("pull-requests: write", wf)
+        self.assertIn("contents: write", wf)
 
         legacy_wf = (repo / ".github" / "workflows" / "weekly_syllabus_sync.yml").read_text(encoding="utf-8")
         self.assertNotIn("schedule:", legacy_wf)

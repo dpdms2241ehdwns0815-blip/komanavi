@@ -69,6 +69,16 @@ from lib.crawler_engines import (  # noqa: E402
     register_retry_queue,
     save_failed_dom_snapshot,
 )
+from lib.failure_guard import (  # noqa: E402
+    FAIL_GEO_OR_WAF_BLOCKED,
+    FAIL_NIGHT_MAINTENANCE,
+    classify_failure,
+    emit_autofix_outputs,
+    mask_sensitive_text,
+    resolve_crawler_file,
+    sanitize_url_for_log,
+    save_step_failed_dom,
+)
 from lib.db_skip_helper import decode_http_body, validate_select_columns  # noqa: E402
 from lib.distributed_lock import FencingDistributedLock  # noqa: E402
 
@@ -856,6 +866,7 @@ def run_distributed_crawl(
     skipped_locked: List[str] = []
     failed: List[str] = []
     per_univ_results: Dict[str, Dict[str, Any]] = {}
+    diagnostic_entries: List[Dict[str, Any]] = []
     paused_by_size = False
 
     prevent_windows_sleep(True)
@@ -1037,12 +1048,19 @@ def run_distributed_crawl(
                     )
 
                 child_summary, real_reason = parse_child_summary_and_error(captured_lines, rc)
+                child_fg = child_summary.get("failure_guard") if isinstance(child_summary.get("failure_guard"), dict) else None
+                child_cat = str((child_fg or {}).get("category") or "")
+                breaker_hit = any("[CIRCUIT_BREAKER]" in ln for ln in captured_lines) or bool(
+                    (child_fg or {}).get("tripped")
+                )
                 auto_retried = False
                 if (
                     not dry_run
                     and not timed_out
                     and rc != 0
                     and run_cmd_fn is None
+                    and not breaker_hit
+                    and child_cat not in (FAIL_NIGHT_MAINTENANCE, FAIL_GEO_OR_WAF_BLOCKED)
                     and is_transient_crawl_error(real_reason)
                 ):
                     print(
@@ -1130,10 +1148,59 @@ def run_distributed_crawl(
                     synced_cnt = int(child_summary.get("synced") or 0)
                     avg_chars = int(child_summary.get("avg_detail_chars") or 0)
                     http_st = child_summary.get("http_status")
-                    dom_path = child_summary.get("failed_dom_path")
+                    final_u = sanitize_url_for_log(str(child_summary.get("final_url") or u.get("url") or ""))
+                    real_reason = mask_sensitive_text(real_reason)
+                    child_fg = child_summary.get("failure_guard") if isinstance(child_summary.get("failure_guard"), dict) else None
+                    dom_path = (child_fg or {}).get("failed_dom_path") or child_summary.get("failed_dom_path")
+                    tail_dump = "\n".join(captured_lines[-80:]) if captured_lines else real_reason
+                    if isinstance(child_fg, dict) and child_fg.get("category"):
+                        diag_entry = dict(child_fg)
+                        diag_entry.setdefault("target_id", uid)
+                        diag_entry.setdefault("crawler_file", resolve_crawler_file(uid))
+                        if not diag_entry.get("failed_dom_path") and dom_path:
+                            diag_entry["failed_dom_path"] = dom_path
+                    else:
+                        f_cat, f_fixable, _ = classify_failure(
+                            url=str(u.get("url") or ""),
+                            http_status=http_st,
+                            final_url=final_u,
+                            body_excerpt=tail_dump,
+                            now_utc=datetime.now(timezone.utc),
+                            empty_parse=(crawled_cnt == 0),
+                        )
+                        if not dry_run and not dom_path:
+                            if f_cat in ("DOM_OR_PARSER_ZERO", "SESSION_OR_AUTH_EXPIRED"):
+                                dom_path = save_step_failed_dom(uid, "CRAWL", tail_dump)
+                            else:
+                                dom_path = save_failed_dom_snapshot(uid, tail_dump)
+                        diag_entry = {
+                            "target_id": uid,
+                            "crawler_file": resolve_crawler_file(uid),
+                            "step": "CRAWL",
+                            "category": f_cat,
+                            "auto_fix_eligible": f_fixable,
+                            "counts": {"attempted": max(1, crawled_cnt), "succeeded": crawled_cnt, "failed": 1},
+                            "failed_dom_path": dom_path,
+                            "repro_cmd": f"python scripts/komanavi_launcher.py --univ {uid} --dry-run --max-pages 1",
+                            "samples": [
+                                {
+                                    "url": sanitize_url_for_log(str(u.get("url") or "")),
+                                    "method": "GET",
+                                    "http_status": http_st,
+                                    "final_url": final_u,
+                                    "content_type": "",
+                                    "elapsed_ms": round(elapsed * 1000.0, 1),
+                                    "exception_type": "",
+                                    "exception_msg": real_reason[:240],
+                                    "category": f_cat,
+                                    "body_excerpt_200": mask_sensitive_text(tail_dump).replace("\n", " ")[:200],
+                                }
+                            ],
+                        }
                     if not dry_run and not dom_path:
-                        tail_dump = "\n".join(captured_lines[-80:]) if captured_lines else real_reason
                         dom_path = save_failed_dom_snapshot(uid, tail_dump)
+                        diag_entry["failed_dom_path"] = dom_path
+                    diagnostic_entries.append(diag_entry)
 
                     per_univ_results[uid] = {
                         "university_id": uid,
@@ -1143,6 +1210,8 @@ def run_distributed_crawl(
                         "synced": synced_cnt,
                         "avg_detail_chars": avg_chars,
                         "http_status": http_st,
+                        "category": diag_entry.get("category"),
+                        "auto_fix_eligible": diag_entry.get("auto_fix_eligible"),
                         "reason": real_reason,
                         "error": real_reason,
                         "failed_dom_path": dom_path,
@@ -1231,6 +1300,19 @@ def run_distributed_crawl(
     eff_shard_out = shard_output_path or (
         os.path.join(REPO_ROOT, "data", f"shard_result_{shard_index}.json") if shard_index is not None else None
     )
+
+    autofix_emitted: Optional[Dict[str, Any]] = None
+    if diagnostic_entries:
+        run_tag = shard_label
+        autofix_emitted = emit_autofix_outputs(
+            diagnostic_entries,
+            shard_or_run=run_tag,
+            emit_stdout=True,
+        )
+        if autofix_emitted is not None:
+            summary["autofix_payload_path"] = autofix_emitted["json_path"]
+            summary["diagnostics_count"] = len(diagnostic_entries)
+
     if eff_shard_out:
         _atomic_json_dump(eff_shard_out, summary)
 
@@ -1473,7 +1555,7 @@ def main() -> None:
     parser.add_argument("--shard-index", type=int, default=None, help="0-based LPT shard index (0..shard_total-1)")
     parser.add_argument("--shard-total", type=int, default=4, help="Total LPT shards (default: 4)")
     parser.add_argument("--track", choices=["all", "overseas", "jp_only"], default="all", help="University track filter")
-    parser.add_argument("--univs", default="", help="Comma-separated university IDs to target")
+    parser.add_argument("--univ", "--univs", dest="univs", default="", help="Comma-separated university IDs to target")
     parser.add_argument("--exclude", default="", help="Comma-separated university IDs to exclude")
     parser.add_argument("--preflight-skip", action="store_true", help="Enable 2s Tier-1 3-part fingerprint skip")
     parser.add_argument("--force-full", action="store_true", help="Bypass preflight skip and run full crawl")

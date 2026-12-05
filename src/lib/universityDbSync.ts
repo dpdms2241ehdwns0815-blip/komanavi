@@ -1,6 +1,6 @@
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import type { SyllabusCourseEntry } from '@/data/syllabus';
-import { getUniversityMeta } from '@/data/universities';
+import { getUniversityMeta, normalizeUniversityCatalogId } from '@/data/universities';
 import {
   saveLocalCatalogSnapshotToCache,
   syncUniversityCatalogFromR2,
@@ -108,7 +108,7 @@ export async function loadAndMergeUniversityDatabase(
   }
 
   try {
-    const uniId = getUniversityMeta(activeUni)?.id ?? 'ritsumei';
+    const uniId = normalizeUniversityCatalogId(getUniversityMeta(activeUni)?.id ?? activeUni);
 
     // Phase A2: R2 Static Catalog SHA-256 Delta Sync + IndexedDB Offline Cache first
     const r2Sync = await syncUniversityCatalogFromR2<CourseCatalogItem>({

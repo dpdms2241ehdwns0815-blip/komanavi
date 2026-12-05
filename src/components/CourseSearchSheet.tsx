@@ -12,6 +12,13 @@ import {
   splitAiTipHeading,
   type ByokExclusiveToolId,
 } from '@/lib/aiClient';
+import {
+  classifyQualityTier,
+  isGeminiByokKeyLike,
+  readLocalByokGeminiKey,
+  type BillingSource,
+  type QualityTier,
+} from '@/lib/aiModelPolicy';
 import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId } from '@/lib/komanaviService';
 import { getUniversityMeta } from '@/data/universities';
@@ -88,7 +95,14 @@ interface CourseSearchSheetProps {
     courseCode: string,
     aiStudyTips: string[],
     attribution?: string,
-    extra?: { summaryJp?: string; tags?: string[]; sampleReview?: string }
+    extra?: {
+      summaryJp?: string;
+      tags?: string[];
+      sampleReview?: string;
+      modelName?: string;
+      qualityTier?: QualityTier;
+      billingSource?: BillingSource;
+    }
   ) => void;
   onOpenLegalReport?: (target: string) => void;
   onNavigateToAiSettings?: () => void;
@@ -164,7 +178,10 @@ export function CourseSearchSheet({
   const [revComment, setRevComment] = useState('');
   const [crawling, setCrawling] = useState(false);
   const [crawlNotice, setCrawlNotice] = useState<string | null>(null);
-  const [localTipsMap, setLocalTipsMap] = useState<Record<string, { tips: string[]; notice: string }>>({});
+  const [crawlError, setCrawlError] = useState<{ code?: string; message: string } | null>(null);
+  const [localTipsMap, setLocalTipsMap] = useState<
+    Record<string, { tips: string[]; notice: string; qualityTier?: QualityTier; modelName?: string }>
+  >({});
   const [inlineReviewSummary, setInlineReviewSummary] = useState<InlineReviewAiSummary | null>(null);
   const [collectiveSignal, setCollectiveSignal] = useState<CourseExamSignalAggregate | null>(null);
   const [byokToolRunning, setByokToolRunning] = useState<ByokExclusiveToolId | null>(null);
@@ -420,6 +437,30 @@ export function CourseSearchSheet({
   const resolvedActiveNotice =
     localTipsMap[activeCourseCacheKey]?.notice ?? activeCourse?.copyrightSafeNotice ?? '';
 
+  const resolvedByokGeminiKey = React.useMemo(() => {
+    if (isGeminiByokKeyLike(byokApiKey)) return byokApiKey.trim();
+    return readLocalByokGeminiKey();
+  }, [byokApiKey]);
+
+  const hasByokGeminiKey = Boolean(resolvedByokGeminiKey);
+
+  const resolvedActiveQualityTier: QualityTier = React.useMemo(() => {
+    if (!activeCourse) return 'standard';
+    const localHit = localTipsMap[activeCourseCacheKey];
+    if (localHit?.qualityTier) return localHit.qualityTier;
+    if (localHit?.modelName) return classifyQualityTier(localHit.modelName);
+    if (activeCourse.aiQualityTier) return activeCourse.aiQualityTier;
+    if (activeCourse.aiModelUsed) return classifyQualityTier(activeCourse.aiModelUsed);
+    const saved = loadSavedCourseAiTipsCache()[activeCourseCacheKey];
+    if (saved?.qualityTier) return saved.qualityTier;
+    if (saved?.modelName) return classifyQualityTier(saved.modelName);
+    return 'standard';
+  }, [activeCourse, activeCourseCacheKey, localTipsMap]);
+
+  useEffect(() => {
+    setCrawlError(null);
+  }, [selectedCode]);
+
   useEffect(() => {
     if (!activeCourse) {
       setInlineReviewSummary(null);
@@ -446,36 +487,91 @@ export function CourseSearchSheet({
     };
   }, [activeCourse, uni, byokAiProvider, byokApiKey]);
 
-  const handleRefreshAiSummary = useCallback(async (course: CourseCatalogItem, forceRefresh = false) => {
+  const handleRefreshAiSummary = useCallback(async (
+    course: CourseCatalogItem,
+    options: boolean | { forceRefresh?: boolean; upgrade?: boolean } = false
+  ) => {
+    const forceRefresh = typeof options === 'boolean' ? options : Boolean(options.forceRefresh);
+    const upgrade = typeof options === 'boolean' ? false : Boolean(options.upgrade);
+
     setCrawling(true);
     setCrawlNotice(null);
+    setCrawlError(null);
+
     const cacheKey = buildCourseAiCacheKey(course.universityName || uni, course.courseCode);
+    const byokGeminiKey = resolvedByokGeminiKey || undefined;
+
     if (isSupabaseConfigured && supabase && course.id && /^[0-9a-f-]{36}$/i.test(course.id)) {
       try {
-        const v10 = await getCourseAiTipsV10(supabase, course.id, forceRefresh);
+        const v10 = await getCourseAiTipsV10(supabase, course.id, {
+          forceRefresh,
+          upgrade,
+          byokGeminiKey,
+        });
         if (v10?.ok && Array.isArray(v10.aiStudyTips) && v10.aiStudyTips.length >= 8) {
+          const qualityTier = v10.qualityTier ?? classifyQualityTier(v10.modelUsed);
+          const notice =
+            qualityTier === 'high'
+              ? '高精度AI分析済み · 公認シラバス解析'
+              : '公式Gemini API · AI構造化要約';
           setLocalTipsMap((prev) => ({
             ...prev,
-            [cacheKey]: { tips: v10.aiStudyTips!, notice: '公式Gemini API · v10同期' },
+            [cacheKey]: {
+              tips: v10.aiStudyTips!,
+              notice,
+              qualityTier,
+              modelName: v10.modelUsed,
+            },
           }));
-          onUpdateCourseTips?.(course.courseCode, v10.aiStudyTips, '公式Gemini API · v10同期', {
+          onUpdateCourseTips?.(course.courseCode, v10.aiStudyTips, notice, {
             summaryJp: v10.summaryJp,
             tags: v10.tags,
             sampleReview: v10.sampleReview,
+            modelName: v10.modelUsed,
+            qualityTier,
+            billingSource: v10.billingSource,
           });
-          setCrawlNotice('公式Gemini API · v10同期：反映しました。');
+          if (v10.alreadyUpgraded) {
+            setCrawlNotice('高精度AIで分析済みのため、キャッシュを表示しました。');
+          } else if (upgrade || forceRefresh) {
+            setCrawlNotice(
+              qualityTier === 'high'
+                ? '高精度AI（自分のキー）で再分析し反映しました。'
+                : `${notice}：反映しました。`
+            );
+          }
+          setCrawling(false);
+          return;
+        }
+        if (
+          v10?.errorCode === 'BYOK_INVALID_KEY' ||
+          v10?.errorCode === 'BYOK_QUOTA_EXCEEDED' ||
+          v10?.errorCode === 'DAILY_LIMIT_EXCEEDED' ||
+          upgrade
+        ) {
+          const errMsg = v10?.error ?? 'AI分析の実行に失敗しました。';
+          setCrawlError({ code: v10?.errorCode, message: errMsg });
+          onToast?.(errMsg);
           setCrawling(false);
           return;
         }
       } catch {
-        // fallback to generateAndPublishCourseTips
+        if (upgrade) {
+          const errMsg = 'ご自身のGemini APIキーでの再分析に失敗しました。キー設定を確認してください。';
+          setCrawlError({ message: errMsg });
+          onToast?.(errMsg);
+          setCrawling(false);
+          return;
+        }
       }
     }
+
     const result = await generateAndPublishCourseTips({
       courseId: course.id,
       universityId: course.universityId ?? getUniversityId(uni),
       courseCode: course.courseCode,
       forceRefresh,
+      upgrade,
       universityName: course.universityName || uni,
       courseTitle: course.title,
       professor: course.professor,
@@ -484,19 +580,46 @@ export function CourseSearchSheet({
       attendancePolicy: course.attendancePolicy,
       tags: course.tags,
       summaryJp: course.summary.jp,
+      userProvider: byokAiProvider,
+      userApiKey: byokGeminiKey ?? byokApiKey,
     });
+
+    if (
+      result.errorCode === 'BYOK_INVALID_KEY' ||
+      result.errorCode === 'BYOK_QUOTA_EXCEEDED' ||
+      result.errorCode === 'DAILY_LIMIT_EXCEEDED' ||
+      (upgrade && result.error)
+    ) {
+      const errMsg = result.error ?? 'AI分析に失敗しました。';
+      setCrawlError({ code: result.errorCode, message: errMsg });
+      onToast?.(errMsg);
+      setCrawling(false);
+      return;
+    }
+
+    const resolvedTier = result.qualityTier ?? classifyQualityTier(result.modelName);
     setLocalTipsMap((prev) => ({
       ...prev,
-      [cacheKey]: { tips: result.tips, notice: result.attribution },
+      [cacheKey]: {
+        tips: result.tips,
+        notice: result.attribution,
+        qualityTier: resolvedTier,
+        modelName: result.modelName,
+      },
     }));
     onUpdateCourseTips?.(course.courseCode, result.tips, result.attribution, {
       summaryJp: result.summaryJp,
       tags: result.tags,
       sampleReview: result.sampleReview,
+      modelName: result.modelName,
+      qualityTier: resolvedTier,
+      billingSource: result.billingSource,
     });
-    if (forceRefresh) setCrawlNotice(`${result.attribution}：反映しました。`);
+    if (upgrade || forceRefresh) {
+      setCrawlNotice(`${result.attribution}：反映しました。`);
+    }
     setCrawling(false);
-  }, [onUpdateCourseTips, uni]);
+  }, [byokAiProvider, byokApiKey, onToast, onUpdateCourseTips, resolvedByokGeminiKey, uni]);
 
   useEffect(() => {
     if (!activeCourse || resolvedActiveTips.length >= 8 || crawling) return;
@@ -968,22 +1091,57 @@ export function CourseSearchSheet({
                 {/* App-API 8-Item Course Evaluation & Past-Exam Prep (Always shows 1-4; Expandable 5-8 via もっと見る) */}
                 <div className="rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0 text-left">
+                    <div className="flex items-center gap-1.5 min-w-0 text-left flex-wrap">
                       <span className="text-[11.5px] font-bold text-[#111111] whitespace-nowrap">過去問傾向・AI試験対策</span>
                       <span className="font-num text-[9.5px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-semibold whitespace-nowrap shrink-0">
                         {resolvedActiveTips.length || 8}項目
                       </span>
+                      {resolvedActiveQualityTier === 'high' && (
+                        <span className="text-[9.5px] px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] font-semibold whitespace-nowrap shrink-0">
+                          高精度分析済み
+                        </span>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleRefreshAiSummary(activeCourse, true)}
-                      disabled={crawling}
-                      className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
-                    >
-                      {crawling ? '生成中...' : '↻ 再生成'}
-                    </button>
+                    {resolvedActiveQualityTier !== 'high' && hasByokGeminiKey ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRefreshAiSummary(activeCourse, { forceRefresh: true, upgrade: true })}
+                        disabled={crawling}
+                        className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                      >
+                        {crawling ? '再分析中...' : '高精度AIで再分析（自分のキー）'}
+                      </button>
+                    ) : resolvedActiveQualityTier !== 'high' && resolvedActiveTips.length < 8 ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRefreshAiSummary(activeCourse, true)}
+                        disabled={crawling}
+                        className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                      >
+                        {crawling ? '生成中...' : '↻ 再取得'}
+                      </button>
+                    ) : null}
                   </div>
                   <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E4E4E7] space-y-2">
+                    {crawlError && (
+                      <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
+                        <p className="text-[11px] font-semibold text-[#111111] leading-relaxed">
+                          {crawlError.message}
+                        </p>
+                        {(crawlError.code === 'DAILY_LIMIT_EXCEEDED' ||
+                          crawlError.code === 'BYOK_INVALID_KEY' ||
+                          crawlError.code === 'BYOK_QUOTA_EXCEEDED') &&
+                          onNavigateToAiSettings && (
+                            <button
+                              type="button"
+                              onClick={onNavigateToAiSettings}
+                              className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[10px] font-bold smooth-tap"
+                            >
+                              無料Geminiキーを設定・確認する →
+                            </button>
+                          )}
+                      </div>
+                    )}
                     {activeCourse.tags.length > 0 && (
                       <div className="flex flex-wrap gap-1">
                         {activeCourse.tags.map((t) => (

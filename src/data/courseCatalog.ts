@@ -1,4 +1,5 @@
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
+import { normalizeUniversityCatalogId } from '@/data/universities';
 import { normalizeCourseSearchText } from '@/lib/textNormalize';
 import type { CourseCategory, CourseUserReview, TimetableCourse } from '@/types/komanavi';
 
@@ -16,6 +17,8 @@ export interface CourseCatalogItem extends SyllabusCourseEntry {
   workloadRating: number; // 5 = light workload
   attendancePolicy: string;
   aiStudyTips: string[];
+  aiModelUsed?: string;
+  aiQualityTier?: 'standard' | 'high';
   lastAiSyncedAt: string;
   copyrightSafeNotice: string;
   userReviews: CourseUserReview[];
@@ -395,11 +398,21 @@ export const ALL_INITIAL_COURSE_CATALOG: CourseCatalogItem[] = [
 
 export function findCatalogEntryForCourse(
   catalog: CourseCatalogItem[],
-  course: Pick<TimetableCourse, 'courseCode' | 'name' | 'prof'>
+  course: Pick<TimetableCourse, 'courseCode' | 'name' | 'prof'>,
+  universityName?: string
 ): CourseCatalogItem | null {
+  const targetUniId = universityName ? normalizeUniversityCatalogId(universityName) : '';
+  const uniFiltered = targetUniId
+    ? catalog.filter((c) => {
+        const cUni = normalizeUniversityCatalogId(c.universityId ?? c.universityName ?? '');
+        return cUni === targetUniId || c.universityName === universityName;
+      })
+    : [];
+  const searchPool = uniFiltered.length > 0 ? [...uniFiltered, ...catalog] : catalog;
+
   if (course.courseCode) {
     const codeNorm = course.courseCode.trim().toUpperCase();
-    const byCode = catalog.find((c) => c.courseCode.trim().toUpperCase() === codeNorm);
+    const byCode = searchPool.find((c) => c.courseCode.trim().toUpperCase() === codeNorm);
     if (byCode) return byCode;
   }
   const cleanTitle = (s: string) =>
@@ -410,16 +423,16 @@ export function findCatalogEntryForCourse(
   const targetTitle = cleanTitle(course.name);
   const targetProf = cleanProf(course.prof);
 
-  const byTitleAndProf = catalog.find(
+  const byTitleAndProf = searchPool.find(
     (c) => cleanTitle(c.title) === targetTitle && targetProf && cleanProf(c.professor).includes(targetProf)
   );
   if (byTitleAndProf) return byTitleAndProf;
 
-  const byExactTitle = catalog.find((c) => cleanTitle(c.title) === targetTitle);
+  const byExactTitle = searchPool.find((c) => cleanTitle(c.title) === targetTitle);
   if (byExactTitle) return byExactTitle;
 
   return (
-    catalog.find((c) => {
+    searchPool.find((c) => {
       const ct = cleanTitle(c.title);
       return targetTitle.length >= 2 && (ct.includes(targetTitle) || targetTitle.includes(ct));
     }) ?? null

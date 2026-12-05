@@ -499,6 +499,25 @@ export function rectsIntersect(a: CanvasRect, b: CanvasRect): boolean {
 }
 
 /**
+ * Resolves canvas render scale from `window.devicePixelRatio`, clamped to [minScale=2, maxScale=3]
+ * so exported PNG cards stay crisp at Hi-DPI (2160x2700 to 3240x4050) without mobile canvas OOM.
+ */
+export function resolveViralCardScale(minScale = 2, maxScale = 3, dprOverride?: number): number {
+  const raw =
+    typeof dprOverride === 'number' && Number.isFinite(dprOverride)
+      ? dprOverride
+      : typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio)
+        ? window.devicePixelRatio
+        : minScale;
+  return Math.min(maxScale, Math.max(minScale, Math.ceil(raw)));
+}
+
+function releaseCanvasBuffer(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+/**
  * Computes the geometric exclusion zone for the top header (`コマナビ` logo + title + dynamic Plan/GPA badge + top margin wings)
  * so decorative doodles can never intersect or bleed behind the header in any theme or badge width.
  */
@@ -507,6 +526,7 @@ export function computeHeaderSafeZone(params: {
   canvasH: number;
   planBadge?: string;
   badgeMeasuredWidth?: number;
+  titleMeasuredWidth?: number;
   bezelLeftX?: number;
   bezelRightX?: number;
 }): HeaderSafeZone {
@@ -521,6 +541,10 @@ export function computeHeaderSafeZone(params: {
     typeof params.badgeMeasuredWidth === 'number' && Number.isFinite(params.badgeMeasuredWidth)
       ? params.badgeMeasuredWidth
       : badgeStr.length * 14 + 12;
+  const estTitleW =
+    typeof params.titleMeasuredWidth === 'number' && Number.isFinite(params.titleMeasuredWidth)
+      ? Math.ceil(params.titleMeasuredWidth)
+      : 168;
   const pbW = Math.max(106, Math.ceil(estBadgeTextW + 44));
   const pbH = 44;
   const pbX = W - hdrPadX - pbW;
@@ -536,7 +560,7 @@ export function computeHeaderSafeZone(params: {
     logoSafeRect: {
       x: Math.max(0, hdrPadX - 10),
       y: 0,
-      w: Math.max(Math.round(W * 0.30), hdrH + 205),
+      w: Math.max(Math.round(W * 0.30), hdrH + estTitleW + 40),
       h: Math.min(maxAboveBezel, hdrBottom + 8),
     },
     badgeSafeRect: {
@@ -827,12 +851,9 @@ function drawEditorialDynamicIsland(
   }
   ctx.restore();
 
-  // Multi-pass messy child-drawn crayon outline strokes sticking slightly out at uneven angles
+  // Single crisp dark crayon edge contour matching the exact filled boundary (no grey ghost lines outside)
   const contourPasses = [
-    { dx: 0.4, dy: -0.5, lw: 5.2, amp: 4.1, seed: 0.7, color: 'rgba(24, 24, 27, 0.94)' },
-    { dx: -1.8, dy: 1.4, lw: 3.4, amp: 4.8, seed: 2.3, color: 'rgba(24, 24, 27, 0.62)' },
-    { dx: 1.9, dy: -1.3, lw: 2.6, amp: 3.9, seed: 4.1, color: 'rgba(39, 39, 42, 0.45)' },
-    { dx: -0.8, dy: -1.6, lw: 1.9, amp: 5.2, seed: 5.8, color: 'rgba(24, 24, 27, 0.34)' },
+    { dx: 0, dy: 0, lw: 4.4, amp: 3.6, seed: 1.1, color: '#18181B' },
   ];
   for (const p of contourPasses) {
     ctx.strokeStyle = p.color;
@@ -841,23 +862,27 @@ function drawEditorialDynamicIsland(
     ctx.stroke();
   }
 
-  // Playful stray colored crayon edge flecks matching the frame border
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.46)';
-  ctx.lineWidth = 2.4;
+  // Subtle colored crayon flecks tucked flush along the edge without extending outside
+  ctx.save();
+  traceChildCrayonIsland(0, 0, 3.6, 1.1);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.moveTo(diX + diW * 0.16, diY - 1.5);
-  ctx.quadraticCurveTo(diX + diW * 0.27, diY + 1.8, diX + diW * 0.39, diY - 0.8);
+  ctx.moveTo(diX + diW * 0.16, diY + 1.5);
+  ctx.quadraticCurveTo(diX + diW * 0.27, diY + 3.2, diX + diW * 0.39, diY + 1.8);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(251, 113, 133, 0.42)';
+  ctx.strokeStyle = 'rgba(251, 113, 133, 0.38)';
   ctx.beginPath();
-  ctx.moveTo(diX + diW * 0.56, diY + diH + 1.4);
-  ctx.quadraticCurveTo(diX + diW * 0.69, diY + diH - 1.6, diX + diW * 0.80, diY + diH + 0.8);
+  ctx.moveTo(diX + diW * 0.56, diY + diH - 1.5);
+  ctx.quadraticCurveTo(diX + diW * 0.69, diY + diH - 3.0, diX + diW * 0.80, diY + diH - 1.8);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(250, 204, 21, 0.40)';
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.36)';
   ctx.beginPath();
-  ctx.moveTo(diX + diW * 0.05, diY + diH * 0.72);
-  ctx.lineTo(diX + diW * 0.12, diY + diH * 0.92);
+  ctx.moveTo(diX + diW * 0.08, diY + diH * 0.66);
+  ctx.lineTo(diX + diW * 0.15, diY + diH * 0.86);
   ctx.stroke();
+  ctx.restore();
 
   // Slightly wobbly hand-drawn camera ring & lens dot
   const lensX = diX + diW - Math.max(22, Math.round(diH * 0.52));
@@ -948,7 +973,9 @@ function drawFadedPhoneLayer(
     bCtx.fillStyle = m;
     bCtx.fillRect(0, 0, blur.width, blur.height);
     ctx.drawImage(blur, 0, 0, W, H);
+    releaseCanvasBuffer(blur);
   }
+  releaseCanvasBuffer(sharp);
 }
 
 /** Frame layer (white bg, drawn with multiply): blurred copy takes over in the band, then dissolves to white */
@@ -987,6 +1014,7 @@ function drawFadedFrameLayer(
     bCtx.fillStyle = m;
     bCtx.fillRect(0, 0, blur.width, blur.height);
     oCtx.drawImage(blur, 0, 0);
+    releaseCanvasBuffer(blur);
   }
 
   const wash = oCtx.createLinearGradient(0, (startY + (endY - startY) * 0.35) * scale, 0, endY * scale);
@@ -1001,6 +1029,7 @@ function drawFadedFrameLayer(
   ctx.globalCompositeOperation = 'multiply';
   ctx.drawImage(out, 0, 0, W, H);
   ctx.restore();
+  releaseCanvasBuffer(out);
 }
 
 function drawEditorialFooterBanner(
@@ -1052,7 +1081,8 @@ export function renderEditorialIphoneScene(opts: {
   renderPhoneScreen: (ctx: CanvasRenderingContext2D, scr: EditorialPhoneScreenGeometry) => void;
 }): string | null {
   if (typeof document === 'undefined') return null;
-  const SCALE = 2;
+  const BASE_SCALE = 2;
+  const SCALE = resolveViralCardScale(BASE_SCALE, 3);
   const W = 1080;
   const H = 1350;
   const canvas = opts.targetCanvas ?? document.createElement('canvas');
@@ -1168,13 +1198,16 @@ export function renderEditorialIphoneScene(opts: {
     });
     pCtx.restore();
 
-    // Measure dynamic badge width & compute Header Safe Exclusion Zone
+    // Measure dynamic badge & title widths -> compute Header Safe Exclusion Zone
+    ctx.font = `700 40px ${uiFont}`;
+    const titleMeasuredWidth = ctx.measureText('コマナビ').width;
     ctx.font = `700 20px ${uiFont}`;
     const safeZone = computeHeaderSafeZone({
       canvasW: W,
       canvasH: H,
       planBadge: opts.planBadge,
       badgeMeasuredWidth: ctx.measureText((opts.planBadge || 'PLAN A').trim()).width,
+      titleMeasuredWidth,
       bezelLeftX: mx(0.115),
       bezelRightX: mx(0.885),
     });
@@ -1203,6 +1236,8 @@ export function renderEditorialIphoneScene(opts: {
     // 5) Natural bottom blur: phone layer dissolves into the gradient, frame layer dissolves into white (multiply-neutral)
     drawFadedPhoneLayer(ctx, phoneLayer, W, H, SCALE, fadeStartY, fadeEndY);
     drawFadedFrameLayer(ctx, frameLayer, W, H, SCALE, fadeStartY, fadeEndY);
+    releaseCanvasBuffer(phoneLayer);
+    releaseCanvasBuffer(frameLayer);
 
     // 6) Footer & Top Header rendered STRICTLY LAST (fixed top Z-layer)
     drawEditorialFooterBanner(ctx, W, H, uiFont);
@@ -1227,12 +1262,15 @@ export function renderEditorialIphoneScene(opts: {
   }
 
   // 2) Safe-Zone-Filtered Playful Outer Sketchbook Margin Doodles
+  ctx.font = `700 40px ${uiFont}`;
+  const fallbackTitleWidth = ctx.measureText('コマナビ').width;
   ctx.font = `700 20px ${uiFont}`;
   const vectorSafeZone = computeHeaderSafeZone({
     canvasW: W,
     canvasH: H,
     planBadge: opts.planBadge,
     badgeMeasuredWidth: ctx.measureText((opts.planBadge || 'PLAN A').trim()).width,
+    titleMeasuredWidth: fallbackTitleWidth,
     bezelLeftX: Math.round(W * 0.11),
     bezelRightX: Math.round(W * 0.89),
   });
@@ -1369,10 +1407,13 @@ export function renderEditorialIphoneScene(opts: {
         bCtx.fillRect(0, blurStartY - 12, W, fadeEndY - blurStartY + 36);
         bCtx.globalCompositeOperation = 'source-over';
         ctx.drawImage(blurLayer, 0, 0, W, H);
+        releaseCanvasBuffer(blurLayer);
       }
+      releaseCanvasBuffer(fadeCanvas);
     } else {
       ctx.drawImage(phoneCanvas, 0, 0, W, H);
     }
+    releaseCanvasBuffer(phoneCanvas);
 
     // Soft warm paper fade right into footer zone
     const mistGrad = ctx.createLinearGradient(0, blurStartY + 24, 0, fadeEndY + 10);

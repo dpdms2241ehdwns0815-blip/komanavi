@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '';
-    const visionModel = Deno.env.get('GEMINI_OCR_MODEL') ?? 'gemini-4-hydrogen';
+    const visionModel = Deno.env.get('GEMINI_OCR_MODEL') ?? 'gemini-3.1-flash-lite';
 
     if (!supabaseUrl || !serviceRoleKey) {
       return jsonResponse({ ok: false, error: 'Supabase configuration incomplete' }, 500);
@@ -146,7 +146,8 @@ Deno.serve(async (req) => {
             responseMimeType: 'application/json',
           },
         },
-        [visionModel]
+        [visionModel, 'gemini-3.5-flash-lite'],
+        { fastTier: true }
       );
 
       if (aiResult.ok) {

@@ -181,10 +181,12 @@ def enrich_course_with_detail_text(course: Dict[str, Any], detail_text: str, det
 
 
 def _is_usable_syllabus_text(txt: str) -> Tuple[bool, str]:
-    """Accept Japanese syllabi AND English-taught university syllabi (`len >= 150` with syllabus cues)."""
-    if validate_japanese_text(txt, min_ratio=0.03):
-        return True, "ja"
+    """Accept Japanese syllabi (`len >= 15`) AND English-taught university syllabi (`len >= 150` with syllabus cues)."""
     clean = (txt or "").strip()
+    if len(clean) < 15:
+        return False, "ja"
+    if validate_japanese_text(clean, min_ratio=0.03):
+        return True, "ja"
     if len(clean) >= 300:
         return True, "en"
     low = clean.lower()

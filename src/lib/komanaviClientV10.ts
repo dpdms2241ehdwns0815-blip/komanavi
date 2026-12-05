@@ -5,7 +5,14 @@
 //   3. generateExamPlanV10(): D-3 Exam Survival Planner
 // =============================================================================
 
-import { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  buildCourseAiTipsInvokeHeaders,
+  classifyQualityTier,
+  extractEdgeFunctionError,
+  type BillingSource,
+  type QualityTier,
+} from "@/lib/aiModelPolicy";
 
 export interface V10StructuredTags {
   exam_ratio?: number | null;
@@ -81,17 +88,107 @@ export async function searchCoursesV10(
   return (data ?? []) as V10CourseSearchResult[];
 }
 
-export async function getCourseAiTipsV10(supabase: SupabaseClient, courseId: string, forceRefresh = false) {
-  const { data, error } = await supabase.functions.invoke("course-ai-tips", {
-    body: { courseId, forceRefresh },
-  });
-  if (error) throw error;
-  return data;
+export interface CourseAiTipsV10Result {
+  ok: boolean;
+  source?: string;
+  modelUsed?: string;
+  qualityTier?: QualityTier;
+  cached?: boolean;
+  upgraded?: boolean;
+  billingSource?: BillingSource;
+  alreadyUpgraded?: boolean;
+  summaryJp?: string;
+  tags?: string[];
+  aiStudyTips?: string[];
+  sampleReview?: string;
+  copyrightSafeNotice?: string;
+  lastAiSyncedAt?: string;
+  errorCode?: string;
+  error?: string;
 }
 
-export async function generateExamPlanV10(supabase: SupabaseClient, courseIds: string[], daysLeft = 3) {
+export async function getCourseAiTipsV10(
+  supabase: SupabaseClient,
+  courseId: string,
+  options: boolean | { forceRefresh?: boolean; upgrade?: boolean; byokGeminiKey?: string } = false
+): Promise<CourseAiTipsV10Result> {
+  const opts =
+    typeof options === "boolean"
+      ? { forceRefresh: options, upgrade: false, byokGeminiKey: undefined }
+      : options;
+  const headers = buildCourseAiTipsInvokeHeaders(opts.byokGeminiKey);
+  const { data, error } = await supabase.functions.invoke("course-ai-tips", {
+    body: {
+      courseId,
+      forceRefresh: Boolean(opts.forceRefresh),
+      upgrade: Boolean(opts.upgrade),
+    },
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+  });
+  if (error) {
+    const parsed = await extractEdgeFunctionError(error, data);
+    return { ok: false, errorCode: parsed.errorCode, error: parsed.error };
+  }
+  const payload = data as {
+    ok?: boolean;
+    source?: string;
+    modelUsed?: string;
+    qualityTier?: QualityTier;
+    cached?: boolean;
+    upgraded?: boolean;
+    billingSource?: BillingSource;
+    alreadyUpgraded?: boolean;
+    errorCode?: string;
+    error?: string;
+    data?: {
+      summary_jp?: string;
+      tags?: string[];
+      ai_study_tips?: string[];
+      sample_review?: string | null;
+      model_name?: string;
+      copyright_safe_notice?: string;
+      last_ai_synced_at?: string;
+    };
+  } | null;
+
+  const tips = payload?.data?.ai_study_tips;
+  if (!payload || !Array.isArray(tips) || tips.length === 0) {
+    return {
+      ok: false,
+      errorCode: payload?.errorCode,
+      error: payload?.error ?? "AI対策データの取得に失敗しました",
+    };
+  }
+
+  const modelUsed = payload.modelUsed ?? payload.data?.model_name ?? "gemini-3.1-flash-lite";
+  return {
+    ok: true,
+    source: payload.source ?? "cache",
+    modelUsed,
+    qualityTier: payload.qualityTier ?? classifyQualityTier(modelUsed),
+    cached: payload.cached ?? payload.source === "cache",
+    upgraded: Boolean(payload.upgraded),
+    billingSource: payload.billingSource ?? (payload.source === "cache" ? "cache" : "server"),
+    alreadyUpgraded: payload.alreadyUpgraded,
+    summaryJp: payload.data?.summary_jp,
+    tags: Array.isArray(payload.data?.tags) ? payload.data.tags : undefined,
+    aiStudyTips: tips,
+    sampleReview: payload.data?.sample_review ?? undefined,
+    copyrightSafeNotice: payload.data?.copyright_safe_notice,
+    lastAiSyncedAt: payload.data?.last_ai_synced_at,
+  };
+}
+
+export async function generateExamPlanV10(
+  supabase: SupabaseClient,
+  courseIds: string[],
+  daysLeft = 3,
+  byokGeminiKey?: string
+) {
+  const headers = buildCourseAiTipsInvokeHeaders(byokGeminiKey);
   const { data, error } = await supabase.functions.invoke("course-ai-tips", {
     body: { mode: "exam_planner", courseIds, daysLeft },
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
   });
   if (error) throw error;
   return data;

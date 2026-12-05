@@ -1,4 +1,8 @@
-import { getUniversityMeta } from '@/data/universities';
+import {
+  getUniversityCatalogAliasIds,
+  getUniversityMeta,
+  normalizeUniversityCatalogId,
+} from '@/data/universities';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import {
   createIndexedDbCatalogBackend,
@@ -9,6 +13,10 @@ import {
   mapLiveCoursesToCatalogItems,
 } from '@/lib/komanaviService';
 import type { CourseCategory, UniversityName } from '@/types/komanavi';
+import {
+  prepareCatalogIndex,
+  type PreparedCatalogIndex,
+} from './timetableMatcherCore';
 
 export * from './timetableMatcherCore';
 
@@ -71,14 +79,20 @@ function coerceCompactCachedRecordToCatalogItem(
 
 const catalogSessionCache = new Map<
   string,
-  { catalog: CourseCatalogItem[]; source: 'r2-indexeddb' | 'supabase-courses' | 'seed-catalog'; loadedAt: number }
+  {
+    catalog: CourseCatalogItem[];
+    catalogIndex: PreparedCatalogIndex;
+    source: 'r2-indexeddb' | 'supabase-courses' | 'seed-catalog';
+    loadedAt: number;
+  }
 >();
 
 /**
  * Loads university syllabus catalog with deterministic priority:
- * 1) R2-backed IndexedDB local catalog (0ms read)
- * 2) Passed in-memory / seed catalog filtered to university
- * 3) Supabase `courses` fallback when R2/local catalog is absent
+ * 1) In-memory `catalogSessionCache` (with pre-computed `PreparedCatalogIndex`)
+ * 2) R2-backed IndexedDB local catalog across canonical + alias IDs (0ms read)
+ * 3) Passed in-memory / seed catalog filtered to university
+ * 4) Lightweight Supabase `courses` fallback ONLY when local catalog is missing
  */
 export async function loadPrioritizedCatalogForUniversity(params: {
   universityName: UniversityName;
@@ -86,18 +100,22 @@ export async function loadPrioritizedCatalogForUniversity(params: {
   forceRefresh?: boolean;
 }): Promise<{
   catalog: CourseCatalogItem[];
+  catalogIndex: PreparedCatalogIndex;
   source: 'r2-indexeddb' | 'supabase-courses' | 'seed-catalog';
   perf?: { catalog_load_ms: number; source_tier: 'memory' | 'indexeddb' | 'supabase' | 'seed'; course_count: number };
 }> {
   const { universityName, existingCatalog, forceRefresh } = params;
   const loadStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const uniId = getUniversityMeta(universityName)?.id ?? 'ritsumeikan';
+  const uniId = normalizeUniversityCatalogId(getUniversityMeta(universityName)?.id ?? universityName);
+  const aliasIds = getUniversityCatalogAliasIds(uniId);
+  const aliasSet = new Set(aliasIds.map((id) => id.toLowerCase()));
 
   const cachedHit = !forceRefresh ? catalogSessionCache.get(uniId) : undefined;
   if (cachedHit && cachedHit.catalog.length > 0 && Date.now() - cachedHit.loadedAt < 60_000) {
     const ms = Number(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - loadStartMs).toFixed(2));
     return {
       catalog: cachedHit.catalog,
+      catalogIndex: cachedHit.catalogIndex,
       source: cachedHit.source,
       perf: { catalog_load_ms: ms, source_tier: 'memory', course_count: cachedHit.catalog.length },
     };
@@ -108,23 +126,27 @@ export async function loadPrioritizedCatalogForUniversity(params: {
   let tier: 'memory' | 'indexeddb' | 'supabase' | 'seed' = 'seed';
 
   try {
-    const cached = await createIndexedDbCatalogBackend().get(uniId);
-    if (cached && Array.isArray(cached.courses) && cached.courses.length > 0) {
-      cached.courses.forEach((raw, idx) => {
-        const item = coerceCompactCachedRecordToCatalogItem(raw, universityName, uniId, idx);
-        if (item) merged.set(`${item.courseCode}|${item.title}|${item.professor}`, item);
-      });
-      if (merged.size > 0) {
-        source = 'r2-indexeddb';
-        tier = 'indexeddb';
+    const backend = createIndexedDbCatalogBackend();
+    const cachedRecords = await Promise.all(aliasIds.map((id) => backend.get(id).catch(() => null)));
+    for (const cached of cachedRecords) {
+      if (cached && Array.isArray(cached.courses) && cached.courses.length > 0) {
+        cached.courses.forEach((raw, idx) => {
+          const item = coerceCompactCachedRecordToCatalogItem(raw, universityName, uniId, idx);
+          if (item) merged.set(`${item.courseCode}|${item.title}|${item.professor}`, item);
+        });
       }
+    }
+    if (merged.size > 0) {
+      source = 'r2-indexeddb';
+      tier = 'indexeddb';
     }
   } catch {
     // IndexedDB unavailable
   }
 
   for (const item of existingCatalog) {
-    if (item.universityName === universityName || item.universityId === uniId) {
+    const itemUniId = normalizeUniversityCatalogId(item.universityId ?? item.universityName ?? '');
+    if (item.universityName === universityName || aliasSet.has(itemUniId.toLowerCase())) {
       const k = `${item.courseCode}|${item.title}|${item.professor}`;
       if (!merged.has(k)) merged.set(k, item);
     }
@@ -132,7 +154,11 @@ export async function loadPrioritizedCatalogForUniversity(params: {
 
   if (source !== 'r2-indexeddb' && merged.size < 8) {
     try {
-      const live = await fetchLiveV6CoursesByUniversity(uniId);
+      const currentYear = String(new Date().getFullYear());
+      const live = await fetchLiveV6CoursesByUniversity(uniId, {
+        lightweight: true,
+        academicYear: currentYear,
+      });
       if (live.courses.length > 0) {
         const mapped = mapLiveCoursesToCatalogItems(live.courses, universityName);
         for (const item of mapped) {
@@ -153,8 +179,9 @@ export async function loadPrioritizedCatalogForUniversity(params: {
   }
 
   const list = Array.from(merged.values());
+  const catalogIndex = prepareCatalogIndex(list);
   const loadMs = Number(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - loadStartMs).toFixed(2));
-  const result = { catalog: list, source };
+  const result = { catalog: list, catalogIndex, source };
   catalogSessionCache.set(uniId, { ...result, loadedAt: Date.now() });
   return {
     ...result,

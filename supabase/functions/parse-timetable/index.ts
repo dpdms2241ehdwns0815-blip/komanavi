@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
               code: 'DAILY_LIMIT_EXCEEDED',
               courses: [],
               remaining: 0,
-              error: `本日のAI利用上限（1日${DAILY_LIMIT}回）に達しました。マイページで自分のAPIキーを登録すると引き続き利用できます。`,
+              error: `本日のAI利用上限（1日${DAILY_LIMIT}回）に達しました。自分の無料Geminiキーを設定すると回数制限なし・高精度分析が利用できます。`,
             }),
             { status: 429, headers: { ...CORS, 'Content-Type': 'application/json' } }
           );
@@ -64,10 +64,35 @@ Deno.serve(async (req) => {
     }
 
     const [, mimeType, base64Data] = match;
-    const prompt = `この大学時間割スクリーンショットを読み取り、各講義スロットをJSONで返してください。
-形式:
-{"courses":[{"day":0,"period":1,"name":"講義名","room":"教室","prof":"担当教員","credits":2,"category":"教養|外国語|専門必修|専門選択|自由","colorIdx":0}]}
-ルール: dayは月=0,火=1,水=2,木=3,金=4。periodは1..5。不明な教室は"未定"、教員は"担当教員"。`;
+    const prompt = [
+      '日本の大学履修時間割画像から講義セルをJSONで抽出してください。',
+      'day: 0=月,1=火,2=水,3=木,4=金,5=土 / period: 1..6 / 連続コマはspanPeriods=2..4。',
+      '折り返された科目名は1つのraw_titleに連結し、教員はraw_professor、教室はraw_room、科目コードはraw_codeに分離。',
+    ].join('\n');
+
+    const responseSchema = {
+      type: 'object',
+      properties: {
+        courses: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              day: { type: 'integer', minimum: 0, maximum: 5 },
+              period: { type: 'integer', minimum: 1, maximum: 6 },
+              spanPeriods: { type: 'integer', minimum: 1, maximum: 4 },
+              raw_title: { type: 'string' },
+              raw_professor: { type: 'string' },
+              raw_room: { type: 'string' },
+              raw_code: { type: 'string' },
+              credits: { type: 'integer', minimum: 1, maximum: 6 },
+            },
+            required: ['day', 'period', 'raw_title'],
+          },
+        },
+      },
+      required: ['courses'],
+    };
 
     const aiResult = await fetchGeminiGenerateContent(
       geminiKey,
@@ -82,12 +107,13 @@ Deno.serve(async (req) => {
         ],
         generationConfig: {
           responseMimeType: 'application/json',
-          temperature: 0.05,
-          maxOutputTokens: 2048,
+          responseSchema,
+          temperature: 0,
+          maxOutputTokens: 4096,
         },
       },
-      ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.6-flash'],
-      { fastTier: true }
+      ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
+      { fastTier: true, strictModelList: true, fallbackOn404: true, timeoutMs: 9000 }
     );
 
     if (!aiResult.ok) {
@@ -105,9 +131,61 @@ Deno.serve(async (req) => {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
     };
     const raw = aiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
-    const parsed = JSON.parse(raw.replace(/```json\s*|```/gi, '').trim()) as { courses?: unknown[] };
+    const cleaned = raw.replace(/```json\s*|```/gi, '').trim();
+    let parsed: { courses?: Array<Record<string, unknown>> } = {};
+    try {
+      parsed = JSON.parse(cleaned) as { courses?: Array<Record<string, unknown>> };
+    } catch {
+      const m = cleaned.match(/\{[\s\S]*\}/);
+      if (m) {
+        try {
+          parsed = JSON.parse(m[0]) as { courses?: Array<Record<string, unknown>> };
+        } catch {
+          parsed = {};
+        }
+      }
+    }
+    const dayMap: Record<string, number> = { 月: 0, 火: 1, 水: 2, 木: 3, 金: 4, 土: 5, mon: 0, tue: 1, wed: 2, thu: 3, fri: 4, sat: 5 };
+    const parseDay = (val: unknown): number => {
+      if (typeof val === 'number' && Number.isFinite(val)) return Math.max(0, Math.min(5, Math.trunc(val)));
+      const s = String(val ?? '').trim().toLowerCase();
+      if (/^[0-5]$/.test(s)) return Number(s);
+      for (const [k, idx] of Object.entries(dayMap)) {
+        if (s.includes(k)) return idx;
+      }
+      return 0;
+    };
+    const inferCategory = (title: string): string => {
+      if (/english|writing|英語|中国語|韓国語|ドイツ語|フランス語|語学/i.test(title)) return '外国語';
+      if (/ゼミ|演習|必修|憲法|民法|刑法|アルゴリズム|マクロ経済/.test(title)) return '専門必修';
+      if (/概論|入門|教養|社会|文化|データ/.test(title)) return '教養';
+      return '専門選択';
+    };
+    const normalized = (Array.isArray(parsed.courses) ? parsed.courses : [])
+      .map((r, idx) => {
+        const title = String(r.raw_title ?? r.name ?? r.title ?? '')
+          .replace(/\r?\n+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!title) return null;
+        const span = Number(r.spanPeriods ?? r.span_periods ?? 1);
+        const code = String(r.raw_code ?? r.course_code ?? '').trim();
+        return {
+          day: parseDay(r.day),
+          period: Math.max(1, Math.min(6, Math.trunc(Number(r.period) || 1))),
+          ...(Number.isFinite(span) && span > 1 ? { spanPeriods: Math.min(4, Math.trunc(span)) } : {}),
+          name: title,
+          room: String(r.raw_room ?? r.room ?? '').trim() || '未定',
+          prof: String(r.raw_professor ?? r.prof ?? r.professor_name ?? '').trim() || '担当教員',
+          credits: Math.max(1, Math.min(6, Number(r.credits) || 2)),
+          category: inferCategory(title),
+          colorIdx: idx % 8,
+          ...(code ? { courseCode: code } : {}),
+        };
+      })
+      .filter(Boolean);
     return new Response(
-      JSON.stringify({ ok: true, model: aiResult.model, courses: Array.isArray(parsed.courses) ? parsed.courses : [] }),
+      JSON.stringify({ ok: true, model: aiResult.model, courses: normalized }),
       { headers: { ...CORS, 'Content-Type': 'application/json' } }
     );
   } catch (err) {

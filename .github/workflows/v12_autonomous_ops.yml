@@ -174,12 +174,15 @@ jobs:
             --shard-output "data/shard_overseas_${{ matrix.shard }}.json" \
             ${EXTRA_ARGS}
 
-      - name: Upload Track A shard summary
+      - name: Upload Track A shard summary & diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: shard-overseas-${{ matrix.shard }}
-          path: data/shard_overseas_${{ matrix.shard }}.json
+          path: |
+            data/shard_overseas_${{ matrix.shard }}.json
+            data/diagnostics/autofix_payload_*.json
+            data/failed_dom/*
           if-no-files-found: ignore
           retention-days: 14
 
@@ -238,12 +241,15 @@ jobs:
             ${EXTRA_ARGS}
           python -u scripts/lib/r2_direct_store.py --rebuild-manifest --year "${{ needs.prepare.outputs.academic_year }}"
 
-      - name: Upload Track B summary
+      - name: Upload Track B summary & diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: shard-jp-only
-          path: data/shard_jp_only.json
+          path: |
+            data/shard_jp_only.json
+            data/diagnostics/autofix_payload_*.json
+            data/failed_dom/*
           if-no-files-found: ignore
           retention-days: 14
 
@@ -256,6 +262,9 @@ jobs:
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      has_eligible_fixes: ${{ steps.rebuild_and_merge.outputs.has_eligible_fixes }}
+      eligible_count: ${{ steps.rebuild_and_merge.outputs.eligible_count }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -272,7 +281,8 @@ jobs:
           merge-multiple: true
         continue-on-error: true
 
-      - name: Rebuild unified R2 manifest.json & write GitHub Summary
+      - name: Rebuild unified R2 manifest.json, merge autofix payloads & write GitHub Summary
+        id: rebuild_and_merge
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -283,7 +293,9 @@ jobs:
           python -u scripts/lib/r2_direct_store.py --rebuild-manifest --year "${{ needs.prepare.outputs.academic_year }}"
           python - <<'PY'
           import glob, json, os, sys
+          from pathlib import Path
           sys.path.insert(0, "scripts")
+          from lib.failure_guard import emit_autofix_outputs
           from lib.r2_direct_store import fetch_r2_manifest_counts
           year = "${{ needs.prepare.outputs.academic_year }}"
           counts, man = fetch_r2_manifest_counts(year)
@@ -304,6 +316,173 @@ jobs:
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
               with open(summary_path, "a", encoding="utf-8") as f:
-                  f.write("\n".join(lines) + "\n")
+                  f.write("\n".join(lines) + "\n\n")
           print("\n".join(lines))
+
+          diag_entries = []
+          seen_keys = set()
+          for dp in sorted(glob.glob("data/diagnostics/autofix_payload_*.json")):
+              if os.path.basename(dp) == "autofix_payload_merged.json":
+                  continue
+              try:
+                  dd = json.load(open(dp, encoding="utf-8"))
+                  for t in (dd.get("targets") or []):
+                      if not isinstance(t, dict):
+                          continue
+                      key = (str(t.get("target_id") or ""), str(t.get("step") or ""))
+                      if key in seen_keys:
+                          continue
+                      seen_keys.add(key)
+                      diag_entries.append(t)
+              except Exception:
+                  pass
+
+          eligible_count = sum(1 for t in diag_entries if bool(t.get("auto_fix_eligible", False)))
+          has_eligible = "true" if eligible_count > 0 else "false"
+
+          merged_path = Path("data/diagnostics/autofix_payload_merged.json")
+          merged_path.parent.mkdir(parents=True, exist_ok=True)
+          merged_payload = {
+              "schema": "komanavi.autofix_payload_merged.v1",
+              "academic_year": year,
+              "eligible_count": eligible_count,
+              "has_eligible_fixes": eligible_count > 0,
+              "targets": diag_entries,
+          }
+          merged_path.write_text(json.dumps(merged_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as out_f:
+                  out_f.write(f"has_eligible_fixes={has_eligible}\n")
+                  out_f.write(f"eligible_count={eligible_count}\n")
+
+          if diag_entries:
+              emit_autofix_outputs(
+                  diag_entries,
+                  shard_or_run=f"combined_{year}",
+                  step_summary_path=summary_path,
+                  emit_stdout=True,
+              )
           PY
+
+      - name: Upload merged autofix payload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: merged-autofix-payload
+          path: data/diagnostics/autofix_payload_merged.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload combined diagnostics & failed DOMs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-combined
+          path: |
+            data/diagnostics/autofix_payload_*.json
+            data/failed_dom/*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Job 3: Zero-Touch Crawler Self-Heal PR (`autofix/crawler-auto-heal` -> main)
+  # ---------------------------------------------------------------------------
+  auto_heal_pr:
+    name: "Job 3: Auto-Heal Crawler & Open Verification PR"
+    needs: [consolidate_r2_manifest]
+    if: ${{ !cancelled() && needs.consolidate_r2_manifest.outputs.has_eligible_fixes == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check GEMINI_API_KEY availability
+        id: key_check
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "GEMINI_API_KEY 미설정으로 자동 PR 스킵" >> "$GITHUB_STEP_SUMMARY"
+            echo "GEMINI_API_KEY 미설정으로 자동 PR 스킵"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.key_check.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        if: steps.key_check.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies & Chromium for verification gates
+        if: steps.key_check.outputs.skip != 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
+          playwright install --with-deps chromium
+
+      - name: Download merged-autofix-payload & failed_dom artifacts
+        if: steps.key_check.outputs.skip != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: merged-autofix-payload
+          path: data/diagnostics
+
+      - name: Download failed_dom diagnostics
+        if: steps.key_check.outputs.skip != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: diagnostics-combined
+          path: data
+        continue-on-error: true
+
+      - name: Run self-healer in verified autofix mode (max 5 targets)
+        if: steps.key_check.outputs.skip != 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          python -u scripts/komanavi_v12_self_healer.py \
+            --autofix-payload data/diagnostics/autofix_payload_merged.json \
+            --apply-verified \
+            --max-targets 5 \
+            --output data/auto_heal_pr_results.json \
+            --pr-body-out data/auto_heal_pr_body.md
+
+      - name: Publish or update autofix/crawler-auto-heal PR (never push direct to main)
+        if: steps.key_check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          CHANGED_FILES=$(git status --porcelain -- scripts/crawlers/ scripts/lib/ | awk '{print $2}')
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "유효한 자동 수리 변경분 0건 -> PR 생성 생략" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git config user.name "komanavi-autofix-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B autofix/crawler-auto-heal
+          git add -- scripts/crawlers/ scripts/lib/
+          git commit -m "fix(crawlers): verified automated self-heal patch"
+          git push --force-with-lease origin autofix/crawler-auto-heal
+
+          OPEN_PR_NUM=$(gh pr list --head autofix/crawler-auto-heal --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$OPEN_PR_NUM" ]; then
+            gh pr edit "$OPEN_PR_NUM" --body-file data/auto_heal_pr_body.md
+            echo "Updated existing auto-heal PR #${OPEN_PR_NUM}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            PR_URL=$(gh pr create --base main --head autofix/crawler-auto-heal --title "fix(crawlers): KomaNavi Auto-Heal Crawler Patches" --body-file data/auto_heal_pr_body.md)
+            echo "Created auto-heal PR: ${PR_URL}" >> "$GITHUB_STEP_SUMMARY"
+          fi

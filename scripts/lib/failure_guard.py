@@ -144,10 +144,13 @@ _RE_JP_PHONE = re.compile(r"(?:\+81[\-\s]?|0)\d{1,4}[\-\s]?\d{1,4}[\-\s]?\d{3,4}
 _RE_JWT = re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,}\b")
 _RE_BEARER = re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._\-+/=]{8,}")
 _RE_PROXY_CREDS = re.compile(r"(https?://)([^:@/\s]+):([^@/\s]+)@")
+_RE_SENSITIVE_HEADER_LINE = re.compile(
+    r"(?im)^(cookie|set-cookie|authorization|proxy-authorization|x-api-key|apikey)\s*:\s*[^\r\n]+"
+)
 _RE_SENSITIVE_KV = re.compile(
     r"(?i)\b(token|access_token|refresh_token|id_token|api_key|apikey|secret|secret_key|"
     r"client_secret|password|passwd|pwd|cookie|set-cookie|authorization|proxy-authorization|"
-    r"jsessionid|phpsessid|sid|session|signature|x-amz-signature|x-amz-credential|"
+    r"jsessionid|phpsessid|sid|session_id|session|signature|x-amz-signature|x-amz-credential|"
     r"supabase_service_role_key|r2_secret_access_key|r2_access_key_id)"
     r"(\s*[:=]\s*)([^\s&;\"',}]+)"
 )
@@ -198,6 +201,7 @@ def mask_sensitive_text(text: Optional[str]) -> str:
     if not s:
         return ""
     s = _RE_PROXY_CREDS.sub(r"\1[CREDENTIALS_REDACTED]@", s)
+    s = _RE_SENSITIVE_HEADER_LINE.sub(r"\1: [REDACTED]", s)
     s = _RE_JWT.sub("[JWT_REDACTED]", s)
     s = _RE_BEARER.sub(r"\1 [TOKEN_REDACTED]", s)
     s = _RE_AWS_KEY.sub("[KEY_REDACTED]", s)
@@ -821,6 +825,8 @@ def render_github_step_summary(payload: Mapping[str, Any]) -> str:
     json_str = json.dumps(payload, ensure_ascii=False, indent=2)
     lines.extend(
         [
+            "",
+            "> **Antigravity 자동 수리:** 아래 `ANTIGRAVITY AUTO-FIX PAYLOAD` JSON을 Antigravity에 그대로 붙여넣으면 워크스페이스 스킬(`.agents/skills/crawler-autofix/SKILL.md`)이 사전 필터링(`auto_fix_eligible`) → 근본 수정 → `repro_cmd` 스모크 검증 → 5열 보고 표까지 자동 실행합니다.",
             "",
             "<details>",
             "<summary>ANTIGRAVITY AUTO-FIX PAYLOAD (클릭해 복사)</summary>",

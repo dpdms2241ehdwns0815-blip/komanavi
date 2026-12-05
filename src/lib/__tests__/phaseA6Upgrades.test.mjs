@@ -15,13 +15,16 @@ import {
 import {
   computeHeaderSafeZone,
   isInHeaderSafeZone,
+  resolveViralCardScale,
 } from '../viralCardRenderer.ts';
 import {
   atomicReplaceTimetablePlan,
   expandSpanPeriods,
+  extractCoursesArrayFromJsonText,
   matchExtractedSlotsToCatalog,
   normalizeJapaneseTimetableTitle,
   normalizeProfessorName,
+  prepareCatalogIndex,
 } from '../timetableMatcherCore.ts';
 import {
   TUTORIAL_PHASE_TIMINGS_MS,
@@ -315,6 +318,21 @@ test('Task 3: Japanese Timetable Normalization, Multi-Period Expansion, Ambiguit
   assert.equal(reviewed[2].candidates.length, 2);
   assert.equal(reviewed[3].status, 'unmatched');
 
+  // Verify pre-indexed O(1) catalog reuse sets prep_ms === 0 and matches identically
+  const prebuiltIdx = prepareCatalogIndex(sampleCatalog);
+  const perfStats = { prep_ms: -1, match_ms: 0, catalog_count: 0, slot_count: 0 };
+  const reviewedFromIndex = matchExtractedSlotsToCatalog(
+    [{ day: 0, period: 1, rawTitle: '民法総則1', rawProfessor: '', rawRoom: '1号館 101' }],
+    prebuiltIdx,
+    perfStats
+  );
+  assert.equal(reviewedFromIndex[0].status, 'matched');
+  assert.equal(reviewedFromIndex[0].selectedCandidate?.courseCode, 'LAW101');
+  assert.equal(perfStats.catalog_count, 3);
+
+  const uniSrc = fs.readFileSync(path.join(repoRoot, 'src/data/universities.ts'), 'utf8');
+  assert.ok(uniSrc.includes("ritsumeikan: 'ritsumei'") && uniSrc.includes("aoyama: 'aogaku'") && uniSrc.includes("kwansei: 'kwangaku'"));
+
   const initialPlans = {
     A: [{ id: 'oldA', day: 0, period: 1, name: '旧講義A', room: 'R1', prof: 'P1', credits: 2, colorIdx: 0, grade: 'A+', absences: 0, examInfo: '試験', reviews: [] }],
     B: [{ id: 'keepB', day: 2, period: 2, name: '保護PlanB', room: 'R2', prof: 'P2', credits: 2, colorIdx: 1, grade: 'A', absences: 0, examInfo: '試験', reviews: [] }],
@@ -412,5 +430,41 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
 
   const importModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
   assert.ok(importModalSrc.includes('現在の時間割を削除して新しい時間割を登録する'));
+  assert.ok(importModalSrc.includes('仮想の時間割を準備しました'), 'Tutorial prompt label must be preserved');
+  assert.ok(importModalSrc.includes('Promise.all([visionPromise, catalogPromise])'), 'Image preprocessing/Vision and catalog load must execute in parallel');
+  assert.ok(importModalSrc.includes('[TIMETABLE_PERF]'), 'TIMETABLE_PERF instrumentation must stay intact');
   assert.equal(/[\uAC00-\uD7AF]/.test(importModalSrc), false, 'Import Modal UI must contain zero Korean strings');
+});
+
+test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON, University Syllabus Priority & Opaque KomaTomo 2nd Bar', () => {
+  assert.equal(resolveViralCardScale(2, 3, 1), 2);
+  assert.equal(resolveViralCardScale(2, 3, 2), 2);
+  assert.equal(resolveViralCardScale(2, 3, 2.625), 3);
+  assert.equal(resolveViralCardScale(2, 3, 4), 3);
+
+  const wideHeader = computeHeaderSafeZone({
+    canvasW: 1080,
+    canvasH: 1350,
+    planBadge: 'PLAN B',
+    titleMeasuredWidth: 240,
+  });
+  assert.ok(wideHeader.logoSafeRect.w >= 340, 'Logo safe zone must expand when measured title width grows');
+
+  const truncatedJson = '```json\n{"courses":[{"day":0,"period":1,"raw_title":"民法総則Ⅰ","raw_professor":"佐藤","raw_room":"101"},{"day":1,"period":2,"raw_title":"憲法Ⅰ","raw_professor":"高橋","raw_room":"102"},{"day":2,"period":3,"raw_title":"切り捨て講義';
+  const recovered = extractCoursesArrayFromJsonText(truncatedJson);
+  assert.equal(recovered.length, 2);
+  assert.equal(recovered[0].raw_title, '民法総則Ⅰ');
+  assert.equal(recovered[1].raw_title, '憲法Ⅰ');
+
+  const catalogSrc = fs.readFileSync(path.join(repoRoot, 'src/data/courseCatalog.ts'), 'utf8');
+  assert.ok(catalogSrc.includes('universityName?: string') && catalogSrc.includes('normalizeUniversityCatalogId'), 'Course catalog lookup must prioritize enrolled university aliases');
+  const ttChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  assert.ok(ttChapterSrc.includes('findCatalogEntryForCourse(props.courseCatalog, activeCourse, props.uni)'), 'TimetableChapter must pass university scope to syllabus matcher');
+  const aiClientSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/aiClient.ts'), 'utf8');
+  assert.ok(aiClientSrc.includes('isInvalidApiKeyError') && aiClientSrc.includes('maxOutputTokens: 4096'), 'Vision client must continue across 404/non-auth 400 and avoid 1536-token JSON truncation');
+
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
+  assert.equal(feedSrc.includes('bg-[#FFFFFF]/96'), false, 'Invalid Tailwind /96 transparent bug must be gone');
+  assert.ok(feedSrc.includes('sticky top-0 z-30 bg-[#FFFFFF]'), '2nd bar must use opaque bg-[#FFFFFF] at z-30');
+  assert.ok(feedSrc.includes('relative z-0 isolate'), 'Feed cards container must sit in isolated z-0 layer');
 });

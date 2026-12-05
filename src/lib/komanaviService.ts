@@ -1,10 +1,11 @@
 import type { Session } from '@supabase/supabase-js';
 import { UNIS, getRankForExp } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
-import { getUniversityMeta, UNIVERSITIES } from '@/data/universities';
+import { getUniversityCatalogAliasIds, getUniversityMeta, UNIVERSITIES } from '@/data/universities';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import type {
   AccountRoleMode,
   BoardDirectoryItem,
@@ -1530,18 +1531,49 @@ export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise
 }
 
 export async function fetchLiveV6CoursesByUniversity(
-  universityId: string
+  universityId: string,
+  options?: { lightweight?: boolean; academicYear?: string }
 ): Promise<{ courses: LiveCourseV6[]; count: number; error?: string }> {
-  if (!isSupabaseConfigured || !supabase) {
+  const sb = supabase;
+  if (!isSupabaseConfigured || !sb) {
     return { courses: [], count: 0, error: 'Supabase not configured' };
   }
-  const { data, count, error } = await supabase
+  const aliasIds = getUniversityCatalogAliasIds(universityId);
+  if (options?.lightweight) {
+    const baseCols =
+      'id, university_id, course_code, title, professor_name, room, day, period, credits, category, semester, academic_year, campus_name, syllabus_url';
+    const makeQuery = (withYear: boolean) => {
+      const q = sb
+        .from('courses')
+        .select(baseCols)
+        .in('university_id', aliasIds)
+        .order('course_code', { ascending: true })
+        .range(0, 999);
+      return withYear && options.academicYear ? q.ilike('academic_year', `${options.academicYear}%`) : q;
+    };
+    let { data, error } = await makeQuery(Boolean(options.academicYear));
+    let rows = (data as LiveCourseV6[] | null) ?? [];
+    if (!error && rows.length === 0 && options.academicYear) {
+      const fallbackRes = await makeQuery(false);
+      if (!fallbackRes.error) {
+        rows = (fallbackRes.data as LiveCourseV6[] | null) ?? [];
+      }
+      error = fallbackRes.error;
+    }
+    return {
+      courses: rows,
+      count: rows.length,
+      ...(error ? { error: error.message } : {}),
+    };
+  }
+
+  const { data, count, error } = await sb
     .from('courses')
     .select(
-      'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
+      'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
       { count: 'exact' }
     )
-    .eq('university_id', universityId)
+    .in('university_id', aliasIds)
     .order('course_code', { ascending: true })
     .range(0, 999);
 
@@ -1605,8 +1637,10 @@ export function mapLiveCoursesToCatalogItems(
       workloadRating: Number(c.workload_rating ?? 3.8),
       attendancePolicy: coerceCourseTextField(c.attendance_policy, '公開シラバス準拠'),
       aiStudyTips: readyTips,
+      aiModelUsed: rawTips?.model_name,
+      aiQualityTier: classifyQualityTier(rawTips?.model_name),
       lastAiSyncedAt: rawTips?.last_ai_synced_at
-        ? `${rawTips.last_ai_synced_at.slice(0, 10)} · ${rawTips.model_name ?? 'Gemini 4'}`
+        ? `${rawTips.last_ai_synced_at.slice(0, 10)} · ${rawTips.model_name ?? 'Gemini'}`
         : '未生成 · 初回クリックでAI生成',
       copyrightSafeNotice:
         rawTips?.copyright_safe_notice ?? '公開シラバス構造化データ · 著作物転載なし',

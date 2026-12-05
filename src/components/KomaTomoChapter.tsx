@@ -1447,8 +1447,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         }
       }}
     >
-      <div className="shrink-0 z-20 bg-[#FFFFFF] border-b border-[#E4E4E7]">
-        <header className="glass-bar px-3.5 pt-3 pb-2.5 flex items-center justify-between gap-1.5">
+      <div className="relative shrink-0 z-30 bg-[#FFFFFF] border-b border-[#E4E4E7]">
+        <header className="px-3.5 pt-3 pb-2.5 bg-[#FFFFFF] flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
             <h1 className="text-[15.5px] font-bold tracking-tight text-[#111111] whitespace-nowrap shrink-0">コマ友</h1>
           </div>

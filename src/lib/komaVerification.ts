@@ -802,7 +802,7 @@ export async function verifyKomaIdDocument(params: {
           rawText = json.choices?.[0]?.message?.content ?? '';
         }
       } else if (geminiKey) {
-        const visionModels = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
+        const visionModels = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] as const;
         for (const model of visionModels) {
           const resp = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,

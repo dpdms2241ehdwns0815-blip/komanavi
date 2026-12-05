@@ -1,4 +1,15 @@
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { extractCoursesArrayFromJsonText } from './timetableMatcherCore';
+import {
+  buildCourseAiTipsInvokeHeaders,
+  classifyQualityTier,
+  evaluateCacheWriteGuard,
+  extractEdgeFunctionError,
+  isGeminiByokKeyLike,
+  readLocalByokGeminiKey,
+  type BillingSource,
+  type QualityTier,
+} from '@/lib/aiModelPolicy';
 import type { ByokAiProvider } from '@/types/komanavi';
 import type { ParsedCourseDraft } from '@/lib/timetableParser';
 
@@ -54,20 +65,19 @@ export function detectByokProviderFromKey(key: string): ByokAiProvider | null {
 
 const CLIENT_GEMINI_MODELS = [
   'gemini-4-hydrogen',
-  'gemini-4-argon',
   'gemini-3.5-flash-lite',
 ] as const;
 
-// Empirically verified fastest live Gemini models:
-// - gemini-3.5-flash-lite (MINIMAL): ~380ms text, ~2.6s 14-course Vision OCR
-// - gemini-flash-lite-latest (MINIMAL): ~1.5s fallback
-// - gemini-3.6-flash (MINIMAL): reliable fallback
-// (Removed deprecated 404 gemini-2.5-* and slow-hanging gemini-3.1-flash-lite)
+// Ultrafast Gemini Vision/text order: 3.1 / 3.5 flash-lite (minimal thinking)
 const FAST_GEMINI_MODELS = [
+  'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
-  'gemini-3.6-flash',
 ] as const;
+
+function isInvalidApiKeyError(status: number, msg: string): boolean {
+  if (status === 401 || status === 403) return true;
+  return /API_KEY_INVALID|API key not valid|invalid api key/i.test(msg);
+}
 
 function buildModelPayload(
   model: string,
@@ -79,15 +89,14 @@ function buildModelPayload(
     payload.generationConfig && typeof payload.generationConfig === 'object'
       ? (payload.generationConfig as Record<string, unknown>)
       : {};
-  const supportsMinimal =
-    model === 'gemini-3.5-flash-lite' ||
-    model === 'gemini-flash-lite-latest' ||
-    model === 'gemini-3.6-flash';
+  const thinkingConfig = model.startsWith('gemini-2.5')
+    ? { thinkingBudget: 0 }
+    : { thinkingLevel: 'MINIMAL' };
   return {
     ...payload,
     generationConfig: {
       ...baseGen,
-      ...(supportsMinimal ? { thinkingConfig: { thinkingLevel: 'MINIMAL' } } : {}),
+      thinkingConfig,
     },
   };
 }
@@ -110,11 +119,12 @@ async function postGeminiWithFallback(
 ): Promise<{ ok: boolean; json?: Record<string, unknown>; model?: string; error?: string }> {
   let lastError = 'Gemini APIから有効な応答を取得できませんでした';
   const models = fastTier ? FAST_GEMINI_MODELS : CLIENT_GEMINI_MODELS;
-  const timeoutMs = timeoutOverrideMs ?? (fastTier ? 8500 : 12000);
-  for (const model of models) {
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const timeoutMs = timeoutOverrideMs ?? (fastTier ? (i === 0 ? 7500 : 6500) : 12000);
     try {
       const requestBody = buildModelPayload(model, payload, fastTier);
-      const resp = await fetchWithTimeout(
+      let resp = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
@@ -126,11 +136,33 @@ async function postGeminiWithFallback(
         },
         timeoutMs
       );
-      const json = (await resp.json()) as Record<string, unknown> & { error?: { message?: string } };
+      let json = (await resp.json()) as Record<string, unknown> & { error?: { message?: string } };
       if (resp.ok) {
         return { ok: true, json, model };
       }
       lastError = json.error?.message ?? `Gemini HTTP ${resp.status}`;
+      if (resp.status === 400 && fastTier && /thinking/i.test(lastError)) {
+        resp = await fetchWithTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify(payload),
+          },
+          timeoutMs
+        );
+        json = (await resp.json()) as Record<string, unknown> & { error?: { message?: string } };
+        if (resp.ok) {
+          return { ok: true, json, model };
+        }
+        lastError = json.error?.message ?? `Gemini HTTP ${resp.status}`;
+      }
+      if (isInvalidApiKeyError(resp.status, lastError)) {
+        break;
+      }
       if ([400, 404, 429, 500, 502, 503, 504].includes(resp.status)) continue;
       break;
     } catch (err) {
@@ -250,17 +282,23 @@ export async function generateWithPreferredAi(params: {
         attributionLabel: `${provider === 'openai' ? 'ユーザー登録ChatGPT' : 'ユーザー登録Gemini'} API`,
       };
     }
-    byokError = res.error;
+    // Never silently fall back to server billing when user explicitly provided a BYOK key
+    return {
+      ok: false,
+      source: 'local-fallback',
+      attributionLabel: 'APIキーエラー',
+      error: res.error ?? 'ご自身のAPIキーでのAI呼び出しに失敗しました（運営サーバー枠への切替は行われません）',
+    };
   }
 
-  // 2) Fallback A: Client App Default Gemini key (if configured)
+  // 2) Fallback A: Client App Default Gemini key (local dev fastTier only)
   if (APP_DEFAULT_GEMINI_KEY) {
     const appRes = await callUserByokAi({
       provider: 'gemini',
       apiKey: APP_DEFAULT_GEMINI_KEY,
       systemPrompt: params.systemPrompt,
       userPrompt: params.userPrompt,
-      fastTier: params.fastTier,
+      fastTier: true,
       maxOutputTokens: params.maxOutputTokens,
     });
     if (appRes.ok && appRes.text) {
@@ -268,7 +306,7 @@ export async function generateWithPreferredAi(params: {
         ok: true,
         text: appRes.text,
         source: 'app-gemini',
-        attributionLabel: byokError ? '公式Gemini API（自動切替）' : '公式Gemini API',
+        attributionLabel: '公式Gemini API',
       };
     }
   }
@@ -283,7 +321,6 @@ export async function generateWithPreferredAi(params: {
             mode: 'tutor_prompt',
             systemPrompt: params.systemPrompt,
             userPrompt: params.userPrompt,
-            userKey: userKey || undefined,
             fastTier: Boolean(params.fastTier),
             maxOutputTokens: params.maxOutputTokens,
           },
@@ -327,12 +364,18 @@ export interface LiveCourseAiTipsResponse {
   ok: boolean;
   source?: 'cache' | 'syllabus' | 'rag_reviews' | 'batch_warmup' | 'pending';
   modelUsed?: string;
+  qualityTier?: QualityTier;
+  cached?: boolean;
+  upgraded?: boolean;
+  billingSource?: BillingSource;
+  alreadyUpgraded?: boolean;
   summaryJp?: string;
   tags?: string[];
   aiStudyTips?: string[];
   sampleReview?: string;
   copyrightSafeNotice?: string;
   lastAiSyncedAt?: string;
+  errorCode?: string;
   error?: string;
 }
 
@@ -364,6 +407,8 @@ export interface PersistedCourseAiTipEntry {
   sampleReview?: string;
   attribution: string;
   source: 'user-byok' | 'app-gemini';
+  modelName?: string;
+  qualityTier?: QualityTier;
   updatedAt: string;
 }
 
@@ -391,7 +436,19 @@ export function saveCourseAiTipToLocalCache(
   if (typeof window === 'undefined' || !courseCode.trim()) return;
   try {
     const map = loadSavedCourseAiTipsCache();
-    map[buildCourseAiCacheKey(universityName, courseCode)] = entry;
+    const cacheKey = buildCourseAiCacheKey(universityName, courseCode);
+    const existing = map[cacheKey];
+    const resolvedQualityTier = entry.qualityTier ?? classifyQualityTier(entry.modelName);
+    const guard = evaluateCacheWriteGuard({
+      existingStatus: existing ? 'ready' : null,
+      existingModelName: existing?.modelName ?? (existing?.qualityTier === 'high' ? 'gemini-4-hydrogen' : undefined),
+      newModelName: entry.modelName ?? (resolvedQualityTier === 'high' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite'),
+    });
+    if (!guard.allowWrite) return;
+    map[cacheKey] = {
+      ...entry,
+      qualityTier: resolvedQualityTier,
+    };
     window.localStorage.setItem(COURSE_TIPS_CACHE_KEY, JSON.stringify(map));
   } catch {
     // Ignore storage quota errors
@@ -520,7 +577,9 @@ function normalizeEightItemPayload(
 
 export async function fetchLiveCourseAiTips(
   courseId?: string,
-  forceRefresh = false,
+  forceRefreshOrOptions:
+    | boolean
+    | { forceRefresh?: boolean; upgrade?: boolean; byokGeminiKey?: string } = false,
   userKey?: string,
   courseLookup?: {
     universityId?: string;
@@ -539,6 +598,14 @@ export async function fetchLiveCourseAiTips(
     return { ok: false, error: 'Supabase設定または講義識別情報が不足しています' };
   }
 
+  const opts =
+    typeof forceRefreshOrOptions === 'boolean'
+      ? { forceRefresh: forceRefreshOrOptions, upgrade: false, byokGeminiKey: undefined }
+      : forceRefreshOrOptions;
+  const candidateByok = opts.byokGeminiKey ?? userKey ?? readLocalByokGeminiKey();
+  const byokGeminiKey = isGeminiByokKeyLike(candidateByok) ? candidateByok.trim() : '';
+  const headers = buildCourseAiTipsInvokeHeaders(byokGeminiKey);
+
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data, error } = await supabase.functions.invoke('course-ai-tips', {
       body: {
@@ -546,18 +613,25 @@ export async function fetchLiveCourseAiTips(
         universityId: courseLookup?.universityId,
         courseCode: courseLookup?.courseCode,
         courseMeta: courseLookup?.courseMeta,
-        forceRefresh: forceRefresh && attempt === 0,
-        userKey,
+        forceRefresh: Boolean(opts.forceRefresh) && attempt === 0,
+        upgrade: Boolean(opts.upgrade) && attempt === 0,
       },
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
     });
 
     if (error) {
-      return { ok: false, error: error.message || 'course-ai-tips 呼び出しに失敗しました' };
+      return { ok: false, ...(await extractEdgeFunctionError(error, data)) };
     }
 
     const payload = data as {
       source?: LiveCourseAiTipsResponse['source'];
       modelUsed?: string;
+      qualityTier?: QualityTier;
+      cached?: boolean;
+      upgraded?: boolean;
+      billingSource?: BillingSource;
+      alreadyUpgraded?: boolean;
+      errorCode?: string;
       error?: string;
       data?: {
         summary_jp?: string;
@@ -570,6 +644,13 @@ export async function fetchLiveCourseAiTips(
       };
     } | null;
 
+    if (payload?.errorCode || payload?.error) {
+      return {
+        ok: false,
+        ...(await extractEdgeFunctionError(null, payload)),
+      };
+    }
+
     if (payload?.source === 'pending') {
       await new Promise((r) => setTimeout(r, 2000));
       continue;
@@ -577,10 +658,17 @@ export async function fetchLiveCourseAiTips(
 
     const tips = payload?.data?.ai_study_tips;
     if (Array.isArray(tips) && tips.length > 0) {
+      const resolvedModel = payload?.modelUsed ?? payload?.data?.model_name ?? 'gemini-3.1-flash-lite';
+      const qualityTier = payload?.qualityTier ?? classifyQualityTier(resolvedModel);
       return {
         ok: true,
         source: payload?.source ?? 'cache',
-        modelUsed: payload?.modelUsed ?? payload?.data?.model_name ?? 'gemini-4-hydrogen',
+        modelUsed: resolvedModel,
+        qualityTier,
+        cached: payload?.cached ?? payload?.source === 'cache',
+        upgraded: Boolean(payload?.upgraded),
+        billingSource: payload?.billingSource ?? (payload?.source === 'cache' ? 'cache' : byokGeminiKey ? 'byok' : 'server'),
+        alreadyUpgraded: payload?.alreadyUpgraded,
         summaryJp: payload?.data?.summary_jp,
         tags: Array.isArray(payload?.data?.tags) ? payload.data.tags : undefined,
         aiStudyTips: tips,
@@ -596,44 +684,12 @@ export async function fetchLiveCourseAiTips(
   return { ok: false, source: 'pending', error: '別リクエストがAI対策を生成中です。数秒後に再度お試しください。' };
 }
 
-async function persistCourseTipsToSupabase(params: {
-  courseId?: string;
-  universityId?: string;
-  courseCode?: string;
-  summaryJp: string;
-  tags: string[];
-  sampleReview: string;
-  aiStudyTips: string[];
-  modelName: string;
-  copyrightSafeNotice: string;
-}): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  if (!params.courseId && !(params.universityId && params.courseCode)) return;
-  try {
-    await supabase.functions.invoke('course-ai-tips', {
-      body: {
-        mode: 'save_byok_tips',
-        courseId: params.courseId,
-        universityId: params.universityId,
-        courseCode: params.courseCode,
-        summaryJp: params.summaryJp,
-        tags: params.tags,
-        sampleReview: params.sampleReview,
-        aiStudyTips: params.aiStudyTips,
-        modelName: params.modelName,
-        copyrightSafeNotice: params.copyrightSafeNotice,
-      },
-    });
-  } catch {
-    // Non-blocking remote backup; local permanent cache is already saved
-  }
-}
-
 export async function generateAndPublishCourseTips(params: {
   courseId?: string;
   universityId?: string;
   courseCode?: string;
   forceRefresh?: boolean;
+  upgrade?: boolean;
   universityName: string;
   courseTitle: string;
   professor: string;
@@ -652,13 +708,23 @@ export async function generateAndPublishCourseTips(params: {
   tags?: string[];
   sampleReview?: string;
   modelName?: string;
+  qualityTier?: QualityTier;
+  cached?: boolean;
+  upgraded?: boolean;
+  billingSource?: BillingSource;
+  alreadyUpgraded?: boolean;
   cacheSource?: string;
+  errorCode?: string;
+  error?: string;
 }> {
-  const userKey = params.userApiKey?.trim() ?? '';
+  const explicitKey = params.userApiKey?.trim() ?? '';
+  const storedGeminiKey = readLocalByokGeminiKey();
+  const userKey = explicitKey || storedGeminiKey;
+  const provider = params.userProvider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
   const codeKey = params.courseCode ?? params.courseTitle;
 
-  // 0) Permanent local cache hit (only when not forcing a real-time refresh)
-  if (!params.forceRefresh) {
+  // 0) Local cache hit (skip on explicit refresh or high-precision upgrade)
+  if (!params.forceRefresh && !params.upgrade) {
     const cachedMap = loadSavedCourseAiTipsCache();
     const cached = cachedMap[buildCourseAiCacheKey(params.universityName, codeKey)];
     if (cached && Array.isArray(cached.aiStudyTips) && cached.aiStudyTips.length === 8) {
@@ -669,17 +735,102 @@ export async function generateAndPublishCourseTips(params: {
         summaryJp: cached.summaryJp,
         tags: cached.tags,
         sampleReview: cached.sampleReview,
+        modelName: cached.modelName,
+        qualityTier: cached.qualityTier ?? classifyQualityTier(cached.modelName),
+        cached: true,
+        upgraded: false,
+        billingSource: 'cache',
         cacheSource: 'local-permanent-cache',
       };
     }
   }
 
-  // 1) User registered their own API key -> Generate 8 items with User API (0 server AI cost) & save permanently!
-  if (userKey) {
-    const provider = params.userProvider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
+  // 1) Authenticated Supabase Edge Function (`course-ai-tips`) — Server Key or Zero-Persistence BYOK Header
+  if (
+    isSupabaseConfigured &&
+    supabase &&
+    (params.courseId || params.courseCode || params.courseTitle) &&
+    (provider !== 'openai' || params.upgrade)
+  ) {
+    const { data: sess } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+    if (sess.session?.access_token) {
+      const byokGemini = provider === 'gemini' && isGeminiByokKeyLike(userKey) ? userKey : undefined;
+      const live = await fetchLiveCourseAiTips(
+        params.courseId,
+        {
+          forceRefresh: Boolean(params.forceRefresh),
+          upgrade: Boolean(params.upgrade),
+          byokGeminiKey: byokGemini,
+        },
+        undefined,
+        {
+          universityId: params.universityId,
+          courseCode: params.courseCode,
+          courseMeta: {
+            universityName: params.universityName,
+            courseTitle: params.courseTitle,
+            professor: params.professor,
+            evalBreakdown: params.evalBreakdown,
+            examInfo: params.examInfo,
+            attendancePolicy: params.attendancePolicy,
+          },
+        }
+      );
+
+      if (live.ok && live.aiStudyTips && live.aiStudyTips.length >= 8) {
+        const tierLabel = live.qualityTier === 'high' ? '高精度AI分析済み' : '標準AI分析';
+        const cacheLabel = live.cached ? 'キャッシュ取得' : live.billingSource === 'byok' ? '自分のキーで再分析' : 'AI生成';
+        const attribution = `${tierLabel} · ${cacheLabel} (${live.aiStudyTips.length}項目)`;
+        saveCourseAiTipToLocalCache(params.universityName, codeKey, {
+          summaryJp: live.summaryJp ?? params.summaryJp ?? '',
+          tags: live.tags ?? params.tags ?? [],
+          aiStudyTips: live.aiStudyTips,
+          sampleReview: live.sampleReview,
+          attribution,
+          source: live.billingSource === 'byok' ? 'user-byok' : 'app-gemini',
+          modelName: live.modelUsed,
+          qualityTier: live.qualityTier ?? classifyQualityTier(live.modelUsed),
+          updatedAt: new Date().toISOString(),
+        });
+        return {
+          tips: live.aiStudyTips,
+          attribution,
+          source: live.billingSource === 'byok' ? 'user-byok' : 'app-gemini',
+          summaryJp: live.summaryJp,
+          tags: live.tags,
+          sampleReview: live.sampleReview,
+          modelName: live.modelUsed,
+          qualityTier: live.qualityTier ?? classifyQualityTier(live.modelUsed),
+          cached: live.cached,
+          upgraded: live.upgraded,
+          billingSource: live.billingSource,
+          alreadyUpgraded: live.alreadyUpgraded,
+          cacheSource: live.source,
+        };
+      }
+
+      if (
+        live.errorCode === 'BYOK_INVALID_KEY' ||
+        live.errorCode === 'BYOK_QUOTA_EXCEEDED' ||
+        live.errorCode === 'DAILY_LIMIT_EXCEEDED' ||
+        params.upgrade
+      ) {
+        return {
+          tips: buildStructuredFallbackEightTips(params),
+          attribution: live.error ?? 'AI呼び出しエラー',
+          source: 'local-fallback',
+          errorCode: live.errorCode,
+          error: live.error,
+        };
+      }
+    }
+  }
+
+  // 2) User personal OpenAI key (`sk-...`): local-only generation (NEVER writes shared Supabase DB cache)
+  if (userKey && provider === 'openai') {
     const prompt = buildEightItemJsonPrompt(params);
     const userRes = await callUserByokAi({
-      provider,
+      provider: 'openai',
       apiKey: userKey,
       systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
       userPrompt: prompt,
@@ -694,8 +845,7 @@ export async function generateAndPublishCourseTips(params: {
           aiStudyTips?: unknown;
         };
         const normalized = normalizeEightItemPayload(parsed, params);
-        const providerLabel = provider === 'openai' ? 'ChatGPT' : 'Gemini';
-        const attribution = `ユーザー登録${providerLabel} APIで生成・永久保存済 (8項目)`;
+        const attribution = '自分のChatGPT APIで生成・端末内保存 (8項目)';
         saveCourseAiTipToLocalCache(params.universityName, codeKey, {
           summaryJp: normalized.summaryJp,
           tags: normalized.tags,
@@ -703,18 +853,9 @@ export async function generateAndPublishCourseTips(params: {
           sampleReview: normalized.sampleReview,
           attribution,
           source: 'user-byok',
+          modelName: userRes.modelUsed,
+          qualityTier: 'standard',
           updatedAt: new Date().toISOString(),
-        });
-        void persistCourseTipsToSupabase({
-          courseId: params.courseId,
-          universityId: params.universityId,
-          courseCode: params.courseCode,
-          summaryJp: normalized.summaryJp,
-          tags: normalized.tags,
-          sampleReview: normalized.sampleReview,
-          aiStudyTips: normalized.aiStudyTips,
-          modelName: userRes.modelUsed ?? providerLabel,
-          copyrightSafeNotice: attribution,
         });
         return {
           tips: normalized.aiStudyTips,
@@ -724,15 +865,17 @@ export async function generateAndPublishCourseTips(params: {
           tags: normalized.tags,
           sampleReview: normalized.sampleReview,
           modelName: userRes.modelUsed,
-          cacheSource: 'user-byok-saved',
+          qualityTier: 'standard',
+          billingSource: 'byok',
+          cacheSource: 'user-byok-local-only',
         };
       } catch {
-        // Fall through to app API if user response wasn't valid JSON
+        // Fall through to structured fallback
       }
     }
   }
 
-  // 2) Client App Default Gemini Key (fast direct Gemini 4 call before Edge Function cold-start)
+  // 3) Local dev fast key (when running offline without authenticated Supabase session; never writes DB)
   if (APP_DEFAULT_GEMINI_KEY) {
     const prompt = buildEightItemJsonPrompt(params);
     const defRes = await callUserByokAi({
@@ -741,6 +884,7 @@ export async function generateAndPublishCourseTips(params: {
       systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
       userPrompt: prompt,
       jsonMode: true,
+      fastTier: true,
     });
     if (defRes.ok && defRes.text) {
       try {
@@ -752,7 +896,7 @@ export async function generateAndPublishCourseTips(params: {
           aiStudyTips?: unknown;
         };
         const normalized = normalizeEightItemPayload(parsed, params);
-        const attribution = 'Gemini 4 生成・保存済 (8項目)';
+        const attribution = 'Gemini 3.1 Flash-Lite 開発ローカル生成 (8項目)';
         saveCourseAiTipToLocalCache(params.universityName, codeKey, {
           summaryJp: normalized.summaryJp,
           tags: normalized.tags,
@@ -760,18 +904,9 @@ export async function generateAndPublishCourseTips(params: {
           sampleReview: normalized.sampleReview,
           attribution,
           source: 'app-gemini',
+          modelName: defRes.modelUsed ?? 'gemini-3.1-flash-lite',
+          qualityTier: classifyQualityTier(defRes.modelUsed),
           updatedAt: new Date().toISOString(),
-        });
-        void persistCourseTipsToSupabase({
-          courseId: params.courseId,
-          universityId: params.universityId,
-          courseCode: params.courseCode,
-          summaryJp: normalized.summaryJp,
-          tags: normalized.tags,
-          sampleReview: normalized.sampleReview,
-          aiStudyTips: normalized.aiStudyTips,
-          modelName: defRes.modelUsed ?? 'gemini-4-hydrogen',
-          copyrightSafeNotice: attribution,
         });
         return {
           tips: normalized.aiStudyTips,
@@ -780,51 +915,11 @@ export async function generateAndPublishCourseTips(params: {
           summaryJp: normalized.summaryJp,
           tags: normalized.tags,
           sampleReview: normalized.sampleReview,
+          modelName: defRes.modelUsed ?? 'gemini-3.1-flash-lite',
+          qualityTier: classifyQualityTier(defRes.modelUsed),
         };
       } catch {
         // continue
-      }
-    }
-  }
-
-  // 3) Authenticated Supabase Edge Function (`course-ai-tips`)
-  if (isSupabaseConfigured && supabase && (params.courseId || params.courseCode || params.courseTitle)) {
-    const { data: sess } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-    if (sess.session?.access_token) {
-      const live = await fetchLiveCourseAiTips(params.courseId, Boolean(params.forceRefresh), undefined, {
-        universityId: params.universityId,
-        courseCode: params.courseCode,
-        courseMeta: {
-          universityName: params.universityName,
-          courseTitle: params.courseTitle,
-          professor: params.professor,
-          evalBreakdown: params.evalBreakdown,
-          examInfo: params.examInfo,
-          attendancePolicy: params.attendancePolicy,
-        },
-      });
-      if (live.ok && live.aiStudyTips && live.aiStudyTips.length >= 8) {
-        const cacheLabel = live.source === 'cache' ? 'キャッシュ取得' : 'AI生成・保存済';
-        const attribution = `${live.modelUsed ?? 'Gemini 4'} · ${cacheLabel} (${live.aiStudyTips.length}項目)`;
-        saveCourseAiTipToLocalCache(params.universityName, codeKey, {
-          summaryJp: live.summaryJp ?? params.summaryJp ?? '',
-          tags: live.tags ?? params.tags ?? [],
-          aiStudyTips: live.aiStudyTips,
-          sampleReview: live.sampleReview,
-          attribution,
-          source: 'app-gemini',
-          updatedAt: new Date().toISOString(),
-        });
-        return {
-          tips: live.aiStudyTips,
-          attribution,
-          source: 'app-gemini',
-          summaryJp: live.summaryJp,
-          tags: live.tags,
-          sampleReview: live.sampleReview,
-          modelName: live.modelUsed,
-          cacheSource: live.source,
-        };
       }
     }
   }
@@ -838,6 +933,9 @@ export async function generateAndPublishCourseTips(params: {
 }
 
 export let lastVisionCallPerf: { modelUsed: string; visionApiMs: number } | null = null;
+export let lastVisionCallError: string | null = null;
+
+export { extractCoursesArrayFromJsonText };
 
 export async function extractTimetableWithByokVision(params: {
   provider: ByokAiProvider;
@@ -845,18 +943,20 @@ export async function extractTimetableWithByokVision(params: {
   imageDataUrl: string;
 }): Promise<ParsedCourseDraft[] | null> {
   const visionStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  lastVisionCallError = null;
   const key = params.apiKey.trim();
   const match = params.imageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
-  if (!key || !match) return null;
+  if (!key || !match) {
+    lastVisionCallError = !key ? 'APIキーが未設定です。' : '画像データの形式を読み込めませんでした。';
+    return null;
+  }
   const mimeType = match[1];
   const base64Data = match[2];
 
   const instruction = [
-    '日本の大学履修登録画面・時間割表画像からすべての講義セルを構造化JSONで抽出してください。',
-    '- day: 0=月, 1=火, 2=水, 3=木, 4=金, 5=土',
-    '- period: 1..6 (連続コマ・2限連続枠は開始時限をperiod、コマ数をspanPeriods=2..4として記録)',
-    '- 複数行に折り返された科目名は1つのraw_titleに連結し、括弧内(教室)/(教員)/(クラス)はそれぞれraw_room / raw_professor / raw_codeに分離',
-    '- confidence: 0..1の認識確信度',
+    '日本の大学時間割画像から講義セルをJSON抽出してください。',
+    '- day: 0=月,1=火,2=水,3=木,4=金,5=土 / period: 1..6 (連続コマはspanPeriods=2..4)',
+    '- 折り返し科目名は1つのraw_titleに連結、括弧内の教室はraw_room、教員はraw_professor、科目コードがあればraw_codeへ分離。',
   ].join('\n');
 
   const responseSchema = {
@@ -874,9 +974,7 @@ export async function extractTimetableWithByokVision(params: {
             raw_professor: { type: 'string' },
             raw_room: { type: 'string' },
             raw_code: { type: 'string' },
-            credits: { type: 'number' },
-            confidence: { type: 'number' },
-            category: { type: 'string' },
+            credits: { type: 'integer', minimum: 1, maximum: 6 },
           },
           required: ['day', 'period', 'raw_title'],
         },
@@ -889,31 +987,40 @@ export async function extractTimetableWithByokVision(params: {
     let raw = '';
     let usedModel = params.provider === 'openai' ? 'gpt-4o-mini' : 'gemini';
     if (params.provider === 'openai') {
-      const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
+      const resp = await fetchWithTimeout(
+        'https://api.openai.com/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            response_format: { type: 'json_object' },
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'text',
+                    text: `${instruction}\nReturn JSON object {"courses":[{day,period,spanPeriods,raw_title,raw_professor,raw_room,raw_code,credits}]}`,
+                  },
+                  { type: 'image_url', image_url: { url: params.imageDataUrl } },
+                ],
+              },
+            ],
+            temperature: 0,
+            max_tokens: 3072,
+          }),
         },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'user',
-              content: [
-                {
-                  type: 'text',
-                  text: `${instruction}\nReturn JSON object {"courses":[{day,period,spanPeriods,raw_title,raw_professor,raw_room,raw_code,credits,confidence,category}]}`,
-                },
-                { type: 'image_url', image_url: { url: params.imageDataUrl } },
-              ],
-            },
-          ],
-          temperature: 0.05,
-        }),
-      });
-      const json = (await resp.json()) as { choices?: { message?: { content?: string } }[] };
+        10500
+      );
+      const json = (await resp.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+      if (!resp.ok) {
+        lastVisionCallError = json.error?.message ?? `OpenAI HTTP ${resp.status}`;
+        return null;
+      }
       raw = json.choices?.[0]?.message?.content ?? '';
     } else {
       const res = await postGeminiWithFallback(
@@ -930,14 +1037,17 @@ export async function extractTimetableWithByokVision(params: {
           generationConfig: {
             responseMimeType: 'application/json',
             responseSchema,
-            temperature: 0.05,
-            maxOutputTokens: 2048,
+            temperature: 0,
+            maxOutputTokens: 4096,
           },
         },
         true,
-        9500
+        9000
       );
       usedModel = res.model ?? 'gemini-failed';
+      if (!res.ok) {
+        lastVisionCallError = res.error ?? 'Gemini Vision APIでエラーが発生しました';
+      }
       const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined;
       raw = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
     }
@@ -948,20 +1058,7 @@ export async function extractTimetableWithByokVision(params: {
       visionApiMs: Number((visionEndMs - visionStartMs).toFixed(1)),
     };
 
-    const cleaned = raw.replace(/```json\s*|```/gi, '').trim();
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch {
-      const objMatch = cleaned.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-      if (!objMatch) return null;
-      parsed = JSON.parse(objMatch[0]);
-    }
-    const list: unknown[] = Array.isArray(parsed)
-      ? parsed
-      : parsed && typeof parsed === 'object' && Array.isArray((parsed as { courses?: unknown[] }).courses)
-        ? (parsed as { courses: unknown[] }).courses
-        : [];
+    const list = extractCoursesArrayFromJsonText(raw);
     if (list.length === 0) return null;
 
     const jpDayMap: Record<string, number> = {
@@ -1023,7 +1120,8 @@ export async function extractTimetableWithByokVision(params: {
       })
       .filter((x): x is ParsedCourseDraft => Boolean(x));
     return mapped.length > 0 ? mapped : null;
-  } catch {
+  } catch (err) {
+    lastVisionCallError = err instanceof Error ? err.message : '時間割画像の解析に失敗しました';
     return null;
   }
 }
@@ -1165,6 +1263,11 @@ export async function runPlanExamPlanner(params: {
         attributionLabel: `${provider === 'openai' ? 'ユーザー登録ChatGPT' : 'ユーザー登録Gemini'} API`,
       };
     }
+    return {
+      ok: false,
+      text: res.error ?? 'ご自身のAPIキーでの試験対策プラン生成に失敗しました（運営サーバー枠への切替は行われません）',
+      attributionLabel: 'APIキーエラー',
+    };
   }
 
   // Try existing Edge Function mode: 'exam_planner' when UUID courseIds exist
@@ -1178,7 +1281,6 @@ export async function runPlanExamPlanner(params: {
           mode: 'exam_planner',
           courseIds: uuidCourseIds,
           daysLeft,
-          userKey: userKey || undefined,
         },
       });
       const plan = (data as {

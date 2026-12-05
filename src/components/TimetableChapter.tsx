@@ -28,6 +28,13 @@ import {
   splitAiTipHeading,
   type ByokExclusiveToolId,
 } from '@/lib/aiClient';
+import {
+  classifyQualityTier,
+  isGeminiByokKeyLike,
+  readLocalByokGeminiKey,
+  type BillingSource,
+  type QualityTier,
+} from '@/lib/aiModelPolicy';
 import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId } from '@/lib/komanaviService';
 import { buildGoogleCalendarCourseUrl, exportTimetableIcs } from '@/lib/native';
@@ -144,7 +151,14 @@ interface TimetableChapterProps {
     courseCode: string,
     aiStudyTips: string[],
     attribution?: string,
-    extra?: { summaryJp?: string; tags?: string[]; sampleReview?: string }
+    extra?: {
+      summaryJp?: string;
+      tags?: string[];
+      sampleReview?: string;
+      modelName?: string;
+      qualityTier?: QualityTier;
+      billingSource?: BillingSource;
+    }
   ) => void;
   onOpenLegalReport?: (target: string) => void;
   onToast?: (msg: string) => void;
@@ -200,7 +214,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [noteQuizText, setNoteQuizText] = useState('');
   const [noteQuizImage, setNoteQuizImage] = useState<string | null>(null);
   const [examTipsRefreshing, setExamTipsRefreshing] = useState(false);
-  const [localCourseTipsMap, setLocalCourseTipsMap] = useState<Record<string, { tips: string[]; notice: string }>>({});
+  const [examTipsError, setExamTipsError] = useState<{ code?: string; message: string } | null>(null);
+  const [localCourseTipsMap, setLocalCourseTipsMap] = useState<
+    Record<string, { tips: string[]; notice: string; qualityTier?: QualityTier; modelName?: string }>
+  >({});
   const [gradeTab, setGradeTab] = useState<'goal' | 'actual'>('goal');
   const [profProfileName, setProfProfileName] = useState<string | null>(null);
   const [addSlot, setAddSlot] = useState<{ day: number; period: number } | null>(null);
@@ -477,10 +494,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
         const list = props.plans[props.activePlan] ?? [];
         const withCatalog =
           list.find((c) => {
-            const cat = findCatalogEntryForCourse(props.courseCatalog, c);
+            const cat = findCatalogEntryForCourse(props.courseCatalog, c, props.uni);
             return Boolean(cat && cat.aiStudyTips.length > 4);
           }) ??
-          list.find((c) => Boolean(findCatalogEntryForCourse(props.courseCatalog, c))) ??
+          list.find((c) => Boolean(findCatalogEntryForCourse(props.courseCatalog, c, props.uni))) ??
           list[0];
         if (withCatalog) {
           setDetailCourseId(withCatalog.id);
@@ -870,7 +887,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
   };
 
   const linkedCatalog = activeCourse
-    ? findCatalogEntryForCourse(props.courseCatalog, activeCourse)
+    ? findCatalogEntryForCourse(props.courseCatalog, activeCourse, props.uni)
     : null;
 
   const activeCourseCacheKey = activeCourse
@@ -898,9 +915,38 @@ export function TimetableChapter(props: TimetableChapterProps) {
     linkedCatalog?.copyrightSafeNotice ??
     '公開シラバス＋AI構造化要約 · 著作物転載なし';
 
-  const handleRefreshLinkedExamTips = async (forceRefresh = true) => {
+  const resolvedByokGeminiKey = useMemo(() => {
+    if (isGeminiByokKeyLike(props.byokGeminiKey)) return props.byokGeminiKey!.trim();
+    return readLocalByokGeminiKey();
+  }, [props.byokGeminiKey]);
+
+  const hasByokGeminiKey = Boolean(resolvedByokGeminiKey);
+
+  const resolvedExamQualityTier: QualityTier = useMemo(() => {
+    if (!activeCourse) return 'standard';
+    const localHit = localCourseTipsMap[activeCourseCacheKey];
+    if (localHit?.qualityTier) return localHit.qualityTier;
+    if (localHit?.modelName) return classifyQualityTier(localHit.modelName);
+    if (linkedCatalog?.aiQualityTier) return linkedCatalog.aiQualityTier;
+    if (linkedCatalog?.aiModelUsed) return classifyQualityTier(linkedCatalog.aiModelUsed);
+    const saved = loadSavedCourseAiTipsCache()[activeCourseCacheKey];
+    if (saved?.qualityTier) return saved.qualityTier;
+    if (saved?.modelName) return classifyQualityTier(saved.modelName);
+    return 'standard';
+  }, [activeCourse, activeCourseCacheKey, linkedCatalog, localCourseTipsMap]);
+
+  useEffect(() => {
+    setExamTipsError(null);
+  }, [activeCourse?.id]);
+
+  const handleRefreshLinkedExamTips = async (
+    options: boolean | { forceRefresh?: boolean; upgrade?: boolean } = true
+  ) => {
+    const forceRefresh = typeof options === 'boolean' ? options : Boolean(options.forceRefresh);
+    const upgrade = typeof options === 'boolean' ? false : Boolean(options.upgrade);
     if (!activeCourse || examTipsRefreshing) return;
     setExamTipsRefreshing(true);
+    setExamTipsError(null);
     const codeKey = linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name;
     const targetCacheKey = buildCourseAiCacheKey(linkedCatalog?.universityName || props.uni, codeKey);
     const res = await generateAndPublishCourseTips({
@@ -908,6 +954,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
       universityId: linkedCatalog?.universityId ?? getUniversityId(props.uni),
       courseCode: codeKey,
       forceRefresh,
+      upgrade,
       universityName: linkedCatalog?.universityName || props.uni,
       courseTitle: linkedCatalog?.title ?? activeCourse.name,
       professor: linkedCatalog?.professor ?? activeCourse.prof,
@@ -916,18 +963,43 @@ export function TimetableChapter(props: TimetableChapterProps) {
       attendancePolicy: linkedCatalog?.attendancePolicy,
       tags: linkedCatalog?.tags,
       summaryJp: linkedCatalog?.summary.jp,
+      userProvider: props.byokAiProvider,
+      userApiKey: resolvedByokGeminiKey || props.byokGeminiKey,
     });
+    if (
+      res.errorCode === 'BYOK_INVALID_KEY' ||
+      res.errorCode === 'BYOK_QUOTA_EXCEEDED' ||
+      res.errorCode === 'DAILY_LIMIT_EXCEEDED' ||
+      (upgrade && res.error)
+    ) {
+      const errMsg = res.error ?? 'AI分析に失敗しました。';
+      setExamTipsError({ code: res.errorCode, message: errMsg });
+      props.onToast?.(errMsg);
+      setExamTipsRefreshing(false);
+      return;
+    }
+    const resolvedTier = res.qualityTier ?? classifyQualityTier(res.modelName);
     setLocalCourseTipsMap((prev) => ({
       ...prev,
-      [targetCacheKey]: { tips: res.tips, notice: res.attribution },
+      [targetCacheKey]: {
+        tips: res.tips,
+        notice: res.attribution,
+        qualityTier: resolvedTier,
+        modelName: res.modelName,
+      },
     }));
     props.onUpdateCourseTips?.(codeKey, res.tips, res.attribution, {
       summaryJp: res.summaryJp,
       tags: res.tags,
       sampleReview: res.sampleReview,
+      modelName: res.modelName,
+      qualityTier: resolvedTier,
+      billingSource: res.billingSource,
     });
     setExamTipsRefreshing(false);
-    if (forceRefresh) {
+    if (res.alreadyUpgraded) {
+      props.onToast?.('すでに高精度AIで分析済みのため、キャッシュを表示しました');
+    } else if (upgrade || forceRefresh) {
       props.onToast?.(`${res.attribution} で更新しました`);
     }
   };
@@ -1910,21 +1982,37 @@ export function TimetableChapter(props: TimetableChapterProps) {
               {/* App-API 8-item Course Evaluation & Past-Exam Prep (Always visible for ALL courses) */}
               <div className="rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
                 <div className="px-2.5 py-2 flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5 min-w-0 text-left">
+                  <div className="flex items-center gap-1.5 min-w-0 text-left flex-wrap">
                     <span className="text-[10.5px] font-bold text-[#111111] truncate">過去問傾向・AI試験対策</span>
                     <span className="font-num text-[9px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] whitespace-nowrap shrink-0">
                       {resolvedExamTips.length || 8}項目
                     </span>
+                    {resolvedExamQualityTier === 'high' && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] font-semibold whitespace-nowrap shrink-0">
+                        高精度分析済み
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      disabled={examTipsRefreshing}
-                      onClick={() => void handleRefreshLinkedExamTips(true)}
-                      className="px-2 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
-                    >
-                      {examTipsRefreshing ? '更新中...' : '↻ 再生成'}
-                    </button>
+                    {resolvedExamQualityTier !== 'high' && hasByokGeminiKey ? (
+                      <button
+                        type="button"
+                        disabled={examTipsRefreshing}
+                        onClick={() => void handleRefreshLinkedExamTips({ forceRefresh: true, upgrade: true })}
+                        className="px-2 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                      >
+                        {examTipsRefreshing ? '再分析中...' : '高精度AIで再分析（自分のキー）'}
+                      </button>
+                    ) : resolvedExamQualityTier !== 'high' && resolvedExamTips.length < 8 ? (
+                      <button
+                        type="button"
+                        disabled={examTipsRefreshing}
+                        onClick={() => void handleRefreshLinkedExamTips(true)}
+                        className="px-2 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                      >
+                        {examTipsRefreshing ? '更新中...' : '↻ 再取得'}
+                      </button>
+                    ) : null}
                     {props.onOpenLegalReport && (
                       <button
                         type="button"
@@ -1941,6 +2029,25 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   </div>
                 </div>
                 <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#E4E4E7] space-y-1.5">
+                  {examTipsError && (
+                    <div className="p-2 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
+                      <p className="text-[10.5px] font-semibold text-[#111111] leading-relaxed">
+                        {examTipsError.message}
+                      </p>
+                      {(examTipsError.code === 'DAILY_LIMIT_EXCEEDED' ||
+                        examTipsError.code === 'BYOK_INVALID_KEY' ||
+                        examTipsError.code === 'BYOK_QUOTA_EXCEEDED') &&
+                        props.onNavigateToAiSettings && (
+                          <button
+                            type="button"
+                            onClick={props.onNavigateToAiSettings}
+                            className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold smooth-tap"
+                          >
+                            無料Geminiキーを設定・確認する →
+                          </button>
+                        )}
+                    </div>
+                  )}
                   {collectiveSignal && collectiveSignal.activeUpdateUnlocked && (
                     <div className="p-2 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-0.5">
                       <div className="text-[10px] font-bold text-[#111111]">

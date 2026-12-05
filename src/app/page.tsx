@@ -1700,7 +1700,14 @@ function KomaNaviAppPageInner() {
       courseCode: string,
       aiStudyTips: string[],
       attribution?: string,
-      extra?: { summaryJp?: string; tags?: string[]; sampleReview?: string }
+      extra?: {
+        summaryJp?: string;
+        tags?: string[];
+        sampleReview?: string;
+        modelName?: string;
+        qualityTier?: 'standard' | 'high';
+        billingSource?: 'cache' | 'server' | 'byok';
+      }
     ) => {
       const existing = courseCatalog.find((c) => c.courseCode === courseCode || c.title === courseCode);
       setCourseCatalog((prev) =>
@@ -1712,6 +1719,8 @@ function KomaNaviAppPageInner() {
                 ...(extra?.summaryJp ? { summary: { ...c.summary, jp: extra.summaryJp } } : {}),
                 ...(extra?.tags && extra.tags.length > 0 ? { tags: extra.tags } : {}),
                 ...(extra?.sampleReview ? { sampleReview: extra.sampleReview } : {}),
+                ...(extra?.modelName ? { aiModelUsed: extra.modelName } : {}),
+                ...(extra?.qualityTier ? { aiQualityTier: extra.qualityTier } : {}),
                 ...(attribution
                   ? { copyrightSafeNotice: attribution, lastAiSyncedAt: 'たった今 公開更新済' }
                   : {}),
@@ -1720,9 +1729,10 @@ function KomaNaviAppPageInner() {
         )
       );
       if (aiStudyTips.length >= 8) {
-        const resolvedSource: 'user-byok' | 'app-gemini' = byokGeminiKey.trim()
-          ? 'user-byok'
-          : 'app-gemini';
+        const resolvedSource: 'user-byok' | 'app-gemini' =
+          extra?.billingSource === 'byok' || (extra?.billingSource !== 'server' && byokGeminiKey.trim())
+            ? 'user-byok'
+            : 'app-gemini';
         saveCourseAiTipToLocalCache(
           existing?.universityName || uni,
           existing?.courseCode || courseCode,
@@ -1733,10 +1743,12 @@ function KomaNaviAppPageInner() {
             ...(extra?.sampleReview || existing?.sampleReview
               ? { sampleReview: extra?.sampleReview || existing?.sampleReview }
               : {}),
+            modelName: extra?.modelName ?? existing?.aiModelUsed,
+            qualityTier: extra?.qualityTier ?? existing?.aiQualityTier,
             attribution:
               attribution ||
               (resolvedSource === 'user-byok'
-                ? 'あなたのAPIで生成・永続保存済'
+                ? '自分のGeminiキーで生成・保存済'
                 : 'KomaNavi AI解析'),
             source: resolvedSource,
             updatedAt: new Date().toISOString(),

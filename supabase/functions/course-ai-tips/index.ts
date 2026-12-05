@@ -1,12 +1,12 @@
 // =============================================================================
-// KomaNavi v11.0 [Phase A] — Hardened Supabase Edge Function: course-ai-tips
-//   Security Upgrades:
+// KomaNavi v12 — Hardened Supabase Edge Function: course-ai-tips
+//   Security & Cost Upgrades:
 //     - Strict Supabase Auth JWT verification (401 on missing/anon/invalid JWT)
 //     - Atomic per-user rate limit via `check_rate_limit_v10` (10 req/min -> 429)
-//     - Global daily AI cap via `AI_DAILY_MAX_CALLS` (default 2000/day -> 429)
-//     - Prompt injection defense + XML fencing + immutable system instructions
-//     - `maxOutputTokens` cap on every Gemini call
-//     - SSRF guard on live syllabus URL fallback
+//     - Global daily AI cap via `AI_DAILY_MAX_CALLS` (default 400/day -> 429)
+//     - Server default ultra-low-cost models: gemini-3.1-flash-lite -> gemini-3.5-flash-lite
+//     - Zero-persistence BYOK header (`x-byok-gemini-key`): memory-only, no DB write
+//     - Cache-First + No-Downgrade write guard + no silent server billing fallback
 //   Deploy: npx supabase functions deploy course-ai-tips --no-verify-jwt
 // =============================================================================
 
@@ -20,18 +20,53 @@ import {
   sanitizeForPrompt,
   verifySupabaseUserJwt,
 } from "../_shared/security.ts";
+import {
+  BYOK_UPGRADE_MODELS,
+  SERVER_DEFAULT_FLASH_MODELS,
+  buildCourseTipsResponseMeta,
+  classifyByokGeminiError,
+  classifyInternalTier,
+  evaluateCacheWriteGuard,
+  isGeminiApiKeyLike,
+} from "../_shared/aiPolicy.ts";
 
-const MODEL_NAME = Deno.env.get("GEMINI_TIPS_MODEL") ?? "gemini-4-hydrogen";
-const TUTOR_MODEL_NAME = Deno.env.get("GEMINI_TUTOR_MODEL") ?? "gemini-4-hydrogen";
+const MODEL_NAME = Deno.env.get("GEMINI_TIPS_MODEL") ?? SERVER_DEFAULT_FLASH_MODELS[0];
+const TUTOR_MODEL_NAME = Deno.env.get("GEMINI_TUTOR_MODEL") ?? SERVER_DEFAULT_FLASH_MODELS[0];
 const DAILY_USER_LIMIT = 5;
 const RATE_LIMIT_PER_MIN = 10;
-const AI_DAILY_MAX_CALLS = Math.max(1, Number(Deno.env.get("AI_DAILY_MAX_CALLS") ?? "2000") || 2000);
+const BYOK_COURSE_COOLDOWN_SEC = 180;
+const AI_DAILY_MAX_CALLS = Math.max(1, Number(Deno.env.get("AI_DAILY_MAX_CALLS") ?? "400") || 400);
 const MAX_OUTPUT_TOKENS_JSON = 4096;
 const MAX_OUTPUT_TOKENS_TUTOR = 1536;
 const RAG_REVIEW_THRESHOLD = 5;
 const STORAGE_BUCKET = Deno.env.get("KOMANAVI_STORAGE_BUCKET") ?? "syllabus-raw";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+class GeminiUpstreamError extends Error {
+  status: number;
+  isAuthError: boolean;
+  constructor(message: string, status: number, isAuthError = false) {
+    super(message);
+    this.status = status;
+    this.isAuthError = isAuthError;
+  }
+}
+
+function buildByokErrorResponse(err: unknown): Response {
+  const status = err instanceof GeminiUpstreamError ? err.status : 502;
+  const msg = err instanceof Error ? err.message : String(err);
+  const mapped = classifyByokGeminiError(status, msg);
+  return jsonResponse(
+    {
+      ok: false,
+      code: mapped.errorCode,
+      errorCode: mapped.errorCode,
+      error: mapped.messageJp,
+    },
+    mapped.httpStatus
+  );
+}
 
 const FIXED_TUTOR_SYSTEM_PROMPT = [
   "あなたは日本の大学生向け履修・試験対策メンター「KomaNavi AI」です。",
@@ -46,14 +81,14 @@ async function enforceAiCallQuotas(
   feature: string,
   isInternalAdmin = false
 ): Promise<Response | null> {
-  // 1. Global service-wide daily cap (AI_DAILY_MAX_CALLS=2000)
+  // 1. Global service-wide daily cap (AI_DAILY_MAX_CALLS=400)
   const globalKey = `global:ai-daily:${getJstDateString()}`;
   const globalBlocked = await enforceRateLimitV10(
     supabase,
     globalKey,
     AI_DAILY_MAX_CALLS,
     86400,
-    "本日のサービス全体のAI生成上限に達しました。明日以降またはご自身のAPIキー連携をご利用ください。"
+    "本日のサービス全体のAI生成上限に達しました。自分の無料Geminiキーを設定すると回数制限なし・高精度分析が利用できます。"
   );
   if (globalBlocked) return globalBlocked;
 
@@ -73,7 +108,7 @@ async function enforceAiCallQuotas(
           code: "DAILY_LIMIT_EXCEEDED",
           remaining: 0,
           limit: DAILY_USER_LIMIT,
-          error: `本日の無料AI上限（1日${DAILY_USER_LIMIT}回）に達しました。自分のAPIキー登録で無制限になります。`,
+          error: `本日の無料AI上限（1日${DAILY_USER_LIMIT}回）に達しました。自分の無料Geminiキーを設定すると回数制限なし・高精度分析が利用できます。`,
         },
         429
       );
@@ -88,8 +123,14 @@ async function callGeminiTutorText(
   contextHint: string,
   userPrompt: string,
   apiKey: string,
-  options?: { fastTier?: boolean; maxOutputTokens?: number }
-): Promise<{ text: string; modelUsed: string }> {
+  options?: {
+    fastTier?: boolean;
+    maxOutputTokens?: number;
+    preferredModels?: string[];
+    strictModelList?: boolean;
+    fallbackOn404?: boolean;
+  }
+): Promise<{ text: string; modelUsed: string; fallbackUsed: boolean }> {
   const { fetchGeminiGenerateContent, GEMINI_ULTRAFAST_MODELS } = await import("../_shared/gemini.ts");
 
   const safeContext = sanitizeForPrompt(contextHint, 600);
@@ -106,6 +147,12 @@ async function callGeminiTutorText(
     ? Math.max(128, Math.min(MAX_OUTPUT_TOKENS_TUTOR, Math.trunc(options.maxOutputTokens)))
     : MAX_OUTPUT_TOKENS_TUTOR;
 
+  const models =
+    options?.preferredModels ??
+    (fastTier
+      ? [...GEMINI_ULTRAFAST_MODELS]
+      : Array.from(new Set([TUTOR_MODEL_NAME, ...SERVER_DEFAULT_FLASH_MODELS])));
+
   const res = await fetchGeminiGenerateContent(
     apiKey,
     {
@@ -116,16 +163,24 @@ async function callGeminiTutorText(
         temperature: fastTier ? 0.35 : 0.4,
       },
     },
-    fastTier ? [...GEMINI_ULTRAFAST_MODELS] : [TUTOR_MODEL_NAME],
-    { fastTier }
+    models,
+    {
+      fastTier,
+      strictModelList: options?.strictModelList ?? true,
+      fallbackOn404: options?.fallbackOn404 ?? false,
+    }
   );
   if (!res.ok) {
-    throw new Error(`Gemini Tutor HTTP ${res.status}: ${res.errorText ?? "failed"}`);
+    throw new GeminiUpstreamError(
+      `Gemini Tutor HTTP ${res.status}: ${res.errorText ?? "failed"}`,
+      res.status,
+      Boolean(res.isAuthError)
+    );
   }
   const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text: string = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
   if (!text) throw new Error("Gemini Tutor returned empty response.");
-  return { text, modelUsed: res.model };
+  return { text, modelUsed: res.model, fallbackUsed: Boolean(res.fallbackUsed) };
 }
 
 interface AiTipsPayloadJP {
@@ -320,8 +375,19 @@ function validateTipsJP(payload: AiTipsPayloadJP, minLen = 130): void {
   }
 }
 
-async function callGeminiNeonJSON<T>(prompt: string, apiKey: string): Promise<T> {
+async function callGeminiNeonJSON<T>(
+  prompt: string,
+  apiKey: string,
+  options?: {
+    preferredModels?: string[];
+    strictModelList?: boolean;
+    fallbackOn404?: boolean;
+  }
+): Promise<{ data: T; modelUsed: string; fallbackUsed: boolean }> {
   const { fetchGeminiGenerateContent } = await import("../_shared/gemini.ts");
+  const models =
+    options?.preferredModels ??
+    Array.from(new Set([MODEL_NAME, ...SERVER_DEFAULT_FLASH_MODELS]));
   const res = await fetchGeminiGenerateContent(
     apiKey,
     {
@@ -331,10 +397,18 @@ async function callGeminiNeonJSON<T>(prompt: string, apiKey: string): Promise<T>
         maxOutputTokens: MAX_OUTPUT_TOKENS_JSON,
       },
     },
-    [MODEL_NAME]
+    models,
+    {
+      strictModelList: options?.strictModelList ?? true,
+      fallbackOn404: options?.fallbackOn404 ?? false,
+    }
   );
   if (!res.ok) {
-    throw new Error(`Gemini HTTP ${res.status}: ${res.errorText ?? "failed"}`);
+    throw new GeminiUpstreamError(
+      `Gemini HTTP ${res.status}: ${res.errorText ?? "failed"}`,
+      res.status,
+      Boolean(res.isAuthError)
+    );
   }
   const body = res.json as {
     candidates?: { content?: { parts?: { thought?: boolean; text?: string }[] } }[];
@@ -345,7 +419,11 @@ async function callGeminiNeonJSON<T>(prompt: string, apiKey: string): Promise<T>
       ?.map((p) => p.text ?? "")
       ?.join("") ?? "";
   if (!text) throw new Error("Gemini returned empty response.");
-  return JSON.parse(text) as T;
+  return {
+    data: JSON.parse(text) as T,
+    modelUsed: res.model,
+    fallbackUsed: Boolean(res.fallbackUsed),
+  };
 }
 
 Deno.serve(async (req: Request) => {
@@ -380,7 +458,37 @@ Deno.serve(async (req: Request) => {
     );
     if (rlBlocked) return rlBlocked;
 
+    // Zero-Persistence BYOK key: read from request header into local memory only, never store or log
+    const rawByokHeader = req.headers.get("x-byok-gemini-key")?.trim() ?? "";
+    const hasByokKey = rawByokHeader.length > 0;
+    if (hasByokKey && !isGeminiApiKeyLike(rawByokHeader)) {
+      return jsonResponse(
+        {
+          ok: false,
+          errorCode: "BYOK_INVALID_KEY",
+          error: "Gemini APIキーの形式が無効です（AIza...）。設定画面でキーを確認してください。",
+        },
+        401
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
+
+    // Block untrusted client-side JSON writes into shared DB cache
+    if (body.mode === "save_byok_tips") {
+      return jsonResponse(
+        {
+          ok: false,
+          errorCode: "CLIENT_CACHE_WRITE_FORBIDDEN",
+          error: "クライアントからのAIキャッシュ直接保存は無効化されました。公式Edge Function経由で再分析してください。",
+        },
+        403
+      );
+    }
+
+    const serverModels = Array.from(new Set([MODEL_NAME, ...SERVER_DEFAULT_FLASH_MODELS]));
+    const activeModels = hasByokKey ? [...BYOK_UPGRADE_MODELS] : serverModels;
+    const activeApiKey = hasByokKey ? rawByokHeader : geminiKey;
 
     if (body.mode === "tutor_prompt") {
       const contextHint = typeof body.systemPrompt === "string" ? body.systemPrompt.trim() : "";
@@ -388,21 +496,48 @@ Deno.serve(async (req: Request) => {
       if (!userPrompt) {
         return jsonResponse({ ok: false, error: "userPrompt is required" }, 400);
       }
-      if (!geminiKey) {
-        return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
+      if (!hasByokKey) {
+        if (!geminiKey) {
+          return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
+        }
+        const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "ai-tutor", authRes.isInternalAdmin);
+        if (quotaBlocked) return quotaBlocked;
       }
-      const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "ai-tutor", authRes.isInternalAdmin);
-      if (quotaBlocked) return quotaBlocked;
       const fastTier = Boolean(body.fastTier);
       const maxOutputTokens =
         typeof body.maxOutputTokens === "number" && Number.isFinite(body.maxOutputTokens)
           ? body.maxOutputTokens
           : undefined;
-      const result = await callGeminiTutorText(contextHint, userPrompt, geminiKey, {
-        fastTier,
-        maxOutputTokens,
-      });
-      return jsonResponse({ ok: true, mode: "tutor_prompt", modelUsed: result.modelUsed, text: result.text }, 200);
+      try {
+        const result = await callGeminiTutorText(contextHint, userPrompt, activeApiKey, {
+          fastTier,
+          maxOutputTokens,
+          preferredModels: hasByokKey
+            ? [...BYOK_UPGRADE_MODELS]
+            : fastTier
+              ? [...SERVER_DEFAULT_FLASH_MODELS]
+              : Array.from(new Set([TUTOR_MODEL_NAME, ...SERVER_DEFAULT_FLASH_MODELS])),
+          strictModelList: true,
+          fallbackOn404: hasByokKey,
+        });
+        return jsonResponse(
+          {
+            ok: true,
+            mode: "tutor_prompt",
+            ...buildCourseTipsResponseMeta({
+              modelUsed: result.modelUsed,
+              cached: false,
+              upgraded: false,
+              billingSource: hasByokKey ? "byok" : "server",
+            }),
+            text: result.text,
+          },
+          200
+        );
+      } catch (err) {
+        if (hasByokKey) return buildByokErrorResponse(err);
+        throw err;
+      }
     }
 
     if (body.mode === "exam_planner") {
@@ -413,71 +548,47 @@ Deno.serve(async (req: Request) => {
       if (courseIds.length === 0) {
         return jsonResponse({ ok: false, error: "Valid courseIds are required" }, 400);
       }
-      if (!geminiKey) {
-        return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
+      if (!hasByokKey) {
+        if (!geminiKey) {
+          return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
+        }
+        const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "exam-planner", authRes.isInternalAdmin);
+        if (quotaBlocked) return quotaBlocked;
       }
-      const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "exam-planner", authRes.isInternalAdmin);
-      if (quotaBlocked) return quotaBlocked;
       const { data: courses } = await supabase
         .from("courses")
         .select("id, title, credits, eval_breakdown, exam_info")
         .in("id", courseIds);
-      const plan = await callGeminiNeonJSON(buildExamPlannerPromptJP(courses ?? [], daysLeft), geminiKey);
-      return jsonResponse({ mode: "exam_planner", data: plan }, 200);
-    }
-
-    // Save BYOK-generated 8-item tips permanently into course_ai_tips (0 server AI cost)
-    if (body.mode === "save_byok_tips") {
-      let targetCourseId: string | null =
-        typeof body.courseId === "string" && UUID_RE.test(body.courseId) ? body.courseId : null;
-
-      if (!targetCourseId && body.universityId && body.courseCode) {
-        const { data: matched } = await supabase
-          .from("courses")
-          .select("id")
-          .eq("university_id", String(body.universityId))
-          .eq("course_code", String(body.courseCode))
-          .limit(1)
-          .maybeSingle();
-        targetCourseId = matched?.id ?? null;
-      }
-
-      if (!targetCourseId) {
-        return jsonResponse({ ok: true, savedRemote: false, message: "No matching DB course UUID; saved locally." }, 200);
-      }
-
-      const payloadToSave: AiTipsPayloadJP = {
-        summaryJp: sanitizeForPrompt(body.summaryJp ?? "", 500),
-        tags:
-          Array.isArray(body.tags) && body.tags.length === 4
-            ? (body.tags.map((t: unknown) => sanitizeForPrompt(t, 32)) as [string, string, string, string])
-            : ["#AI解析", "#過去問対策", "#シラバス準拠", "#8項目ガイド"],
-        sampleReview: sanitizeForPrompt(body.sampleReview ?? "ユーザーAPIで構造化された攻略ガイドです。", 500),
-        aiStudyTips: Array.isArray(body.aiStudyTips)
-          ? body.aiStudyTips.slice(0, 8).map((x: unknown) => sanitizeForPrompt(x, 600))
-          : [],
-      };
-      validateTipsJP(payloadToSave, 20);
-
-      const record = {
-        course_id: targetCourseId,
-        summary_jp: payloadToSave.summaryJp,
-        tags: payloadToSave.tags,
-        ai_study_tips: payloadToSave.aiStudyTips,
-        sample_review: payloadToSave.sampleReview,
-        model_name: sanitizeForPrompt(body.modelName ?? "user-byok", 64),
-        status: "ready",
-        synthesis_source: "syllabus",
-        review_count_used: 0,
-        copyright_safe_notice: sanitizeForPrompt(
-          body.copyrightSafeNotice ?? "ユーザー登録APIで生成・DB永久保存済（著作物転載なし）",
+      try {
+        const aiRes = await callGeminiNeonJSON(
+          buildExamPlannerPromptJP(courses ?? [], daysLeft),
+          activeApiKey,
+          {
+            preferredModels: activeModels,
+            strictModelList: true,
+            fallbackOn404: hasByokKey,
+          }
+        );
+        return jsonResponse(
+          {
+            mode: "exam_planner",
+            ...buildCourseTipsResponseMeta({
+              modelUsed: aiRes.modelUsed,
+              cached: false,
+              upgraded: false,
+              billingSource: hasByokKey ? "byok" : "server",
+            }),
+            data: aiRes.data,
+          },
           200
-        ),
-        last_ai_synced_at: new Date().toISOString(),
-      };
-      await supabase.from("course_ai_tips").upsert(record, { onConflict: "course_id" });
-      return jsonResponse({ ok: true, savedRemote: true, data: record }, 200);
+        );
+      } catch (err) {
+        if (hasByokKey) return buildByokErrorResponse(err);
+        throw err;
+      }
     }
+
+    const isUpgradeRequested = Boolean(body.upgrade);
 
     let courseId: string | null =
       typeof body.courseId === "string" && UUID_RE.test(body.courseId) ? body.courseId : null;
@@ -493,16 +604,31 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!courseId && body.courseMeta) {
-      if (!geminiKey) {
-        return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
+      if (!hasByokKey) {
+        if (!geminiKey) {
+          return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
+        }
+        const quotaBlocked = await enforceAiCallQuotas(
+          supabase,
+          authRes.userId,
+          "course-ai-tips",
+          authRes.isInternalAdmin
+        );
+        if (quotaBlocked) return quotaBlocked;
+      } else if (isUpgradeRequested) {
+        const metaKey = sanitizeForPrompt(
+          String((body.courseMeta as { courseTitle?: string }).courseTitle ?? "meta"),
+          40
+        );
+        const cooldownBlocked = await enforceRateLimitV10(
+          supabase,
+          `rl:byok-meta:${authRes.userId}:${metaKey}`,
+          1,
+          BYOK_COURSE_COOLDOWN_SEC,
+          "同じ講義の高精度再分析は3分に1回までです。少し待ってから再試行してください。"
+        );
+        if (cooldownBlocked) return cooldownBlocked;
       }
-      const quotaBlocked = await enforceAiCallQuotas(
-        supabase,
-        authRes.userId,
-        "course-ai-tips",
-        authRes.isInternalAdmin
-      );
-      if (quotaBlocked) return quotaBlocked;
       const meta = body.courseMeta as {
         universityName?: string;
         courseTitle?: string;
@@ -526,20 +652,39 @@ Deno.serve(async (req: Request) => {
         `試験情報: ${pseudoCourse.exam_info}`,
         `出席規定: ${pseudoCourse.attendance_policy}`,
       ].join("\n");
-      const generated = await callGeminiNeonJSON<AiTipsPayloadJP>(
-        buildTipsPromptJP(meta.universityName ?? "大学", pseudoCourse, fallbackText, []),
-        geminiKey
-      );
-      validateTipsJP(generated);
+      let aiRes: { data: AiTipsPayloadJP; modelUsed: string; fallbackUsed: boolean };
+      try {
+        aiRes = await callGeminiNeonJSON<AiTipsPayloadJP>(
+          buildTipsPromptJP(meta.universityName ?? "大学", pseudoCourse, fallbackText, []),
+          activeApiKey,
+          {
+            preferredModels: activeModels,
+            strictModelList: true,
+            fallbackOn404: hasByokKey,
+          }
+        );
+      } catch (err) {
+        if (hasByokKey) return buildByokErrorResponse(err);
+        throw err;
+      }
+      validateTipsJP(aiRes.data);
       return jsonResponse(
         {
           source: "syllabus",
+          ...buildCourseTipsResponseMeta({
+            modelUsed: aiRes.modelUsed,
+            cached: false,
+            upgraded: Boolean(
+              hasByokKey && isUpgradeRequested && classifyInternalTier(aiRes.modelUsed) === "TIER_2"
+            ),
+            billingSource: hasByokKey ? "byok" : "server",
+          }),
           data: {
-            summary_jp: generated.summaryJp,
-            tags: generated.tags,
-            ai_study_tips: generated.aiStudyTips,
-            sample_review: generated.sampleReview,
-            model_name: MODEL_NAME,
+            summary_jp: aiRes.data.summaryJp,
+            tags: aiRes.data.tags,
+            ai_study_tips: aiRes.data.aiStudyTips,
+            sample_review: aiRes.data.sampleReview,
+            model_name: aiRes.modelUsed,
             copyright_safe_notice: "公開シラバス＋AI構造化分析＋独自傾向要約（試験原文・他者文章の転載なし）",
             last_ai_synced_at: new Date().toISOString(),
           },
@@ -569,28 +714,77 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     const wasStaleCache = cached?.status === "stale";
+    const hasReadyCache = Boolean(cached && cached.status === "ready");
+    const cachedModel = cached?.model_name ?? SERVER_DEFAULT_FLASH_MODELS[0];
+    const cachedTier = classifyInternalTier(cachedModel);
     const needsRagUpgrade =
-      cached &&
-      cached.status === "ready" &&
+      hasReadyCache &&
       reviewCount >= RAG_REVIEW_THRESHOLD &&
-      (cached.review_count_used ?? 0) < reviewCount;
+      (cached?.review_count_used ?? 0) < reviewCount;
 
-    if (cached && cached.status === "ready" && !wasStaleCache && !body.forceRefresh && !needsRagUpgrade) {
-      return jsonResponse({ source: "cache", data: cached }, 200);
+    const isByokUpgrade = isUpgradeRequested && hasByokKey;
+
+    if (isByokUpgrade) {
+      // Already TIER_2 and up to date: return immediately without spending user quota
+      if (hasReadyCache && cachedTier === "TIER_2" && !wasStaleCache && !needsRagUpgrade) {
+        return jsonResponse(
+          {
+            source: "cache",
+            ...buildCourseTipsResponseMeta({
+              modelUsed: cachedModel,
+              cached: true,
+              upgraded: false,
+              billingSource: "cache",
+              alreadyUpgraded: true,
+            }),
+            data: cached,
+          },
+          200
+        );
+      }
+      // Lightweight per-course upgrade cooldown to prevent spam
+      const upgradeCooldown = await enforceRateLimitV10(
+        supabase,
+        `rl:byok-upgrade:${authRes.userId}:${courseId}`,
+        1,
+        BYOK_COURSE_COOLDOWN_SEC,
+        "同じ講義の高精度再分析は3分に1回までです。少し待ってから再試行してください。"
+      );
+      if (upgradeCooldown) return upgradeCooldown;
+    } else if (
+      hasReadyCache &&
+      !wasStaleCache &&
+      (!needsRagUpgrade || (!hasByokKey && cachedTier === "TIER_2"))
+    ) {
+      // Cache-First: return ready DB cache with 0 AI calls & 0 quota deduction
+      return jsonResponse(
+        {
+          source: "cache",
+          ...buildCourseTipsResponseMeta({
+            modelUsed: cachedModel,
+            cached: true,
+            upgraded: false,
+            billingSource: "cache",
+          }),
+          data: cached,
+        },
+        200
+      );
     }
 
-    if (!geminiKey) {
-      return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
+    if (!hasByokKey) {
+      if (!geminiKey) {
+        return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
+      }
+      // Enforce global daily cap (400/day) + per-user daily quota (5/day) only on server key path
+      const quotaBlocked = await enforceAiCallQuotas(
+        supabase,
+        authRes.userId,
+        "course-ai-tips",
+        authRes.isInternalAdmin
+      );
+      if (quotaBlocked) return quotaBlocked;
     }
-
-    // Enforce global daily cap (2000/day) + per-user daily quota (5/day) on cache miss
-    const quotaBlocked = await enforceAiCallQuotas(
-      supabase,
-      authRes.userId,
-      "course-ai-tips",
-      authRes.isInternalAdmin
-    );
-    if (quotaBlocked) return quotaBlocked;
 
     const { data: lockState } = await supabase.rpc("try_claim_ai_tip_generation", { p_course_id: courseId });
     if (lockState === "pending" || lockState === "locked") {
@@ -614,19 +808,57 @@ Deno.serve(async (req: Request) => {
 
     const syllabus = await resolveFullSyllabusText(supabase, course);
     const univName = (course.universities as { name?: string } | null)?.name ?? course.university_id;
-    const generated = await callGeminiNeonJSON<AiTipsPayloadJP>(
-      buildTipsPromptJP(univName, course, syllabus.text, realReviews ?? []),
-      geminiKey
-    );
-    validateTipsJP(generated);
+
+    let aiRes: { data: AiTipsPayloadJP; modelUsed: string; fallbackUsed: boolean };
+    try {
+      aiRes = await callGeminiNeonJSON<AiTipsPayloadJP>(
+        buildTipsPromptJP(univName, course, syllabus.text, realReviews ?? []),
+        activeApiKey,
+        {
+          preferredModels: activeModels,
+          strictModelList: true,
+          fallbackOn404: hasByokKey,
+        }
+      );
+    } catch (err) {
+      // No Silent Billing Fallback: return BYOK error immediately
+      if (hasByokKey) return buildByokErrorResponse(err);
+      throw err;
+    }
+
+    validateTipsJP(aiRes.data);
+
+    const guard = evaluateCacheWriteGuard({
+      existingStatus: cached?.status ?? null,
+      existingModelName: cached?.model_name ?? null,
+      newModelName: aiRes.modelUsed,
+      isFallbackResult: hasByokKey && aiRes.fallbackUsed,
+    });
+
+    if (!guard.allowWrite && hasReadyCache && cached) {
+      return jsonResponse(
+        {
+          source: "cache",
+          cacheWriteReason: guard.reason,
+          ...buildCourseTipsResponseMeta({
+            modelUsed: cachedModel,
+            cached: true,
+            upgraded: false,
+            billingSource: "cache",
+          }),
+          data: cached,
+        },
+        200
+      );
+    }
 
     const record = {
       course_id: courseId,
-      summary_jp: generated.summaryJp,
-      tags: generated.tags,
-      ai_study_tips: generated.aiStudyTips,
-      sample_review: generated.sampleReview,
-      model_name: MODEL_NAME,
+      summary_jp: aiRes.data.summaryJp,
+      tags: aiRes.data.tags,
+      ai_study_tips: aiRes.data.aiStudyTips,
+      sample_review: aiRes.data.sampleReview,
+      model_name: aiRes.modelUsed,
       status: "ready",
       synthesis_source: reviewCount >= RAG_REVIEW_THRESHOLD ? "rag_reviews" : "syllabus",
       review_count_used: reviewCount,
@@ -634,12 +866,26 @@ Deno.serve(async (req: Request) => {
       last_ai_synced_at: new Date().toISOString(),
     };
 
-    await supabase.from("course_ai_tips").upsert(record, { onConflict: "course_id" });
+    if (guard.allowWrite) {
+      await supabase.from("course_ai_tips").upsert(record, { onConflict: "course_id" });
+    }
+
     return jsonResponse(
       {
         source: record.synthesis_source,
         syllabusSource: syllabus.source,
         regeneratedFromStale: wasStaleCache,
+        cacheWriteReason: guard.reason,
+        ...buildCourseTipsResponseMeta({
+          modelUsed: aiRes.modelUsed,
+          cached: false,
+          upgraded: Boolean(
+            isByokUpgrade &&
+              classifyInternalTier(aiRes.modelUsed) === "TIER_2" &&
+              (!hasReadyCache || cachedTier === "TIER_1")
+          ),
+          billingSource: hasByokKey ? "byok" : "server",
+        }),
         data: record,
       },
       200

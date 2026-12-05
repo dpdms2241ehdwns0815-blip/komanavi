@@ -1,4 +1,4 @@
-import { extractTimetableWithByokVision, lastVisionCallPerf } from '@/lib/aiClient';
+import { extractTimetableWithByokVision, lastVisionCallError, lastVisionCallPerf } from '@/lib/aiClient';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { ByokAiProvider, CourseCategory, TimetableCourse } from '@/types/komanavi';
 
@@ -172,12 +172,18 @@ function inferCategory(title: string): CourseCategory {
   return '専門選択';
 }
 
+function encodeCanvasOptimizedDataUrl(canvas: HTMLCanvasElement, quality = 0.82): string {
+  const webp = canvas.toDataURL('image/webp', quality);
+  if (webp.startsWith('data:image/webp')) return webp;
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
 /**
- * Downscales phone screenshots up to 1600px JPEG (0.85) with EXIF orientation auto-correction
- * via `createImageBitmap({ imageOrientation: 'from-image' })` and safe fallback,
- * freeing bitmap resources promptly to prevent OOM on mobile devices.
+ * Downscales phone screenshots up to 1280px WebP (0.82, JPEG fallback) with EXIF orientation
+ * auto-correction via `createImageBitmap({ imageOrientation: 'from-image' })`,
+ * freeing bitmap & canvas backing memory immediately to prevent iOS OOM.
  */
-export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Promise<string> {
+export async function compressImageFileToDataUrl(file: File, maxDim = 1280): Promise<string> {
   if (typeof window === 'undefined') return '';
   const preprocessStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
@@ -197,7 +203,7 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Pro
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(bitmap, 0, 0, w, h);
-        const out = canvas.toDataURL('image/jpeg', 0.85);
+        const out = encodeCanvasOptimizedDataUrl(canvas, 0.82);
         recordPreprocessPerf(preprocessStartMs, w, h, out);
         canvas.width = 0;
         canvas.height = 0;
@@ -234,7 +240,7 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Pro
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
-          const out = canvas.toDataURL('image/jpeg', 0.85);
+          const out = encodeCanvasOptimizedDataUrl(canvas, 0.82);
           recordPreprocessPerf(preprocessStartMs, w, h, out);
           canvas.width = 0;
           canvas.height = 0;
@@ -278,7 +284,8 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1600): Pro
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
-      const out = canvas.toDataURL('image/jpeg', 0.85);
+      const out = encodeCanvasOptimizedDataUrl(canvas, 0.82);
+      recordPreprocessPerf(preprocessStartMs, w, h, out);
       canvas.width = 0;
       canvas.height = 0;
       resolve(out);
@@ -427,7 +434,8 @@ export interface TimetableVisionPerf {
 export async function extractTimetableFromDataUrl(
   imageDataUrl: string,
   fileName: string,
-  byok?: { provider: ByokAiProvider; apiKey: string }
+  byok?: { provider: ByokAiProvider; apiKey: string },
+  options?: { universityId?: string; userKey?: string }
 ): Promise<{
   courses: ParsedCourseDraft[];
   source: 'user-byok-vision' | 'app-vision' | 'sample-vision' | 'failed';
@@ -463,6 +471,8 @@ export async function extractTimetableFromDataUrl(
     };
   }
 
+  let capturedError: string | null = null;
+
   if (byok?.apiKey?.trim()) {
     const visionCourses = await extractTimetableWithByokVision({
       provider: byok.provider,
@@ -476,6 +486,7 @@ export async function extractTimetableFromDataUrl(
         perf: buildPerf(lastVisionCallPerf?.modelUsed ?? byok.provider, visionCourses.length),
       };
     }
+    if (lastVisionCallError) capturedError = lastVisionCallError;
   }
 
   if (APP_DEFAULT_GEMINI_KEY) {
@@ -491,13 +502,23 @@ export async function extractTimetableFromDataUrl(
         perf: buildPerf(lastVisionCallPerf?.modelUsed ?? 'gemini-app-key', appVision.length),
       };
     }
+    if (!capturedError && lastVisionCallError) capturedError = lastVisionCallError;
   }
 
   if (isSupabaseConfigured && supabase) {
     try {
-      const { data, error } = await supabase.functions.invoke('parse-timetable', {
-        body: { imageDataUrl, fileName },
+      const invokePromise = supabase.functions.invoke('parse-timetable', {
+        body: {
+          imageDataUrl,
+          fileName,
+          ...(options?.universityId ? { universityId: options.universityId } : {}),
+          ...(options?.userKey ? { userKey: options.userKey } : {}),
+        },
       });
+      const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
+        setTimeout(() => resolve({ data: null, error: new Error('EDGE_TIMEOUT') }), 12000)
+      );
+      const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
       if (!error && data?.ok && Array.isArray(data?.courses) && data.courses.length > 0) {
         const list = data.courses as ParsedCourseDraft[];
         return {
@@ -509,6 +530,9 @@ export async function extractTimetableFromDataUrl(
       if (!error && data && data.ok === false && typeof data.error === 'string' && data.error.trim()) {
         return { courses: [], source: 'failed', error: data.error, perf: buildPerf('edge:parse-timetable', 0) };
       }
+      if (error?.message === 'EDGE_TIMEOUT' && !capturedError) {
+        capturedError = '時間割AI解析がタイムアウトしました。画像を切り抜くか文字列貼付をお試しください。';
+      }
     } catch {
       // ignore
     }
@@ -518,6 +542,7 @@ export async function extractTimetableFromDataUrl(
     courses: [],
     source: 'failed',
     error:
+      capturedError ||
       '時間割画像から講義枠を検出できませんでした。全体が鮮明に写ったスクリーンショットを選ぶか、「ポータル文字列を貼付」をご利用ください。',
     perf: buildPerf('failed', 0),
   };
@@ -525,7 +550,8 @@ export async function extractTimetableFromDataUrl(
 
 export async function extractTimetableFromImage(
   file: File,
-  byok?: { provider: ByokAiProvider; apiKey: string }
+  byok?: { provider: ByokAiProvider; apiKey: string },
+  options?: { universityId?: string; userKey?: string }
 ): Promise<{
   courses: ParsedCourseDraft[];
   source: 'user-byok-vision' | 'app-vision' | 'sample-vision' | 'failed';
@@ -534,7 +560,7 @@ export async function extractTimetableFromImage(
 }> {
   lastImagePreprocessPerf = null;
   const dataUrl = await compressImageFileToDataUrl(file).catch(() => '');
-  return extractTimetableFromDataUrl(dataUrl, file.name, byok);
+  return extractTimetableFromDataUrl(dataUrl, file.name, byok, options);
 }
 
 export function toTimetableCoursePayload(draft: ParsedCourseDraft): Omit<TimetableCourse, 'id'> {

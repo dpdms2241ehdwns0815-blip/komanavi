@@ -638,8 +638,10 @@ export async function analyzeLectureMaterialsWithAi(params: {
         })
         .filter((x): x is { inlineData: { mimeType: string; data: string } } => Boolean(x));
 
+      const isUserGeminiKey = Boolean(userKey && (params.byokProvider ?? detectByokProviderFromKey(userKey)) === 'gemini');
+      const visionModel = isUserGeminiKey ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
       const resp = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent',
+        `https://generativelanguage.googleapis.com/v1beta/models/${visionModel}:generateContent`,
         {
           method: 'POST',
           headers: {

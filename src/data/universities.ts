@@ -604,10 +604,48 @@ export const TOP30_UNIVERSITIES: UniversityMaster[] = TOP30_IDS
   .map((id) => UNIVERSITIES.find((u) => u.id === id))
   .filter((u): u is UniversityMaster => Boolean(u));
 
+export const UNIVERSITY_CATALOG_ID_ALIASES: Record<string, string> = {
+  ritsumeikan: 'ritsumei',
+  aoyama: 'aogaku',
+  kwansei: 'kwangaku',
+  tokyo: 'utokyo',
+  todai: 'utokyo',
+  kyodai: 'kyoto',
+  handai: 'osaka',
+  titech: 'isct',
+};
+
+const UNIVERSITY_REVERSE_ALIASES: Record<string, string[]> = Object.entries(
+  UNIVERSITY_CATALOG_ID_ALIASES
+).reduce<Record<string, string[]>>((acc, [alias, canonical]) => {
+  acc[canonical] = [...(acc[canonical] ?? []), alias];
+  return acc;
+}, {});
+
+export function normalizeUniversityCatalogId(nameOrId: string): string {
+  const raw = (nameOrId || '').trim();
+  if (!raw) return 'ritsumei';
+  const lower = raw.toLowerCase();
+  const aliased = UNIVERSITY_CATALOG_ID_ALIASES[lower] ?? lower;
+  const byName = UNIVERSITY_BY_NAME[raw];
+  if (byName) return byName.id;
+  const byId = UNIVERSITIES.find((u) => u.id === aliased);
+  if (byId) return byId.id;
+  return aliased || 'ritsumei';
+}
+
+export function getUniversityCatalogAliasIds(nameOrId: string): string[] {
+  const canonical = normalizeUniversityCatalogId(nameOrId);
+  const aliases = UNIVERSITY_REVERSE_ALIASES[canonical] ?? [];
+  return Array.from(new Set([canonical, ...aliases]));
+}
+
 export function getUniversityMeta(nameOrId: string): UniversityMaster {
+  const raw = (nameOrId || '').trim();
+  const aliased = UNIVERSITY_CATALOG_ID_ALIASES[raw.toLowerCase()] ?? raw;
   return (
-    UNIVERSITY_BY_NAME[nameOrId] ??
-    UNIVERSITIES.find((u) => u.id === nameOrId) ??
+    UNIVERSITY_BY_NAME[raw] ??
+    UNIVERSITIES.find((u) => u.id === raw || u.id === aliased) ??
     UNIVERSITIES[0]
   );
 }

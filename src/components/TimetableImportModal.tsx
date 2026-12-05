@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COURSE_CATEGORIES, pickDistinctDayColor } from '@/data/constants';
 import { INITIAL_COURSE_CATALOG, type CourseCatalogItem } from '@/data/courseCatalog';
+import { getUniversityMeta } from '@/data/universities';
 import {
   SAMPLE_TIMETABLE_FILENAME,
   buildSampleTimetableImageDataUrl,
+  compressImageFileToDataUrl,
   extractTextFromPdfFile,
   extractTimetableFromDataUrl,
-  extractTimetableFromImage,
   parseTimetableFromText,
   renderPdfFirstPageToDataUrl,
   toTimetableCoursePayload,
@@ -20,12 +21,12 @@ import {
   matchExtractedSlotsToCatalog,
   type ExtractedTimetableSlot,
   type MatchedTimetableReviewItem,
+  type PreparedCatalogIndex,
   type TimetableMatchPerf,
 } from '@/lib/timetableMatcher';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { ModalPortal } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
 import type {
   ByokAiProvider,
   CourseCategory,
@@ -35,6 +36,24 @@ import type {
 } from '@/types/komanavi';
 
 const DAY_LABELS_WITH_SAT = ['月', '火', '水', '木', '金', '土'] as const;
+
+type SheetState = 'default' | 'fullscreen';
+
+const SHEET_EXPAND_UP_THRESHOLD_PX = 48;
+const SHEET_COLLAPSE_DOWN_THRESHOLD_PX = 56;
+const SHEET_CLOSE_DOWN_THRESHOLD_PX = 90;
+const SHEET_FLICK_VELOCITY_PX_MS = 0.42;
+const SHEET_SNAP_TRANSITION = 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)';
+
+function getCurrentTranslateY(el: HTMLElement): number {
+  if (typeof window === 'undefined') return 0;
+  const transformValue = window.getComputedStyle(el).transform;
+  if (!transformValue || transformValue === 'none') return 0;
+  if (typeof DOMMatrixReadOnly !== 'undefined') {
+    return new DOMMatrixReadOnly(transformValue).m42;
+  }
+  return 0;
+}
 
 interface TimetableImportModalProps {
   uni?: UniversityName;
@@ -86,7 +105,50 @@ export function TimetableImportModal({
   onClose,
   onApplyCourses,
 }: TimetableImportModalProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const [sheetState, setSheetState] = useState<SheetState>('default');
+  const [hasSheetInteracted, setHasSheetInteracted] = useState(false);
+  const sheetStateRef = useRef<SheetState>('default');
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const headerDragZoneRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const prevSheetHeightRef = useRef<number | null>(null);
+  const pendingFlipOffsetRef = useRef<number | null>(null);
+  const isClosingRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+  const snapTimerRef = useRef<number | null>(null);
+  const lastPointerToggleAtRef = useRef(0);
+
+  const dragRef = useRef<{
+    active: boolean;
+    source: 'header' | 'body' | null;
+    locked: boolean;
+    hasMoved: boolean;
+    startedOnGrabber: boolean;
+    pointerId: number | null;
+    sx: number;
+    sy: number;
+    baseY: number;
+    dy: number;
+    fingerDy: number;
+    startTime: number;
+    maxUpPx: number;
+  }>({
+    active: false,
+    source: null,
+    locked: false,
+    hasMoved: false,
+    startedOnGrabber: false,
+    pointerId: null,
+    sx: 0,
+    sy: 0,
+    baseY: 0,
+    dy: 0,
+    fingerDy: 0,
+    startTime: 0,
+    maxUpPx: 140,
+  });
+
   const [tab, setTab] = useState<'file' | 'text'>('file');
   const [rawText, setRawText] = useState('');
   const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
@@ -97,20 +159,460 @@ export function TimetableImportModal({
   const [inlineSearchQuery, setInlineSearchQuery] = useState('');
   const [catalogSourceLabel, setCatalogSourceLabel] = useState<string>('');
   const [activeUniCatalog, setActiveUniCatalog] = useState<CourseCatalogItem[]>(courseCatalog);
-  const preloadPerfRef = React.useRef<{ catalog_load_ms: number; source_tier: string; course_count: number } | null>(null);
+  const activeCatalogIndexRef = React.useRef<PreparedCatalogIndex | null>(null);
+  const preloadPromiseRef = React.useRef<ReturnType<typeof loadPrioritizedCatalogForUniversity> | null>(null);
+  const preloadPerfRef = React.useRef<{
+    catalog_load_ms: number;
+    source_tier: 'memory' | 'indexeddb' | 'supabase' | 'seed';
+    course_count: number;
+  } | null>(null);
   const pipelinePerfRef = React.useRef<Record<string, string | number>>({});
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const clearPendingAnimations = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (snapTimerRef.current !== null) {
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearPendingAnimations();
+    };
+  }, [clearPendingAnimations]);
+
+  const snapBackToRest = useCallback(() => {
+    const el = sheetRef.current;
+    if (!el) return;
+    clearPendingAnimations();
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.style.animation = 'none';
+    el.style.transition = reduced ? 'transform 1ms linear' : SHEET_SNAP_TRANSITION;
+    el.style.transform = 'translate3d(0, 0px, 0)';
+    snapTimerRef.current = window.setTimeout(() => {
+      el.style.willChange = '';
+      snapTimerRef.current = null;
+    }, reduced ? 20 : 350);
+  }, [clearPendingAnimations]);
+
+  const animateClose = useCallback(() => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
+    const el = sheetRef.current;
+    if (!el) {
+      onClose();
+      return;
+    }
+    clearPendingAnimations();
+    setHasSheetInteracted(true);
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const closeDistance = Math.max(
+      el.getBoundingClientRect().height,
+      typeof window !== 'undefined' ? window.innerHeight : 800
+    );
+    el.style.animation = 'none';
+    el.style.willChange = 'transform';
+    el.style.transition = reduced ? 'transform 1ms linear' : SHEET_SNAP_TRANSITION;
+    el.style.transform = `translate3d(0, ${closeDistance}px, 0)`;
+    snapTimerRef.current = window.setTimeout(() => {
+      el.style.willChange = '';
+      snapTimerRef.current = null;
+      onClose();
+    }, reduced ? 20 : 260);
+  }, [clearPendingAnimations, onClose]);
+
+  const transitionSheetState = useCallback(
+    (nextState: SheetState, currentDragDy = 0) => {
+      if (isClosingRef.current) return;
+      const prevState = sheetStateRef.current;
+      if (prevState === nextState) {
+        snapBackToRest();
+        return;
+      }
+      if (nextState === 'fullscreen') {
+        // Triggers Capacitor Haptics ImpactStyle.Light
+        void hapticLight();
+      }
+      prevSheetHeightRef.current = sheetRef.current?.getBoundingClientRect().height ?? null;
+      pendingFlipOffsetRef.current = currentDragDy;
+      sheetStateRef.current = nextState;
+      setHasSheetInteracted(true);
+      setSheetState(nextState);
+    },
+    [snapBackToRest]
+  );
+
+  // GPU-only FLIP snap between default (84dvh) and fullscreen (100dvh) using translate3d only
+  useLayoutEffect(() => {
+    const dragDy = pendingFlipOffsetRef.current;
+    const prevH = prevSheetHeightRef.current;
+    pendingFlipOffsetRef.current = null;
+    prevSheetHeightRef.current = null;
+    if (dragDy === null || prevH === null) return;
+
+    const el = sheetRef.current;
+    if (!el) return;
+    clearPendingAnimations();
+
+    const nextH = el.getBoundingClientRect().height;
+    const startY = Math.round((nextH - prevH + dragDy) * 10) / 10;
+
+    el.style.animation = 'none';
+    el.style.transition = 'none';
+    el.style.willChange = 'transform';
+    el.style.transform = `translate3d(0, ${startY}px, 0)`;
+    void el.getBoundingClientRect();
+
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.style.transition = reduced ? 'transform 1ms linear' : SHEET_SNAP_TRANSITION;
+      el.style.transform = 'translate3d(0, 0px, 0)';
+      snapTimerRef.current = window.setTimeout(() => {
+        el.style.willChange = '';
+        snapTimerRef.current = null;
+      }, reduced ? 20 : 350);
+    });
+  }, [sheetState, clearPendingAnimations]);
+
+  // Prevent native scroll rubber-banding once body pull-down is locked at scrollTop <= 0
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const onNativeTouchMove = (e: TouchEvent) => {
+      if (dragRef.current.active && dragRef.current.source === 'body' && dragRef.current.locked) {
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+    scroller.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => {
+      scroller.removeEventListener('touchmove', onNativeTouchMove);
+    };
+  }, []);
+
+  const isNestedScrollAtTop = useCallback((target: EventTarget | null): boolean => {
+    const mainScroller = scrollRef.current;
+    if (mainScroller && mainScroller.scrollTop > 0) return false;
+    let cur = target instanceof HTMLElement ? target : null;
+    while (cur && cur !== sheetRef.current) {
+      if (cur !== mainScroller) {
+        const style = window.getComputedStyle(cur);
+        if (
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          cur.scrollHeight > cur.clientHeight &&
+          cur.scrollTop > 0
+        ) {
+          return false;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return true;
+  }, []);
+
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isClosingRef.current) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button:not([data-sheet-grabber]), input, textarea, select, a, [data-no-sheet-drag]')) {
+      return;
+    }
+    e.stopPropagation();
+
+    const el = sheetRef.current;
+    if (!el) return;
+
+    const baseY = snapTimerRef.current !== null || rafRef.current !== null ? getCurrentTranslateY(el) : 0;
+    clearPendingAnimations();
+
+    const overlayH =
+      overlayRef.current?.getBoundingClientRect().height ??
+      (typeof window !== 'undefined' ? window.innerHeight : 800);
+    const sheetH = el.getBoundingClientRect().height;
+    const maxUpPx = Math.max(80, overlayH - sheetH);
+
+    el.style.animation = 'none';
+    el.style.transition = 'none';
+    el.style.willChange = 'transform';
+    if (baseY !== 0) {
+      el.style.transform = `translate3d(0, ${baseY}px, 0)`;
+    }
+    setHasSheetInteracted(true);
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer capture
+    }
+
+    dragRef.current = {
+      active: true,
+      source: 'header',
+      locked: true,
+      hasMoved: false,
+      startedOnGrabber: Boolean(target.closest('[data-sheet-grabber]')),
+      pointerId: e.pointerId,
+      sx: e.clientX,
+      sy: e.clientY,
+      baseY,
+      dy: baseY,
+      fingerDy: 0,
+      startTime: performance.now(),
+      maxUpPx,
+    };
+  };
+
+  const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d.active || d.source !== 'header') return;
+    if (d.pointerId !== null && e.pointerId !== d.pointerId) return;
+
+    const rawDx = e.clientX - d.sx;
+    const fingerDy = e.clientY - d.sy;
+    if (!d.hasMoved && Math.hypot(rawDx, fingerDy) < 6) return;
+    d.hasMoved = true;
+    d.fingerDy = fingerDy;
+
+    const rawY = d.baseY + fingerDy;
+    let nextY: number;
+    if (sheetStateRef.current === 'fullscreen') {
+      nextY = Math.max(0, rawY);
+    } else if (rawY < -d.maxUpPx) {
+      nextY = -d.maxUpPx + (rawY + d.maxUpPx) * 0.2;
+    } else {
+      nextY = rawY;
+    }
+
+    d.dy = nextY;
+    const el = sheetRef.current;
+    if (el) {
+      el.style.transform = `translate3d(0, ${nextY}px, 0)`;
+    }
+  };
+
+  const finishHeaderDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const d = dragRef.current;
+    if (!d.active || d.source !== 'header') return;
+    if (d.pointerId !== null && e.pointerId !== d.pointerId) return;
+
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+
+    const wasMoved = d.hasMoved;
+    const startedOnGrabber = d.startedOnGrabber;
+    const dy = d.dy;
+    const fingerDy = d.fingerDy;
+    const elapsed = Math.max(1, performance.now() - d.startTime);
+
+    d.active = false;
+    d.source = null;
+    d.locked = false;
+    d.pointerId = null;
+
+    if (cancelled) {
+      snapBackToRest();
+      return;
+    }
+
+    if (startedOnGrabber && !wasMoved) {
+      lastPointerToggleAtRef.current = Date.now();
+      const nextState: SheetState = sheetStateRef.current === 'default' ? 'fullscreen' : 'default';
+      transitionSheetState(nextState, 0);
+      return;
+    }
+
+    if (!wasMoved) {
+      snapBackToRest();
+      return;
+    }
+
+    const velocityY = fingerDy / elapsed;
+    if (sheetStateRef.current === 'default') {
+      if (
+        dy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
+        fingerDy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
+        (fingerDy <= -20 && velocityY <= -SHEET_FLICK_VELOCITY_PX_MS)
+      ) {
+        transitionSheetState('fullscreen', dy);
+        return;
+      }
+      if (
+        dy >= SHEET_CLOSE_DOWN_THRESHOLD_PX ||
+        (fingerDy >= 44 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
+      ) {
+        animateClose();
+        return;
+      }
+      snapBackToRest();
+      return;
+    }
+
+    if (
+      dy >= SHEET_COLLAPSE_DOWN_THRESHOLD_PX ||
+      (fingerDy >= 28 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
+    ) {
+      transitionSheetState('default', dy);
+      return;
+    }
+    snapBackToRest();
+  };
+
+  const handleGrabberClick = () => {
+    if (Date.now() - lastPointerToggleAtRef.current < 250) return;
+    const nextState: SheetState = sheetStateRef.current === 'default' ? 'fullscreen' : 'default';
+    transitionSheetState(nextState, 0);
+  };
+
+  const beginBodyDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
+    if (isClosingRef.current || dragRef.current.active) return;
+    if (headerDragZoneRef.current?.contains(target as Node)) return;
+    if (!isNestedScrollAtTop(target)) return;
+
+    dragRef.current = {
+      active: true,
+      source: 'body',
+      locked: false,
+      hasMoved: false,
+      startedOnGrabber: false,
+      pointerId: null,
+      sx: clientX,
+      sy: clientY,
+      baseY: 0,
+      dy: 0,
+      fingerDy: 0,
+      startTime: performance.now(),
+      maxUpPx: 140,
+    };
+  };
+
+  const moveBodyDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
+    const d = dragRef.current;
+    const el = sheetRef.current;
+    if (!el || !d.active || d.source !== 'body') return;
+
+    const rawDx = clientX - d.sx;
+    const rawDy = clientY - d.sy;
+
+    if (!d.locked) {
+      if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+      if (isNestedScrollAtTop(target) && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15) {
+        const baseY =
+          snapTimerRef.current !== null || rafRef.current !== null ? getCurrentTranslateY(el) : 0;
+        clearPendingAnimations();
+        d.locked = true;
+        d.hasMoved = true;
+        d.baseY = baseY;
+        el.style.animation = 'none';
+        el.style.transition = 'none';
+        el.style.willChange = 'transform';
+        setHasSheetInteracted(true);
+      } else {
+        d.active = false;
+        d.source = null;
+        d.locked = false;
+        return;
+      }
+    }
+
+    const nextY = Math.max(0, d.baseY + rawDy);
+    d.fingerDy = rawDy;
+    d.dy = nextY;
+    el.style.transform = `translate3d(0, ${nextY}px, 0)`;
+  };
+
+  const finishBodyDrag = () => {
+    const d = dragRef.current;
+    if (!d.active || d.source !== 'body') return;
+
+    const wasLocked = d.locked;
+    const dy = d.dy;
+    const fingerDy = d.fingerDy;
+    const elapsed = Math.max(1, performance.now() - d.startTime);
+
+    d.active = false;
+    d.source = null;
+    d.locked = false;
+
+    if (!wasLocked) return;
+
+    const velocityY = fingerDy / elapsed;
+    if (sheetStateRef.current === 'fullscreen') {
+      if (
+        dy >= SHEET_COLLAPSE_DOWN_THRESHOLD_PX ||
+        (fingerDy >= 28 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
+      ) {
+        transitionSheetState('default', dy);
+        return;
+      }
+      snapBackToRest();
+      return;
+    }
+
+    if (
+      dy >= SHEET_CLOSE_DOWN_THRESHOLD_PX ||
+      (fingerDy >= 44 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
+    ) {
+      animateClose();
+      return;
+    }
+    snapBackToRest();
+  };
+
+  const handleBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('input, textarea, select')) return;
+    beginBodyDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
+  };
+
+  const handleBodyTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    moveBodyDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
+  };
+
+  const handleBodyMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('button, input, textarea, select, a, label, [data-no-sheet-drag]')) return;
+    beginBodyDrag(e.clientX, e.clientY, e.target);
+  };
+
+  const handleBodyMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (dragRef.current.active && dragRef.current.source === 'body') {
+      moveBodyDrag(e.clientX, e.clientY, e.target);
+    }
+  };
+
   // Preload prioritized R2 / IndexedDB local catalog (with Supabase fallback) on mount / uni change
   useEffect(() => {
     let cancelled = false;
-    void loadPrioritizedCatalogForUniversity({
+    activeCatalogIndexRef.current = null;
+    const p = loadPrioritizedCatalogForUniversity({
       universityName: uni,
       existingCatalog: courseCatalog,
-    }).then((res) => {
+    });
+    preloadPromiseRef.current = p;
+    void p.then((res) => {
       if (cancelled) return;
       if (res.catalog.length > 0) setActiveUniCatalog(res.catalog);
+      activeCatalogIndexRef.current = res.catalogIndex;
       if (res.perf) preloadPerfRef.current = res.perf;
       setCatalogSourceLabel(
         res.source === 'r2-indexeddb'
@@ -125,10 +627,36 @@ export function TimetableImportModal({
     };
   }, [uni, courseCatalog]);
 
+  const getOrStartCatalogLoad = () => {
+    if (activeCatalogIndexRef.current && activeUniCatalog.length > 0) {
+      return Promise.resolve({
+        catalog: activeUniCatalog,
+        catalogIndex: activeCatalogIndexRef.current,
+        source: (preloadPerfRef.current?.source_tier === 'indexeddb'
+          ? 'r2-indexeddb'
+          : preloadPerfRef.current?.source_tier === 'supabase'
+            ? 'supabase-courses'
+            : 'seed-catalog') as 'r2-indexeddb' | 'supabase-courses' | 'seed-catalog',
+        perf: preloadPerfRef.current ?? { catalog_load_ms: 0, source_tier: 'memory' as const, course_count: activeUniCatalog.length },
+      });
+    }
+    if (preloadPromiseRef.current) return preloadPromiseRef.current;
+    const p = loadPrioritizedCatalogForUniversity({
+      universityName: uni,
+      existingCatalog: courseCatalog,
+    });
+    preloadPromiseRef.current = p;
+    return p;
+  };
+
   const runMatchingPipeline = async (
     drafts: ParsedCourseDraft[],
     sourceNote: string,
-    perfCtx?: { startedAtMs: number; visionPerf?: TimetableVisionPerf }
+    perfCtx?: {
+      startedAtMs: number;
+      visionPerf?: TimetableVisionPerf;
+      preloadedCatalog?: Awaited<ReturnType<typeof loadPrioritizedCatalogForUniversity>>;
+    }
   ) => {
     if (drafts.length === 0) {
       setReviewItems([]);
@@ -148,31 +676,25 @@ export function TimetableImportModal({
       return;
     }
     const catStartMs = performance.now();
-    let catalog = activeUniCatalog;
-    let catSourceTier = preloadPerfRef.current?.source_tier ?? 'memory';
-    let catLoadMs = 0;
-    if (catalog.length === 0) {
-      const res = await loadPrioritizedCatalogForUniversity({
-        universityName: uni,
-        existingCatalog: courseCatalog,
-      });
-      catalog = res.catalog;
-      catLoadMs = res.perf?.catalog_load_ms ?? Number((performance.now() - catStartMs).toFixed(2));
-      catSourceTier = res.perf?.source_tier ?? res.source;
-      if (catalog.length > 0) setActiveUniCatalog(catalog);
-      setCatalogSourceLabel(
-        res.source === 'r2-indexeddb'
-          ? 'R2ローカルシラバス連携'
-          : res.source === 'supabase-courses'
-            ? '公開シラバスDB連携'
-            : '内蔵シラバス照合'
-      );
-    } else {
-      catLoadMs = Number((performance.now() - catStartMs).toFixed(2));
-    }
+    const catRes = perfCtx?.preloadedCatalog ?? (await getOrStartCatalogLoad());
+    const catalog = catRes.catalog;
+    const catIndex = catRes.catalogIndex ?? activeCatalogIndexRef.current ?? catalog;
+    const catLoadMs = perfCtx?.preloadedCatalog
+      ? (catRes.perf?.catalog_load_ms ?? 0)
+      : Number((performance.now() - catStartMs).toFixed(2));
+    const catSourceTier = catRes.perf?.source_tier ?? catRes.source;
+    if (catalog.length > 0 && activeUniCatalog.length === 0) setActiveUniCatalog(catalog);
+    if (catRes.catalogIndex) activeCatalogIndexRef.current = catRes.catalogIndex;
+    setCatalogSourceLabel(
+      catRes.source === 'r2-indexeddb'
+        ? 'R2ローカルシラバス連携'
+        : catRes.source === 'supabase-courses'
+          ? '公開シラバスDB連携'
+          : '内蔵シラバス照合'
+    );
 
     const matchPerf: TimetableMatchPerf = { prep_ms: 0, match_ms: 0, catalog_count: catalog.length, slot_count: drafts.length };
-    const matched = matchExtractedSlotsToCatalog(draftsToExtractedSlots(drafts), catalog, matchPerf);
+    const matched = matchExtractedSlotsToCatalog(draftsToExtractedSlots(drafts), catIndex, matchPerf);
     const uiRenderStart = performance.now();
     setReviewItems(matched);
     setExpandedAltId(null);
@@ -210,11 +732,14 @@ export function TimetableImportModal({
     try {
       const imgUrl = buildSampleTimetableImageDataUrl(uni || '大学ポータル');
       setSamplePreviewUrl(imgUrl);
-      const res = await extractTimetableFromDataUrl(imgUrl, SAMPLE_TIMETABLE_FILENAME);
+      const [res, catRes] = await Promise.all([
+        extractTimetableFromDataUrl(imgUrl, SAMPLE_TIMETABLE_FILENAME),
+        getOrStartCatalogLoad(),
+      ]);
       await runMatchingPipeline(
         res.courses,
         `チュートリアル用時間割から ${res.courses.length}科目を自動認識し、シラバスと照合しました。`,
-        { startedAtMs, visionPerf: res.perf }
+        { startedAtMs, visionPerf: res.perf, preloadedCatalog: catRes }
       );
     } finally {
       setBusy(false);
@@ -232,24 +757,45 @@ export function TimetableImportModal({
 
     try {
       const byokOpt = byokApiKey.trim() ? { provider: byokAiProvider, apiKey: byokApiKey } : undefined;
+      // Launch catalog load immediately in parallel with image preprocessing & Vision extraction
+      const catalogPromise = getOrStartCatalogLoad();
+
       if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        const text = await extractTextFromPdfFile(file).catch(() => '');
+        const [text, catRes] = await Promise.all([
+          extractTextFromPdfFile(file).catch(() => ''),
+          catalogPromise,
+        ]);
         const parsed = parseTimetableFromText(text);
         setRawText(text.slice(0, 1800));
         if (parsed.length > 0) {
-          await runMatchingPipeline(parsed, `PDFから ${parsed.length}件の講義を抽出し照合しました。`, { startedAtMs });
+          await runMatchingPipeline(
+            parsed,
+            `PDFから ${parsed.length}件の講義を抽出し照合しました。`,
+            { startedAtMs, preloadedCatalog: catRes }
+          );
         } else {
           const pageImg = await renderPdfFirstPageToDataUrl(file);
           const vis = await extractTimetableFromDataUrl(pageImg ?? '', file.name, byokOpt);
           if (vis.courses.length > 0) {
-            await runMatchingPipeline(vis.courses, `PDF画像認識で ${vis.courses.length}件の講義を抽出しました。`, { startedAtMs, visionPerf: vis.perf });
+            await runMatchingPipeline(
+              vis.courses,
+              `PDF画像認識で ${vis.courses.length}件の講義を抽出しました。`,
+              { startedAtMs, visionPerf: vis.perf, preloadedCatalog: catRes }
+            );
           } else {
             setTab('text');
             setStatusNote(vis.error ?? 'PDFから講義を検出できませんでした。文字列貼付をお試しください。');
           }
         }
       } else {
-        const res = await extractTimetableFromImage(file, byokOpt);
+        const visionPromise = compressImageFileToDataUrl(file)
+          .catch(() => '')
+          .then((dataUrl) =>
+            extractTimetableFromDataUrl(dataUrl, file.name, byokOpt, {
+              universityId: getUniversityMeta(uni)?.id,
+            })
+          );
+        const [res, catRes] = await Promise.all([visionPromise, catalogPromise]);
         await runMatchingPipeline(
           res.courses,
           res.courses.length > 0
@@ -257,7 +803,7 @@ export function TimetableImportModal({
               ? `あなたのVision AI (${byokAiProvider === 'gemini' ? 'Gemini' : 'OpenAI'}) で ${res.courses.length}件を解析し照合しました。`
               : `AI画像認識で ${res.courses.length}件の講義を抽出し照合しました。`
             : res.error ?? '講義を読み取れませんでした。',
-          { startedAtMs, visionPerf: res.perf }
+          { startedAtMs, visionPerf: res.perf, preloadedCatalog: catRes }
         );
       }
     } catch {
@@ -274,7 +820,11 @@ export function TimetableImportModal({
       setStatusNote('曜日・時限（例: 月1 基礎マクロ経済学 / 1号館 101）を含む行が見つかりませんでした。');
       return;
     }
-    await runMatchingPipeline(parsed, `${parsed.length}件の講義を抽出し、シラバスと照合しました。`, { startedAtMs });
+    const catRes = await getOrStartCatalogLoad();
+    await runMatchingPipeline(parsed, `${parsed.length}件の講義を抽出し、シラバスと照合しました。`, {
+      startedAtMs,
+      preloadedCatalog: catRes,
+    });
   };
 
   const handleSelectCandidate = (itemId: string, cand: CourseCatalogItem) => {
@@ -385,6 +935,7 @@ export function TimetableImportModal({
         ...(it.editedCourseCode ? { courseCode: it.editedCourseCode } : {}),
         ...(it.editedSyllabusUrl ? { syllabusUrl: it.editedSyllabusUrl } : {}),
         examInfo: it.selectedCandidate?.examInfo ?? basePayload.examInfo,
+        reviews: it.selectedCandidate?.sampleReview ? [it.selectedCandidate.sampleReview] : basePayload.reviews,
       };
     });
     onApplyCourses(assigned, matchedCatalogItems);
@@ -392,476 +943,525 @@ export function TimetableImportModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div
+        ref={overlayRef}
+        className="absolute inset-0 z-50 flex items-end justify-center overflow-hidden"
+      >
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
-          ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 flex flex-col overflow-hidden anim-up"
+          ref={sheetRef}
+          onTouchStart={handleBodyTouchStart}
+          onTouchMove={handleBodyTouchMove}
+          onTouchEnd={finishBodyDrag}
+          onTouchCancel={finishBodyDrag}
+          onMouseDown={handleBodyMouseDown}
+          onMouseMove={handleBodyMouseMove}
+          onMouseUp={finishBodyDrag}
+          onMouseLeave={finishBodyDrag}
+          className={`relative w-full max-w-[430px] bg-[#FFFFFF] border-[#E4E4E7] flex flex-col ${
+            sheetState === 'fullscreen'
+              ? 'h-[100dvh] max-h-full rounded-none border-0 pt-[env(safe-area-inset-top)]'
+              : 'h-[84dvh] max-h-[85%] rounded-t-2xl border border-b-0'
+          } ${hasSheetInteracted ? '' : 'anim-up'}`}
         >
-          <div
-            {...swipe.handleHandlers}
-            className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto -mt-1 mb-2.5 cursor-grab shrink-0"
-          />
-          <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div>
-              <h3 className="text-[15.5px] font-bold text-[#111111]">
-                時間割 自動取り込み（Plan {activePlan}）
-              </h3>
-              <p className="text-[11px] text-[#71717A] mt-0.5">
-                {uni} · スクショ・PDFから一括解析して公式シラバスと連携します
-              </p>
-            </div>
-            <button
-              onClick={onClose}
-              className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
-              aria-label="閉じる"
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <div
+              ref={headerDragZoneRef}
+              onPointerDown={handleHeaderPointerDown}
+              onPointerMove={handleHeaderPointerMove}
+              onPointerUp={(e) => finishHeaderDrag(e, false)}
+              onPointerCancel={(e) => finishHeaderDrag(e, true)}
+              onTouchStart={(e) => e.stopPropagation()}
+              style={{ touchAction: 'none' }}
+              className="touch-none select-none cursor-grab active:cursor-grabbing shrink-0"
             >
-              ✕
-            </button>
-          </div>
-
-          <div className="flex gap-1.5 mt-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setTab('file')}
-              className={`flex-1 py-2 rounded-2xl text-[11.5px] font-bold border smooth-tap inline-flex items-center justify-center gap-1.5 ${
-                tab === 'file'
-                  ? 'bg-[#111111] text-[#FFFFFF] border-[#111111]'
-                  : 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7]'
-              }`}
-            >
-              <AppIcon name="camera" className="w-3.5 h-3.5" />
-              <span>画像・PDFをAI読取</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('text')}
-              className={`flex-1 py-2 rounded-2xl text-[11.5px] font-bold border smooth-tap inline-flex items-center justify-center gap-1.5 ${
-                tab === 'text'
-                  ? 'bg-[#111111] text-[#FFFFFF] border-[#111111]'
-                  : 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7]'
-              }`}
-            >
-              <AppIcon name="note" className="w-3.5 h-3.5" />
-              <span>ポータル文字列を貼付</span>
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto no-scrollbar py-3 space-y-3">
-            {tab === 'file' ? (
-              <div className="space-y-2.5">
-                <label className="block p-4 rounded-2xl border border-dashed border-[#18181B]/30 bg-[#FAFAFA] hover:border-[#111111] cursor-pointer text-center space-y-1.5">
-                  <div className="text-[12.5px] font-bold text-[#111111]">
-                    {busy ? 'AI解析・シラバス照合中...' : '時間割スクショ・登録画面PDFを選択'}
-                  </div>
-                  <div className="text-[10.5px] text-[#71717A]">
-                    JPG / PNG / PDF対応 · EXIF自動補正・最大1600px最適化 · 端末外に公開保存されません
-                  </div>
-                  <input
-                    type="file"
-                    accept=".pdf,image/png,image/jpeg,image/webp"
-                    className="hidden"
-                    onChange={handleFileUpload}
-                  />
-                </label>
-
-                {tutorialActive && (
-                  <button
-                    type="button"
-                    data-tutorial-target="tutorial-import-sample-btn"
-                    disabled={busy}
-                    onClick={() => void handleRunSampleImageDemo()}
-                    className="w-full py-2.5 px-3.5 rounded-2xl bg-[#FAFAFA] border border-[#111111]/25 hover:border-[#111111] text-[11.5px] font-bold text-[#111111] flex items-center justify-between gap-2 transition-colors smooth-tap"
-                  >
-                    <span className="inline-flex items-center gap-2 text-left">
-                      <AppIcon name="sparkles" className="w-4 h-4 shrink-0" />
-                      <span>チュートリアル：仮想の時間割を準備しました（試してみる）</span>
-                    </span>
-                    <span className="text-[10px] font-bold text-[#52525B] shrink-0">自動認識 ▶</span>
-                  </button>
-                )}
-
-                {tutorialActive && samplePreviewUrl && (
-                  <div className="rounded-2xl overflow-hidden border border-[#E4E4E7] bg-[#FAFAFA] p-2 space-y-1.5 anim-fade">
-                    <div className="text-[10px] font-semibold text-[#71717A] px-1">
-                      チュートリアル用 仮想時間割画像
-                    </div>
-                    <img
-                      src={samplePreviewUrl}
-                      alt="仮想時間割"
-                      className="w-full h-auto rounded-xl border border-[#E4E4E7]"
-                    />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#111111]">大学ポータルの履修一覧テキスト</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRawText(SAMPLE_PORTAL_TEXT);
-                      setStatusNote(null);
-                    }}
-                    className="text-[10.5px] font-bold text-[#111111] underline"
-                  >
-                    入力例をセット
-                  </button>
-                </div>
-                <textarea
-                  rows={5}
-                  value={rawText}
-                  onChange={(e) => setRawText(e.target.value)}
-                  placeholder="例：&#10;月1 基礎マクロ経済学 / 伊藤 健二 / 1号館 101 / 2単位&#10;火2 Academic Writing / M. Smith / 2号館 203"
-                  className="w-full rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] p-3 text-[12px] text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                />
+              <div className="flex justify-center pt-0.5 pb-2">
                 <button
                   type="button"
-                  onClick={() => void handleParseText()}
-                  className="w-full py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] hover:border-[#111111] text-[12px] font-bold text-[#111111] smooth-tap"
+                  data-sheet-grabber="true"
+                  onClick={handleGrabberClick}
+                  aria-label={
+                    sheetState === 'fullscreen'
+                      ? 'シートを通常サイズに戻す'
+                      : 'シートを全画面に拡大'
+                  }
+                  className="px-6 py-1.5 -my-1.5 rounded-full flex items-center justify-center focus:outline-none"
                 >
-                  テキストを解析してシラバス照合する
+                  <span className="w-10 h-1 bg-[#D4D4D8] rounded-full block" />
                 </button>
               </div>
-            )}
-
-            {statusNote && (
-              <div className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-medium text-[#111111]">
-                {statusNote}
-              </div>
-            )}
-
-            {reviewItems.length > 0 && (
-              <div className="space-y-2.5">
-                {/* Summary Status Header */}
-                <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-bold text-[#111111]">
-                      認識結果レビュー（登録対象 {summary.includedCount}件）
-                    </span>
-                    {catalogSourceLabel && (
-                      <span className="text-[9.5px] font-semibold text-[#71717A]">
-                        {catalogSourceLabel}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-                    <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46]">
-                      自動連携 {summary.matchedCount}件
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E]">
-                      要確認 {summary.confirmCount}件
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B]">
-                      未一致 {summary.unmatchedCount}件
-                    </span>
-                  </div>
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#E4E4E7]">
+                <div>
+                  <h3 className="text-[15.5px] font-bold text-[#111111]">
+                    時間割 自動取り込み（Plan {activePlan}）
+                  </h3>
+                  <p className="text-[11px] text-[#71717A] mt-0.5">
+                    {uni} · スクショ・PDFから一括解析して公式シラバスと連携します
+                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+                  aria-label="閉じる"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
 
-                {/* Ordered Cards: Disambiguation Questions FIRST, then Unmatched, then Compact Matched */}
-                {orderedReviewItems.map((it) => {
-                  const dayLabel = DAY_LABELS_WITH_SAT[it.editedDay] ?? '月';
-                  const showCandidates =
-                    it.status === 'needs_confirmation' || expandedAltId === it.id;
-                  const showInlineSearch = searchingItemId === it.id;
-                  const showEditForm =
-                    editingItemId === it.id || it.status === 'unmatched';
-                  return (
-                    <div
-                      key={it.id}
-                      className={`p-3 rounded-2xl border space-y-2 ${
-                        !it.included
-                          ? 'bg-[#FAFAFA] border-[#E4E4E7] opacity-60'
-                          : it.status === 'needs_confirmation'
-                            ? 'bg-[#FFFBEB]/65 border-[#F59E0B]/45'
-                            : it.status === 'matched'
-                              ? 'bg-[#FFFFFF] border-[#E4E4E7]'
-                              : 'bg-[#FFFFFF] border-[#D4D4D8]'
-                      }`}
+            <div className="flex gap-1.5 mt-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTab('file')}
+                className={`flex-1 py-2 rounded-2xl text-[11.5px] font-bold border smooth-tap inline-flex items-center justify-center gap-1.5 ${
+                  tab === 'file'
+                    ? 'bg-[#111111] text-[#FFFFFF] border-[#111111]'
+                    : 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7]'
+                }`}
+              >
+                <AppIcon name="camera" className="w-3.5 h-3.5" />
+                <span>画像・PDFをAI読取</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('text')}
+                className={`flex-1 py-2 rounded-2xl text-[11.5px] font-bold border smooth-tap inline-flex items-center justify-center gap-1.5 ${
+                  tab === 'text'
+                    ? 'bg-[#111111] text-[#FFFFFF] border-[#111111]'
+                    : 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7]'
+                }`}
+              >
+                <AppIcon name="note" className="w-3.5 h-3.5" />
+                <span>ポータル文字列を貼付</span>
+              </button>
+            </div>
+
+            <div
+              ref={scrollRef}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain no-scrollbar py-3 space-y-3"
+            >
+              {tab === 'file' ? (
+                <div className="space-y-2.5">
+                  <label className="block p-4 rounded-2xl border border-dashed border-[#18181B]/30 bg-[#FAFAFA] hover:border-[#111111] cursor-pointer text-center space-y-1.5">
+                    <div className="text-[12.5px] font-bold text-[#111111]">
+                      {busy ? 'AI解析・シラバス照合中...' : '時間割スクショ・登録画面PDFを選択'}
+                    </div>
+                    <div className="text-[10.5px] text-[#71717A]">
+                      JPG / PNG / PDF対応 · EXIF自動補正・最大1600px最適化 · 端末外に公開保存されません
+                    </div>
+                    <input
+                      type="file"
+                      accept=".pdf,image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={handleFileUpload}
+                    />
+                  </label>
+
+                  {tutorialActive && (
+                    <button
+                      type="button"
+                      data-tutorial-target="tutorial-import-sample-btn"
+                      disabled={busy}
+                      onClick={() => void handleRunSampleImageDemo()}
+                      className="w-full py-2.5 px-3.5 rounded-2xl bg-[#FAFAFA] border border-[#111111]/25 hover:border-[#111111] text-[11.5px] font-bold text-[#111111] flex items-center justify-between gap-2 transition-colors smooth-tap"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={it.included}
-                            onChange={(e) => patchReviewItem(it.id, { included: e.target.checked })}
-                            aria-label={`${it.editedName}を登録に含める`}
-                            className="w-4 h-4 mt-0.5 accent-[#111111] shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-num text-[10.5px] font-bold text-[#111111]">
-                                {dayLabel}曜{it.editedPeriod}限
-                              </span>
-                              {it.extracted.isSpanContinuation && (
-                                <span className="text-[9.5px] font-semibold text-[#71717A]">
-                                  （連続枠）
+                      <span className="inline-flex items-center gap-2 text-left">
+                        <AppIcon name="sparkles" className="w-4 h-4 shrink-0" />
+                        <span>チュートリアル：仮想の時間割を準備しました（試してみる）</span>
+                      </span>
+                      <span className="text-[10px] font-bold text-[#52525B] shrink-0">自動認識 ▶</span>
+                    </button>
+                  )}
+
+                  {tutorialActive && samplePreviewUrl && (
+                    <div className="rounded-2xl overflow-hidden border border-[#E4E4E7] bg-[#FAFAFA] p-2 space-y-1.5 anim-fade">
+                      <div className="text-[10px] font-semibold text-[#71717A] px-1">
+                        チュートリアル用 仮想時間割画像
+                      </div>
+                      <img
+                        src={samplePreviewUrl}
+                        alt="仮想時間割"
+                        className="w-full h-auto rounded-xl border border-[#E4E4E7]"
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#111111]">大学ポータルの履修一覧テキスト</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRawText(SAMPLE_PORTAL_TEXT);
+                        setStatusNote(null);
+                      }}
+                      className="text-[10.5px] font-bold text-[#111111] underline"
+                    >
+                      入力例をセット
+                    </button>
+                  </div>
+                  <textarea
+                    rows={5}
+                    value={rawText}
+                    onChange={(e) => setRawText(e.target.value)}
+                    placeholder="例：&#10;月1 基礎マクロ経済学 / 伊藤 健二 / 1号館 101 / 2単位&#10;火2 Academic Writing / M. Smith / 2号館 203"
+                    className="w-full rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] p-3 text-[12px] text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleParseText()}
+                    className="w-full py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] hover:border-[#111111] text-[12px] font-bold text-[#111111] smooth-tap"
+                  >
+                    テキストを解析してシラバス照合する
+                  </button>
+                </div>
+              )}
+
+              {statusNote && (
+                <div className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-medium text-[#111111]">
+                  {statusNote}
+                </div>
+              )}
+
+              {reviewItems.length > 0 && (
+                <div className="space-y-2.5">
+                  {/* Summary Status Header */}
+                  <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-bold text-[#111111]">
+                        認識結果レビュー（登録対象 {summary.includedCount}件）
+                      </span>
+                      {catalogSourceLabel && (
+                        <span className="text-[9.5px] font-semibold text-[#71717A]">
+                          {catalogSourceLabel}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46]">
+                        自動連携 {summary.matchedCount}件
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E]">
+                        要確認 {summary.confirmCount}件
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B]">
+                        未一致 {summary.unmatchedCount}件
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Ordered Cards: Disambiguation Questions FIRST, then Unmatched, then Compact Matched */}
+                  {orderedReviewItems.map((it) => {
+                    const dayLabel = DAY_LABELS_WITH_SAT[it.editedDay] ?? '月';
+                    const showCandidates =
+                      it.status === 'needs_confirmation' || expandedAltId === it.id;
+                    const showInlineSearch = searchingItemId === it.id;
+                    const showEditForm =
+                      editingItemId === it.id || it.status === 'unmatched';
+                    return (
+                      <div
+                        key={it.id}
+                        className={`p-3 rounded-2xl border space-y-2 ${
+                          !it.included
+                            ? 'bg-[#FAFAFA] border-[#E4E4E7] opacity-60'
+                            : it.status === 'needs_confirmation'
+                              ? 'bg-[#FFFBEB]/65 border-[#F59E0B]/45'
+                              : it.status === 'matched'
+                                ? 'bg-[#FFFFFF] border-[#E4E4E7]'
+                                : 'bg-[#FFFFFF] border-[#D4D4D8]'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={it.included}
+                              onChange={(e) => patchReviewItem(it.id, { included: e.target.checked })}
+                              aria-label={`${it.editedName}を登録に含める`}
+                              className="w-4 h-4 mt-0.5 accent-[#111111] shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-num text-[10.5px] font-bold text-[#111111]">
+                                  {dayLabel}曜{it.editedPeriod}限
                                 </span>
-                              )}
-                              <span
-                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
-                                  it.status === 'matched'
-                                    ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                {it.extracted.isSpanContinuation && (
+                                  <span className="text-[9.5px] font-semibold text-[#71717A]">
+                                    （連続枠）
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
+                                    it.status === 'matched'
+                                      ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                      : it.status === 'needs_confirmation'
+                                        ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
+                                        : 'bg-[#F4F4F5] text-[#52525B] border border-[#E4E4E7]'
+                                  }`}
+                                >
+                                  {it.status === 'matched'
+                                    ? '自動連携 ✓'
                                     : it.status === 'needs_confirmation'
-                                      ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
-                                      : 'bg-[#F4F4F5] text-[#52525B] border border-[#E4E4E7]'
-                                }`}
-                              >
-                                {it.status === 'matched'
-                                  ? '自動連携 ✓'
-                                  : it.status === 'needs_confirmation'
-                                    ? '要確認'
-                                    : '未一致'}
-                              </span>
-                            </div>
-                            <div className="text-[12.5px] font-bold text-[#111111] truncate mt-0.5">
-                              {it.editedName}
-                            </div>
-                            <div className="text-[10.5px] text-[#71717A] truncate">
-                              {it.editedProf} · {it.editedRoom} · {it.editedCredits}単位
-                              {it.editedCourseCode ? ` · ${it.editedCourseCode}` : ''}
+                                      ? '要確認'
+                                      : '未一致'}
+                                </span>
+                              </div>
+                              <div className="text-[12.5px] font-bold text-[#111111] truncate mt-0.5">
+                                {it.editedName}
+                              </div>
+                              <div className="text-[10.5px] text-[#71717A] truncate">
+                                {it.editedProf} · {it.editedRoom} · {it.editedCredits}単位
+                                {it.editedCourseCode ? ` · ${it.editedCourseCode}` : ''}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
-                          {it.candidates.length > 0 && it.status !== 'needs_confirmation' && (
+                          <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                            {it.candidates.length > 0 && it.status !== 'needs_confirmation' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedAltId((prev) => (prev === it.id ? null : it.id))
+                                }
+                                className="text-[10px] font-bold text-[#52525B] underline"
+                              >
+                                {showCandidates ? '閉じる' : '別候補'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (showInlineSearch) {
+                                  setSearchingItemId(null);
+                                } else {
+                                  setSearchingItemId(it.id);
+                                  setInlineSearchQuery(it.editedName || it.extracted.rawTitle);
+                                }
+                              }}
+                              className="text-[10px] font-bold text-[#111111] underline"
+                            >
+                              {showInlineSearch ? '検索閉じる' : 'シラバス検索'}
+                            </button>
                             <button
                               type="button"
                               onClick={() =>
-                                setExpandedAltId((prev) => (prev === it.id ? null : it.id))
+                                setEditingItemId((prev) => (prev === it.id ? null : it.id))
                               }
                               className="text-[10px] font-bold text-[#52525B] underline"
                             >
-                              {showCandidates ? '閉じる' : '別候補'}
+                              {editingItemId === it.id ? '完了' : '編集'}
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (showInlineSearch) {
-                                setSearchingItemId(null);
-                              } else {
-                                setSearchingItemId(it.id);
-                                setInlineSearchQuery(it.editedName || it.extracted.rawTitle);
-                              }
-                            }}
-                            className="text-[10px] font-bold text-[#111111] underline"
-                          >
-                            {showInlineSearch ? '検索閉じる' : 'シラバス検索'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingItemId((prev) => (prev === it.id ? null : it.id))
-                            }
-                            className="text-[10px] font-bold text-[#52525B] underline"
-                          >
-                            {editingItemId === it.id ? '完了' : '編集'}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* 1-Tap Disambiguation Card for Same-Name / Ambiguous Candidates */}
-                      {showCandidates && it.candidates.length > 0 && (
-                        <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
-                          <div className="text-[11px] font-bold text-[#111111]">
-                            {dayLabel}曜{it.editedPeriod}限『{it.extracted.rawTitle}』の担当教員・クラスを選択してください
                           </div>
-                          <div className="space-y-1">
-                            {it.candidates.slice(0, 5).map((cand, cIdx) => {
-                              const picked =
-                                it.selectedCandidate?.courseCode === cand.course.courseCode &&
-                                it.selectedCandidate?.professor === cand.course.professor;
-                              return (
-                                <button
-                                  key={`${cand.course.courseCode}-${cIdx}`}
-                                  type="button"
-                                  onClick={() => handleSelectCandidate(it.id, cand.course)}
-                                  className={`w-full px-2.5 py-2 rounded-xl border text-left transition-colors smooth-tap flex items-center justify-between gap-2 ${
-                                    picked
-                                      ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                                      : 'bg-[#FAFAFA] border-[#E4E4E7] hover:border-[#111111] text-[#111111]'
-                                  }`}
-                                >
-                                  <div className="min-w-0">
-                                    <div className="text-[11.5px] font-bold truncate">
-                                      {cand.course.title}
-                                    </div>
-                                    <div
-                                      className={`text-[10px] truncate ${
-                                        picked ? 'text-[#E4E4E7]' : 'text-[#71717A]'
-                                      }`}
-                                    >
-                                      担当: {cand.course.professor} · {cand.course.campus} · {cand.course.room} · {cand.course.credits}単位 ({cand.course.courseCode})
-                                    </div>
-                                  </div>
-                                  <span
-                                    className={`text-[9.5px] font-bold shrink-0 px-1.5 py-0.5 rounded-full ${
+                        </div>
+
+                        {/* 1-Tap Disambiguation Card for Same-Name / Ambiguous Candidates */}
+                        {showCandidates && it.candidates.length > 0 && (
+                          <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
+                            <div className="text-[11px] font-bold text-[#111111]">
+                              {dayLabel}曜{it.editedPeriod}限『{it.extracted.rawTitle}』の担当教員・クラスを選択してください
+                            </div>
+                            <div className="space-y-1">
+                              {it.candidates.slice(0, 5).map((cand, cIdx) => {
+                                const picked =
+                                  it.selectedCandidate?.courseCode === cand.course.courseCode &&
+                                  it.selectedCandidate?.professor === cand.course.professor;
+                                return (
+                                  <button
+                                    key={`${cand.course.courseCode}-${cIdx}`}
+                                    type="button"
+                                    onClick={() => handleSelectCandidate(it.id, cand.course)}
+                                    className={`w-full px-2.5 py-2 rounded-xl border text-left transition-colors smooth-tap flex items-center justify-between gap-2 ${
                                       picked
-                                        ? 'bg-[#FFFFFF]/15 text-[#FFFFFF]'
-                                        : 'bg-[#FFFFFF] border border-[#E4E4E7] text-[#52525B]'
+                                        ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                                        : 'bg-[#FAFAFA] border-[#E4E4E7] hover:border-[#111111] text-[#111111]'
                                     }`}
                                   >
-                                    {picked ? '選択中 ✓' : `一致 ${Math.round(cand.score * 100)}%`}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Inline Quick Syllabus Search (links course without losing scan state) */}
-                      {showInlineSearch && (
-                        <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <input
-                              value={inlineSearchQuery}
-                              onChange={(e) => setInlineSearchQuery(e.target.value)}
-                              placeholder="講義名・教員名・科目コードで検索"
-                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-[11.5px] focus:outline-none focus:border-[#111111]"
-                            />
-                            {onOpenCourseSearch && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onClose();
-                                  onOpenCourseSearch(inlineSearchQuery || it.editedName);
-                                }}
-                                className="text-[10px] font-bold text-[#52525B] underline shrink-0"
-                              >
-                                詳細検索
-                              </button>
-                            )}
-                          </div>
-                          {inlineSearchResults.length === 0 ? (
-                            <div className="text-[10.5px] text-[#71717A] py-1">
-                              一致するシラバスが見つかりませんでした。下の編集欄でそのまま登録できます。
+                                    <div className="min-w-0">
+                                      <div className="text-[11.5px] font-bold truncate">
+                                        {cand.course.title}
+                                      </div>
+                                      <div
+                                        className={`text-[10px] truncate ${
+                                          picked ? 'text-[#E4E4E7]' : 'text-[#71717A]'
+                                        }`}
+                                      >
+                                        担当: {cand.course.professor} · {cand.course.campus} · {cand.course.room} · {cand.course.credits}単位 ({cand.course.courseCode})
+                                      </div>
+                                    </div>
+                                    <span
+                                      className={`text-[9.5px] font-bold shrink-0 px-1.5 py-0.5 rounded-full ${
+                                        picked
+                                          ? 'bg-[#FFFFFF]/15 text-[#FFFFFF]'
+                                          : 'bg-[#FFFFFF] border border-[#E4E4E7] text-[#52525B]'
+                                      }`}
+                                    >
+                                      {picked ? '選択中 ✓' : `一致 ${Math.round(cand.score * 100)}%`}
+                                    </span>
+                                  </button>
+                                );
+                              })}
                             </div>
-                          ) : (
-                            <div className="space-y-1 max-h-[150px] overflow-y-auto no-scrollbar">
-                              {inlineSearchResults.map((cand, sIdx) => (
+                          </div>
+                        )}
+
+                        {/* Inline Quick Syllabus Search (links course without losing scan state) */}
+                        {showInlineSearch && (
+                          <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <input
+                                value={inlineSearchQuery}
+                                onChange={(e) => setInlineSearchQuery(e.target.value)}
+                                placeholder="講義名・教員名・科目コードで検索"
+                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-[11.5px] focus:outline-none focus:border-[#111111]"
+                              />
+                              {onOpenCourseSearch && (
                                 <button
-                                  key={`quick-${cand.courseCode}-${sIdx}`}
                                   type="button"
                                   onClick={() => {
-                                    handleSelectCandidate(it.id, cand);
-                                    setSearchingItemId(null);
+                                    onClose();
+                                    onOpenCourseSearch(inlineSearchQuery || it.editedName);
                                   }}
-                                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-left smooth-tap"
+                                  className="text-[10px] font-bold text-[#52525B] underline shrink-0"
                                 >
-                                  <div className="text-[11px] font-bold text-[#111111] truncate">
-                                    {cand.title}
-                                  </div>
-                                  <div className="text-[9.5px] text-[#71717A] truncate">
-                                    {cand.professor} · {DAY_LABELS_WITH_SAT[cand.day] ?? '月'}{cand.period}限 · {cand.room} · {cand.credits}単位 ({cand.courseCode})
-                                  </div>
+                                  詳細検索
                                 </button>
-                              ))}
+                              )}
                             </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Direct Inline Edit Grid (shown on toggle or for unmatched items) */}
-                      {showEditForm && (
-                        <div className="space-y-1.5 pt-1 border-t border-[#E4E4E7]">
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              value={it.editedName}
-                              onChange={(e) => patchReviewItem(it.id, { editedName: e.target.value })}
-                              placeholder="講義名"
-                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                            />
-                            <select
-                              value={it.editedDay}
-                              onChange={(e) =>
-                                patchReviewItem(it.id, { editedDay: Number(e.target.value) })
-                              }
-                              aria-label="曜日"
-                              className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
-                            >
-                              {DAY_LABELS_WITH_SAT.map((d, di) => (
-                                <option key={d} value={di}>
-                                  {d}
-                                </option>
-                              ))}
-                            </select>
-                            <select
-                              value={it.editedPeriod}
-                              onChange={(e) =>
-                                patchReviewItem(it.id, { editedPeriod: Number(e.target.value) })
-                              }
-                              aria-label="時限"
-                              className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
-                            >
-                              {[1, 2, 3, 4, 5, 6].map((p) => (
-                                <option key={p} value={p}>
-                                  {p}限
-                                </option>
-                              ))}
-                            </select>
+                            {inlineSearchResults.length === 0 ? (
+                              <div className="text-[10.5px] text-[#71717A] py-1">
+                                一致するシラバスが見つかりませんでした。下の編集欄でそのまま登録できます。
+                              </div>
+                            ) : (
+                              <div className="space-y-1 max-h-[150px] overflow-y-auto no-scrollbar">
+                                {inlineSearchResults.map((cand, sIdx) => (
+                                  <button
+                                    key={`quick-${cand.courseCode}-${sIdx}`}
+                                    type="button"
+                                    onClick={() => {
+                                      handleSelectCandidate(it.id, cand);
+                                      setSearchingItemId(null);
+                                    }}
+                                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-left smooth-tap"
+                                  >
+                                    <div className="text-[11px] font-bold text-[#111111] truncate">
+                                      {cand.title}
+                                    </div>
+                                    <div className="text-[9.5px] text-[#71717A] truncate">
+                                      {cand.professor} · {DAY_LABELS_WITH_SAT[cand.day] ?? '月'}{cand.period}限 · {cand.room} · {cand.credits}単位 ({cand.courseCode})
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
+                        )}
 
-                          <div className="grid grid-cols-3 gap-1.5 text-[10.5px]">
-                            <input
-                              value={it.editedProf}
-                              onChange={(e) => patchReviewItem(it.id, { editedProf: e.target.value })}
-                              placeholder="担当教員"
-                              className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
-                            />
-                            <input
-                              value={it.editedRoom}
-                              onChange={(e) => patchReviewItem(it.id, { editedRoom: e.target.value })}
-                              placeholder="教室"
-                              className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
-                            />
-                            <select
-                              value={it.editedCategory}
-                              onChange={(e) =>
-                                patchReviewItem(it.id, {
-                                  editedCategory: e.target.value as CourseCategory,
-                                })
-                              }
-                              aria-label="科目区分"
-                              className="px-1.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
-                            >
-                              {COURSE_CATEGORIES.map((cat) => (
-                                <option key={cat} value={cat}>
-                                  {cat}
-                                </option>
-                              ))}
-                            </select>
+                        {/* Direct Inline Edit Grid (shown on toggle or for unmatched items) */}
+                        {showEditForm && (
+                          <div className="space-y-1.5 pt-1 border-t border-[#E4E4E7]">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                value={it.editedName}
+                                onChange={(e) => patchReviewItem(it.id, { editedName: e.target.value })}
+                                placeholder="講義名"
+                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                              />
+                              <select
+                                value={it.editedDay}
+                                onChange={(e) =>
+                                  patchReviewItem(it.id, { editedDay: Number(e.target.value) })
+                                }
+                                aria-label="曜日"
+                                className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
+                              >
+                                {DAY_LABELS_WITH_SAT.map((d, di) => (
+                                  <option key={d} value={di}>
+                                    {d}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                value={it.editedPeriod}
+                                onChange={(e) =>
+                                  patchReviewItem(it.id, { editedPeriod: Number(e.target.value) })
+                                }
+                                aria-label="時限"
+                                className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
+                              >
+                                {[1, 2, 3, 4, 5, 6].map((p) => (
+                                  <option key={p} value={p}>
+                                    {p}限
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-1.5 text-[10.5px]">
+                              <input
+                                value={it.editedProf}
+                                onChange={(e) => patchReviewItem(it.id, { editedProf: e.target.value })}
+                                placeholder="担当教員"
+                                className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                              />
+                              <input
+                                value={it.editedRoom}
+                                onChange={(e) => patchReviewItem(it.id, { editedRoom: e.target.value })}
+                                placeholder="教室"
+                                className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                              />
+                              <select
+                                value={it.editedCategory}
+                                onChange={(e) =>
+                                  patchReviewItem(it.id, {
+                                    editedCategory: e.target.value as CourseCategory,
+                                  })
+                                }
+                                aria-label="科目区分"
+                                className="px-1.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                              >
+                                {COURSE_CATEGORIES.map((cat) => (
+                                  <option key={cat} value={cat}>
+                                    {cat}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
                           </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {reviewItems.length > 0 && (
+              <div className="pt-2.5 border-t border-[#E4E4E7] shrink-0 space-y-2">
+                <div className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#52525B] leading-snug">
+                  登録確定すると現在の Plan {activePlan}（
+                  {existingCourseCount > 0 ? `既存 ${existingCourseCount}科目` : '現在の登録講義'}
+                  ）を削除し、上の {summary.includedCount}科目で一括更新します。他のプランには影響しません。
+                </div>
+                <button
+                  type="button"
+                  data-tutorial-target="tutorial-import-apply-btn"
+                  disabled={summary.includedCount === 0 || busy}
+                  onClick={handleConfirmReplaceTimetable}
+                  className="w-full py-3 rounded-2xl bg-[#111111] disabled:bg-[#E4E4E7] disabled:text-[#71717A] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                >
+                  現在の時間割を削除して新しい時間割を登録する（{summary.includedCount}件）
+                </button>
               </div>
             )}
           </div>
 
-          {reviewItems.length > 0 && (
-            <div className="pt-2.5 border-t border-[#E4E4E7] shrink-0 space-y-2">
-              <div className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#52525B] leading-snug">
-                登録確定すると現在の Plan {activePlan}（
-                {existingCourseCount > 0 ? `既存 ${existingCourseCount}科目` : '現在の登録講義'}
-                ）を削除し、上の {summary.includedCount}科目で一括更新します。他のプランには影響しません。
-              </div>
-              <button
-                type="button"
-                data-tutorial-target="tutorial-import-apply-btn"
-                disabled={summary.includedCount === 0 || busy}
-                onClick={handleConfirmReplaceTimetable}
-                className="w-full py-3 rounded-2xl bg-[#111111] disabled:bg-[#E4E4E7] disabled:text-[#71717A] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
-              >
-                現在の時間割を削除して新しい時間割を登録する（{summary.includedCount}件）
-              </button>
-            </div>
+          {sheetState === 'default' && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -left-[1px] -right-[1px] top-full h-[280px] bg-[#FFFFFF] border-x border-[#E4E4E7]"
+            />
           )}
         </div>
       </div>

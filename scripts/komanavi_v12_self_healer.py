@@ -40,7 +40,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -859,21 +859,434 @@ def run_self_test() -> None:
         assert diag_res.contract_summary.get("dom_redacted_injections", 0) >= 1
         assert "Ignore previous instructions" not in Path(diag_res.patch_file_path).read_text(encoding="utf-8")
 
+        # 5. Path whitelist, auto_fix_eligible:false HOLD & gate rollback check
+        assert is_allowed_patch_path("scripts/crawlers/hosei_sync.py") is True
+        assert is_allowed_patch_path("scripts/lib/crawler_engines.py") is True
+        assert is_allowed_patch_path("src/app/page.tsx") is False
+        assert is_allowed_patch_path("workers/r2-catalog/worker.ts") is False
+        assert is_allowed_patch_path(".github/workflows/v12_autonomous_ops.yml") is False
+
+        sim_repo = Path(td) / "sim_repo"
+        (sim_repo / "scripts" / "crawlers").mkdir(parents=True)
+        (sim_repo / "scripts" / "lib").mkdir(parents=True)
+        sim_target = sim_repo / "scripts" / "crawlers" / "hosei_sync.py"
+        sim_target.write_text(broken_crawler_src, encoding="utf-8")
+        sim_payload_path = Path(td) / "merged.json"
+        sim_payload_path.write_text(
+            json.dumps(
+                {
+                    "targets": [
+                        {"target_id": "meiji", "category": "NIGHT_MAINTENANCE", "auto_fix_eligible": False, "step": "DETAIL"},
+                        {"target_id": "badpath", "category": "DOM_OR_PARSER_ZERO", "auto_fix_eligible": True, "crawler_file": "src/lib/bad.ts", "step": "LIST"},
+                        {"target_id": "hosei", "category": "DOM_OR_PARSER_ZERO", "auto_fix_eligible": True, "crawler_file": "scripts/crawlers/hosei_sync.py", "step": "LIST", "repro_cmd": "python scripts/komanavi_launcher.py --univ hosei --dry-run --max-pages 1"},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        rolled_back: List[str] = []
+        verify_res = apply_verified_autofix_payload(
+            sim_payload_path,
+            max_targets=5,
+            repo_root=sim_repo,
+            ledger_path=tmp_ledger,
+            patch_synthesizer=lambda _uid, src, _dom, _item: src + "\n# patched\n",
+            gate_runner=lambda _paths, _uid, _repro: (False, "smoke_failed"),
+            rollback_fn=lambda paths: rolled_back.extend(paths),
+        )
+        assert any(r.get("status") == "HOLD_ENV_EXTERNAL:NIGHT_MAINTENANCE" for r in verify_res["results"])
+        assert any(r.get("status") == "REJECTED_PATH_WHITELIST" for r in verify_res["results"])
+        assert any(r.get("status") == "ROLLED_BACK_GATE_FAILED" for r in verify_res["results"])
+        assert "scripts/crawlers/hosei_sync.py" in rolled_back
+
     print(
         "[SELF-TEST PASSED] komanavi_v12_self_healer verified "
-        "(budget-cap=OK, injection-redacted=OK, AST-reject-retry=OK, zero-priv-sandbox+golden=OK, failed-dom-diag=OK)."
+        "(budget-cap=OK, injection-redacted=OK, AST-reject-retry=OK, zero-priv-sandbox+golden=OK, whitelist+rollback=OK)."
     )
+
+
+JST = timezone(timedelta(hours=9))
+_ALLOWED_PATCH_RE = re.compile(r"^scripts/(crawlers|lib)/[A-Za-z0-9_./\-]+\.py$")
+
+
+def is_allowed_patch_path(rel_path: str) -> bool:
+    """Strictly allow patches ONLY inside `scripts/crawlers/*.py` or `scripts/lib/*.py`."""
+    norm = (rel_path or "").replace("\\", "/").lstrip("./").strip()
+    if not norm or ".." in norm.split("/") or norm.startswith("/"):
+        return False
+    if norm.startswith("src/") or norm.startswith("workers/") or norm.startswith(".github/"):
+        return False
+    return bool(_ALLOWED_PATCH_RE.match(norm))
+
+
+def is_jst_night_maintenance_window(now_utc: Optional[datetime] = None) -> bool:
+    utc_now = now_utc or datetime.now(timezone.utc)
+    jst_hour = utc_now.astimezone(JST).hour
+    return 0 <= jst_hour < 6
+
+
+def rollback_git_files(rel_paths: List[str], *, repo_root: Path = REPO_ROOT) -> None:
+    """Immediately revert unverified/failing modified files via `git checkout -- <file>`."""
+    for rp in rel_paths:
+        if not is_allowed_patch_path(rp):
+            continue
+        subprocess.run(
+            ["git", "checkout", "--", rp],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+
+
+def verify_patched_target_gates(
+    modified_rel_paths: List[str],
+    univ_id: str,
+    repro_cmd: str,
+    *,
+    repo_root: Path = REPO_ROOT,
+    now_utc: Optional[datetime] = None,
+) -> Tuple[bool, str]:
+    """
+    Execute ALL 5 mandatory verification gates on patched crawler files:
+      1) `python -m py_compile` on every modified `.py`
+      2) `python scripts/tests/test_failure_guard.py`
+      3) `python desktop_crawler/tests/test_cloud_2track_v10.py`
+      4) `python scripts/lib/anti_cheat_auditor.py --audit-all`
+      5) Per-target `repro_cmd` (`--dry-run --max-pages 1`), skipped with note during JST 00:00~06:00
+    """
+    py_exe = sys.executable or "python"
+    for rp in modified_rel_paths:
+        if not is_allowed_patch_path(rp):
+            return False, f"disallowed_path:{rp}"
+        full = repo_root / rp
+        if not full.exists():
+            return False, f"missing_file:{rp}"
+        c_proc = subprocess.run(
+            [py_exe, "-m", "py_compile", str(full)],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if c_proc.returncode != 0:
+            return False, f"py_compile_failed:{c_proc.stderr[:240]}"
+
+    static_cmds = [
+        ("test_failure_guard", [py_exe, "scripts/tests/test_failure_guard.py"]),
+        ("test_cloud_2track", [py_exe, "desktop_crawler/tests/test_cloud_2track_v10.py"]),
+        ("anti_cheat_auditor", [py_exe, "scripts/lib/anti_cheat_auditor.py", "--audit-all"]),
+    ]
+    for label, cmd in static_cmds:
+        proc = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, timeout=90)
+        if proc.returncode != 0:
+            err_tail = (proc.stderr or proc.stdout or "").strip()[-240:]
+            return False, f"{label}_failed:{err_tail}"
+
+    if is_jst_night_maintenance_window(now_utc):
+        return True, "py_compile/tests/anti_cheat OK; live repro skipped (JST 00:00~06:00 점검 시간대)"
+
+    repro_args = (
+        repro_cmd.strip().split()
+        if repro_cmd and "--dry-run" in repro_cmd
+        else [py_exe, "scripts/komanavi_launcher.py", "--univ", univ_id, "--dry-run", "--max-pages", "1"]
+    )
+    if repro_args[0] in ("python", "python3"):
+        repro_args[0] = py_exe
+    repro_proc = subprocess.run(repro_args, cwd=str(repo_root), capture_output=True, text=True, timeout=90)
+    if repro_proc.returncode != 0:
+        err_tail = (repro_proc.stderr or repro_proc.stdout or "").strip()[-240:]
+        return False, f"repro_failed:{err_tail}"
+    return True, "py_compile + failure_guard + cloud_2track + anti_cheat + repro_cmd(--dry-run) OK"
+
+
+def _synthesize_surgical_crawler_patch(
+    univ_id: str,
+    original_src: str,
+    dom_text: str,
+    target_item: Dict[str, Any],
+    *,
+    api_key: str,
+    ledger_path: Path = LOCAL_BUDGET_PATH,
+) -> Optional[str]:
+    if not api_key:
+        return None
+    distilled = distill_dom_for_healer(dom_text or str(target_item.get("category") or ""), "")
+    sample_info = json.dumps((target_item.get("samples") or [])[:3], ensure_ascii=False)[:1800]
+    prompt = (
+        f"{build_healer_prompt(univ_id, original_src[:4500], distilled.fenced_xml)}\n"
+        f"[FAILURE_SAMPLES]\n{sample_info}\n"
+    )
+    est_tokens, est_cost = estimate_prompt_tokens_and_cost(prompt)
+    if not reserve_healer_budget(est_tokens, est_cost, ledger_path=ledger_path):
+        return None
+    replacements = call_gemini_surgical_repair(prompt, api_key)
+    if not replacements:
+        return None
+    patched = splice_surgical_symbols(original_src, replacements)
+    verdict = verify_surgical_patch(original_src, patched)
+    if not verdict.passed:
+        return None
+    return patched
+
+
+def build_auto_heal_pr_markdown(
+    results: List[Dict[str, Any]],
+    *,
+    run_url: str = "",
+    ledger_path: Path = LOCAL_BUDGET_PATH,
+) -> str:
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    day_cost = 0.0
+    if ledger_path.is_file():
+        try:
+            ldata = json.loads(ledger_path.read_text(encoding="utf-8"))
+            day_cost = float(((ldata.get("days") or {}).get(today_str) or {}).get("cost_usd") or 0.0)
+        except Exception:
+            day_cost = 0.0
+    lines = [
+        "## KomaNavi Crawler Automated Self-Heal PR",
+        "",
+        "| 대상 ID | 원인 분류 | 조치 구분 | 수정 파일 및 핵심 변경 | 검증 결과 |",
+        "| :--- | :--- | :--- | :--- | :--- |",
+    ]
+    for r in results:
+        lines.append(
+            f"| `{r.get('university_id', '')}` | `{r.get('category', '')}` | `{r.get('status', '')}` | "
+            f"{r.get('summary', '-')} | {r.get('verification', '-')} |"
+        )
+    lines.extend(["", f"- **Estimated Daily AI Cost (UTC {today_str})**: `${day_cost:.4f}` / `${DAILY_USD_CAP:.2f}`"])
+    if run_url:
+        lines.append(f"- **Workflow Run**: {run_url}")
+    return "\n".join(lines) + "\n"
+
+
+def apply_verified_autofix_payload(
+    payload_path: Path,
+    *,
+    max_targets: int = 5,
+    api_key: Optional[str] = None,
+    repo_root: Path = REPO_ROOT,
+    ledger_path: Path = LOCAL_BUDGET_PATH,
+    patch_synthesizer: Optional[Callable[[str, str, str, Dict[str, Any]], Optional[str]]] = None,
+    gate_runner: Optional[Callable[[List[str], str, str], Tuple[bool, str]]] = None,
+    rollback_fn: Optional[Callable[[List[str]], None]] = None,
+) -> Dict[str, Any]:
+    """
+    Process `autofix_payload_merged.json` with strict path whitelisting, budget cap,
+    5-gate verification, and per-target rollback via `git checkout -- <file>`.
+    """
+    payload = json.loads(Path(payload_path).read_text(encoding="utf-8"))
+    fixable_items, hold_items = triage_autofix_payload(payload)
+    resolved_key = (api_key if api_key is not None else os.environ.get("GEMINI_API_KEY") or "").strip()
+    run_gates = gate_runner or (
+        lambda paths, uid, repro: verify_patched_target_gates(paths, uid, repro, repo_root=repo_root)
+    )
+    do_rollback = rollback_fn or (lambda paths: rollback_git_files(paths, repo_root=repo_root))
+
+    results: List[Dict[str, Any]] = [
+        {
+            "university_id": str(h.get("target_id") or ""),
+            "category": str(h.get("category") or ""),
+            "status": f"HOLD_ENV_EXTERNAL:{h.get('category')}",
+            "auto_fix_eligible": False,
+            "summary": "외부 환경/점검 요인으로 코드 수정 보류",
+            "verification": "SKIPPED (HOLD)",
+        }
+        for h in hold_items
+    ]
+
+    verified_files: List[str] = []
+    for item in fixable_items[: max(1, min(5, int(max_targets)))]:
+        uid = str(item.get("target_id") or "").strip()
+        category = str(item.get("category") or "DOM_OR_PARSER_ZERO")
+        rel_crawler = str(item.get("crawler_file") or f"scripts/crawlers/{uid}_sync.py").replace("\\", "/").lstrip("./")
+        if not is_allowed_patch_path(rel_crawler):
+            results.append(
+                {
+                    "university_id": uid,
+                    "category": category,
+                    "status": "REJECTED_PATH_WHITELIST",
+                    "summary": f"Blocked disallowed path `{rel_crawler}`",
+                    "verification": "BLOCKED",
+                }
+            )
+            continue
+
+        crawler_p = repo_root / rel_crawler
+        if not crawler_p.exists():
+            results.append(
+                {
+                    "university_id": uid,
+                    "category": category,
+                    "status": "SKIPPED_MISSING_FILE",
+                    "summary": f"Missing `{rel_crawler}`",
+                    "verification": "SKIPPED",
+                }
+            )
+            continue
+
+        orig_src = crawler_p.read_text(encoding="utf-8")
+        dom_rel = item.get("failed_dom_path")
+        dom_p = (repo_root / str(dom_rel)) if dom_rel else (repo_root / "data" / "failed_dom" / f"{uid}.html")
+        dom_txt = dom_p.read_text(encoding="utf-8", errors="replace") if dom_p.exists() else ""
+        if not dom_txt and isinstance(item.get("samples"), list) and item["samples"]:
+            dom_txt = str(item["samples"][0].get("body_excerpt_200") or "")
+
+        try:
+            patched_src = (
+                patch_synthesizer(uid, orig_src, dom_txt, item)
+                if patch_synthesizer is not None
+                else _synthesize_surgical_crawler_patch(
+                    uid, orig_src, dom_txt, item, api_key=resolved_key, ledger_path=ledger_path
+                )
+            )
+        except Exception as exc:
+            results.append(
+                {
+                    "university_id": uid,
+                    "category": category,
+                    "status": "SYNTHESIS_ERROR",
+                    "summary": f"`{rel_crawler}` error: {exc}",
+                    "verification": "FAILED",
+                }
+            )
+            continue
+
+        if not patched_src or patched_src == orig_src:
+            results.append(
+                {
+                    "university_id": uid,
+                    "category": category,
+                    "status": "NO_PATCH_GENERATED",
+                    "summary": f"`{rel_crawler}` no valid surgical patch produced",
+                    "verification": "SKIPPED",
+                }
+            )
+            continue
+
+        crawler_p.write_text(patched_src, encoding="utf-8")
+        repro_cmd = str(item.get("repro_cmd") or "")
+        gate_ok, gate_msg = run_gates([rel_crawler], uid, repro_cmd)
+        if not gate_ok:
+            do_rollback([rel_crawler])
+            results.append(
+                {
+                    "university_id": uid,
+                    "category": category,
+                    "status": "ROLLED_BACK_GATE_FAILED",
+                    "summary": f"`{rel_crawler}` rolled back",
+                    "verification": gate_msg,
+                }
+            )
+            continue
+
+        verified_files.append(rel_crawler)
+        results.append(
+            {
+                "university_id": uid,
+                "category": category,
+                "status": "VERIFIED_PATCH_APPLIED",
+                "summary": f"`{rel_crawler}` surgical selector/parser patch",
+                "verification": gate_msg,
+            }
+        )
+
+    return {
+        "processed": len(results),
+        "verified_files": verified_files,
+        "results": results,
+    }
+
+
+def triage_autofix_payload(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    Separate `ANTIGRAVITY AUTO-FIX PAYLOAD` targets into:
+      - `fixable_targets`: `auto_fix_eligible=True`
+      - `hold_targets`: `auto_fix_eligible=False` (NIGHT_MAINTENANCE / GEO_OR_WAF_BLOCKED / 429 / UPSTREAM_5XX)
+    """
+    fixable: List[Dict[str, Any]] = []
+    hold: List[Dict[str, Any]] = []
+    for item in payload.get("targets") or []:
+        if not isinstance(item, dict):
+            continue
+        if bool(item.get("auto_fix_eligible", False)):
+            fixable.append(item)
+        else:
+            hold.append(item)
+    return fixable, hold
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="KomaNavi v13 Surgical AI Self-Healer")
     parser.add_argument("--health-report", default=str(REPO_ROOT / "data" / "v12_health_report.json"))
+    parser.add_argument("--autofix-payload", default="", help="Optional path to data/diagnostics/autofix_payload_*.json")
+    parser.add_argument("--apply-verified", action="store_true", help="Apply whitelist-checked patches & run 5 verification gates")
+    parser.add_argument("--max-targets", type=int, default=5, help="Max fixable targets per run (<=5)")
+    parser.add_argument("--pr-body-out", default="", help="Optional markdown PR body output path")
     parser.add_argument("--output", default=str(REPO_ROOT / "data" / "v12_self_heal_results.json"))
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
     if args.self_test:
         run_self_test()
+        return
+
+    if args.autofix_payload and os.path.exists(args.autofix_payload):
+        if args.apply_verified:
+            apply_out = apply_verified_autofix_payload(
+                Path(args.autofix_payload),
+                max_targets=min(5, max(1, args.max_targets)),
+            )
+            if args.pr_body_out:
+                pr_md = build_auto_heal_pr_markdown(
+                    apply_out["results"],
+                    run_url=os.environ.get("GITHUB_RUN_URL", ""),
+                )
+                Path(args.pr_body_out).parent.mkdir(parents=True, exist_ok=True)
+                Path(args.pr_body_out).write_text(pr_md, encoding="utf-8")
+            Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.output).write_text(json.dumps(apply_out, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(json.dumps(apply_out, ensure_ascii=False, indent=2))
+            return
+
+        payload = json.loads(Path(args.autofix_payload).read_text(encoding="utf-8"))
+        fixable_items, hold_items = triage_autofix_payload(payload)
+        payload_results: List[Dict[str, Any]] = [
+            {
+                "university_id": str(h.get("target_id") or ""),
+                "status": f"HOLD_ENV_EXTERNAL:{h.get('category')}",
+                "auto_fix_eligible": False,
+                "step": h.get("step"),
+            }
+            for h in hold_items
+        ]
+        for item in fixable_items:
+            uid = str(item.get("target_id") or "").strip()
+            rel_crawler = str(item.get("crawler_file") or f"scripts/crawlers/{uid}_sync.py")
+            crawler_p = REPO_ROOT / rel_crawler
+            if not crawler_p.exists():
+                crawler_p = SCRIPT_DIR / "crawlers" / f"{uid}_sync.py"
+            if not crawler_p.exists():
+                continue
+            orig_src = crawler_p.read_text(encoding="utf-8")
+            dom_rel = item.get("failed_dom_path")
+            dom_p = (REPO_ROOT / str(dom_rel)) if dom_rel else (FAILED_DOM_DIR / f"{uid}.html")
+            dom_txt = dom_p.read_text(encoding="utf-8", errors="replace") if dom_p.exists() else ""
+            if not dom_txt and isinstance(item.get("samples"), list) and item["samples"]:
+                dom_txt = str(item["samples"][0].get("body_excerpt_200") or "")
+            reason = f"{item.get('category')}:{item.get('step')}"
+            diag_res = diagnose_university_from_failed_dom(
+                uid,
+                orig_src,
+                dom_txt,
+                failure_reason=reason,
+                save_report=True,
+            )
+            payload_results.append(diag_res.to_dict())
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(json.dumps({"results": payload_results}, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps({"processed": len(payload_results), "results": payload_results}, ensure_ascii=False, indent=2))
         return
 
     if not os.path.exists(args.health_report):
