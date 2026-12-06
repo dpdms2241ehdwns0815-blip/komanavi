@@ -80,6 +80,9 @@ ALLOWED_SURGICAL_SYMBOLS: FrozenSet[str] = frozenset(
         "UNIV_SPEC",
         "parse_list_page",
         "parse_detail_page",
+        "_campusmate_rows",
+        "_unipa_rows",
+        "_sit_courses",
     }
 )
 
@@ -322,9 +325,7 @@ def verify_surgical_patch(
         )
 
     if orig_protected != patched_protected:
-        violations.append(
-            "SYMBOL_BOUNDARY_VIOLATION: code outside {'UNIV_SPEC', 'parse_list_page', 'parse_detail_page'} was modified"
-        )
+        violations.append("SYMBOL_BOUNDARY_VIOLATION: code outside the permitted parser symbols was modified")
 
     modified_symbols: List[str] = []
     for sym in sorted(set(orig_syms.keys()) | set(patched_syms.keys())):

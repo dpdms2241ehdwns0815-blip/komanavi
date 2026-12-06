@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import type { KomaPhotoItem } from '@/types/komanavi';
 
 interface EditorialPhotoProps {
@@ -13,12 +14,14 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
   return (
     <div className="komanavi-photo-frame relative w-full h-full aspect-[4/5] bg-[#F4F4F5] overflow-hidden">
       {customUrl ? (
-        <img
+        <Image
           src={customUrl}
           alt={caption ?? 'プロフィール写真'}
+          fill
+          sizes="(min-width: 640px) 430px, 100vw"
           loading="lazy"
           decoding="async"
-          className="w-full h-full object-cover select-none"
+          className="object-cover select-none"
         />
       ) : null}
       {!customUrl && scene === 'matcha_film' && (

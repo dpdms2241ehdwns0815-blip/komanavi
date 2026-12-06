@@ -4,8 +4,8 @@ KomaNavi v11.0 [Batch 1] — Ritsumeikan University (`ritsumeikan`) Dedicated Cr
 ===================================================================================
 Target: https://syllabus.ritsumei.ac.jp/syllabus/s/?language=ja (Salesforce LWC SPA)
 Strategy:
-  - Faculty x Weekday matrix splitting to bypass Salesforce list pagination caps
-  - Opens up to 5 detail tabs concurrently via Playwright async API (`finally` teardown)
+  - Faculty-wide searches with weekday partitions for oversized results
+  - Opens up to four detail tabs concurrently via Playwright async API (`finally` teardown)
   - Extracts 100% full Japanese syllabus text + room + eval_breakdown
 """
 
@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -24,7 +25,8 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError, expect  # noqa: E402
 
 UNIV_ID = "ritsumeikan"
 ENGINE_NAME = "salesforce_spa"
@@ -44,7 +46,9 @@ _CAMPUS_MAP = {
 
 
 def parse_ritsumei_row(cells: List[str], year: str, fac_fallback: str) -> Optional[Dict[str, Any]]:
-    non_empty = [re.sub(r"\s+", " ", c).strip() for c in cells if c and c.strip()]
+    non_empty = [re.sub(r"\s+", " ", c).strip() for c in cells]
+    if non_empty and not non_empty[0]:
+        non_empty = non_empty[1:]  # Lightning inserts a leading selection cell.
     if len(non_empty) < 5 or non_empty[0] in ("授業科目名", "科目名") or "並び替え:" in non_empty[0]:
         return None
     m = _RE_CODE_TITLE.match(non_empty[0])
@@ -76,56 +80,67 @@ def parse_ritsumei_row(cells: List[str], year: str, fac_fallback: str) -> Option
     }
 
 
-async def _fetch_details_async(
-    context: Any,
-    page: Any,
-    courses: List[Dict[str, Any]],
-    concurrency: int = 5,
-    delay: float = 0.6,
-) -> int:
-    fetched = 0
-    for i in range(0, len(courses), concurrency):
-        batch = courses[i : i + concurrency]
-        opened: List[Tuple[Dict[str, Any], Any]] = []
-        for c in batch:
-            prev_n = len(context.pages)
-            loc = page.get_by_text(f"{c['course_code']}:", exact=False).first
-            if await loc.count() == 0:
-                continue
-            await loc.click()
-            for _ in range(14):
-                if len(context.pages) > prev_n:
-                    opened.append((c, context.pages[-1]))
-                    break
-                await asyncio.sleep(0.25)
 
-        async def _read_tab(course_obj: Dict[str, Any], tab: Any) -> bool:
+async def _fetch_details_async(context: Any, page: Any, courses: List[Dict[str, Any]], delay: float) -> int:
+    started_details = time.monotonic()
+    slots = asyncio.Semaphore(4)
+    click_lock = asyncio.Lock()
+    ready = re.compile(r"成績評価(?:方法)?|授業の概要|授業の到達目標|Grading|Course Overview", re.I)
+
+    async def fetch_one(course: Dict[str, Any]) -> bool:
+        async with slots:
+            tab = None
             try:
-                await tab.wait_for_load_state("domcontentloaded", timeout=20000)
-                body = ""
-                for _ in range(18):
-                    await asyncio.sleep(0.3)
-                    body = await tab.locator("body").inner_text()
-                    if "成績評価方法" in body or "授業の概要" in body or len(body) > 800:
-                        break
-                anchor = body.find("授業科目名")
-                if anchor != -1:
-                    body = body[anchor:]
-                cleaned = re.sub(r"\n{3,}", "\n\n", body).strip()
-                base.enrich_course_with_detail_text(course_obj, cleaned, detail_url=tab.url)
-                return len(cleaned) >= 200
-            except Exception:
+                code = re.escape(course["course_code"])
+                label = re.compile(rf"^{code}\s*[:：]")
+                link = page.get_by_role("link", name=label).first
+                href = await link.get_attribute("href", timeout=1500) if await link.count() else None
+                url = urllib.parse.urljoin(page.url, href) if href and not href.startswith(("#", "javascript:")) else None
+                if url and is_allowed_academic_url(url):
+                    tab = await context.new_page()
+                    result = await tab.goto(url, wait_until="domcontentloaded", timeout=12000)
+                    if result and result.status >= 400:
+                        return False
+                else:
+                    async with click_lock:
+                        trigger = page.get_by_text(label).first
+                        if not await trigger.count():
+                            return False
+                        async with page.expect_popup(timeout=6000) as popup:
+                            await trigger.click(timeout=6000)
+                        tab = await popup.value
+                await tab.wait_for_load_state("domcontentloaded", timeout=12000)
+                await tab.get_by_text(ready).first.wait_for(state="attached", timeout=12000)
+                text = await tab.locator("body").inner_text(timeout=8000)
+                start = text.find("授業科目名")
+                if start >= 0:
+                    text = text[start:]
+                if len(text.strip()) < 150:
+                    return False
+                base.enrich_course_with_detail_text(course, text, detail_url=tab.url)
+                if delay > 0:
+                    await asyncio.sleep(delay)
+                return True
+            except PlaywrightTimeoutError:
                 return False
             finally:
-                try:
+                if tab is not None and not tab.is_closed():
                     await tab.close()
-                except Exception:
-                    pass
 
-        results = await asyncio.gather(*(_read_tab(c, t) for c, t in opened))
-        fetched += sum(1 for ok in results if ok)
-        await asyncio.sleep(max(delay, 0.35))
-    return fetched
+    try:
+        return sum(await asyncio.gather(*(fetch_one(course) for course in courses)))
+    finally:
+        base.record_detail_elapsed(started_details)
+
+
+_READ_ROWS = """elements => {
+    const rows = [];
+    for (const row of elements) {
+        const cells = Array.from(row.querySelectorAll('th, td')).map(el => (el.innerText || '').trim());
+        if (cells.length >= 5) rows.push(cells);
+    }
+    return rows;
+}"""
 
 
 async def _crawl_async(
@@ -141,132 +156,120 @@ async def _crawl_async(
     page_limit = resolve_page_limit(max_pages)
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
-    details_done = 0
-
-    browser = None
-    context = None
-    try:
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
-            context = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1200})
-            await context.route(
-                "**/*",
-                lambda r: r.abort() if r.request.resource_type in BLOCKED_RESOURCE_TYPES else r.continue_(),
-            )
+    details_attempted = 0
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        try:
+            context = await browser.new_context(locale="ja-JP")
             page = await context.new_page()
-            resp = await page.goto(ENTRY_URL, wait_until="networkidle", timeout=60000)
-            diag["http_status"] = resp.status if resp else None
-            diag["final_url"] = page.url
-            await asyncio.sleep(2.0)
 
-            for sel in await page.locator("select").all():
-                opts = [o.strip() for o in await sel.locator("option").all_inner_texts()]
-                if "50" in opts:
-                    await sel.select_option(label="50")
+            async def guard_route(route: Any) -> None:
+                req = route.request
+                # Lightning's search controls need their layout CSS to receive pointer events.
+                block_detail_css = req.resource_type == "stylesheet" and req.frame.page != page
+                if req.resource_type in {"image", "font", "media"} or block_detail_css or (
+                    req.is_navigation_request() and not is_allowed_academic_url(req.url)
+                ):
+                    await route.abort()
+                else:
+                    await route.continue_()
 
-            combos = page.locator("button[role='combobox']")
-            fac_combo = None
-            for i in range(await combos.count()):
-                txt = (await combos.nth(i).inner_text()).strip()
-                if "すべて" in txt:
-                    fac_combo = combos.nth(i)
-                    break
-            if fac_combo is None:
+            await context.route("**/*", guard_route)
+            page.set_default_timeout(12000)
+            response = await page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
+            diag.update(http_status=response.status if response else None, final_url=page.url)
+            if response and response.status >= 400:
                 diag["body_snippet"] = (await page.locator("body").inner_text())[:500]
                 return [], diag
 
-            await fac_combo.click()
-            await asyncio.sleep(0.6)
-            faculties = [
-                re.sub(r"\s+", " ", t).strip()
-                for t in await page.locator("lightning-base-combobox-item, [role='option']").all_inner_texts()
-                if t.strip() and t.strip() != "すべて"
-            ]
+            search = page.get_by_role("button", name="検索", exact=True).first
+            await search.wait_for(timeout=20000)
+            faculty_select = page.locator("button[aria-label='学部・研究科']").first
+            year_select = page.locator("button[aria-label='年度']").first
+            options = page.locator("lightning-base-combobox-item:visible, [role='option']:visible")
+
+            async def open_options(button: Any) -> None:
+                if await button.get_attribute("aria-expanded") != "true":
+                    await button.click()
+
+            async def choose_option(button: Any, label: str) -> None:
+                await open_options(button)
+                choice = options.filter(has_text=re.compile(rf"^\s*{re.escape(label)}\s*$")).first
+                await choice.click(timeout=12000)
+
+            await open_options(faculty_select)
+            await options.first.wait_for(timeout=12000)
+            faculties = list(dict.fromkeys(text.strip() for text in await options.all_inner_texts()
+                                          if text.strip() and text.strip() != "すべて"))
             await page.keyboard.press("Escape")
-
-            targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
-            weekdays = ALL_WEEKDAYS[:1] if (max_faculties == 1 and max_pages == 1) else ALL_WEEKDAYS
-
+            targets = faculties[:max_faculties] if max_faculties else faculties
+            overflow = page.get_by_text("検索結果が多すぎるため、表示できません。", exact=True).first
+            empty = page.get_by_text(re.compile(r"該当.*ありません|検索結果がありません|検索結果なし")).first
+            rows = page.locator("table tbody tr, tr[data-row-key-value]").filter(has=page.locator("td"))
             first = True
-            for fac in targets:
-                for day_lbl in weekdays:
-                    if not first:
-                        cb = page.get_by_role("button", name="クリア")
-                        if await cb.count() > 0:
-                            await cb.first.click()
-                            await asyncio.sleep(0.5)
-                    first = False
 
-                    await fac_combo.click()
-                    await asyncio.sleep(0.5)
-                    await page.locator("lightning-base-combobox-item, [role='option']").filter(has_text=fac).first.click()
-                    await page.get_by_text(day_lbl, exact=True).first.click()
-                    await page.get_by_role("button", name="検索").first.click()
+            async def collect_partition(faculty: str, weekday: Optional[str]) -> bool:
+                nonlocal first, details_attempted
+                if not first:
+                    await page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
+                    await search.wait_for(timeout=20000)
+                first = False
+                if (await year_select.inner_text()).strip() != str(year):
+                    await choose_option(year_select, str(year))
+                await choose_option(faculty_select, faculty)
+                if weekday:
+                    await page.get_by_text(weekday, exact=True).first.click()
+                await search.click()
+                await rows.first.or_(overflow).or_(empty).first.wait_for(timeout=18000)
+                body = await page.locator("body").inner_text()
+                # Include shadow DOM counters via their visible text while retaining the initial HTML.
+                base.observe_list_page((await page.content()) + "\n" + body, page.url, method="POST",
+                                       params={"year": year}, global_total=False)
+                if await overflow.is_visible():
+                    return False
+                expected = base.parse_site_reported_total(body)
+                seen = set()
+                for number in range(1, page_limit + 1):
+                    result_cells = await rows.evaluate_all(_READ_ROWS)
+                    courses = [c for cells in result_cells if (c := parse_ritsumei_row(cells, year, faculty))]
+                    fresh = {c["course_code"] for c in courses} - seen
+                    if not fresh:
+                        break
+                    seen.update(fresh)
+                    diag["pages_crawled"] += 1
+                    batch = []
+                    for course in courses:
+                        code = course["course_code"]
+                        if code not in collected:
+                            collected[code] = course
+                            if code not in existing_codes:
+                                batch.append(course)
+                    if max_details:
+                        batch = batch[:max(0, max_details - details_attempted)]
+                    if batch:
+                        await _fetch_details_async(context, page, batch, delay)
+                        details_attempted += len(batch)
+                    next_page = page.get_by_role("button", name="次へ").first
+                    if number >= page_limit or not await next_page.count() or await next_page.is_disabled():
+                        break
+                    first_course_cell = rows.first.locator("th, td").filter(has_text=re.compile(r"\S")).first
+                    old_first = await first_course_cell.inner_text()
+                    await next_page.click()
+                    await expect(first_course_cell).not_to_have_text(old_first, timeout=12000)
+                return expected is None or len(seen) >= expected
 
-                    for _ in range(40):
-                        await asyncio.sleep(0.5)
-                        body = await page.locator("body").inner_text()
-                        if re.search(r"全\s*\d+\s*件", body) or "検索結果が多すぎるため" in body or "ありません" in body:
-                            await asyncio.sleep(0.5)
-                            break
-
-                    prev_codes: Optional[frozenset] = None
-                    repeat_cnt = 0
-                    for pg in range(1, page_limit + 1):
-                        diag["pages_crawled"] += 1
-                        raw_rows = await page.evaluate(
-                            """() => {
-                                const out = [];
-                                function walk(root) {
-                                    for (const tr of root.querySelectorAll('table tbody tr, tr[data-row-key-value]')) {
-                                        const cells = Array.from(tr.querySelectorAll('th, td')).map(e => (e.innerText || '').trim());
-                                        if (cells.length >= 5) out.push(cells);
-                                    }
-                                    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot);
-                                }
-                                walk(document); return out;
-                            }"""
-                        )
-                        page_courses: List[Dict[str, Any]] = []
-                        cur_codes = []
-                        for cells in raw_rows:
-                            c = parse_ritsumei_row(cells, year, fac)
-                            if c:
-                                cur_codes.append(c["course_code"])
-                                if c["course_code"] not in collected:
-                                    collected[c["course_code"]] = c
-                                    if not (existing_codes and c["course_code"] in existing_codes):
-                                        if max_details <= 0 or details_done + len(page_courses) < max_details:
-                                            page_courses.append(c)
-                        cur_set = frozenset(cur_codes)
-                        if not cur_set:
-                            break
-                        if prev_codes is not None and cur_set == prev_codes:
-                            repeat_cnt += 1
-                            if repeat_cnt >= 2:
-                                break
-                        else:
-                            repeat_cnt = 0
-                            prev_codes = cur_set
-
-                        if page_courses:
-                            details_done += await _fetch_details_async(context, page, page_courses, concurrency=5, delay=delay)
-                        if max_details > 0 and details_done >= max_details:
-                            break
-
-                        nxt = page.get_by_role("button", name="次へ")
-                        if pg >= page_limit or await nxt.count() == 0 or await nxt.first.is_disabled():
-                            break
-                        await nxt.first.click()
-                        await asyncio.sleep(1.2)
+            for faculty in targets:
+                covers_faculty = await collect_partition(faculty, None)
+                if not covers_faculty:
+                    weekdays = [day for day in ALL_WEEKDAYS + ["集中", "その他"]
+                                if await page.get_by_text(day, exact=True).count()]
+                    if max_pages:
+                        weekdays = weekdays[:1]
+                    for weekday in weekdays:
+                        await collect_partition(faculty, weekday)
             diag["body_snippet"] = (await page.locator("body").inner_text())[:500]
-    finally:
-        for obj in (context, browser):
-            if obj is not None:
-                try:
-                    await obj.close()
-                except Exception:
-                    pass
+        finally:
+            await browser.close()
 
     return list(collected.values()), diag
 
@@ -294,7 +297,7 @@ def crawl_courses(
 
 def run_self_test() -> None:
     row = parse_ritsumei_row(
-        ["11849:専門演習Ⅰ(A1)", "法学部", "春セメスター", "月4", "衣笠", "吉原 雅人", "日本語", "2"],
+        ["", "11849:専門演習Ⅰ(A1)", "法学部", "春セメスター", "月4", "衣笠", "吉原 雅人", "日本語", "2"],
         "2026",
         "法学部",
     )

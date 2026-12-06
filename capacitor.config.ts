@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'コマナビ',
   webDir: 'out',
   ios: {
-    contentInset: 'automatic',
+    contentInset: 'never',
     allowsLinkPreview: false,
   },
   android: {

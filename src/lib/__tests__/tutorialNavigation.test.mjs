@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { getTutorialChapterDirection } from '../tutorialTransitionMachine.ts';
+
+test('tutorial chapter effect follows the actual chapter even while the step stays the same', () => {
+  assert.equal(getTutorialChapterDirection(undefined, 0), null);
+  assert.equal(getTutorialChapterDirection(1, 1), null);
+  assert.equal(getTutorialChapterDirection(0, 4), 'forward');
+  assert.equal(getTutorialChapterDirection(4, 1), 'back');
+
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const coach = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
+  assert.match(page, /<TutorialLiveCoachHud[\s\S]*?chapterIdx=\{activeChapter\}/);
+  assert.match(coach, /getTutorialChapterDirection\(previousChapterRef\.current, chapterIdx\)/);
+  assert.match(coach, /className="absolute inset-0 pointer-events-none tutorial-chapter-transition"/);
+});
+
+test('signup and replay share the mounted intro while device prompts wait for it to close', () => {
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  assert.match(page, /onComplete=\{\(\) => \{\s*setOnboarded\(true\);\s*requestTutorialIntro\('signup'\)/);
+  assert.match(page, /onReplayTutorial=\{\(\) => requestTutorialIntro\('manual'\)\}/);
+  assert.match(page, /if \(!onboarded \|\| !hydrated \|\| !tutorialIntroPending\) return;\s*const frame = window\.requestAnimationFrame/);
+  assert.match(page, /if \(!onboarded \|\| tutorialIntroPending \|\| showTutorial \|\| tutorialLiveActive \|\| !isAdsEnabled\(\)\) return;/);
+});
+
+test('tutorial timetable recovery opens the local course without persisting practice actions', () => {
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
+  assert.match(page, /if \(!tutorialLiveRef\.current && sessionUserId && remotePlanId\) \{\s*void addRemoteTimetableCourse/);
+  assert.match(page, /if \(!tutorialLiveRef\.current && sessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void updateRemoteTimetableCourse/);
+  assert.match(page, /if \(!tutorialLiveRef\.current && sessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void deleteRemoteTimetableCourse/);
+  assert.match(timetable, /const courseId = current\.onAddCourse\([\s\S]*?setDetailCourseId\(courseId\)/);
+});

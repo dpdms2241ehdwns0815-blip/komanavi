@@ -32,15 +32,198 @@ from lib.failure_guard import (  # noqa: E402
     FAIL_URL_OR_PARAM_ERROR,
     CircuitBreakerTripped,
     FailureGuard,
+    build_autofix_payload,
     classify_failure,
     emit_autofix_outputs,
     mask_sensitive_text,
 )
+from lib.completeness_oracle import (  # noqa: E402
+    CompletenessOracle, DETAIL_INCOMPLETE_RATIO, PARTIAL_TIME_BUDGET,
+    UNDER_CRAWL_THRESHOLD, parse_site_reported_total,
+)
 from lib.r2_direct_store import (  # noqa: E402
     R2Config,
     R2SigV4Client,
+    R2DirectChunkFlusher,
+    fetch_published_count_metadata,
+    load_r2_university_index,
     publish_r2_university_catalog,
 )
+
+
+class TestCompletenessOracle(unittest.TestCase):
+    def test_total_parser_and_priority(self):
+        for html in (
+            "総件数：１，２５０件", "検索結果 <b>1,250</b>件", "該当件数 1,250件",
+            "全 1,250 件", "Total items: 1,250", "Showing 1–10 of 1,250",
+        ):
+            with self.subTest(html=html):
+                self.assertEqual(parse_site_reported_total(html), 1250)
+        self.assertIsNone(parse_site_reported_total("<p>Page 1 of 20 pages</p>"))
+        oracle = CompletenessOracle({"existing": {"override_min_courses": 120, "years": {
+            "2026": {"high_water_count": 2400}}}})
+        stats = dict(discovered=1000, crawled=1000, detail_completed=1000)
+        by_site = oracle.evaluate("existing", "2026", "B", site_reported_total=1250, **stats)
+        self.assertEqual((by_site.min_expected_courses, by_site.failure_categories), (1125, (UNDER_CRAWL_THRESHOLD,)))
+        self.assertEqual(oracle.evaluate("existing", "2026", "B", **stats).min_expected_courses, 2040)
+        self.assertEqual(oracle.evaluate("existing", "2027", "B", **stats).min_expected_courses, 120)
+
+    def test_unregistered_coverage_and_detail_boundary(self):
+        oracle = CompletenessOracle({})
+        result = oracle.evaluate("future_university", "2027", "A", discovered=2800,
+                                 crawled=2600, detail_completed=2600)
+        self.assertEqual(result.min_expected_courses, 2500)
+        self.assertEqual(result.failure_categories, (PARTIAL_TIME_BUDGET, DETAIL_INCOMPLETE_RATIO))
+        just_complete = oracle.evaluate("future_university", "2027", "B", discovered=1000,
+                                        crawled=1000, detail_completed=950)
+        self.assertEqual(just_complete.failure_categories, ())
+        timed_out = oracle.evaluate("future_university", "2027", "B", discovered=1000,
+                                    crawled=1000, detail_completed=1000, timed_out=True)
+        self.assertEqual(timed_out.failure_categories, (PARTIAL_TIME_BUDGET,))
+
+    def test_configured_maintenance_overrides_200_failures(self):
+        now = lambda: datetime(2026, 12, 5, 21, 30, tzinfo=timezone.utc)  # 06:30 JST
+        guard = FailureGuard(target_id="tohokugakuin", now_fn=now)
+        guard.record_failure(http_status=200, failure_category=UNDER_CRAWL_THRESHOLD)
+        report = guard.to_diagnostic_entry()
+        self.assertEqual(report["category"], FAIL_NIGHT_MAINTENANCE)
+        self.assertFalse(report["auto_fix_eligible"])
+        after = FailureGuard(target_id="tohokugakuin", now_fn=lambda: now() + timedelta(minutes=31))
+        after.record_failure(http_status=200, failure_category=PARTIAL_TIME_BUDGET)
+        self.assertTrue(after.to_diagnostic_entry()["auto_fix_eligible"])
+
+    def test_http_200_under_threshold_failed_pipeline_and_masked_list(self):
+        from crawlers import _base_sync as base
+        from lib.crawler_engines import finalize_crawl_result
+
+        stats = {"course_code": "T1", "title": "テスト科目", "raw_syllabus_text": "学習内容の説明。" * 100}
+        url = "https://example.ac.jp/list;jsessionid=PRIVATE_SESSION"
+        html = ('<input type="hidden" name="__VIEWSTATE" value="PRIVATE_VALUE">'
+                '<div>検索結果 4 件</div><p>test@example.com</p>' + ("講義" * 9000))
+
+        def crawl(**_):
+            base.observe_list_page(html, url, method="POST", params={"year": "2026", "token": "PRIVATE_TOKEN"})
+            return [stats], {"http_status": 200, "final_url": url}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            guard = FailureGuard(target_id="test_univ", failed_dom_dir=tmp)
+            with (
+                patch.object(base, "load_env"),
+                patch.object(base, "FailureGuard", return_value=guard),
+                patch.object(base, "normalize_and_tag_courses", side_effect=lambda _, __, rows: rows),
+                patch.object(base, "finalize_crawl_result",
+                             side_effect=lambda res, **kw: finalize_crawl_result(res, **kw,
+                                 failed_dom_dir=tmp, retry_json_path=f"{tmp}/retry.json", retry_ps1_path=f"{tmp}/retry.ps1")),
+                patch("lib.crawler_engines.log_crawl_health"),
+                patch.dict(os.environ, {"KOMANAVI_R2_DIRECT": "0"}),
+                redirect_stdout(io.StringIO()),
+            ):
+                summary = base.run_crawler_pipeline(
+                    univ_id="test_univ", engine_name="mock", grade="B", year="2026", mode="full",
+                    skip_existing=False, max_faculties=0, max_pages=0, max_details=0, delay=0,
+                    dry_run=False, crawl_fn=crawl,
+                )
+            self.assertEqual((summary["status"], summary["site_reported_total"]), ("failed", 4))
+            report = summary["failure_guard"]
+            self.assertEqual(report["category"], UNDER_CRAWL_THRESHOLD)
+            self.assertTrue(report["auto_fix_eligible"])
+            dom = Path(report["failed_dom_path"])
+            self.assertEqual(dom.name, "test_univ_LIST.html")
+            self.assertLessEqual(dom.stat().st_size, 12 * 1024)
+            payload = build_autofix_payload([report])
+            self.assertEqual(payload["targets"][0]["samples"][0]["parameters"], {"year": "2026", "token": "[REDACTED]"})
+            self.assertNotRegex(dom.read_text(encoding="utf-8") + json.dumps(payload),
+                                r"PRIVATE_|test@example\.com")
+
+    def test_published_ratchet_and_no_clobber_on_all_coverage_failures(self):
+        r2 = _InMemoryR2()
+        with tempfile.TemporaryDirectory() as tmp:
+            def publish(size, **kw):
+                return publish_r2_university_catalog(
+                    "aoyama", "2026", r2_client=r2, lock_path=Path(tmp) / "lock", prune_superseded=False,
+                    index_map={str(i): {"record": {"c": str(i)}} for i in range(size)}, **kw,
+                )
+            publish(500)
+            publish(800)
+            publish(700)
+            meta = fetch_published_count_metadata("2026", r2_client=r2)["aogaku"]
+            self.assertEqual((meta["count"], meta["high_water_count"]), (700, 800))
+            result = CompletenessOracle({}).evaluate(
+                "aoyama", "2026", "A", discovered=700, crawled=700, detail_completed=700,
+                existing_r2_count=meta["high_water_count"],
+            )
+            self.assertEqual(result.min_expected_courses, 680)
+            puts = list(r2.put_calls)
+            for category in (UNDER_CRAWL_THRESHOLD, PARTIAL_TIME_BUDGET, DETAIL_INCOMPLETE_RATIO):
+                self.assertFalse(publish(100, failure_category=category, enriched_count=100)["uploaded"])
+            self.assertEqual(r2.put_calls, puts)
+
+    def test_shared_flusher_add_and_private_checkpoint_retry(self):
+        r2 = _InMemoryR2()
+        flusher = R2DirectChunkFlusher(univ_id="fukuoka", year="2026", r2_client=r2)
+        flusher.add({"course_code": "T001", "title": "テスト", "raw_syllabus_text": "試験の評価方法" * 100})
+        with patch("lib.r2_direct_store.save_r2_university_index", side_effect=OSError("fixture write failure")):
+            with self.assertRaises(OSError):
+                flusher.flush()
+        self.assertEqual(flusher.total_synced, 0)
+        self.assertEqual(flusher.flush()["synced"], 1)
+        self.assertEqual(flusher.flush()["synced"], 0)
+        self.assertTrue(all(bucket == r2.config.bucket_raw for bucket, _ in r2.put_calls))
+
+    def test_sigterm_checkpoints_tail_and_returns_failed_summary(self):
+        import signal
+        from crawlers import _base_sync as base
+
+        r2 = _InMemoryR2()
+        before = os.environ.get("KOMANAVI_R2_DIRECT")
+
+        def crawl(**_):
+            course = {"course_code": "T001", "title": "テスト科目"}
+            base.enrich_course_with_detail_text(course, "授業の概要と評価方法。" * 100)
+            signal.raise_signal(signal.SIGTERM)
+            raise AssertionError("SIGTERM handler did not stop the crawler")
+
+        def private_flusher(**config):
+            return R2DirectChunkFlusher(**config, r2_client=r2)
+
+        def protect_catalog(*args, **kwargs):
+            return publish_r2_university_catalog(*args, **kwargs, r2_client=r2, prune_superseded=False)
+
+        def resume_crawl(**kwargs):
+            self.assertEqual(kwargs["existing_codes"], {"T001"})
+            base.observe_list_page("<p>全1件</p>", "https://example.ac.jp/results")
+            return [{"course_code": "T001", "title": "テスト科目"}], {"http_status": 200}
+
+        with (
+            patch.object(base, "load_env"),
+            patch.object(base, "normalize_and_tag_courses", side_effect=lambda _, __, rows: rows),
+            patch("lib.r2_direct_store.load_r2_university_index", side_effect=lambda *args: load_r2_university_index(*args, r2_client=r2)),
+            patch("lib.r2_direct_store.fetch_published_count_metadata", return_value={}),
+            patch("lib.r2_direct_store.R2DirectChunkFlusher", side_effect=private_flusher),
+            patch("lib.r2_direct_store.publish_r2_university_catalog", side_effect=protect_catalog),
+            patch("lib.crawler_engines.register_retry_queue"),
+            patch.object(base, "clear_retry_queue_entry"),
+            patch.dict(os.environ, {"KOMANAVI_R2_DIRECT": "1"}),
+            redirect_stdout(io.StringIO()),
+        ):
+            summary = base.run_crawler_pipeline(
+                univ_id="fukuoka", engine_name="mock", grade="A", year="2026", mode="full",
+                skip_existing=False, max_faculties=0, max_pages=0, max_details=0,
+                delay=0, dry_run=False, crawl_fn=crawl,
+            )
+            self.assertTrue(r2.put_calls)
+            self.assertTrue(all(bucket == r2.config.bucket_raw for bucket, _ in r2.put_calls))
+            resumed = base.run_crawler_pipeline(
+                univ_id="fukuoka", engine_name="mock", grade="A", year="2026", mode="full",
+                skip_existing=True, max_faculties=0, max_pages=0, max_details=0, delay=0,
+                dry_run=False, crawl_fn=resume_crawl,
+            )
+        self.assertEqual((summary["status"], summary["synced"]), ("failed", 1))
+        self.assertEqual(summary["failure_guard"]["category"], PARTIAL_TIME_BUDGET)
+        self.assertTrue(summary["failure_guard"]["auto_fix_eligible"])
+        self.assertEqual((resumed["status"], resumed["detail_completed"]), ("ok", 1))
+        self.assertEqual(fetch_published_count_metadata("2026", r2_client=r2)["fukuoka"]["count"], 1)
+        self.assertEqual(os.environ.get("KOMANAVI_R2_DIRECT"), before)
 
 
 class _InMemoryR2(R2SigV4Client):
@@ -493,7 +676,7 @@ class TestFailureGuard(unittest.TestCase):
         self.assertTrue(agents_md.exists())
         skill_txt = skill_md.read_text(encoding="utf-8")
         self.assertIn("auto_fix_eligible", skill_txt)
-        self.assertIn("gh run list --workflow v12_autonomous_ops.yml", skill_txt)
+        self.assertIn("gh run list --workflow komanavi_v2_55univ_factory.yml", skill_txt)
         self.assertIn("gh run download", skill_txt)
 
     def test_8_auto_heal_whitelist_rollback_and_workflow_gate(self) -> None:
@@ -550,14 +733,62 @@ class TestFailureGuard(unittest.TestCase):
             self.assertEqual(rb_calls, [["scripts/crawlers/hosei_sync.py"]])
             self.assertEqual(crawler_file.read_text(encoding="utf-8"), orig_code)
 
-        wf_txt = (REPO_ROOT / ".github" / "workflows" / "v12_autonomous_ops.yml").read_text(encoding="utf-8")
+        wf_txt = (REPO_ROOT / ".github" / "workflows" / "komanavi_v2_55univ_factory.yml").read_text(encoding="utf-8")
         self.assertIn("has_eligible_fixes", wf_txt)
         self.assertIn("eligible_count", wf_txt)
         self.assertIn("merged-autofix-payload", wf_txt)
-        self.assertIn("auto_heal_pr:", wf_txt)
+        self.assertIn("auto_heal_tier1_api:", wf_txt)
         self.assertIn("pull-requests: write", wf_txt)
-        self.assertIn("autofix/crawler-auto-heal", wf_txt)
+        self.assertIn("autofix/v2-55univ-heal", wf_txt)
+        self.assertIn("escalate_to_antigravity:", wf_txt)
+        self.assertIn("issues: write", wf_txt)
         self.assertNotIn("track_b_jp_tokyo", wf_txt)
+
+    def test_factory_hand_off_only_unresolved_eligible_targets(self) -> None:
+        import komanavi_v2_factory as factory
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shard = root / "v2-crawl-a-0"
+            (shard / "failed_dom").mkdir(parents=True)
+            (shard / "failed_dom" / "seikei_LIST.html").write_text(
+                "<meta name='csrf-token' content='PRIVATE_FORM'><p>fixture</p>", encoding="utf-8",
+            )
+            factory.write_json(shard / "v2_shard_a_0.json", {
+                "year": "2026", "universities": {"seikei": {"status": "BROKEN"}, "keio": {"status": "HEALTHY"}},
+            })
+            factory.write_json(shard / "autofix_payload_a.json", {"targets": [
+                {"target_id": "seikei", "category": UNDER_CRAWL_THRESHOLD, "auto_fix_eligible": True,
+                 "crawler_file": "src/app/page.tsx", "repro_cmd": "python -c bogus --dry-run",
+                 "failed_dom_path": "/old/runner/data/failed_dom/seikei_LIST.html"},
+                {"target_id": "seikei", "category": PARTIAL_TIME_BUDGET, "auto_fix_eligible": True},
+                {"target_id": "meiji", "category": FAIL_NIGHT_MAINTENANCE, "auto_fix_eligible": True},
+                {"target_id": "keio", "category": UNDER_CRAWL_THRESHOLD, "auto_fix_eligible": True},
+            ]})
+            with patch.object(factory, "DOM_ROOT", root / "assembled"):
+                results, merged = factory.collect_artifacts(root, "2026", {"seikei", "meiji"})
+            self.assertEqual(set(results), {"seikei"})
+            self.assertEqual(merged["eligible_count"], 1)
+            targets = {item["target_id"]: item for item in merged["targets"]}
+            self.assertFalse(targets["meiji"]["auto_fix_eligible"])
+            selected = targets["seikei"]
+            self.assertEqual(selected["category"], UNDER_CRAWL_THRESHOLD)
+            self.assertEqual(selected["crawler_file"], "scripts/lib/public_catalogs.py")
+            self.assertIn("--univ seikei --year 2026 --dry-run --max-pages 1", selected["repro_cmd"])
+            self.assertNotIn("PRIVATE_FORM", Path(selected["failed_dom_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(factory.unresolved_payload(merged, {})["eligible_count"], 1)
+            self.assertFalse(factory.unresolved_payload(merged, {"results": [
+                {"university_id": "seikei", "status": "VERIFIED_PATCH_APPLIED"},
+            ]})["has_eligible_fixes"])
+
+    def test_repro_requires_healthy_details(self) -> None:
+        from komanavi_v12_self_healer import _repro_has_verified_details
+
+        verified = {"status": "ok", "crawled": 3, "avg_detail_chars": 337, "detail_completed": 2}
+        self.assertTrue(_repro_has_verified_details(verified))
+        self.assertFalse(_repro_has_verified_details({**verified, "status": "failed"}))
+        self.assertFalse(_repro_has_verified_details({**verified, "detail_completed": 0}))
+        self.assertFalse(_repro_has_verified_details({**verified, "crawled": 0}))
 
 
 if __name__ == "__main__":

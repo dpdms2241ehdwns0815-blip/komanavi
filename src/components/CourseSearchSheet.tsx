@@ -21,7 +21,7 @@ import {
 } from '@/lib/aiModelPolicy';
 import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId } from '@/lib/komanaviService';
-import { getUniversityMeta } from '@/data/universities';
+import { getSupportedUniversity } from '@/data/universities';
 import {
   getCourseAiTipsV10,
   searchCoursesV10,
@@ -71,6 +71,7 @@ interface CourseSearchSheetProps {
   initialQuery?: string;
   initialCourseCode?: string | null;
   catalog: CourseCatalogItem[];
+  r2CatalogUnavailable?: boolean;
   byokAiProvider?: ByokAiProvider;
   byokApiKey?: string;
   currentUserId?: string | null;
@@ -124,6 +125,7 @@ export function CourseSearchSheet({
   initialQuery = '',
   initialCourseCode = null,
   catalog,
+  r2CatalogUnavailable,
   byokAiProvider = 'gemini',
   byokApiKey = '',
   currentUserId,
@@ -143,7 +145,7 @@ export function CourseSearchSheet({
   const [tagFilter, setTagFilter] = useState<string>('すべて');
   const [v10Filter, setV10Filter] = useState<'none' | 'rakutan' | 'no_exam' | 'online'>('none');
   const [sortBy, setSortBy] = useState<'overall' | 'rakutan' | 'fulfillment' | 'reviews'>('overall');
-  const [v10Courses, setV10Courses] = useState<V10CourseSearchResult[] | null>(null);
+  const [v10Result, setV10Result] = useState<{ universityId: string; courses: V10CourseSearchResult[] } | null>(null);
   const [v10Loading, setV10Loading] = useState(false);
   const [selectedCode, setSelectedCode] = useState<string | null>(initialCourseCode);
   const [profProfileName, setProfProfileName] = useState<string | null>(null);
@@ -187,8 +189,9 @@ export function CourseSearchSheet({
   const [byokToolRunning, setByokToolRunning] = useState<ByokExclusiveToolId | null>(null);
   const [byokToolOutput, setByokToolOutput] = useState<{ title: string; text: string; model?: string } | null>(null);
   const autoRequestedIdsRef = useRef<Set<string>>(new Set());
-  const uniId = (getUniversityMeta(uni)?.id ?? '').toLowerCase();
-  const showByodBanner = ['keio', 'tokai', 'omu'].includes(uniId);
+  const university = getSupportedUniversity(uni);
+  const uniId = university?.id;
+  const v10Courses = v10Result?.universityId === uniId ? v10Result?.courses : undefined;
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTitle, setManualTitle] = useState('');
   const [manualDay, setManualDay] = useState<number>(0);
@@ -220,8 +223,8 @@ export function CourseSearchSheet({
 
   // v10 RPC fast search integration (`searchCoursesV10`) — skip on empty initial open so first paint is instant
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase || (!deferredQuery.trim() && v10Filter === 'none')) {
-      setV10Courses(null);
+    if (!uniId || !isSupabaseConfigured || !supabase || (!deferredQuery.trim() && v10Filter === 'none')) {
+      setV10Result(null);
       setV10Loading(false);
       return;
     }
@@ -231,7 +234,7 @@ export function CourseSearchSheet({
       setV10Loading(true);
       try {
         const res = await searchCoursesV10(client, {
-          universityId: getUniversityId(uni),
+          universityId: uniId,
           keyword: deferredQuery.trim() || undefined,
           noFinalExam: v10Filter === 'no_exam',
           onlineOnly: v10Filter === 'online',
@@ -239,9 +242,9 @@ export function CourseSearchSheet({
           sortBy: v10Filter === 'rakutan' ? 'rakutan' : 'rating',
           limit: 40,
         });
-        if (!cancelled) setV10Courses(res);
+        if (!cancelled) setV10Result({ universityId: uniId, courses: res });
       } catch {
-        if (!cancelled) setV10Courses(null);
+        if (!cancelled) setV10Result(null);
       } finally {
         if (!cancelled) setV10Loading(false);
       }
@@ -250,10 +253,11 @@ export function CourseSearchSheet({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [deferredQuery, uni, v10Filter]);
+  }, [deferredQuery, uniId, v10Filter]);
 
   const mergedCatalog = React.useMemo<CourseCatalogItem[]>(() => {
-    const ownLocal = catalog.filter((c) => c.universityName === uni);
+    if (!university) return [];
+    const ownLocal = catalog.filter((c) => c.universityName === university.name);
     if (!v10Courses || v10Courses.length === 0) return ownLocal;
     const byCode = new Map<string, CourseCatalogItem>();
     for (const c of ownLocal) byCode.set(c.courseCode, c);
@@ -266,8 +270,8 @@ export function CourseSearchSheet({
       if (v.structured_tags?.open_book_exam) autoTags.push('#持込可');
       byCode.set(v.course_code, {
         id: v.id,
-        universityId: getUniversityId(uni),
-        universityName: uni,
+        universityId: university.id,
+        universityName: university.name,
         campusName: v.campus_name ?? 'メイン',
         courseCode: v.course_code,
         day: v.day ?? 0,
@@ -298,9 +302,10 @@ export function CourseSearchSheet({
       });
     }
     return Array.from(byCode.values());
-  }, [catalog, uni, v10Courses]);
+  }, [catalog, university, v10Courses]);
 
   const ownUniCatalog = mergedCatalog;
+  const usingCatalogFallback = university?.showCatalogFallback && r2CatalogUnavailable;
   const catalogByCode = React.useMemo(() => {
     const map = new Map<string, CourseCatalogItem>();
     for (const item of ownUniCatalog) map.set(item.courseCode, item);
@@ -340,7 +345,7 @@ export function CourseSearchSheet({
 
   // Pre-warm Web Worker inverted index off the main thread AFTER first paint (80ms delay -> 0ms open lag)
   useEffect(() => {
-    if (searchableRecords.length === 0) return;
+    if (!uniId || searchableRecords.length === 0) return;
     const id = window.setTimeout(() => {
       void syncCourseSearchWorkerIndex(uniId, searchableRecords, workerVersionKey);
     }, 80);
@@ -349,7 +354,7 @@ export function CourseSearchSheet({
 
   // Execute 0ms Web Worker search when user types or changes filters/sort
   useEffect(() => {
-    if (!deferredQuery.trim() && tagFilter === 'すべて' && v10Filter === 'none' && sortBy === 'overall') {
+    if (!uniId || (!deferredQuery.trim() && tagFilter === 'すべて' && v10Filter === 'none' && sortBy === 'overall')) {
       setWorkerMatchedCodes(null);
       return;
     }
@@ -413,10 +418,13 @@ export function CourseSearchSheet({
     : [];
 
   const activeCourse = selectedCode
-    ? ownUniCatalog.find((c) => c.courseCode === selectedCode || c.title === selectedCode) ??
-      catalog.find((c) => c.courseCode === selectedCode || c.title === selectedCode) ??
-      null
+    ? ownUniCatalog.find((c) => c.courseCode === selectedCode || c.title === selectedCode) ?? null
     : null;
+  const officialSyllabusUrl = activeCourse?.syllabusUrl && /^https?:\/\//i.test(activeCourse.syllabusUrl)
+    ? activeCourse.syllabusUrl
+    : university?.syllabusUrl;
+  const hasTimetableSlot = activeCourse && activeCourse.day >= 0 && activeCourse.day <= 5
+    && activeCourse.period >= 1 && activeCourse.period <= 6;
 
   const activeCourseCacheKey = activeCourse
     ? buildCourseAiCacheKey(activeCourse.universityName || uni, activeCourse.courseCode)
@@ -666,7 +674,7 @@ export function CourseSearchSheet({
                     >
                       {activeCourse.courseCode} ⧉
                     </button>
-                    <button
+                    {hasTimetableSlot && <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -684,7 +692,12 @@ export function CourseSearchSheet({
                     >
                       <AppIcon name="calendar" className="w-3 h-3" />
                       <span>カレンダー登録 ↗</span>
-                    </button>
+                    </button>}
+                    {officialSyllabusUrl && (
+                      <a href={officialSyllabusUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] font-semibold underline">
+                        公式シラバス ↗
+                      </a>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[10.5px] text-[#71717A] truncate">
@@ -785,7 +798,7 @@ export function CourseSearchSheet({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
-            {!activeCourse && showByodBanner && (
+            {!activeCourse && (ownUniCatalog.length === 0 || usingCatalogFallback || manualOpen) && (
               <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -794,8 +807,17 @@ export function CourseSearchSheet({
                       <span>時間割スクショ自動登録(OCR) / 授業手動登録</span>
                     </div>
                     <p className="text-[10.5px] text-[#71717A] leading-relaxed mt-0.5">
-                      {uni}は認証付きポータル保護対象のため、公開カタログ検索とあわせて時間割スクショのAI自動読み取り・手動授業登録をご利用いただけます。
+                      {ownUniCatalog.length === 0
+                        ? '現在、検索できる講義データがありません。時間割の読み取りや手動登録をご利用ください。'
+                        : usingCatalogFallback
+                          ? 'オフライン用の講義カタログが未取得です。手動登録も利用できます。'
+                          : '曜日・時限を指定して授業を登録できます。'}
                     </p>
+                    {officialSyllabusUrl && (
+                      <a href={officialSyllabusUrl} target="_blank" rel="noopener noreferrer" className="text-[10.5px] font-semibold underline">
+                        公式シラバス ↗
+                      </a>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -977,7 +999,7 @@ export function CourseSearchSheet({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]">
-                              {item.universityName} · {DAYS[item.day] ?? '月'}{item.period}
+                              {item.universityName} · {DAYS[item.day] && item.period > 0 ? `${DAYS[item.day]}${item.period}` : '時限未定'}
                             </span>
                             <span className="font-num text-[10px] text-[#71717A]">{item.courseCode}</span>
                           </div>
@@ -1449,6 +1471,15 @@ export function CourseSearchSheet({
               <button
                 data-tutorial-target="tutorial-course-add-btn"
                 onClick={() => {
+                  if (!hasTimetableSlot) {
+                    setManualTitle(activeCourse.title);
+                    setManualProf(activeCourse.professor);
+                    setManualRoom(activeCourse.room);
+                    setManualCredits(activeCourse.credits || 2);
+                    setManualOpen(true);
+                    setSelectedCode(null);
+                    return;
+                  }
                   onAddToTimetable({
                     day: activeCourse.day,
                     period: activeCourse.period,
@@ -1468,7 +1499,7 @@ export function CourseSearchSheet({
                 }}
                 className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold"
               >
-                Plan {activePlan} · {DAYS[activeCourse.day] ?? '月'}{activeCourse.period}限 に追加
+                {hasTimetableSlot ? `Plan ${activePlan} · ${DAYS[activeCourse.day]}${activeCourse.period}限 に追加` : '曜日・時限を指定して追加'}
               </button>
             </div>
           )}

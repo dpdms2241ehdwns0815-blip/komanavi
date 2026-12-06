@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import {
   COURSE_CATEGORIES,
   DAYS,
@@ -37,6 +38,7 @@ import {
 } from '@/lib/aiModelPolicy';
 import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId } from '@/lib/komanaviService';
+import { getClassHours } from '@/data/classHours';
 import { buildGoogleCalendarCourseUrl, exportTimetableIcs } from '@/lib/native';
 import { hapticLight, hapticMedium } from '@/lib/haptics';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -57,6 +59,9 @@ import { TimetableImportModal } from '@/components/TimetableImportModal';
 import { ViralShareModal } from '@/components/ViralShareModal';
 import {
   buildViralCardSpec,
+  VIRAL_CARD_IMAGE_SIZE,
+  drawEditorialPhoneHeader,
+  drawEditorialScreenGrain,
   drawRoundedRect,
   ensureUiFontsReady,
   fitTextWithEllipsis,
@@ -126,7 +131,7 @@ interface TimetableChapterProps {
   onImportCourses: (
     courses: Omit<TimetableCourse, 'id'>[],
     matchedCatalogItems?: CourseCatalogItem[]
-  ) => void;
+  ) => Promise<boolean>;
   onUpdateCourse: (courseId: string, patch: Partial<TimetableCourse>) => void;
   onAddReview: (courseId: string, text: string) => void;
   onAddCourseReview?: (
@@ -143,7 +148,7 @@ interface TimetableChapterProps {
   ) => void;
   onDeleteCourseReview?: (courseCode: string, reviewId: string) => void;
   onDeleteCourse: (courseId: string) => void;
-  onAddCourse: (course: Omit<TimetableCourse, 'id'>) => void;
+  onAddCourse: (course: Omit<TimetableCourse, 'id'>) => string;
   onUpdateGraduationSettings: (patch: Partial<GraduationSettings>) => void;
   onOpenCourseSearch: (initialQuery?: string, courseCode?: string | null) => void;
   onNavigateToAiSettings?: () => void;
@@ -166,6 +171,8 @@ interface TimetableChapterProps {
   semesterArchives?: SemesterArchiveRecord[];
   onSaveSemesterArchive?: (semesterLabel: string) => void;
 }
+
+const EMPTY_TIMETABLE: readonly TimetableCourse[] = [];
 
 export function TimetableChapter(props: TimetableChapterProps) {
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
@@ -473,6 +480,8 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
   useEffect(() => {
     const onRecover = (ev: Event) => {
+      const current = propsRef.current;
+      if (!current.tutorialActive) return;
       const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
       if (stepId === 'timetable_tools_import') {
         setToolsMenuOpen(true);
@@ -491,19 +500,19 @@ export function TimetableChapter(props: TimetableChapterProps) {
         if (stepId === 'past_exam_ai') {
           setExamTipsShowAll(false);
         }
-        const list = props.plans[props.activePlan] ?? [];
+        const list = current.plans[current.activePlan] ?? EMPTY_TIMETABLE;
         const withCatalog =
           list.find((c) => {
-            const cat = findCatalogEntryForCourse(props.courseCatalog, c, props.uni);
+            const cat = findCatalogEntryForCourse(current.courseCatalog, c, current.uni);
             return Boolean(cat && cat.aiStudyTips.length > 4);
           }) ??
-          list.find((c) => Boolean(findCatalogEntryForCourse(props.courseCatalog, c, props.uni))) ??
+          list.find((c) => Boolean(findCatalogEntryForCourse(current.courseCatalog, c, current.uni))) ??
           list[0];
         if (withCatalog) {
           setDetailCourseId(withCatalog.id);
-        } else if (props.courseCatalog[0]) {
-          const seed = props.courseCatalog[0];
-          props.onAddCourse({
+        } else if (current.courseCatalog[0]) {
+          const seed = current.courseCatalog[0];
+          const courseId = current.onAddCourse({
             day: seed.day,
             period: seed.period,
             name: seed.title,
@@ -518,12 +527,13 @@ export function TimetableChapter(props: TimetableChapterProps) {
             examInfo: seed.examInfo,
             reviews: seed.userReviews.map((r) => r.comment),
           });
+          setDetailCourseId(courseId);
         }
       }
     };
     window.addEventListener('komanavi-tutorial-recover', onRecover);
     return () => window.removeEventListener('komanavi-tutorial-recover', onRecover);
-  }, [props.plans, props.activePlan, props.courseCatalog, props.onAddCourse]);
+  }, []);
 
   useOverlayLock(toolsMenuOpen, () => setToolsMenuOpen(false));
   useOverlayLock(importOpen, () => setImportOpen(false));
@@ -534,7 +544,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
   useOverlayLock(Boolean(addSlot), () => setAddSlot(null));
   useOverlayLock(apiKeyRequiredOpen, () => setApiKeyRequiredOpen(false));
 
-  const courses = props.plans[props.activePlan] ?? [];
+  const courses = props.plans[props.activePlan] ?? EMPTY_TIMETABLE;
   const palette = props.themeMode === 'dark' ? TT_COLORS_DARK : TT_COLORS;
   const scaleSpec = GPA_SCALES[props.graduationSettings.gpaScale];
   const totalCredits = courses.reduce((sum, c) => sum + (Number(c.credits) || 2), 0);
@@ -550,6 +560,11 @@ export function TimetableChapter(props: TimetableChapterProps) {
   }
   const gpa = gpaCreditDenom > 0 ? (weightedSum / gpaCreditDenom).toFixed(2) : '0.00';
   const uniMeta = getUniversityMeta(props.uni);
+  const classHours = useMemo(() => getClassHours(props.uni, props.faculty), [props.uni, props.faculty]);
+  const displayPeriods = useMemo(
+    () => PERIODS.map(({ num }) => ({ num, time: classHours?.[num - 1]?.[0] ?? '' })),
+    [classHours]
+  );
   const studentCapSpec = getSemesterCapForStudent(props.uni, props.faculty, props.year);
   const representativeCap = studentCapSpec.capLimit || getDefaultCapForUniversity(props.uni);
   const effectiveCapLimit = props.graduationSettings.capLimit || representativeCap;
@@ -649,22 +664,11 @@ export function TimetableChapter(props: TimetableChapterProps) {
         logoImg,
         templateImg,
         renderPhoneScreen: (ctx, scr) => {
-          const { innerX, innerW, subHeaderY, contentY, contentH, uiFont } = scr;
-
-          // Sub-header shares the Dynamic Island row: マイ時間割 (left) + 試算GPA (right)
-          ctx.fillStyle = '#111111';
-          ctx.font = `700 30px ${uiFont}`;
-          ctx.fillText('マイ時間割', innerX, subHeaderY);
-
-          const gpaStr = `試算GPA ${gpa} / ${scaleSpec.max.toFixed(1)}`;
-          ctx.font = `700 22px ${uiFont}`;
-          ctx.fillStyle = '#111111';
-          ctx.textAlign = 'right';
-          ctx.fillText(gpaStr, innerX + innerW, subHeaderY);
-          ctx.textAlign = 'left';
+          const { innerX, innerW, contentY, contentH, uiFont } = scr;
+          drawEditorialPhoneHeader(ctx, scr, 'マイ時間割', `試算GPA ${gpa} / ${scaleSpec.max.toFixed(1)}`);
 
           // Large 5x5 Timetable Grid filling the phone width (period col 8.5%, 5 day cols 18.3%, header 6.5%, 5 rows 18.7%)
-          const visiblePeriods = PERIODS.slice(0, 5);
+          const visiblePeriods = displayPeriods.slice(0, 5);
           const gx = innerX;
           const gy = contentY;
           const gw = innerW;
@@ -677,6 +681,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
           ctx.fillStyle = '#FFFFFF';
           drawRoundedRect(ctx, gx, gy, gw, gh, 24);
           ctx.fill();
+          ctx.save();
+          ctx.clip();
+          drawEditorialScreenGrain(ctx, scr.canvasW, scr.canvasH);
+          ctx.restore();
           ctx.strokeStyle = '#D4D4D8';
           ctx.lineWidth = 2;
           ctx.stroke();
@@ -747,9 +755,11 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 ctx.fill();
 
                 // Title: pick the largest font whose smart-wrapped text fits (<=3 lines) without truncation
-                const titleX = tileX + 18;
-                const titleMaxW = tileW - 26;
-                const roomBlockH = 34;
+                const textInset = 16;
+                const textCenterX = tileX + tileW / 2;
+                const titleMaxW = tileW - textInset * 2;
+                const room = course.room?.trim();
+                const roomBlockH = room ? 34 : 0;
                 const maxTitleH = tileH - roomBlockH - 14;
                 let fontSize = 23;
                 let lines: string[] = [];
@@ -767,21 +777,28 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 const lineGap = Math.round(fontSize * 1.2);
                 ctx.fillStyle = col.ink;
                 ctx.font = `700 ${fontSize}px ${uiFont}`;
+                ctx.save();
+                ctx.textAlign = 'center';
                 lines.forEach((line, lIdx) => {
-                  ctx.fillText(line, titleX, tileY + 12 + fontSize + lIdx * lineGap);
+                  ctx.fillText(line, textCenterX, tileY + 12 + fontSize + lIdx * lineGap);
                 });
 
-                // Room (+ credits when they fit) capsule
-                const roomBase = (course.room || '教室未定').trim();
-                ctx.font = `700 14px ${uiFont}`;
-                const capW = tileW - 14;
-                const fullTxt = `${roomBase} · ${course.credits}単位`;
-                const roomTxt = ctx.measureText(fullTxt).width <= capW - 14 ? fullTxt : roomBase;
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-                drawRoundedRect(ctx, tileX + 7, tileY + tileH - 29, capW, 23, 11.5);
-                ctx.fill();
-                ctx.fillStyle = col.ink;
-                ctx.fillText(fitTextWithEllipsis(ctx, roomTxt, capW - 14), tileX + 14, tileY + tileH - 12.5);
+                if (room) {
+                  ctx.font = `700 14px ${uiFont}`;
+                  const horizontalPadding = 6;
+                  const maxBadgeWidth = tileW - textInset * 2;
+                  const roomLabel = fitTextWithEllipsis(ctx, room, maxBadgeWidth - horizontalPadding * 2);
+                  const badgeWidth = Math.min(maxBadgeWidth, ctx.measureText(roomLabel).width + horizontalPadding * 2);
+                  const badgeHeight = 19;
+                  const badgeY = tileY + tileH - badgeHeight - 7;
+                  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                  drawRoundedRect(ctx, textCenterX - badgeWidth / 2, badgeY, badgeWidth, badgeHeight, badgeHeight / 2);
+                  ctx.fill();
+                  ctx.fillStyle = col.ink;
+                  ctx.textBaseline = 'middle';
+                  ctx.fillText(roomLabel, textCenterX, badgeY + badgeHeight / 2);
+                }
+                ctx.restore();
               } else {
                 ctx.fillStyle = '#D4D4D8';
                 ctx.font = `700 22px ${uiFont}`;
@@ -800,7 +817,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
     return () => {
       cancelled = true;
     };
-  }, [shareOpen, shareCanvasEl, props.activePlan, props.uni, uniMeta.shortName, scaleSpec.max, courses, gpa, totalCredits, effectiveCapLimit]);
+  }, [shareOpen, shareCanvasEl, props.activePlan, props.uni, uniMeta.shortName, props.faculty, scaleSpec.max, courses, gpa, totalCredits, effectiveCapLimit, displayPeriods]);
 
   const buildTimetableShareSpec = () =>
     buildViralCardSpec({
@@ -1010,24 +1027,23 @@ export function TimetableChapter(props: TimetableChapterProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCourse?.id, activeCourseCacheKey]);
 
+  const summaryCourseTitle = linkedCatalog?.title ?? activeCourse?.name;
+  const summaryProfessor = linkedCatalog?.professor ?? activeCourse?.prof;
+  const summaryCourseCode = activeCourse ? linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name : null;
+  const summaryReviews = linkedCatalog?.userReviews;
   useEffect(() => {
-    if (!activeCourse) {
-      setInlineReviewSummary(null);
+    setInlineReviewSummary(null);
+    if (summaryCourseCode === null) {
       setCollectiveSignal(null);
       return;
     }
-    const codeKey = linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name;
-    setCollectiveSignal(getAggregatedCourseExamSignals(props.uni, codeKey));
-    const revs = linkedCatalog?.userReviews ?? [];
-    if (revs.length === 0) {
-      setInlineReviewSummary(null);
-      return;
-    }
+    setCollectiveSignal(getAggregatedCourseExamSignals(props.uni, summaryCourseCode));
+    if (!summaryCourseTitle || !summaryReviews?.length) return;
     let cancelled = false;
     void generateInlineStudentReviewSummary({
-      courseTitle: linkedCatalog?.title ?? activeCourse.name,
-      professor: linkedCatalog?.professor ?? activeCourse.prof,
-      reviews: revs,
+      courseTitle: summaryCourseTitle,
+      professor: summaryProfessor ?? '',
+      reviews: summaryReviews,
       byokProvider: props.byokAiProvider,
       byokApiKey: props.byokGeminiKey,
     }).then((res) => {
@@ -1037,14 +1053,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
       cancelled = true;
     };
   }, [
-    activeCourse?.id,
-    activeCourse?.name,
-    activeCourse?.prof,
-    activeCourse?.courseCode,
-    linkedCatalog?.courseCode,
-    linkedCatalog?.title,
-    linkedCatalog?.professor,
-    linkedCatalog?.userReviews,
+    summaryCourseTitle,
+    summaryProfessor,
+    summaryCourseCode,
+    summaryReviews,
     props.uni,
     props.byokAiProvider,
     props.byokGeminiKey,
@@ -1282,7 +1294,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
           </span>
           <span className="text-[11px] font-semibold text-[#111111] truncate">
             {nextHudCourse
-              ? `${DAYS[nextHudCourse.day]}${nextHudCourse.period} (${PERIODS[nextHudCourse.period - 1]?.time}) ${nextHudCourse.name} · ${nextHudCourse.room}`
+              ? `${DAYS[nextHudCourse.day]}${nextHudCourse.period}${displayPeriods[nextHudCourse.period - 1]?.time ? ` (${displayPeriods[nextHudCourse.period - 1].time})` : ''} ${nextHudCourse.name} · ${nextHudCourse.room}`
               : '次の予定なし · +から履修追加'}
           </span>
         </div>
@@ -1356,7 +1368,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
             ))}
           </div>
 
-          {PERIODS.map((per) => (
+          {displayPeriods.map((per) => (
             <div key={per.num} className="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] border-b last:border-b-0 border-[#E4E4E7] min-h-[82px]">
               <div className="py-2 flex flex-col items-center justify-center bg-[#FAFAFA]">
                 <span className="font-num text-[11px] font-bold text-[#111111]">{per.num}</span>
@@ -1432,17 +1444,17 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     } ${isHoverTarget ? 'scale-[1.04] z-10' : ''} ${isBounceTarget ? 'tt-drop-pop' : ''}`}
                   >
                     <div
-                      className={`w-full h-full rounded-xl p-1.5 flex flex-col justify-between smooth-tap transition-[transform,opacity] duration-150 ${
+                      className={`relative flex h-full w-full min-w-0 flex-col justify-between rounded-xl px-2.5 py-1.5 before:pointer-events-none before:absolute before:inset-y-1.5 before:left-1 before:w-[2px] before:rounded-full before:bg-current before:opacity-80 smooth-tap transition-[transform,opacity] duration-150 ${
                         c.status === 'cancelled' ? 'opacity-65 ring-1 ring-[#EF4444]/60' : ''
                       } ${isDraggingThis ? 'opacity-25 scale-95 ring-1 ring-dashed ring-[#71717A]' : ''} ${
                         isHoverTarget ? 'ring-2 ring-[#111111] shadow-md' : ''
                       }`}
                       style={{ background: col.bg, color: col.ink }}
                     >
-                      <div className={`text-[10.5px] font-bold leading-tight line-clamp-2 [word-break:normal] break-words ${c.status === 'cancelled' ? 'line-through' : ''}`}>
+                      <div className={`text-center text-[10.5px] font-bold leading-tight line-clamp-2 [word-break:normal] break-words ${c.status === 'cancelled' ? 'line-through' : ''}`}>
                         {c.name}
                       </div>
-                      <div className="mt-1">
+                      <div className="mt-1 text-center">
                         {isHoverTarget ? (
                           <span className="font-num text-[8.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
                             入替
@@ -1452,8 +1464,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
                             休講
                           </span>
                         ) : (
-                          <div className="flex items-center justify-between gap-0.5">
-                            <span className="text-[8.5px] font-medium truncate opacity-85">{c.room}</span>
+                          <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5">
+                            {c.room?.trim() && (
+                              <span className="w-full truncate text-center text-[8.5px] font-medium opacity-85">{c.room}</span>
+                            )}
                             {c.actualGrade && (
                               <span className="font-num text-[8px] font-bold px-1 rounded bg-[#111111]/12 shrink-0">
                                 {c.actualGrade}
@@ -1477,7 +1491,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
         {courses.some((c) => c.day > 4 || c.period > 5) && (
           <div className="mt-2.5 p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
-            <div className="text-[10.5px] font-bold text-[#71717A]">土曜・6限の登録講義</div>
+            <div className="text-[10.5px] font-bold text-[#71717A]">土曜・6限以降</div>
             <div className="flex flex-wrap gap-1.5">
               {courses
                 .filter((c) => c.day > 4 || c.period > 5)
@@ -1494,7 +1508,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       }}
                       className="px-2.5 py-1 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-[11px] font-bold text-[#111111] smooth-tap"
                     >
-                      {dayCh}{c.period} · {c.name}
+                      {dayCh}{c.period} · {classHours?.[c.period - 1]?.[0] ? `${classHours[c.period - 1][0]} · ` : ''}{c.name}
                     </button>
                   );
                 })}
@@ -1589,10 +1603,11 @@ export function TimetableChapter(props: TimetableChapterProps) {
               </div>
               <canvas ref={setShareCanvasEl} className="hidden" />
               {sharePreviewUrl ? (
-                <img
+                <Image
                   src={sharePreviewUrl}
                   alt="時間割シェア画像プレビュー"
-                  className="w-full max-h-[56dvh] object-contain mx-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] select-none"
+                  {...VIRAL_CARD_IMAGE_SIZE}
+                  className="w-full h-auto max-h-[56dvh] object-contain mx-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] select-none"
                 />
               ) : (
                 <div className="h-64 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11.5px] text-[#71717A]">
@@ -1674,7 +1689,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        const url = buildGoogleCalendarCourseUrl(props.uni, activeCourse);
+                        const url = buildGoogleCalendarCourseUrl(props.uni, activeCourse, classHours?.[activeCourse.period - 1]);
                         window.open(url, '_blank', 'noopener,noreferrer');
                         props.onToast?.('Googleカレンダーの予定作成画面を開きました');
                       }}
@@ -2708,7 +2723,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   type="button"
                   onClick={() => {
                     setToolsMenuOpen(false);
-                    exportTimetableIcs(props.uni, courses);
+                    exportTimetableIcs(props.uni, courses, classHours);
                     props.onToast?.('時間割 .ics ファイルをダウンロードしました');
                   }}
                   className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-left hover:border-[#111111] smooth-tap"
@@ -2760,9 +2775,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
           existingCourseCount={courses.length}
           onOpenCourseSearch={(q) => props.onOpenCourseSearch(q ?? '', null)}
           onClose={() => setImportOpen(false)}
-          onApplyCourses={(imported, matchedCatalogItems) => {
-            props.onImportCourses(imported, matchedCatalogItems);
-            setImportOpen(false);
+          onApplyCourses={async (imported, matchedCatalogItems) => {
+            const saved = await props.onImportCourses(imported, matchedCatalogItems);
+            if (saved) setImportOpen(false);
+            return saved;
           }}
         />
       )}

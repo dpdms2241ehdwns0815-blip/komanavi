@@ -56,7 +56,9 @@ export interface CampusGroupRoom {
   hostName: string;
   hostTrustTemp: number; // Activity score (1-100, non-dating campus participation metric)
   joined: boolean;
+  isHost?: boolean;
   autoArchiveHours: number;
+  autoArchiveAt?: string;
   safetyCheckedIn?: boolean;
   ratedByMe?: boolean;
   archived?: boolean;
@@ -128,11 +130,11 @@ export function validateCampusGroupDraft(
     };
   }
 
-  if (!unlimited && (!Number.isFinite(draft.maxMembers) || draft.maxMembers < 2)) {
+  if (!unlimited && (!Number.isInteger(draft.maxMembers) || draft.maxMembers < 2 || draft.maxMembers > 2_147_483_647)) {
     return {
       ok: false,
       code: 'INVALID_CAPACITY',
-      error: '募集人数は3名以上（または無制限）で設定してください。',
+      error: '募集人数は2名以上（男女混合は3名以上）の整数、または無制限に設定してください。',
     };
   }
 
@@ -271,29 +273,19 @@ export function normalizeActivityScore(raw: number): number {
 }
 
 export function loadCampusGroups(universityName: string): CampusGroupRoom[] {
-  if (typeof window === 'undefined') return buildDefaultCampusGroups(universityName);
+  if (typeof window === 'undefined') return [];
   const key = `komanavi_campus_groups_v1_${universityName}`;
   try {
     const raw = window.localStorage.getItem(key);
-    if (!raw) return buildDefaultCampusGroups(universityName);
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as CampusGroupRoom[];
-    if (!Array.isArray(parsed) || parsed.length === 0) return buildDefaultCampusGroups(universityName);
-    return parsed.map((g) => ({
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((g) => g && typeof g.id === 'string' && /^cg_\d+$/.test(g.id) && Array.isArray(g.messages) && Array.isArray(g.memberNames)).map((g) => ({
       ...g,
       hostTrustTemp: normalizeActivityScore(g.hostTrustTemp),
     }));
   } catch {
-    return buildDefaultCampusGroups(universityName);
-  }
-}
-
-export function saveCampusGroups(universityName: string, groups: CampusGroupRoom[]): void {
-  if (typeof window === 'undefined') return;
-  const key = `komanavi_campus_groups_v1_${universityName}`;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(groups));
-  } catch {
-    // ignore storage quota
+    return [];
   }
 }
 
@@ -326,17 +318,19 @@ export function canHostCampusGroup(activityScore: number): boolean {
 
 export function isGroupAutoArchived(group: CampusGroupRoom, nowMs: number = Date.now()): boolean {
   if (group.archived) return true;
-  const createdMs = Date.parse(group.createdAt);
-  if (Number.isNaN(createdMs)) return false;
-  const ttlMs = Math.max(1, group.autoArchiveHours || 24) * 3600 * 1000;
-  return nowMs >= createdMs + ttlMs;
+  return nowMs >= getGroupArchiveTime(group);
+}
+
+function getGroupArchiveTime(group: CampusGroupRoom): number {
+  return group.autoArchiveAt ? Date.parse(group.autoArchiveAt)
+    : Date.parse(group.createdAt) + Math.max(1, group.autoArchiveHours || 24) * 3_600_000;
 }
 
 export function formatArchiveStatus(group: CampusGroupRoom, nowMs: number = Date.now()): string {
   if (isGroupAutoArchived(group, nowMs)) return 'アーカイブ済み（閲覧専用）';
-  const createdMs = Date.parse(group.createdAt);
-  if (Number.isNaN(createdMs)) return `${group.autoArchiveHours}h後に自動アーカイブ`;
-  const remainHours = Math.max(1, Math.ceil((createdMs + group.autoArchiveHours * 3600 * 1000 - nowMs) / (3600 * 1000)));
+  const archiveTime = getGroupArchiveTime(group);
+  if (Number.isNaN(archiveTime)) return `${group.autoArchiveHours}h後に自動アーカイブ`;
+  const remainHours = Math.max(1, Math.ceil((archiveTime - nowMs) / 3_600_000));
   return remainHours <= 24 ? `残り約${remainHours}hで自動アーカイブ` : `${Math.ceil(remainHours / 24)}日後に自動アーカイブ`;
 }
 

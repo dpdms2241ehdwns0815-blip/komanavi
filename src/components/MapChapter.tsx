@@ -157,6 +157,11 @@ export function MapChapter(props: MapChapterProps) {
 
   const configuredProvider = resolveConfiguredMapProvider();
   // On initial entry, show the Friends List first; tapping a friend opens their Memo card
+  const [locationNoticeDismissed, setLocationNoticeDismissed] = useState(false);
+  useEffect(() => {
+    if (props.locationSharing) setLocationNoticeDismissed(false);
+    else setSelectedPinId(null);
+  }, [props.locationSharing]);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [friendSearch, setFriendSearch] = useState('');
   const [mapEngine, setMapEngine] = useState<MapProvider>(configuredProvider);
@@ -443,33 +448,37 @@ export function MapChapter(props: MapChapterProps) {
           </div>
         )}
 
-        {!props.locationSharing ? (
-          <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[400] p-4 rounded-2xl bg-[#FFFFFF]/96 border border-[#E4E4E7] text-center shadow-sm anim-pop">
+        {!props.locationSharing && !locationNoticeDismissed ? (
+          <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[420] p-4 pr-12 rounded-2xl bg-white border border-[#E4E4E7] text-center shadow-sm anim-pop">
+            <button type="button" aria-label="閉じる" onClick={() => setLocationNoticeDismissed(true)}
+              className="absolute right-1 top-1 grid size-10 place-items-center rounded-full text-[#52525B]">
+              ✕
+            </button>
             <div className="text-[12.5px] font-bold text-[#111111]">位置共有がOFFになっています</div>
             <div className="text-[11px] text-[#71717A] mt-0.5 leading-[1.6]">
               位置共有をONにするとキャンパス中心から半径{radiusLabel}圏内の友だちが表示されます
             </div>
           </div>
         ) : activePin ? (
-          <div className="absolute bottom-3 left-3 right-3 z-[400]">
+          <div className="absolute bottom-3 left-3 right-3 z-[420]">
             {(() => {
               const memoInfo = findFriendMemoText(activePin.threadId, activePin.name, activePin.sub);
               return (
                 <div
                   data-allow-chapter-swipe="true"
                   style={{ touchAction: 'pan-y' }}
-                  className="relative p-3 rounded-2xl bg-[#FFFFFF]/96 border border-[#E4E4E7] shadow-[0_10px_24px_-10px_rgba(17,17,17,0.16)] space-y-2 anim-pop"
+                  className="relative p-3 rounded-2xl bg-white border border-[#E4E4E7] shadow-[0_10px_24px_-10px_rgba(17,17,17,0.16)] space-y-2 anim-pop"
                 >
                   <button
                     type="button"
                     aria-label="閉じる"
                     onClick={() => setSelectedPinId(null)}
-                    className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] text-[11px] font-bold flex items-center justify-center smooth-tap"
+                    className="absolute top-1 right-1 w-10 h-10 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] text-[11px] font-bold flex items-center justify-center smooth-tap"
                   >
                     ✕
                   </button>
 
-                  <div className="flex items-center justify-between gap-2 pr-7">
+                  <div className="flex items-center justify-between gap-2 pr-10">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <UserAvatar doodleIdx={activePin.doodleIdx} sizeClass="w-9 h-9" />
                       <div className="min-w-0">

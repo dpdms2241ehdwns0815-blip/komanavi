@@ -1671,7 +1671,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         setPickedPin([lat, lng]);
                       }
                     }}
-                    onSelectPin={() => {}}
                   />
                   <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1">
                     <button
@@ -1771,7 +1770,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     pickerPin={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
                     freeZoom
                     initialZoom={16}
-                    onSelectPin={() => {}}
                   />
                   <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1">
                     <button

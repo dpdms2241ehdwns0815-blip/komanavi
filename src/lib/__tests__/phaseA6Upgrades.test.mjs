@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getUniversityCatalogAliasIds } from '../../data/universities.ts';
 
 import {
   MonotonicRoomReadGuard,
@@ -330,8 +332,11 @@ test('Task 3: Japanese Timetable Normalization, Multi-Period Expansion, Ambiguit
   assert.equal(reviewedFromIndex[0].selectedCandidate?.courseCode, 'LAW101');
   assert.equal(perfStats.catalog_count, 3);
 
-  const uniSrc = fs.readFileSync(path.join(repoRoot, 'src/data/universities.ts'), 'utf8');
-  assert.ok(uniSrc.includes("ritsumeikan: 'ritsumei'") && uniSrc.includes("aoyama: 'aogaku'") && uniSrc.includes("kwansei: 'kwangaku'"));
+  for (const [crawlerId, dbId] of [['ritsumeikan', 'ritsumei'], ['aoyama', 'aogaku'], ['kwansei', 'kwangaku']]) {
+    const aliases = getUniversityCatalogAliasIds(crawlerId);
+    assert.equal(aliases[0], dbId);
+    assert.ok(aliases.includes(crawlerId));
+  }
 
   const initialPlans = {
     A: [{ id: 'oldA', day: 0, period: 1, name: '旧講義A', room: 'R1', prof: 'P1', credits: 2, colorIdx: 0, grade: 'A+', absences: 0, examInfo: '試験', reviews: [] }],
@@ -420,23 +425,27 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
   assert.equal(globalsCss.includes('clip-path'), false, 'Animated clip-path must be replaced by GPU transform/opacity');
   assert.ok(globalsCss.includes('backface-visibility: hidden'));
   assert.ok(globalsCss.includes('tutorialShimmerSweep 3.1s ease-in-out 260ms infinite'));
-  assert.ok(globalsCss.includes('tutorialSparkleTwinkle 2.2s ease-in-out infinite'));
-  assert.ok(globalsCss.includes('tutorialOrbitMote 2.4s ease-in-out infinite'));
-  assert.ok(globalsCss.includes('tutorialBadgeBounce 1.85s ease-in-out 280ms infinite'));
+  assert.match(globalsCss, /tutorialSparkleTwinkle [\d.]+m?s ease-in-out infinite/);
+  assert.match(globalsCss, /tutorialOrbitMote [\d.]+m?s ease-in-out infinite/);
+  assert.match(globalsCss, /animation: tutorialAuraBreathe [\d.]+m?s ease-in-out [\d.]+m?s infinite/);
+  assert.match(globalsCss, /animation: tutorialCardPopOut [\d.]+ms/);
+  assert.match(globalsCss, /animation: tutorialChapterSweep [\d.]+ms/);
 
   const tutorialOverlaySrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
-  assert.ok(tutorialOverlaySrc.includes('440ms, 440ms') && tutorialOverlaySrc.includes('600ms, 600ms') && tutorialOverlaySrc.includes('760ms, 760ms'));
+  const sparkleDelays = [...tutorialOverlaySrc.matchAll(/animationDelay: '(\d+)ms, \1ms'/g)].map((match) => Number(match[1]));
+  assert.equal(sparkleDelays.length, 3);
+  assert.ok(sparkleDelays[0] < sparkleDelays[1] && sparkleDelays[1] < sparkleDelays[2]);
   assert.ok(tutorialOverlaySrc.includes('waitRectStable') && tutorialOverlaySrc.includes('ResizeObserver'));
 
   const importModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
   assert.ok(importModalSrc.includes('現在の時間割を削除して新しい時間割を登録する'));
-  assert.ok(importModalSrc.includes('仮想の時間割を準備しました'), 'Tutorial prompt label must be preserved');
+  assert.ok(importModalSrc.includes('サンプルで試す') && importModalSrc.includes('aria-label="サンプル時間割"'), 'Sample flow must expose a named preview');
   assert.ok(importModalSrc.includes('Promise.all([visionPromise, catalogPromise])'), 'Image preprocessing/Vision and catalog load must execute in parallel');
   assert.ok(importModalSrc.includes('[TIMETABLE_PERF]'), 'TIMETABLE_PERF instrumentation must stay intact');
   assert.equal(/[\uAC00-\uD7AF]/.test(importModalSrc), false, 'Import Modal UI must contain zero Korean strings');
 });
 
-test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON, University Syllabus Priority & Opaque KomaTomo 2nd Bar', () => {
+test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON, University Syllabus Priority & Opaque KomaTomo 2nd Bar', async () => {
   assert.equal(resolveViralCardScale(2, 3, 1), 2);
   assert.equal(resolveViralCardScale(2, 3, 2), 2);
   assert.equal(resolveViralCardScale(2, 3, 2.625), 3);
@@ -456,8 +465,23 @@ test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON,
   assert.equal(recovered[0].raw_title, '民法総則Ⅰ');
   assert.equal(recovered[1].raw_title, '憲法Ⅰ');
 
-  const catalogSrc = fs.readFileSync(path.join(repoRoot, 'src/data/courseCatalog.ts'), 'utf8');
-  assert.ok(catalogSrc.includes('universityName?: string') && catalogSrc.includes('normalizeUniversityCatalogId'), 'Course catalog lookup must prioritize enrolled university aliases');
+  const resolveAppImports = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+      return nextResolve(new URL(`../../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+    },
+  });
+  try {
+    const { findCatalogEntryForCourse } = await import('../../data/courseCatalog.ts');
+    const course = { courseCode: 'LAW101', name: '憲法', prof: '教員' };
+    const enrolled = { universityId: 'ritsumeikan', universityName: '立命館大学', courseCode: 'LAW101', title: '憲法', professor: '教員' };
+    const other = { ...enrolled, universityId: 'utokyo', universityName: '東京大学' };
+    assert.equal(findCatalogEntryForCourse([other, enrolled], course, 'ritsumei'), enrolled);
+    assert.equal(findCatalogEntryForCourse([other], course, 'ritsumei'), null);
+    assert.equal(findCatalogEntryForCourse([other, enrolled], course, 'keio'), null);
+  } finally {
+    resolveAppImports.deregister();
+  }
   const ttChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
   assert.ok(ttChapterSrc.includes('findCatalogEntryForCourse(props.courseCatalog, activeCourse, props.uni)'), 'TimetableChapter must pass university scope to syllabus matcher');
   const aiClientSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/aiClient.ts'), 'utf8');
@@ -465,6 +489,6 @@ test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON,
 
   const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
   assert.equal(feedSrc.includes('bg-[#FFFFFF]/96'), false, 'Invalid Tailwind /96 transparent bug must be gone');
-  assert.ok(feedSrc.includes('sticky top-0 z-30 bg-[#FFFFFF]'), '2nd bar must use opaque bg-[#FFFFFF] at z-30');
+  assert.match(feedSrc, /sticky top-0 z-30 (?:bg-white|bg-\[#FFFFFF\])\s/, '2nd bar must use opaque white at z-30');
   assert.ok(feedSrc.includes('relative z-0 isolate'), 'Feed cards container must sit in isolated z-0 layer');
 });

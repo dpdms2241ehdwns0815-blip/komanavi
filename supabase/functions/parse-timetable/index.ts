@@ -5,62 +5,59 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 import { fetchGeminiGenerateContent } from '../_shared/gemini.ts';
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { BASE_CORS_HEADERS, jsonResponse, verifySupabaseUserJwt } from '../_shared/security.ts';
 
 const DAILY_LIMIT = 5;
+const MAX_IMAGE_BASE64_LENGTH = 8_000_000;
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: BASE_CORS_HEADERS });
+  if (req.method !== 'POST') {
+    return jsonResponse({ ok: false, courses: [], code: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST, OPTIONS' });
+  }
 
   try {
-    const { imageDataUrl, userKey } = (await req.json()) as { imageDataUrl?: string; userKey?: string };
     const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '';
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-
-    if (!geminiKey || !imageDataUrl) {
-      return new Response(JSON.stringify({ ok: false, courses: [], error: 'GEMINI_API_KEY または画像が不足しています。' }), {
-        headers: { ...CORS, 'Content-Type': 'application/json' },
-      });
+    if (!geminiKey || !supabaseUrl || !serviceRoleKey) {
+      return jsonResponse({ ok: false, courses: [], error: '時間割AI解析は現在ご利用いただけません。' }, 503);
     }
 
-    // Enforce 5 calls/day per user rate limit
-    if (supabaseUrl && serviceRoleKey) {
-      const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
-      const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
-      const key = (userKey ?? '').trim() || `ip:${ip}`;
-      try {
-        const { data: quota } = await admin.rpc('consume_ai_daily_quota', {
-          p_user_key: key,
-          p_feature: 'parse-timetable',
-          p_daily_limit: DAILY_LIMIT,
-        });
-        if (quota && quota.allowed === false) {
-          return new Response(
-            JSON.stringify({
-              ok: false,
-              code: 'DAILY_LIMIT_EXCEEDED',
-              courses: [],
-              remaining: 0,
-              error: `本日のAI利用上限（1日${DAILY_LIMIT}回）に達しました。自分の無料Geminiキーを設定すると回数制限なし・高精度分析が利用できます。`,
-            }),
-            { status: 429, headers: { ...CORS, 'Content-Type': 'application/json' } }
-          );
-        }
-      } catch {
-        // Allow if migration not yet applied
-      }
-    }
+    const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+    const auth = await verifySupabaseUserJwt(req, admin);
+    if (!auth.ok) return auth.response;
 
-    const match = imageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (Number(req.headers.get('content-length')) > MAX_IMAGE_BASE64_LENGTH + 4096) {
+      return jsonResponse({ ok: false, courses: [], error: '画像サイズが上限を超えています。' }, 413);
+    }
+    const body = await req.json().catch(() => null);
+    const imageDataUrl = body?.imageDataUrl;
+    if (typeof imageDataUrl !== 'string' || imageDataUrl.length > MAX_IMAGE_BASE64_LENGTH + 32) {
+      return jsonResponse({ ok: false, courses: [], error: '対応する形式・サイズの画像を選んでください。' }, 400);
+    }
+    const match = imageDataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/);
     if (!match) {
-      return new Response(JSON.stringify({ ok: false, courses: [] }), {
-        headers: { ...CORS, 'Content-Type': 'application/json' },
-      });
+      return jsonResponse({ ok: false, courses: [], error: 'JPEG・PNG・WebPの画像を選んでください。' }, 400);
+    }
+
+    const { data: quota, error: quotaError } = await admin.rpc('consume_ai_daily_quota', {
+      p_user_key: auth.userId,
+      p_feature: 'parse-timetable',
+      p_daily_limit: DAILY_LIMIT,
+    });
+    if (quotaError || typeof quota?.allowed !== 'boolean') {
+      console.error('parse-timetable: quota unavailable', quotaError?.code ?? 'INVALID_QUOTA_RESPONSE');
+      return jsonResponse({ ok: false, courses: [], error: 'AIの利用状況を確認できませんでした。時間をおいて再度お試しください。' }, 503);
+    }
+    if (!quota.allowed) {
+      return jsonResponse({
+        ok: false,
+        code: 'DAILY_LIMIT_EXCEEDED',
+        courses: [],
+        remaining: 0,
+        error: `本日のAI利用上限（1日${DAILY_LIMIT}回）に達しました。明日再試行するか、ご自身のAIキーをご利用ください。`,
+      }, 429);
     }
 
     const [, mimeType, base64Data] = match;
@@ -117,14 +114,11 @@ Deno.serve(async (req) => {
     );
 
     if (!aiResult.ok) {
-      return new Response(
-        JSON.stringify({
+      return jsonResponse({
           ok: false,
           courses: [],
           error: `時間割AI解析エラー (HTTP ${aiResult.status}): しばらくしてから再試行してください。`,
-        }),
-        { status: 502, headers: { ...CORS, 'Content-Type': 'application/json' } }
-      );
+        }, 502);
     }
 
     const aiJson = aiResult.json as {
@@ -161,8 +155,9 @@ Deno.serve(async (req) => {
       if (/概論|入門|教養|社会|文化|データ/.test(title)) return '教養';
       return '専門選択';
     };
-    const normalized = (Array.isArray(parsed.courses) ? parsed.courses : [])
+    const normalized = (Array.isArray(parsed?.courses) ? parsed.courses : [])
       .map((r, idx) => {
+        if (!r || typeof r !== 'object') return null;
         const title = String(r.raw_title ?? r.name ?? r.title ?? '')
           .replace(/\r?\n+/g, ' ')
           .replace(/\s+/g, ' ')
@@ -184,14 +179,9 @@ Deno.serve(async (req) => {
         };
       })
       .filter(Boolean);
-    return new Response(
-      JSON.stringify({ ok: true, model: aiResult.model, courses: normalized }),
-      { headers: { ...CORS, 'Content-Type': 'application/json' } }
-    );
-  } catch (err) {
-    return new Response(JSON.stringify({ ok: false, courses: [], error: String(err) }), {
-      status: 500,
-      headers: { ...CORS, 'Content-Type': 'application/json' },
-    });
+    return jsonResponse({ ok: true, model: aiResult.model, courses: normalized });
+  } catch (error) {
+    console.error('parse-timetable: unhandled request error', error instanceof Error ? error.name : 'UnknownError');
+    return jsonResponse({ ok: false, courses: [], error: '時間割AI解析中にエラーが発生しました。' }, 500);
   }
 });

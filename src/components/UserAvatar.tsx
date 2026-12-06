@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { DOODLE_LIST } from '@/data/constants';
 
 interface UserAvatarProps {
@@ -21,9 +22,11 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
   if (customPhotoUrl) {
     return (
       <div className={`${sizeClass} aspect-square rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark shrink-0`}>
-        <img
+        <Image
           src={customPhotoUrl}
           alt="プロフィール写真"
+          width={96}
+          height={96}
           loading="lazy"
           decoding="async"
           className="w-full h-full object-cover"
@@ -35,9 +38,11 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
   return (
     <div className={`${sizeClass} aspect-square rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark flex items-center justify-center shrink-0`}>
       {!imgFailed ? (
-        <img
+        <Image
           src={`/assets/doodles/doodle_${doodle.no}.png`}
           alt={`No.${doodle.no} ${doodle.name}`}
+          width={96}
+          height={96}
           loading="lazy"
           decoding="async"
           className="w-[88%] h-[88%] object-contain select-none"

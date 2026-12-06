@@ -23,6 +23,8 @@ Xcode에서 `Info.plist`를 열고 `<dict>` 안에 아래 항목을 그대로 �
 <string>キャンパスの半径500m〜1.5km圏内にいる友だちを表示するために位置情報を使用します。</string>
 <key>NSCameraUsageDescription</key>
 <string>時間割の撮影やプロフィール写真の登録に使用します。</string>
+<key>NSMicrophoneUsageDescription</key>
+<string>コマ友のボイス自己紹介を録音するためにマイクを使用します。</string>
 <key>NSPhotoLibraryUsageDescription</key>
 <string>時間割スクリーンショットやコマ友プロフィール写真の選択に使用します。</string>
 <key>GADApplicationIdentifier</key>
@@ -37,6 +39,8 @@ Xcode에서 `Info.plist`를 열고 `<dict>` 안에 아래 항목을 그대로 �
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 <uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+<uses-feature android:name="android.hardware.microphone" android:required="false" />
 ```
 `<application>` 내부:
 ```xml

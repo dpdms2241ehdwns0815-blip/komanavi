@@ -1,12 +1,12 @@
 'use client';
 
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FONT_PRESETS,
   formatCommunityRankLabel,
   formatRankTopBadge,
   getRankForExp,
-  getUniInfo,
   normalizeGradeForUni,
   pickDistinctDayColor,
 } from '@/data/constants';
@@ -53,6 +53,7 @@ import {
   submitRemoteTakedownReport,
 } from '@/lib/komanaviService';
 import { isAdsEnabled, isIapEnabled } from '@/config/appMode';
+import { getClassHours } from '@/data/classHours';
 import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { saveKomaVerificationRecord } from '@/lib/komaVerification';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
@@ -63,7 +64,7 @@ import {
   loadLocalIineBalance,
   saveLocalIineBalance,
 } from '@/lib/iapService';
-import { getUniversityMeta } from '@/data/universities';
+import { getSupportedUniversity, getUniversityMeta } from '@/data/universities';
 import { normalizeFacultyForUniversity } from '@/data/universityFaculties';
 import {
   ensureMandatoryUniversityNoticeThread,
@@ -192,6 +193,12 @@ import type {
 } from '@/types/komanavi';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TUTORIAL_SCOPED_STORAGE_KEYS = [
+  'komanavi_ai_tutor_notebooks_v1',
+  'komanavi_course_exam_signals_v1',
+  'komanavi_professor_style_votes_v1',
+  'komanavi_professor_axis_ratings_v1',
+] as const;
 
 function buildCampusDataForUniversity(uniName: UniversityName): Record<CampusName, CampusMapData> {
   if (uniName === '立命館大学') return INITIAL_CAMPUS_DATA;
@@ -310,6 +317,7 @@ function KomaNaviAppPageInner() {
   const [officialAccountVerified, setOfficialAccountVerified] = useState(false);
   const [syllabusCourses, setSyllabusCourses] = useState<SyllabusCourseEntry[]>(RITSUMEI_SYLLABUS);
   const [courseCatalog, setCourseCatalog] = useState<CourseCatalogItem[]>(ALL_INITIAL_COURSE_CATALOG);
+  const [catalogAvailability, setCatalogAvailability] = useState<{ university: string; hasR2Catalog: boolean } | null>(null);
   const [courseSearchOpen, setCourseSearchOpen] = useState(false);
   const [searchTriggeredImportOpen, setSearchTriggeredImportOpen] = useState(false);
   const [courseSearchQuery, setCourseSearchQuery] = useState('');
@@ -317,6 +325,10 @@ function KomaNaviAppPageInner() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [tutorialSeen, setTutorialSeen] = useState(false);
   const [tutorialLiveActive, setTutorialLiveActive] = useState(false);
+  const [tutorialIntroPending, setTutorialIntroPending] = useState<'signup' | 'manual' | null>(null);
+  const tutorialLiveRef = useRef(false);
+  const tutorialDeferredSyncRef = useRef(false);
+  const tutorialStepRef = useRef(0);
   const [tutorialLiveStepIdx, setTutorialLiveStepIdx] = useState(0);
   const [tutorialCompletedSteps, setTutorialCompletedSteps] = useState<string[]>([]);
   const [tutorialCompleteBanner, setTutorialCompleteBanner] = useState(false);
@@ -522,7 +534,15 @@ function KomaNaviAppPageInner() {
   }, [hydrated, uni, faculty, year]);
 
   const syncFromSupabase = useCallback(async (uid: string, fallbackUni: UniversityName) => {
+    if (tutorialLiveRef.current) {
+      tutorialDeferredSyncRef.current = true;
+      return;
+    }
     const remote = await fetchRemoteWorkspace(uid, fallbackUni);
+    if (tutorialLiveRef.current) {
+      tutorialDeferredSyncRef.current = true;
+      return;
+    }
     if (!remote) return;
 
     if (remote.profile) {
@@ -633,7 +653,7 @@ function KomaNaviAppPageInner() {
     const saved = loadPersistedState();
     if (saved) {
       if (typeof saved.onboarded === 'boolean') setOnboarded(saved.onboarded);
-      if (saved.uni) setUni(saved.uni);
+      if (saved.uni) setUni(getSupportedUniversity(saved.uni)?.name ?? saved.uni);
       if (typeof saved.email === 'string') setEmail(saved.email);
       if (typeof saved.doodleIdx === 'number') setDoodleIdx(saved.doodleIdx);
       else setDoodleIdx(Math.floor(Math.random() * 35));
@@ -994,16 +1014,16 @@ function KomaNaviAppPageInner() {
 
   // Phase 3: Native iOS ATT Pre-Prompt, Google AdMob Banner, & Native Push Token Registration
   useEffect(() => {
-    if (!onboarded || showTutorial || !isAdsEnabled()) return;
+    if (!onboarded || tutorialIntroPending || showTutorial || tutorialLiveActive || !isAdsEnabled()) return;
     if (shouldShowIosAttPrePrompt()) {
       const t = setTimeout(() => setShowAttModal(true), 700);
       return () => clearTimeout(t);
     }
     void initializeNativeAdMob();
-  }, [onboarded, showTutorial]);
+  }, [onboarded, tutorialIntroPending, showTutorial, tutorialLiveActive]);
 
   useEffect(() => {
-    if (!onboarded) return;
+    if (!onboarded || tutorialIntroPending || showTutorial || tutorialLiveActive) return;
     const activeUid = sessionUserId || email || '';
     if (!activeUid) return;
     if (isIapEnabled()) {
@@ -1019,7 +1039,7 @@ function KomaNaviAppPageInner() {
       }
     };
     window.addEventListener('komanavi-iine-balance-changed', onBalChange);
-    void registerNativePushToken({
+    if (permPush) void registerNativePushToken({
       userId: activeUid,
       universityId: getUniversityId(uni),
       asiatoEnabled: asiatoNotifEnabled,
@@ -1028,7 +1048,7 @@ function KomaNaviAppPageInner() {
     return () => {
       window.removeEventListener('komanavi-iine-balance-changed', onBalChange);
     };
-  }, [onboarded, sessionUserId, email, uni]);
+  }, [onboarded, sessionUserId, email, uni, permPush, tutorialIntroPending, showTutorial, tutorialLiveActive, asiatoNotifEnabled, firstPeriodReminder]);
 
   useEffect(() => {
     const activeUid = sessionUserId || email || '';
@@ -1040,13 +1060,22 @@ function KomaNaviAppPageInner() {
     });
   }, [asiatoNotifEnabled, firstPeriodReminder, sessionUserId, email]);
 
+  const catalogStudentRef = useRef({ faculty, year });
+  catalogStudentRef.current = { faculty, year };
+
   useEffect(() => {
     let cancelled = false;
+    const university = getSupportedUniversity(uni);
+    const liveCatalog = isSupabaseConfigured && university
+      ? fetchLiveV6CoursesByUniversity(university.id).catch(() => null)
+      : null;
     void loadAndMergeUniversityDatabase(ALL_INITIAL_COURSE_CATALOG, RITSUMEI_SYLLABUS, uni).then(async (merged) => {
       if (cancelled) return;
+      setCatalogAvailability({ university: uni, hasR2Catalog: merged.hasR2Catalog });
       let nextCatalog = merged.catalog;
       setSyllabusCourses(merged.syllabus);
       if (merged.uniRule) {
+        const { faculty, year } = catalogStudentRef.current;
         const capSpec = getSemesterCapForStudent(uni, faculty, year);
         setGraduationSettings((prev) => ({
           ...prev,
@@ -1056,18 +1085,10 @@ function KomaNaviAppPageInner() {
         }));
       }
 
-      if (isSupabaseConfigured) {
-        const activeUniId = getUniversityId(uni);
-        const targetId = activeUniId === 'utokyo' ? 'utokyo' : activeUniId;
-        const [activeRes, utokyoRes] = await Promise.all([
-          fetchLiveV6CoursesByUniversity(targetId),
-          targetId === 'utokyo' ? Promise.resolve(null) : fetchLiveV6CoursesByUniversity('utokyo'),
-        ]);
+      if (liveCatalog && university) {
+        const activeRes = await liveCatalog;
         if (cancelled) return;
-        const liveItems: CourseCatalogItem[] = [
-          ...mapLiveCoursesToCatalogItems(activeRes.courses, uni),
-          ...(utokyoRes ? mapLiveCoursesToCatalogItems(utokyoRes.courses, '東京大学') : []),
-        ];
+        const liveItems = activeRes ? mapLiveCoursesToCatalogItems(activeRes.courses, university.name) : [];
         if (liveItems.length > 0) {
           const byCode = new Map<string, CourseCatalogItem>();
           for (const item of nextCatalog) byCode.set(item.courseCode, item);
@@ -1161,7 +1182,7 @@ function KomaNaviAppPageInner() {
   }, [sessionUserId, uni, syncFromSupabase]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || tutorialLiveActive) return;
     savePersistedState({
       onboarded,
       uni,
@@ -1215,6 +1236,7 @@ function KomaNaviAppPageInner() {
     }, sessionUserId || email || null);
   }, [
     hydrated,
+    tutorialLiveActive,
     sessionUserId,
     onboarded,
     uni,
@@ -1295,8 +1317,7 @@ function KomaNaviAppPageInner() {
     cooldownUntil: 0,
   });
 
-  // Floating top toast notifications intentionally silenced per UX cleanup
-  const showToast = (_msg: string) => {};
+  const showToast = useCallback((_message: string) => {}, []);
 
   const snapTrack = useCallback((idx: number, animate = true) => {
     const track = trackRef.current;
@@ -1308,22 +1329,37 @@ function KomaNaviAppPageInner() {
   const switchChapter = useCallback((idx: number) => {
     const clamped = Math.max(0, Math.min(4, idx));
     setActiveChapter(clamped);
-    snapTrack(clamped, true);
-    reloadLocalReadPreferences();
+    snapTrack(clamped, !tutorialLiveRef.current);
+    if (!tutorialLiveRef.current) reloadLocalReadPreferences();
   }, [snapTrack, reloadLocalReadPreferences]);
+
+  const requestTutorialIntro = useCallback((source: 'signup' | 'manual') => {
+    closeAllOverlays();
+    setShowMyPage(false);
+    setTutorialCompleteBanner(false);
+    if (source === 'signup') {
+      setActiveChapter(0);
+      setTutorialSeen(false);
+      setTutorialCompletedSteps([]);
+    }
+    setTutorialIntroPending(source);
+  }, []);
+
+  useEffect(() => {
+    if (!onboarded || !hydrated || !tutorialIntroPending) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (tutorialIntroPending === 'signup') snapTrack(0, false);
+      setTutorialIntroPending(null);
+      setShowTutorial(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [onboarded, hydrated, tutorialIntroPending, snapTrack]);
 
   const tutorialStateSnapshotRef = useRef<{
     plansJson: string;
     dmThreadsJson: string;
     storageSnap: Record<string, string | null>;
   } | null>(null);
-
-  const TUTORIAL_SCOPED_STORAGE_KEYS = [
-    'komanavi_ai_tutor_notebooks_v1',
-    'komanavi_course_exam_signals_v1',
-    'komanavi_professor_style_votes_v1',
-    'komanavi_professor_axis_ratings_v1',
-  ] as const;
 
   const captureTutorialAbsencesSnapshot = useCallback(() => {
     const storageSnap: Record<string, string | null> = {};
@@ -1380,15 +1416,53 @@ function KomaNaviAppPageInner() {
     showToast('チュートリアル中に試した設定・時間割・カウンターを元の状態に初期化しました');
   }, [showToast]);
 
-  const recoverStepContext = useCallback(
-    (stepId: string) => {
-      closeAllOverlays();
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId } }));
-      }, 60);
-    },
-    []
-  );
+  const recoveryFrameRef = useRef<number | null>(null);
+  const recoverStepContext = useCallback((stepId: string) => {
+    if (recoveryFrameRef.current !== null) window.cancelAnimationFrame(recoveryFrameRef.current);
+    closeAllOverlays();
+    recoveryFrameRef.current = window.requestAnimationFrame(() => {
+      recoveryFrameRef.current = null;
+      if (!tutorialLiveRef.current || INTERACTIVE_TUTORIAL_STEPS[tutorialStepRef.current]?.id !== stepId) return;
+      window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId } }));
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!tutorialLiveActive) return;
+    const step = INTERACTIVE_TUTORIAL_STEPS[tutorialLiveStepIdx];
+    if (!step?.needsRecovery) return;
+    const frame = window.requestAnimationFrame(() => {
+      const shell = document.getElementById('komanavi-modal-root')?.parentElement;
+      if (!shell) return;
+      const bounds = shell.getBoundingClientRect();
+      const found = Array.from(shell.querySelectorAll<HTMLElement>(`[data-tutorial-target="${step.targetId}"]`)).some((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && rect.right > bounds.left && rect.left < bounds.right;
+      });
+      if (!found) recoverStepContext(step.id);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (recoveryFrameRef.current !== null) window.cancelAnimationFrame(recoveryFrameRef.current);
+      recoveryFrameRef.current = null;
+    };
+  }, [tutorialLiveActive, tutorialLiveStepIdx, recoverStepContext]);
+
+  const endTutorialTour = (completed: boolean) => {
+    tutorialLiveRef.current = false;
+    closeAllOverlays();
+    restoreTutorialAbsencesSnapshot();
+    setTutorialLiveActive(false);
+    setTutorialSeen(true);
+    if (completed) {
+      switchChapter(0);
+      setTutorialCompleteBanner(true);
+    }
+    if (tutorialDeferredSyncRef.current && sessionUserId) {
+      tutorialDeferredSyncRef.current = false;
+      void syncFromSupabase(sessionUserId, uni);
+    }
+  };
 
   // Unified LIFO overlay back-button & chapter-swipe lock
   useOverlayLock(Boolean(activeDmId), () => setActiveDmId(null));
@@ -1481,7 +1555,7 @@ function KomaNaviAppPageInner() {
   };
 
   const handleAddSingleCourse = (course: Omit<TimetableCourse, 'id'>) => {
-    const tempId = `tc_${Date.now()}`;
+    const tempId = `tc_${crypto.randomUUID()}`;
     const remainingOnDay = plans[activePlan].filter((x) => !(x.day === course.day && x.period === course.period));
     const colorTakenOnDay = remainingOnDay.some((x) => x.day === course.day && x.colorIdx === course.colorIdx);
     const assignedColor =
@@ -1493,7 +1567,7 @@ function KomaNaviAppPageInner() {
     }));
     showToast(`「${course.name}」を追加しました`);
     const remotePlanId = remotePlanIds[activePlan];
-    if (sessionUserId && remotePlanId) {
+    if (!tutorialLiveRef.current && sessionUserId && remotePlanId) {
       void addRemoteTimetableCourse(remotePlanId, course).then((created) => {
         if (!created) return;
         setPlans((prev) => ({
@@ -1502,100 +1576,77 @@ function KomaNaviAppPageInner() {
         }));
       });
     }
+    return tempId;
   };
+
+  const importingPlanRef = useRef(false);
+  const importContextRef = useRef({ uni, sessionUserId, activePlan });
+  importContextRef.current = { uni, sessionUserId, activePlan };
 
   const handleReplaceActivePlanCourses = useCallback(
     async (
       imported: Omit<TimetableCourse, 'id'>[],
       matchedCatalogItems?: import('@/data/courseCatalog').CourseCatalogItem[]
-    ) => {
-      const applyStartMs = performance.now();
-      const targetPlan = activePlan;
-      const stamped: TimetableCourse[] = imported.map((c, idx) => ({
-        ...c,
-        id: `imp_${Date.now()}_${idx}`,
-      }));
-
-      const localResult = await atomicReplaceTimetablePlan({
-        plans,
-        activePlan: targetPlan,
-        nextCourses: stamped,
-      });
-
-      if (!localResult.ok) {
-        showToast(localResult.error ?? '時間割の事前検証に失敗しました');
-        return;
-      }
-
-      const backupForTargetPlan = (plans[targetPlan] ?? []).map((c) => ({ ...c }));
-      if (matchedCatalogItems && matchedCatalogItems.length > 0) {
-        setCourseCatalog((prev) => {
-          const next = [...prev];
-          const existingKeys = new Set(
-            prev.map((c) => `${c.courseCode.trim().toUpperCase()}|${c.professor}`)
-          );
-          for (const m of matchedCatalogItems) {
-            const mk = `${m.courseCode.trim().toUpperCase()}|${m.professor}`;
-            if (!existingKeys.has(mk)) {
-              existingKeys.add(mk);
-              next.push(m);
-            }
-          }
-          return next;
-        });
-      }
-      setPlans(localResult.plans);
-      syncTimetableWidgetSnapshot({
-        universityName: uni,
-        activePlan: targetPlan,
-        courses: stamped,
-      });
-      const applyUiMs = Number((performance.now() - applyStartMs).toFixed(2));
-      showToast(`Plan ${targetPlan} を新しい時間割（${stamped.length}科目）で更新しました`);
-
-      let remoteSyncMs = 0;
-      const remotePlanId = remotePlanIds[targetPlan];
-      if (sessionUserId && remotePlanId) {
-        const remoteStartMs = performance.now();
-        const remoteRes = await replaceRemoteTimetablePlanAtomic({
-          planId: remotePlanId,
-          nextCourses: stamped,
-          backupCourses: backupForTargetPlan,
-        });
-        remoteSyncMs = Number((performance.now() - remoteStartMs).toFixed(2));
-        if (!remoteRes.ok) {
-          setPlans((prev) => ({ ...prev, [targetPlan]: backupForTargetPlan }));
-          syncTimetableWidgetSnapshot({
-            universityName: uni,
-            activePlan: targetPlan,
-            courses: backupForTargetPlan,
-          });
-          showToast(remoteRes.error ?? 'サーバー保存に失敗したため元の時間割に戻しました');
-          return;
+    ): Promise<boolean> => {
+      if (importingPlanRef.current) return false;
+      importingPlanRef.current = true;
+      try {
+        const targetPlan = activePlan;
+        const stamped: TimetableCourse[] = imported.map((course) => ({ ...course, id: `imp_${crypto.randomUUID()}` }));
+        const localResult = await atomicReplaceTimetablePlan({ plans, activePlan: targetPlan, nextCourses: stamped });
+        if (!localResult.ok) {
+          showToast(localResult.error ?? '時間割の事前検証に失敗しました');
+          return false;
         }
-        const idMap = remoteRes.idBySlot;
-        if (idMap && idMap.size > 0) {
-          setPlans((prev) => ({
-            ...prev,
-            [targetPlan]: (prev[targetPlan] ?? []).map((c) => ({
-              ...c,
-              id: idMap.get(`${c.day}-${c.period}`) ?? c.id,
-            })),
+
+        if (tutorialLiveActive) {
+          setPlans((previous) => ({ ...previous, [targetPlan]: stamped }));
+          return true;
+        }
+
+        let savedCourses = stamped;
+        if (sessionUserId && isSupabaseConfigured && !showTutorial) {
+          const planId = remotePlanIds[targetPlan];
+          if (!planId) {
+            showToast('時間割を同期しています。時間をおいて再試行してください。');
+            return false;
+          }
+          const result = await replaceRemoteTimetablePlanAtomic({ planId, nextCourses: stamped });
+          if (!result.ok) {
+            showToast(result.error);
+            return false;
+          }
+          savedCourses = stamped.map((course) => ({
+            ...course,
+            id: result.idBySlot.get(`${course.day}-${course.period}`) ?? course.id,
           }));
         }
+
+        const current = importContextRef.current;
+        if (current.uni !== uni || current.sessionUserId !== sessionUserId) return false;
+        if (matchedCatalogItems && matchedCatalogItems.length > 0) {
+          setCourseCatalog((previous) => {
+            const existing = new Set(previous.map((course) => `${course.courseCode.trim().toUpperCase()}|${course.professor}`));
+            const additions = matchedCatalogItems.filter((item) => {
+              const key = `${item.courseCode.trim().toUpperCase()}|${item.professor}`;
+              if (existing.has(key)) return false;
+              existing.add(key);
+              return true;
+            });
+            return additions.length ? [...previous, ...additions] : previous;
+          });
+        }
+        setPlans((previous) => ({ ...previous, [targetPlan]: savedCourses }));
+        if (current.activePlan === targetPlan) {
+          syncTimetableWidgetSnapshot({ universityName: uni, activePlan: targetPlan, courses: savedCourses });
+        }
+        showToast(`Plan ${targetPlan} を新しい時間割（${savedCourses.length}科目）で更新しました`);
+        return true;
+      } finally {
+        importingPlanRef.current = false;
       }
-      console.log('[TIMETABLE_PERF] apply->save');
-      console.table([
-        {
-          apply_ui_ms: applyUiMs,
-          remote_sync_ms: remoteSyncMs,
-          total_apply_ms: Number((performance.now() - applyStartMs).toFixed(2)),
-          courses_saved: stamped.length,
-          catalog_merged: matchedCatalogItems?.length ?? 0,
-        },
-      ]);
     },
-    [activePlan, plans, uni, remotePlanIds, sessionUserId, showToast]
+    [activePlan, plans, uni, remotePlanIds, sessionUserId, showToast, showTutorial, tutorialLiveActive]
   );
 
   const handleAddCourseReview = (
@@ -1800,21 +1851,9 @@ function KomaNaviAppPageInner() {
       : '端末保存中';
 
   return (
-    <div className="relative w-full max-w-[430px] h-[100dvh] sm:h-[min(92dvh,852px)] sm:w-[min(94vw,412px)] pt-[env(safe-area-inset-top,0px)] sm:pt-0 bg-[#FFFFFF] text-[#111111] sm:rounded-[40px] sm:border sm:border-[#E4E4E7] sm:shadow-[0_24px_60px_-18px_rgba(17,17,17,0.10)] overflow-hidden flex flex-col">
-      {/* Desktop Preview Status Bar */}
-      <div className="hidden sm:flex items-center justify-between px-7 pt-3 pb-1.5 bg-[#FFFFFF] text-[11.5px] font-num font-semibold text-[#111111] shrink-0 z-30">
-        <span>9:41</span>
-        <div className="w-20 h-4 bg-[#111111] keep-obsidian rounded-full" />
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px]">5G</span>
-          <div className="w-5 h-2.5 rounded-[3px] border border-[#111111] p-[1.5px]">
-            <div className="w-full h-full bg-[#111111] rounded-[1px]" />
-          </div>
-        </div>
-      </div>
-
+    <div className="komanavi-app-frame relative flex flex-col overflow-hidden bg-white text-[#111111]">
       {!onboarded ? (
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[#FFFFFF] pb-[env(safe-area-inset-bottom,0px)] sm:pb-0">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[#FFFFFF] pb-[var(--sab)]">
           <OnboardingView
             uni={uni}
             email={email}
@@ -1848,12 +1887,7 @@ function KomaNaviAppPageInner() {
             onToggleCalendar={() => setPermCalendar(!permCalendar)}
             onComplete={() => {
               setOnboarded(true);
-              setActiveChapter(0);
-              setTimeout(() => snapTrack(0, false), 0);
-              setTutorialSeen(false);
-              setTutorialCompletedSteps([]);
-              setTutorialLiveStepIdx(0);
-              setShowTutorial(true);
+              requestTutorialIntro('signup');
               if (sessionUserId) {
                 void upsertRemoteProfile({
                   uni,
@@ -1867,19 +1901,6 @@ function KomaNaviAppPageInner() {
                   if (res.ok) void syncFromSupabase(sessionUserId, uni);
                 });
               }
-            }}
-            onDemoSkip={() => {
-              if (!email) setEmail(`is0482kr${getUniInfo(uni).domain}`);
-              if (!nickname.trim()) setNickname('ゲスト');
-              setFaculty((prev) => prev || normalizeFacultyForUniversity('法学部', uni));
-              setYear((prev) => normalizeGradeForUni(prev || '3年', uni));
-              setOnboarded(true);
-              setActiveChapter(0);
-              setTimeout(() => snapTrack(0, false), 0);
-              setTutorialSeen(false);
-              setTutorialCompletedSteps([]);
-              setTutorialLiveStepIdx(0);
-              setShowTutorial(true);
             }}
             onToast={showToast}
           />
@@ -2510,15 +2531,13 @@ function KomaNaviAppPageInner() {
                   }}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
                   onSelectPlan={setActivePlan}
-                  onImportCourses={(imported, matchedCatalogItems) => {
-                    void handleReplaceActivePlanCourses(imported, matchedCatalogItems);
-                  }}
+                  onImportCourses={handleReplaceActivePlanCourses}
                   onUpdateCourse={(courseId, patch) => {
                     setPlans((prev) => ({
                       ...prev,
                       [activePlan]: prev[activePlan].map((c) => (c.id === courseId ? { ...c, ...patch } : c)),
                     }));
-                    if (sessionUserId && UUID_RE.test(courseId)) {
+                    if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(courseId)) {
                       void updateRemoteTimetableCourse(courseId, patch);
                     }
                   }}
@@ -2536,7 +2555,7 @@ function KomaNaviAppPageInner() {
                       [activePlan]: prev[activePlan].filter((c) => c.id !== courseId),
                     }));
                     showToast('講義を削除しました');
-                    if (sessionUserId && UUID_RE.test(courseId)) {
+                    if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(courseId)) {
                       void deleteRemoteTimetableCourse(courseId);
                     }
                   }}
@@ -2729,6 +2748,7 @@ function KomaNaviAppPageInner() {
                   }}
                   onSelectCampus={setSelectedCampus}
                   onOpenCourseSearchForUni={(uniName, liveCourses) => {
+                    if (!getSupportedUniversity(uniName)) return;
                     const mapped = mapLiveCoursesToCatalogItems(liveCourses, uniName);
                     if (mapped.length > 0) {
                       setCourseCatalog((prev) => {
@@ -3161,19 +3181,17 @@ function KomaNaviAppPageInner() {
           {tutorialLiveActive && (
             <TutorialLiveCoachHud
               stepIdx={tutorialLiveStepIdx}
+              chapterIdx={activeChapter}
               completedIds={tutorialCompletedSteps}
               doodleIdx={doodleIdx}
               customPhotoUrl={customPhotoUrl}
               onPrev={() => {
                 const prevIdx = Math.max(0, tutorialLiveStepIdx - 1);
                 const targetStep = INTERACTIVE_TUTORIAL_STEPS[prevIdx];
+                tutorialStepRef.current = prevIdx;
                 setTutorialLiveStepIdx(prevIdx);
                 switchChapter(targetStep?.chapterIdx ?? 0);
-                if (targetStep?.needsRecovery) {
-                  recoverStepContext(targetStep.id);
-                } else {
-                  closeAllOverlays();
-                }
+                closeAllOverlays();
               }}
               onMarkStepCompleted={(stepId) => {
                 setTutorialCompletedSteps((prev) => (prev.includes(stepId) ? prev : [...prev, stepId]));
@@ -3186,47 +3204,18 @@ function KomaNaviAppPageInner() {
                 }
                 const nextIdx = tutorialLiveStepIdx + 1;
                 if (nextIdx >= INTERACTIVE_TUTORIAL_STEPS.length) {
-                  closeAllOverlays();
-                  restoreTutorialAbsencesSnapshot();
-                  setTutorialLiveActive(false);
-                  setTutorialSeen(true);
-                  switchChapter(0);
-                  setTutorialCompleteBanner(true);
+                  endTutorialTour(true);
                 } else {
                   const nextStep = INTERACTIVE_TUTORIAL_STEPS[nextIdx];
-                  const chChanged = (curStep?.chapterIdx ?? 0) !== (nextStep?.chapterIdx ?? 0);
                   if (!curStep?.keepOverlayOnAdvance) {
                     closeAllOverlays();
                   }
+                  tutorialStepRef.current = nextIdx;
                   setTutorialLiveStepIdx(nextIdx);
-                  if (nextStep && nextStep.id !== 'koma_community_entry') {
-                    switchChapter(nextStep.chapterIdx ?? 0);
-                  }
-                  if (nextStep?.needsRecovery) {
-                    setTimeout(() => {
-                      const shellEl = document.getElementById('komanavi-modal-root')?.parentElement;
-                      const sRect = shellEl?.getBoundingClientRect();
-                      const hasTarget =
-                        typeof document !== 'undefined' &&
-                        Array.from(document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${nextStep.targetId}"]`)).some((el) => {
-                          const r = el.getBoundingClientRect();
-                          if (r.width <= 0 || r.height <= 0) return false;
-                          return !sRect || (r.right > sRect.left + 8 && r.left < sRect.right - 8);
-                        });
-                      if (!hasTarget) {
-                        recoverStepContext(nextStep.id);
-                      }
-                    }, chChanged ? 220 : 90);
-                  }
+                  if (nextStep) switchChapter(nextStep.chapterIdx);
                 }
               }}
-              onSkip={() => {
-                closeAllOverlays();
-                restoreTutorialAbsencesSnapshot();
-                setTutorialLiveActive(false);
-                setTutorialSeen(true);
-                showToast('チュートリアルをスキップしました · マイページからいつでも再開可');
-              }}
+              onSkip={() => endTutorialTour(false)}
             />
           )}
 
@@ -3239,7 +3228,7 @@ function KomaNaviAppPageInner() {
           )}
 
           {/* Frosted Glass Bottom Navigation: 5 Soft-Rounded Icons (Instagram DM Paper-Plane on Tab 2) */}
-          <nav className="glass-bar border-t border-[#E4E4E7] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:pb-2 flex items-center justify-around shrink-0 z-30">
+          <nav className="glass-bar border-t border-[#E4E4E7] px-3 pt-2 pb-[calc(0.5rem+var(--sab))] flex items-center justify-around shrink-0 z-30">
             {[
               {
                 idx: 0,
@@ -3344,6 +3333,7 @@ function KomaNaviAppPageInner() {
           initialQuery={courseSearchQuery}
           initialCourseCode={courseSearchTargetCode}
           catalog={courseCatalog}
+          r2CatalogUnavailable={catalogAvailability?.university === uni && !catalogAvailability.hasR2Catalog}
           byokAiProvider={byokAiProvider}
           byokApiKey={byokGeminiKey}
           currentUserId={sessionUserId}
@@ -3386,9 +3376,10 @@ function KomaNaviAppPageInner() {
             setCourseSearchOpen(true);
           }}
           onClose={() => setSearchTriggeredImportOpen(false)}
-          onApplyCourses={(imported, matchedCatalogItems) => {
-            void handleReplaceActivePlanCourses(imported, matchedCatalogItems);
-            setSearchTriggeredImportOpen(false);
+          onApplyCourses={async (imported, matchedCatalogItems) => {
+            const saved = await handleReplaceActivePlanCourses(imported, matchedCatalogItems);
+            if (saved) setSearchTriggeredImportOpen(false);
+            return saved;
           }}
         />
       )}
@@ -3536,9 +3527,10 @@ function KomaNaviAppPageInner() {
           onToggleCalendar={() => setPermCalendar((v) => !v)}
           onToggleFirstPeriodReminder={() => {
             const next = !firstPeriodReminder;
-            setFirstPeriodReminder(next);
             const firstCourse = (plans[activePlan] ?? []).find((c) => c.period === 1);
-            void scheduleFirstPeriodReminder(next, firstCourse?.name, firstCourse?.room).then((res) => {
+            const firstPeriodStart = getClassHours(uni, faculty)?.[0]?.[0];
+            void scheduleFirstPeriodReminder(next, firstCourse?.name, firstCourse?.room, firstPeriodStart).then((res) => {
+              if (res.ok) setFirstPeriodReminder(next);
               showToast(res.message);
             });
           }}
@@ -3676,6 +3668,9 @@ function KomaNaviAppPageInner() {
             setDismissedTips([]);
             setMapRadiusMeters(500);
             setTutorialSeen(false);
+            setTutorialIntroPending(null);
+            tutorialLiveRef.current = false;
+            tutorialDeferredSyncRef.current = false;
             setTutorialLiveActive(false);
             setTutorialCompletedSteps([]);
             setShowTutorial(false);
@@ -3690,18 +3685,8 @@ function KomaNaviAppPageInner() {
                 : 'アカウントデータを即時削除しました（30日間は再登録できません）'
             );
           }}
-          onStartInteractiveTutorial={() => {
-            closeAllOverlays();
-            setShowMyPage(false);
-            setTutorialLiveStepIdx(0);
-            setShowTutorial(true);
-          }}
-          onReplayTutorial={() => {
-            closeAllOverlays();
-            setShowMyPage(false);
-            setTutorialLiveStepIdx(0);
-            setShowTutorial(true);
-          }}
+          onStartInteractiveTutorial={() => requestTutorialIntro('manual')}
+          onReplayTutorial={() => requestTutorialIntro('manual')}
           onQrFriendAdded={(friendInfo) => {
             setExp((v) => v + 50);
             const nextIdx = friendNotes.filter((f) => f.id.startsWith('qr_')).length + 1;
@@ -3780,12 +3765,11 @@ function KomaNaviAppPageInner() {
             setShowTutorial(false);
             captureTutorialAbsencesSnapshot();
             const targetStep = INTERACTIVE_TUTORIAL_STEPS[startIdx];
+            tutorialStepRef.current = startIdx;
+            tutorialLiveRef.current = true;
             setTutorialLiveStepIdx(startIdx);
             setTutorialLiveActive(true);
             switchChapter(targetStep?.chapterIdx ?? 0);
-            if (targetStep?.needsRecovery) {
-              setTimeout(() => recoverStepContext(targetStep.id), 90);
-            }
           }}
           onFinish={() => {
             setShowTutorial(false);

@@ -73,6 +73,7 @@ import { generateKomaAiBio, pickPrebuiltKomaBio, type KomaBioTone } from '@/lib/
 import { KOMA_POST_ONBOARDING_STEPS, TutorialLiveCoachHud } from '@/components/TutorialOverlay';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { createVoiceIntroRecorder, VOICE_INTRO_LIMIT_SECONDS, type VoiceIntroError, type VoiceIntroState } from '@/lib/media/voiceIntroRecorder';
 import type {
   AccountRoleMode,
   AppNotificationItem,
@@ -85,6 +86,13 @@ import type {
   KomaThread,
   UniversityName,
 } from '@/types/komanavi';
+
+const VOICE_INTRO_ERRORS: Record<VoiceIntroError, string> = {
+  unsupported: 'この環境では音声を録音できません。',
+  microphone: 'マイクを使用できませんでした。端末やブラウザのマイク権限を確認してください。',
+  recording: '録音を完了できませんでした。もう一度お試しください。',
+  empty: '音声が録音されませんでした。もう一度お試しください。',
+};
 
 interface KomaTomoChapterProps {
   uni: UniversityName;
@@ -330,7 +338,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [komaTourStepIdx, setKomaTourStepIdx] = useState(0);
   const [komaTourCompletedIds, setKomaTourCompletedIds] = useState<string[]>([]);
   const [komaTourCloseModalsSeq, setKomaTourCloseModalsSeq] = useState(0);
-  const pendingKomaTourRef = React.useRef(false);
+  const [komaTourPending, setKomaTourPending] = useState(false);
+  const komaTourStartedRef = React.useRef(false);
   const komaInnerSwipeRef = React.useRef<{
     sx: number;
     sy: number;
@@ -353,15 +362,57 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     loadKomaVerificationRecord(props.userId).documentType ?? null
   );
   const [checkingAdminStatus, setCheckingAdminStatus] = useState(false);
-  const [myVoiceIntroUrl, setMyVoiceIntroUrl] = useState<string | null>(null);
-  const [myVoiceDurationSec, setMyVoiceDurationSec] = useState<number>(0);
-  const [voiceRecording, setVoiceRecording] = useState(false);
-  const [voiceRecordSec, setVoiceRecordSec] = useState(0);
+  const [voiceIntro, setVoiceIntro] = useState<{ url: string; duration: number } | null>(null);
+  const [voiceCapture, setVoiceCapture] = useState<VoiceIntroState>({ phase: 'idle', elapsedSeconds: 0 });
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [playingVoiceProfId, setPlayingVoiceProfId] = useState<string | null>(null);
-  const komaVoiceTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
-  const komaVoiceRecRef = React.useRef<MediaRecorder | null>(null);
-  const komaVoiceChunksRef = React.useRef<Blob[]>([]);
-  const komaAudioElRef = React.useRef<HTMLAudioElement | null>(null);
+  const voicePlayerRef = React.useRef<{ profileId: string; audio: HTMLAudioElement } | null>(null);
+  const [voiceRecorder] = useState(() => createVoiceIntroRecorder({
+    onState: setVoiceCapture,
+    onClip: (blob, duration) => setVoiceIntro({ url: URL.createObjectURL(blob), duration }),
+    onError: (error) => setVoiceError(VOICE_INTRO_ERRORS[error]),
+  }));
+  const voiceIntroUrl = voiceIntro?.url;
+
+  const stopVoicePlayback = React.useCallback((notify = true) => {
+    const player = voicePlayerRef.current;
+    voicePlayerRef.current = null;
+    player?.audio.pause();
+    if (notify) setPlayingVoiceProfId(null);
+  }, []);
+
+  useEffect(() => {
+    if (voiceIntroUrl) return () => URL.revokeObjectURL(voiceIntroUrl);
+  }, [voiceIntroUrl]);
+
+  useEffect(() => {
+    setVoiceIntro(null);
+    setVoiceError(null);
+    setVoiceCapture({ phase: 'idle', elapsedSeconds: 0 });
+    setPlayingVoiceProfId(null);
+    const releaseVoice = () => {
+      voiceRecorder.cancel();
+      stopVoicePlayback();
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) releaseVoice();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', releaseVoice);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', releaseVoice);
+      voiceRecorder.cancel(false);
+      stopVoicePlayback(false);
+    };
+  }, [props.userId, voiceRecorder, stopVoicePlayback]);
+
+  const closeMyEdit = () => {
+    voiceRecorder.cancel();
+    if (voicePlayerRef.current?.profileId === 'self') stopVoicePlayback();
+    setVoiceError(null);
+    setMyEditOpen(false);
+  };
 
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxTab, setInboxTab] = useState<'threads' | 'requests'>('threads');
@@ -416,7 +467,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [activeKthId, setActiveKthId] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ kthId: string; scene: KomaPhotoItem['scene']; secLeft: number } | null>(null);
 
-  const myEditSwipe = useSwipeToClose({ onClose: () => setMyEditOpen(false) });
+  const myEditSwipe = useSwipeToClose({ onClose: closeMyEdit });
   const msgLikeSwipe = useSwipeToClose({ onClose: () => setMsgLikeTarget(null) });
   const likeShopSwipe = useSwipeToClose({ onClose: () => setLikeShopOpen(false) });
   const komaChipDrag = useHorizontalDragScroll();
@@ -426,7 +477,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   useOverlayLock(inboxOpen && !activeKthId, () => setInboxOpen(false));
   useOverlayLock(Boolean(activeKthId), () => setActiveKthId(null));
   useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
-  useOverlayLock(myEditOpen, () => setMyEditOpen(false));
+  useOverlayLock(myEditOpen, closeMyEdit);
   useOverlayLock(asiatoOpen, () => setAsiatoOpen(false));
   useOverlayLock(receivedLikesOpen, () => setReceivedLikesOpen(false));
   useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
@@ -543,16 +594,18 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   };
 
   // Match strictly on Official Konomi Cards
-  const getSharedOfficialCards = (prof: KomaProfile) =>
-    prof.konomiCards.filter((c) => OFFICIAL_CARD_SET.has(c) && props.myKonomiCards.includes(c));
+  const { myKonomiCards, myCourseNames, asiatoNotifEnabled, onToast } = props;
+  const myOfficialCards = useMemo(() => new Set(myKonomiCards.filter((card) => OFFICIAL_CARD_SET.has(card))), [myKonomiCards]);
+  const getSharedOfficialCards = React.useCallback((prof: KomaProfile) =>
+    prof.konomiCards.filter((card) => myOfficialCards.has(card)), [myOfficialCards]);
 
-  const getCommonCourseMatches = (prof: KomaProfile): string[] => {
+  const getCommonCourseMatches = React.useCallback((prof: KomaProfile): string[] => {
     const partnerCourses = prof.commonCourses ?? [];
-    if (!props.myCourseNames || props.myCourseNames.length === 0) return [];
-    return props.myCourseNames.filter((mc) =>
+    if (!myCourseNames || myCourseNames.length === 0) return [];
+    return myCourseNames.filter((mc) =>
       partnerCourses.some((pc) => mc.includes(pc) || pc.includes(mc))
     );
-  };
+  }, [myCourseNames]);
 
   const getMatchedFreeSlots = (prof: KomaProfile): string[] => {
     if (!props.myFreeSlotLabels || props.myFreeSlotLabels.length === 0) return prof.freeMatch;
@@ -572,19 +625,38 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     [props.myPhotos]
   );
   const hasRequiredKomaPhotos = props.myPhotos.length >= 1;
+  const komaTourSeenKey = `komanavi_koma_tour_seen_v1_${props.userId || 'local'}`;
+
+  const requestFirstKomaTour = () => {
+    if (komaTourStartedRef.current) return;
+    try {
+      if (window.localStorage.getItem(komaTourSeenKey)) return;
+    } catch (error) {
+      console.warn('Unable to read the Koma friend tutorial preference', error instanceof Error ? error.name : 'StorageError');
+    }
+    setKomaTourPending(true);
+  };
 
   useEffect(() => {
-    if (!hasRequiredKomaPhotos || !pendingKomaTourRef.current) return;
-    pendingKomaTourRef.current = false;
-    setKomaTourStepIdx(0);
-    setKomaTourCompletedIds([]);
-    setKomaMainView('groups');
-    setQuickActionOpen(false);
-    setInboxOpen(false);
-    setKomaNotifOpen(false);
-    const id = requestAnimationFrame(() => setKomaTourActive(true));
+    if (!hasRequiredKomaPhotos || !komaTourPending) return;
+    const id = requestAnimationFrame(() => {
+      komaTourStartedRef.current = true;
+      setKomaTourPending(false);
+      setKomaTourStepIdx(0);
+      setKomaTourCompletedIds([]);
+      setKomaMainView('groups');
+      setQuickActionOpen(false);
+      setInboxOpen(false);
+      setKomaNotifOpen(false);
+      setKomaTourActive(true);
+      try {
+        window.localStorage.setItem(komaTourSeenKey, '1');
+      } catch (error) {
+        console.warn('Unable to save the Koma friend tutorial preference', error instanceof Error ? error.name : 'StorageError');
+      }
+    });
     return () => cancelAnimationFrame(id);
-  }, [hasRequiredKomaPhotos]);
+  }, [hasRequiredKomaPhotos, komaTourPending, komaTourSeenKey]);
   const footprintProfiles = useMemo(
     () =>
       props.profiles
@@ -596,11 +668,11 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   // Notify when new footprints arrive and user explicitly turned ON asiato notifications (default OFF)
   const prevFootprintCountRef = React.useRef<number>(footprintProfiles.length);
   useEffect(() => {
-    if (props.asiatoNotifEnabled && footprintProfiles.length > prevFootprintCountRef.current) {
-      props.onToast?.('新しいプロフィール閲覧履歴がつきました');
+    if (asiatoNotifEnabled && footprintProfiles.length > prevFootprintCountRef.current) {
+      onToast?.('新しいプロフィール閲覧履歴がつきました');
     }
     prevFootprintCountRef.current = footprintProfiles.length;
-  }, [footprintProfiles.length, props.asiatoNotifEnabled]);
+  }, [footprintProfiles.length, asiatoNotifEnabled, onToast]);
 
   const activeFilterCount =
     (filterFaculty !== 'すべて' ? 1 : 0) +
@@ -615,78 +687,43 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     (filterBirthplace !== 'すべて' ? 1 : 0) +
     (excludeSameDeptAndYear ? 1 : 0);
 
-  const toggleKomaVoiceRecord = async () => {
-    if (voiceRecording) {
-      if (komaVoiceTimerRef.current) clearInterval(komaVoiceTimerRef.current);
-      komaVoiceTimerRef.current = null;
-      const dur = Math.max(1, voiceRecordSec);
-      setVoiceRecording(false);
-      setVoiceRecordSec(0);
-      const rec = komaVoiceRecRef.current;
-      komaVoiceRecRef.current = null;
-      if (rec && rec.state !== 'inactive') {
-        await new Promise<void>((resolve) => {
-          rec.onstop = () => resolve();
-          rec.stop();
-          rec.stream.getTracks().forEach((t) => t.stop());
-        });
-      }
-      const blob = komaVoiceChunksRef.current.length > 0 ? new Blob(komaVoiceChunksRef.current, { type: 'audio/webm' }) : null;
-      const objUrl = blob ? URL.createObjectURL(blob) : 'sample-voice';
-      setMyVoiceIntroUrl(objUrl);
-      setMyVoiceDurationSec(dur);
-      props.onToast?.(`ボイス自己紹介（${dur}秒）を保存しました`);
-      return;
-    }
-
-    komaVoiceChunksRef.current = [];
-    setVoiceRecording(true);
-    setVoiceRecordSec(0);
-    komaVoiceTimerRef.current = setInterval(() => {
-      setVoiceRecordSec((s) => {
-        if (s + 1 >= 15) {
-          void toggleKomaVoiceRecord();
-          return 15;
-        }
-        return s + 1;
-      });
-    }, 1000);
-
-    try {
-      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const rec = new MediaRecorder(stream);
-        rec.ondataavailable = (ev) => {
-          if (ev.data.size > 0) komaVoiceChunksRef.current.push(ev.data);
-        };
-        rec.start();
-        komaVoiceRecRef.current = rec;
-      }
-    } catch {
-      // Timer-only safe fallback when browser mic permission unavailable
+  const toggleKomaVoiceRecord = () => {
+    if (voiceCapture.phase === 'requesting') voiceRecorder.cancel();
+    else if (voiceCapture.phase === 'recording') voiceRecorder.stop();
+    else if (voiceCapture.phase === 'idle') {
+      stopVoicePlayback();
+      setVoiceError(null);
+      void voiceRecorder.start();
     }
   };
 
   const toggleProfileVoicePlay = (profId: string, url?: string) => {
-    if (playingVoiceProfId === profId) {
-      komaAudioElRef.current?.pause();
-      setPlayingVoiceProfId(null);
-      return;
-    }
-    if (komaAudioElRef.current) {
-      komaAudioElRef.current.pause();
-      komaAudioElRef.current = null;
-    }
+    const wasPlaying = voicePlayerRef.current?.profileId === profId;
+    stopVoicePlayback();
+    if (wasPlaying || !url || !/^(?:https?:\/\/|blob:)/i.test(url)) return;
+    const audio = new Audio(url);
+    const player = { profileId: profId, audio };
+    voicePlayerRef.current = player;
     setPlayingVoiceProfId(profId);
-    if (url && (url.startsWith('http') || url.startsWith('blob:'))) {
-      const audio = new Audio(url);
-      audio.onended = () => setPlayingVoiceProfId(null);
-      komaAudioElRef.current = audio;
-      void audio.play().catch(() => setPlayingVoiceProfId(null));
-    } else {
-      setTimeout(() => setPlayingVoiceProfId((cur) => (cur === profId ? null : cur)), 3200);
-    }
+    if (profId === 'self') setVoiceError(null);
+    const handlePlaybackError = () => {
+      if (voicePlayerRef.current !== player) return;
+      stopVoicePlayback();
+      if (profId === 'self') setVoiceError('録音を再生できませんでした。');
+    };
+    audio.onended = () => {
+      if (voicePlayerRef.current === player) stopVoicePlayback();
+    };
+    audio.onerror = handlePlaybackError;
+    void audio.play().catch(handlePlaybackError);
   };
+
+  const recordButtonLabel = {
+    idle: voiceIntro ? '録り直す' : '録音する',
+    requesting: 'キャンセル',
+    recording: `停止 (${voiceCapture.elapsedSeconds}s/${VOICE_INTRO_LIMIT_SECONDS}s)`,
+    stopping: '処理中…',
+  }[voiceCapture.phase];
 
   const visibleProfiles = useMemo(() => {
     const list = props.profiles.filter((p) => {
@@ -731,31 +768,21 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       return true;
     });
 
-    return [...list].sort((a, b) => {
-      if (sortMode === 'active') {
-        return parseFootprintMinutes(a.footprintAt) - parseFootprintMinutes(b.footprintAt);
-      }
-      if (sortMode === 'shared_konomi') {
-        return getSharedOfficialCards(b).length - getSharedOfficialCards(a).length;
-      }
-      if (sortMode === 'newest') {
-        return (a.createdOrder ?? 99) - (b.createdOrder ?? 99);
-      }
-      const scoreA =
-        getCommonCourseMatches(a).length * 6 +
-        getSharedOfficialCards(a).length * 3 -
-        parseFootprintMinutes(a.footprintAt) / 60;
-      const scoreB =
-        getCommonCourseMatches(b).length * 6 +
-        getSharedOfficialCards(b).length * 3 -
-        parseFootprintMinutes(b.footprintAt) / 60;
-      return scoreB - scoreA;
-    });
+    const getSortKey = (profile: KomaProfile) => {
+      if (sortMode === 'active') return parseFootprintMinutes(profile.footprintAt);
+      if (sortMode === 'shared_konomi') return -getSharedOfficialCards(profile).length;
+      if (sortMode === 'newest') return profile.createdOrder ?? 99;
+      return parseFootprintMinutes(profile.footprintAt) / 60 -
+        (getCommonCourseMatches(profile).length * 6 + getSharedOfficialCards(profile).length * 3);
+    };
+    return list.map((profile) => ({ profile, sortKey: getSortKey(profile) }))
+      .sort((a, b) => a.sortKey - b.sortKey)
+      .map(({ profile }) => profile);
   }, [
     props.profiles,
-    props.myKonomiCards,
+    getSharedOfficialCards,
     props.myFaculty,
-    props.myCourseNames,
+    getCommonCourseMatches,
     blockedSet,
     skippedSet,
     props.accountRoleMode,
@@ -1205,13 +1232,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       showFaculty: draftShowFaculty,
       showGrade: draftShowGrade,
     });
-    if (typeof window !== 'undefined') {
-      const seenKey = `komanavi_koma_tour_seen_v1_${props.userId || 'local'}`;
-      if (!window.localStorage.getItem(seenKey)) {
-        window.localStorage.setItem(seenKey, '1');
-        pendingKomaTourRef.current = true;
-      }
-    }
+    requestFirstKomaTour();
     props.onToast?.('コマ友の初期登録が完了しました！');
   };
 
@@ -1245,14 +1266,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       showFaculty: draftShowFaculty,
       showGrade: draftShowGrade,
     });
-    if (typeof window !== 'undefined') {
-      const seenKey = `komanavi_koma_tour_seen_v1_${props.userId || 'local'}`;
-      if (!window.localStorage.getItem(seenKey)) {
-        window.localStorage.setItem(seenKey, '1');
-        pendingKomaTourRef.current = true;
-      }
-    }
-    setMyEditOpen(false);
+    requestFirstKomaTour();
+    closeMyEdit();
   };
 
   const attemptLike = (prof: KomaProfile, likeMsg?: string, isFreePick = false) => {
@@ -1365,11 +1380,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         setNewPrivateCardDraft={setNewPrivateCardDraft}
         draftQa={draftQa}
         setDraftQa={setDraftQa}
-        myVoiceIntroUrl={myVoiceIntroUrl}
-        myVoiceDurationSec={myVoiceDurationSec}
-        voiceRecording={voiceRecording}
-        voiceRecordSec={voiceRecordSec}
-        playingVoiceProfId={playingVoiceProfId}
         bioTone={bioTone}
         bioGenerating={bioGenerating}
         idBirthDate={idBirthDate}
@@ -1381,12 +1391,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         sufficiencyNote={sufficiencyNote}
         onGatePhotoUpload={handleGatePhotoUpload}
         onCreatePrivateCard={handleCreatePrivateCard}
-        onToggleVoiceRecord={toggleKomaVoiceRecord}
-        onToggleVoicePlay={toggleProfileVoicePlay}
-        onDeleteVoiceIntro={() => {
-          setMyVoiceIntroUrl(null);
-          setMyVoiceDurationSec(0);
-        }}
         onRunAiBio={handleRunAiBio}
         onRunIdVerification={handleRunIdVerification}
         onCompletePhotoGate={handleCompletePhotoGate}
@@ -1551,10 +1555,13 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-16 overscroll-y-contain">
+      <div data-campus-feed-scroll className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-16 overscroll-y-contain">
         {komaMainView === 'groups' ? (
           <CampusGroupsAndOpenChat
+            key={`${props.uni}:${props.userId ?? ''}:${komaTourActive}`}
             uni={props.uni}
+            userId={props.userId}
+            practice={komaTourActive}
             myName={props.myName || 'キャンパスメンバー'}
             myFaculty={props.myFaculty}
             myYear={props.myYear}
@@ -1572,14 +1579,14 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 subtitle: `${room.category} · ${room.campusSpot} (${room.scheduleLabel})`,
                 metrics: [
                   { label: 'グループ種別', value: room.genderPolicy === 'mixed_3plus' ? '男女混合' : '同性限定' },
-                  { label: '参加人数', value: `${room.memberNames.length}/${room.maxMembers}名` },
+                  { label: '参加人数', value: room.maxMembers ? `${room.memberNames.length}/${room.maxMembers}名` : `${room.memberNames.length}名` },
                   { label: 'アクティブ度', value: `${Math.round(room.hostTrustTemp)}/100` },
                 ],
                 highlights: [
                   room.description.slice(0, 30),
                   `集合・場所：${room.campusSpot}`,
                   `日時：${room.scheduleLabel}`,
-                  '終了24h後自動アーカイブ＆安全チェックイン対応',
+                  '自動アーカイブ＆安全チェックイン対応',
                 ],
                 shareParams: { group: room.id, cat: room.category },
               });
@@ -1726,7 +1733,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       {myEditOpen && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
-            <div onClick={() => setMyEditOpen(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+            <div onClick={closeMyEdit} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div ref={myEditSwipe.sheetRef} {...myEditSwipe.sheetHandlers} className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
               <div {...myEditSwipe.handleHandlers} className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0 cursor-grab">
                 <div>
@@ -1734,7 +1741,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   
                 </div>
                 <button
-                  onClick={() => setMyEditOpen(false)}
+                  onClick={closeMyEdit}
                   className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
                 >
                   ✕
@@ -2094,30 +2101,35 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-[11.5px] font-bold text-[#111111]">ボイス自己紹介（最大15秒）</div>
-                      <div className="text-[9.5px] text-[#71717A]">声の雰囲気で気軽に学内自己紹介できます</div>
+                      <div className="text-[11.5px] font-bold text-[#111111]">ボイス自己紹介（最大{VOICE_INTRO_LIMIT_SECONDS}秒）</div>
+                      <div className="text-[9.5px] text-[#71717A]">録音した音声をこの画面で再生できます</div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => void toggleKomaVoiceRecord()}
-                      className={`px-3 py-1.5 rounded-full text-[10.5px] font-bold shrink-0 smooth-tap ${
-                        voiceRecording
+                      onClick={toggleKomaVoiceRecord}
+                      disabled={voiceCapture.phase === 'stopping'}
+                      className={`px-3 py-1.5 rounded-full text-[10.5px] font-bold shrink-0 smooth-tap disabled:opacity-60 ${
+                        voiceCapture.phase === 'recording'
                           ? 'bg-[#EF4444] text-[#FFFFFF] animate-pulse'
                           : 'bg-[#111111] text-[#FFFFFF]'
                       }`}
                     >
-                      {voiceRecording ? `停止 (${voiceRecordSec}s/15s)` : myVoiceIntroUrl ? '録り直す' : '録音する'}
+                      {recordButtonLabel}
                     </button>
                   </div>
-                  {myVoiceIntroUrl && !voiceRecording && (
+                  {voiceCapture.phase === 'requesting' && (
+                    <p role="status" className="text-[10.5px] text-[#52525B]">マイクの使用許可を待っています。</p>
+                  )}
+                  {voiceError && <p role="alert" className="text-[10.5px] text-[#B91C1C]">{voiceError}</p>}
+                  {voiceIntro && voiceCapture.phase === 'idle' && (
                     <div className="px-3 py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => toggleProfileVoicePlay('self', myVoiceIntroUrl)}
+                        onClick={() => toggleProfileVoicePlay('self', voiceIntro.url)}
                         className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold inline-flex items-center gap-1"
                       >
                         <AppIcon name={playingVoiceProfId === 'self' ? 'pause' : 'play'} className="w-2.5 h-2.5" />
-                        <span>{playingVoiceProfId === 'self' ? '停止' : `再生 (${myVoiceDurationSec}s)`}</span>
+                        <span>{playingVoiceProfId === 'self' ? '停止' : `再生 (${voiceIntro.duration}s)`}</span>
                       </button>
                       <button
                         type="button"
@@ -2129,8 +2141,9 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                             danger: true,
                             onConfirm: () => {
                               setPendingConfirm(null);
-                              setMyVoiceIntroUrl(null);
-                              setMyVoiceDurationSec(0);
+                              stopVoicePlayback();
+                              setVoiceIntro(null);
+                              setVoiceError(null);
                             },
                           })
                         }
@@ -2146,7 +2159,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
               <div className="p-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF]">
                 <button
                   onClick={handleSaveMyCard}
-                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+                  disabled={voiceCapture.phase !== 'idle'}
+                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap disabled:opacity-60"
                 >
                   保存
                 </button>

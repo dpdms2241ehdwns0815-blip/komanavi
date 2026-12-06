@@ -2,7 +2,7 @@ import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createMediaApiHandler } from '../src/index.ts';
+import { createMediaApiHandler, createSupabaseRestMediaStore, validatePresignPayload } from '../src/index.ts';
 import { clearJwksCacheForTests } from '../src/jwks.ts';
 import { UserUploadRateLimiter } from '../src/rateLimit.ts';
 import { chunkKeysForDelete } from '../src/r2Presign.ts';
@@ -377,6 +377,11 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
       exp: now + 300,
     });
 
+    const malformed = await worker.fetch(new Request('https://worker.test/media/chat/%E0', {
+      headers: { Authorization: `Bearer ${jwtMember1}` },
+    }), env);
+    assert.equal(malformed.status, 400);
+
     // Presign chat photo as member 1
     const preResp = await worker.fetch(
       new Request('https://worker.test/media/presign', {
@@ -509,4 +514,17 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
     assert.match(content, /bucket_name\s*=\s*"komanavi-media"/);
     assert.match(content, /bucket_name\s*=\s*"komanavi-chat-private"/);
   });
+});
+
+it('scopes chat deduplication to the uploader and target thread', async () => {
+  const existing = { id: 'previous-upload', object_key: 'chat/thread_alpha/user_1/previous.webp' };
+  const store = createSupabaseRestMediaStore({ SUPABASE_URL: 'https://test-proj.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'test' }, async (url) => {
+    const filters = new URL(url).searchParams;
+    assert.equal(filters.get('owner_id'), 'eq.user_1');
+    return Response.json(filters.get('thread_id') === 'eq.thread_alpha' ? [existing] : []);
+  });
+  const request = { ownerId: 'user_1', purpose: 'chat', mode: 'standard', sha256: VALID_SHA256 };
+  assert.equal(await store.findReusableAsset({ ...request, threadId: 'thread_beta' }), null);
+  assert.deepEqual(await store.findReusableAsset({ ...request, threadId: 'thread_alpha' }), existing);
+  assert.equal(validatePresignPayload({ ...request, threadId: 'thread_alpha', contentType: 'image/webp', bytes: 5.5 }).ok, false);
 });

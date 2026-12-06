@@ -52,6 +52,7 @@ export interface MediaStoreAdapter extends CleanupStoreAdapter {
     purpose: MediaPurpose;
     mode: MediaQualityMode;
     sha256: string;
+    threadId?: string;
   }): Promise<MediaAssetRow | null>;
   insertPendingAsset(row: Omit<MediaAssetRow, 'id' | 'created_at'>): Promise<MediaAssetRow>;
   confirmAsset(assetId: string, ownerId: string): Promise<boolean>;
@@ -155,7 +156,7 @@ export function validatePresignPayload(
   if (!body.contentType || !VALID_CONTENT_TYPES.has(body.contentType)) {
     return { ok: false, error: 'UNSUPPORTED_CONTENT_TYPE' };
   }
-  if (typeof body.bytes !== 'number' || !Number.isFinite(body.bytes) || body.bytes <= 0) {
+  if (typeof body.bytes !== 'number' || !Number.isSafeInteger(body.bytes) || body.bytes <= 0) {
     return { ok: false, error: 'INVALID_BYTES' };
   }
   const maxBytes =
@@ -173,7 +174,7 @@ export function validatePresignPayload(
       body.purpose === 'avatar' ? STRICT_BYTE_CAPS.thumbAvatar : STRICT_BYTE_CAPS.thumbDefault;
     if (
       typeof body.thumbBytes !== 'number' ||
-      !Number.isFinite(body.thumbBytes) ||
+      !Number.isSafeInteger(body.thumbBytes) ||
       body.thumbBytes <= 0 ||
       body.thumbBytes > thumbCap
     ) {
@@ -184,12 +185,12 @@ export function validatePresignPayload(
     }
   }
 
-  if (!body.sha256 || !SHA256_RE.test(body.sha256)) {
+  if (typeof body.sha256 !== 'string' || !SHA256_RE.test(body.sha256)) {
     return { ok: false, error: 'INVALID_SHA256' };
   }
 
   if (body.purpose === 'chat') {
-    if (!body.threadId || !SAFE_ID_RE.test(body.threadId)) {
+    if (typeof body.threadId !== 'string' || !SAFE_ID_RE.test(body.threadId)) {
       return { ok: false, error: 'CHAT_THREAD_ID_REQUIRED' };
     }
   }
@@ -212,17 +213,19 @@ export function createSupabaseRestMediaStore(
   };
 
   return {
-    async findReusableAsset({ ownerId, purpose, mode, sha256 }) {
+    async findReusableAsset({ ownerId, purpose, mode, sha256, threadId }) {
       // Strictly scope dedup: cross-user allowed ONLY for public board/course_note, NEVER chat/avatar
       const crossUserAllowed = purpose === 'board' || purpose === 'course_note';
       const ownerFilter = crossUserAllowed ? '' : `&owner_id=eq.${encodeURIComponent(ownerId)}`;
+      if (purpose === 'chat' && !threadId) return null;
+      const threadFilter = purpose === 'chat' && threadId ? `&thread_id=eq.${encodeURIComponent(threadId)}` : '';
       const url =
         `${baseUrl}/rest/v1/media_assets` +
         `?select=id,owner_id,purpose,mode,bucket_kind,object_key,thumb_key,sha256,bytes,width,height,status,thread_id,created_at` +
         `&sha256=eq.${encodeURIComponent(sha256)}` +
         `&purpose=eq.${encodeURIComponent(purpose)}` +
         `&mode=eq.${encodeURIComponent(mode)}` +
-        `&status=eq.attached${ownerFilter}&limit=1`;
+        `&status=eq.attached${ownerFilter}${threadFilter}&limit=1`;
       const resp = await fetcher(url, { headers: authHeaders });
       if (!resp.ok) return null;
       const rows = (await resp.json()) as MediaAssetRow[];
@@ -377,7 +380,12 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       const auth = await authenticate(req, env);
       if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
 
-      const rawKey = decodeURIComponent(pathname.slice('/media/chat/'.length));
+      let rawKey: string;
+      try {
+        rawKey = decodeURIComponent(pathname.slice('/media/chat/'.length));
+      } catch {
+        return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_KEY' }, 400, cors);
+      }
       if (!rawKey.startsWith('chat/') || rawKey.includes('..')) {
         return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_KEY' }, 400, cors);
       }
@@ -459,7 +467,8 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         ownerId: auth.userId,
         purpose: data.purpose,
         mode: data.mode,
-        sha256: data.sha256,
+        sha256: data.sha256.toLowerCase(),
+        threadId: data.threadId,
       });
       const publicBase = (env.R2_PUBLIC_MEDIA_URL ?? '').replace(/\/+$/, '');
       if (reusable) {
@@ -502,7 +511,7 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         bucket_kind: bucketKind,
         object_key: objectKey,
         thumb_key: data.thumbBytes ? thumbKey : null,
-        sha256: data.sha256,
+        sha256: data.sha256.toLowerCase(),
         bytes: data.bytes,
         width: data.width ?? null,
         height: data.height ?? null,
@@ -569,7 +578,7 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
 
       const body = (await req.json().catch(() => null)) as { assetId?: string } | null;
-      if (!body?.assetId) {
+      if (typeof body?.assetId !== 'string' || !SAFE_ID_RE.test(body.assetId)) {
         return jsonResponse({ ok: false, error: 'ASSET_ID_REQUIRED' }, 400, cors);
       }
 
@@ -588,7 +597,7 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
 
       const body = (await req.json().catch(() => null)) as { assetId?: string } | null;
-      if (!body?.assetId) {
+      if (typeof body?.assetId !== 'string' || !SAFE_ID_RE.test(body.assetId)) {
         return jsonResponse({ ok: false, error: 'ASSET_ID_REQUIRED' }, 400, cors);
       }
 

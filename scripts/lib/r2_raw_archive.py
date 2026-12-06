@@ -280,6 +280,10 @@ def _default_urllib_transport(
         return exc.code, dict(exc.headers.items()), err_body
 
 
+class R2ObjectNotFoundError(RuntimeError):
+    """The requested object was absent from R2."""
+
+
 class R2SigV4Client:
     """Minimal S3-compatible R2 client supporting Private raw archive and Static catalog uploads."""
 
@@ -328,6 +332,8 @@ class R2SigV4Client:
     def get_object(self, bucket: str, key: str) -> bytes:
         url, headers = sign_s3_v4_request(self.config, "GET", bucket, key)
         status, _, resp_body = self._transport("GET", url, headers, b"", self.timeout_sec)
+        if status == 404:
+            raise R2ObjectNotFoundError(f"R2 GET {bucket}/{key} failed (HTTP 404)")
         if status != 200:
             detail = mask_r2_secrets(resp_body.decode("utf-8", errors="replace")[:300], [self.config.secret_access_key])
             raise RuntimeError(f"R2 GET {bucket}/{key} failed (HTTP {status}): {detail}")

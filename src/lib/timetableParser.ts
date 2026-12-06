@@ -1,4 +1,6 @@
-import { extractTimetableWithByokVision, lastVisionCallError, lastVisionCallPerf } from '@/lib/aiClient';
+import { FunctionsHttpError } from '@supabase/supabase-js';
+import { extractTimetableWithByokVision } from '@/lib/aiClient';
+import { withRequestTimeout } from '@/lib/requestTimeout';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { ByokAiProvider, CourseCategory, TimetableCourse } from '@/types/komanavi';
 
@@ -37,7 +39,6 @@ export interface ParsedCourseDraft {
   confidence?: number;
 }
 
-export const SAMPLE_TIMETABLE_FILENAME = 'sample-portal-timetable.png';
 
 export const SAMPLE_TIMETABLE_COURSES: ParsedCourseDraft[] = [
   { day: 0, period: 1, name: '基礎マクロ経済学', room: '1号館 101', prof: '伊藤 健二', credits: 2, category: '専門必修', colorIdx: 0 },
@@ -47,6 +48,8 @@ export const SAMPLE_TIMETABLE_COURSES: ParsedCourseDraft[] = [
   { day: 4, period: 3, name: '現代メディア社会論', room: '4号館 405', prof: '渡辺 直樹', credits: 2, category: '専門選択', colorIdx: 6 },
 ];
 
+export const SAMPLE_TIMETABLE_IMAGE_SIZE = { width: 760, height: 480 } as const;
+
 /**
  * Generates a realistic Japanese university portal timetable screenshot as a PNG data URL
  * so users (and the interactive tutorial) can test AI timetable auto-recognition immediately.
@@ -54,8 +57,7 @@ export const SAMPLE_TIMETABLE_COURSES: ParsedCourseDraft[] = [
 export function buildSampleTimetableImageDataUrl(uniName = '履修ポータル'): string {
   if (typeof document === 'undefined') return '';
   const canvas = document.createElement('canvas');
-  const W = 760;
-  const H = 480;
+  const { width: W, height: H } = SAMPLE_TIMETABLE_IMAGE_SIZE;
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
@@ -133,9 +135,6 @@ export function buildSampleTimetableImageDataUrl(uniName = '履修ポータル')
 
   return canvas.toDataURL('image/png');
 }
-
-const APP_DEFAULT_GEMINI_KEY =
-  process.env.NODE_ENV !== 'production' ? (process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '') : '';
 
 const DAY_CHAR_TO_IDX: Record<string, number> = {
   月: 0,
@@ -416,11 +415,7 @@ export function parseTimetableFromText(rawText: string): ParsedCourseDraft[] {
 }
 
 /**
- * Fast Vision extraction pipeline:
- * 1) User BYOK Vision (`gemini-4-hydrogen` / `gpt-4o-mini`)
- * 2) Direct App Gemini 4 Vision in local/dev (avoids Edge Function cold-start latency)
- * 3) Supabase Edge Function `parse-timetable`
- * 4) Deterministic sample recognition when running the built-in sample image offline
+ * Uses the supplied personal key, or calls the authenticated Edge Function if no key was entered.
  */
 export interface TimetableVisionPerf {
   preprocess_ms: number;
@@ -433,9 +428,8 @@ export interface TimetableVisionPerf {
 
 export async function extractTimetableFromDataUrl(
   imageDataUrl: string,
-  fileName: string,
   byok?: { provider: ByokAiProvider; apiKey: string },
-  options?: { universityId?: string; userKey?: string }
+  options?: { sample?: boolean }
 ): Promise<{
   courses: ParsedCourseDraft[];
   source: 'user-byok-vision' | 'app-vision' | 'sample-vision' | 'failed';
@@ -462,7 +456,7 @@ export async function extractTimetableFromDataUrl(
     extracted_count: count,
   });
 
-  if (fileName === SAMPLE_TIMETABLE_FILENAME) {
+  if (options?.sample) {
     const sample = SAMPLE_TIMETABLE_COURSES.map((c) => ({ ...c }));
     return {
       courses: sample,
@@ -474,51 +468,26 @@ export async function extractTimetableFromDataUrl(
   let capturedError: string | null = null;
 
   if (byok?.apiKey?.trim()) {
-    const visionCourses = await extractTimetableWithByokVision({
+    const result = await extractTimetableWithByokVision({
       provider: byok.provider,
       apiKey: byok.apiKey,
       imageDataUrl,
     });
-    if (visionCourses && visionCourses.length > 0) {
+    if (result.ok) {
       return {
-        courses: visionCourses,
+        courses: result.courses,
         source: 'user-byok-vision',
-        perf: buildPerf(lastVisionCallPerf?.modelUsed ?? byok.provider, visionCourses.length),
+        perf: buildPerf(result.model, result.courses.length),
       };
     }
-    if (lastVisionCallError) capturedError = lastVisionCallError;
+    return { courses: [], source: 'failed', error: result.error, perf: buildPerf(byok.provider, 0) };
   }
 
-  if (APP_DEFAULT_GEMINI_KEY) {
-    const appVision = await extractTimetableWithByokVision({
-      provider: 'gemini',
-      apiKey: APP_DEFAULT_GEMINI_KEY,
-      imageDataUrl,
-    });
-    if (appVision && appVision.length > 0) {
-      return {
-        courses: appVision,
-        source: 'app-vision',
-        perf: buildPerf(lastVisionCallPerf?.modelUsed ?? 'gemini-app-key', appVision.length),
-      };
-    }
-    if (!capturedError && lastVisionCallError) capturedError = lastVisionCallError;
-  }
-
-  if (isSupabaseConfigured && supabase) {
+  const client = supabase;
+  if (isSupabaseConfigured && client) {
     try {
-      const invokePromise = supabase.functions.invoke('parse-timetable', {
-        body: {
-          imageDataUrl,
-          fileName,
-          ...(options?.universityId ? { universityId: options.universityId } : {}),
-          ...(options?.userKey ? { userKey: options.userKey } : {}),
-        },
-      });
-      const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
-        setTimeout(() => resolve({ data: null, error: new Error('EDGE_TIMEOUT') }), 12000)
-      );
-      const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
+      const { data, error } = await withRequestTimeout(22_000, (signal) =>
+        client.functions.invoke('parse-timetable', { body: { imageDataUrl }, signal }));
       if (!error && data?.ok && Array.isArray(data?.courses) && data.courses.length > 0) {
         const list = data.courses as ParsedCourseDraft[];
         return {
@@ -527,14 +496,16 @@ export async function extractTimetableFromDataUrl(
           perf: buildPerf(String(data.model ?? 'edge:parse-timetable'), list.length),
         };
       }
-      if (!error && data && data.ok === false && typeof data.error === 'string' && data.error.trim()) {
-        return { courses: [], source: 'failed', error: data.error, perf: buildPerf('edge:parse-timetable', 0) };
+      const response = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : data;
+      if (typeof response?.error === 'string' && response.error.trim()) {
+        capturedError = response.error;
+      } else if (error) {
+        capturedError = '時間割AI解析に接続できませんでした。通信状況を確認して再試行してください。';
       }
-      if (error?.message === 'EDGE_TIMEOUT' && !capturedError) {
-        capturedError = '時間割AI解析がタイムアウトしました。画像を切り抜くか文字列貼付をお試しください。';
-      }
-    } catch {
-      // ignore
+    } catch (error) {
+      capturedError = error instanceof DOMException && error.name === 'TimeoutError'
+        ? '時間割AI解析がタイムアウトしました。画像を切り抜くか文字列貼付をお試しください。'
+        : '時間割AI解析に接続できませんでした。通信状況を確認して再試行してください。';
     }
   }
 
@@ -546,21 +517,6 @@ export async function extractTimetableFromDataUrl(
       '時間割画像から講義枠を検出できませんでした。全体が鮮明に写ったスクリーンショットを選ぶか、「ポータル文字列を貼付」をご利用ください。',
     perf: buildPerf('failed', 0),
   };
-}
-
-export async function extractTimetableFromImage(
-  file: File,
-  byok?: { provider: ByokAiProvider; apiKey: string },
-  options?: { universityId?: string; userKey?: string }
-): Promise<{
-  courses: ParsedCourseDraft[];
-  source: 'user-byok-vision' | 'app-vision' | 'sample-vision' | 'failed';
-  error?: string;
-  perf?: TimetableVisionPerf;
-}> {
-  lastImagePreprocessPerf = null;
-  const dataUrl = await compressImageFileToDataUrl(file).catch(() => '');
-  return extractTimetableFromDataUrl(dataUrl, file.name, byok, options);
 }
 
 export function toTimetableCoursePayload(draft: ParsedCourseDraft): Omit<TimetableCourse, 'id'> {

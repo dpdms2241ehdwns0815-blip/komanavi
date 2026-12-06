@@ -1,0 +1,461 @@
+name: KomaNavi v2 55-University Factory
+
+on:
+  schedule:
+    # March 1 and 20, April 10 and September 5 at 09:30 JST.
+    - cron: '30 0 1,20 3 *'
+    - cron: '30 0 10 4 *'
+    - cron: '30 0 5 9 *'
+  workflow_dispatch:
+    inputs:
+      academic_year:
+        description: Academic year
+        type: choice
+        options: ['2026', '2027']
+        default: '2026'
+      crawl_mode:
+        description: Incremental sync or a full recrawl
+        type: choice
+        options: [incremental, full]
+        default: incremental
+      target_univs:
+        description: Optional comma-separated Track A IDs. Blank selects all 49.
+        type: string
+        default: ''
+      track_b_mode:
+        description: Run Track B on manual dispatch with a configured Japan proxy
+        type: choice
+        options: [auto, skip]
+        default: auto
+      max_univ_seconds:
+        description: Timeout per university in seconds
+        type: string
+        default: '7200'
+      auto_heal_mode:
+        description: Open a draft repair PR and escalation issue, or report only
+        type: choice
+        options: [pr_and_issue, report_only]
+        default: pr_and_issue
+  workflow_call:
+    inputs:
+      academic_year:
+        type: string
+        default: '2026'
+      crawl_mode:
+        type: string
+        default: incremental
+      target_univs:
+        type: string
+        default: ''
+      track_b_mode:
+        type: string
+        default: auto
+      max_univ_seconds:
+        type: string
+        default: '7200'
+      auto_heal_mode:
+        type: string
+        default: pr_and_issue
+
+concurrency:
+  group: komanavi-r2-direct-crawl
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUNBUFFERED: '1'
+  R2_BUCKET_RAW: ${{ secrets.R2_BUCKET_RAW || 'komanavi-raw-syllabi' }}
+  R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      academic_year: ${{ steps.config.outputs.academic_year }}
+      crawl_mode: ${{ steps.config.outputs.crawl_mode }}
+      target_univs: ${{ steps.config.outputs.target_univs }}
+      max_univ_seconds: ${{ steps.config.outputs.max_univ_seconds }}
+      auto_heal_mode: ${{ steps.config.outputs.auto_heal_mode }}
+      run_track_b_proxy: ${{ steps.config.outputs.run_track_b_proxy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate factory inputs
+        id: config
+        env:
+          FACTORY_YEAR: ${{ inputs.academic_year || '2026' }}
+          FACTORY_CRAWL_MODE: ${{ inputs.crawl_mode || 'incremental' }}
+          FACTORY_TARGETS: ${{ inputs.target_univs }}
+          FACTORY_MAX_SECONDS: ${{ inputs.max_univ_seconds || '7200' }}
+          FACTORY_TRACK_B_MODE: ${{ inputs.track_b_mode || 'auto' }}
+          FACTORY_AUTO_HEAL_MODE: ${{ inputs.auto_heal_mode || 'pr_and_issue' }}
+          FACTORY_HAS_PROXY: ${{ secrets.JP_PROXY_URL != '' }}
+          FACTORY_HAS_R2: ${{ secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
+        run: python scripts/komanavi_v2_factory.py prepare
+
+  track_a_overseas_10shard:
+    name: Track A shard ${{ matrix.shard }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install crawler dependencies
+        run: |
+          python -m pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
+          playwright install --with-deps chromium
+      - name: Crawl Track A into R2
+        env:
+          YEAR: ${{ needs.prepare.outputs.academic_year }}
+          MODE: ${{ needs.prepare.outputs.crawl_mode }}
+          TARGETS: ${{ needs.prepare.outputs.target_univs }}
+          MAX_SECONDS: ${{ needs.prepare.outputs.max_univ_seconds }}
+          SHARD: ${{ matrix.shard }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          args=()
+          if [[ "$MODE" == full ]]; then args+=(--force-full); fi
+          if [[ -n "$TARGETS" ]]; then args+=(--univ "$TARGETS"); fi
+          python scripts/komanavi_launcher.py --auto-crawl --cloud-mode --r2-direct --track overseas \
+            --year "$YEAR" --shard-index "$SHARD" --shard-total 10 --max-runtime-minutes 150 \
+            --max-univ-seconds "$MAX_SECONDS" --shard-output "data/v2_shard_a_$SHARD.json" \
+            --fail-on-crawl-error "${args[@]}"
+      - name: Upload shard summary and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-crawl-a-${{ matrix.shard }}
+          path: |
+            data/v2_shard_a_${{ matrix.shard }}.json
+            data/diagnostics/autofix_payload_*.json
+            data/failed_dom/*.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tier0_tsukuba_csv:
+    name: Tier 0 Tsukuba CSV
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check the published Tsukuba snapshot
+        id: snapshot
+        env:
+          YEAR: ${{ needs.prepare.outputs.academic_year }}
+          MODE: ${{ needs.prepare.outputs.crawl_mode }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          python -m pip install requests beautifulsoup4 python-dotenv
+          python scripts/komanavi_v2_factory.py tsukuba-check --year "$YEAR" --mode "$MODE"
+      - name: Install the CSV download browser
+        if: steps.snapshot.outputs.import_required == 'true'
+        run: |
+          python -m pip install playwright
+          playwright install chromium
+      - name: Import Tsukuba's official KdB CSV
+        if: steps.snapshot.outputs.import_required == 'true'
+        env:
+          YEAR: ${{ needs.prepare.outputs.academic_year }}
+          MODE: ${{ needs.prepare.outputs.crawl_mode }}
+          MAX_SECONDS: ${{ needs.prepare.outputs.max_univ_seconds }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          args=()
+          if [[ "$MODE" == full ]]; then args+=(--force-full); fi
+          python scripts/komanavi_launcher.py --univ tsukuba --year "$YEAR" --r2-direct \
+            --max-univ-seconds "$MAX_SECONDS" --shard-output data/v2_shard_tier0.json \
+            --fail-on-crawl-error "${args[@]}"
+      - name: Upload Tsukuba summary and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-crawl-tier0
+          path: |
+            data/v2_shard_tier0.json
+            data/diagnostics/autofix_payload_*.json
+            data/failed_dom/*.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  track_b_jp_proxy:
+    name: Track B via Japan proxy
+    needs: prepare
+    if: github.event_name == 'workflow_dispatch' && needs.prepare.outputs.run_track_b_proxy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install crawler dependencies
+        run: |
+          python -m pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
+          playwright install --with-deps chromium
+      - name: Crawl Track B into R2
+        env:
+          YEAR: ${{ needs.prepare.outputs.academic_year }}
+          MODE: ${{ needs.prepare.outputs.crawl_mode }}
+          MAX_SECONDS: ${{ needs.prepare.outputs.max_univ_seconds }}
+          JP_PROXY_URL: ${{ secrets.JP_PROXY_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          args=()
+          if [[ "$MODE" == full ]]; then args+=(--force-full); fi
+          python scripts/komanavi_launcher.py --auto-crawl --cloud-mode --r2-direct --track jp_only \
+            --year "$YEAR" --max-runtime-minutes 150 --max-univ-seconds "$MAX_SECONDS" \
+            --shard-output data/v2_shard_b.json --fail-on-crawl-error "${args[@]}"
+      - name: Upload Track B summary and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-crawl-b
+          path: |
+            data/v2_shard_b.json
+            data/diagnostics/autofix_payload_*.json
+            data/failed_dom/*.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  consolidate_and_audit:
+    needs: [prepare, track_a_overseas_10shard, tier0_tsukuba_csv, track_b_jp_proxy]
+    if: ${{ always() && !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      has_eligible_fixes: ${{ steps.consolidate.outputs.has_eligible_fixes }}
+      eligible_count: ${{ steps.consolidate.outputs.eligible_count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install requests beautifulsoup4 python-dotenv
+      - name: Download crawl artifacts into separate shard folders
+        uses: actions/download-artifact@v4
+        with:
+          pattern: v2-crawl-*
+          path: factory-inputs
+        continue-on-error: true
+      - name: Consolidate diagnostics and rebuild the public catalogue manifest
+        id: consolidate
+        env:
+          YEAR: ${{ needs.prepare.outputs.academic_year }}
+          TARGETS: ${{ needs.prepare.outputs.target_univs }}
+          TRACK_B_RESULT: ${{ needs.track_b_jp_proxy.result }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python scripts/komanavi_v2_factory.py consolidate --year "$YEAR" --input factory-inputs --targets "$TARGETS" --track-b-result "$TRACK_B_RESULT"
+      - name: Upload merged payload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: merged-autofix-payload
+          path: data/diagnostics/autofix_payload_merged.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload combined evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-combined
+          path: data/failed_dom/*.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  auto_heal_tier1_api:
+    needs: [prepare, consolidate_and_audit]
+    if: ${{ !cancelled() && needs.consolidate_and_audit.outputs.has_eligible_fixes == 'true' && needs.prepare.outputs.auto_heal_mode != 'report_only' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      has_unresolved: ${{ steps.unresolved.outputs.has_unresolved }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download merged payload
+        uses: actions/download-artifact@v4
+        with:
+          name: merged-autofix-payload
+          path: data/diagnostics
+      - name: Download failed DOM evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: diagnostics-combined
+          path: data/failed_dom
+        continue-on-error: true
+      - name: Check model availability
+        id: model
+        env:
+          HAS_KEY: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: |
+          echo "available=$HAS_KEY" >> "$GITHUB_OUTPUT"
+          if [[ "$HAS_KEY" != true ]]; then
+            echo "GEMINI_API_KEY is unavailable. Eligible targets will be escalated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Install verification dependencies
+        if: steps.model.outputs.available == 'true'
+        run: python -m pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
+      - name: Set up verification browser
+        if: steps.model.outputs.available == 'true'
+        run: playwright install --with-deps chromium
+      - name: Generate and verify at most five crawler repairs
+        if: steps.model.outputs.available == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_HEALER_MODEL: gemini-3.1-flash-lite
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python scripts/komanavi_v12_self_healer.py --autofix-payload data/diagnostics/autofix_payload_merged.json \
+            --apply-verified --max-targets 5 --output data/v2_heal_results.json --pr-body-out data/v2_heal_pr.md
+      - name: Publish or update a draft repair PR
+        id: publish
+        if: steps.model.outputs.available == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          REPAIR_BRANCH: autofix/v2-55univ-heal
+        run: |
+          python scripts/komanavi_v2_factory.py stage-verified --results data/v2_heal_results.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'fix(crawlers): verified KomaNavi v2 repairs'
+
+          gh auth setup-git
+          remote_ref="refs/heads/$REPAIR_BRANCH"
+          previous=$(git ls-remote origin "$remote_ref" | cut -f1)
+          if [[ -n "$previous" ]]; then
+            git fetch origin "$remote_ref"
+            if [[ -n "$(git log --format=%ae "origin/$BASE_BRANCH..$previous" | grep -vxF '41898282+github-actions[bot]@users.noreply.github.com')" ]]; then
+              echo '::error::The repair branch contains commits from another author.'
+              exit 1
+            fi
+          fi
+          git push "--force-with-lease=$remote_ref:$previous" origin "HEAD:$remote_ref"
+          existing=$(gh pr list --head "$REPAIR_BRANCH" --base "$BASE_BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$existing" ]]; then
+            gh pr edit "$existing" --body-file data/v2_heal_pr.md
+          else
+            gh pr create --draft --base "$BASE_BRANCH" --head "$REPAIR_BRANCH" \
+              --title 'fix(crawlers): KomaNavi v2 verified repairs' --body-file data/v2_heal_pr.md
+          fi
+          echo 'published=true' >> "$GITHUB_OUTPUT"
+      - name: Record targets still needing repair
+        id: unresolved
+        if: ${{ always() && !cancelled() }}
+        env:
+          PR_PUBLISHED: ${{ steps.publish.outputs.published || 'false' }}
+        run: python scripts/komanavi_v2_factory.py unresolved --results data/v2_heal_results.json
+      - name: Upload unresolved payload
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unresolved-autofix-payload
+          path: data/diagnostics/unresolved_autofix_payload.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  escalate_to_antigravity:
+    needs: [prepare, consolidate_and_audit, auto_heal_tier1_api]
+    if: ${{ !cancelled() && needs.prepare.outputs.auto_heal_mode != 'report_only' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (needs.auto_heal_tier1_api.outputs.has_unresolved == 'true' || (needs.consolidate_and_audit.outputs.has_eligible_fixes == 'true' && needs.auto_heal_tier1_api.result != 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install beautifulsoup4
+      - name: Download the full payload for fallback
+        uses: actions/download-artifact@v4
+        with:
+          name: merged-autofix-payload
+          path: data/diagnostics
+      - name: Download unresolved targets from Tier 1
+        uses: actions/download-artifact@v4
+        with:
+          name: unresolved-autofix-payload
+          path: data/diagnostics
+        continue-on-error: true
+      - name: Download sanitised DOM evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: diagnostics-combined
+          path: data/failed_dom
+        continue-on-error: true
+      - name: Prepare the escalation issue
+        id: issue
+        env:
+          FACTORY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/komanavi_v2_factory.py issue
+      - name: Create or update the open Antigravity escalation issue
+        if: steps.issue.outputs.has_unresolved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='[Auto-Fix Needed] KomaNavi v2 Crawler Escalation'
+          if ! gh api "repos/$GITHUB_REPOSITORY/labels/autofix-needed" --silent; then
+            gh label create autofix-needed --color B60205 --description 'Crawler repair needs investigation'
+          fi
+          existing=$(gh issue list --state open --limit 100 \
+            --search 'in:title "KomaNavi v2 Crawler Escalation"' \
+            --json number,title --jq '[.[] | select(.title == "[Auto-Fix Needed] KomaNavi v2 Crawler Escalation") | .number] | first // empty')
+          if [[ -n "$existing" ]]; then
+            gh issue edit "$existing" --body-file data/v2_escalation.md --add-label autofix-needed
+          else
+            gh issue create --title "$title" --body-file data/v2_escalation.md --label autofix-needed
+          fi

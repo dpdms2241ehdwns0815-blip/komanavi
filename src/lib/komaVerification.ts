@@ -45,9 +45,6 @@ export interface KomaIdVerifyResult {
 
 const ADMIN_VERIFY_STORAGE_PREFIX = 'komanavi_koma_verify_v2_';
 
-const DEV_DEFAULT_GEMINI_KEY =
-  process.env.NODE_ENV !== 'production' ? (process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '') : '';
-
 export function loadKomaVerificationRecord(userId?: string | null): KomaVerificationRecord {
   if (typeof window === 'undefined') {
     return { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' };
@@ -767,8 +764,7 @@ export async function verifyKomaIdDocument(params: {
   // Real Vision AI fallback using dev Gemini key or user BYOK Vision key
   const match = params.imageDataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/i);
   const byokKey = params.byokApiKey?.trim() ?? '';
-  const geminiKey =
-    (params.byokProvider === 'gemini' && byokKey) || DEV_DEFAULT_GEMINI_KEY || '';
+  const geminiKey = params.byokProvider === 'gemini' ? byokKey : '';
   const openAiKey = params.byokProvider === 'openai' && byokKey ? byokKey : '';
 
   if (match && (geminiKey || openAiKey)) {

@@ -1,6 +1,6 @@
 import {
   getUniversityCatalogAliasIds,
-  getUniversityMeta,
+  getSupportedUniversity,
   normalizeUniversityCatalogId,
 } from '@/data/universities';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
@@ -28,12 +28,12 @@ function coerceCompactCachedRecordToCatalogItem(
 ): CourseCatalogItem | null {
   const title = String(raw.t ?? raw.title ?? raw.name ?? '').trim();
   if (!title) return null;
-  const code = String(raw.c ?? raw.courseCode ?? raw.course_code ?? `${universityId.toUpperCase()}-${idx + 1}`).trim();
+  const code = String(raw.c ?? raw.courseCode ?? raw.course_code ?? raw.code ?? `${universityId.toUpperCase()}-${idx + 1}`).trim();
   const prof = String(raw.p ?? raw.professor ?? raw.professor_name ?? '担当教員').trim();
   const room = String(raw.r ?? raw.room ?? '未定').trim();
-  const credits = Math.max(1, Math.min(8, Number(raw.cr ?? raw.credits ?? 2) || 2));
-  const day = Math.max(0, Math.min(5, Number(raw.d ?? raw.day ?? 0) || 0));
-  const period = Math.max(1, Math.min(6, Number(raw.pe ?? raw.period ?? 1) || 1));
+  const credits = Number(raw.cr ?? raw.credits ?? 2);
+  const day = Number(raw.d ?? raw.day ?? -1);
+  const period = Number(raw.pe ?? raw.period ?? 0);
   const syllabusUrl =
     typeof (raw.u ?? raw.syllabusUrl ?? raw.syllabus_url) === 'string'
       ? String(raw.u ?? raw.syllabusUrl ?? raw.syllabus_url)
@@ -104,9 +104,13 @@ export async function loadPrioritizedCatalogForUniversity(params: {
   source: 'r2-indexeddb' | 'supabase-courses' | 'seed-catalog';
   perf?: { catalog_load_ms: number; source_tier: 'memory' | 'indexeddb' | 'supabase' | 'seed'; course_count: number };
 }> {
-  const { universityName, existingCatalog, forceRefresh } = params;
+  const { existingCatalog, forceRefresh } = params;
   const loadStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const uniId = normalizeUniversityCatalogId(getUniversityMeta(universityName)?.id ?? universityName);
+  const university = getSupportedUniversity(params.universityName);
+  if (!university) {
+    return { catalog: [], catalogIndex: prepareCatalogIndex([]), source: 'seed-catalog' };
+  }
+  const { id: uniId, name: universityName } = university;
   const aliasIds = getUniversityCatalogAliasIds(uniId);
   const aliasSet = new Set(aliasIds.map((id) => id.toLowerCase()));
 
@@ -129,8 +133,11 @@ export async function loadPrioritizedCatalogForUniversity(params: {
     const backend = createIndexedDbCatalogBackend();
     const cachedRecords = await Promise.all(aliasIds.map((id) => backend.get(id).catch(() => null)));
     for (const cached of cachedRecords) {
-      if (cached && Array.isArray(cached.courses) && cached.courses.length > 0) {
+      if (cached?.universityName === universityName && Array.isArray(cached.courses) && cached.courses.length > 0) {
         cached.courses.forEach((raw, idx) => {
+          const rowId = raw.universityId ?? raw.university_id;
+          if (typeof rowId === 'string' && !aliasSet.has(rowId.toLowerCase())) return;
+          if (raw.universityName != null && raw.universityName !== universityName) return;
           const item = coerceCompactCachedRecordToCatalogItem(raw, universityName, uniId, idx);
           if (item) merged.set(`${item.courseCode}|${item.title}|${item.professor}`, item);
         });

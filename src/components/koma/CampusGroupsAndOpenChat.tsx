@@ -1,23 +1,26 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CAMPUS_GROUP_CATEGORIES,
   MANNER_FEEDBACK_OPTIONS,
   MIN_MIXED_GENDER_GROUP_MEMBERS,
   applyMannerFeedback,
+  buildDefaultCampusGroups,
   formatArchiveStatus,
   isGroupAutoArchived,
   loadCampusGroups,
   normalizeActivityScore,
   rankCampusGroupsForStudent,
-  saveCampusGroups,
   validateCampusGroupDraft,
   type CampusGroupCategory,
   type CampusGroupGenderPolicy,
   type CampusGroupRoom,
+  type CampusOpenChatMessage,
   type MannerFeedbackId,
 } from '@/lib/campusGroups';
+import { campusGroupError, fetchCampusGroupMessages, fetchCampusGroups, updateCampusGroup } from '@/lib/campusGroupService';
+import { supabase } from '@/lib/supabase';
 import { hapticLight } from '@/lib/haptics';
 import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
@@ -34,6 +37,8 @@ export function getPastelMannerTempBadgeClass(_score: number): string {
 
 interface CampusGroupsAndOpenChatProps {
   uni: UniversityName;
+  userId?: string | null;
+  practice?: boolean;
   myName: string;
   myFaculty: string;
   myYear: string;
@@ -49,6 +54,8 @@ interface CampusGroupsAndOpenChatProps {
 
 export function CampusGroupsAndOpenChat({
   uni,
+  userId,
+  practice = false,
   myName,
   myFaculty,
   myYear,
@@ -61,7 +68,17 @@ export function CampusGroupsAndOpenChat({
   onShareGroupCard,
   onToast,
 }: CampusGroupsAndOpenChatProps) {
-  const [groups, setGroups] = useState<CampusGroupRoom[]>(() => loadCampusGroups(uni));
+  const remoteUserId = !practice && supabase ? userId : null;
+  const [localGroups, setLocalGroups] = useState<CampusGroupRoom[]>(() => practice ? buildDefaultCampusGroups(uni) : []);
+  const [remoteGroups, setRemoteGroups] = useState<CampusGroupRoom[]>([]);
+  const [remoteMessages, setRemoteMessages] = useState<{ groupId: string; messages: CampusOpenChatMessage[] } | null>(null);
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [catFilter, setCatFilter] = useState<'すべて' | CampusGroupCategory>('すべて');
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState('');
@@ -88,8 +105,70 @@ export function CampusGroupsAndOpenChat({
   } | null>(null);
 
   useEffect(() => {
-    setGroups(loadCampusGroups(uni));
-  }, [uni]);
+    if (!practice) setLocalGroups(loadCampusGroups(uni).map((group) => ({ ...group, archived: true, joined: false })));
+  }, [practice, uni]);
+
+  useEffect(() => {
+    if (!remoteUserId) return;
+    let request: AbortController | undefined;
+    const refresh = async () => {
+      if (document.hidden || request) return;
+      const current = new AbortController();
+      request = current;
+      try {
+        const incoming = await fetchCampusGroups(uni, remoteUserId, current.signal);
+        if (current.signal.aborted) return;
+        setRemoteGroups((previous) => {
+          const outsideList = previous.find((room) => room.id === activeRoomId && !incoming.some((item) => item.id === room.id));
+          return outsideList ? [...incoming, outsideList] : incoming;
+        });
+        setGroupError(null);
+      } catch (error) {
+        if (!current.signal.aborted) setGroupError(campusGroupError(error));
+      } finally {
+        request = undefined;
+        if (!current.signal.aborted) setLoaded(true);
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, activeRoomId ? 9_000 : 35_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      request?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [activeRoomId, refreshKey, remoteUserId, uni]);
+
+  const currentRemoteRoomId = remoteGroups.some((group) => group.id === activeRoomId) ? activeRoomId : null;
+  useEffect(() => {
+    if (!remoteUserId || !currentRemoteRoomId) return;
+    const controller = new AbortController();
+    let loading = false;
+    const refresh = async () => {
+      if (document.hidden || loading) return;
+      loading = true;
+      try {
+        const messages = await fetchCampusGroupMessages(currentRemoteRoomId, remoteUserId, controller.signal);
+        if (!controller.signal.aborted) {
+          setRemoteMessages({ groupId: currentRemoteRoomId, messages });
+          setChatError(null);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setChatError(campusGroupError(error));
+      } finally {
+        loading = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 6_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [currentRemoteRoomId, refreshKey, remoteUserId]);
 
   useEffect(() => {
     if (externalOpenCreateSignal > 0) {
@@ -108,27 +187,76 @@ export function CampusGroupsAndOpenChat({
 
   useEffect(() => {
     if (!externalOpenRoomId) return;
-    const found = groups.find((g) => g.id === externalOpenRoomId);
-    if (found) {
-      setActiveRoomId(found.id);
+    if (!remoteUserId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(externalOpenRoomId)) {
+      onClearExternalRoomId?.();
+      return;
     }
-    onClearExternalRoomId?.();
-  }, [externalOpenRoomId, groups, onClearExternalRoomId]);
+    const controller = new AbortController();
+    void fetchCampusGroups(uni, remoteUserId, controller.signal, externalOpenRoomId).then(([room]) => {
+      if (controller.signal.aborted) return;
+      if (!room) {
+        onToast?.('この募集は見つかりませんでした。');
+      } else {
+        setRemoteGroups((previous) => previous.some((item) => item.id === room.id) ? previous : [...previous, room]);
+        setActiveRoomId(room.id);
+      }
+      onClearExternalRoomId?.();
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        onToast?.(campusGroupError(error));
+        onClearExternalRoomId?.();
+      }
+    });
+    return () => controller.abort();
+  }, [externalOpenRoomId, onClearExternalRoomId, onToast, remoteUserId, uni]);
 
   useOverlayLock(Boolean(activeRoomId), () => setActiveRoomId(null));
   useOverlayLock(createOpen, () => setCreateOpen(false));
 
-  const persist = (next: CampusGroupRoom[]) => {
-    setGroups(next);
-    saveCampusGroups(uni, next);
-  };
-
-  const activeRoom = activeRoomId ? groups.find((g) => g.id === activeRoomId) ?? null : null;
+  const persist = setLocalGroups;
+  const groups = [...remoteGroups, ...localGroups];
+  const selectedRoom = activeRoomId ? groups.find((g) => g.id === activeRoomId) ?? null : null;
+  const activeRoom = selectedRoom && remoteMessages?.groupId === selectedRoom.id
+    ? { ...selectedRoom, messages: remoteMessages.messages }
+    : selectedRoom;
   const filteredGroups =
     catFilter === 'すべて' ? groups : groups.filter((g) => g.category === catFilter);
   const rankedGroups = rankCampusGroupsForStudent(filteredGroups, myFreeSlotLabels, myInterestTags);
+  const canShare = Boolean(onShareGroupCard && remoteUserId);
+
+  const performRemoteAction = async (action: Parameters<typeof updateCampusGroup>[0], groupId: string,
+    input: Parameters<typeof updateCampusGroup>[2], onSuccess: () => void) => {
+    if (!remoteUserId || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setActionError(null);
+    try {
+      await updateCampusGroup(action, groupId, input);
+      if (action === 'create' || action === 'join') {
+        try {
+          const [room] = await fetchCampusGroups(uni, remoteUserId, undefined, groupId);
+          if (room) setRemoteGroups((previous) => [room, ...previous.filter((item) => item.id !== groupId)]);
+        } catch (error) {
+          setGroupError(campusGroupError(error));
+        }
+      }
+      onSuccess();
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      const message = campusGroupError(error);
+      if (action === 'create') setFormError(message);
+      else setActionError(message);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
 
   const handleSafetyCheckIn = (roomId: string) => {
+    if (remoteUserId) {
+      void performRemoteAction('check_in', roomId, { message_id: crypto.randomUUID() }, () => onToast?.('安全チェックインを記録しました'));
+      return;
+    }
     const next = groups.map((g) =>
       g.id === roomId
         ? {
@@ -154,6 +282,13 @@ export function CampusGroupsAndOpenChat({
   const handleRateManner = (roomId: string, feedbackId: MannerFeedbackId) => {
     void hapticLight();
     const opt = MANNER_FEEDBACK_OPTIONS.find((o) => o.id === feedbackId);
+    if (remoteUserId) {
+      void performRemoteAction('rate', roomId, { feedback_code: feedbackId }, () => {
+        setShowMannerPicker(false);
+        onToast?.(`匿名フィードバック「${opt?.label || ''}」を反映しました`);
+      });
+      return;
+    }
     const next = groups.map((g) =>
       g.id === roomId
         ? {
@@ -171,6 +306,13 @@ export function CampusGroupsAndOpenChat({
   const myDisplayTag = `${myName.trim() || 'あなた'}（${myFaculty ? myFaculty.slice(0, 3) : '在学生'}${myYear ? myYear.slice(0, 1) : ''}）`;
 
   const executeJoinAndOpen = (room: CampusGroupRoom) => {
+    if (remoteUserId) {
+      void performRemoteAction('join', room.id, undefined, () => {
+        setActiveRoomId(room.id);
+        onToast?.(`「${room.title}」に参加しました`);
+      });
+      return;
+    }
     const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
     if (!room.joined) {
       if (!unlimited && room.memberNames.length >= room.maxMembers) {
@@ -227,7 +369,7 @@ export function CampusGroupsAndOpenChat({
   };
 
   const requestShareGroupCard = (room: CampusGroupRoom) => {
-    if (!onShareGroupCard) return;
+    if (!onShareGroupCard || !remoteGroups.some((group) => group.id === room.id)) return;
     setPendingConfirm({
       title: `「${room.title}」を招待共有しますか？`,
       message: 'この募集・オープンチャットの招待カードを生成して共有できます。',
@@ -240,6 +382,13 @@ export function CampusGroupsAndOpenChat({
   };
 
   const handleLeaveRoom = (roomId: string) => {
+    if (remoteUserId) {
+      void performRemoteAction('leave', roomId, undefined, () => {
+        setActiveRoomId(null);
+        onToast?.('オープンチャットから退出しました');
+      });
+      return;
+    }
     const next = groups.map((g) =>
       g.id === roomId
         ? {
@@ -255,12 +404,18 @@ export function CampusGroupsAndOpenChat({
   };
 
   const handleSendOpenChat = () => {
-    if (!activeRoom) return;
+    if (!activeRoom?.joined || isGroupAutoArchived(activeRoom)) return;
     const clean = chatDraft.trim();
     if (!clean) return;
     const safety = detectCommunitySafetyViolation(clean);
     if (!safety.ok && safety.severity === 'block') {
       onToast?.(safety.message || '利用規約に反する表現のため送信できません');
+      return;
+    }
+    if (remoteUserId) {
+      void performRemoteAction('send', activeRoom.id, { body: clean, message_id: crypto.randomUUID() }, () => {
+        setChatDraft((current) => current.trim() === clean ? '' : current);
+      });
       return;
     }
     const next = groups.map((g) =>
@@ -304,6 +459,32 @@ export function CampusGroupsAndOpenChat({
       return;
     }
 
+    if (!practice && !remoteUserId) {
+      setFormError('募集を作成するには大学アカウントでログインしてください。');
+      return;
+    }
+    const finishCreate = (groupId: string) => {
+      setCreateOpen(false);
+      setNewTitle('');
+      setNewDesc('');
+      setNewUnlimited(false);
+      setActiveRoomId(groupId);
+      onToast?.(newUnlimited ? '定員無制限のオープンチャットを作成しました' : '募集・オープンチャットを作成しました');
+    };
+    if (remoteUserId) {
+      const id = crypto.randomUUID();
+      void performRemoteAction('create', id, {
+        category: newCat,
+        title: newTitle.trim(),
+        description: newDesc.trim(),
+        campus_spot: newSpot.trim() || 'キャンパス内',
+        schedule_label: newSchedule.trim() || '日程相談',
+        gender_policy: newPolicy,
+        max_members: effectiveMax,
+      }, () => finishCreate(id));
+      return;
+    }
+
     const created: CampusGroupRoom = {
       id: `cg_${Date.now()}`,
       universityName: uni,
@@ -325,6 +506,7 @@ export function CampusGroupsAndOpenChat({
       hostTrustTemp: 75,
       joined: true,
       autoArchiveHours: 48,
+      isHost: true,
       messages: [
         {
           id: `init_${Date.now()}`,
@@ -338,12 +520,7 @@ export function CampusGroupsAndOpenChat({
       createdAt: new Date().toISOString(),
     };
     persist([created, ...groups]);
-    setCreateOpen(false);
-    setNewTitle('');
-    setNewDesc('');
-    setNewUnlimited(false);
-    setActiveRoomId(created.id);
-    onToast?.(newUnlimited ? '定員無制限のオープンチャットを作成しました' : '募集・オープンチャットを作成しました');
+    finishCreate(created.id);
   };
 
   return (
@@ -361,6 +538,7 @@ export function CampusGroupsAndOpenChat({
         <button
           type="button"
           data-tutorial-target="tutorial-koma-create-group"
+          disabled={!practice && !remoteUserId}
           onClick={() => {
             setFormError(null);
             setCreateOpen(true);
@@ -370,6 +548,20 @@ export function CampusGroupsAndOpenChat({
           + 募集を作る
         </button>
       </div>
+
+      {actionError && !activeRoom && <p role="alert" className="text-xs text-red-700">{actionError}</p>}
+      {groupError ? (
+        <div role="status" className="flex items-center justify-between gap-2 text-xs text-[#52525B]">
+          <p>{groupError}</p>
+          <button type="button" onClick={() => setRefreshKey((key) => key + 1)}>再試行</button>
+        </div>
+      ) : remoteUserId && !loaded ? (
+        <p role="status" className="text-xs text-[#52525B]">募集を読み込んでいます…</p>
+      ) : !practice && !remoteUserId ? (
+        <p className="text-xs text-[#52525B]">大学アカウントにログインすると募集に参加できます。</p>
+      ) : rankedGroups.length === 0 ? (
+        <p className="text-xs text-[#52525B]">募集中のグループはありません。</p>
+      ) : null}
 
       {/* Category Chips (Smooth horizontal swipe & drag scroll) */}
       <div
@@ -478,7 +670,7 @@ export function CampusGroupsAndOpenChat({
                     : `参加メンバー ${room.memberNames.length} / ${room.maxMembers}名`}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {onShareGroupCard && (
+                  {canShare && remoteGroups.some((group) => group.id === room.id) && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -689,9 +881,10 @@ export function CampusGroupsAndOpenChat({
                 <button
                   type="button"
                   onClick={handleCreateGroup}
+                  disabled={saving}
                   className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
                 >
-                  オープンチャットを公開する
+                  {saving ? '保存中…' : practice ? '練習用チャットを作成' : 'オープンチャットを公開する'}
                 </button>
               </div>
             </div>
@@ -723,8 +916,9 @@ export function CampusGroupsAndOpenChat({
                   </div>
                 </div>
               </div>
-              <button
+              {activeRoom.joined && <button
                 type="button"
+                disabled={saving}
                 onClick={() =>
                   setPendingConfirm({
                     title: 'オープンチャットから退出しますか？',
@@ -740,7 +934,7 @@ export function CampusGroupsAndOpenChat({
                 className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10px] font-bold text-[#71717A] shrink-0"
               >
                 退出
-              </button>
+              </button>}
             </div>
 
             <div className="px-4 py-2 bg-[#FAFAFA] border-b border-[#E4E4E7] space-y-1.5 shrink-0">
@@ -759,9 +953,9 @@ export function CampusGroupsAndOpenChat({
                   <AppIcon name="zap" className="w-2.5 h-2.5" />
                   <span>共通空きコマ目安: {myFreeSlotLabels[0] || activeRoom.scheduleLabel}</span>
                 </span>
-                {activeRoom.memberNames.map((m) => (
+                {activeRoom.memberNames.map((m, index) => (
                   <span
-                    key={m}
+                    key={`${m}-${index}`}
                     className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] text-[#52525B] shrink-0"
                   >
                     {m}
@@ -771,7 +965,7 @@ export function CampusGroupsAndOpenChat({
               <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
-                  disabled={Boolean(activeRoom.safetyCheckedIn)}
+                  disabled={saving || !activeRoom.joined || isGroupAutoArchived(activeRoom) || Boolean(activeRoom.safetyCheckedIn)}
                   onClick={() =>
                     setPendingConfirm({
                       title: '無事合流（安全チェックイン）を記録しますか？',
@@ -794,7 +988,7 @@ export function CampusGroupsAndOpenChat({
                 </button>
                 <button
                   type="button"
-                  disabled={Boolean(activeRoom.ratedByMe)}
+                  disabled={saving || !activeRoom.joined || activeRoom.isHost || Boolean(activeRoom.ratedByMe)}
                   onClick={() => setShowMannerPicker((v) => !v)}
                   className={`px-2.5 py-1 rounded-full text-[9.5px] font-bold border inline-flex items-center gap-1 smooth-tap ${
                     activeRoom.ratedByMe
@@ -809,7 +1003,7 @@ export function CampusGroupsAndOpenChat({
                       : `アクティブ度を評価 (${normalizeActivityScore(activeRoom.hostTrustTemp)}/100)`}
                   </span>
                 </button>
-                {onShareGroupCard && (
+                {canShare && currentRemoteRoomId && (
                   <button
                     type="button"
                     onClick={() => requestShareGroupCard(activeRoom)}
@@ -862,10 +1056,16 @@ export function CampusGroupsAndOpenChat({
             </div>
 
             <div className="p-3 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+              {(actionError || chatError) && currentRemoteRoomId && <p role="status" className="text-[10px] text-[#52525B]">{actionError || chatError}</p>}
               {isGroupAutoArchived(activeRoom) ? (
                 <div className="w-full py-2 text-center text-[11px] font-semibold text-[#71717A] bg-[#FAFAFA] rounded-full border border-[#E4E4E7]">
-                  終了24時間経過のため自動アーカイブされました（閲覧専用）
+                  {currentRemoteRoomId ? 'アーカイブ済み（閲覧専用）' : 'この端末に保存されたチャット（閲覧専用）'}
                 </div>
+              ) : !activeRoom.joined ? (
+                <button type="button" disabled={saving} onClick={() => handleJoinAndOpen(activeRoom)}
+                  className="w-full py-2 rounded-full bg-[#111111] text-white text-xs font-bold">
+                  参加してチャットを開く
+                </button>
               ) : (
                 <>
                   <input
@@ -873,7 +1073,7 @@ export function CampusGroupsAndOpenChat({
                     value={chatDraft}
                     onChange={(e) => setChatDraft(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         handleSendOpenChat();
                       }
@@ -884,6 +1084,7 @@ export function CampusGroupsAndOpenChat({
                   <button
                     type="button"
                     onClick={handleSendOpenChat}
+                    disabled={saving || !chatDraft.trim()}
                     className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
                   >
                     送信

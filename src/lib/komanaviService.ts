@@ -1,7 +1,8 @@
+import { withRequestTimeout } from '@/lib/requestTimeout';
 import type { Session } from '@supabase/supabase-js';
-import { UNIS, getRankForExp } from '@/data/constants';
+import { getRankForExp } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
-import { getUniversityCatalogAliasIds, getUniversityMeta, UNIVERSITIES } from '@/data/universities';
+import { getSupportedUniversity, getUniversityCatalogAliasIds, matchesUniversityEmail, normalizeUniversityCatalogId, UNIVERSITIES } from '@/data/universities';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -174,11 +175,11 @@ export function clearPersistedState(): void {
 }
 
 export function getUniversityId(uni: UniversityName): string {
-  return (UNIS[uni] ?? getUniversityMeta(uni)).id;
+  return normalizeUniversityCatalogId(uni);
 }
 
 export function getUniversityNameById(id: string): UniversityName {
-  return getUniversityMeta(id).name;
+  return getSupportedUniversity(id)?.name ?? id;
 }
 
 function mapCampusCode(code: string): CampusName {
@@ -239,29 +240,6 @@ export const OTP_LENGTH = 6;
 /** Resend cooldown (seconds), aligned with Supabase `max_frequency` (1m). */
 export const OTP_RESEND_COOLDOWN_SEC = 60;
 
-const EXTRA_ACADEMIC_ROOT_DOMAINS = [
-  'waseda.jp',
-  'keio.jp',
-  'toyo.jp',
-  'tamagawa.jp',
-  'senshu-u.jp',
-  'aoyama.jp',
-  'chibakoudai.jp',
-  'kogakuin.jp',
-  'chiba-u.jp',
-  'ynu.jp',
-  'hgu.jp',
-  'kadai.jp',
-  'kyutech.jp',
-];
-
-const ALLOWED_ACADEMIC_ROOT_DOMAINS = Array.from(
-  new Set([
-    ...UNIVERSITIES.map((u) => u.domain.replace(/^@/, '').trim().toLowerCase()),
-    ...EXTRA_ACADEMIC_ROOT_DOMAINS,
-  ])
-);
-
 export function isMasterUniversityEmail(email: string): boolean {
   return email.trim().toLowerCase() === MASTER_UNIVERSITY_EMAIL;
 }
@@ -270,16 +248,9 @@ export function isExperimentalTestEmail(email: string): boolean {
   return email.trim().toLowerCase() === EXPERIMENTAL_TEST_EMAIL;
 }
 
-export function isValidAcademicEmail(email: string): boolean {
-  const normalized = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return false;
-  if (isMasterUniversityEmail(normalized)) return true;
-  if (isExperimentalTestEmail(normalized)) return true;
-  const domain = normalized.split('@')[1] ?? '';
-  if (domain.endsWith('.ac.jp')) return true;
-  return ALLOWED_ACADEMIC_ROOT_DOMAINS.some(
-    (root) => domain === root || domain.endsWith(`.${root}`)
-  );
+export function isValidAcademicEmail(email: string, university?: string): boolean {
+  if (university !== undefined && !getSupportedUniversity(university)) return false;
+  return isMasterUniversityEmail(email) || isExperimentalTestEmail(email) || matchesUniversityEmail(email, university);
 }
 
 function formatSupabaseOtpError(message: string, isMaster: boolean): string {
@@ -310,12 +281,12 @@ let lastOtpDeliveryMode: 'edge-resend' | 'supabase-auth' | 'demo' | 'master' = '
 
 export async function requestUniversityEmailOtp(
   email: string,
-  _universityName?: string,
+  universityName?: string,
   captchaToken?: string | null
 ): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo' | 'master'; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
   const isMaster = isMasterUniversityEmail(cleanEmail);
-  if (!isValidAcademicEmail(cleanEmail)) {
+  if (!isValidAcademicEmail(cleanEmail, universityName)) {
     return { ok: false, error: '対象の大学メールアドレス（.ac.jp 等）を入力してください。' };
   }
   if (!isSupabaseConfigured || !supabase) {
@@ -461,6 +432,7 @@ export async function fetchRemoteWorkspace(
 
   const uniId = userRow?.university_id ?? getUniversityId(fallbackUni);
   const resolvedUni = getUniversityNameById(uniId);
+  const catalogUniversity = getSupportedUniversity(uniId);
 
   const [
     boardsRes,
@@ -496,13 +468,13 @@ export async function fetchRemoteWorkspace(
       .limit(50),
     supabase.from('post_likes').select('post_id').eq('user_id', userId),
     supabase.from('post_reports').select('post_id').eq('reporter_id', userId),
-    supabase
+    catalogUniversity ? supabase
       .from('courses')
       .select(
         'id, course_code, title, professor, campus_code, room, day_of_week, period, credits, eval_breakdown, ai_summary_ko, ai_summary_en, ai_tags, exam_info'
       )
       .eq('university_id', uniId)
-      .eq('semester', SEMESTER_CURRENT),
+      .eq('semester', SEMESTER_CURRENT) : Promise.resolve({ data: null }),
     supabase
       .from('timetable_plans')
       .select('id, plan_code')
@@ -1001,81 +973,40 @@ export async function deleteRemoteTimetableCourse(itemId: string): Promise<void>
   await supabase.from('timetable_items').delete().eq('id', itemId);
 }
 
-/**
- * Atomically replaces all courses inside ONE remote timetable plan (`planId`)
- * with pre-snapshot rollback if insertion fails. Never touches other plans.
- */
 export async function replaceRemoteTimetablePlanAtomic(params: {
   planId: string;
   nextCourses: TimetableCourse[];
-  backupCourses: TimetableCourse[];
-}): Promise<{ ok: boolean; rolledBack?: boolean; idBySlot?: Map<string, string>; error?: string }> {
-  const { planId, nextCourses, backupCourses } = params;
-  if (!isSupabaseConfigured || !supabase || !planId) {
-    return { ok: true, idBySlot: new Map() };
-  }
-
-  const toDbPayload = (c: TimetableCourse, includeActualGrade: boolean) => {
-    const base: Record<string, unknown> = {
-      plan_id: planId,
-      day_of_week: c.day,
-      period: c.period,
-      custom_title: c.name,
-      custom_room: c.room,
-      custom_prof: c.prof,
-      credits: c.credits,
-      color_idx: c.colorIdx,
-      target_grade: c.grade,
-      absences: c.absences,
-    };
-    if (includeActualGrade && c.actualGrade) base.actual_grade = c.actualGrade;
-    return base;
-  };
+}): Promise<{ ok: true; idBySlot: Map<string, string> } | { ok: false; error: string }> {
+  const { planId, nextCourses } = params;
+  const client = supabase;
+  const errorMessage = 'サーバーに時間割を保存できませんでした。通信状況を確認して再試行してください。';
+  if (!isSupabaseConfigured || !client || !planId) return { ok: false, error: errorMessage };
 
   try {
-    const { error: delErr } = await supabase.from('timetable_items').delete().eq('plan_id', planId);
-    if (delErr) {
-      return { ok: false, rolledBack: false, error: delErr.message };
-    }
+    const { data, error } = await withRequestTimeout(15_000, (signal) => client.rpc('replace_timetable_plan', {
+      p_plan_id: planId,
+      p_courses: nextCourses.map((course) => ({
+        day_of_week: course.day,
+        period: course.period,
+        custom_title: course.name,
+        custom_room: course.room,
+        custom_prof: course.prof,
+        credits: course.credits,
+        color_idx: course.colorIdx,
+        target_grade: course.grade,
+        actual_grade: course.actualGrade ?? null,
+        absences: course.absences,
+      })),
+    }).abortSignal(signal));
+    if (error) return { ok: false, error: errorMessage };
 
-    if (nextCourses.length === 0) {
-      return { ok: true, idBySlot: new Map() };
-    }
-
-    let insertRes = await supabase
-      .from('timetable_items')
-      .insert(nextCourses.map((c) => toDbPayload(c, true)))
-      .select('id, day_of_week, period');
-
-    if (insertRes.error) {
-      insertRes = await supabase
-        .from('timetable_items')
-        .insert(nextCourses.map((c) => toDbPayload(c, false)))
-        .select('id, day_of_week, period');
-    }
-
-    if (insertRes.error) {
-      // Best-effort DB rollback to previous backup rows
-      if (backupCourses.length > 0) {
-        await supabase.from('timetable_items').insert(backupCourses.map((c) => toDbPayload(c, false)));
-      }
-      return { ok: false, rolledBack: true, error: insertRes.error.message };
-    }
-
-    const idBySlot = new Map<string, string>();
-    for (const row of (insertRes.data ?? []) as Array<{ id: string; day_of_week: number; period: number }>) {
-      idBySlot.set(`${row.day_of_week}-${row.period}`, String(row.id));
-    }
-    return { ok: true, idBySlot };
-  } catch (err) {
-    if (backupCourses.length > 0) {
-      try {
-        await supabase.from('timetable_items').insert(backupCourses.map((c) => toDbPayload(c, false)));
-      } catch {
-        // ignore rollback error
-      }
-    }
-    return { ok: false, rolledBack: true, error: err instanceof Error ? err.message : 'sync_error' };
+    const rows = (data ?? []) as { id: string; day_of_week: number; period: number }[];
+    return {
+      ok: true,
+      idBySlot: new Map(rows.map((row) => [`${row.day_of_week}-${row.period}`, row.id])),
+    };
+  } catch {
+    return { ok: false, error: errorMessage };
   }
 }
 
@@ -1498,16 +1429,21 @@ export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise
   if (!isSupabaseConfigured || !supabase) {
     return { universities: [], campuses: [], courses: [], coursesCount: 0, error: 'Supabase not configured' };
   }
+  const university = getSupportedUniversity(universityId);
+  if (!university) return { universities: [], campuses: [], courses: [], coursesCount: 0 };
+  const supportedIds = UNIVERSITIES.map((u) => u.id);
 
   const [univRes, campusRes, courseRes] = await Promise.all([
     supabase
       .from('universities')
       .select('id, name, short_name, domain, mono, region, tier, gpa_scale, campus_radius_mode')
+      .in('id', supportedIds)
       .order('name', { ascending: true })
       .range(0, 999),
     supabase
       .from('campuses')
       .select('id, university_id, code, name, station, road_main, road_sub, river_name, center_lat, center_lng, boundary')
+      .in('university_id', supportedIds)
       .range(0, 999),
     supabase
       .from('courses')
@@ -1515,7 +1451,7 @@ export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise
         'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
         { count: 'exact' }
       )
-      .eq('university_id', universityId)
+      .eq('university_id', university.id)
       .order('course_code', { ascending: true })
       .range(0, 999),
   ]);
@@ -1539,6 +1475,7 @@ export async function fetchLiveV6CoursesByUniversity(
     return { courses: [], count: 0, error: 'Supabase not configured' };
   }
   const aliasIds = getUniversityCatalogAliasIds(universityId);
+  if (!aliasIds.length) return { courses: [], count: 0 };
   if (options?.lightweight) {
     const baseCols =
       'id, university_id, course_code, title, professor_name, room, day, period, credits, category, semester, academic_year, campus_name, syllabus_url';

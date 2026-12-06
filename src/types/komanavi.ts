@@ -33,6 +33,8 @@ export interface CampusBoundaryDef {
 export interface UniversityMaster {
   id: string;
   name: string;
+  nameEn?: string;
+  nameKo?: string;
   shortName: string;
   domain: string;
   mono: string;
@@ -43,6 +45,9 @@ export interface UniversityMaster {
   capLimit?: number;
   logoPath?: string;
   campusRadiusMode?: 'urban' | 'suburban';
+  syllabusUrl: string;
+  campusNames: string[];
+  showCatalogFallback: boolean;
   campuses: CampusBoundaryDef[];
 }
 

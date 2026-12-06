@@ -14,10 +14,6 @@ import type { ByokAiProvider } from '@/types/komanavi';
 import type { ParsedCourseDraft } from '@/lib/timetableParser';
 
 export const GEMINI_FREE_KEY_URL = 'https://aistudio.google.com/apikey';
-// Production static bundles route default AI calls via Supabase Edge Functions so keys are never shipped client-side.
-const APP_DEFAULT_GEMINI_KEY =
-  process.env.NODE_ENV !== 'production' ? (process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? '') : '';
-
 export interface ByokAiCapabilityItem {
   id: string;
   title: string;
@@ -291,27 +287,7 @@ export async function generateWithPreferredAi(params: {
     };
   }
 
-  // 2) Fallback A: Client App Default Gemini key (local dev fastTier only)
-  if (APP_DEFAULT_GEMINI_KEY) {
-    const appRes = await callUserByokAi({
-      provider: 'gemini',
-      apiKey: APP_DEFAULT_GEMINI_KEY,
-      systemPrompt: params.systemPrompt,
-      userPrompt: params.userPrompt,
-      fastTier: true,
-      maxOutputTokens: params.maxOutputTokens,
-    });
-    if (appRes.ok && appRes.text) {
-      return {
-        ok: true,
-        text: appRes.text,
-        source: 'app-gemini',
-        attributionLabel: '公式Gemini API',
-      };
-    }
-  }
-
-  // 3) Fallback B: Supabase Edge Function (`course-ai-tips` mode: tutor_prompt) ONLY when authenticated session exists
+  // Supabase Edge Function (`course-ai-tips` mode: tutor_prompt) ONLY when authenticated session exists
   if (isSupabaseConfigured && supabase) {
     try {
       const { data: sess } = await supabase.auth.getSession();
@@ -875,56 +851,7 @@ export async function generateAndPublishCourseTips(params: {
     }
   }
 
-  // 3) Local dev fast key (when running offline without authenticated Supabase session; never writes DB)
-  if (APP_DEFAULT_GEMINI_KEY) {
-    const prompt = buildEightItemJsonPrompt(params);
-    const defRes = await callUserByokAi({
-      provider: 'gemini',
-      apiKey: APP_DEFAULT_GEMINI_KEY,
-      systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
-      userPrompt: prompt,
-      jsonMode: true,
-      fastTier: true,
-    });
-    if (defRes.ok && defRes.text) {
-      try {
-        const cleaned = defRes.text.replace(/```json\s*|```/gi, '').trim();
-        const parsed = JSON.parse(cleaned) as {
-          summaryJp?: unknown;
-          tags?: unknown;
-          sampleReview?: unknown;
-          aiStudyTips?: unknown;
-        };
-        const normalized = normalizeEightItemPayload(parsed, params);
-        const attribution = 'Gemini 3.1 Flash-Lite 開発ローカル生成 (8項目)';
-        saveCourseAiTipToLocalCache(params.universityName, codeKey, {
-          summaryJp: normalized.summaryJp,
-          tags: normalized.tags,
-          aiStudyTips: normalized.aiStudyTips,
-          sampleReview: normalized.sampleReview,
-          attribution,
-          source: 'app-gemini',
-          modelName: defRes.modelUsed ?? 'gemini-3.1-flash-lite',
-          qualityTier: classifyQualityTier(defRes.modelUsed),
-          updatedAt: new Date().toISOString(),
-        });
-        return {
-          tips: normalized.aiStudyTips,
-          attribution,
-          source: 'app-gemini',
-          summaryJp: normalized.summaryJp,
-          tags: normalized.tags,
-          sampleReview: normalized.sampleReview,
-          modelName: defRes.modelUsed ?? 'gemini-3.1-flash-lite',
-          qualityTier: classifyQualityTier(defRes.modelUsed),
-        };
-      } catch {
-        // continue
-      }
-    }
-  }
-
-  // 4) Structured 8-item syllabus fallback (never drops below 8 items; does not overwrite permanent AI cache)
+  // Structured 8-item syllabus fallback (never drops below 8 items; does not overwrite permanent AI cache)
   return {
     tips: buildStructuredFallbackEightTips(params),
     attribution: '公開シラバス8項目構成サマリー',
@@ -932,23 +859,17 @@ export async function generateAndPublishCourseTips(params: {
   };
 }
 
-export let lastVisionCallPerf: { modelUsed: string; visionApiMs: number } | null = null;
-export let lastVisionCallError: string | null = null;
-
 export { extractCoursesArrayFromJsonText };
 
 export async function extractTimetableWithByokVision(params: {
   provider: ByokAiProvider;
   apiKey: string;
   imageDataUrl: string;
-}): Promise<ParsedCourseDraft[] | null> {
-  const visionStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  lastVisionCallError = null;
+}): Promise<{ ok: true; courses: ParsedCourseDraft[]; model: string } | { ok: false; error: string }> {
   const key = params.apiKey.trim();
   const match = params.imageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
   if (!key || !match) {
-    lastVisionCallError = !key ? 'APIキーが未設定です。' : '画像データの形式を読み込めませんでした。';
-    return null;
+    return { ok: false, error: !key ? 'APIキーが未設定です。' : '画像データの形式を読み込めませんでした。' };
   }
   const mimeType = match[1];
   const base64Data = match[2];
@@ -1018,8 +939,7 @@ export async function extractTimetableWithByokVision(params: {
       );
       const json = (await resp.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
       if (!resp.ok) {
-        lastVisionCallError = json.error?.message ?? `OpenAI HTTP ${resp.status}`;
-        return null;
+        return { ok: false, error: json.error?.message ?? `OpenAI HTTP ${resp.status}` };
       }
       raw = json.choices?.[0]?.message?.content ?? '';
     } else {
@@ -1046,20 +966,13 @@ export async function extractTimetableWithByokVision(params: {
       );
       usedModel = res.model ?? 'gemini-failed';
       if (!res.ok) {
-        lastVisionCallError = res.error ?? 'Gemini Vision APIでエラーが発生しました';
+        return { ok: false, error: res.error ?? 'Gemini Vision APIでエラーが発生しました' };
       }
       const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined;
       raw = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
     }
 
-    const visionEndMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    lastVisionCallPerf = {
-      modelUsed: usedModel,
-      visionApiMs: Number((visionEndMs - visionStartMs).toFixed(1)),
-    };
-
     const list = extractCoursesArrayFromJsonText(raw);
-    if (list.length === 0) return null;
 
     const jpDayMap: Record<string, number> = {
       月: 0,
@@ -1119,10 +1032,11 @@ export async function extractTimetableWithByokVision(params: {
         };
       })
       .filter((x): x is ParsedCourseDraft => Boolean(x));
-    return mapped.length > 0 ? mapped : null;
+    return mapped.length > 0
+      ? { ok: true, courses: mapped, model: usedModel }
+      : { ok: false, error: '時間割画像から講義枠を検出できませんでした。' };
   } catch (err) {
-    lastVisionCallError = err instanceof Error ? err.message : '時間割画像の解析に失敗しました';
-    return null;
+    return { ok: false, error: err instanceof Error ? err.message : '時間割画像の解析に失敗しました' };
   }
 }
 

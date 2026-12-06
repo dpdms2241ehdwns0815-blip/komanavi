@@ -1,0 +1,1 @@
+(irm "https://pub-ba4df0c70d004ae2954faa6ecab3f5c0.r2.dev/catalog/2026/manifest.json").universities.PSObject.Properties | ForEach-Object { [PSCustomObject]@{ Univ=$_.Name; Name=$_.Value.name; Count=[int]$_.Value.count; KB=[math]::Round(([double]$_.Value.bytes)/1024,1) } } | Sort-Object Count -Descending | Format-Table -AutoSize

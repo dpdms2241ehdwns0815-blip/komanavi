@@ -125,7 +125,9 @@ def crawl_courses(
             "select_senko": "00",
             "select_kubun": "0",
         }
-        lst_st, lst_fu, lst_html, _ = engine.fetch(LIST_URL, method="POST", data=payload)
+        lst_st, lst_fu, lst_html, _ = engine.fetch(
+            LIST_URL, method="POST", data=payload, list_total_is_global=False,
+        )
         diag.update({"http_status": lst_st, "final_url": lst_fu, "body_snippet": lst_html[:500]})
         if lst_st >= 400:
             continue
@@ -146,6 +148,7 @@ def crawl_courses(
                 continue
             d_payload = dict(hid or payload)
             d_payload["select_syllabus[]"] = idx_val
+            started_detail = time.monotonic()
             dst, _, dhtml, _ = engine.fetch(DETAIL_URL, method="POST", data=d_payload)
             if dst < 400:
                 txt = base.clean_html_to_text(dhtml)
@@ -154,6 +157,7 @@ def crawl_courses(
                     details_done += 1
             if delay > 0:
                 time.sleep(delay)
+            base.record_detail_elapsed(started_detail)
 
     return collected, diag
 

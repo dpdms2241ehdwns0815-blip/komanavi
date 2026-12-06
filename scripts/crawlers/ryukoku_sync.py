@@ -41,6 +41,14 @@ WEEKDAY_CHECKBOXES = [
 ]
 
 
+def _is_catalog_response(response: Any) -> bool:
+    return (
+        response.request.method == "POST"
+        and response.request.resource_type in {"xhr", "fetch"}
+        and response.url.split("?", 1)[0].endswith("/execute")
+    )
+
+
 def crawl_courses(
     year: str = "2026",
     max_faculties: int = 0,
@@ -50,14 +58,15 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 
     page_limit = resolve_page_limit(max_pages)
     eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
     existing = existing_codes or set()
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
-    details_done = 0
+    details_attempted = 0
+    visited_details: Set[str] = set()
 
     browser = None
     context = None
@@ -72,12 +81,13 @@ def crawl_courses(
                 else r.continue_(),
             )
             page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="networkidle", timeout=45000)
-            page.wait_for_timeout(1200)
+            page.set_default_timeout(12000)
+            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
             diag["http_status"] = resp.status if resp else None
-            diag["final_url"] = page.url
 
             fac_sel = "select[name='Syld110Data.SYLD110Form.taishoGakubu_Serch']:visible"
+            page.locator(fac_sel).first.wait_for(timeout=20000)
+            diag["final_url"] = page.url
             facs = [
                 (o.get_attribute("value") or "", o.inner_text().strip())
                 for o in page.locator(f"{fac_sel} option").all()
@@ -86,22 +96,30 @@ def crawl_courses(
             if not facs:
                 facs = [("1: L0000", "文学部")]
             fac_targets = facs[:max_faculties] if max_faculties > 0 else facs
-            days = WEEKDAY_CHECKBOXES[:1] if (max_faculties == 1 and max_pages == 1) else WEEKDAY_CHECKBOXES
+            days = WEEKDAY_CHECKBOXES[:1] if (max_faculties == 1 and 0 < max_pages <= 2) else WEEKDAY_CHECKBOXES
 
             for f_idx, (fac_val, fac_lbl) in enumerate(fac_targets):
                 for d_idx, day_cb in enumerate(days):
                     if f_idx > 0 or d_idx > 0:
-                        page.goto(ENTRY_URL, wait_until="networkidle", timeout=45000)
-                        page.wait_for_timeout(1000)
+                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
+                        page.locator(fac_sel).first.wait_for(timeout=20000)
+                    page.select_option("select[name='nendoKey_Serch']", str(year))
                     page.locator(fac_sel).first.select_option(value=fac_val)
                     cb = page.locator(f"input[name='{day_cb}']").first
                     if cb.count() > 0:
                         cb.check(force=True)
-                    if max_pages != 1 and page.locator("select[name='showNum'] option[value='500']").count() > 0:
+                    if not dry_run and page.locator("select[name='showNum'] option[value='500']").count() > 0:
                         page.select_option("select[name='showNum']", value="500")
-                    page.locator("input.bSearch:visible").first.click()
-                    page.wait_for_timeout(3500)
+                    with page.expect_response(_is_catalog_response, timeout=18000) as search_response:
+                        page.locator("input.bSearch:visible").first.click()
+                    diag["http_status"] = search_response.value.status
+                    search_response.value.finished()
+                    rows = page.locator("td.kamoku a")
+                    empty = page.get_by_text(re.compile(r"該当.*ありません|検索結果.*ありません|(?<!\d)0\s*件"))
+                    rows.or_(empty).first.wait_for(timeout=10000)
                     diag["final_url"] = page.url
+                    base.observe_list_page(page.content(), page.url, method="POST",
+                                           params={"faculty": fac_val, "weekday": day_cb}, global_total=False)
 
                     guard = PaginationGuard(max_pages=page_limit)
                     for pg in range(1, page_limit + 1):
@@ -155,33 +173,47 @@ def crawl_courses(
                         for r_idx, course in row_items:
                             if course["course_code"] not in collected:
                                 collected[course["course_code"]] = course
-                            if course["course_code"] in existing:
+                            if course["course_code"] in existing or course["course_code"] in visited_details:
                                 continue
-                            if eff_details > 0 and details_done >= eff_details:
+                            if eff_details > 0 and details_attempted >= eff_details:
                                 continue
+                            details_attempted += 1
+                            started_detail = time.monotonic()
+                            pop = None
                             try:
-                                with context.expect_page(timeout=12000) as pop_i:
+                                with page.expect_popup(timeout=6000) as pop_i:
                                     kamoku_links.nth(r_idx).click(force=True)
                                 pop = pop_i.value
-                                pop.wait_for_load_state("networkidle", timeout=15000)
-                                pop.wait_for_timeout(800)
-                                txt = pop.locator("body").inner_text()
-                                base.enrich_course_with_detail_text(course, txt, detail_url=pop.url)
-                                pop.close()
-                                details_done += 1
-                            except Exception:
-                                pass
+                                pop.wait_for_load_state("domcontentloaded", timeout=12000)
+                                pop.get_by_text(re.compile(r"講義概要|到達目標|成績評価|参考文献")).first.wait_for(timeout=8000)
+                                txt = pop.locator("body").inner_text(timeout=8000)
+                                base.enrich_course_with_detail_text(collected[course["course_code"]], txt, detail_url=pop.url)
+                                if len(txt.strip()) >= 150:
+                                    visited_details.add(course["course_code"])
+                            except PlaywrightTimeoutError as exc:
+                                active_guard = base.get_active_failure_guard()
+                                if active_guard:
+                                    active_guard.record_failure(url=page.url, exception=exc)
+                            finally:
+                                base.record_detail_elapsed(started_detail)
+                                if pop is not None and not pop.is_closed():
+                                    pop.close()
                             if delay > 0:
                                 time.sleep(delay)
 
-                        nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
-                        if pg >= page_limit or nxt.count() == 0:
+                        if pg >= page_limit:
                             break
-                        try:
-                            nxt.first.click()
-                            page.wait_for_timeout(2000)
-                        except Exception:
+                        links = page.locator("a:visible")
+                        next_page = links.filter(has_text=re.compile(rf"^\s*{pg + 1}\s*$"))
+                        if not next_page.count():
+                            next_page = links.filter(has_text=re.compile(r"^\s*次のページ\s*$"))
+                        if not next_page.count():
                             break
+                        first_row = page.locator("tr").filter(has=kamoku_links).first
+                        previous_row = first_row.inner_text()
+                        with page.expect_response(_is_catalog_response, timeout=18000):
+                            next_page.first.click()
+                        expect(first_row).not_to_have_text(previous_row, use_inner_text=True, timeout=10000)
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:

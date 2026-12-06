@@ -21,6 +21,15 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from lib.completeness_oracle import (
+    COMPLETENESS_FAILURES,
+    DETAIL_INCOMPLETE_RATIO,
+    PARTIAL_TIME_BUDGET,
+    UNDER_CRAWL_THRESHOLD,
+    parse_site_reported_total,
+)
+from lib.university_registry import PUBLIC_CATALOG_ENGINES, registered_universities
+
 JST = timezone(timedelta(hours=9))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -30,7 +39,7 @@ MAX_FAILED_DOM_BYTES_12KB = 12 * 1024
 MAX_FAILURE_SAMPLES = 5
 
 # ---------------------------------------------------------------------------
-# 8 Standard Failure Categories
+# 10 standard categories. DETAIL_INCOMPLETE_RATIO is a partial-budget subtype.
 # ---------------------------------------------------------------------------
 FAIL_NIGHT_MAINTENANCE = "NIGHT_MAINTENANCE"
 FAIL_GEO_OR_WAF_BLOCKED = "GEO_OR_WAF_BLOCKED"
@@ -50,6 +59,9 @@ AUTO_FIX_ELIGIBLE_MAP: Dict[str, bool] = {
     FAIL_URL_OR_PARAM_ERROR: True,
     FAIL_DOM_OR_PARSER_ZERO: True,
     FAIL_RUNTIME_CODE_ERROR: True,
+    UNDER_CRAWL_THRESHOLD: True,
+    PARTIAL_TIME_BUDGET: True,
+    DETAIL_INCOMPLETE_RATIO: True,
 }
 
 RECOMMENDED_ACTIONS: Dict[str, str] = {
@@ -61,7 +73,23 @@ RECOMMENDED_ACTIONS: Dict[str, str] = {
     FAIL_URL_OR_PARAM_ERROR: "요청 URL/쿼리/ViewState·PostBack 파라미터 갱신 필요 (Auto-Fix 가능)",
     FAIL_DOM_OR_PARSER_ZERO: "`failed_dom` HTML 확인 후 셀렉터/정규식/테이블 파서 수정 (Auto-Fix 가능)",
     FAIL_RUNTIME_CODE_ERROR: "스택/예외 타입 및 샘플 URL 기반으로 파서·형변환 코드 수정 (Auto-Fix 가능)",
+    UNDER_CRAWL_THRESHOLD: "검색 조건·페이지네이션 전수화 후 재실행",
+    PARTIAL_TIME_BUDGET: "체크포인트를 보존하고 상세조회 병렬화 또는 재실행",
+    DETAIL_INCOMPLETE_RATIO: "미완료 상세조회 재실행",
 }
+
+
+def in_maintenance_window(window: Optional[str], now_utc: Optional[datetime] = None) -> bool:
+    if not window:
+        return False
+    start, end = window.split("-", 1)
+    now = (now_utc or datetime.now(timezone.utc)).astimezone(JST).strftime("%H:%M")
+    return start <= now < end if start < end else now >= start or now < end
+
+
+def university_maintenance_window(university_id: str) -> Optional[str]:
+    return next((u.get("maintenance_window_jst") for u in registered_universities()
+                 if university_id in (u["id"], u["db_id"])), None)
 
 # Keyword tables
 _NIGHT_MAINT_KEYWORDS = (
@@ -206,6 +234,11 @@ def mask_sensitive_text(text: Optional[str]) -> str:
     s = _RE_BEARER.sub(r"\1 [TOKEN_REDACTED]", s)
     s = _RE_AWS_KEY.sub("[KEY_REDACTED]", s)
     s = _RE_SENSITIVE_KV.sub(r"\1\2[REDACTED]", s)
+    s = re.sub(
+        r"""<meta\b(?=[^>]*\bname\s*=\s*['"]?(?:csrf-token|xsrf-token)\b)[^>]*>""",
+        '<meta name="csrf-token" content="[REDACTED]">', s, flags=re.IGNORECASE,
+    )
+    s = re.sub(r"(?i)(;jsessionid=)[^\s?&/'\"<>;]+", r"\1[REDACTED]", s)
     s = _RE_EMAIL.sub("[EMAIL_REDACTED]", s)
     s = _RE_JP_PHONE.sub("[PHONE_REDACTED]", s)
     return s
@@ -258,7 +291,8 @@ def sanitize_headers(headers: Optional[Mapping[str, Any]]) -> Dict[str, str]:
     out: Dict[str, str] = {}
     if not headers:
         return out
-    sensitive = {"authorization", "cookie", "set-cookie", "proxy-authorization", "x-api-key", "apikey"}
+    sensitive = {"authorization", "cookie", "set-cookie", "proxy-authorization", "x-api-key", "apikey",
+                 "x-csrf-token", "x-xsrf-token"}
     for k, v in headers.items():
         lk = str(k).strip().lower()
         out[lk] = "[REDACTED]" if lk in sensitive else mask_sensitive_text(str(v))
@@ -271,6 +305,15 @@ def strip_html_for_failed_dom(html_text: Optional[str], max_bytes: int = MAX_FAI
     if not raw.strip():
         return ""
     stripped = _RE_STRIP_TAGS.sub("", raw)
+    stripped = re.sub(r"<!--.*?-->", "", stripped, flags=re.DOTALL)
+    stripped = re.sub(
+        r"<input\b(?=[^>]*\btype\s*=\s*['\"]?(?:hidden|password|text|email)\b)[^>]*>",
+        lambda match: re.sub(r"""\bvalue\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""",
+                             'value="[REDACTED]"', match[0], flags=re.IGNORECASE),
+        stripped, flags=re.IGNORECASE,
+    )
+    stripped = re.sub(r"(?i)(https?://[^\s'\">]+)",
+                      lambda match: sanitize_url_for_log(match[0]), stripped)
     masked = mask_sensitive_text(stripped).strip()
     encoded = masked.encode("utf-8", errors="replace")
     if len(encoded) > max_bytes:
@@ -305,6 +348,8 @@ def save_step_failed_dom(
 def resolve_crawler_file(target_id: str) -> str:
     """Resolve probable crawler source path for diagnostics (`scripts/crawlers/<id>_sync.py`)."""
     tid = str(target_id or "").strip().lower()
+    if tid in PUBLIC_CATALOG_ENGINES:
+        return "scripts/lib/public_catalogs.py"
     if tid in _SPECIAL_CRAWLER_FILES:
         cand = os.path.join(REPO_ROOT, _SPECIAL_CRAWLER_FILES[tid])
         if os.path.exists(cand):
@@ -327,9 +372,11 @@ def classify_failure(
     empty_parse: bool = False,
     missing_fields: bool = False,
     consecutive_tcp_timeouts: int = 0,
+    maintenance_window_jst: Optional[str] = None,
+    failure_category: Optional[str] = None,
 ) -> Tuple[str, bool, str]:
     """
-    Classify a crawl failure into one of 8 standard categories and attach `auto_fix_eligible`.
+    Classify a crawl failure and attach `auto_fix_eligible`.
     Returns `(category, auto_fix_eligible, short_reason)`.
     """
     jst_dt = (now_utc or datetime.now(timezone.utc)).astimezone(JST)
@@ -341,7 +388,12 @@ def classify_failure(
     final_low = str(final_url or "").lower()
     hdrs = sanitize_headers(headers)
 
+    if in_maintenance_window(maintenance_window_jst, now_utc):
+        return FAIL_NIGHT_MAINTENANCE, False, f"configured_maintenance_window:{maintenance_window_jst}"
+
     exc_type = type(exception).__name__ if exception is not None else ""
+    if exc_type == "CrawlTimeoutError":
+        failure_category = PARTIAL_TIME_BUDGET
     exc_msg = str(exception or "") if exception is not None else ""
     exc_low = f"{exc_type} {exc_msg}".lower()
 
@@ -397,7 +449,9 @@ def classify_failure(
     for kw in _NIGHT_MAINT_KEYWORDS:
         if kw in body_str:
             return FAIL_NIGHT_MAINTENANCE, False, f"maintenance_keyword:{kw}"
-    if in_night_window:
+    if failure_category in COMPLETENESS_FAILURES and (http_status is None or 200 <= http_status < 300):
+        return failure_category, True, failure_category.lower()
+    if in_night_window and maintenance_window_jst is None:
         if http_status in (500, 502, 503, 504, 520, 521, 522, 523, 524):
             return FAIL_NIGHT_MAINTENANCE, False, f"jst_night_http_{http_status} ({jst_dt.strftime('%H:%M')} JST)"
         if is_network_exc and not is_code_exc:
@@ -517,6 +571,29 @@ class FailureGuard:
         self.trip_reason: str = ""
         self.failed_dom_path: Optional[str] = None
         self.samples: List[Dict[str, Any]] = []
+        self.maintenance_window_jst = university_maintenance_window(self.target_id)
+        self.site_reported_total: Optional[int] = None
+        self.reported_partition_total: Optional[int] = None
+        self.list_evidence: Dict[str, Any] = {}
+        self.detail_codes: set[str] = set()
+        self.detail_elapsed_sec = 0.0
+
+    def observe_list_page(self, html: str, url: str, *, method: str = "GET",
+                          params: Optional[Mapping] = None, global_total: bool = True) -> None:
+        total = parse_site_reported_total(html)
+        with self._lock:
+            if not self.list_evidence:
+                self.list_evidence = {
+                    "raw_html": strip_html_for_failed_dom(html),
+                    "url": sanitize_url_for_log(url),
+                    "method": method,
+                    "parameters": sanitize_list_parameters(params),
+                }
+            if total is not None:
+                if global_total and self.site_reported_total is None:
+                    self.site_reported_total = total
+                elif not global_total:
+                    self.reported_partition_total = max(total, self.reported_partition_total or 0)
 
     def record_success(self) -> None:
         with self._lock:
@@ -542,6 +619,8 @@ class FailureGuard:
         exception: Optional[BaseException] = None,
         empty_parse: bool = False,
         missing_fields: bool = False,
+        failure_category: Optional[str] = None,
+        parameters: Optional[Mapping] = None,
     ) -> str:
         """
         Classify failure, optionally perform 429 backoff, store up to 5 masked samples & <=12KB DOM,
@@ -566,6 +645,8 @@ class FailureGuard:
                 empty_parse=empty_parse,
                 missing_fields=missing_fields,
                 consecutive_tcp_timeouts=tcp_hint,
+                maintenance_window_jst=self.maintenance_window_jst,
+                failure_category=failure_category,
             )
 
             self.attempted += 1
@@ -585,8 +666,11 @@ class FailureGuard:
             self.auto_fix_eligible = fixable
 
             eff_ct = content_type or clean_hdrs.get("content-type", "")
-            if len(self.samples) < MAX_FAILURE_SAMPLES:
+            is_coverage_failure = failure_category in COMPLETENESS_FAILURES
+            if is_coverage_failure or len(self.samples) < MAX_FAILURE_SAMPLES:
                 raw_snippet = mask_sensitive_text(body_for_classify).strip().replace("\r", " ").replace("\n", " ")
+                if is_coverage_failure and len(self.samples) >= MAX_FAILURE_SAMPLES:
+                    self.samples.pop()
                 self.samples.append(
                     {
                         "url": sanitize_url_for_log(url),
@@ -599,11 +683,16 @@ class FailureGuard:
                         "exception_msg": exc_msg,
                         "category": category,
                         "body_excerpt_200": raw_snippet[:200],
+                        "parameters": sanitize_list_parameters(parameters),
                     }
                 )
 
             # Save <=12KB stripped DOM on first DOM_OR_PARSER_ZERO or SESSION_OR_AUTH_EXPIRED
-            if (
+            if category == UNDER_CRAWL_THRESHOLD and raw_html:
+                self.failed_dom_path = save_step_failed_dom(
+                    self.target_id, "LIST", raw_html, failed_dom_dir=self.failed_dom_dir,
+                )
+            elif (
                 self.failed_dom_path is None
                 and category in (FAIL_DOM_OR_PARSER_ZERO, FAIL_SESSION_OR_AUTH_EXPIRED)
             ):
@@ -721,6 +810,18 @@ def get_active_failure_guard() -> Optional[FailureGuard]:
     return getattr(_ACTIVE_GUARD_LOCAL, "guard", None)
 
 
+def sanitize_list_parameters(params: Optional[Mapping]) -> Dict[str, str]:
+    safe = re.compile(
+        r"(?:value\()?(?:year|nendo|crclm|faculty|term|semester|page|pagesize|shownum|"
+        r"weekday|period|opening|department|kamokukbn)\)?", re.IGNORECASE,
+    )
+    output = {}
+    for key, value in list((params or {}).items())[:40]:
+        name, val = mask_sensitive_text(str(key))[:80], str(value)
+        output[name] = val if safe.fullmatch(name) and re.fullmatch(r"[A-Za-z0-9_,.-]{1,32}", val) else "[REDACTED]"
+    return output
+
+
 # ---------------------------------------------------------------------------
 # ANTIGRAVITY AUTO-FIX PAYLOAD Builder & Emitters
 # ---------------------------------------------------------------------------
@@ -747,6 +848,16 @@ def build_autofix_payload(
         else:
             env_count += 1
         counts = raw.get("counts") if isinstance(raw.get("counts"), dict) else {}
+        coverage_in = raw.get("coverage") if isinstance(raw.get("coverage"), dict) else {}
+        coverage = {
+            key: coverage_in[key] for key in (
+                "discovered", "crawled", "detail_completed", "site_reported_total", "min_expected_courses",
+                "detail_completion_ratio", "max_reported_partition_total", "detail_elapsed_sec",
+            ) if key in coverage_in and (coverage_in[key] is None or isinstance(coverage_in[key], (int, float)))
+        }
+        if isinstance(coverage_in.get("failure_categories"), (list, tuple)):
+            coverage["failure_categories"] = [cat for cat in coverage_in["failure_categories"]
+                                              if isinstance(cat, str) and cat in COMPLETENESS_FAILURES]
         samples_in = raw.get("samples") if isinstance(raw.get("samples"), list) else []
         clean_samples: List[Dict[str, Any]] = []
         for s in samples_in[:MAX_FAILURE_SAMPLES]:
@@ -764,6 +875,9 @@ def build_autofix_payload(
                     "exception_msg": mask_sensitive_text(str(s.get("exception_msg") or ""))[:240],
                     "category": str(s.get("category") or cat),
                     "body_excerpt_200": mask_sensitive_text(str(s.get("body_excerpt_200") or ""))[:200],
+                    "parameters": sanitize_list_parameters(
+                        s.get("parameters") if isinstance(s.get("parameters"), dict) else None
+                    ),
                 }
             )
         sanitized_entries.append(
@@ -785,6 +899,7 @@ def build_autofix_payload(
                     or f"python scripts/komanavi_launcher.py --univ {tid} --dry-run --max-pages 1"
                 ),
                 "samples": clean_samples,
+                **({"coverage": coverage} if coverage else {}),
             }
         )
 

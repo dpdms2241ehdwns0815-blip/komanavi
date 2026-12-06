@@ -529,6 +529,7 @@ export async function atomicReplaceTimetablePlan(params: {
   const { plans, activePlan, nextCourses, persistRemote } = params;
   const backupSnapshot = (plans[activePlan] ?? []).map((c) => ({ ...c }));
 
+  const slots = new Set<string>();
   for (const c of nextCourses) {
     if (!c.name || !c.name.trim()) {
       return {
@@ -539,7 +540,7 @@ export async function atomicReplaceTimetablePlan(params: {
         error: '講義名が空の項目が含まれています。',
       };
     }
-    if (!Number.isFinite(c.day) || c.day < 0 || c.day > 5 || !Number.isFinite(c.period) || c.period < 1 || c.period > 6) {
+    if (!Number.isInteger(c.day) || c.day < 0 || c.day > 5 || !Number.isInteger(c.period) || c.period < 1 || c.period > 6) {
       return {
         ok: false,
         rolledBack: false,
@@ -548,6 +549,17 @@ export async function atomicReplaceTimetablePlan(params: {
         error: `「${c.name}」の曜日・時限が範囲外です。`,
       };
     }
+    const slot = `${c.day}-${c.period}`;
+    if (slots.has(slot)) {
+      return {
+        ok: false,
+        rolledBack: false,
+        plans,
+        backupCount: backupSnapshot.length,
+        error: `「${c.name}」と同じ曜日・時限に別の講義があります。`,
+      };
+    }
+    slots.add(slot);
   }
 
   const nextPlans: Record<PlanCode, TimetableCourse[]> = {

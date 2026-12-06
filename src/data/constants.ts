@@ -291,7 +291,7 @@ export function normalizeGradeForUni(grade: string, uniName: string): string {
  */
 export function getHotThresholdForUni(uniName: string): number {
   const meta = UNIVERSITY_BY_NAME[uniName] ?? UNIVERSITIES[0];
-  if (meta.tier === 'large' || ['nihon', 'waseda', 'meiji', 'kindai', 'ritsumei', 'hosei', 'chuo', 'tokai'].includes(meta.id)) {
+  if (meta.tier === 'large' || ['nihon', 'waseda', 'meiji', 'kindai', 'ritsumei', 'hosei', 'chuo'].includes(meta.id)) {
     return 10;
   }
   return 6;

@@ -35,6 +35,7 @@ import os
 from pathlib import Path
 import sys
 import time
+import re
 import urllib.parse
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -48,10 +49,13 @@ if str(SCRIPTS_DIR) not in sys.path:
 from lib.crawler_engines import resolve_db_university_id  # noqa: E402
 from lib.r2_raw_archive import (  # noqa: E402
     R2Config,
+    R2ObjectNotFoundError,
     R2SigV4Client,
     build_raw_syllabus_key,
     pack_raw_syllabus_gz,
 )
+from lib.completeness_oracle import COMPLETENESS_FAILURES  # noqa: E402
+from lib.failure_guard import sanitize_url_for_log  # noqa: E402
 
 JST = timezone(timedelta(hours=9))
 CATALOG_SCHEMA_VERSION = 1
@@ -206,9 +210,22 @@ def course_to_catalog_record(course: Dict[str, Any], db_univ_id: str, year: str)
         "day_period": day_period,
         "credits": credits_val,
         "campus": campus,
-        "syllabus_url": str(course.get("syllabus_url") or "").strip(),
+        "syllabus_url": _public_syllabus_url(str(course.get("syllabus_url") or "")),
         "ai_summary_tags": _extract_summary_tags(course),
     }
+
+
+def _public_syllabus_url(value: str) -> str:
+    try:
+        parts = urllib.parse.urlsplit(sanitize_url_for_log(value))
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return ""
+    query = [(key, val) for key, val in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+             if "REDACTED" not in val]
+    path = re.sub(r"(?i);jsessionid=\[REDACTED\]", "", parts.path)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, urllib.parse.urlencode(query), ""))
 
 
 def build_r2_index_key(academic_year: Any, univ_id: str) -> str:
@@ -233,6 +250,53 @@ def fetch_r2_manifest(
         return parsed if isinstance(parsed, dict) else {}
     except Exception:
         return {}
+
+
+def _read_catalog_metadata(r2: R2SigV4Client, key: str) -> Dict[str, Any]:
+    try:
+        parsed = json.loads(r2.get_object(r2.config.bucket_catalog, key))
+    except (R2ObjectNotFoundError, FileNotFoundError):
+        return {}
+    if not isinstance(parsed, dict):
+        raise ValueError("Invalid R2 catalogue metadata")
+    return parsed
+
+
+def fetch_published_count_metadata(
+    academic_year: Any, *, r2_client: Optional[R2SigV4Client] = None,
+    university_id: Optional[str] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """Return published metadata and the best observed count, independent of private checkpoints."""
+    r2 = _get_r2_client(r2_client)
+    root = f"catalog/{academic_year}"
+    manifest = _read_catalog_metadata(r2, f"{root}/manifest.json")
+    entries = manifest.get("universities") or {}
+    if not isinstance(entries, dict):
+        raise ValueError("Invalid R2 university manifest")
+    if university_id:
+        uid = resolve_db_university_id(university_id)
+        counts = {uid: dict(entries[uid])} if isinstance(entries.get(uid), dict) else {}
+        keys = [f"{root}/_entries/{uid}.json"]
+    else:
+        counts = {uid: dict(meta) for uid, meta in entries.items() if isinstance(meta, dict)}
+        keys = [str(obj["key"]) for obj in r2.list_objects(r2.config.bucket_catalog, prefix=f"{root}/_entries/")
+                if str(obj.get("key") or "").endswith(".json")]
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for key, entry in zip(keys, pool.map(lambda key: _read_catalog_metadata(r2, key), keys)):
+            if not entry:
+                continue
+            uid = key.rsplit("/", 1)[-1].removesuffix(".json")
+            previous = counts.get(uid, {})
+            latest = entry if str(entry.get("version") or "") >= str(previous.get("version") or "") else previous
+            counts[uid] = {
+                **latest,
+                "high_water_count": max(
+                    int(meta.get(field) or 0)
+                    for meta in (entry, previous) for field in ("count", "high_water_count")
+                ),
+            }
+    return counts
 
 
 def fetch_r2_manifest_counts(
@@ -378,7 +442,9 @@ def publish_r2_university_catalog(
             "reason": "enriched_count_zero",
         }
 
-    if eff_cat in ("NIGHT_MAINTENANCE", "GEO_OR_WAF_BLOCKED"):
+    if eff_cat in COMPLETENESS_FAILURES or eff_cat in (
+        "NIGHT_MAINTENANCE", "GEO_OR_WAF_BLOCKED", "RATE_LIMIT_429", "UPSTREAM_5XX_TRANSIENT",
+    ):
         prev_man = fetch_r2_manifest(yr, r2_client=r2)
         prev_univs = prev_man.get("universities") if isinstance(prev_man.get("universities"), dict) else {}
         prev_meta = prev_univs.get(db_uid) if isinstance(prev_univs.get(db_uid), dict) else None
@@ -441,15 +507,22 @@ def publish_r2_university_catalog(
 
     ref_now = (now_jst or datetime.now(JST)).astimezone(JST)
     version = ref_now.strftime("%Y%m%d%H%M")
-    bundle_key = f"catalog/{yr}/{db_uid}.v{version}.json"
     bundle_bytes = json.dumps(records, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     bundle_sha = hashlib.sha256(bundle_bytes).hexdigest()
+    bundle_key = f"catalog/{yr}/{db_uid}.v{version}-{bundle_sha[:12]}.json"
     display_name = univ_name or _lookup_university_display_name(univ_id)
 
     with _R2ManifestFileLock(lock_path=lock_path):
         prev_man = fetch_r2_manifest(yr, r2_client=r2)
         prev_univs = prev_man.get("universities") if isinstance(prev_man.get("universities"), dict) else {}
         prev_meta = prev_univs.get(db_uid) if isinstance(prev_univs.get(db_uid), dict) else None
+        entry_key = f"catalog/{yr}/_entries/{db_uid}.json"
+        previous_entry = _read_catalog_metadata(r2, entry_key)
+        high_water = max(
+            len(records),
+            *(int(meta.get(field) or 0) for meta in (prev_meta or {}, previous_entry)
+              for field in ("count", "high_water_count")),
+        )
 
         if prev_meta and prev_meta.get("sha256") == bundle_sha and prev_meta.get("file"):
             return {
@@ -475,13 +548,14 @@ def publish_r2_university_catalog(
             "version": version,
             "sha256": bundle_sha,
             "count": len(records),
+            "high_water_count": high_water,
             "bytes": len(bundle_bytes),
             "file": bundle_key,
         }
         # Disjoint per-university entry key prevents lost-updates across parallel GitHub Actions VMs
         r2.put_object(
             bkt_cat,
-            f"catalog/{yr}/_entries/{db_uid}.json",
+            entry_key,
             json.dumps(entry_meta, ensure_ascii=False).encode("utf-8"),
             content_type="application/json; charset=utf-8",
             cache_control=CACHE_CONTROL_MANIFEST,
@@ -581,6 +655,10 @@ class R2DirectChunkFlusher:
         if len(self._buffer) >= self.chunk_size:
             self.flush()
 
+    def add(self, course: Dict[str, Any]) -> None:
+        """Implement the shared incremental flusher interface."""
+        self.push(course)
+
     def flush(self, extra_courses: Optional[List[Dict[str, Any]]] = None) -> Dict[str, int]:
         if self.dry_run:
             return {"synced": 0, "skipped": 0}
@@ -592,13 +670,14 @@ class R2DirectChunkFlusher:
                 continue
             seen_in_batch.add(code)
             batch.append(c)
-        self._buffer.clear()
         if not batch:
+            self._buffer.clear()
             return {"synced": 0, "skipped": 0}
 
         if self.normalize_fn is not None:
             batch = self.normalize_fn(batch)
         if not batch:
+            self._buffer.clear()
             return {"synced": 0, "skipped": 0}
 
         to_upload: List[Tuple[Dict[str, Any], bytes, str, str]] = []
@@ -618,10 +697,13 @@ class R2DirectChunkFlusher:
 
         self.total_skipped_unchanged += skipped_now
         if not to_upload:
+            self._buffer.clear()
             return {"synced": 0, "skipped": skipped_now}
 
         r2 = self._client()
         bkt_raw = r2.config.bucket_raw
+        pending_index = dict(self.index_map)
+        persisted = {}
         up_workers = 1 if len(to_upload) <= 1 else min(6, len(to_upload))
         with ThreadPoolExecutor(max_workers=up_workers) as pool:
             futs = {
@@ -640,16 +722,19 @@ class R2DirectChunkFlusher:
                 fut.result()
                 c, content_hash, raw_key = futs[fut]
                 code = str(c.get("course_code") or "").strip()
-                self.index_map[code] = {
+                pending_index[code] = {
                     "syllabus_hash": content_hash,
                     "raw_r2_key": raw_key,
                     "record": course_to_catalog_record(c, self.db_univ_id, self.year),
                 }
-                self.existing_hashes[code] = content_hash
-                self.flushed_codes.add(code)
+                persisted[code] = content_hash
 
         # Persist updated per-university index atomically to Private R2
-        save_r2_university_index(self.db_univ_id, self.year, self.index_map, r2_client=r2)
+        save_r2_university_index(self.db_univ_id, self.year, pending_index, r2_client=r2)
+        self.index_map = pending_index
+        self.existing_hashes.update(persisted)
+        self.flushed_codes.update(persisted)
+        self._buffer.clear()
 
         synced_now = len(to_upload)
         self.total_synced += synced_now
@@ -667,6 +752,7 @@ def rebuild_r2_manifest_from_entries(
     *,
     r2_client: Optional[R2SigV4Client] = None,
     now_jst: Optional[datetime] = None,
+    allowed_db_ids: Optional[set[str]] = None,
 ) -> Dict[str, Any]:
     """
     Merge existing `catalog/{year}/manifest.json` with all disjoint `catalog/{year}/_entries/{db_uid}.json`
@@ -675,11 +761,11 @@ def rebuild_r2_manifest_from_entries(
     r2 = _get_r2_client(r2_client)
     yr = str(academic_year).strip()
     bkt_cat = r2.config.bucket_catalog
-    prev_man = fetch_r2_manifest(yr, r2_client=r2)
+    prev_man = _read_catalog_metadata(r2, f"catalog/{yr}/manifest.json")
     merged: Dict[str, Dict[str, Any]] = {}
     prev_univs = prev_man.get("universities") if isinstance(prev_man.get("universities"), dict) else {}
     for k, v in prev_univs.items():
-        if isinstance(v, dict):
+        if isinstance(v, dict) and (allowed_db_ids is None or k in allowed_db_ids):
             merged[str(k)] = dict(v)
 
     entry_objs = r2.list_objects(bkt_cat, prefix=f"catalog/{yr}/_entries/")
@@ -689,16 +775,18 @@ def rebuild_r2_manifest_from_entries(
         if not ekey.endswith(".json"):
             continue
         db_uid = ekey.rsplit("/", 1)[-1][:-5]
-        try:
-            meta = json.loads(r2.get_object(bkt_cat, ekey).decode("utf-8") or "{}")
-            if not isinstance(meta, dict) or not meta.get("file"):
-                continue
-            entries_read += 1
-            cur = merged.get(db_uid)
-            if cur is None or str(meta.get("version") or "") >= str(cur.get("version") or ""):
-                merged[db_uid] = meta
-        except Exception:
+        if allowed_db_ids is not None and db_uid not in allowed_db_ids:
             continue
+        meta = _read_catalog_metadata(r2, ekey)
+        if not meta or not meta.get("file"):
+            continue
+        entries_read += 1
+        cur = merged.get(db_uid) or {}
+        latest = meta if str(meta.get("version") or "") >= str(cur.get("version") or "") else cur
+        merged[db_uid] = {
+            **latest,
+            "high_water_count": max(int(x.get(field) or 0) for x in (meta, cur) for field in ("count", "high_water_count")),
+        }
 
     ref_now = (now_jst or datetime.now(JST)).astimezone(JST)
     new_man = {
@@ -813,7 +901,8 @@ def run_self_test() -> None:
             "ritsumeikan", "2026", index_map=idx2, r2_client=r2, lock_path=lk, now_jst=t1 + timedelta(minutes=10)
         )
         assert pub2["uploaded"] is True and pub2["count"] == 4 and pub2["pruned"] == 1
-        assert "catalog/2026/ritsumei.v202612032200.json" in deleted
+        assert deleted == [pub1["file"]]
+        assert (r2.config.bucket_catalog, pub2["file"]) in stored
 
         counts, _ = fetch_r2_manifest_counts("2026", r2_client=r2)
         assert counts["ritsumei"][0] == 4

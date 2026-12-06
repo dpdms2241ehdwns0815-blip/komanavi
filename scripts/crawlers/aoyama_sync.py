@@ -32,7 +32,7 @@ ENGINE_NAME = "aspnet_get_query"
 GRADE = "A"
 ENTRY_URL = "https://syllabus.aoyama.ac.jp/"
 WEEKDAY_KEYS = ["YB1", "YB2", "YB3", "YB4", "YB5", "YB6", "YBN"]
-DIVISIONS = ["BU1", "BU2", "BU3"]
+DIVISIONS = ["BU1", "BU2", "BU3", "BU4", "BU5"]
 
 
 def parse_aoyama_table_html(html: str, year: str) -> Tuple[List[Dict[str, Any]], bool]:
@@ -99,7 +99,10 @@ def crawl_courses(
     vsg_inp = s0.find("input", attrs={"name": "__VIEWSTATEGENERATOR"})
     vsg = str(vsg_inp.get("value") or "309A73F1") if vsg_inp else "309A73F1"
 
-    divs = DIVISIONS[:1] if max_faculties == 1 else DIVISIONS
+    divs = list(dict.fromkeys(str(field["value"]) for field in s0.select("input[value]")
+                             if re.fullmatch(r"BU\d+", str(field["value"])))) or DIVISIONS
+    if max_faculties > 0:
+        divs = divs[:max_faculties]
     days = WEEKDAY_KEYS[:1] if (max_faculties == 1 and max_pages == 1) else WEEKDAY_KEYS
     page_limit = resolve_page_limit(max_pages)
 
@@ -119,7 +122,9 @@ def crawl_courses(
                     "PG": str(pg),
                     "ctl00$CPH1$btnKensaku": "検索/Search",
                 }
-                st, f_url, html, _ = engine.fetch(ENTRY_URL, method="GET", params=params)
+                st, f_url, html, _ = engine.fetch(
+                    ENTRY_URL, method="GET", params=params, list_total_is_global=False if pg == 1 else None,
+                )
                 diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
                 if st >= 400:
                     break

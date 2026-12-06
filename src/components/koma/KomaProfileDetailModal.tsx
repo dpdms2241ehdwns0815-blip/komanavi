@@ -272,11 +272,13 @@ export function KomaProfileDetailModal({
               ))}
             </div>
 
-            {profile.voiceIntroDurationSec && (
+            {profile.voiceIntroUrl && (
               <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[11px] font-bold text-[#111111]">ボイス自己紹介</div>
-                  <div className="font-num text-[9.5px] text-[#71717A]">{profile.voiceIntroDurationSec}秒クリップ</div>
+                  {profile.voiceIntroDurationSec && (
+                    <div className="font-num text-[9.5px] text-[#71717A]">{profile.voiceIntroDurationSec}秒クリップ</div>
+                  )}
                 </div>
                 <button
                   type="button"

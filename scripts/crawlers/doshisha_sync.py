@@ -5,7 +5,7 @@ KomaNavi v11.0 [Batch 1] — Doshisha University (`doshisha`) Dedicated Crawler
 Target: https://syllabus.doshisha.ac.jp/
 Strategy:
   - Playwright faculty loop (`select[name='select_bussinessyear']`, `select[name='subjectcd']`)
-  - Tries headless=True first, automatically retries with headless=False if WAF blocks list rows
+  - Uses headless Chromium; upstream blocks stay classified as holds.
   - Visits each individual `/html/YYYY/XXXX/NNNN.html` detail page (with HTTP/Playwright fallback)
 """
 
@@ -89,7 +89,6 @@ def _run_playwright_doshisha(
     max_details: int,
     delay: float,
     existing_codes: Set[str],
-    headless: bool,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from playwright.sync_api import sync_playwright
 
@@ -102,7 +101,7 @@ def _run_playwright_doshisha(
     context = None
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=headless, args=["--disable-http2"])
+            browser = p.chromium.launch(headless=True)
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
             context.route(
                 "**/*",
@@ -147,6 +146,8 @@ def _run_playwright_doshisha(
                     page.evaluate("() => { const f = document.querySelector('form'); if (f) f.submit(); }")
                 page.wait_for_timeout(3500)
 
+                base.observe_list_page(page.content(), page.url, method="POST",
+                                       params={"year": year, "faculty": fac_val}, global_total=False)
                 guard = PaginationGuard(max_pages=page_limit)
                 fac_courses: List[Dict[str, Any]] = []
                 for pg in range(1, page_limit + 1):
@@ -222,10 +223,7 @@ def crawl_courses(
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     existing = existing_codes or set()
-    courses, diag = _run_playwright_doshisha(year, max_faculties, max_pages, max_details, delay, existing, headless=True)
-    if not courses:
-        courses, diag = _run_playwright_doshisha(year, max_faculties, max_pages, max_details, delay, existing, headless=False)
-    return courses, diag
+    return _run_playwright_doshisha(year, max_faculties, max_pages, max_details, delay, existing)
 
 
 def run_self_test() -> None:

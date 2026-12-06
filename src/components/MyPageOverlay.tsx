@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import NextImage from 'next/image';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
 import { useSwipeToClose } from '@/lib/useSwipeToClose';
@@ -223,6 +224,9 @@ function parseFriendInvitePayload(rawText: string): { name: string; uni?: string
 }
 
 export function MyPageOverlay(props: MyPageOverlayProps) {
+  const { focusSection, onClearFocusSection } = props;
+  const clearFocusSectionRef = useRef(onClearFocusSection);
+  clearFocusSectionRef.current = onClearFocusSection;
   const [nickDraft, setNickDraft] = useState(props.nickname);
   const [byokDraft, setByokDraft] = useState(props.byokGeminiKey);
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -295,9 +299,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           video: { facingMode: { ideal: 'environment' } },
           audio: false,
         });
-        if (disposed || !qrVideoRef.current) return;
+        if (disposed || !qrVideoRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
         qrVideoRef.current.srcObject = stream;
         await qrVideoRef.current.play();
+        if (disposed) return;
 
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -326,6 +334,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         };
         rafId = window.requestAnimationFrame(tick);
       } catch {
+        if (disposed) return;
         setQrScanStatus('カメラを起動できませんでした。権限を確認するか「QR画像読取」をご利用ください。');
         setQrCameraOn(false);
       }
@@ -341,20 +350,23 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   }, [qrCameraOn, showQrModal]);
 
   useEffect(() => {
-    if (props.focusSection !== 'byok') return;
+    if (focusSection !== 'byok') {
+      setHighlightByok(false);
+      return;
+    }
     const t = setTimeout(() => {
       byokSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       setHighlightByok(true);
     }, 120);
     const t2 = setTimeout(() => {
       setHighlightByok(false);
-      props.onClearFocusSection?.();
+      clearFocusSectionRef.current?.();
     }, 3000);
     return () => {
       clearTimeout(t);
       clearTimeout(t2);
     };
-  }, [props.focusSection, props.onClearFocusSection]);
+  }, [focusSection]);
 
   const facultyOptions = Array.from(
     new Set([props.faculty, ...getFacultiesForUniversity(props.uni)].filter(Boolean))
@@ -770,7 +782,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[#111111]">1限 15分前リマインド</div>
-                <div className="text-[10.5px] text-[#71717A]">08:45 通知</div>
+                <div className="text-[10.5px] text-[#71717A]">開始15分前</div>
               </div>
               <button
                 onClick={props.onToggleFirstPeriodReminder}
@@ -1015,7 +1027,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <div className="p-4 rounded-3xl bg-[#111111] text-[#FFFFFF] inline-flex flex-col items-center gap-2 shadow-sm">
                 <div className="relative p-2.5 rounded-2xl bg-[#FFFFFF]">
                   {qrDataUrl ? (
-                    <img src={qrDataUrl} alt="KomaNavi マイQRコード" className="w-36 h-36 block" />
+                    <NextImage src={qrDataUrl} alt="KomaNavi マイQRコード" width={144} height={144} className="w-36 h-36 block" />
                   ) : (
                     <div className="w-36 h-36 flex items-center justify-center text-[11px] text-[#71717A]">生成中...</div>
                   )}

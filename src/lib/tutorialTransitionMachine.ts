@@ -32,6 +32,11 @@ export const TUTORIAL_PHASE_TIMINGS_MS = {
   popupStagger: 45,
 } as const;
 
+export function getTutorialChapterDirection(previous?: number, current?: number): 'forward' | 'back' | null {
+  if (previous === undefined || current === undefined || previous === current) return null;
+  return current > previous ? 'forward' : 'back';
+}
+
 export function createInitialTutorialTransitionState(
   stepIdx = 0,
   subActionIdx = 0

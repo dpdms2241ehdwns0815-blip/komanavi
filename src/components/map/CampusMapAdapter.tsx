@@ -33,7 +33,7 @@ export interface CampusMapAdapterProps {
   freeZoom?: boolean;
   initialZoom?: number;
   onMapClick?: (lat: number, lng: number) => void;
-  onSelectPin: (pinId: string) => void;
+  onSelectPin?: (pinId: string) => void;
   onEngineChange?: (engine: MapProvider) => void;
 }
 
@@ -122,7 +122,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
         const marker = L.marker([pin.lat, pin.lng], { icon });
         marker.on('click', () => {
-          onSelectPinRef.current(pin.id);
+          onSelectPinRef.current?.(pin.id);
         });
         marker.addTo(pinsLayer);
       }

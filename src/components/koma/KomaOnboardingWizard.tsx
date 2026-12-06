@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { DOODLE_LIST, KOMA_PURPOSE_BADGES, KONOMI_CARD_CATALOG } from '@/data/constants';
 import { isDuplicateKomaPhoto, type KomaAiVerifyStatus } from '@/lib/komaVerification';
 import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
@@ -10,7 +11,6 @@ import { AppIcon } from '@/components/AppIcon';
 import { ExpandableBioText } from '@/components/koma/ExpandableBioText';
 import {
   KOMA_AGE_OPTIONS,
-  KOMA_CAPTION_SUGGESTIONS,
   KOMA_PURPOSE_DESCRIPTIONS,
   KOMA_QA_HINTS,
 } from '@/components/koma/komaShared';
@@ -198,11 +198,6 @@ export interface KomaOnboardingWizardProps {
   setNewPrivateCardDraft: React.Dispatch<React.SetStateAction<string>>;
   draftQa: { q: string; a: string }[];
   setDraftQa: React.Dispatch<React.SetStateAction<{ q: string; a: string }[]>>;
-  myVoiceIntroUrl: string | null;
-  myVoiceDurationSec: number;
-  voiceRecording: boolean;
-  voiceRecordSec: number;
-  playingVoiceProfId: string | null;
   bioTone: KomaBioTone;
   bioGenerating: boolean;
   idBirthDate: string;
@@ -214,9 +209,6 @@ export interface KomaOnboardingWizardProps {
   sufficiencyNote?: string | null;
   onGatePhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   onCreatePrivateCard: () => void;
-  onToggleVoiceRecord: () => Promise<void>;
-  onToggleVoicePlay: (profId: string, url?: string) => void;
-  onDeleteVoiceIntro: () => void;
   onRunAiBio: (toneOverride?: KomaBioTone, forceRealAi?: boolean) => Promise<void>;
   onRunIdVerification: (dataUrl: string) => Promise<void>;
   onCompletePhotoGate: () => void;
@@ -379,10 +371,16 @@ export function KomaOnboardingWizard({
   );
 
   const [manualArchipelagoId, setManualArchipelagoId] = useState<string | null>(null);
+  const savedBirthplaceArea = JAPAN_ARCHIPELAGO_AREAS.find(
+    (area) => (area.prefs as readonly string[]).includes(draftSpecs.birthplace)
+  );
+  const overseasArea = JAPAN_ARCHIPELAGO_AREAS.find((area) => area.id === 'overseas');
+  const customBirthplace = draftSpecs.birthplace && !savedBirthplaceArea ? draftSpecs.birthplace : '';
   const activeArchipelagoArea =
-    (manualArchipelagoId ? JAPAN_ARCHIPELAGO_AREAS.find((a) => a.id === manualArchipelagoId) : null) ??
-    JAPAN_ARCHIPELAGO_AREAS.find((a) => (a.prefs as readonly string[]).includes(draftSpecs.birthplace)) ??
-    JAPAN_ARCHIPELAGO_AREAS.find((a) => a.regionGroup === prefRegion) ??
+    JAPAN_ARCHIPELAGO_AREAS.find((area) => area.id === manualArchipelagoId) ??
+    savedBirthplaceArea ??
+    (customBirthplace ? overseasArea : undefined) ??
+    JAPAN_ARCHIPELAGO_AREAS.find((area) => area.regionGroup === prefRegion) ??
     JAPAN_ARCHIPELAGO_AREAS[5];
 
   const stepValidationError = (step: KomaWizardStepNum): string | null => {
@@ -415,7 +413,9 @@ export function KomaOnboardingWizard({
         return '「大学生活スタイル」を選択または2文字以上で入力してください';
       }
     } else if (step === 5) {
-      if (!draftSpecs.birthplace) return '出身地（エリア・都道府県）を選択してください';
+      if (!draftSpecs.birthplace.trim()) return '出身地を選択または入力してください';
+      const check = detectCommunitySafetyViolation(draftSpecs.birthplace.trim());
+      if (!check.ok && check.severity === 'block') return check.message || '出身地を確認してください';
     } else if (step === 6) {
       if (selectedFocusList.length < 2) {
         return `キャンパス関心領域を2個以上選択してください（現在 ${selectedFocusList.length}個）`;
@@ -484,7 +484,7 @@ export function KomaOnboardingWizard({
   return (
     <div
       data-koma-chapter={KOMA_ONBOARDING_CHAPTER_MAP[wizardStep]}
-      className="flex-1 h-full min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]"
+      className="koma-wizard flex-1 h-full min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]"
     >
       <header className="shrink-0 glass-bar px-4 pt-2.5 pb-2 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -525,7 +525,7 @@ export function KomaOnboardingWizard({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-2.5 pb-3 flex flex-col">
+      <div className="koma-wizard-body flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-2.5 pb-3 flex flex-col">
         {/* STEP 1: Photos (2+) OR 35 Campus Characters */}
         {wizardStep === 1 && (
           <div className="flex-1 min-h-0 flex flex-col gap-2 anim-fade">
@@ -569,7 +569,7 @@ export function KomaOnboardingWizard({
             {visualMode === 'photos' ? (
               <>
                 <p className="text-[10px] text-[#71717A] shrink-0">
-                  異なる写真を2枚以上登録してください（縦4:横3比率 · 各一言2〜20文字必須 · 重複不可）。
+                  異なる写真を2枚以上登録してください（各写真に一言を入力（2〜20字））。
                 </p>
                 <div className="grid grid-cols-2 grid-rows-2 gap-2 flex-1 min-h-0">
                   {realPhotos.slice(0, 4).map((ph, idx) => {
@@ -606,30 +606,14 @@ export function KomaOnboardingWizard({
                               )
                             );
                           }}
-                          placeholder="一言（2〜20字必須）"
+                          aria-label={`写真${idx + 1}枚目の一言`}
+                          placeholder="一言を入力（2〜20字）"
                           className={`shrink-0 w-full rounded-lg px-2 py-1 text-[10px] font-semibold focus:outline-none border ${
                             wizardError && captionBlank
                               ? 'bg-[#FEF2F2] border-[#EF4444]'
                               : 'bg-[#FFFFFF] border-[#E4E4E7] focus:border-[#111111]'
                           }`}
                         />
-                        <div className="shrink-0 flex flex-wrap gap-1">
-                          {KOMA_CAPTION_SUGGESTIONS.slice(0, 2).map((sug) => (
-                            <button
-                              key={sug}
-                              type="button"
-                              onClick={() => {
-                                setWizardError(null);
-                                setGatePhotos(
-                                  realPhotos.map((row, i) => (i === idx ? { ...row, caption: sug } : row))
-                                );
-                              }}
-                              className="px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[8.5px] text-[#71717A] shrink-0"
-                            >
-                              {sug}
-                            </button>
-                          ))}
-                        </div>
                       </div>
                     );
                   })}
@@ -676,9 +660,11 @@ export function KomaOnboardingWizard({
                         }`}
                       >
                         <div className="w-10 h-10 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center overflow-hidden">
-                          <img
+                          <Image
                             src={`/assets/doodles/doodle_${d.no}.png`}
                             alt={d.name}
+                            width={35}
+                            height={35}
                             className="w-[86%] h-[86%] object-contain"
                           />
                         </div>
@@ -700,21 +686,10 @@ export function KomaOnboardingWizard({
                     maxLength={20}
                     value={avatarCaption}
                     onChange={(e) => updateAvatarCaption(e.target.value)}
-                    placeholder="例：空きコマ図書館で勉強中"
+                    aria-label="アバターの一言"
+                    placeholder="一言を入力"
                     className="w-full bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#111111] rounded-xl px-3 py-1.5 text-[11.5px] outline-none"
                   />
-                  <div className="flex flex-wrap gap-1.5">
-                    {KOMA_CAPTION_SUGGESTIONS.slice(0, 4).map((sug) => (
-                      <button
-                        key={sug}
-                        type="button"
-                        onClick={() => updateAvatarCaption(sug)}
-                        className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] text-[#52525B] shrink-0"
-                      >
-                        {sug}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               </div>
             )}
@@ -974,7 +949,7 @@ export function KomaOnboardingWizard({
             </div>
 
             {/* Japan Archipelago Schematic Layout (NE Top-Right -> SW Bottom-Left) */}
-            <div className="flex-1 min-h-[210px] rounded-2xl bg-[#F4F7FA] border border-[#E4E4E7] p-3 flex flex-col justify-between relative overflow-hidden">
+            <div className="flex-1 min-h-[min(210px,32dvh)] rounded-2xl bg-[#F4F7FA] border border-[#E4E4E7] p-3 flex flex-col justify-between relative overflow-hidden">
               <div className="flex items-center justify-between text-[9.5px] font-bold tracking-wider text-[#64748B] shrink-0">
                 <span>JAPAN ARCHIPELAGO · エリア選択</span>
                 <span>北東 ↑ · 南西 ↙</span>
@@ -993,7 +968,7 @@ export function KomaOnboardingWizard({
                         onBirthplaceManualSelect?.();
                         setManualArchipelagoId(area.id);
                         setPrefRegion(area.regionGroup);
-                        if (!(area.prefs as readonly string[]).includes(draftSpecs.birthplace)) {
+                        if (area.id !== (savedBirthplaceArea?.id ?? (customBirthplace ? 'overseas' : undefined))) {
                           setDraftSpecs((p) => ({ ...p, birthplace: '' }));
                         }
                       }}
@@ -1027,7 +1002,7 @@ export function KomaOnboardingWizard({
             <div className="shrink-0 p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[11.5px] font-bold text-[#111111]">
-                  {activeArchipelagoArea.id === 'overseas' ? '海外の国・地域（10カ国）' : `${activeArchipelagoArea.label} の都道府県`}
+                  {activeArchipelagoArea.id === 'overseas' ? '海外の国・地域' : `${activeArchipelagoArea.label} の都道府県`}
                 </span>
                 <span className="text-[10.5px] font-semibold text-[#52525B]">
                   選択中：{draftSpecs.birthplace || '未選択'}
@@ -1056,6 +1031,24 @@ export function KomaOnboardingWizard({
                   );
                 })}
               </div>
+              {activeArchipelagoArea.id === 'overseas' && (
+                <label className="block space-y-1 text-[11px] font-semibold text-[#52525B]">
+                  国・地域を直接入力
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={draftSpecs.birthplace}
+                    onChange={(event) => {
+                      const birthplace = event.target.value;
+                      setWizardError(null);
+                      onBirthplaceManualSelect?.();
+                      setDraftSpecs((previous) => ({ ...previous, birthplace }));
+                    }}
+                    onBlur={() => setDraftSpecs((previous) => ({ ...previous, birthplace: previous.birthplace.trim() }))}
+                    className="block w-full rounded-xl border border-[#D4D4D8] bg-white px-3 py-2.5 text-[16px] text-[#111111] focus:border-[#111111] focus:outline-none"
+                  />
+                </label>
+              )}
             </div>
           </div>
         )}
@@ -1324,7 +1317,7 @@ export function KomaOnboardingWizard({
 
         {/* STEP 10: Instagram + BeReal + Setlog Editorial Confirmation Card & Safety Pledge */}
         {wizardStep === 10 && (
-          <div className="flex-1 min-h-0 flex flex-col justify-between gap-2.5 anim-fade overflow-y-auto no-scrollbar">
+          <div className="flex-1 min-h-0 flex flex-col justify-between gap-2.5 anim-fade">
             <div className="space-y-0.5 shrink-0">
               <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑩ プロフィール確認＆規約同意（必須）</h2>
               <p className="text-[10.5px] text-[#71717A]">
@@ -1354,16 +1347,20 @@ export function KomaOnboardingWizard({
                 <div className="flex items-start gap-3">
                   <div className="relative shrink-0">
                     {gatePhotos[0]?.customUrl && (
-                      <img
+                      <Image
                         src={gatePhotos[0].customUrl}
                         alt="代表画像"
+                        width={64}
+                        height={64}
                         className="w-16 h-16 rounded-2xl object-cover border-2 border-[#111111] bg-[#FFFFFF]"
                       />
                     )}
                     {gatePhotos[1]?.customUrl && (
-                      <img
+                      <Image
                         src={gatePhotos[1].customUrl}
                         alt="サブ画像"
+                        width={28}
+                        height={28}
                         className="w-7 h-7 rounded-lg object-cover border-2 border-[#FFFFFF] shadow-sm absolute -bottom-1.5 -right-1.5 bg-[#FFFFFF]"
                       />
                     )}

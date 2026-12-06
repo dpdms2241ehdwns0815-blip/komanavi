@@ -4,7 +4,6 @@ import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { PushNotifications } from '@capacitor/push-notifications';
 import { hapticLight } from '@/lib/haptics';
 import type { TimetableCourse } from '@/types/komanavi';
 
@@ -19,7 +18,7 @@ export async function checkRealOsPermissions(): Promise<Record<OsPermissionKey, 
     location: 'prompt',
     push: 'prompt',
     camera: Capacitor.isNativePlatform() ? 'prompt' : 'granted',
-    clipboard: Capacitor.isNativePlatform() ? 'granted' : 'prompt',
+    clipboard: 'prompt',
     calendar: 'granted',
   };
 
@@ -120,9 +119,8 @@ export async function requestRealOsPermission(
   if (key === 'push') {
     if (Capacitor.isNativePlatform()) {
       try {
-        const localRes = await LocalNotifications.requestPermissions();
-        const pushRes = await PushNotifications.requestPermissions().catch(() => null);
-        const ok = localRes.display === 'granted' || pushRes?.receive === 'granted';
+        const permission = await LocalNotifications.requestPermissions();
+        const ok = permission.display === 'granted';
         return {
           granted: ok,
           state: ok ? 'granted' : 'denied',
@@ -162,13 +160,26 @@ export async function requestRealOsPermission(
         return { granted: false, state: 'denied', message: 'カメラ権限のリクエストに失敗しました' };
       }
     }
-    // Web uses OS file picker (<input type="file">), no intrusive camera permission popup required
-    return { granted: true, state: 'granted' };
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      return { granted: false, state: 'prompt', message: 'カメラは利用できません。写真は選択できます。' };
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach((track) => track.stop());
+      return { granted: true, state: 'granted' };
+    } catch (error) {
+      const denied = error instanceof DOMException && error.name === 'NotAllowedError';
+      return { granted: false, state: denied ? 'denied' : 'prompt', message: 'カメラを利用できません。写真は選択できます。' };
+    }
   }
 
-  // clipboard
   if (Capacitor.isNativePlatform()) {
-    return { granted: true, state: 'granted' };
+    try {
+      await Clipboard.read();
+      return { granted: true, state: 'granted' };
+    } catch {
+      return { granted: false, state: 'prompt', message: '貼り付けを許可してください' };
+    }
   }
   if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
     try {
@@ -248,12 +259,13 @@ const FIRST_PERIOD_WEB_TIMER_KEY = 'komanavi_first_period_reminder_v1';
 let webFirstPeriodTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * Schedules a local reminder 15 minutes before 1st period (08:45 JST) on native or Web Notification.
+ * Schedules a local reminder 15 minutes before the published 1st period on native or Web Notification.
  */
 export async function scheduleFirstPeriodReminder(
   enabled: boolean,
   courseTitle?: string,
-  room?: string
+  room?: string,
+  firstPeriodStart?: string
 ): Promise<{ ok: boolean; message: string }> {
   if (!enabled) {
     if (webFirstPeriodTimer) {
@@ -277,6 +289,12 @@ export async function scheduleFirstPeriodReminder(
     return { ok: true, message: '1限15分前リマインドをOFFにしました' };
   }
 
+  if (!firstPeriodStart) return { ok: false, message: '1限の開始時刻が未確認です' };
+  const [startHour, startMinute] = firstPeriodStart.split(':').map(Number);
+  const reminderMinutes = (startHour * 60 + startMinute - 15 + 1440) % 1440;
+  const hour = Math.floor(reminderMinutes / 60);
+  const minute = reminderMinutes % 60;
+  const clock = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
   const label = courseTitle ? `${courseTitle}${room ? ` (${room})` : ''}` : '1限の授業';
   if (Capacitor.isNativePlatform()) {
     try {
@@ -290,11 +308,11 @@ export async function scheduleFirstPeriodReminder(
             id: 101,
             title: 'まもなく1限 · 15分前',
             body: `${label} の開始15分前です`,
-            schedule: { on: { hour: 8, minute: 45 }, repeats: true },
+            schedule: { on: { hour, minute }, repeats: true },
           },
         ],
       });
-      return { ok: true, message: '1限15分前 · 08:45 通知をセットしました' };
+      return { ok: true, message: `1限15分前 · ${clock}に通知` };
     } catch {
       return { ok: false, message: 'ローカル通知のスケジュールに失敗しました' };
     }
@@ -303,7 +321,7 @@ export async function scheduleFirstPeriodReminder(
   if (typeof window !== 'undefined') {
     const now = new Date();
     const target = new Date(now);
-    target.setHours(8, 45, 0, 0);
+    target.setHours(hour, minute, 0, 0);
     if (target.getTime() <= now.getTime()) {
       target.setDate(target.getDate() + 1);
     }
@@ -333,7 +351,7 @@ export async function scheduleFirstPeriodReminder(
         const delayMs = Math.max(1000, Math.min(24 * 60 * 60 * 1000, target.getTime() - Date.now()));
         webFirstPeriodTimer = setTimeout(() => {
           try {
-            new Notification('コマナビ · まもなく1限 (08:45)', {
+            new Notification(`コマナビ · まもなく1限 (${clock})`, {
               body: `${label} の開始15分前です`,
             });
           } catch {
@@ -342,13 +360,17 @@ export async function scheduleFirstPeriodReminder(
         }, delayMs);
         return {
           ok: true,
-          message: `Web通知予約をセットしました（08:45 · ${label}）`,
+          message: `Web通知予約をセットしました（${clock} · ${label}）`,
         };
       }
     }
   }
 
   return { ok: true, message: `1限15分前リマインドをONにしました（アプリ起動中に通知 · ${label}）` };
+}
+
+function toCalendarTime(time: string): string {
+  return time.replace(':', '') + '00';
 }
 
 /**
@@ -361,30 +383,15 @@ export function buildGoogleCalendarCourseUrl(uniName: string, course: {
   room: string;
   prof: string;
   examInfo?: string;
-}): string {
-  const startTimes: Record<number, string> = {
-    1: '090000',
-    2: '104000',
-    3: '130000',
-    4: '144000',
-    5: '162000',
-  };
-  const endTimes: Record<number, string> = {
-    1: '103000',
-    2: '121000',
-    3: '143000',
-    4: '161000',
-    5: '175000',
-  };
+}, hours?: readonly [string, string]): string {
   const dayCodes = ['MO', 'TU', 'WE', 'TH', 'FR'];
   const dayDate = 12 + Math.max(0, Math.min(4, course.day));
   const dateStr = `202704${String(dayDate).padStart(2, '0')}`;
-  const st = startTimes[course.period] ?? '090000';
-  const et = endTimes[course.period] ?? '103000';
+  const [st, et] = hours?.map(toCalendarTime) ?? [];
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: `${course.name} (${uniName})`,
-    dates: `${dateStr}T${st}/${dateStr}T${et}`,
+    dates: st && et ? `${dateStr}T${st}/${dateStr}T${et}` : `${dateStr}/202704${dayDate + 1}`,
     ctz: 'Asia/Tokyo',
     location: course.room || '未定',
     details: `担当教員: ${course.prof}\n試験・評価: ${course.examInfo ?? 'シラバス基準'}\n毎週繰り返し: ${dayCodes[course.day] ?? 'MO'}`,
@@ -455,23 +462,9 @@ export async function compressImageFile(
 /**
  * Exports active timetable courses as an iCalendar (.ics) file for OS Calendar sync (iOS/Android/macOS/Windows).
  */
-export function exportTimetableIcs(uniName: string, courses: TimetableCourse[]): void {
+export function exportTimetableIcs(uniName: string, courses: TimetableCourse[], hours?: readonly (readonly [string, string])[]): void {
   if (typeof window === 'undefined' || courses.length === 0) return;
   const dayCodes = ['MO', 'TU', 'WE', 'TH', 'FR'];
-  const startTimes: Record<number, string> = {
-    1: '090000',
-    2: '104000',
-    3: '130000',
-    4: '144000',
-    5: '162000',
-  };
-  const endTimes: Record<number, string> = {
-    1: '103000',
-    2: '121000',
-    3: '143000',
-    4: '161000',
-    5: '175000',
-  };
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -484,12 +477,15 @@ export function exportTimetableIcs(uniName: string, courses: TimetableCourse[]):
   courses.forEach((c, idx) => {
     const dayDate = 12 + Math.max(0, Math.min(4, c.day));
     const dateStr = `202704${String(dayDate).padStart(2, '0')}`;
-    const st = startTimes[c.period] ?? '090000';
-    const et = endTimes[c.period] ?? '103000';
+    const [st, et] = hours?.[c.period - 1]?.map(toCalendarTime) ?? [];
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:komanavi-${c.id}-${idx}@komanavi.jp`);
-    lines.push(`DTSTART;TZID=Asia/Tokyo:${dateStr}T${st}`);
-    lines.push(`DTEND;TZID=Asia/Tokyo:${dateStr}T${et}`);
+    if (st && et) {
+      lines.push(`DTSTART;TZID=Asia/Tokyo:${dateStr}T${st}`);
+      lines.push(`DTEND;TZID=Asia/Tokyo:${dateStr}T${et}`);
+    } else {
+      lines.push(`DTSTART;VALUE=DATE:${dateStr}`);
+    }
     lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${dayCodes[c.day] ?? 'MO'};COUNT=15`);
     lines.push(`SUMMARY:${c.name}${c.status === 'cancelled' ? ' [休講]' : ''}`);
     lines.push(`LOCATION:${c.room}`);

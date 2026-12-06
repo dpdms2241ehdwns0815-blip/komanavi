@@ -32,7 +32,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ja">
-      <body className="min-h-screen flex items-center justify-center sm:p-6 select-none">
+      <body className="select-none">
         {children}
         {process.env.NODE_ENV === 'development' && <VisualEditorHost />}
       </body>

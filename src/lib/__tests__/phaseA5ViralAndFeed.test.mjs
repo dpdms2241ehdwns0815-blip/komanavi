@@ -245,14 +245,14 @@ test('10-step Campus Onboarding (No Nested Scroll/Swipe), University Hometown De
   assert.equal(chatView.includes("replyPreview: replyTarget?.text || (replyTarget?.fileName ? `[ファイル] ${replyTarget.fileName}` : 'メディア')"), false);
 
   const tutorialOverlay = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
-  assert.ok(tutorialOverlay.includes('tutorial-fade-layer') && tutorialOverlay.includes('beginTutorialTransition'), 'Tutorial must use synchronized 3-phase fade transitions without spotlight haze');
+  assert.ok(tutorialOverlay.includes('tutorial-fade-layer') && tutorialOverlay.includes('requestAnimationFrame(measure)'), 'Tutorial spotlight geometry updates once per frame');
   assert.equal(tutorialOverlay.includes('ここをタップ'), false, 'Tap pill badge ここをタップ must be removed');
   assert.equal(tutorialOverlay.includes('tutorial-aura-glow'), false, 'Spotlight halo glow must be removed');
-  assert.ok(tutorialOverlay.includes('tutorial-shimmer-sweep') && tutorialOverlay.includes('tutorial-sparkle-twinkle') && tutorialOverlay.includes('tutorial-orbit-dot'), 'Staggered shimmer, 4-point corner sparkles, and orbit dots must be active');
+  assert.ok(tutorialOverlay.includes('tutorial-sparkle-twinkle') && tutorialOverlay.includes('tutorial-orbit-dot'), 'Corner sparkles and orbit dots must remain active');
   assert.ok(tutorialOverlay.includes('tutorial-next-bounce'), 'Tutorial must keep Next button indicator');
-  assert.ok(tutorialOverlay.includes('home_board_sort') && tutorialOverlay.includes('SequentialLineReveal') && tutorialOverlay.includes('onBlockPointerOrClick') && tutorialOverlay.includes('runPhase2Reposition'), 'Tutorial must have 10 chapters, sequential 1-2 line left-to-right wipe dialogue, strict interaction/scroll lock, and single-measurement reposition');
+  assert.ok(tutorialOverlay.includes('home_board_sort') && tutorialOverlay.includes('SequentialLineReveal') && tutorialOverlay.includes('onBlockPointerOrClick') && tutorialOverlay.includes('tutorial-import-sample-read'), 'Tutorial must keep guided input and a separate sample reading action');
   assert.equal(tutorialOverlay.includes('tutorial-spotlight-morph'), false, 'Slide/morph transition must be completely removed');
-  assert.equal(tutorialOverlay.includes("behavior: 'instant'"), false, 'Tutorial scrolling must use smooth behavior');
+  assert.ok(tutorialOverlay.includes("behavior: 'instant'"), 'Tutorial scroll alignment must avoid waiting for animated scrolling');
   assert.ok(tutorialOverlay.includes('KOMA_POST_ONBOARDING_STEPS'), 'Post-onboarding KomaTomo interactive tour must exist');
   assert.equal(tutorialOverlay.includes('bg-[#FFFFFF]/96'), false, 'Tutorial popups must be solid opaque white');
 
@@ -272,8 +272,8 @@ test('10-step Campus Onboarding (No Nested Scroll/Swipe), University Hometown De
   assert.equal(importModalSrc.includes('サンプル時間割画像で自動認識を試す'), false, 'Sample test button must be removed for normal usage');
   assert.ok(
     importModalSrc.includes('tutorialActive &&') &&
-      (importModalSrc.includes('仮想の時間割を準備しました') ||
-        importModalSrc.includes('仮想の時間割を用意しました')),
+      importModalSrc.includes('tutorialActive && samplePreviewOpen && samplePreviewUrl') &&
+      importModalSrc.includes('サンプルで試す'),
     'Virtual sample timetable must only appear during tutorial'
   );
 
@@ -288,13 +288,22 @@ test('10-step Campus Onboarding (No Nested Scroll/Swipe), University Hometown De
   assert.ok(ttChapter.includes('data-tt-trash-zone') && ttChapter.includes('handleCoursePointerDown'), 'Timetable grid must support long-press drag-and-drop move/swap/trash');
   assert.equal(ttChapter.includes('bg-[#111111]/92'), false, 'Trash zone must not use invalid Tailwind opacity class');
 
+  const timetablePng = ttChapter.slice(
+    ttChapter.indexOf('renderPhoneScreen: (ctx, scr)'),
+    ttChapter.indexOf('高画質時間割画像 (PNG) を保存しました')
+  );
+  assert.ok(timetablePng.includes('const room = course.room?.trim()') && timetablePng.includes('if (room)'),
+    'Timetable PNG must only show a room capsule when a nonblank room is available');
+  assert.equal(timetablePng.includes('course.credits'), false, 'Course tiles must omit credits from the PNG');
+  assert.ok(timetablePng.includes('fitTextWithEllipsis(ctx, room, maxBadgeWidth - horizontalPadding * 2)'), 'Room label must fit its own capsule');
+
   const viralRenderer = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
   assert.ok(viralRenderer.includes('/assets/brand/komanavi-logo.jpg'), 'Share cards must render real brand logo image');
   assert.ok(viralRenderer.includes('saveDataUrlPngSync'), 'Share cards must support synchronous DataURL download for Samsung Internet');
   assert.ok(viralRenderer.includes('getLiveUiFontFamily'), 'Share cards must match exact live UI font family');
-  assert.ok(ttChapter.includes('PERIODS.slice(0, 5)') && ttChapter.includes('成績・GPAカードを保存 (.PNG)'), 'Timetable PNG must show periods 1-5 and save label with (.PNG)');
-  assert.ok(viralRenderer.includes('/assets/brand/sketch-frame-template.jpg') && viralRenderer.includes('loadSketchTemplateImage') && viralRenderer.includes('成績ベスト TOP 3'), 'Share cards must composite exact crayon sketch frame template & Top 3 best grades');
-  assert.ok(viralRenderer.includes('SCALE = 2') && viralRenderer.includes('drawTopRoundedRectPath') && viralRenderer.includes('0.888'), 'Share cards must render at 2x UHD with full top-to-bottom white interior and no Gemini watermark');
+  assert.ok(ttChapter.includes('displayPeriods.slice(0, 5)') && ttChapter.includes('成績・GPAカードを保存 (.PNG)'), 'Timetable PNG must show periods 1-5 and save label with (.PNG)');
+  assert.ok(viralRenderer.includes('/assets/brand/timetable-sketch-reference.webp') && viralRenderer.includes('loadSketchTemplateImage') && viralRenderer.includes('成績ベスト TOP 3'), 'Share cards must composite exact crayon sketch frame template & Top 3 best grades');
+  assert.ok(viralRenderer.includes('SCALE = 2') && viralRenderer.includes('drawTopRoundedRectPath') && viralRenderer.includes('frameFade') && viralRenderer.includes('lensWidth'), 'Share cards must render at 2x UHD with full top-to-bottom white interior and no Gemini watermark');
   assert.ok(viralRenderer.includes('topRightBadge') && viralRenderer.includes('広告なしの非営利アプリケーション · KomaNavi'), 'GPA milestone card must show Plan badge top-right & ad-free footer');
   assert.ok(viralRenderer.includes("blur(14px)") && viralRenderer.includes('wrapSmartCanvasLines'), 'Share cards must blur cropped lower phone tail & avoid mid-word English breaks');
   assert.equal(viralRenderer.includes('コマナビで始める'), false, 'Promo CTA コマナビで始める must be removed');

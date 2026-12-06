@@ -1,0 +1,706 @@
+{
+  "schema_version": 1,
+  "universities": {
+    "utokyo": {
+      "db_id": "utokyo",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 15169,
+          "high_water_count": 15169
+        }
+      }
+    },
+    "kyoto": {
+      "db_id": "kyoto",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 11655,
+          "high_water_count": 11655
+        }
+      }
+    },
+    "osaka": {
+      "db_id": "osaka",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 846,
+          "high_water_count": 846
+        }
+      }
+    },
+    "tohoku": {
+      "db_id": "tohoku",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 7877,
+          "high_water_count": 7877
+        }
+      }
+    },
+    "nagoya": {
+      "db_id": "nagoya",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 12007,
+          "high_water_count": 12007
+        }
+      }
+    },
+    "hokudai": {
+      "db_id": "hokudai",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1597,
+          "high_water_count": 1597
+        }
+      }
+    },
+    "isct": {
+      "db_id": "isct",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 6900,
+          "high_water_count": 6900
+        }
+      }
+    },
+    "hitotsubashi": {
+      "db_id": "hitotsubashi",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 4976,
+          "high_water_count": 4976
+        }
+      }
+    },
+    "kobe": {
+      "db_id": "kobe",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 13268,
+          "high_water_count": 13268
+        }
+      }
+    },
+    "chiba": {
+      "db_id": "chiba",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 8372,
+          "high_water_count": 8372
+        }
+      }
+    },
+    "hiroshima": {
+      "db_id": "hiroshima",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 11200,
+          "high_water_count": 11200
+        }
+      }
+    },
+    "okayama": {
+      "db_id": "okayama",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 824,
+          "high_water_count": 824
+        }
+      }
+    },
+    "kanazawa": {
+      "db_id": "kanazawa",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 616,
+          "high_water_count": 616
+        }
+      }
+    },
+    "niigata": {
+      "db_id": "niigata",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 3100,
+          "high_water_count": 3100
+        }
+      }
+    },
+    "shinshu": {
+      "db_id": "shinshu",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null
+        }
+      }
+    },
+    "ynu": {
+      "db_id": "ynu",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 510,
+          "high_water_count": 510
+        }
+      }
+    },
+    "tufs": {
+      "db_id": "tufs",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 182,
+          "high_water_count": 182
+        }
+      }
+    },
+    "ocha": {
+      "db_id": "ocha",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1540,
+          "high_water_count": 1540
+        }
+      }
+    },
+    "tmu": {
+      "db_id": "tmu",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 6701,
+          "high_water_count": 6701
+        }
+      }
+    },
+    "sophia": {
+      "db_id": "sophia",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 7199,
+          "high_water_count": 7199
+        }
+      }
+    },
+    "meiji": {
+      "db_id": "meiji",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1725,
+          "high_water_count": 1725
+        }
+      }
+    },
+    "aoyama": {
+      "db_id": "aogaku",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 177,
+          "high_water_count": 177
+        }
+      }
+    },
+    "rikkyo": {
+      "db_id": "rikkyo",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 7060,
+          "high_water_count": 7060
+        }
+      }
+    },
+    "chuo": {
+      "db_id": "chuo",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 14678,
+          "high_water_count": 14678
+        }
+      }
+    },
+    "hosei": {
+      "db_id": "hosei",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 13598,
+          "high_water_count": 13598
+        }
+      }
+    },
+    "kansai": {
+      "db_id": "kansai",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 11342,
+          "high_water_count": 11342
+        }
+      }
+    },
+    "kwansei": {
+      "db_id": "kwangaku",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 2561,
+          "high_water_count": 2561
+        }
+      }
+    },
+    "doshisha": {
+      "db_id": "doshisha",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 3700,
+          "high_water_count": 3700
+        }
+      }
+    },
+    "ritsumeikan": {
+      "db_id": "ritsumei",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 3000,
+          "high_water_count": 3000
+        }
+      }
+    },
+    "icu": {
+      "db_id": "icu",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1086,
+          "high_water_count": 1086
+        }
+      }
+    },
+    "nihon": {
+      "db_id": "nihon",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1695,
+          "high_water_count": 1695
+        }
+      }
+    },
+    "komazawa": {
+      "db_id": "komazawa",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 4400,
+          "high_water_count": 4400
+        }
+      }
+    },
+    "senshu": {
+      "db_id": "senshu",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 2904,
+          "high_water_count": 2904
+        }
+      }
+    },
+    "kindai": {
+      "db_id": "kindai",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 3359,
+          "high_water_count": 3359
+        }
+      }
+    },
+    "ryukoku": {
+      "db_id": "ryukoku",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 300,
+          "high_water_count": 300
+        }
+      }
+    },
+    "kyotosangyo": {
+      "db_id": "kyotosangyo",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1598,
+          "high_water_count": 1598
+        }
+      }
+    },
+    "konan": {
+      "db_id": "konan",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 491,
+          "high_water_count": 491
+        }
+      }
+    },
+    "meijigakuin": {
+      "db_id": "meijigakuin",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1148,
+          "high_water_count": 1148
+        }
+      }
+    },
+    "teikyo": {
+      "db_id": "teikyo",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 3445,
+          "high_water_count": 3445
+        }
+      }
+    },
+    "fukuoka": {
+      "db_id": "fukuoka",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1895,
+          "high_water_count": 1895
+        }
+      }
+    },
+    "chibatech": {
+      "db_id": "chibatech",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": 1105,
+          "high_water_count": 1105
+        }
+      }
+    },
+    "gakushuin": {
+      "db_id": "gakushuin",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null,
+          "phase3_probe": {
+            "engine": "campusmate_public",
+            "status": "ok",
+            "tier": 2,
+            "http_status": 200,
+            "site_reported_total": 4794,
+            "max_reported_partition_total": null,
+            "discovered": 20,
+            "detail_completed": 12,
+            "avg_detail_chars": 2574,
+            "seconds_per_detail": 3.59,
+            "estimated_full_minutes": 286.8,
+            "elapsed_sec": 73.2,
+            "pages": 2,
+            "category": null,
+            "error": ""
+          }
+        }
+      }
+    },
+    "kokugakuin": {
+      "db_id": "kokugakuin",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null,
+          "phase3_probe": {
+            "engine": "unipa_guest_public",
+            "status": "ok",
+            "tier": 3,
+            "http_status": 200,
+            "site_reported_total": null,
+            "max_reported_partition_total": 69,
+            "discovered": 69,
+            "detail_completed": 12,
+            "avg_detail_chars": 4107,
+            "seconds_per_detail": 1.151,
+            "estimated_full_minutes": null,
+            "elapsed_sec": 63.1,
+            "pages": 1,
+            "category": null,
+            "error": ""
+          },
+          "phase3_latest_attempt": {
+            "engine": "unipa_guest_public",
+            "status": "maintenance_deferred",
+            "maintenance_window_jst": "02:00-05:00"
+          }
+        }
+      }
+    },
+    "seikei": {
+      "db_id": "seikei",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null,
+          "phase3_probe": {
+            "engine": "campusmate_public",
+            "status": "ok",
+            "tier": 1,
+            "http_status": 200,
+            "site_reported_total": 3891,
+            "max_reported_partition_total": null,
+            "discovered": 40,
+            "detail_completed": 12,
+            "avg_detail_chars": 2437,
+            "seconds_per_detail": 0.665,
+            "estimated_full_minutes": 43.1,
+            "elapsed_sec": 15.56,
+            "pages": 2,
+            "category": null,
+            "error": ""
+          }
+        }
+      }
+    },
+    "shibaura": {
+      "db_id": "shibaura",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null,
+          "phase3_probe": {
+            "engine": "sit_static_public",
+            "status": "ok",
+            "tier": 1,
+            "http_status": 200,
+            "site_reported_total": null,
+            "max_reported_partition_total": null,
+            "discovered": 309,
+            "detail_completed": 12,
+            "avg_detail_chars": 1774,
+            "seconds_per_detail": 0.612,
+            "estimated_full_minutes": null,
+            "elapsed_sec": 55.2,
+            "pages": 2,
+            "category": null,
+            "error": ""
+          }
+        }
+      }
+    },
+    "meijo": {
+      "db_id": "meijo",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null,
+          "phase3_probe": {
+            "engine": "campusmate_public",
+            "status": "ok",
+            "tier": 3,
+            "http_status": 200,
+            "site_reported_total": 8169,
+            "max_reported_partition_total": null,
+            "discovered": 20,
+            "detail_completed": 11,
+            "avg_detail_chars": 1479,
+            "seconds_per_detail": 4.348,
+            "estimated_full_minutes": 592.0,
+            "elapsed_sec": 98.03,
+            "pages": 2,
+            "category": "RUNTIME_CODE_ERROR",
+            "error": ""
+          }
+        }
+      }
+    },
+    "chukyo": {
+      "db_id": "chukyo",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null,
+          "phase3_probe": {
+            "engine": "manabo_public",
+            "status": "ok",
+            "tier": 1,
+            "http_status": 200,
+            "site_reported_total": 9353,
+            "max_reported_partition_total": null,
+            "discovered": 100,
+            "detail_completed": 12,
+            "avg_detail_chars": 1878,
+            "seconds_per_detail": 0.823,
+            "estimated_full_minutes": 128.3,
+            "elapsed_sec": 22.82,
+            "pages": 2,
+            "category": null,
+            "error": ""
+          },
+          "phase3_latest_attempt": {
+            "engine": "manabo_public",
+            "status": "maintenance_deferred",
+            "maintenance_window_jst": "03:00-06:00"
+          }
+        }
+      }
+    },
+    "tohokugakuin": {
+      "db_id": "tohokugakuin",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null,
+          "phase3_probe": {
+            "engine": "unipa_guest_public",
+            "status": "ok",
+            "tier": 3,
+            "http_status": 200,
+            "site_reported_total": null,
+            "max_reported_partition_total": 366,
+            "discovered": 200,
+            "detail_completed": 12,
+            "avg_detail_chars": 4217,
+            "seconds_per_detail": 3.389,
+            "estimated_full_minutes": null,
+            "elapsed_sec": 97.65,
+            "pages": 2,
+            "category": null,
+            "error": ""
+          },
+          "phase3_latest_attempt": {
+            "engine": "unipa_guest_public",
+            "status": "maintenance_deferred",
+            "maintenance_window_jst": "02:00-07:00"
+          }
+        }
+      }
+    },
+    "kagoshima": {
+      "db_id": "kagoshima",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null,
+          "phase3_probe": {
+            "engine": "kagoshima_public",
+            "status": "ok",
+            "tier": 1,
+            "http_status": 200,
+            "site_reported_total": 4403,
+            "max_reported_partition_total": null,
+            "discovered": 200,
+            "detail_completed": 12,
+            "avg_detail_chars": 1823,
+            "seconds_per_detail": 0.812,
+            "estimated_full_minutes": 59.6,
+            "elapsed_sec": 24.72,
+            "pages": 2,
+            "category": null,
+            "error": ""
+          }
+        }
+      }
+    },
+    "tsukuba": {
+      "db_id": "tsukuba",
+      "grade": "C",
+      "years": {
+        "2026": {
+          "existing_r2_count": 13491,
+          "high_water_count": 13491
+        }
+      }
+    },
+    "waseda": {
+      "db_id": "waseda",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null
+        }
+      }
+    },
+    "kyushu": {
+      "db_id": "kyushu",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null
+        }
+      }
+    },
+    "tus": {
+      "db_id": "tus",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null
+        }
+      }
+    },
+    "toyo": {
+      "db_id": "toyo",
+      "grade": "B",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null
+        }
+      }
+    },
+    "kumamoto": {
+      "db_id": "kumamoto",
+      "grade": "A",
+      "years": {
+        "2026": {
+          "existing_r2_count": null,
+          "high_water_count": null
+        }
+      }
+    }
+  }
+}

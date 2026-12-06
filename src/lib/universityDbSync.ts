@@ -1,7 +1,8 @@
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import type { SyllabusCourseEntry } from '@/data/syllabus';
-import { getUniversityMeta, normalizeUniversityCatalogId } from '@/data/universities';
+import { getSupportedUniversity } from '@/data/universities';
 import {
+  getCatalogAcademicYear,
   saveLocalCatalogSnapshotToCache,
   syncUniversityCatalogFromR2,
 } from '@/lib/catalog/catalogCache';
@@ -88,34 +89,41 @@ export async function loadAndMergeUniversityDatabase(
 ): Promise<{
   updatedAt: string | null;
   catalog: CourseCatalogItem[];
+  hasR2Catalog: boolean;
   syllabus: SyllabusCourseEntry[];
   uniRule: UniversityAcademicRulePatch | null;
   professors: UniversityProfessorRecord[];
   campuses: UniversityCampusRecord[];
 }> {
-  const ownBaseCatalog = baseCatalog.filter((c) => c.universityName === activeUni);
+  const university = getSupportedUniversity(activeUni);
+  activeUni = university?.name ?? activeUni;
+  const ownBaseCatalog = university ? baseCatalog.filter((c) => c.universityName === activeUni) : [];
   const ownBaseSyllabus = activeUni === '立命館大学' ? baseSyllabus : [];
+  const fallback = {
+    updatedAt: null,
+    catalog: ownBaseCatalog,
+    hasR2Catalog: false,
+    syllabus: ownBaseSyllabus,
+    uniRule: null,
+    professors: [],
+    campuses: [],
+  };
 
-  if (typeof window === 'undefined') {
-    return {
-      updatedAt: null,
-      catalog: ownBaseCatalog,
-      syllabus: ownBaseSyllabus,
-      uniRule: null,
-      professors: [],
-      campuses: [],
-    };
+  if (!university || typeof window === 'undefined') {
+    return fallback;
   }
 
   try {
-    const uniId = normalizeUniversityCatalogId(getUniversityMeta(activeUni)?.id ?? activeUni);
+    const uniId = university.id;
 
     // Phase A2: R2 Static Catalog SHA-256 Delta Sync + IndexedDB Offline Cache first
     const r2Sync = await syncUniversityCatalogFromR2<CourseCatalogItem>({
       uniId,
       universityName: activeUni,
+      academicYear: getCatalogAcademicYear(),
     }).catch(() => ({ status: 'not-configured' as const, record: null }));
 
+    const hasR2Catalog = r2Sync.record?.source === 'r2-static' && r2Sync.record.courses.length > 0;
     let payload: UniversityDatabaseJson | null = null;
     if (r2Sync.record && Array.isArray(r2Sync.record.courses) && r2Sync.record.courses.length > 0) {
       payload = {
@@ -140,16 +148,12 @@ export async function loadAndMergeUniversityDatabase(
       const targetUrl = uniEntry?.file ?? '/data/university_db.json';
       const resp = await fetch(targetUrl, { cache: 'no-store' });
       if (!resp.ok) {
-        return {
-          updatedAt: null,
-          catalog: ownBaseCatalog,
-          syllabus: ownBaseSyllabus,
-          uniRule: null,
-          professors: [],
-          campuses: [],
-        };
+        return fallback;
       }
       payload = (await resp.json()) as UniversityDatabaseJson;
+      if (payload.universityName && payload.universityName !== activeUni) {
+        return fallback;
+      }
 
       // Persist local static snapshot into IndexedDB so next offline launch starts in 0ms
       const localCourses = Array.isArray(payload.courses)
@@ -161,8 +165,8 @@ export async function loadAndMergeUniversityDatabase(
           universityName: activeUni,
           updatedAt: payload.updatedAt ?? new Date().toISOString(),
           courses: localCourses,
-          professors: Array.isArray(payload.professors) ? payload.professors : undefined,
-          campuses: Array.isArray(payload.campuses) ? payload.campuses : undefined,
+          professors: payload.universityName === activeUni ? payload.professors : undefined,
+          campuses: payload.universityName === activeUni ? payload.campuses : undefined,
           uniRule: (payload.universityRules?.[activeUni] as Record<string, unknown> | undefined) ?? null,
         });
       }
@@ -210,19 +214,13 @@ export async function loadAndMergeUniversityDatabase(
     return {
       updatedAt: payload.updatedAt ?? null,
       catalog: isolatedCatalog,
+      hasR2Catalog,
       syllabus: Array.from(sylByCode.values()),
       uniRule,
-      professors: Array.isArray(payload.professors) ? payload.professors : [],
-      campuses: Array.isArray(payload.campuses) ? payload.campuses : [],
+      professors: payload.universityName === activeUni && Array.isArray(payload.professors) ? payload.professors : [],
+      campuses: payload.universityName === activeUni && Array.isArray(payload.campuses) ? payload.campuses : [],
     };
   } catch {
-    return {
-      updatedAt: null,
-      catalog: ownBaseCatalog,
-      syllabus: ownBaseSyllabus,
-      uniRule: null,
-      professors: [],
-      campuses: [],
-    };
+    return fallback;
   }
 }

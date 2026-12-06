@@ -1,0 +1,343 @@
+"""Validate factory inputs, consolidate crawl evidence and prepare repair handoffs."""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from lib.university_registry import registered_universities
+
+EXPECTED_COUNTS = Path("data/univ_expected_counts.json")
+MERGED = Path("data/diagnostics/autofix_payload_merged.json")
+UNRESOLVED = Path("data/diagnostics/unresolved_autofix_payload.json")
+DOM_ROOT = Path("data/failed_dom")
+SUPPORTED_YEARS = ("2026", "2027")
+
+
+def read_json(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path.name} must contain a JSON object")
+    return data
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def read_artifact_report(path: Path) -> dict:
+    try:
+        return read_json(path)
+    except (OSError, ValueError) as exc:
+        print(f"::warning::Skipping unreadable crawl artifact ({type(exc).__name__})")
+        return {}
+
+
+def output(name: str, value: str | int | bool) -> None:
+    value = str(value).lower() if isinstance(value, bool) else str(value)
+    if "\n" in value or "\r" in value:
+        raise ValueError(f"Invalid output value for {name}")
+    print(f"{name}={value}")
+    if target := os.environ.get("GITHUB_OUTPUT"):
+        with Path(target).open("a", encoding="utf-8") as file:
+            print(f"{name}={value}", file=file)
+
+
+def summary(markdown: str) -> None:
+    if target := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(target).open("a", encoding="utf-8") as file:
+            print(markdown, file=file)
+    else:
+        print(markdown)
+
+
+def prepare(env: dict[str, str]) -> dict:
+    year = env.get("FACTORY_YEAR", "2026")
+    mode = env.get("FACTORY_CRAWL_MODE", "incremental")
+    track_b = env.get("FACTORY_TRACK_B_MODE", "auto")
+    heal = env.get("FACTORY_AUTO_HEAL_MODE", "pr_and_issue")
+    seconds = env.get("FACTORY_MAX_SECONDS", "7200")
+    if year not in SUPPORTED_YEARS:
+        raise ValueError("academic_year must be 2026 or 2027")
+    if mode not in {"incremental", "full"}:
+        raise ValueError("crawl_mode must be incremental or full")
+    if track_b not in {"auto", "skip"} or heal not in {"pr_and_issue", "report_only"}:
+        raise ValueError("Invalid Track B or auto-heal mode")
+    if not re.fullmatch(r"[0-9]{1,6}", seconds):
+        raise ValueError("max_univ_seconds must be an integer number of seconds")
+
+    aliases = {}
+    for row in registered_universities():
+        if row["track"] == "track_a_overseas":
+            aliases[row["id"]] = aliases[row["db_id"]] = row["id"]
+    targets = set()
+    for raw in env.get("FACTORY_TARGETS", "").split(","):
+        target = raw.strip().lower()
+        if target:
+            if target not in aliases:
+                raise ValueError("target_univs accepts only registered Track A university IDs")
+            targets.add(aliases[target])
+    if env.get("FACTORY_HAS_R2") != "true":
+        raise ValueError("R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are required")
+    return {
+        "academic_year": year, "crawl_mode": mode, "target_univs": ",".join(sorted(targets)),
+        "max_univ_seconds": int(seconds), "auto_heal_mode": heal,
+        "run_track_b_proxy": (
+            env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and track_b == "auto"
+            and env.get("FACTORY_HAS_PROXY") == "true"
+        ),
+    }
+
+
+def tsukuba_snapshot_count(year: str, *, client=None) -> int:
+    from lib.completeness_oracle import CompletenessOracle
+    from lib.r2_direct_store import fetch_published_count_metadata
+    from lib.r2_raw_archive import R2Config, R2SigV4Client
+
+    r2 = client or R2SigV4Client(R2Config.from_env())
+    meta = fetch_published_count_metadata(year, r2_client=r2, university_id="tsukuba").get("tsukuba", {})
+    count = int(meta.get("count") or 0)
+    reference = max(count, int(meta.get("high_water_count") or 0))
+    coverage = CompletenessOracle().evaluate(
+        "tsukuba", year, "C", discovered=count, crawled=count, detail_completed=count,
+        existing_r2_count=reference,
+    )
+    file = str(meta.get("file") or "")
+    if count < max(500, coverage.min_expected_courses) or not file.startswith(f"catalog/{year}/tsukuba."):
+        return 0
+    return count if r2.head_object(r2.config.bucket_catalog, file) is not None else 0
+
+
+def check_tsukuba(year: str, mode: str) -> None:
+    count = tsukuba_snapshot_count(year) if mode == "incremental" else 0
+    if count:
+        write_json(Path("data/v2_shard_tier0.json"), {
+            "year": year, "completed": [], "unchanged_skipped": ["tsukuba"], "failed": [],
+            "universities": {"tsukuba": {
+                "status": "SKIPPED_UNCHANGED", "crawled": 0, "published_count": count,
+            }},
+        })
+        summary(f"Tsukuba incremental import skipped. The published KdB catalogue contains {count:,} courses.")
+    output("import_required", not count)
+
+
+def collect_artifacts(folder: Path, year: str, school_ids: set[str]) -> tuple[dict, dict]:
+    from lib.failure_guard import (
+        AUTO_FIX_ELIGIBLE_MAP, build_autofix_payload, resolve_crawler_file, strip_html_for_failed_dom,
+    )
+
+    results, entries = {}, {}
+    priorities = {"UNDER_CRAWL_THRESHOLD": 3, "PARTIAL_TIME_BUDGET": 2, "DETAIL_INCOMPLETE_RATIO": 1}
+    for artifact in sorted(folder.glob("v2-crawl-*")):
+        for report in sorted(artifact.rglob("v2_shard_*.json")):
+            shard = read_artifact_report(report)
+            if str(shard.get("year")) == year:
+                results.update({uid: result for uid, result in shard.get("universities", {}).items()
+                                if uid in school_ids and isinstance(result, dict)})
+        for report in sorted(artifact.rglob("autofix_payload_*.json")):
+            for target in read_artifact_report(report).get("targets", []):
+                if not isinstance(target, dict):
+                    continue
+                uid, category = target.get("target_id"), target.get("category")
+                if uid not in school_ids or category not in AUTO_FIX_ELIGIBLE_MAP:
+                    continue
+                eligible = target.get("auto_fix_eligible") is True and AUTO_FIX_ELIGIBLE_MAP[category]
+                rank = (eligible, priorities.get(category, 0))
+                if uid in entries and entries[uid][0] >= rank:
+                    continue
+                name = Path(str(target.get("failed_dom_path") or "").replace("\\", "/")).name
+                evidence = None
+                if re.fullmatch(rf"{re.escape(uid)}(?:_[A-Za-z0-9_]+)?\.html", name):
+                    candidate = next((file for file in artifact.rglob(name)
+                                      if file.parent.name == "failed_dom" and not file.is_symlink()), None)
+                    if candidate is not None:
+                        evidence = DOM_ROOT / name
+                        evidence.parent.mkdir(parents=True, exist_ok=True)
+                        evidence.write_text(strip_html_for_failed_dom(candidate.read_text(encoding="utf-8", errors="replace")),
+                                            encoding="utf-8")
+                entries[uid] = (rank, {
+                    **target, "target_id": uid, "step": str(target.get("step", "DETAIL"))[:16],
+                    "auto_fix_eligible": eligible, "crawler_file": resolve_crawler_file(uid),
+                    "failed_dom_path": evidence.as_posix() if evidence else None,
+                    "repro_cmd": f"python scripts/komanavi_launcher.py --univ {uid} --year {year} --dry-run --max-pages 1",
+                })
+
+    payload = build_autofix_payload([item for _, item in entries.values()], shard_or_run=f"v2-{year}")
+    eligible_count = payload["auto_fix_eligible_count"]
+    payload.update(academic_year=year, eligible_count=eligible_count, has_eligible_fixes=bool(eligible_count))
+    return results, payload
+
+
+def coverage_report(year: str, results: dict, public: dict, targets: set[str], track_b_result: str) -> str:
+    baseline = read_json(EXPECTED_COUNTS)["universities"]
+    schools = registered_universities()
+    covered = sum(bool(public.get(row["db_id"], (0, ""))[0]) for row in schools)
+    lines = [
+        f"## KomaNavi {year} programme coverage",
+        f"Published catalogues: **{covered}/{len(schools)} universities**",
+        "",
+        "| University | Track | Run status | Crawled | Published | Reference | Coverage |",
+        "|---|---|---|---:|---:|---:|---:|",
+    ]
+    labels = {"track_a_overseas": "A", "tier0_csv": "0", "track_b_jp_ip": "B"}
+    for school in schools:
+        uid, track = school["id"], school["track"]
+        current = results.get(uid, {})
+        status = current.get("status")
+        if not status and track == "track_a_overseas" and targets and uid not in targets:
+            status = "NOT_SELECTED"
+        if not status and track == "track_b_jp_ip" and track_b_result == "skipped":
+            status = "PROXY_NOT_RUN"
+        published = public.get(school["db_id"], (None, ""))[0]
+        previous = baseline.get(uid, {}).get("years", {}).get(year, {})
+        site = current.get("site_reported_total") or (previous.get("phase3_probe") or {}).get("site_reported_total")
+        reference = site or previous.get("high_water_count") or previous.get("existing_r2_count")
+        basis = f"{reference:,} ({'site' if site else 'R2 baseline'})" if reference else "—"
+        coverage = f"{published / reference:.1%}" if reference and published is not None else "—"
+        display = f"{published:,}" if published is not None else "—"
+        lines.append(f"| {school['name']} ({uid}) | {labels[track]} | {status or 'NO_SHARD_REPORT'} | "
+                     f"{current.get('crawled', '—')} | {display} | {basis} | {coverage} |")
+    return "\n".join(lines)
+
+
+def consolidate(year: str, folder: Path, targets: set[str], track_b_result: str) -> None:
+    from lib.failure_guard import render_github_step_summary
+    from lib.r2_direct_store import fetch_r2_manifest_counts, rebuild_r2_manifest_from_entries
+
+    schools = registered_universities()
+    results, payload = collect_artifacts(folder, year, {school["id"] for school in schools})
+    write_json(MERGED, payload)
+    output("eligible_count", payload["eligible_count"])
+    output("has_eligible_fixes", payload["has_eligible_fixes"])
+    try:
+        rebuild_r2_manifest_from_entries(year, allowed_db_ids={school["db_id"] for school in schools})
+        public, manifest = fetch_r2_manifest_counts(year)
+        if str(manifest.get("academic_year")) != year:
+            raise ValueError("The rebuilt R2 manifest could not be verified")
+    except (OSError, RuntimeError, ValueError) as exc:
+        summary(coverage_report(year, results, {}, targets, track_b_result))
+        summary(render_github_step_summary(payload))
+        raise RuntimeError(f"R2 manifest consolidation failed ({type(exc).__name__})") from None
+    summary(coverage_report(year, results, public, targets, track_b_result))
+    summary(render_github_step_summary(payload))
+
+
+def stage_verified(results_path: Path) -> None:
+    from komanavi_v12_self_healer import is_allowed_patch_path
+
+    files = sorted(set(read_json(results_path).get("verified_files", [])))
+    if not files:
+        return
+    if not all(is_allowed_patch_path(path) and Path(path).is_file() and not Path(path).is_symlink() for path in files):
+        raise ValueError("Repair results contain a file outside the crawler whitelist")
+    subprocess.run(["git", "add", "--", *files], check=True)
+    staged = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z"], text=True)
+    if not set(staged.rstrip("\0").split("\0")) <= set(files):
+        raise ValueError("The Git index includes changes outside the verified set")
+
+
+def unresolved_payload(merged: dict, published_results: dict) -> dict:
+    verified = {item["university_id"] for item in published_results.get("results", [])
+                if item.get("status") == "VERIFIED_PATCH_APPLIED"}
+    targets = [target for target in merged.get("targets", [])
+               if target.get("auto_fix_eligible") is True and target["target_id"] not in verified]
+    return {**merged, "targets": targets, "total_issues": len(targets), "eligible_count": len(targets),
+            "auto_fix_eligible_count": len(targets), "external_env_count": 0,
+            "has_eligible_fixes": bool(targets)}
+
+
+def write_unresolved(results_path: Path) -> None:
+    results = read_json(results_path) if os.environ.get("PR_PUBLISHED") == "true" and results_path.is_file() else {}
+    data = unresolved_payload(read_json(MERGED), results)
+    write_json(UNRESOLVED, data)
+    output("has_unresolved", bool(data["targets"]))
+
+
+def write_issue() -> None:
+    from lib.failure_guard import mask_sensitive_text, strip_html_for_failed_dom
+
+    data = read_json(UNRESOLVED) if UNRESOLVED.is_file() else unresolved_payload(read_json(MERGED), {})
+    targets = data["targets"]
+    output("has_unresolved", bool(targets))
+    if not targets:
+        return
+    uri = os.environ.get("FACTORY_RUN_URL", "")
+    lines = [
+        "## Unresolved crawler repairs",
+        f"Workflow run and complete artifacts: {uri}",
+        "",
+        "| University | Category | Crawler file | Reproduction |",
+        "|---|---|---|---|",
+    ]
+    compact = []
+    excerpts = []
+    for target in targets:
+        uid = target["target_id"]
+        lines.append(f"| `{uid}` | `{target['category']}` | `{target['crawler_file']}` | `{target['repro_cmd']}` |")
+        file = DOM_ROOT / Path(target.get("failed_dom_path") or "").name
+        source = ""
+        if file.is_file() and not file.is_symlink():
+            source = strip_html_for_failed_dom(file.read_text(encoding="utf-8", errors="replace"))
+            text = re.sub(r"<[^>]+>", " ", source)
+            excerpts.append(f"- `{uid}` {html.escape(' '.join(text.split())[:230])}")
+        first = next(iter(target.get("samples") or []), {})
+        compact.append({
+            **{key: target.get(key) for key in (
+                "target_id", "category", "step", "crawler_file", "repro_cmd", "failed_dom_path", "auto_fix_eligible",
+            )},
+            "samples": [{"http_status": first.get("http_status"), "category": first.get("category"),
+                         "body_excerpt_200": mask_sensitive_text(str(first.get("body_excerpt_200") or ""))[:140]}],
+        })
+    document = json.dumps({**data, "targets": compact}, ensure_ascii=False, separators=(",", ":"))
+    lines.extend(["", "### Failed DOM excerpts", "", *(excerpts or ["No DOM samples were captured."]),
+                  "", "<details>", "<summary>ANTIGRAVITY AUTO-FIX PAYLOAD</summary>", "",
+                  "\x60\x60\x60json", document.replace("\x60", "\\u0060").replace("<", "\\u003c"),
+                  "\x60\x60\x60", "", "</details>", ""])
+    Path("data/v2_escalation.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("prepare")
+    csv_check = commands.add_parser("tsukuba-check")
+    csv_check.add_argument("--year", choices=SUPPORTED_YEARS, required=True)
+    csv_check.add_argument("--mode", choices=("incremental", "full"), required=True)
+    merge = commands.add_parser("consolidate")
+    merge.add_argument("--year", choices=SUPPORTED_YEARS, required=True)
+    merge.add_argument("--input", type=Path, required=True)
+    merge.add_argument("--targets", default="")
+    merge.add_argument("--track-b-result", default="skipped")
+    for name in ("stage-verified", "unresolved"):
+        sub = commands.add_parser(name)
+        sub.add_argument("--results", type=Path, required=True)
+    commands.add_parser("issue")
+    args = parser.parse_args()
+
+    if args.action == "prepare":
+        for key, value in prepare(os.environ).items():
+            output(key, value)
+    elif args.action == "tsukuba-check":
+        check_tsukuba(args.year, args.mode)
+    elif args.action == "consolidate":
+        consolidate(args.year, args.input, set(filter(None, args.targets.split(","))), args.track_b_result)
+    elif args.action == "stage-verified":
+        stage_verified(args.results)
+    elif args.action == "unresolved":
+        write_unresolved(args.results)
+    else:
+        write_issue()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, RuntimeError, OSError) as failure:
+        sys.exit(str(failure))

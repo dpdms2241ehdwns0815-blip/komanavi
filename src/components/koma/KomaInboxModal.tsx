@@ -156,9 +156,7 @@ export function KomaInboxModal({
                 >
                   <span>メッセージリクエスト</span>
                   {incomingRequests.length > 0 && (
-                    <span className="font-num px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-[#EF4444] text-[#FFFFFF]">
-                      {incomingRequests.length}
-                    </span>
+                    <span className="size-2 rounded-full bg-[#EF4444]" aria-label="受信リクエストあり" />
                   )}
                 </button>
               </div>
@@ -373,7 +371,7 @@ export function KomaInboxModal({
                   onClick={() => setActiveTab('requests')}
                   className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
                 >
-                  受信リクエスト ({incomingRequests.length}件) を確認する
+                  受信リクエストを確認する
                 </button>
               )}
             </div>

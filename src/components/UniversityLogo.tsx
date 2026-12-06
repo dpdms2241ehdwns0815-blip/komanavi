@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { getUniversityMeta } from '@/data/universities';
 import type { UniversityName } from '@/types/komanavi';
 
@@ -20,9 +21,11 @@ export function UniversityLogo({ uni, sizeClass = 'w-7 h-7' }: UniversityLogoPro
   return (
     <div className={`${sizeClass} rounded-xl bg-[#FFFFFF] komanavi-white-surface-dark border border-[#E4E4E7] flex items-center justify-center shrink-0 overflow-hidden p-0.5`}>
       {info.logoPath && !failed ? (
-        <img
+        <Image
           src={info.logoPath}
           alt={uni}
+          width={40}
+          height={40}
           className="w-full h-full object-contain select-none"
           onError={() => setFailed(true)}
         />

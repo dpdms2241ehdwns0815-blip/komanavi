@@ -6,6 +6,8 @@
  * - Zero async delays inside click handlers so Samsung Internet (Android) & iOS Safari preserve user-gesture downloads.
  */
 
+export const VIRAL_CARD_IMAGE_SIZE = { width: 1080, height: 1350 } as const;
+
 export type ViralLoopId =
   | 'timetable_card'     // #1 時間割シェアカード
   | 'free_slot_card'     // #4 空きコマ共有カード (legacy type retained for deep links)
@@ -99,11 +101,14 @@ let cachedLogoEl: HTMLImageElement | null = null;
 let cachedTemplatePromise: Promise<HTMLImageElement | null> | null = null;
 let cachedTemplateEl: HTMLImageElement | null = null;
 let cachedCleanCrayonLayer: HTMLCanvasElement | null = null;
+let cachedPaperGrain: HTMLCanvasElement | null = null;
 
 /** Share-card geometry: crayon frame enlarged around center and pulled up so content fills the card */
-const EDITORIAL_FRAME_SCALE = 1.14;
+// The capsule spans 211 pixels in the 927-pixel visual reference.
+const EDITORIAL_ISLAND_WIDTH_RATIO = 211 / 927;
+const EDITORIAL_FRAME_SCALE = 1.04;
 const EDITORIAL_FRAME_TOP = 0.105; // canvas Y fraction where the (enlarged) frame top lands
-const EDITORIAL_TPL_FRAME_TOP = 0.138; // template Y fraction of the frame top edge
+const EDITORIAL_TPL_FRAME_TOP = 0.10; // template Y fraction of the frame top edge
 
 function drawTopRoundedRectPath(
   ctx: CanvasRenderingContext2D,
@@ -125,6 +130,30 @@ function drawTopRoundedRectPath(
   ctx.closePath();
 }
 
+function drawEditorialPaperGrain(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  if (!cachedPaperGrain) {
+    const grain = document.createElement('canvas');
+    grain.width = 480;
+    grain.height = 600;
+    const grainCtx = grain.getContext('2d');
+    if (!grainCtx) return;
+    const pixels = grainCtx.createImageData(grain.width, grain.height);
+    let state = 72;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const fleck = state >>> 24;
+      const shade = fleck < 128 ? 49 : 255;
+      pixels.data[i] = shade;
+      pixels.data[i + 1] = shade;
+      pixels.data[i + 2] = shade;
+      pixels.data[i + 3] = Math.round(Math.abs(fleck - 128) / 7);
+    }
+    grainCtx.putImageData(pixels, 0, 0);
+    cachedPaperGrain = grain;
+  }
+  ctx.drawImage(cachedPaperGrain, 0, 0, width, height);
+}
+
 function getCleanCrayonLayerCanvas(tplImg: HTMLImageElement): HTMLCanvasElement | null {
   if (typeof document === 'undefined' || !tplImg.complete || tplImg.naturalWidth <= 0) return null;
   if (cachedCleanCrayonLayer) return cachedCleanCrayonLayer;
@@ -139,37 +168,44 @@ function getCleanCrayonLayerCanvas(tplImg: HTMLImageElement): HTMLCanvasElement 
 
   wCtx.drawImage(tplImg, 0, 0, rw, rh);
 
-  // Soft-knee paper normalization: neutral cream paper pixels become pure #FFFFFF (transparent in multiply)
-  // while keeping colored outer doodles and charcoal bezel edges anti-aliased & vivid.
-  try {
-    const imgData = wCtx.getImageData(0, 0, rw, rh);
-    const data = imgData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      const maxC = Math.max(r, g, b);
-      const minC = Math.min(r, g, b);
-      if (maxC - minC < 26) {
-        const lum = (r + g + b) / 3;
-        if (lum >= 228) {
-          const t = Math.min(1, (lum - 228) / 14);
-          data[i] = Math.round(r + (255 - r) * t);
-          data[i + 1] = Math.round(g + (255 - g) * t);
-          data[i + 2] = Math.round(b + (255 - b) * t);
+  // Replace the reference labels with nearby paper so the original texture continues
+  // through the header. Live branding is painted separately over the finished scene.
+  const referenceHeader = [
+    { left: 0.046, right: 0.328, top: 0.019, bottom: 0.092 },
+    { left: 0.828, right: 0.965, top: 0.028, bottom: 0.086 },
+  ];
+  const pixels = wCtx.getImageData(0, 0, rw, rh);
+  for (const patch of referenceHeader) {
+    const left = Math.floor(rw * patch.left);
+    const right = Math.ceil(rw * patch.right);
+    const top = Math.floor(rh * patch.top);
+    const bottom = Math.ceil(rh * patch.bottom);
+    const sampleRows = Math.floor(rh * 0.016);
+    for (let y = top; y < bottom; y += 1) {
+      const sampleY = Math.abs(((y - top) % (sampleRows * 2)) - sampleRows);
+      for (let x = left; x < right; x += 1) {
+        const mix = Math.min(1, Math.min(x - left, right - x, y - top, bottom - y) / 6);
+        const target = (y * rw + x) * 4;
+        const source = (sampleY * rw + x) * 4;
+        for (let channel = 0; channel < 3; channel += 1) {
+          pixels.data[target + channel] +=
+            (pixels.data[source + channel] - pixels.data[target + channel]) * mix;
         }
       }
     }
-    wCtx.putImageData(imgData, 0, 0);
-  } catch {
-    // Gracefully skip pixel pass if environment blocks pixel read
   }
+  wCtx.putImageData(pixels, 0, 0);
 
-  // Mask out rasterized top header band (strictly above bezel arch at 0.138*rh), full phone interior, and bottom footer + Gemini watermark
+  // Blend away the reference footer before drawing the live footer.
+  const frameFade = wCtx.createLinearGradient(0, 0, 0, rh);
+  frameFade.addColorStop(0.866, 'rgba(255,255,255,0)');
+  frameFade.addColorStop(0.898, '#FFFFFF');
+  wCtx.fillStyle = frameFade;
+  wCtx.fillRect(0, 0, rw, rh);
   wCtx.fillStyle = '#FFFFFF';
-  wCtx.fillRect(0, 0, rw, Math.round(rh * 0.130));
-  wCtx.fillRect(0, Math.round(rh * 0.888), rw, rh - Math.round(rh * 0.888));
-  drawTopRoundedRectPath(wCtx, rw * 0.157, rh * 0.169, rw * 0.688, rh * 0.72, rw * 0.07);
+  wCtx.shadowColor = 'rgba(255,255,255,0.75)';
+  wCtx.shadowBlur = rw * 0.005;
+  drawTopRoundedRectPath(wCtx, rw * 0.112, rh * 0.132, rw * 0.774, rh * 0.756, rw * 0.09);
   wCtx.fill();
 
   cachedCleanCrayonLayer = work;
@@ -198,7 +234,7 @@ export function loadSketchTemplateImage(): Promise<HTMLImageElement | null> {
       cachedTemplatePromise = null;
       resolve(null);
     };
-    img.src = '/assets/brand/sketch-frame-template.jpg?v=1';
+    img.src = '/assets/brand/timetable-sketch-reference.webp';
   });
   return cachedTemplatePromise;
 }
@@ -447,10 +483,56 @@ export interface EditorialPhoneScreenGeometry {
   h: number;
   innerX: number;
   innerW: number;
-  subHeaderY: number;
+  screenInnerLeft: number;
+  screenInnerRight: number;
+  islandWidth: number;
+  islandCenterY: number;
   contentY: number;
   contentH: number;
   uiFont: string;
+}
+
+export function drawEditorialScreenGrain(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  ctx.save();
+  const wash = ctx.createLinearGradient(width * 0.1, height * 0.15, width * 0.74, height * 0.90);
+  wash.addColorStop(0, '#FBFAF7');
+  wash.addColorStop(0.48, '#FFFFFF');
+  wash.addColorStop(0.83, '#FBFBFD');
+  wash.addColorStop(1, '#F8F8F6');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalAlpha = 0.23;
+  drawEditorialPaperGrain(ctx, width, height);
+  ctx.restore();
+}
+
+export function drawEditorialPhoneHeader(
+  ctx: CanvasRenderingContext2D,
+  geometry: EditorialPhoneScreenGeometry,
+  title: string,
+  gpaLabel?: string
+): void {
+  const { canvasW, screenInnerLeft, screenInnerRight, islandWidth, islandCenterY, uiFont } = geometry;
+  const islandLeft = canvasW / 2 - islandWidth / 2;
+  const islandRight = canvasW / 2 + islandWidth / 2;
+  const safeGap = canvasW * 0.012;
+  ctx.save();
+  ctx.fillStyle = '#111111';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const drawLabel = (label: string, left: number, right: number, fontSize: number) => {
+    const available = right - left - safeGap * 2;
+    if (available <= 0) return;
+    ctx.font = `700 ${fontSize}px ${uiFont}`;
+    const measured = ctx.measureText(label);
+    const width = Math.max(measured.width, 2 * (measured.actualBoundingBoxLeft || 0), 2 * (measured.actualBoundingBoxRight || 0));
+    const fittedSize = fontSize * Math.min(1, available / (width || 1));
+    ctx.font = `700 ${fittedSize}px ${uiFont}`;
+    ctx.fillText(label, (left + right) / 2, islandCenterY);
+  };
+  drawLabel(title, screenInnerLeft, islandLeft, 30);
+  if (gpaLabel) drawLabel(gpaLabel, islandRight, screenInnerRight, 22);
+  ctx.restore();
 }
 
 function drawCrayonSketchyRoundedRect(
@@ -888,9 +970,9 @@ function drawEditorialDynamicIsland(
   const lensX = diX + diW - Math.max(22, Math.round(diH * 0.52));
   const lensY = diY + diH / 2 + 0.6;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = Math.max(2.5, diH * 0.065);
   ctx.beginPath();
-  ctx.ellipse(lensX, lensY, 7.2, 6.2, 0.28, 0, Math.PI * 2);
+  ctx.ellipse(lensX, lensY, diH * 0.21, diH * 0.19, 0.28, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = '#111113';
   ctx.beginPath();
@@ -922,7 +1004,36 @@ function drawEditorialUniTitle(
   ctx.fillStyle = '#111111';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(uniTitle, W / 2, centerY ?? Math.round(H * 0.272));
+  const titleY = centerY ?? Math.round(H * 0.272);
+  ctx.fillText(uniTitle, W / 2, titleY);
+  const titleMetrics = ctx.measureText(uniTitle);
+  const underlineWidth = Math.min(innerW - 12, titleMetrics.width * 1.12);
+  const underlineY = titleY + (titleMetrics.actualBoundingBoxDescent || uniFontSize * 0.42) + 6;
+  const left = (W - underlineWidth) / 2;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const stroke of [
+    { start: 0, end: 1, offset: 0, color: '#F2DC79', width: 7 },
+    { start: 0.25, end: 0.98, offset: 6, color: '#A8DDC8', width: 5 },
+  ]) {
+    const x1 = left + underlineWidth * stroke.start;
+    const x2 = left + underlineWidth * stroke.end;
+    const y = underlineY + stroke.offset;
+    ctx.strokeStyle = stroke.color;
+    ctx.lineWidth = stroke.width;
+    ctx.globalAlpha = 0.50;
+    ctx.beginPath();
+    ctx.moveTo(x1, y + 1.4);
+    ctx.quadraticCurveTo((x1 + x2) / 2, y - 3, x2, y - 0.8);
+    ctx.stroke();
+    for (let x = x1; x < x2; x += 2.5) {
+      const tooth = Math.sin(x * 2.45);
+      ctx.globalAlpha = 0.22 + Math.abs(tooth) * 0.35;
+      ctx.fillStyle = stroke.color;
+      ctx.fillRect(x, y - 1.2 + tooth * 2.4, 1.5, 1.3);
+    }
+  }
+  ctx.restore();
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
 }
@@ -1040,8 +1151,8 @@ function drawEditorialFooterBanner(
 ): void {
   const dockW = Math.round(W * 0.89);
   const dockX = Math.round(W * 0.055);
-  const dockY = Math.round(H * 0.90);
-  const dockH = Math.round(H * 0.065);
+  const dockY = Math.round(H * 0.899);
+  const dockH = Math.round(H * 0.062);
 
   ctx.save();
   ctx.shadowColor = 'rgba(17, 17, 17, 0.22)';
@@ -1053,13 +1164,13 @@ function drawEditorialFooterBanner(
   ctx.restore();
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `700 22px ${uiFont}`;
+  ctx.font = `700 34px ${uiFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('コマナビで履修・過去問・キャンパスをスマートに管理', W / 2, dockY + Math.round(dockH * 0.37));
-  ctx.fillStyle = '#D4D4D8';
+  ctx.fillText('コマナビで履修・過去問・キャンパスをスマートに管理', W / 2, dockY + dockH / 2, dockW - 56);
+  ctx.fillStyle = '#3F3F46';
   ctx.font = `500 16.5px ${uiFont}`;
-  ctx.fillText('広告なしの非営利アプリケーション · KomaNavi', W / 2, dockY + Math.round(dockH * 0.72));
+  ctx.fillText('広告なしの非営利アプリケーション · KomaNavi', W / 2, (dockY + dockH + H) / 2);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 }
@@ -1083,8 +1194,7 @@ export function renderEditorialIphoneScene(opts: {
   if (typeof document === 'undefined') return null;
   const BASE_SCALE = 2;
   const SCALE = resolveViralCardScale(BASE_SCALE, 3);
-  const W = 1080;
-  const H = 1350;
+  const { width: W, height: H } = VIRAL_CARD_IMAGE_SIZE;
   const canvas = opts.targetCanvas ?? document.createElement('canvas');
   canvas.width = W * SCALE;
   canvas.height = H * SCALE;
@@ -1100,14 +1210,14 @@ export function renderEditorialIphoneScene(opts: {
 
   // 1) Mesh Gradient / Aurora Gradient Backdrop (Always preserved!)
   const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-  bgGrad.addColorStop(0, '#FCFBF8');
-  bgGrad.addColorStop(0.5, '#F5F3EC');
+  bgGrad.addColorStop(0, '#FBF5E5');
+  bgGrad.addColorStop(0.5, '#F6F3EB');
   bgGrad.addColorStop(1, '#EAE7DC');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
   const mintGlow = ctx.createRadialGradient(W * 0.88, H * 0.10, 20, W * 0.88, H * 0.10, 480);
-  mintGlow.addColorStop(0, 'rgba(167, 243, 208, 0.36)');
+  mintGlow.addColorStop(0, 'rgba(142, 224, 199, 0.43)');
   mintGlow.addColorStop(1, 'rgba(167, 243, 208, 0)');
   ctx.fillStyle = mintGlow;
   ctx.fillRect(0, 0, W, H);
@@ -1124,29 +1234,31 @@ export function renderEditorialIphoneScene(opts: {
   ctx.fillStyle = lavenderGlow;
   ctx.fillRect(0, 0, W, H);
 
+  drawEditorialPaperGrain(ctx, W, H);
+
   if (tplImg && tplImg.complete && tplImg.naturalWidth > 0) {
     // Template-space -> canvas-space mapping: frame is enlarged (S) around the horizontal center and moved up (TOP)
     const S = EDITORIAL_FRAME_SCALE;
     const mx = (v: number) => W * (0.5 + (v - 0.5) * S);
     const my = (v: number) => H * (EDITORIAL_FRAME_TOP + (v - EDITORIAL_TPL_FRAME_TOP) * S);
 
-    const scrLeftPx = mx(0.153);
-    const scrRightPx = mx(0.847);
+    const scrLeftPx = mx(0.101);
+    const scrRightPx = mx(0.907);
     const scrWidthPx = scrRightPx - scrLeftPx;
-    const padX = Math.round(W * 0.03);
+    const padX = Math.round(W * 0.016);
     const innerX = Math.round(scrLeftPx + padX);
     const innerW = Math.round(scrWidthPx - padX * 2);
 
     // Dynamic Island sits in the same row as the sub-header (left title / right GPA)
-    const diW = Math.round(W * 0.213 * S);
-    const diH = Math.round(H * 0.044 * S);
-    const diY = Math.round(my(0.182));
+    const diW = W * EDITORIAL_ISLAND_WIDTH_RATIO;
+    const diH = Math.round(H * 0.052 * S);
+    const diY = Math.round(my(0.164));
     const diCenterY = diY + diH / 2;
-    const uniCenterY = Math.round(diY + diH + H * 0.032);
+    const uniCenterY = Math.round(diCenterY + H * 0.048);
 
-    const contentY = Math.round(H * 0.268);
-    const contentH = Math.round(H * 0.587);
-    const fadeStartY = Math.round(H * 0.862);
+    const contentY = Math.round(H * 0.282);
+    const contentH = Math.round(H * 0.866) - contentY;
+    const fadeStartY = contentY + contentH + 8;
     const fadeEndY = Math.round(H * 0.918);
 
     // Layer P: white phone interior + all live UI (crisp UHD vector)
@@ -1169,18 +1281,38 @@ export function renderEditorialIphoneScene(opts: {
     fCtx.imageSmoothingQuality = 'high';
 
     // 2) Fill the ENTIRE interior (top rounded corners down to bottom) with pure #FFFFFF
-    const whiteX = mx(0.150);
-    const whiteW = mx(0.850) - whiteX;
+    const whiteX = mx(0.087);
+    const whiteW = mx(0.919) - whiteX;
     pCtx.fillStyle = '#FFFFFF';
-    drawTopRoundedRectPath(pCtx, whiteX, my(0.160), whiteW, H - my(0.160), W * 0.085 * S);
+    drawTopRoundedRectPath(pCtx, whiteX, my(0.126), whiteW, H - my(0.126), W * 0.105 * S);
+    pCtx.save();
+    pCtx.shadowColor = 'rgba(255,255,255,0.9)';
+    pCtx.shadowBlur = 6 * SCALE;
     pCtx.fill();
+    pCtx.restore();
+    pCtx.save();
+    pCtx.clip();
+    drawEditorialScreenGrain(pCtx, W, H);
+    pCtx.restore();
 
     // 3) Live UI inside the interior
-    drawEditorialDynamicIsland(pCtx, W, H, { y: diY, w: diW, h: diH });
+    // Draw the original crayon capsule and its lens together, with the original proportions.
+    const lensLeft = 331 / 920;
+    const lensTop = 164 / 1152;
+    const lensWidth = 268 / 920;
+    const lensHeight = 78 / 1152;
+    const refW = tplImg.naturalWidth;
+    const refH = tplImg.naturalHeight;
+    const punchHeight = diW * (refH * lensHeight) / (refW * lensWidth);
+    pCtx.save();
+    pCtx.globalCompositeOperation = 'multiply';
+    pCtx.drawImage(tplImg, refW * lensLeft, refH * lensTop, refW * lensWidth, refH * lensHeight,
+      (W - diW) / 2, diCenterY - punchHeight / 2, diW, punchHeight);
+    pCtx.restore();
     drawEditorialUniTitle(pCtx, W, H, innerW, opts.universityName, uiFont, uniCenterY);
 
     pCtx.save();
-    drawTopRoundedRectPath(pCtx, whiteX, my(0.160), whiteW, H - my(0.160), W * 0.085 * S);
+    drawTopRoundedRectPath(pCtx, whiteX, my(0.126), whiteW, H - my(0.126), W * 0.105 * S);
     pCtx.clip();
     opts.renderPhoneScreen(pCtx, {
       canvasW: W,
@@ -1191,28 +1323,17 @@ export function renderEditorialIphoneScene(opts: {
       h: fadeEndY - contentY,
       innerX,
       innerW,
-      subHeaderY: Math.round(diCenterY + 11),
+      screenInnerLeft: scrLeftPx,
+      screenInnerRight: scrRightPx,
+      islandWidth: diW,
+      islandCenterY: diCenterY,
       contentY,
       contentH,
       uiFont,
     });
     pCtx.restore();
 
-    // Measure dynamic badge & title widths -> compute Header Safe Exclusion Zone
-    ctx.font = `700 40px ${uiFont}`;
-    const titleMeasuredWidth = ctx.measureText('コマナビ').width;
-    ctx.font = `700 20px ${uiFont}`;
-    const safeZone = computeHeaderSafeZone({
-      canvasW: W,
-      canvasH: H,
-      planBadge: opts.planBadge,
-      badgeMeasuredWidth: ctx.measureText((opts.planBadge || 'PLAN A').trim()).width,
-      titleMeasuredWidth,
-      bezelLeftX: mx(0.115),
-      bezelRightX: mx(0.885),
-    });
-
-    // 4) Frame layer: cleaned crayon template scaled/moved + hard Header Safe Exclusion Zone mask
+    // 4) Frame layer: the reference paper and hand-drawn bezel
     fCtx.fillStyle = '#FFFFFF';
     fCtx.fillRect(0, 0, W, H);
     const cleanCrayon = getCleanCrayonLayerCanvas(tplImg);
@@ -1224,13 +1345,6 @@ export function renderEditorialIphoneScene(opts: {
       fCtx.translate(-W / 2, -H * EDITORIAL_TPL_FRAME_TOP);
       fCtx.drawImage(cleanCrayon, 0, 0, W, H);
       fCtx.restore();
-    }
-
-    // White out Safe Zone rects on multiply-neutral frameLayer so zero doodles enter header/badge area
-    fCtx.fillStyle = '#FFFFFF';
-    const clearZones = [safeZone.bandRect, safeZone.logoSafeRect, safeZone.badgeSafeRect, ...safeZone.outerWingRects];
-    for (const r of clearZones) {
-      fCtx.fillRect(r.x, r.y, r.w, r.h);
     }
 
     // 5) Natural bottom blur: phone layer dissolves into the gradient, frame layer dissolves into white (multiply-neutral)
@@ -1245,22 +1359,7 @@ export function renderEditorialIphoneScene(opts: {
     return canvas.toDataURL('image/png', 1.0);
   }
 
-  // Fallback vector sketchbook compositor if template image has not decoded yet
-  ctx.strokeStyle = 'rgba(17, 17, 17, 0.022)';
-  ctx.lineWidth = 1.25;
-  for (let gx = 90; gx < W; gx += 90) {
-    ctx.beginPath();
-    ctx.moveTo(gx, 0);
-    ctx.lineTo(gx, H);
-    ctx.stroke();
-  }
-  for (let gy = 90; gy < H; gy += 90) {
-    ctx.beginPath();
-    ctx.moveTo(0, gy);
-    ctx.lineTo(W, gy);
-    ctx.stroke();
-  }
-
+  // Fallback vector sketchbook compositor if the reference has not decoded.
   // 2) Safe-Zone-Filtered Playful Outer Sketchbook Margin Doodles
   ctx.font = `700 40px ${uiFont}`;
   const fallbackTitleWidth = ctx.measureText('コマナビ').width;
@@ -1323,7 +1422,11 @@ export function renderEditorialIphoneScene(opts: {
     pCtx.fill();
     pCtx.clip();
 
-    drawEditorialDynamicIsland(pCtx, W, H);
+    drawEditorialScreenGrain(pCtx, W, H);
+    const islandWidth = W * EDITORIAL_ISLAND_WIDTH_RATIO;
+    const islandHeight = H * 0.039;
+    const islandY = H * 0.183;
+    drawEditorialDynamicIsland(pCtx, W, H, { y: islandY, w: islandWidth, h: islandHeight });
     drawEditorialUniTitle(pCtx, W, H, innerW, opts.universityName, uiFont);
 
     // Render sub-header (31%~34%) & main content (35%~85%, height 50%)
@@ -1336,7 +1439,10 @@ export function renderEditorialIphoneScene(opts: {
       h: scrH,
       innerX,
       innerW,
-      subHeaderY: Math.round(H * 0.332),
+      screenInnerLeft: scrX,
+      screenInnerRight: scrX + scrW,
+      islandWidth,
+      islandCenterY: islandY + islandHeight / 2,
       contentY: Math.round(H * 0.35),
       contentH: Math.round(H * 0.50),
       uiFont,
@@ -1504,28 +1610,15 @@ function drawViralCardToCanvas(
     logoImg,
     templateImg: templateImg ?? cachedTemplateEl,
     renderPhoneScreen: (ctx, scr) => {
-      const { innerX, innerW, subHeaderY, contentY, contentH, uiFont } = scr;
-
-      // Sub-header shares the Dynamic Island row: Title left + GPA value right
-      const sideMaxW = Math.round((innerW - Math.round(1080 * 0.213 * EDITORIAL_FRAME_SCALE)) / 2) - 14;
-      ctx.fillStyle = '#111111';
-      ctx.font = `700 29px ${uiFont}`;
-      ctx.fillText(
-        fitTextWithEllipsis(ctx, spec.loopId === 'gpa_milestone_card' ? '成績サマリー' : spec.badgeText, sideMaxW),
-        innerX,
-        subHeaderY
+      const { innerX, innerW, contentY, contentH, uiFont } = scr;
+      const isGpaCard = spec.loopId === 'gpa_milestone_card';
+      drawEditorialPhoneHeader(ctx, scr,
+        isGpaCard ? '成績サマリー' : spec.badgeText,
+        isGpaCard ? `試算GPA ${spec.metrics[0]?.value || '0.00'}` : undefined
       );
 
-      if (spec.loopId === 'gpa_milestone_card') {
-        const gpaValStr = spec.metrics[0]?.value || '0.00';
-        ctx.font = `700 22px ${uiFont}`;
-        ctx.textAlign = 'right';
-        ctx.fillText(`試算GPA ${gpaValStr}`, innerX + innerW, subHeaderY);
-        ctx.textAlign = 'left';
-      }
-
       // Main Content Area (35% ~ 85%, total height = contentH, width = 66% innerW)
-      const topCardH = Math.round(contentH * 0.25);
+      const topCardH = Math.round(contentH * (spec.loopId === 'gpa_milestone_card' ? 0.30 : 0.25));
       const ringSize = Math.round(topCardH * 0.72);
       const ringR = Math.round(ringSize / 2);
 
@@ -1684,12 +1777,13 @@ function drawViralCardToCanvas(
 
       if (items.length === 0) {
         ctx.fillStyle = '#FAF9F6';
-        drawRoundedRect(ctx, innerX, cardsTop, innerW, 150, 20);
+        const emptyCardH = spec.loopId === 'gpa_milestone_card' ? Math.round(cardsAvailH * 0.72) : 150;
+        drawRoundedRect(ctx, innerX, cardsTop, innerW, emptyCardH, 20);
         ctx.fill();
         ctx.fillStyle = '#71717A';
         ctx.font = `600 22px ${uiFont}`;
         ctx.textAlign = 'center';
-        ctx.fillText('コマナビで履修・成績管理をはじめよう', innerX + innerW / 2, cardsTop + 82);
+        ctx.fillText('コマナビで履修・成績管理をはじめよう', innerX + innerW / 2, cardsTop + emptyCardH / 2 + 7);
         ctx.textAlign = 'left';
       }
     },

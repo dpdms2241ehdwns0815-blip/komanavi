@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { DOODLE_LIST, UNIS, getGradeLabelsForUni } from '@/data/constants';
-import { TOP30_UNIVERSITIES, findWaitlistedMasterUniversity, getUniversityMeta, searchTop30Universities } from '@/data/universities';
+import { DOODLE_LIST, getGradeLabelsForUni } from '@/data/constants';
+import { ONBOARDING_FEATURED_UNIVERSITIES, getOnboardingUniversities, getSupportedUniversity } from '@/data/universities';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import {
@@ -14,14 +14,13 @@ import {
 } from '@/lib/native';
 import {
   checkAccountDeletionCooldown,
-  isExperimentalTestEmail,
+  isValidAcademicEmail,
   isMasterUniversityEmail,
   MASTER_UNIVERSITY_EMAIL,
   OTP_LENGTH,
   OTP_RESEND_COOLDOWN_SEC,
   recoverDeletedAccount,
   requestUniversityEmailOtp,
-  submitUniversityUpdateRequest,
   verifyUniversityEmailOtp,
 } from '@/lib/komanaviService';
 import { LegalCenterModal } from '@/components/LegalCenterModal';
@@ -62,14 +61,12 @@ interface OnboardingViewProps {
   onToggleCamera: () => void;
   onToggleCalendar: () => void;
   onComplete: () => void;
-  onDemoSkip: () => void;
   onToast: (msg: string) => void;
 }
 
 export function OnboardingView(props: OnboardingViewProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [uniQuery, setUniQuery] = useState('');
-  const [requestedWaitlist, setRequestedWaitlist] = useState<string | null>(null);
   const [legalAgreed, setLegalAgreed] = useState(true);
   const [legalModalTab, setLegalModalTab] = useState<LegalDocTab | null>(null);
 
@@ -135,8 +132,6 @@ export function OnboardingView(props: OnboardingViewProps) {
       setOsPermStates(states);
       if (states.location === 'denied' && props.permLocation) props.onToggleLocation();
       if (states.push === 'denied' && props.permPush) props.onTogglePush();
-      if (states.location === 'granted' && !props.permLocation) props.onToggleLocation();
-      if (states.push === 'granted' && !props.permPush) props.onTogglePush();
     });
     return () => {
       cancelled = true;
@@ -144,15 +139,9 @@ export function OnboardingView(props: OnboardingViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  const uniMeta = getUniversityMeta(props.uni);
-  const uniInfo = UNIS[props.uni] ?? {
-    id: uniMeta.id,
-    domain: uniMeta.domain,
-    mono: uniMeta.mono,
-    logoPath: uniMeta.logoPath ?? '',
-  };
-  const searching = uniQuery.trim().length > 0;
-  const visibleUnis = searching ? searchTop30Universities(uniQuery) : TOP30_UNIVERSITIES;
+  const selectedUniversity = getSupportedUniversity(props.uni);
+  const universityDomain = selectedUniversity?.domain ?? '';
+  const visibleUnis = getOnboardingUniversities(uniQuery);
   const curDoodle = DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0];
   const gradeOptions = getGradeLabelsForUni(props.uni);
 
@@ -167,6 +156,10 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   const handleNextFromStep1 = () => {
+    if (!selectedUniversity) {
+      props.onToast('対応大学を選択してください');
+      return;
+    }
     if (!legalAgreed) {
       props.onToast('利用規約・プライバシー・著作権ポリシーに同意してください');
       return;
@@ -279,7 +272,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   const handleAutofillDemo = () => {
-    props.onChangeEmail(`student${uniInfo.domain}`);
+    props.onChangeEmail(`student${universityDomain}`);
     setOtpSent(true);
     setOtp('202704');
     setOtpDeliveryHint('');
@@ -294,6 +287,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   const handleDirectPermissionToggle = async (k: OsPermissionKey) => {
+    if (requestingPerm) return;
     const appEnabled = getPermGranted(k);
     const osState = osPermStates[k];
 
@@ -310,8 +304,7 @@ export function OnboardingView(props: OnboardingViewProps) {
 
     // Otherwise invoke the real OS/browser dialog directly in 1 tap (no double popup!)
     setRequestingPerm(k);
-    const res = await requestRealOsPermission(k);
-    setRequestingPerm(null);
+    const res = await requestRealOsPermission(k).finally(() => setRequestingPerm(null));
     setOsPermStates((prev) => ({ ...prev, [k]: res.state }));
     setAppPermValue(k, res.granted);
     if (!res.granted && res.message) {
@@ -356,22 +349,19 @@ export function OnboardingView(props: OnboardingViewProps) {
         </div>
       </div>
 
-      {/* STEP 1: Full-Height 30 Featured Universities (Zero Scroll, Larger Design-First Cards + Real Logos) */}
+      {/* STEP 1: University selection */}
       {step === 1 && (
         <div className="flex-1 min-h-0 flex flex-col justify-between py-2.5 anim-fade">
           <div className="shrink-0 space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <h1 className="text-[17.5px] font-bold tracking-tight text-[#111111]">大学を選択</h1>
-              <span className="font-num text-[10.5px] font-semibold text-[#71717A]">人気・主要30校</span>
+              <span className="font-num text-[10.5px] font-semibold text-[#71717A]">主要 {ONBOARDING_FEATURED_UNIVERSITIES.length}校</span>
             </div>
             <div className="relative">
               <input
                 type="text"
                 value={uniQuery}
-                onChange={(e) => {
-                  setUniQuery(e.target.value);
-                  setRequestedWaitlist(null);
-                }}
+                onChange={(e) => setUniQuery(e.target.value)}
                 placeholder="大学名・エリアで絞り込み 例: 東京 / 早稲田 / 関西"
                 className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] text-[#111111] placeholder:text-[#71717A]/70 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
               />
@@ -388,62 +378,14 @@ export function OnboardingView(props: OnboardingViewProps) {
           </div>
 
           {visibleUnis.length === 0 ? (
-            (() => {
-              const waitlisted = findWaitlistedMasterUniversity(uniQuery);
-              const targetLabel = waitlisted ? waitlisted.name : uniQuery.trim();
-              return (
-                <div className="flex-1 flex flex-col items-center justify-center p-5 my-2 rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-3 anim-pop">
-                  <div className="w-11 h-11 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center text-[#111111]">
-                    <AppIcon name="school" className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="text-[14px] font-bold text-[#111111]">
-                      「{targetLabel}」はアップデート予定です
-                    </div>
-                    {waitlisted ? (
-                      <div className="mt-1.5 space-y-1.5">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] font-num text-[9.5px] font-bold text-[#111111]">
-                          事前登録済 · {waitlisted.domain} · GPA {waitlisted.gpaScale}制
-                        </span>
-                        <p className="text-[11px] text-[#71717A] leading-relaxed">
-                          先行30校の安定運用後、リクエストが一定数に達した事前登録大学から順次開放します · 現在 38/50票。
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="text-[11.5px] text-[#71717A] mt-1 leading-relaxed">
-                        現在は人気・主要30校から順次対応しています。ご希望の大学をリクエストいただくと次回拡大の優先候補に追加されます。
-                      </p>
-                    )}
-                  </div>
-                  {requestedWaitlist === targetLabel ? (
-                    <span className="text-[11.5px] font-semibold text-[#111111]">
-                      ✓ アップデート要望を受け付けました
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRequestedWaitlist(targetLabel);
-                        void submitUniversityUpdateRequest(targetLabel);
-                        props.onToast(`「${targetLabel}」の対応リクエストを送信しました`);
-                      }}
-                      className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
-                    >
-                      対応リクエストを送る
-                    </button>
-                  )}
-                </div>
-              );
-            })()
+            <p className="my-2 flex-1 px-4 py-6 text-center text-[12px] text-[#71717A]">
+              該当する対応大学が見つかりませんでした。
+            </p>
           ) : (
-            <div
-              className={`my-2 grid grid-cols-3 gap-1.5 ${
-                searching ? 'content-start flex-1' : 'flex-1 auto-rows-fr'
-              }`}
-            >
+            <div className="my-2 grid min-h-0 flex-1 grid-cols-3 content-start gap-1.5 overflow-y-auto">
               {visibleUnis.map((uMeta) => {
                 const u = uMeta.name;
-                const isSel = props.uni === u;
+                const isSel = selectedUniversity?.id === uMeta.id;
                 return (
                   <button
                     key={uMeta.id}
@@ -505,7 +447,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               <UniversityLogo uni={props.uni} sizeClass="w-9 h-9" />
               <div className="min-w-0">
                 <div className="text-[13px] font-bold text-[#111111] truncate">{props.uni}</div>
-                <div className="font-num text-[10.5px] text-[#71717A] truncate">{uniInfo.domain}</div>
+                <div className="font-num text-[10.5px] text-[#71717A] truncate">{universityDomain}</div>
               </div>
             </div>
             <button
@@ -519,7 +461,7 @@ export function OnboardingView(props: OnboardingViewProps) {
 
           <div>
             <label className="block text-[11px] font-semibold text-[#71717A] mb-1.5">
-              大学メールアドレス · {uniInfo.domain}
+              大学メールアドレス · {universityDomain}
             </label>
             <input
               type="email"
@@ -539,22 +481,19 @@ export function OnboardingView(props: OnboardingViewProps) {
                   setOtpError(null);
                 }
               }}
-              placeholder={`example${uniInfo.domain}`}
+              placeholder={`example${universityDomain}`}
               className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-num text-[#111111] placeholder:text-[#71717A]/60 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
             />
             {props.email.includes('@') &&
-              !isMasterUniversityEmail(props.email) &&
-              !isExperimentalTestEmail(props.email) &&
-              !props.email.toLowerCase().includes('.ac.jp') &&
-              !props.email.toLowerCase().includes('.edu') && (
+              !isValidAcademicEmail(props.email, props.uni) && (
                 <div className="mt-1.5 text-[10.5px] text-[#92400E] bg-[#FEF9C3]/70 border border-[#FDE047] rounded-xl px-2.5 py-1.5">
-                  大学の学生メールアドレス（末尾 <span className="font-num font-bold">{uniInfo.domain}</span> や <span className="font-num">.ac.jp</span>）をご入力ください。
+                  大学の学生メールアドレス（末尾 <span className="font-num font-bold">{universityDomain}</span>）をご入力ください。
                 </div>
               )}
             {isMasterUniversityEmail(props.email) && (
               <div className="mt-2 p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 anim-fade">
                 <span className="text-[10.5px] font-bold text-[#111111]">
-                  マスターメール認識（全大学対応）
+                  マスターメール認識（対応大学共通）
                 </span>
                 <button
                   type="button"
@@ -775,7 +714,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
-                  {uniMeta.region === '関西' ? '回生' : '学年'}
+                  {selectedUniversity?.region === '関西' ? '回生' : '学年'}
                 </label>
                 <select
                   value={props.year}
@@ -838,7 +777,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           <div>
             <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">アプリ権限設定</h1>
             <p className="text-[11.5px] text-[#71717A] mt-0.5 leading-snug">
-              タップすると端末・ブラウザの許可画面が直接開きます（OS権限が不要な項目は1タップで有効化）
+              使いたい機能をオンにできます。
             </p>
           </div>
 
@@ -846,22 +785,22 @@ export function OnboardingView(props: OnboardingViewProps) {
             {[
               {
                 key: 'location' as const,
-                title: '位置情報 · キャンパス公開スペース',
+                title: '位置情報',
                 desc: '利用中のみ学内エリア・現在地を判定',
                 granted: props.permLocation && osPermStates.location === 'granted',
                 osState: osPermStates.location,
               },
               {
                 key: 'push' as const,
-                title: 'プッシュ & 1限15分前アラーム',
+                title: '通知',
                 desc: '休講・DM・1限開始前通知',
                 granted: props.permPush && osPermStates.push === 'granted',
                 osState: osPermStates.push,
               },
               {
                 key: 'calendar' as const,
-                title: 'OSカレンダー連携 (.ics)',
-                desc: '時間割・試験日程を端末カレンダーへ出力（追加権限不要）',
+                title: 'カレンダー連携',
+                desc: '時間割をカレンダーに出力',
                 granted: props.permCalendar,
                 osState: 'granted' as OsPermissionState,
               },
@@ -875,8 +814,8 @@ export function OnboardingView(props: OnboardingViewProps) {
               {
                 key: 'camera' as const,
                 title: 'カメラ・写真選択',
-                desc: '時間割読取・アイコン画像（ファイル選択時は権限ポップアップ不要）',
-                granted: props.permCamera || osPermStates.camera === 'granted',
+                desc: '時間割・プロフィール用の写真',
+                granted: props.permCamera && osPermStates.camera === 'granted',
                 osState: osPermStates.camera,
               },
             ].map((item) => {
@@ -965,7 +904,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 return;
               }
               if (!props.year) {
-                setNicknameError(uniMeta.region === '関西' ? '回生を選択してください' : '学年を選択してください');
+                setNicknameError(selectedUniversity?.region === '関西' ? '回生を選択してください' : '学年を選択してください');
                 return;
               }
               setNicknameError(null);

@@ -211,6 +211,8 @@ html[data-theme="dark"] .glass-bar {
   .tutorial-card-spring-up,
   .tutorial-card-pop-out,
   .tutorial-popup-spring,
+  .tutorial-mask-leave,
+  .tutorial-chapter-transition,
   .tutorial-shimmer-sweep,
   .tutorial-sparkle-twinkle,
   .tutorial-orbit-dot,
@@ -487,11 +489,11 @@ summary {
 @keyframes tutorialCardSpringUp {
   0% {
     opacity: 0;
-    transform: scale3d(0.84, 0.84, 1);
+    transform: scale3d(0.8, 0.8, 1);
   }
   65% {
     opacity: 1;
-    transform: scale3d(1.03, 1.03, 1);
+    transform: scale3d(1.06, 1.06, 1);
   }
   100% {
     opacity: 1;
@@ -504,20 +506,24 @@ summary {
     opacity: 1;
     transform: scale3d(1, 1, 1);
   }
+  26% {
+    opacity: 1;
+    transform: scale3d(1.045, 1.045, 1);
+  }
   100% {
     opacity: 0;
-    transform: scale3d(0.84, 0.84, 1);
+    transform: scale3d(0.78, 0.78, 1);
   }
 }
 
 @keyframes tutorialPopupSpring {
   0% {
     opacity: 0;
-    transform: scale3d(0.86, 0.86, 1);
+    transform: scale3d(0.8, 0.8, 1);
   }
   65% {
     opacity: 1;
-    transform: scale3d(1.025, 1.025, 1);
+    transform: scale3d(1.06, 1.06, 1);
   }
   100% {
     opacity: 1;
@@ -576,22 +582,6 @@ summary {
   }
 }
 
-@keyframes tutorialBadgeBounce {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
-  }
-  35% {
-    transform: translate3d(0, -5px, 0) scale3d(1.03, 1.03, 1);
-  }
-  58% {
-    transform: translate3d(0, 1px, 0) scale3d(0.99, 0.99, 1);
-  }
-  78% {
-    transform: translate3d(0, -2px, 0) scale3d(1.01, 1.01, 1);
-  }
-}
-
 @keyframes tutorialSparkleTwinkle {
   0%,
   100% {
@@ -640,8 +630,9 @@ summary {
 .tutorial-ring-static {
   /* Borderless highlight container; composited strictly via transform + opacity */
   backface-visibility: hidden;
-  border: none;
-  box-shadow: none;
+  outline: 2px solid #34d399;
+  outline-offset: 3px;
+  box-shadow: 0 0 16px #10b98177;
 }
 
 .tutorial-shimmer-sweep {
@@ -655,23 +646,25 @@ summary {
   backface-visibility: hidden;
   animation:
     tutorialStageFadeIn 260ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both,
-    tutorialSparkleTwinkle 2.2s ease-in-out infinite;
+    tutorialSparkleTwinkle 960ms ease-in-out infinite;
+  width: 1.55rem;
+  height: 1.55rem;
 }
 
 .tutorial-orbit-dot {
   backface-visibility: hidden;
   animation:
     tutorialStageFadeIn 260ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both,
-    tutorialOrbitMote 2.4s ease-in-out infinite;
+    tutorialOrbitMote 1.15s ease-in-out infinite;
+  width: .5rem;
+  height: .5rem;
 }
 
 .tutorial-next-bounce {
   position: relative;
   backface-visibility: hidden;
   box-shadow: 0 6px 18px rgba(16, 185, 129, 0.34);
-  animation:
-    tutorialStageFadeIn 280ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both,
-    tutorialBadgeBounce 1.85s ease-in-out 280ms infinite;
+
 }
 
 .tutorial-next-bounce::after {
@@ -697,17 +690,40 @@ summary {
 
 .tutorial-card-spring-up {
   backface-visibility: hidden;
-  animation: tutorialCardSpringUp var(--motion-popup-ms, 340ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialCardSpringUp 230ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .tutorial-card-pop-out {
   backface-visibility: hidden;
-  animation: tutorialCardPopOut var(--motion-exit-ms, 240ms) var(--ease-graceful-in, cubic-bezier(0.4, 0, 0.2, 1)) forwards;
+  animation: tutorialCardPopOut 145ms cubic-bezier(0.55, 0, 0.8, 0.2) both;
 }
 
 .tutorial-popup-spring {
   backface-visibility: hidden;
-  animation: tutorialPopupSpring var(--motion-modal-ms, 360ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialPopupSpring 250ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.tutorial-mask-leave {
+  animation: tutorialMaskLeave 145ms ease-out both;
+}
+
+@keyframes tutorialMaskLeave {
+  to { opacity: 0; }
+}
+
+.tutorial-chapter-transition {
+  --tutorial-sweep-offset: 8%;
+  background: linear-gradient(90deg, transparent, #d1fae5 55%, transparent);
+  animation: tutorialChapterSweep 240ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.tutorial-chapter-transition[data-direction="back"] {
+  --tutorial-sweep-offset: -8%;
+}
+
+@keyframes tutorialChapterSweep {
+  from { opacity: 0.66; transform: translate3d(var(--tutorial-sweep-offset), 0, 0); }
+  to { opacity: 0; transform: translate3d(0, 0, 0); }
 }
 
 /* ── Native App Safe Area Utilities ────────────────────────────────────── */
@@ -768,5 +784,57 @@ summary {
     display: none !important;
     pointer-events: none !important;
     visibility: hidden !important;
+  }
+}
+
+.ocr-dialog-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(24 24 27 / 52%);
+}
+
+.ocr-dialog-panel {
+  display: grid;
+  gap: .75rem;
+  width: min(100%, 25rem);
+  max-height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 1.5rem;
+  background: white;
+  color: #18181b;
+  padding: 1rem;
+  box-shadow: 0 16px 44px rgb(0 0 0 / 20%);
+}
+
+.komanavi-app-frame {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding-top: var(--sat);
+  padding-inline: var(--sal) var(--sar);
+}
+
+@media (max-height: 720px) {
+  .koma-wizard header {
+    padding-block: .4rem;
+  }
+
+  .koma-wizard-body {
+    padding-block: .25rem;
+  }
+
+  .koma-wizard-body .anim-fade {
+    justify-content: flex-start;
+    gap: .35rem;
+  }
+
+  .koma-wizard-body button {
+    padding-block: min(.45rem, 1.2dvh);
   }
 }

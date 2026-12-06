@@ -2,16 +2,13 @@
 
 import React, { useState } from 'react';
 import { DAYS } from '@/data/constants';
-import { getUniversityMeta } from '@/data/universities';
+import { getSupportedUniversity } from '@/data/universities';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { AppIcon } from '@/components/AppIcon';
 import { compressImageFileToDataUrl, type ParsedCourseDraft } from '@/lib/timetableParser';
 import type { CourseCategory, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 export const OCR_CROWDSOURCED_UNI_IDS = [
-  'keio',
-  'tokai',
-  'omu',
   'ynu',
   'chibatech',
   'teikyo',
@@ -20,7 +17,7 @@ export const OCR_CROWDSOURCED_UNI_IDS = [
 ] as const;
 
 export function isOcrCrowdsourcedUniversity(uniName: UniversityName): boolean {
-  const id = getUniversityMeta(uniName)?.id?.toLowerCase() ?? '';
+  const id = getSupportedUniversity(uniName)?.id ?? '';
   return (OCR_CROWDSOURCED_UNI_IDS as readonly string[]).includes(id);
 }
 
@@ -54,8 +51,7 @@ function inferCategory(title: string): CourseCategory {
 }
 
 /**
- * Crowdsourced Timetable AI OCR Uploader for login-required 6 universities
- * (keio, ynu, chibatech, teikyo, konan, meijigakuin).
+ * Crowdsourced timetable OCR for supported universities with the upload workflow.
  */
 export function TimetableOcrUploader({
   uni,
@@ -65,15 +61,14 @@ export function TimetableOcrUploader({
   onExtractedDrafts,
   onToast,
 }: TimetableOcrUploaderProps) {
-  const uniMeta = getUniversityMeta(uni);
-  const universityId = uniMeta?.id ?? 'keio';
+  const universityId = getSupportedUniversity(uni)?.id;
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
   const [extracted, setExtracted] = useState<OcrExtractedCourse[]>([]);
 
-  if (!isOcrCrowdsourcedUniversity(uni)) {
+  if (!universityId || !isOcrCrowdsourcedUniversity(uni)) {
     return null;
   }
 

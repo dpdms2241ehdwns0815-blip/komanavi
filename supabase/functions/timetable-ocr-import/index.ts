@@ -128,15 +128,20 @@ Deno.serve(async (req) => {
     if (rlBlocked) return rlBlocked;
 
     // 3. Verify student role for non-internal users
+    let verifiedUniversity = '';
     if (!authRes.isInternalAdmin) {
-      const { data: profile } = await admin
+      const { data: profile, error: profileError } = await admin
         .from('student_profiles')
-        .select('account_role')
+        .select('account_role, university_id')
         .eq('user_id', authRes.userId)
         .maybeSingle();
-      if (profile && profile.account_role !== 'student') {
+      if (profileError) {
+        return jsonResponse({ ok: false, error: '在学資格を確認できませんでした。時間をおいて再度お試しください。' }, 503);
+      }
+      if (profile?.account_role !== 'student' || !profile.university_id) {
         return jsonResponse({ ok: false, error: '在学生アカウントのみ利用できます。' }, 403);
       }
+      verifiedUniversity = profile.university_id;
     }
 
     if (!geminiKey) {
@@ -150,8 +155,17 @@ Deno.serve(async (req) => {
       academicYear?: number | string;
     };
 
-    const universityId = (body.universityId ?? '').trim().toLowerCase();
-    const academicYear = Number(body.academicYear ?? 2026) || 2026;
+    const requestedUniversity = typeof body?.universityId === 'string' ? body.universityId.trim().toLowerCase() : '';
+    const universityId = verifiedUniversity || requestedUniversity;
+    if (!body || (body.imageUrl != null && typeof body.imageUrl !== 'string') ||
+      (body.imageDataUrl != null && typeof body.imageDataUrl !== 'string')) {
+      return jsonResponse({ ok: false, error: '有効な画像データを指定してください。' }, 400);
+    }
+    const currentYear = new Date().getUTCFullYear();
+    const academicYear = Number(body.academicYear ?? currentYear);
+    if (!Number.isInteger(academicYear) || academicYear < 2000 || academicYear > currentYear + 2) {
+      return jsonResponse({ ok: false, error: '有効な年度を指定してください。' }, 400);
+    }
 
     if (!universityId || !/^[a-z0-9_-]{2,32}$/.test(universityId)) {
       return jsonResponse({ ok: false, error: '有効な universityId が指定されていません。' }, 400);
@@ -160,30 +174,25 @@ Deno.serve(async (req) => {
     // 4. Enforce strict 5 calls/day per user daily quota
     let quotaRemaining = DAILY_AI_LIMIT;
     if (!authRes.isInternalAdmin) {
-      try {
-        const { data: quotaData } = await admin.rpc('consume_ai_daily_quota', {
-          p_user_key: authRes.userId,
-          p_feature: 'timetable-ocr-import',
-          p_daily_limit: DAILY_AI_LIMIT,
-        });
-        if (quotaData && quotaData.allowed === false) {
-          return jsonResponse(
-            {
-              ok: false,
-              code: 'DAILY_LIMIT_EXCEEDED',
-              error: `本日の無料AI利用上限（1日${DAILY_AI_LIMIT}回）に達しました。マイページで自分のAPIキーを登録すると無制限に利用できます。`,
-              remaining: 0,
-              limit: DAILY_AI_LIMIT,
-            },
-            429
-          );
-        }
-        if (typeof quotaData?.remaining === 'number') {
-          quotaRemaining = quotaData.remaining;
-        }
-      } catch (err) {
-        console.warn('[OCR Daily Quota Warning]', err);
+      const { data: quotaData, error: quotaError } = await admin.rpc('consume_ai_daily_quota', {
+        p_user_key: authRes.userId,
+        p_feature: 'timetable-ocr-import',
+        p_daily_limit: DAILY_AI_LIMIT,
+      });
+      if (quotaError || typeof quotaData?.allowed !== 'boolean') {
+        console.error('timetable-ocr-import: quota unavailable', quotaError?.code ?? 'INVALID_QUOTA_RESPONSE');
+        return jsonResponse({ ok: false, error: 'AIの利用状況を確認できませんでした。時間をおいて再度お試しください。' }, 503);
       }
+      if (!quotaData.allowed) {
+        return jsonResponse({
+          ok: false,
+          code: 'DAILY_LIMIT_EXCEEDED',
+          error: `本日の無料AI利用上限（1日${DAILY_AI_LIMIT}回）に達しました。明日再度お試しください。`,
+          remaining: 0,
+          limit: DAILY_AI_LIMIT,
+        }, 429);
+      }
+      if (typeof quotaData.remaining === 'number') quotaRemaining = quotaData.remaining;
     }
 
     // 5. Resolve image payload
@@ -224,12 +233,12 @@ Deno.serve(async (req) => {
         },
       },
       [ocrModel, 'gemini-3.5-flash-lite'],
-      { fastTier: true, strictModelList: true }
+      { fastTier: true, strictModelList: true, timeoutMs: 9_000, fallbackOn404: true }
     );
 
     if (!aiResult.ok) {
       return jsonResponse(
-        { ok: false, error: aiResult.errorText ?? 'AI画像解析から応答を得られませんでした。' },
+        { ok: false, error: 'AI画像解析から応答を得られませんでした。' },
         502
       );
     }
@@ -240,14 +249,19 @@ Deno.serve(async (req) => {
     };
     const rawText = aiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
     if (!rawText) {
-      return jsonResponse({ ok: false, error: aiJson.error?.message ?? 'AI画像解析から応答を得られませんでした。' }, 502);
+      return jsonResponse({ ok: false, error: 'AI画像解析から応答を得られませんでした。' }, 502);
     }
 
     const cleaned = rawText.replace(/```json\s*|```/gi, '').trim();
-    const parsed = JSON.parse(cleaned) as unknown;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(cleaned) as unknown;
+    } catch {
+      return jsonResponse({ ok: false, error: 'AI画像解析の結果を読み取れませんでした。' }, 502);
+    }
     const rawList: ExtractedCourseRaw[] = Array.isArray(parsed)
       ? parsed
-      : Array.isArray((parsed as { courses?: unknown }).courses)
+      : Array.isArray((parsed as { courses?: unknown } | null)?.courses)
         ? (parsed as { courses: ExtractedCourseRaw[] }).courses
         : [];
 
@@ -268,18 +282,18 @@ Deno.serve(async (req) => {
     for (const item of rawList.slice(0, 60)) {
       const title = String(item?.title ?? '').trim().slice(0, 120);
       if (!title || title.length < 2) continue;
-      const day = Math.max(0, Math.min(5, Number(item.day) || 0));
-      const period = Math.max(1, Math.min(6, Number(item.period) || 1));
+      const day = Number(item.day);
+      const period = Number(item.period);
+      if (!Number.isInteger(day) || day < 0 || day > 5 || !Number.isInteger(period) || period < 1 || period > 6) continue;
       const professor_name = String(item.professor_name ?? '').trim().slice(0, 80) || '担当教員';
       const room = String(item.room ?? '').trim().slice(0, 60) || '未定';
       const semester = String(item.semester ?? '').trim().slice(0, 20) || '春学期';
       const credits = Math.max(1, Math.min(4, Number(item.credits) || 2));
 
       const explicitCode = String(item.course_code ?? '').trim().slice(0, 32);
-      const hash8 = await sha256Short8(`${universityId}|${academicYear}|${title}|${day}|${period}`);
-      const course_code = explicitCode || `OCR-${hash8}`;
+      const course_code = explicitCode || `OCR-${await sha256Short8(`${universityId}|${academicYear}|${title}|${day}|${period}`)}`;
 
-      const dedupKey = `${universityId}:${academicYear}:${course_code}`;
+      const dedupKey = `${course_code}:${day}:${period}`;
       if (seenKeys.has(dedupKey)) continue;
       seenKeys.add(dedupKey);
 
@@ -297,11 +311,18 @@ Deno.serve(async (req) => {
       });
     }
 
-    // 7. Safe upsert into `courses` on (university_id, academic_year, course_code)
+    // Screenshots are submissions for review. Only the catalogue pipeline publishes course records.
     if (normalizedCourses.length > 0) {
-      await admin
-        .from('courses')
-        .upsert(normalizedCourses, { onConflict: 'university_id,academic_year,course_code' });
+      const { error } = await admin.from('timetable_ocr_submissions').insert({
+        submitter_id: authRes.isInternalAdmin ? null : authRes.userId,
+        university_id: universityId,
+        academic_year: academicYear,
+        courses: normalizedCourses,
+      });
+      if (error) {
+        console.error('timetable-ocr-import: submission rejected', error.code);
+        return jsonResponse({ ok: false, error: '時間割の解析結果を保存できませんでした。' }, 503);
+      }
     }
 
     return jsonResponse({
@@ -312,6 +333,7 @@ Deno.serve(async (req) => {
       dailyLimit: DAILY_AI_LIMIT,
     });
   } catch (err) {
-    return jsonResponse({ ok: false, error: String(err) }, 500);
+    console.error('timetable-ocr-import: request failed', err instanceof Error ? err.name : 'UnknownError');
+    return jsonResponse({ ok: false, error: '時間割の解析中にエラーが発生しました。' }, 500);
   }
 });

@@ -740,7 +740,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             className="w-full px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-[11px] hover:border-[#111111] smooth-tap"
           >
             <span className="font-semibold text-[#111111] truncate">
-              '講義・教授・試験対策・授業評価を検索'
+              講義・教授・試験対策・授業評価を検索
             </span>
             <span className="font-num text-[10px] font-bold text-[#71717A] shrink-0">開く ›</span>
           </button>

@@ -33,7 +33,6 @@ if SCRIPT_DIR not in sys.path:
 
 import komanavi_hybrid_sync as hybrid
 
-REGISTRY_PATH = os.path.join(SCRIPT_DIR, "komanavi_verified_urls_50.json")
 CHECKPOINT_PATH = os.path.join(os.path.dirname(SCRIPT_DIR), "data", "grade_a_checkpoint.json")
 USER_AGENT = "KomaNaviBot/6.7 (+https://komanavi.jp; polite academic syllabus indexer)"
 _DAY_MAP = {"月": 0, "火": 1, "水": 2, "木": 3, "金": 4, "土": 5, "日": 6}
@@ -68,9 +67,13 @@ def mark_done(uid: str, path: str = CHECKPOINT_PATH) -> None:
 
 
 def load_grade_a_registry() -> Dict[str, Dict[str, Any]]:
-    with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    return {u["id"]: u for u in data["universities"] if u["grade"] == "A" and u.get("allows_auto_crawl")}
+    from lib.university_registry import PENDING_ENGINE, registered_universities
+
+    return {
+        u["id"]: u
+        for u in registered_universities()
+        if u["grade"] == "A" and u["allows_auto_crawl"] and u["engine"] != PENDING_ENGINE
+    }
 
 
 def parse_day_period(text: str):

@@ -12,6 +12,8 @@ Strategy:
 
 from __future__ import annotations
 
+import hashlib
+
 import os
 import re
 import sys
@@ -37,7 +39,7 @@ def parse_konan_unipa_row(row_text: str, link_text: str, link_id: str, year: str
     if not l_norm:
         return None
     m_code = re.match(r"^([A-Za-z0-9\-_]{4,20})\s+(.+)$", l_norm)
-    code = m_code.group(1) if m_code else link_id
+    code = m_code.group(1) if m_code else hashlib.sha256(f"{year}|{norm}".encode("utf-8")).hexdigest()[:16].upper()
     title = m_code.group(2).strip() if m_code else l_norm
     day, period = base.parse_day_period(norm)
     m_cred = re.search(r"(\d+(?:\.\d+)?)\s*単位", norm)
@@ -70,10 +72,11 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     collected: Dict[str, Dict[str, Any]] = {}
+    details_attempted = 0
     browser = None
     context = None
     try:
@@ -87,7 +90,8 @@ def crawl_courses(
                 else r.continue_(),
             )
             page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="networkidle", timeout=30000)
+            page.set_default_timeout(12000)
+            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
@@ -95,13 +99,18 @@ def crawl_courses(
                 diag["error"] = "site_maintenance_page"
                 return [], diag
 
-            yobi_indices = [0] if max_faculties == 1 else list(range(7))
+            weekday_controls = page.locator("input[id^='funcForm:yobiList:']")
+            page.locator("[id='funcForm:search']").wait_for(timeout=25000)
+            yobi_indices = [
+                int(value.rsplit(":", 1)[-1]) for control in weekday_controls.all()
+                if (value := control.get_attribute("id") or "").rsplit(":", 1)[-1].isdigit()
+            ]
+            yobi_indices = (yobi_indices[:1] if max_faculties == 1 else yobi_indices) or [None]
             detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
 
-            for yi in yobi_indices:
-                if yi > 0:
-                    page.goto(ENTRY_URL, wait_until="networkidle", timeout=30000)
-                page.wait_for_timeout(800)
+            for idx, yi in enumerate(yobi_indices):
+                if idx:
+                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
                 page.evaluate(
                     f"""(idx) => {{
                         const inp = document.getElementById('funcForm:kaikoNendo_input');
@@ -114,10 +123,15 @@ def crawl_courses(
                     }}""",
                     yi,
                 )
-                page.wait_for_timeout(300)
-                page.locator("[id='funcForm:search']").click()
-                page.wait_for_load_state("networkidle", timeout=25000)
-                page.wait_for_timeout(1500)
+                def is_form_response(response: Any) -> bool:
+                    return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
+
+                with page.expect_response(is_form_response, timeout=15000):
+                    page.locator("[id='funcForm:search']").click()
+                page.wait_for_load_state("domcontentloaded")
+                page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()")
+                base.observe_list_page(page.content(), page.url, method="POST",
+                                       params={"year": year, "weekday": yi}, global_total=yi is None)
 
                 pg_no = 1
                 while True:
@@ -138,9 +152,13 @@ def crawl_courses(
                         if existing_codes and parsed["course_code"] in existing_codes:
                             collected[parsed["course_code"]] = parsed
                             continue
-                        if detail_cap == 0 or len(collected) < detail_cap:
+                        if detail_cap == 0 or details_attempted < detail_cap:
+                            details_attempted += 1
+                            started_detail = time.monotonic()
+                            dialog = page.locator("[id='pkx02301:dialog']")
                             try:
                                 page.locator(f"[id='{item['id']}']").click()
+                                dialog.wait_for(state="visible")
                                 page.wait_for_function(
                                     "() => { const d = document.getElementById('pkx02301:dialog'); return d && (d.innerText || '').length > 150; }",
                                     timeout=12000,
@@ -150,23 +168,24 @@ def crawl_courses(
                                 )
                                 if dlg_txt and len(dlg_txt.strip()) > 120:
                                     base.enrich_course_with_detail_text(parsed, dlg_txt, detail_url=ENTRY_URL)
-                                close_btn = page.locator("[id='pkx02301:dialog'] a.ui-dialog-titlebar-close").first
-                                if close_btn.count() > 0:
-                                    close_btn.click()
-                                    page.wait_for_timeout(200)
-                            except Exception:
-                                pass
+                            except PlaywrightTimeoutError as exc:
+                                guard = base.get_active_failure_guard()
+                                if guard:
+                                    guard.record_failure(url=page.url, exception=exc)
+                            finally:
+                                base.record_detail_elapsed(started_detail)
+                                if dialog.is_visible():
+                                    dialog.locator("a.ui-dialog-titlebar-close").first.click()
+                                    dialog.wait_for(state="hidden")
                         collected[parsed["course_code"]] = parsed
-                        if detail_cap > 0 and len(collected) >= detail_cap:
-                            break
-                    if (max_pages > 0 and pg_no >= max_pages) or (detail_cap > 0 and len(collected) >= detail_cap):
+                    if max_pages > 0 and pg_no >= max_pages:
                         break
                     next_btn = page.locator("div.ui-paginator a.ui-paginator-next:not(.ui-state-disabled)").first
                     if next_btn.count() == 0:
                         break
-                    next_btn.click()
-                    page.wait_for_load_state("networkidle", timeout=20000)
-                    page.wait_for_timeout(1200)
+                    with page.expect_response(is_form_response, timeout=15000):
+                        next_btn.click()
+                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()")
                     pg_no += 1
                     if delay > 0:
                         time.sleep(delay)

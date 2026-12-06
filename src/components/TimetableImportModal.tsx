@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { COURSE_CATEGORIES, pickDistinctDayColor } from '@/data/constants';
 import { INITIAL_COURSE_CATALOG, type CourseCatalogItem } from '@/data/courseCatalog';
-import { getUniversityMeta } from '@/data/universities';
 import {
-  SAMPLE_TIMETABLE_FILENAME,
   buildSampleTimetableImageDataUrl,
+  SAMPLE_TIMETABLE_IMAGE_SIZE,
   compressImageFileToDataUrl,
   extractTextFromPdfFile,
   extractTimetableFromDataUrl,
@@ -68,7 +68,7 @@ interface TimetableImportModalProps {
   onApplyCourses: (
     courses: Omit<TimetableCourse, 'id'>[],
     matchedCatalogItems?: CourseCatalogItem[]
-  ) => void;
+  ) => Promise<boolean>;
 }
 
 const SAMPLE_PORTAL_TEXT = `月1 基礎マクロ経済学 / 伊藤 健二 / 1号館 101 / 2単位
@@ -151,6 +151,8 @@ export function TimetableImportModal({
 
   const [tab, setTab] = useState<'file' | 'text'>('file');
   const [rawText, setRawText] = useState('');
+  const [samplePreviewOpen, setSamplePreviewOpen] = useState(false);
+  const [candidateReviewOpen, setCandidateReviewOpen] = useState(false);
   const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
   const [reviewItems, setReviewItems] = useState<MatchedTimetableReviewItem[]>([]);
   const [expandedAltId, setExpandedAltId] = useState<string | null>(null);
@@ -168,6 +170,8 @@ export function TimetableImportModal({
   } | null>(null);
   const pipelinePerfRef = React.useRef<Record<string, string | number>>({});
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const clearPendingAnimations = useCallback(() => {
@@ -697,6 +701,7 @@ export function TimetableImportModal({
     const matched = matchExtractedSlotsToCatalog(draftsToExtractedSlots(drafts), catIndex, matchPerf);
     const uiRenderStart = performance.now();
     setReviewItems(matched);
+    setCandidateReviewOpen(matched.some((item) => item.status === 'needs_confirmation' && item.candidates.length > 0));
     setExpandedAltId(null);
     setEditingItemId(null);
     setSearchingItemId(null);
@@ -726,21 +731,15 @@ export function TimetableImportModal({
   };
 
   const handleRunSampleImageDemo = async () => {
-    const startedAtMs = performance.now();
+    if (!samplePreviewUrl || busy) return;
     setBusy(true);
     setStatusNote(null);
     try {
-      const imgUrl = buildSampleTimetableImageDataUrl(uni || '大学ポータル');
-      setSamplePreviewUrl(imgUrl);
-      const [res, catRes] = await Promise.all([
-        extractTimetableFromDataUrl(imgUrl, SAMPLE_TIMETABLE_FILENAME),
-        getOrStartCatalogLoad(),
-      ]);
-      await runMatchingPipeline(
-        res.courses,
-        `チュートリアル用時間割から ${res.courses.length}科目を自動認識し、シラバスと照合しました。`,
-        { startedAtMs, visionPerf: res.perf, preloadedCatalog: catRes }
-      );
+      const result = await extractTimetableFromDataUrl(samplePreviewUrl, undefined, { sample: true });
+      setReviewItems(matchExtractedSlotsToCatalog(draftsToExtractedSlots(result.courses), []));
+      setStatusNote(`サンプル結果 · ${result.courses.length}件`);
+      setCatalogSourceLabel('');
+      setSamplePreviewOpen(false);
     } finally {
       setBusy(false);
     }
@@ -775,7 +774,7 @@ export function TimetableImportModal({
           );
         } else {
           const pageImg = await renderPdfFirstPageToDataUrl(file);
-          const vis = await extractTimetableFromDataUrl(pageImg ?? '', file.name, byokOpt);
+          const vis = await extractTimetableFromDataUrl(pageImg ?? '', byokOpt);
           if (vis.courses.length > 0) {
             await runMatchingPipeline(
               vis.courses,
@@ -791,9 +790,7 @@ export function TimetableImportModal({
         const visionPromise = compressImageFileToDataUrl(file)
           .catch(() => '')
           .then((dataUrl) =>
-            extractTimetableFromDataUrl(dataUrl, file.name, byokOpt, {
-              universityId: getUniversityMeta(uni)?.id,
-            })
+            extractTimetableFromDataUrl(dataUrl, byokOpt)
           );
         const [res, catRes] = await Promise.all([visionPromise, catalogPromise]);
         await runMatchingPipeline(
@@ -900,11 +897,10 @@ export function TimetableImportModal({
       .slice(0, 6);
   }, [searchingItemId, inlineSearchQuery, activeUniCatalog, courseCatalog]);
 
-  const handleConfirmReplaceTimetable = () => {
+  const handleConfirmReplaceTimetable = async () => {
     const active = reviewItems.filter((it) => it.included && it.editedName.trim());
-    if (active.length === 0) return;
+    if (active.length === 0 || saving) return;
 
-    void hapticSuccess();
     const usedByDay: Record<number, number[]> = {};
     const matchedCatalogItems: CourseCatalogItem[] = [];
     const seenCatalogKeys = new Set<string>();
@@ -938,8 +934,24 @@ export function TimetableImportModal({
         reviews: it.selectedCandidate?.sampleReview ? [it.selectedCandidate.sampleReview] : basePayload.reviews,
       };
     });
-    onApplyCourses(assigned, matchedCatalogItems);
+    setSaving(true);
+    setApplyError(null);
+    try {
+      if (await onApplyCourses(assigned, matchedCatalogItems)) {
+        void hapticSuccess();
+        if (tutorialActive) window.dispatchEvent(new Event('komanavi-tutorial-sample-applied'));
+      } else {
+        setApplyError('時間割を反映できませんでした。科目の曜日・時限や通信状況を確認して再試行してください。');
+      }
+    } catch {
+      setApplyError('時間割の保存中にエラーが発生しました。時間をおいて再試行してください。');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const pendingCandidates = orderedReviewItems.filter((item) => item.included && item.status === 'needs_confirmation' && item.candidates.length > 0);
+  const activeCandidateItem = candidateReviewOpen ? pendingCandidates[0] : undefined;
 
   return (
     <ModalPortal>
@@ -1010,7 +1022,7 @@ export function TimetableImportModal({
               </div>
             </div>
 
-            <div className="flex gap-1.5 mt-3 shrink-0">
+            <div className={tutorialActive ? "hidden" : "flex gap-1.5 mt-3 shrink-0"}>
               <button
                 type="button"
                 onClick={() => setTab('file')}
@@ -1043,7 +1055,7 @@ export function TimetableImportModal({
             >
               {tab === 'file' ? (
                 <div className="space-y-2.5">
-                  <label className="block p-4 rounded-2xl border border-dashed border-[#18181B]/30 bg-[#FAFAFA] hover:border-[#111111] cursor-pointer text-center space-y-1.5">
+                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "block"} p-4 rounded-2xl border border-dashed border-[#18181B]/30 bg-[#FAFAFA] hover:border-[#111111] cursor-pointer text-center space-y-1.5`}>
                     <div className="text-[12.5px] font-bold text-[#111111]">
                       {busy ? 'AI解析・シラバス照合中...' : '時間割スクショ・登録画面PDFを選択'}
                     </div>
@@ -1063,27 +1075,41 @@ export function TimetableImportModal({
                       type="button"
                       data-tutorial-target="tutorial-import-sample-btn"
                       disabled={busy}
-                      onClick={() => void handleRunSampleImageDemo()}
+                      onClick={() => {
+                        setStatusNote(null);
+                        setSamplePreviewUrl(buildSampleTimetableImageDataUrl(uni || '大学ポータル'));
+                        setSamplePreviewOpen(true);
+                      }}
                       className="w-full py-2.5 px-3.5 rounded-2xl bg-[#FAFAFA] border border-[#111111]/25 hover:border-[#111111] text-[11.5px] font-bold text-[#111111] flex items-center justify-between gap-2 transition-colors smooth-tap"
                     >
                       <span className="inline-flex items-center gap-2 text-left">
                         <AppIcon name="sparkles" className="w-4 h-4 shrink-0" />
-                        <span>チュートリアル：仮想の時間割を準備しました（試してみる）</span>
+                        <span>サンプルで試す</span>
                       </span>
-                      <span className="text-[10px] font-bold text-[#52525B] shrink-0">自動認識 ▶</span>
+
                     </button>
                   )}
 
-                  {tutorialActive && samplePreviewUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-[#E4E4E7] bg-[#FAFAFA] p-2 space-y-1.5 anim-fade">
+                  {tutorialActive && samplePreviewOpen && samplePreviewUrl && (
+                    <div data-tutorial-hud="true" data-no-sheet-drag role="dialog" aria-modal="true" aria-label="サンプル時間割" className="ocr-dialog-scrim">
+                      <div className="ocr-dialog-panel">
                       <div className="text-[10px] font-semibold text-[#71717A] px-1">
-                        チュートリアル用 仮想時間割画像
+                        サンプル時間割
                       </div>
-                      <img
+                      <Image
                         src={samplePreviewUrl}
                         alt="仮想時間割"
-                        className="w-full h-auto rounded-xl border border-[#E4E4E7]"
+                        {...SAMPLE_TIMETABLE_IMAGE_SIZE}
+                        className="w-full h-auto max-h-[52dvh] object-contain rounded-xl border border-[#E4E4E7]"
                       />
+                      {statusNote && <p role="status" className="text-sm">{statusNote}</p>}
+                      <div className="flex items-center justify-end gap-3">
+                        <button type="button" data-tutorial-sample-back disabled={busy} onClick={() => setSamplePreviewOpen(false)} className="min-h-11 px-3 text-sm">閉じる</button>
+                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-h-11 rounded-full bg-[#111111] px-5 text-sm font-bold text-white">
+                          {busy ? '読み取り中…' : '読み取る'}
+                        </button>
+                      </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1125,13 +1151,38 @@ export function TimetableImportModal({
                 </div>
               )}
 
+              {activeCandidateItem && (
+                <div data-tutorial-hud="true" data-no-sheet-drag role="dialog" aria-modal="true" aria-label="担当教員を選択" className="ocr-dialog-scrim">
+                  <div className="ocr-dialog-panel">
+                    <header className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-bold text-emerald-700">残り {pendingCandidates.length} 件</span>
+                      <button type="button" onClick={() => setCandidateReviewOpen(false)} className="min-h-11 px-2 text-sm">あとで確認</button>
+                    </header>
+                    <div>
+                      <p className="text-xs text-zinc-500">{DAY_LABELS_WITH_SAT[activeCandidateItem.editedDay]}曜 {activeCandidateItem.editedPeriod}限</p>
+                      <h3 className="text-lg font-bold">{activeCandidateItem.editedName}</h3>
+                    </div>
+                    <div className="grid gap-2">
+                      {activeCandidateItem.candidates.slice(0, 5).map(({ course }, index) => (
+                        <button type="button" key={`${course.courseCode}-${index}`}
+                          onClick={() => handleSelectCandidate(activeCandidateItem.id, course)}
+                          className="min-h-12 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-2 text-left hover:border-emerald-600">
+                          <span className="block text-sm font-bold">{course.professor || '担当教員未掲載'}</span>
+                          <span className="block text-xs text-zinc-600">{[course.title, course.campus, course.room, course.courseCode].filter(Boolean).join(' · ')}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {reviewItems.length > 0 && (
                 <div className="space-y-2.5">
                   {/* Summary Status Header */}
                   <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11.5px] font-bold text-[#111111]">
-                        認識結果レビュー（登録対象 {summary.includedCount}件）
+                        読み取り結果 · {summary.includedCount}件
                       </span>
                       {catalogSourceLabel && (
                         <span className="text-[9.5px] font-semibold text-[#71717A]">
@@ -1152,14 +1203,20 @@ export function TimetableImportModal({
                     </div>
                   </div>
 
+                  {pendingCandidates.length > 0 && (
+                    <button type="button" onClick={() => setCandidateReviewOpen(true)}
+                      className="min-h-11 w-full rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-900">
+                      担当教員を確認 · {pendingCandidates.length}件
+                    </button>
+                  )}
                   {/* Ordered Cards: Disambiguation Questions FIRST, then Unmatched, then Compact Matched */}
                   {orderedReviewItems.map((it) => {
                     const dayLabel = DAY_LABELS_WITH_SAT[it.editedDay] ?? '月';
                     const showCandidates =
-                      it.status === 'needs_confirmation' || expandedAltId === it.id;
+                      expandedAltId === it.id;
                     const showInlineSearch = searchingItemId === it.id;
                     const showEditForm =
-                      editingItemId === it.id || it.status === 'unmatched';
+                      editingItemId === it.id;
                     return (
                       <div
                         key={it.id}
@@ -1219,7 +1276,7 @@ export function TimetableImportModal({
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
-                            {it.candidates.length > 0 && it.status !== 'needs_confirmation' && (
+                            {it.candidates.length > 0 && (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1439,7 +1496,8 @@ export function TimetableImportModal({
 
             {reviewItems.length > 0 && (
               <div className="pt-2.5 border-t border-[#E4E4E7] shrink-0 space-y-2">
-                <div className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#52525B] leading-snug">
+                {applyError && <p role="alert" className="text-xs font-semibold text-red-700">{applyError}</p>}
+                <div hidden={tutorialActive} className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#52525B] leading-snug">
                   登録確定すると現在の Plan {activePlan}（
                   {existingCourseCount > 0 ? `既存 ${existingCourseCount}科目` : '現在の登録講義'}
                   ）を削除し、上の {summary.includedCount}科目で一括更新します。他のプランには影響しません。
@@ -1447,11 +1505,11 @@ export function TimetableImportModal({
                 <button
                   type="button"
                   data-tutorial-target="tutorial-import-apply-btn"
-                  disabled={summary.includedCount === 0 || busy}
+                  disabled={summary.includedCount === 0 || busy || saving}
                   onClick={handleConfirmReplaceTimetable}
                   className="w-full py-3 rounded-2xl bg-[#111111] disabled:bg-[#E4E4E7] disabled:text-[#71717A] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
                 >
-                  現在の時間割を削除して新しい時間割を登録する（{summary.includedCount}件）
+                  {saving ? '保存中…' : tutorialActive ? 'サンプルを時間割に表示' : `現在の時間割を削除して新しい時間割を登録する（${summary.includedCount}件）`}
                 </button>
               </div>
             )}

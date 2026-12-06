@@ -96,13 +96,8 @@ def crawl_courses(
                 page.locator("#ctl00_phContents_btnSearch").click()
                 page.wait_for_timeout(3000)
 
-                all_btn = page.locator("a:has-text('全件'), a:has-text('100件毎')").first
-                if max_pages != 1 and all_btn.count() > 0:
-                    try:
-                        all_btn.click()
-                        page.wait_for_timeout(2500)
-                    except Exception:
-                        pass
+                base.observe_list_page(page.content(), page.url, method="POST",
+                                       params={"year": year, "faculty": fac_val}, global_total=not fac_val)
 
                 guard = PaginationGuard(max_pages=page_limit)
                 fac_courses: List[Dict[str, Any]] = []
@@ -157,14 +152,11 @@ def crawl_courses(
                             collected[r["course_code"]] = r
                             fac_courses.append(r)
 
-                    nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
-                    if pg >= page_limit or nxt.count() == 0:
+                    if pg >= page_limit:
                         break
-                    try:
-                        nxt.first.click()
-                        time.sleep(max(delay, 0.8))
-                        page.wait_for_timeout(1800)
-                    except Exception:
+                    if delay > 0:
+                        time.sleep(delay)
+                    if not base.next_classic_results_page(page, pg):
                         break
 
                 for c in fac_courses:

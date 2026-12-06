@@ -1,19 +1,10 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
-import { EASE_GRACEFUL_IN, EASE_GRACEFUL_OUT } from '@/lib/motionTokens';
-import {
-  TUTORIAL_PHASE_TIMINGS_MS,
-  advanceToFadeInPhase,
-  advanceToRepositionPhase,
-  beginTutorialTransition,
-  createInitialTutorialTransitionState,
-  settleTutorialTransition,
-  type TutorialTransitionState,
-} from '@/lib/tutorialTransitionMachine';
+import { getTutorialChapterDirection } from '@/lib/tutorialTransitionMachine';
 
 export interface TutorialSubAction {
   targetId: string;
@@ -21,7 +12,6 @@ export interface TutorialSubAction {
   dialogueLines?: string[];
   prompt: string;
   tapLabel: string;
-  settleMs?: number;
 }
 
 export interface TutorialSequentialPopupCard {
@@ -75,7 +65,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '① 右上の「講義検索」をタップして検索シートを開きます。',
         tapLabel: '「講義検索」をタップ',
-        settleMs: 280,
       },
       {
         targetId: 'tutorial-course-card',
@@ -85,7 +74,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '② 一覧の講義カードをタップして、評価比率・レビュー要約を開きます。',
         tapLabel: '講義カードをタップ',
-        settleMs: 300,
       },
     ],
   },
@@ -108,41 +96,28 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     subActions: [
       {
         targetId: 'tutorial-timetable-import',
-        dialogueLines: [
-          '講義を1つずつ追加するだけでなく、\nポータル画面の画像やPDFから一括取込もできます。',
-          '右上の「管理・取込 ▾」をタップして\n時間割管理メニューを開いてみましょう。',
-        ],
-        prompt: '① 右上の「管理・取込 ▾」をタップして管理メニューを開きます。',
-        tapLabel: '「管理・取込 ▾」をタップ',
-        settleMs: 260,
+        prompt: '「管理・取込」を開く',
+        tapLabel: '管理・取込',
       },
       {
         targetId: 'tutorial-tools-import-btn',
-        dialogueLines: [
-          'メニューの「時間割AI自動取込 (写真・PDF)」から\n履修表の自動解析を実行できます。',
-        ],
-        prompt: '②「時間割AI自動取込 (写真・PDF)」をタップします。',
-        tapLabel: '「時間割AI自動取込」をタップ',
-        settleMs: 320,
+        prompt: '「時間割AI自動取込」をタップ',
+        tapLabel: '時間割AI自動取込',
       },
       {
         targetId: 'tutorial-import-sample-btn',
-        dialogueLines: [
-          'チュートリアル用の仮想時間割を用意しました。\nこちらを使って実際の認識精度を試してみましょう。',
-          '光っている「仮想の時間割を用意しました」を\nタップして自動解析を実行します。',
-        ],
-        prompt: '③「仮想の時間割」をタップして自動認識を実行します。',
-        tapLabel: '仮想時間割で試す',
-        settleMs: 560,
+        prompt: '「サンプルで試す」をタップ',
+        tapLabel: 'サンプルで試す',
+      },
+      {
+        targetId: 'tutorial-import-sample-read',
+        prompt: 'サンプル時間割を読み取る',
+        tapLabel: '読み取る',
       },
       {
         targetId: 'tutorial-import-apply-btn',
-        dialogueLines: [
-          '仮想時間割から5つの講義が自動抽出されました！\n下の登録ボタンをタップして時間割へ反映しましょう。',
-        ],
-        prompt: '④ 抽出された科目を確認し、登録ボタンをタップします。',
-        tapLabel: '時間割へ登録する',
-        settleMs: 300,
+        prompt: '読み取り結果を時間割に登録',
+        tapLabel: '時間割に登録',
       },
     ],
     sequentialPopups: [
@@ -174,7 +149,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '時間割上の講義コマをタップして詳細シートを開きます。',
         tapLabel: '講義コマをタップ',
-        settleMs: 360,
       },
     ],
   },
@@ -204,7 +178,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '欠席カウンターの「＋」をタップしてカウント変化を確認します。',
         tapLabel: '欠席の「＋」をタップ',
-        settleMs: 240,
       },
     ],
   },
@@ -234,7 +207,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '「もっと見る ∨」をタップして5〜8項目目を展開します。',
         tapLabel: '「もっと見る ∨」をタップ',
-        settleMs: 260,
       },
     ],
   },
@@ -264,7 +236,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '①「+ 試験対策の優先順位」をタップして質問文を入力します。',
         tapLabel: '質問テンプレートをタップ',
-        settleMs: 220,
       },
       {
         targetId: 'tutorial-ai-tutor-run',
@@ -273,7 +244,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '②「質問する」をタップしてAI対策回答の生成を体験します。',
         tapLabel: '「質問する」をタップ',
-        settleMs: 360,
       },
     ],
   },
@@ -303,7 +273,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '①「教授プロフィール ›」をタップして評価モーダルを開きます。',
         tapLabel: '「教授プロフィール ›」をタップ',
-        settleMs: 420,
       },
       {
         targetId: 'tutorial-prof-style-tag',
@@ -313,7 +282,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '② 指導スタイルタグをタップして推薦の反映を確認します。',
         tapLabel: 'スタイルタグをタップ',
-        settleMs: 260,
       },
     ],
   },
@@ -343,7 +311,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '① メッセージ入力欄左側のピンアイコンをタップします。',
         tapLabel: 'ピンアイコンをタップ',
-        settleMs: 280,
       },
       {
         targetId: 'tutorial-meetup-open-map',
@@ -353,7 +320,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '②「地図」をタップして半径1kmの待ち合わせマップを開きます。',
         tapLabel: '「地図」をタップ',
-        settleMs: 440,
       },
       {
         targetId: 'tutorial-meetup-send-btn',
@@ -363,7 +329,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '③「この待ち合わせ場所を送信する」をタップして共有します。',
         tapLabel: '待ち合わせ場所を送信',
-        settleMs: 300,
       },
     ],
   },
@@ -393,7 +358,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '「人気」ボタンをタップして人気順に並べ替えます。',
         tapLabel: '「人気」をタップ',
-        settleMs: 260,
       },
     ],
   },
@@ -422,7 +386,6 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
         ],
         prompt: '右下の「コマ友」タブアイコンをタップして開きます。',
         tapLabel: '「コマ友」タブをタップ',
-        settleMs: 280,
       },
     ],
   },
@@ -454,7 +417,6 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
         ],
         prompt: '①「募集・オープンチャット」タブをタップします。',
         tapLabel: '募集タブをタップ',
-        settleMs: 240,
       },
     ],
   },
@@ -483,7 +445,6 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
         ],
         prompt: '「＋ 募集を作成」をタップして作成画面を開きます。',
         tapLabel: '「＋ 募集を作成」をタップ',
-        settleMs: 280,
       },
     ],
   },
@@ -512,7 +473,6 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
         ],
         prompt: '「キャンパスフィード」タブをタップします。',
         tapLabel: 'フィードタブをタップ',
-        settleMs: 280,
       },
     ],
   },
@@ -541,7 +501,6 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
         ],
         prompt: '右上の「プロフィール」をタップします。',
         tapLabel: '「プロフィール」をタップ',
-        settleMs: 280,
       },
     ],
   },
@@ -608,6 +567,44 @@ interface TutorialOverlayProps {
   onFinish: () => void;
 }
 
+function useTutorialPopOut() {
+  const [exiting, setExiting] = useState(false);
+  const nextRef = useRef<(() => void) | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const finish = useCallback(() => {
+    const next = nextRef.current;
+    if (!next) return;
+    nextRef.current = null;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    setExiting(false);
+    next();
+  }, []);
+
+  const popOut = useCallback((next: () => void) => {
+    if (nextRef.current) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      next();
+      return;
+    }
+    nextRef.current = next;
+    setExiting(true);
+    timerRef.current = window.setTimeout(finish, 190);
+  }, [finish]);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    nextRef.current = null;
+  }, []);
+
+  const onAnimationEnd = (event: React.AnimationEvent<HTMLElement>) => {
+    if (event.target === event.currentTarget && event.animationName === 'tutorialCardPopOut') finish();
+  };
+
+  return { exiting, popOut, onAnimationEnd };
+}
+
 export function TutorialOverlay({
   nickname,
   doodleIdx,
@@ -620,19 +617,20 @@ export function TutorialOverlay({
   const mascotIdx = customPhotoUrl ? 0 : doodleIdx;
   const displayName = nickname.trim() || 'ゲスト';
   const activeStep = INTERACTIVE_TUTORIAL_STEPS[selectedQuest] ?? INTERACTIVE_TUTORIAL_STEPS[0];
+  const { exiting, popOut, onAnimationEnd } = useTutorialPopOut();
 
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-center justify-center p-4" data-tutorial-hud="true">
-        <div onClick={onFinish} className="absolute inset-0 bg-[#111111]/50 anim-fade" />
-        <div className="relative w-full max-w-[390px] bg-[#FFFFFF] rounded-3xl border-[1.5px] border-[#111111] p-5 shadow-2xl anim-pop max-h-[88dvh] overflow-y-auto no-scrollbar">
+        <div onClick={() => popOut(onFinish)} className={`absolute inset-0 bg-[#111111]/50 ${exiting ? 'tutorial-mask-leave' : 'anim-fade'}`} />
+        <div onAnimationEnd={onAnimationEnd} className={`relative w-full max-w-[390px] bg-[#FFFFFF] rounded-3xl border-[1.5px] border-[#111111] p-5 shadow-2xl max-h-[88dvh] overflow-y-auto no-scrollbar ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}>
           <div className="flex items-center justify-between">
             <span className="font-num text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
               操作ガイド · 全{INTERACTIVE_TUTORIAL_STEPS.length}ステップ
             </span>
             <button
               type="button"
-              onClick={onFinish}
+              onClick={() => popOut(onFinish)}
               className="px-3 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-semibold text-[#71717A] hover:text-[#111111] smooth-tap"
             >
               スキップ
@@ -688,14 +686,14 @@ export function TutorialOverlay({
           <div className="mt-4 flex items-center gap-2">
             <button
               type="button"
-              onClick={onFinish}
+              onClick={() => popOut(onFinish)}
               className="px-3.5 py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-bold text-[#71717A] smooth-tap"
             >
               あとで見る
             </button>
             <button
               type="button"
-              onClick={() => onStartLiveTour(selectedQuest)}
+              onClick={() => popOut(() => onStartLiveTour(selectedQuest))}
               className="flex-1 py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
             >
               体験スタート ›
@@ -710,6 +708,7 @@ export function TutorialOverlay({
 interface TutorialLiveCoachHudProps {
   steps?: TutorialStepDef[];
   stepIdx: number;
+  chapterIdx?: number;
   completedIds: string[];
   doodleIdx: number;
   customPhotoUrl: string | null;
@@ -733,9 +732,11 @@ interface SpotlightBox {
 export function TutorialLiveCoachHud({
   steps = INTERACTIVE_TUTORIAL_STEPS,
   stepIdx,
+  chapterIdx,
   doodleIdx,
   customPhotoUrl,
   finishButtonLabel = 'ガイドを完了して初期化 ✓',
+  onPrev,
   onMarkStepCompleted,
   onCompleteStepAndNext,
   onRecoverStepContext,
@@ -744,31 +745,33 @@ export function TutorialLiveCoachHud({
   const mascotIdx = customPhotoUrl ? 0 : doodleIdx;
   const mascot = DOODLE_LIST[mascotIdx] ?? DOODLE_LIST[0];
 
-  const [subActionIdx, setSubActionIdx] = useState(0);
-  const [transState, setTransState] = useState<TutorialTransitionState>(() =>
-    createInitialTutorialTransitionState(stepIdx, 0)
-  );
+  const [position, setPosition] = useState({ stepIdx, subIdx: 0 });
+  const displayedSubIdx = position.stepIdx === stepIdx ? position.subIdx : 0;
   const [dialogueBeatIdx, setDialogueBeatIdx] = useState(0);
   const [explainBeatIdx, setExplainBeatIdx] = useState(0);
   const [box, setBox] = useState<SpotlightBox | null>(null);
+  const [shellHeight, setShellHeight] = useState(0);
+  const [placementReady, setPlacementReady] = useState(false);
   const [isEmptyTimetableSlot, setIsEmptyTimetableSlot] = useState(false);
-  const [phase, setPhase] = useState<'prompt' | 'observing' | 'explain_popup'>('prompt');
+  const [phase, setPhase] = useState<'prompt' | 'explain_popup'>('prompt');
   const [popupSubIdx, setPopupSubIdx] = useState(0);
   const [peekScreen, setPeekScreen] = useState(false);
-  const [sparkleConfirm, setSparkleConfirm] = useState<{ id: number; x: number; y: number } | null>(null);
+  const { exiting, popOut, onAnimationEnd } = useTutorialPopOut();
+  const previousChapterRef = useRef(chapterIdx);
+  const [chapterEffect, setChapterEffect] = useState<{ key: number; direction: 'forward' | 'back' } | null>(null);
 
-  const step = steps[transState.displayedStepIdx] ?? steps[0];
-  const isLast = transState.displayedStepIdx >= steps.length - 1;
-  const displayedSubIdx = transState.displayedSubActionIdx;
+  useLayoutEffect(() => {
+    const direction = getTutorialChapterDirection(previousChapterRef.current, chapterIdx);
+    previousChapterRef.current = chapterIdx;
+    if (direction) setChapterEffect((effect) => ({ key: (effect?.key ?? 0) + 1, direction }));
+  }, [chapterIdx]);
+
+  const step = steps[stepIdx] ?? steps[0];
+  const isLast = stepIdx >= steps.length - 1;
   const currentSubAction = step.subActions[displayedSubIdx] ?? step.subActions[0];
   const activeTargetId = currentSubAction?.targetId ?? step.targetId;
 
-  const boxRef = useRef<SpotlightBox | null>(null);
-  boxRef.current = box;
   const tappedGuardRef = useRef(false);
-  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prevTargetStepRef = useRef(stepIdx);
-  const prevDisplayedChapterRef = useRef<number>((steps[stepIdx] ?? steps[0]).chapterIdx);
 
   // Scroll-lock refs: prevent manual user scroll during prompt phase while allowing programmatic auto-scroll
   const scrollLockedRef = useRef(false);
@@ -793,283 +796,145 @@ export function TutorialLiveCoachHud({
 
   const activeDialogueBeat = dialogueBeats[Math.min(dialogueBeatIdx, dialogueBeats.length - 1)] ?? '';
   const hasMoreDialogueBeats = dialogueBeatIdx < dialogueBeats.length - 1;
-  const canInteractPhase = transState.phase === 'fadeIn' || transState.phase === 'idle';
-  const readyForTargetTap = phase === 'prompt' && !hasMoreDialogueBeats && canInteractPhase;
+  const readyForTargetTap = phase === 'prompt' && !hasMoreDialogueBeats && !exiting;
+  const sampleDialogStep = activeTargetId === 'tutorial-import-sample-read';
 
-  useEffect(() => {
-    if (prevTargetStepRef.current !== stepIdx) {
-      prevTargetStepRef.current = stepIdx;
-      setSubActionIdx(0);
-    }
-  }, [stepIdx]);
-
-  // Synchronized 3-Phase Tutorial Transition State Machine:
-  // Phase 1 Fade-Out (240ms, outgoing step frozen) -> Phase 2 Silent Reposition + Single Measurement (0ms at opacity 0) -> Phase 3 Fade-In (360ms, popup +45ms stagger)
-  useEffect(() => {
-    let disposed = false;
-    let fadeOutTimer: ReturnType<typeof setTimeout> | null = null;
-    let scrollWaitTimer: ReturnType<typeof setTimeout> | null = null;
-    let settleRetryTimer: ReturnType<typeof setTimeout> | null = null;
-    let stabilityRaf = 0;
-    let fadeInRaf = 0;
-    let settleTimer: ReturnType<typeof setTimeout> | null = null;
-    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-    let layoutObserver: ResizeObserver | null = null;
-    let epoch = 0;
-
-    setTransState((prev) => {
-      const next = beginTutorialTransition(prev, stepIdx, subActionIdx);
-      epoch = next.transitionEpoch;
-      return next;
-    });
-
-    tappedGuardRef.current = true;
+  useLayoutEffect(() => {
+    setDialogueBeatIdx(0);
+    setExplainBeatIdx(0);
+    setPopupSubIdx(0);
+    setPeekScreen(false);
+    setPhase('prompt');
+    setBox(null);
+    setPlacementReady(false);
+    setIsEmptyTimetableSlot(false);
+    tappedGuardRef.current = false;
     scrollLockedRef.current = false;
     lockedScrollerRef.current = null;
 
-    const targetStep = steps[stepIdx] ?? steps[0];
-    const targetSubAction = targetStep.subActions[subActionIdx] ?? targetStep.subActions[0];
-    const targetDomId = targetSubAction?.targetId ?? targetStep.targetId;
-    const chapterChanged = prevDisplayedChapterRef.current !== targetStep.chapterIdx;
-    prevDisplayedChapterRef.current = targetStep.chapterIdx;
+    const shell = document.getElementById('komanavi-modal-root')?.parentElement;
+    if (!shell) return;
+    const selector = `[data-tutorial-target="${activeTargetId}"]`;
+    let frame = 0;
+    let observedTarget: HTMLElement | null = null;
+    let observedScroller: HTMLElement | null = null;
+    let aligned = false;
+    let previousRect: DOMRect | null = null;
+    let motionFrames = 0;
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleMeasure);
+    resize?.observe(shell);
 
-    const resolveTargetAndShell = () => {
-      const shellEl = document.getElementById('komanavi-modal-root')?.parentElement ?? null;
-      const sRect = shellEl?.getBoundingClientRect();
-      const sTop = sRect ? sRect.top + (shellEl?.clientTop ?? 0) : 0;
-      const sLeft = sRect ? sRect.left + (shellEl?.clientLeft ?? 0) : 0;
-      const sWidth = shellEl && shellEl.clientWidth > 0 ? shellEl.clientWidth : window.innerWidth;
-      const sHeight = shellEl && shellEl.clientHeight > 0 ? shellEl.clientHeight : window.innerHeight;
-
-      const els = Array.from(document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${targetDomId}"]`));
-      const target =
-        els.find((el) => {
-          const r = el.getBoundingClientRect();
-          return r.width > 0 && r.height > 0 && r.right > sLeft + 6 && r.left < sLeft + sWidth - 6;
-        }) ?? null;
-      return { shellEl, sTop, sLeft, sWidth, sHeight, target };
-    };
-
-    const findScrollableAncestor = (target: HTMLElement, shellEl: HTMLElement | null) => {
-      let scroller: HTMLElement | null = target.parentElement;
-      while (scroller && scroller !== shellEl && scroller !== document.body) {
-        const style = window.getComputedStyle(scroller);
-        const canScrollY =
-          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
-          scroller.scrollHeight > scroller.clientHeight + 4;
-        if (canScrollY) return scroller;
-        scroller = scroller.parentElement;
-      }
-      return null;
-    };
-
-    const measureSingleBox = (): boolean => {
-      const { shellEl, sTop, sLeft, sWidth, sHeight, target } = resolveTargetAndShell();
-      if (!target) return false;
-      const isNavTarget = Boolean(target.closest('nav'));
-      const scroller = isNavTarget ? null : findScrollableAncestor(target, shellEl);
-      const r = target.getBoundingClientRect();
-      const scRect = scroller?.getBoundingClientRect() ?? null;
-      if (scRect && (r.bottom <= scRect.top + 4 || r.top >= scRect.bottom - 4)) {
-        return false;
-      }
-
-      const visTop = scRect ? Math.max(r.top, scRect.top + 2) : r.top;
-      const visBottom = scRect ? Math.min(r.bottom, scRect.bottom - 2) : r.bottom;
-      const pad = 4;
-      const rawTop = visTop - sTop - pad;
-      const rawLeft = r.left - sLeft - pad;
-      const width = Math.max(24, r.width + pad * 2);
-      const height = Math.max(24, visBottom - visTop + pad * 2);
-      const inShell =
-        rawTop + height > 6 && rawTop < sHeight - 6 && rawLeft + width > 4 && rawLeft < sWidth - 4;
-      if (!inShell) return false;
-
-      const emptyFlag = target.dataset.tutorialEmptySlot === 'true';
-      setIsEmptyTimetableSlot((prev) => (prev === emptyFlag ? prev : emptyFlag));
-      setBox({
-        top: Math.round(Math.max(4, Math.min(sHeight - height - 4, rawTop))),
-        left: Math.round(Math.max(4, Math.min(sWidth - width - 4, rawLeft))),
-        width: Math.round(width),
-        height: Math.round(height),
-        shellW: Math.round(sWidth),
-        shellH: Math.round(sHeight),
+    const measure = () => {
+      frame = 0;
+      const origin = shell.getBoundingClientRect();
+      const shellW = shell.clientWidth;
+      const shellH = shell.clientHeight;
+      setShellHeight(shellH);
+      const target = Array.from(shell.querySelectorAll<HTMLElement>(selector)).find((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && rect.left < origin.right && rect.right > origin.left;
       });
-      if (scroller) {
-        lockedScrollerRef.current = scroller;
-        lockedScrollTopRef.current = scroller.scrollTop;
-      } else {
-        lockedScrollerRef.current = null;
-      }
-      scrollLockedRef.current = true;
-      return true;
-    };
-
-    const attachSettledObservers = (target: HTMLElement, scroller: HTMLElement | null) => {
-      layoutObserver?.disconnect();
-      if (typeof ResizeObserver === 'undefined') return;
-      layoutObserver = new ResizeObserver(() => {
-        if (disposed || resizeTimer) return;
-        resizeTimer = setTimeout(() => {
-          resizeTimer = null;
-          if (!disposed) measureSingleBox();
-        }, 60);
-      });
-      layoutObserver.observe(target);
-      if (scroller) layoutObserver.observe(scroller);
-    };
-
-    const finishRepositionAndFadeIn = () => {
-      if (disposed) return;
-      fadeInRaf = requestAnimationFrame(() => {
-        if (disposed) return;
-        tappedGuardRef.current = false;
-        setTransState((prev) => advanceToFadeInPhase(prev, epoch));
-        settleTimer = setTimeout(() => {
-          if (!disposed) {
-            setTransState((prev) => settleTutorialTransition(prev, epoch));
-          }
-        }, TUTORIAL_PHASE_TIMINGS_MS.fadeIn + TUTORIAL_PHASE_TIMINGS_MS.popupStagger);
-      });
-    };
-
-    const runPhase2Reposition = (allowScroll: boolean, attempt: number) => {
-      if (disposed) return;
-      if (attempt === 0) {
-        setDialogueBeatIdx(0);
-        setExplainBeatIdx(0);
-        setPopupSubIdx(0);
-        setPeekScreen(false);
-        setPhase('prompt');
-        setTransState((prev) => advanceToRepositionPhase(prev, epoch));
-      }
-
-      const { shellEl, sTop, sHeight, target } = resolveTargetAndShell();
       if (!target) {
-        if (attempt < 24) {
-          settleRetryTimer = setTimeout(() => runPhase2Reposition(allowScroll, attempt + 1), 50);
-          return;
-        }
         setBox(null);
-        finishRepositionAndFadeIn();
+        setPlacementReady(true);
         return;
       }
 
-      // Wait for slide-in/modal entrance animations so coordinates never capture mid-flight
-      const waitRectStable = (prevRect: DOMRect, frames: number, onStable: () => void) => {
-        stabilityRaf = requestAnimationFrame(() => {
-          if (disposed) return;
-          const nextRect = target.getBoundingClientRect();
-          const delta =
-            Math.abs(nextRect.top - prevRect.top) +
-            Math.abs(nextRect.left - prevRect.left) +
-            Math.abs(nextRect.width - prevRect.width) +
-            Math.abs(nextRect.height - prevRect.height);
-          if (delta <= 1.2 || frames >= 14) {
-            onStable();
-          } else {
-            waitRectStable(nextRect, frames + 1, onStable);
-          }
-        });
+      let scroller = target.parentElement;
+      while (scroller && scroller !== shell) {
+        if (scroller.scrollHeight > scroller.clientHeight + 4 &&
+            /^(auto|scroll)$/.test(getComputedStyle(scroller).overflowY)) break;
+        scroller = scroller.parentElement;
+      }
+      if (scroller === shell) scroller = null;
+      if (observedTarget !== target || observedScroller !== scroller) {
+        resize?.disconnect();
+        resize?.observe(shell);
+        resize?.observe(target);
+        if (scroller) resize?.observe(scroller);
+        observedTarget = target;
+        observedScroller = scroller;
+        aligned = false;
+        previousRect = null;
+        motionFrames = 0;
+      }
+
+      let rect = target.getBoundingClientRect();
+      const clip = scroller?.getBoundingClientRect() ?? origin;
+      if (!aligned && scroller && (rect.top < clip.top + 8 || rect.bottom > clip.bottom - 8)) {
+        scroller.scrollTo({ top: scroller.scrollTop + rect.top - clip.top - (clip.height - rect.height) / 2, behavior: 'instant' });
+        rect = target.getBoundingClientRect();
+      }
+      aligned = true;
+      const left = Math.max(origin.left, clip.left, rect.left - 4);
+      const top = Math.max(origin.top, clip.top, rect.top - 4);
+      const right = Math.min(origin.right, clip.right, rect.right + 4);
+      const bottom = Math.min(origin.bottom, clip.bottom, rect.bottom + 4);
+      if (right <= left || bottom <= top) {
+        setBox(null);
+        setPlacementReady(true);
+        return;
+      }
+      if (!waitRectStable(rect)) return;
+      setIsEmptyTimetableSlot(target.dataset.tutorialEmptySlot === 'true');
+      const next = {
+        left: Math.round(left - origin.left - shell.clientLeft),
+        top: Math.round(top - origin.top - shell.clientTop),
+        width: Math.round(right - left),
+        height: Math.round(bottom - top),
+        shellW,
+        shellH,
       };
-
-      const performAlignAndLock = () => {
-        if (disposed) return;
-        const isNavTarget = Boolean(target.closest('nav'));
-        const scroller = isNavTarget ? null : findScrollableAncestor(target, shellEl);
-        if (allowScroll && scroller) {
-          const scRect = scroller.getBoundingClientRect();
-          const tRect = target.getBoundingClientRect();
-          const safeTop = Math.max(scRect.top + 36, sTop + 76);
-          const safeBottom = Math.min(scRect.bottom - 28, sTop + sHeight - 88);
-          if (tRect.top < safeTop || tRect.bottom > safeBottom) {
-            const desiredRatio = tRect.height > scRect.height * 0.42 ? 0.36 : 0.62;
-            const rawDesiredTop = scroller.scrollTop + (tRect.top - scRect.top - scRect.height * desiredRatio);
-            const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-            const desiredTop = Math.max(0, Math.min(maxScroll, rawDesiredTop));
-            scroller.scrollTo({ top: desiredTop, behavior: 'smooth' });
-            let checks = 0;
-            let lastTop = scroller.scrollTop;
-            const pollScrollDone = () => {
-              if (disposed) return;
-              checks += 1;
-              const curTop = scroller.scrollTop;
-              const settled =
-                Math.abs(curTop - desiredTop) <= 2.5 ||
-                (Math.abs(curTop - lastTop) <= 0.8 && checks >= 4) ||
-                checks >= 16;
-              if (settled) {
-                const afterRect = target.getBoundingClientRect();
-                if (afterRect.top < scRect.top + 12 || afterRect.bottom > scRect.bottom - 12) {
-                  scroller.scrollTop = desiredTop;
-                }
-                stabilityRaf = requestAnimationFrame(() => {
-                  if (disposed) return;
-                  measureSingleBox();
-                  attachSettledObservers(target, scroller);
-                  finishRepositionAndFadeIn();
-                });
-                return;
-              }
-              lastTop = curTop;
-              scrollWaitTimer = setTimeout(pollScrollDone, 65);
-            };
-            scrollWaitTimer = setTimeout(pollScrollDone, 120);
-            return;
-          }
-        }
-
-        measureSingleBox();
-        attachSettledObservers(target, scroller);
-        finishRepositionAndFadeIn();
-      };
-
-      waitRectStable(target.getBoundingClientRect(), 0, performAlignAndLock);
+      setBox((previous) => previous && previous.left === next.left && previous.top === next.top &&
+        previous.width === next.width && previous.height === next.height &&
+        previous.shellW === next.shellW && previous.shellH === next.shellH ? previous : next);
+      setPlacementReady(true);
+      lockedScrollerRef.current = scroller;
+      lockedScrollTopRef.current = scroller?.scrollTop ?? 0;
+      scrollLockedRef.current = true;
     };
-
-    const fadeOutWaitMs = Math.max(
-      TUTORIAL_PHASE_TIMINGS_MS.fadeOut,
-      chapterChanged ? 320 : targetStep.needsRecovery ? 280 : TUTORIAL_PHASE_TIMINGS_MS.fadeOut
-    );
-    fadeOutTimer = setTimeout(() => {
-      runPhase2Reposition(true, 0);
-    }, fadeOutWaitMs);
-
-    const onViewportResize = () => {
-      if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        if (!disposed) measureSingleBox();
-      }, 120);
+    function scheduleMeasure() {
+      if (!frame) frame = requestAnimationFrame(measure);
+    }
+    function waitRectStable(rect: DOMRect) {
+      const settled = previousRect && Math.max(
+        Math.abs(rect.left - previousRect.left), Math.abs(rect.top - previousRect.top),
+        Math.abs(rect.width - previousRect.width), Math.abs(rect.height - previousRect.height),
+      ) < 1;
+      previousRect = rect;
+      if (settled || ++motionFrames >= 12) {
+        motionFrames = 0;
+        return true;
+      }
+      scheduleMeasure();
+      return false;
+    }
+    const updateOnShellChange = (event: Event) => {
+      if (event.target instanceof Element && !event.target.closest('#komanavi-tutorial-layer')) {
+        scheduleMeasure();
+      }
     };
-
-    const onShellMotionEnd = (ev: Event) => {
-      const node = ev.target as HTMLElement | null;
-      if (!node || node.closest('#komanavi-tutorial-layer')) return;
-      if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        if (!disposed) measureSingleBox();
-      }, 50);
-    };
-
-    window.addEventListener('resize', onViewportResize, { passive: true });
-    window.addEventListener('orientationchange', onViewportResize, { passive: true });
-    document.addEventListener('animationend', onShellMotionEnd, true);
-
+    const mutations = new MutationObserver((records) => {
+      const affectsTarget = records.some(({ target }) =>
+        target instanceof Element && !target.closest('#komanavi-tutorial-layer') &&
+        (!observedTarget?.isConnected || target.contains(observedTarget) || observedScroller?.contains(target))
+      );
+      if (affectsTarget) scheduleMeasure();
+    });
+    mutations.observe(shell, { childList: true, subtree: true });
+    shell.addEventListener('animationend', updateOnShellChange);
+    shell.addEventListener('transitionend', updateOnShellChange);
+    window.addEventListener('resize', scheduleMeasure);
+    measure();
     return () => {
-      disposed = true;
-      if (fadeOutTimer) clearTimeout(fadeOutTimer);
-      if (scrollWaitTimer) clearTimeout(scrollWaitTimer);
-      if (settleRetryTimer) clearTimeout(settleRetryTimer);
-      if (stabilityRaf) cancelAnimationFrame(stabilityRaf);
-      if (fadeInRaf) cancelAnimationFrame(fadeInRaf);
-      if (settleTimer) clearTimeout(settleTimer);
-      if (resizeTimer) clearTimeout(resizeTimer);
-      layoutObserver?.disconnect();
-      window.removeEventListener('resize', onViewportResize);
-      window.removeEventListener('orientationchange', onViewportResize);
-      document.removeEventListener('animationend', onShellMotionEnd, true);
+      cancelAnimationFrame(frame);
+      resize?.disconnect();
+      mutations.disconnect();
+      shell.removeEventListener('animationend', updateOnShellChange);
+      shell.removeEventListener('transitionend', updateOnShellChange);
+      window.removeEventListener('resize', scheduleMeasure);
     };
-  }, [stepIdx, subActionIdx, steps]);
+  }, [stepIdx, activeTargetId]);
 
   // Strict Tutorial Input & Scroll Isolation Lock:
   // Blocks all wrong-button clicks, wheel/touch scrolling, and manual scroll drift while HUD is active.
@@ -1078,7 +943,7 @@ export function TutorialLiveCoachHud({
       const el = node as HTMLElement | null;
       if (!el || typeof el.closest !== 'function') return false;
       if (el.closest('[data-tutorial-hud="true"]')) return true;
-      if (readyForTargetTap && boxRef.current && el.closest(`[data-tutorial-target="${activeTargetId}"]`)) {
+      if (readyForTargetTap && el.closest(`[data-tutorial-target="${activeTargetId}"]`)) {
         return true;
       }
       return false;
@@ -1141,62 +1006,44 @@ export function TutorialLiveCoachHud({
   }, [activeTargetId, phase, readyForTargetTap]);
 
   useEffect(() => {
-    return () => {
-      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+    const finish = () => {
+      tappedGuardRef.current = true;
+      onMarkRef.current(step.id);
+      if (step.mode === 'chain') onNextRef.current();
+      else setPhase('explain_popup');
     };
-  }, []);
-
-  const advanceAfterTap = (settleMs = 240) => {
-    const nextSub = subActionIdx + 1;
-    if (nextSub < step.subActions.length) {
-      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
-      setTransState((prev) => beginTutorialTransition(prev, stepIdx, nextSub));
-      advanceTimerRef.current = setTimeout(() => {
-        setSubActionIdx(nextSub);
-        setPhase('prompt');
-      }, Math.min(settleMs, TUTORIAL_PHASE_TIMINGS_MS.fadeOut));
-      return;
-    }
-
-    onMarkRef.current(step.id);
-    if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
-
-    if (step.mode === 'chain') {
-      setTransState((prev) => beginTutorialTransition(prev, stepIdx, subActionIdx));
-      advanceTimerRef.current = setTimeout(() => {
-        setPhase('observing');
-        onNextRef.current();
-      }, 120);
-    } else {
-      advanceTimerRef.current = setTimeout(() => {
-        setPhase('explain_popup');
-      }, 120);
-    }
-  };
-
-  useEffect(() => {
-    const onCaptureClick = (ev: MouseEvent) => {
-      if (tappedGuardRef.current || !readyForTargetTap) return;
-      const node = ev.target as HTMLElement | null;
-      if (!node) return;
-      const hit = node.closest(`[data-tutorial-target="${activeTargetId}"]`) as HTMLElement | null;
-      if (!hit) return;
+    const onSampleApplied = () => {
+      if (activeTargetId === 'tutorial-import-apply-btn' && !tappedGuardRef.current) {
+        tappedGuardRef.current = true;
+        popOut(finish);
+      }
+    };
+    const onClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || !readyForTargetTap || tappedGuardRef.current) return;
+      if (sampleDialogStep && event.target.closest('[data-tutorial-sample-back]')) {
+        setPosition({ stepIdx, subIdx: displayedSubIdx - 1 });
+        return;
+      }
+      if (activeTargetId === 'tutorial-import-apply-btn' || !event.target.closest(`[data-tutorial-target="${activeTargetId}"]`)) return;
 
       tappedGuardRef.current = true;
-      const shellEl = document.getElementById('komanavi-modal-root')?.parentElement;
-      const sRect = shellEl?.getBoundingClientRect();
-      if (sRect) {
-        const bx = ev.clientX - sRect.left - (shellEl?.clientLeft ?? 0);
-        const by = ev.clientY - sRect.top - (shellEl?.clientTop ?? 0);
-        setSparkleConfirm({ id: Date.now(), x: bx, y: by });
-        window.setTimeout(() => setSparkleConfirm(null), 420);
-      }
-      advanceAfterTap(currentSubAction?.settleMs ?? 240);
+      const advance = () => {
+        if (displayedSubIdx + 1 < step.subActions.length) {
+          setPosition({ stepIdx, subIdx: displayedSubIdx + 1 });
+        } else {
+          finish();
+        }
+      };
+      if (sampleDialogStep) advance();
+      else popOut(advance);
     };
-    document.addEventListener('click', onCaptureClick, true);
-    return () => document.removeEventListener('click', onCaptureClick, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTargetId, phase, readyForTargetTap, subActionIdx, stepIdx, step.id, step.mode]);
+    document.addEventListener('click', onClick, true);
+    window.addEventListener('komanavi-tutorial-sample-applied', onSampleApplied);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener('komanavi-tutorial-sample-applied', onSampleApplied);
+    };
+  }, [activeTargetId, displayedSubIdx, popOut, readyForTargetTap, sampleDialogStep, step, stepIdx]);
 
   const explainBeats = useMemo(() => {
     const raw =
@@ -1213,8 +1060,6 @@ export function TutorialLiveCoachHud({
   const activeExplainBeat = explainBeats[Math.min(explainBeatIdx, explainBeats.length - 1)] ?? '';
   const hasMoreExplainBeats = popupSubIdx === 0 && explainBeatIdx < explainBeats.length - 1;
 
-  const isRepositioning = transState.phase === 'reposition';
-  const isFadingOut = transState.phase === 'fadeOut';
 
   return (
     <ModalPortal>
@@ -1223,101 +1068,64 @@ export function TutorialLiveCoachHud({
         className="absolute inset-0 z-[75] overflow-hidden pointer-events-none sm:rounded-[40px]"
         style={{ contain: 'layout style paint' }}
       >
+        {chapterEffect && (
+          <div key={chapterEffect.key} aria-hidden="true" data-direction={chapterEffect.direction}
+            className="absolute inset-0 pointer-events-none tutorial-chapter-transition" />
+        )}
         {/* Synchronized 3-Phase Borderless Target Highlight (Shimmer + Sequential Corner Sparkles + Orbit Dots) */}
-        {phase === 'prompt' && box && readyForTargetTap && (
+        {phase === 'prompt' && box && readyForTargetTap && !sampleDialogStep && (
           <div
             className="absolute top-0 left-0 pointer-events-none rounded-2xl tutorial-ring-static tutorial-fade-layer"
             style={{
-              opacity: transState.ringOpacity,
-              transform: `translate3d(${box.left}px, ${box.top}px, 0) scale3d(${transState.ringScale}, ${transState.ringScale}, 1)`,
+              transform: `translate3d(${box.left}px, ${box.top}px, 0)`,
               width: `${box.width}px`,
               height: `${box.height}px`,
-              transition: isRepositioning
-                ? 'none'
-                : isFadingOut
-                  ? `opacity ${TUTORIAL_PHASE_TIMINGS_MS.fadeOut}ms ${EASE_GRACEFUL_IN}, transform ${TUTORIAL_PHASE_TIMINGS_MS.fadeOut}ms ${EASE_GRACEFUL_IN}`
-                  : `opacity ${TUTORIAL_PHASE_TIMINGS_MS.fadeIn}ms ${EASE_GRACEFUL_OUT}, transform ${TUTORIAL_PHASE_TIMINGS_MS.fadeIn}ms ${EASE_GRACEFUL_OUT}`,
+
               backfaceVisibility: 'hidden',
             }}
           >
-            {/* Diagonal shimmer reflection sweep (260ms delay, 3.1s period) */}
-            <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none">
-              <div
-                className="w-1/2 h-full tutorial-shimmer-sweep"
-                style={{
-                  background:
-                    'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.52) 50%, rgba(255,255,255,0) 100%)',
-                }}
-              />
-            </div>
 
-            {/* 4-point staggered corner sparkles (440ms / 600ms / 760ms -> 2.2s twinkle) */}
-            <svg
-              className="absolute -top-2 -right-2 w-4 h-4 text-[#10B981] tutorial-sparkle-twinkle"
-              style={{ animationDelay: '440ms, 440ms' }}
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
-            </svg>
-            <svg
-              className="absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 text-[#FBBF24] tutorial-sparkle-twinkle"
-              style={{ animationDelay: '600ms, 600ms' }}
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
-            </svg>
-            <svg
-              className="absolute -top-1.5 -left-1.5 w-3 h-3 text-[#34D399] tutorial-sparkle-twinkle"
-              style={{ animationDelay: '760ms, 760ms' }}
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
-            </svg>
-
-            {/* Staggered glimmer orbit dots (440ms / 600ms / 760ms -> 2.4s orbit) */}
+            {[
+              ['-top-2 -right-2', '#10B981'],
+              ['-bottom-2 -left-2', '#FBBF24'],
+              ['-top-2 -left-2', '#34D399'],
+              ['-bottom-2 -right-2', '#34D399'],
+              ['-top-2 left-1/4', '#FBBF24'],
+              ['-bottom-2 right-1/4', '#38BDF8'],
+            ].map(([position, color], index) => (
+              <svg
+                key={position}
+                className={`absolute ${position} tutorial-sparkle-twinkle`}
+                style={{ color, animationDelay: `${80 + index * 65}ms, ${80 + index * 65}ms` }}
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+              </svg>
+            ))}
             <span
               className="absolute top-[calc(50%-3px)] -right-2 w-1.5 h-1.5 rounded-full bg-[#10B981] tutorial-orbit-dot"
-              style={{ animationDelay: '440ms, 440ms' }}
+              style={{ animationDelay: '100ms, 100ms' }}
             />
             <span
               className="absolute -bottom-1.5 right-3 w-1.5 h-1.5 rounded-full bg-[#38BDF8] tutorial-orbit-dot"
-              style={{ animationDelay: '600ms, 600ms' }}
+              style={{ animationDelay: '180ms, 180ms' }}
             />
             <span
               className="absolute -top-1 right-4 w-1.5 h-1.5 rounded-full bg-[#34D399] tutorial-orbit-dot"
-              style={{ animationDelay: '760ms, 760ms' }}
+              style={{ animationDelay: '260ms, 260ms' }}
             />
           </div>
         )}
 
-        {/* Sparkle Starburst Feedback on Target Tap */}
-        {sparkleConfirm && (
-          <svg
-            key={`sp-${sparkleConfirm.id}`}
-            className="absolute w-10 h-10 text-[#10B981] pointer-events-none tutorial-sparkle-burst"
-            style={{ left: `${sparkleConfirm.x}px`, top: `${sparkleConfirm.y}px` }}
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
-          </svg>
-        )}
-
-        {/* Phase 1 ('prompt'): Synchronized GPU Fade HUD with 45ms Stagger */}
-        {phase === 'prompt' && (box || !step.needsRecovery || transState.phase === 'fadeOut') && (
+        {phase === 'prompt' && !sampleDialogStep && placementReady && (
           <div
             key={`hud:${step.id}:${displayedSubIdx}`}
             data-tutorial-hud="true"
             style={(() => {
-              const shellH = box?.shellH || 840;
-              const hudH = 132;
+              const shellH = box?.shellH || shellHeight || 420;
+              const hudH = 148;
               const preferredBottom = Math.round(shellH * 0.56);
               let computedBottom = preferredBottom;
               if (box) {
@@ -1349,22 +1157,16 @@ export function TutorialLiveCoachHud({
                 justifyContent: 'center',
                 pointerEvents: 'none' as const,
                 bottom: `${Math.max(84, Math.min(shellH - hudH - 16, computedBottom))}px`,
-                opacity: transState.popupOpacity,
-                transform: `translate3d(0, ${transState.popupTranslateY}px, 0) scale3d(${transState.popupScale}, ${transState.popupScale}, 1)`,
-                transition: isRepositioning
-                  ? 'none'
-                  : isFadingOut
-                    ? `opacity ${TUTORIAL_PHASE_TIMINGS_MS.fadeOut}ms ${EASE_GRACEFUL_IN}, transform ${TUTORIAL_PHASE_TIMINGS_MS.fadeOut}ms ${EASE_GRACEFUL_IN}`
-                    : `opacity ${TUTORIAL_PHASE_TIMINGS_MS.fadeIn}ms ${EASE_GRACEFUL_OUT} ${TUTORIAL_PHASE_TIMINGS_MS.popupStagger}ms, transform ${TUTORIAL_PHASE_TIMINGS_MS.fadeIn}ms ${EASE_GRACEFUL_OUT} ${TUTORIAL_PHASE_TIMINGS_MS.popupStagger}ms`,
+
                 backfaceVisibility: 'hidden' as const,
               };
             })()}
           >
-            <div className="pointer-events-auto w-full max-w-[366px] rounded-2xl bg-[#FFFFFF] border border-[#D4D4D8] shadow-[0_18px_46px_rgba(17,17,17,0.22)] px-3.5 py-2.5 space-y-2">
+            <div onAnimationEnd={onAnimationEnd} className={`pointer-events-auto w-full max-w-[366px] rounded-2xl bg-[#FFFFFF] border border-[#D4D4D8] shadow-[0_18px_46px_rgba(17,17,17,0.22)] px-3.5 py-2.5 space-y-2 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] shrink-0">
-                    STEP {transState.displayedStepIdx + 1}/{steps.length}
+                    STEP {stepIdx + 1}/{steps.length}
                   </span>
                   <span className="font-num text-[10.5px] font-bold text-[#111111] shrink-0">
                     操作 {displayedSubIdx + 1}/{step.subActions.length}
@@ -1375,7 +1177,7 @@ export function TutorialLiveCoachHud({
                 </div>
                 <button
                   type="button"
-                  onClick={onSkip}
+                  onClick={() => popOut(onSkip)}
                   className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9.5px] font-bold text-[#52525B] shrink-0 smooth-tap"
                 >
                   終了
@@ -1384,14 +1186,12 @@ export function TutorialLiveCoachHud({
 
               <div className="min-h-[38px] flex items-center justify-between gap-2.5">
                 <div className="flex-1 min-w-0">
-                  <SequentialLineReveal
-                    revealKey={`${step.id}:${displayedSubIdx}:${dialogueBeatIdx}:${isEmptyTimetableSlot}`}
-                    text={
+                  <p className="whitespace-pre-line text-[12px] font-semibold leading-snug text-[#111111]">
+                    {
                       !box && step.needsRecovery && displayedSubIdx === 0 && !hasMoreDialogueBeats
                         ? '対象画面を表示するには、下の「対象画面を開く」をタップしてください。'
-                        : activeDialogueBeat
-                    }
-                  />
+                        : activeDialogueBeat}
+                  </p>
                 </div>
                 {hasMoreDialogueBeats && (
                   <button
@@ -1412,21 +1212,26 @@ export function TutorialLiveCoachHud({
                   <span
                     key={st.id}
                     className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
-                      idx < transState.displayedStepIdx
+                      idx < stepIdx
                         ? 'bg-[#10B981]'
-                        : idx === transState.displayedStepIdx
+                        : idx === stepIdx
                           ? 'bg-[#111111]'
                           : 'bg-[#E4E4E7]'
                     }`}
                   />
                 ))}
               </div>
+              {stepIdx > 0 && (
+                <button type="button" onClick={() => popOut(onPrev)} className="text-[10px] font-semibold text-[#52525B]">
+                  ‹ 前のステップ
+                </button>
+              )}
             </div>
           </div>
         )}
 
         {/* Recovery pill ONLY if required screen is unexpectedly missing */}
-        {phase === 'prompt' && !box && readyForTargetTap && step.needsRecovery && displayedSubIdx === 0 && onRecoverStepContext && (
+        {phase === 'prompt' && !sampleDialogStep && placementReady && !box && readyForTargetTap && step.needsRecovery && displayedSubIdx === 0 && onRecoverStepContext && (
           <div
             data-tutorial-hud="true"
             className="absolute bottom-[max(84px,calc(74px+env(safe-area-inset-bottom,0px)))] inset-x-0 flex justify-center px-4 pointer-events-none tutorial-card-spring-up"
@@ -1441,28 +1246,15 @@ export function TutorialLiveCoachHud({
           </div>
         )}
 
-        {/* Phase 2 ('observing'): Lightweight bottom pill with graceful fade */}
-        {phase === 'observing' && (
-          <div
-            data-tutorial-hud="true"
-            className="absolute bottom-[max(84px,calc(74px+env(safe-area-inset-bottom,0px)))] inset-x-0 flex justify-center px-4 pointer-events-none tutorial-card-spring-up"
-          >
-            <div className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shadow-lg flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-              <span>画面を更新中...</span>
-            </div>
-          </div>
-        )}
-
-        {/* Phase 3 ('explain_popup'): Sequential 1-2 Line Result Explanation */}
         {phase === 'explain_popup' && !peekScreen && (
           <div
             data-tutorial-hud="true"
-            className="absolute inset-0 bg-[#111111]/35 flex items-center justify-center p-4 pointer-events-auto tutorial-mask-reveal"
+            className={`absolute inset-0 bg-[#111111]/35 flex items-center justify-center p-4 pointer-events-auto ${exiting ? 'tutorial-mask-leave' : 'tutorial-mask-reveal'}`}
           >
             <div
               key={`popup:${step.id}:${popupSubIdx}`}
-              className="w-full max-w-[358px] rounded-[28px] bg-[#FFFFFF] border border-[#D4D4D8] shadow-[0_24px_60px_rgba(17,17,17,0.28)] p-5 space-y-3.5 tutorial-popup-spring"
+              onAnimationEnd={onAnimationEnd}
+              className={`w-full max-w-[358px] rounded-[28px] bg-[#FFFFFF] border border-[#D4D4D8] shadow-[0_24px_60px_rgba(17,17,17,0.28)] p-5 space-y-3.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-popup-spring'}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1470,12 +1262,12 @@ export function TutorialLiveCoachHud({
                     {activeSubPopup ? activeSubPopup.badge : '✓ 操作完了'}
                   </span>
                   <span className="font-num text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]">
-                    STEP {transState.displayedStepIdx + 1} / {steps.length}
+                    STEP {stepIdx + 1} / {steps.length}
                   </span>
                 </div>
                 <button
                   type="button"
-                  onClick={onSkip}
+                  onClick={() => popOut(onSkip)}
                   className="px-2.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-semibold text-[#71717A] smooth-tap"
                 >
                   終了
@@ -1511,7 +1303,7 @@ export function TutorialLiveCoachHud({
               <div className="flex items-center gap-2 pt-0.5">
                 <button
                   type="button"
-                  onClick={() => setPeekScreen(true)}
+                  onClick={() => popOut(() => setPeekScreen(true))}
                   className="px-3 py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] shrink-0 smooth-tap"
                 >
                   画面を見る
@@ -1527,7 +1319,7 @@ export function TutorialLiveCoachHud({
                 ) : hasMorePopups ? (
                   <button
                     type="button"
-                    onClick={() => setPopupSubIdx((p) => p + 1)}
+                    onClick={() => popOut(() => setPopupSubIdx((p) => p + 1))}
                     className="flex-1 py-2.5 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
                     補足を確認 ({popupSubIdx + 1}/{totalPopupStages}) ›
@@ -1535,7 +1327,7 @@ export function TutorialLiveCoachHud({
                 ) : (
                   <button
                     type="button"
-                    onClick={onCompleteStepAndNext}
+                    onClick={() => popOut(onCompleteStepAndNext)}
                     className="flex-1 py-2.5 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
                     {isLast ? finishButtonLabel : '次のステップへ進む ›'}

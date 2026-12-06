@@ -74,15 +74,23 @@ from lib.failure_guard import (  # noqa: E402
     FAIL_NIGHT_MAINTENANCE,
     classify_failure,
     emit_autofix_outputs,
+    in_maintenance_window,
     mask_sensitive_text,
     resolve_crawler_file,
     sanitize_url_for_log,
     save_step_failed_dom,
 )
+from lib.completeness_oracle import COMPLETENESS_FAILURES, PARTIAL_TIME_BUDGET  # noqa: E402
 from lib.db_skip_helper import decode_http_body, validate_select_columns  # noqa: E402
 from lib.distributed_lock import FencingDistributedLock  # noqa: E402
+from lib.university_registry import (  # noqa: E402
+    PENDING_ENGINE,
+    PUBLIC_CATALOG_ENGINES,
+    is_permanently_excluded,
+    permanently_excluded_ids,
+    registered_universities,
+)
 
-REGISTRY_PATH = os.path.join(SCRIPT_DIR, "komanavi_verified_urls_50.json")
 CHECKPOINT_PATH = os.path.join(REPO_ROOT, "data", "launcher_v11_checkpoint.json")
 LOGS_DIR = os.path.join(REPO_ROOT, "logs")
 
@@ -164,14 +172,10 @@ def make_runner_id() -> str:
 
 
 def load_crawlable_universities() -> List[Dict[str, Any]]:
-    with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    univs: List[Dict[str, Any]] = []
-    for u in data.get("universities", []):
-        dedicated = os.path.join(CRAWLERS_DIR, f"{u['id']}_sync.py")
-        if u.get("allows_auto_crawl") or os.path.exists(dedicated):
-            univs.append(u)
-    return univs
+    return [
+        u for u in registered_universities()
+        if u["allows_auto_crawl"] or u["track"] == "tier0_csv"
+    ]
 
 
 def estimate_university_weight(u: Dict[str, Any]) -> int:
@@ -194,7 +198,7 @@ def partition_universities_lpt(
 ) -> List[Dict[str, Any]]:
     """
     Partition universities across `shard_total` shards using Longest Processing Time First (LPT)
-    greedy bin-packing so all 4 GitHub Actions shards finish in near-identical wall-clock time.
+    greedy bin-packing. The 10-shard factory also caps each bin's university count.
     """
     if shard_total <= 1:
         return list(univs)
@@ -207,9 +211,12 @@ def partition_universities_lpt(
     )
     bins: List[List[Dict[str, Any]]] = [[] for _ in range(shard_total)]
     loads: List[int] = [0 for _ in range(shard_total)]
+    slots, extra = divmod(len(univs), shard_total)
+    capacities = [slots + int(i < extra) for i in range(shard_total)] if shard_total == 10 else None
 
     for item in ordered:
-        lightest_idx = min(range(shard_total), key=lambda idx: (loads[idx], idx))
+        available = (i for i in range(shard_total) if capacities is None or len(bins[i]) < capacities[i])
+        lightest_idx = min(available, key=lambda idx: (loads[idx], idx))
         bins[lightest_idx].append(item)
         loads[lightest_idx] += estimate_university_weight(item)
 
@@ -535,9 +542,13 @@ def build_crawl_command(
     dry_run: bool = False,
 ) -> List[str]:
     uid = u["id"]
-    eff_delay = max(float(delay), 2.0) if uid == "omu" else delay
+    if is_permanently_excluded(uid):
+        raise ValueError(f"POLICY_EXCLUDED: {uid}")
+    shared_catalogue = uid in PUBLIC_CATALOG_ENGINES
+    if u.get("engine") == PENDING_ENGINE and not shared_catalogue:
+        raise ValueError(f"CRAWLER_SETUP_PENDING: {uid}")
     eff_skip = (mode == "incremental") if skip_existing is None else bool(skip_existing)
-    dedicated = os.path.join(CRAWLERS_DIR, f"{uid}_sync.py")
+    dedicated = os.path.join(CRAWLERS_DIR, "public_catalog_sync.py" if shared_catalogue else f"{uid}_sync.py")
     if os.path.exists(dedicated):
         cmd = [
             sys.executable,
@@ -550,8 +561,10 @@ def build_crawl_command(
             "--max-pages",
             str(max_pages),
             "--delay",
-            str(eff_delay),
+            str(delay),
         ]
+        if shared_catalogue:
+            cmd.extend(["--univ", uid])
         if max_faculties > 0:
             cmd.extend(["--max-faculties", str(int(max_faculties))])
         if max_details > 0:
@@ -562,7 +575,7 @@ def build_crawl_command(
             cmd.append("--dry-run")
         return cmd
 
-    if uid == "ritsumeikan":
+    if uid == "ritsumeikan" and not dry_run:
         return [
             sys.executable,
             "-u",
@@ -576,28 +589,11 @@ def build_crawl_command(
             "--concurrency",
             "5",
         ]
-    if u.get("grade") == "A":
-        return [
-            sys.executable,
-            "-u",
-            os.path.join(SCRIPT_DIR, "komanavi_grade_a_sync.py"),
-            "--mode",
-            mode,
-            "--univs",
-            uid,
-            "--year",
-            str(year),
-            "--max-pages",
-            str(max_pages if max_pages > 0 else 5000),
-            "--max-details",
-            "20000",
-            "--delay",
-            str(delay),
-        ]
-    return [
+    shared_script = "komanavi_grade_a_sync.py" if u.get("grade") == "A" else "komanavi_shared_playwright_sync.py"
+    cmd = [
         sys.executable,
         "-u",
-        os.path.join(SCRIPT_DIR, "komanavi_shared_playwright_sync.py"),
+        os.path.join(SCRIPT_DIR, shared_script),
         "--mode",
         mode,
         "--univs",
@@ -607,10 +603,13 @@ def build_crawl_command(
         "--max-pages",
         str(max_pages if max_pages > 0 else 5000),
         "--max-details",
-        "20000",
+        str(max_details if max_details > 0 else 20000),
         "--delay",
         str(delay),
     ]
+    if dry_run:
+        cmd.append("--dry-run")
+    return cmd
 
 
 def compute_effective_univ_timeout(
@@ -639,10 +638,11 @@ def run_streaming_subprocess(
 ) -> Tuple[int, bool]:
     """
     Launch child crawler with live unbuffered stdout streaming, progress heartbeats per line,
-    and graceful `SIGTERM` -> 5s -> `SIGKILL` termination on `timeout_sec`.
+    and a 30s SIGTERM checkpoint window before a hard kill on timeout.
     """
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,
@@ -659,7 +659,7 @@ def run_streaming_subprocess(
         if proc.stdout is None:
             return
         for raw_line in proc.stdout:
-            line = raw_line.rstrip("\r\n")
+            line = _mask_crawler_output(raw_line.rstrip("\r\n"))
             print(f"  [{univ_id}] {line}", flush=True)
             if on_output_line is not None:
                 on_output_line(line)
@@ -680,7 +680,7 @@ def run_streaming_subprocess(
                 )
                 proc.terminate()
                 try:
-                    proc.wait(timeout=5.0)
+                    proc.wait(timeout=30.0)
                 except subprocess.TimeoutExpired:
                     print(f"[TIMEOUT] {univ_id}: grace window expired; sending SIGKILL.", flush=True)
                     proc.kill()
@@ -697,6 +697,32 @@ def run_streaming_subprocess(
     reader.join(timeout=2.0)
     rc = proc.returncode if proc.returncode is not None else -15
     return rc, timed_out
+
+
+def _mask_crawler_output(line: str) -> str:
+    """Mask structured output without changing numeric values or breaking JSON."""
+    marker = "[SUMMARY_JSON] "
+    if not line.startswith(marker):
+        return mask_sensitive_text(line)
+    try:
+        summary = json.loads(line[len(marker):])
+    except ValueError:
+        return mask_sensitive_text(line)
+
+    def mask(value):
+        if isinstance(value, dict):
+            return {
+                key: "[REDACTED]" if key.lower() in {
+                    "cookie", "set-cookie", "authorization", "proxy-authorization",
+                    "token", "csrf-token", "x-csrf-token", "x-xsrf-token", "password", "api_key",
+                } else mask(item)
+                for key, item in value.items()
+            }
+        if isinstance(value, list):
+            return [mask(item) for item in value]
+        return mask_sensitive_text(value) if isinstance(value, str) else value
+
+    return marker + json.dumps(mask(summary), ensure_ascii=True)
 
 
 def run_post_crawl_pipeline(
@@ -821,8 +847,8 @@ def run_distributed_crawl(
     elif eff_track == "jp_only":
         all_univs = [u for u in all_univs if u.get("allows_auto_crawl") is True and bool(u.get("requires_jp_ip"))]
     if univs_filter:
-        wanted = {u.strip() for u in univs_filter if u.strip()}
-        all_univs = [u for u in all_univs if str(u.get("id") or "") in wanted]
+        wanted = {u.strip().lower() for u in univs_filter if u.strip()}
+        all_univs = [u for u in all_univs if u["id"] in wanted or u.get("db_id") in wanted]
     if exclude_univs:
         excluded = {u.strip() for u in exclude_univs if u.strip()}
         all_univs = [u for u in all_univs if str(u.get("id") or "") not in excluded]
@@ -849,7 +875,7 @@ def run_distributed_crawl(
     )
 
     os.makedirs(LOGS_DIR, exist_ok=True)
-    log_path = os.path.join(LOGS_DIR, f"launcher_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
+    log_path = os.path.join(LOGS_DIR, f"launcher_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.log")
 
     started_monotonic = time.monotonic()
     runtime_budget_sec = float(max_runtime_minutes) * 60.0 if max_runtime_minutes and max_runtime_minutes > 0 else 0.0
@@ -861,6 +887,7 @@ def run_distributed_crawl(
     auth_wall_detected: List[str] = []
     geo_local_only: List[str] = []
     policy_excluded: List[str] = []
+    crawler_setup_pending: List[str] = []
     deferred_next_run: List[str] = []
     partial_time_budget: List[str] = []
     skipped_locked: List[str] = []
@@ -905,29 +932,42 @@ def run_distributed_crawl(
                 print(f"[DEFERRED_NEXT_RUN] Runtime budget {max_runtime_minutes}m reached; saved {len(remaining_ids)} remaining.")
                 break
 
-            print(f"\n[{idx}/{len(targets)}] Preparing {uid} ({u['name']}, Grade {u['grade']})...")
+            display_name = u["name"]
+            if sys.stdout.encoding:
+                display_name = display_name.encode(sys.stdout.encoding, errors="backslashreplace").decode(sys.stdout.encoding)
+            print(f"\n[{idx}/{len(targets)}] Preparing {uid} ({display_name}, Grade {u['grade']})...")
 
-            # Policy Guard: Grade D / allows_auto_crawl=false (e.g. omu, keio, tokai) skipped cleanly
-            if not univs_filter and u.get("allows_auto_crawl") is False and str(u.get("grade") or "").upper() == "D":
+            if is_permanently_excluded(uid):
                 policy_excluded.append(uid)
-                pol_reason = f"allows_auto_crawl=false (Grade D policy exclusion: {u.get('engine', '')})"
                 per_univ_results[uid] = {
                     "university_id": uid,
                     "status": "POLICY_EXCLUDED",
                     "crawled": 0,
                     "synced": 0,
-                    "reason": pol_reason,
                 }
-                print(f"[POLICY_EXCLUDED] {uid}: {pol_reason}")
-                log_crawl_health(
-                    univ_id=uid,
-                    year=year,
-                    status="skipped",
-                    engine=u.get("engine", ""),
-                    error_summary="POLICY_EXCLUDED:grade_d",
-                    runner_id=owner_id,
-                    dry_run=dry_run or eff_r2_direct,
-                )
+                print(f"[POLICY_EXCLUDED] {uid}")
+                continue
+
+            if u.get("engine") == PENDING_ENGINE and uid not in PUBLIC_CATALOG_ENGINES:
+                crawler_setup_pending.append(uid)
+                per_univ_results[uid] = {
+                    "university_id": uid,
+                    "status": "CRAWLER_SETUP_PENDING",
+                    "crawled": 0,
+                    "synced": 0,
+                }
+                print(f"[CRAWLER_SETUP_PENDING] {uid}")
+                continue
+
+            window = u.get("maintenance_window_jst")
+            if (uid in PUBLIC_CATALOG_ENGINES and run_cmd_fn is None
+                    and (not dry_run or (univs_filter and max_pages > 0)) and in_maintenance_window(window)):
+                maintenance_deferred.append(uid)
+                per_univ_results[uid] = {
+                    "university_id": uid, "status": "NIGHT_MAINTENANCE",
+                    "crawled": 0, "synced": 0, "reason": f"Configured JST maintenance {window}",
+                }
+                print(f"[NIGHT_MAINTENANCE] {uid}: {window} JST")
                 continue
 
             # Cloud/CI Guard: skip Japan-IP-only universities cleanly unless Track B / JP proxy enabled
@@ -1018,7 +1058,12 @@ def run_distributed_crawl(
             try:
                 if fencing_lock is not None:
                     fencing_lock.touch_progress()
-                cmd = build_crawl_command(u, year=year, max_pages=max_pages, delay=delay, mode=crawl_mode)
+                live_sample = dry_run and bool(univs_filter) and max_pages > 0 and run_cmd_fn is None
+                cmd = build_crawl_command(
+                    u, year=year, max_pages=max_pages, delay=delay, mode=crawl_mode,
+                    dry_run=live_sample, max_faculties=1 if live_sample else 0,
+                    max_details=12 if live_sample else 0,
+                )
                 eff_timeout = compute_effective_univ_timeout(
                     max_univ_seconds=max_univ_seconds,
                     runtime_budget_sec=runtime_budget_sec,
@@ -1035,7 +1080,7 @@ def run_distributed_crawl(
                         fencing_lock.touch_progress()
 
                 timed_out = False
-                if dry_run:
+                if dry_run and not live_sample:
                     rc = 0
                 elif run_cmd_fn is not None:
                     rc = run_cmd_fn(cmd)
@@ -1061,6 +1106,7 @@ def run_distributed_crawl(
                     and run_cmd_fn is None
                     and not breaker_hit
                     and child_cat not in (FAIL_NIGHT_MAINTENANCE, FAIL_GEO_OR_WAF_BLOCKED)
+                    and child_cat not in COMPLETENESS_FAILURES
                     and is_transient_crawl_error(real_reason)
                 ):
                     print(
@@ -1086,33 +1132,17 @@ def run_distributed_crawl(
 
                 elapsed = round(time.time() - t0, 1)
                 if timed_out:
-                    partial_time_budget.append(uid)
+                    real_reason = f"{PARTIAL_TIME_BUDGET}: {elapsed}s elapsed (budget={eff_timeout or 0:.1f}s)"
+                elif live_sample and uid in PUBLIC_CATALOG_ENGINES and not child_summary:
+                    rc, real_reason = 1, "Missing structured crawler summary"
+                elif child_summary.get("status") == "maintenance_deferred":
+                    maintenance_deferred.append(uid)
                     per_univ_results[uid] = {
-                        "university_id": uid,
-                        "status": "PARTIAL_TIME_BUDGET",
-                        "crawled": int(child_summary.get("crawled") or 0),
-                        "synced": int(child_summary.get("synced") or 0),
-                        "reason": f"max_univ_seconds={round(eff_timeout or 0, 1)}s reached (incremental chunks preserved)",
-                        "elapsed_sec": elapsed,
-                        "fencing_token": fencing_lock.fencing_token if fencing_lock else None,
-                        "entry_fingerprint": entry_fp,
+                        "university_id": uid, "status": "NIGHT_MAINTENANCE",
+                        "crawled": 0, "synced": 0, "reason": f"Configured JST maintenance {window}",
                     }
-                    log_crawl_health(
-                        univ_id=uid,
-                        year=year,
-                        status="partial_time_budget",
-                        engine=u.get("engine", ""),
-                        error_summary=f"PARTIAL_TIME_BUDGET:{round(eff_timeout or 0, 1)}s",
-                        elapsed_sec=elapsed,
-                        runner_id=owner_id,
-                        entry_fingerprint=entry_fp,
-                        dry_run=dry_run or eff_r2_direct,
-                    )
-                    print(
-                        f"[PARTIAL_TIME_BUDGET] {uid} stopped at {elapsed}s "
-                        f"(budget={round(eff_timeout or 0, 1)}s); advancing to next university."
-                    )
-                elif rc == 0:
+                    continue
+                if rc == 0 and not timed_out and child_summary.get("status") != "failed":
                     completed.append(uid)
                     per_univ_results[uid] = {
                         "university_id": uid,
@@ -1125,6 +1155,9 @@ def run_distributed_crawl(
                         "elapsed_sec": elapsed,
                         "fencing_token": fencing_lock.fencing_token if fencing_lock else None,
                         "entry_fingerprint": entry_fp,
+                        "discovered": child_summary.get("discovered"),
+                        "site_reported_total": child_summary.get("site_reported_total"),
+                        "detail_completed": child_summary.get("detail_completed"),
                     }
                     if entry_fp:
                         log_crawl_health(
@@ -1167,6 +1200,8 @@ def run_distributed_crawl(
                             body_excerpt=tail_dump,
                             now_utc=datetime.now(timezone.utc),
                             empty_parse=(crawled_cnt == 0),
+                            maintenance_window_jst=u.get("maintenance_window_jst"),
+                            failure_category=PARTIAL_TIME_BUDGET if timed_out else None,
                         )
                         if not dry_run and not dom_path:
                             if f_cat in ("DOM_OR_PARSER_ZERO", "SESSION_OR_AUTH_EXPIRED"):
@@ -1201,6 +1236,8 @@ def run_distributed_crawl(
                         dom_path = save_failed_dom_snapshot(uid, tail_dump)
                         diag_entry["failed_dom_path"] = dom_path
                     diagnostic_entries.append(diag_entry)
+                    if diag_entry.get("category") == PARTIAL_TIME_BUDGET:
+                        partial_time_budget.append(uid)
 
                     per_univ_results[uid] = {
                         "university_id": uid,
@@ -1217,6 +1254,10 @@ def run_distributed_crawl(
                         "failed_dom_path": dom_path,
                         "auto_retried": auto_retried,
                         "elapsed_sec": elapsed,
+                        "discovered": child_summary.get("discovered"),
+                        "site_reported_total": child_summary.get("site_reported_total"),
+                        "detail_completed": child_summary.get("detail_completed"),
+                        "failure_categories": child_summary.get("failure_categories"),
                     }
                     log_crawl_health(
                         univ_id=uid,
@@ -1232,17 +1273,18 @@ def run_distributed_crawl(
                         runner_id=owner_id,
                         dry_run=dry_run or eff_r2_direct,
                     )
-                    register_retry_queue(
-                        uid,
-                        year=year,
-                        reason=real_reason,
-                        grade=u.get("grade", "B"),
-                        crawled=crawled_cnt,
-                        synced=synced_cnt,
-                        avg_detail_chars=avg_chars,
-                        http_status=http_st,
-                        failed_dom_path=dom_path,
-                    )
+                    if not dry_run:
+                        register_retry_queue(
+                            uid,
+                            year=year,
+                            reason=real_reason,
+                            grade=u.get("grade", "B"),
+                            crawled=crawled_cnt,
+                            synced=synced_cnt,
+                            avg_detail_chars=avg_chars,
+                            http_status=http_st,
+                            failed_dom_path=dom_path,
+                        )
             finally:
                 if fencing_lock is not None:
                     fencing_lock.release()
@@ -1285,6 +1327,7 @@ def run_distributed_crawl(
         "auth_wall_detected": auth_wall_detected,
         "geo_local_only": geo_local_only,
         "policy_excluded": policy_excluded,
+        "crawler_setup_pending": crawler_setup_pending,
         "deferred_next_run": deferred_next_run,
         "partial_time_budget": partial_time_budget,
         "skipped_locked": skipped_locked,
@@ -1294,7 +1337,8 @@ def run_distributed_crawl(
         "log_path": log_path,
     }
 
-    _atomic_json_dump(CHECKPOINT_PATH, summary)
+    if not dry_run:
+        _atomic_json_dump(CHECKPOINT_PATH, summary)
     _atomic_json_dump(log_path, summary)
 
     eff_shard_out = shard_output_path or (
@@ -1302,7 +1346,7 @@ def run_distributed_crawl(
     )
 
     autofix_emitted: Optional[Dict[str, Any]] = None
-    if diagnostic_entries:
+    if diagnostic_entries and not dry_run:
         run_tag = shard_label
         autofix_emitted = emit_autofix_outputs(
             diagnostic_entries,
@@ -1409,7 +1453,9 @@ def interactive_menu(args: argparse.Namespace) -> None:
 
 def run_self_test() -> None:
     univs = load_crawlable_universities()
-    assert len(univs) == 50, f"Expected all 50 universities crawlable, got {len(univs)}"
+    supported_ids = {u["id"] for u in univs}
+    assert len(supported_ids) == len(univs) == 55
+    assert not (supported_ids & permanently_excluded_ids())
 
     # Test 1: PC 2-way sharding AND LPT 4-Shard Matrix partitioning
     odd = filter_by_pc_shard(univs, "1")
@@ -1419,7 +1465,7 @@ def run_self_test() -> None:
 
     shards_4 = [partition_universities_lpt(univs, i, 4) for i in range(4)]
     union_4 = set().union(*({u["id"] for u in s} for s in shards_4))
-    assert len(union_4) == 50 and sum(len(s) for s in shards_4) == 50
+    assert union_4 == supported_ids and sum(len(s) for s in shards_4) == len(univs)
     shard_loads = [sum(estimate_university_weight(u) for u in s) for s in shards_4]
     assert max(shard_loads) - min(shard_loads) <= 450, f"LPT loads unbalanced: {shard_loads}"
 
@@ -1495,7 +1541,7 @@ def run_self_test() -> None:
     )
     assert timed_slow is True and rc_slow != 0
 
-    # Test 5: `--univs` + `--exclude tsukuba` (49 crawlable / 5 focused geo-blocked) + cloud_mode GEO_LOCAL_ONLY
+    # Test 5: Focused JP-IP selection and cloud GEO_LOCAL_ONLY guard
     filtered_geo = run_distributed_crawl(
         dry_run=True,
         cloud_mode=False,
@@ -1512,12 +1558,15 @@ def run_self_test() -> None:
     assert set(cloud_geo["geo_local_only"]) == {"waseda", "toyo", "kyushu", "tus", "kumamoto"}
     assert cloud_geo["completed"] == ["utokyo"] and cloud_geo["failed"] == []
 
+    blocked_targets = [{"id": uid, "name": uid, "grade": "A", "allows_auto_crawl": True}
+                       for uid in sorted(permanently_excluded_ids())]
     policy_res = run_distributed_crawl(
         dry_run=True,
         cloud_mode=True,
-        targets_override=[u for u in univs if u["id"] in ("omu", "keio", "tokai", "utokyo")],
+        univs_filter=[t["id"] for t in blocked_targets] + ["utokyo"],
+        targets_override=blocked_targets + [u for u in univs if u["id"] == "utokyo"],
     )
-    assert set(policy_res["policy_excluded"]) == {"omu", "keio", "tokai"}
+    assert set(policy_res["policy_excluded"]) == permanently_excluded_ids()
     assert policy_res["completed"] == ["utokyo"] and policy_res["failed"] == []
 
     # Test 6: [SUMMARY_JSON] child output parsing (never collapses into bare exit_code_1)
@@ -1529,19 +1578,27 @@ def run_self_test() -> None:
         rc=1,
     )
     assert csum["crawled"] == 13491 and creason == "avg_detail_chars_267_below_500"
+    masked_summary = _mask_crawler_output('[SUMMARY_JSON] {"count":12345678,"token":"private","error":"x@example.org"}')
+    cleaned = json.loads(masked_summary.split(" ", 1)[1])
+    assert cleaned == {"count": 12345678, "token": "[REDACTED]", "error": "[EMAIL_REDACTED]"}
+    for school in (u for u in univs if u["id"] in PUBLIC_CATALOG_ENGINES):
+        command = build_crawl_command(school, "2026", max_pages=1, dry_run=True)
+        assert os.path.basename(command[2]) == "public_catalog_sync.py"
+        assert command[command.index("--univ") + 1] == school["id"] and "--dry-run" in command
 
-    filtered_49 = [u for u in univs if u["id"] != "tsukuba"]
-    assert len(filtered_49) == 49
-
-    # Test 7: 2-Track Cloud R2-Direct partitioning (overseas=41, jp_only=5)
+    # Test 7: Track A includes pending setup; Track B is JP-IP only.
     tr_over = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="overseas")
-    assert len(tr_over["completed"]) == 41 and tr_over["failed"] == []
+    overseas = {u["id"] for u in univs if u["track"] == "track_a_overseas"}
+    pending = {u["id"] for u in univs if u["engine"] == PENDING_ENGINE}
+    assert len(overseas) == 49 and set(tr_over["completed"]) == overseas - pending
+    assert set(tr_over["crawler_setup_pending"]) == pending and tr_over["failed"] == []
     tr_jp = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only")
     assert set(tr_jp["completed"]) == {"kyushu", "waseda", "tus", "toyo", "kumamoto"}
 
     print(
         f"[SELF-TEST PASSED] v13.10 Launcher verified "
-        f"(50-Univ LPT 4-Shards={[len(s) for s in shards_4]}, PreFlight-Skip=OK, Lock+420MB=OK, UnivTimeout+Stream=OK, CloudGeo=OK, R2TrackAB=41+5)."
+        f"({len(univs)}-Univ LPT 4-Shards={[len(s) for s in shards_4]}, PreFlight-Skip=OK, "
+        f"Lock+420MB=OK, UnivTimeout+Stream=OK, CloudGeo=OK, R2TrackAB={len(overseas)}+{len(tr_jp['completed'])})."
     )
 
 
@@ -1573,6 +1630,7 @@ def main() -> None:
     parser.add_argument("--ignore-size-guard", action="store_true", help="Ignore 420 MB Postgres DB size pause guard")
     parser.add_argument("--auto-crawl", action="store_true", help="Run crawl non-interactively")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--fail-on-crawl-error", action="store_true", help="Exit nonzero after writing the shard report if any crawl failed")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
@@ -1606,6 +1664,8 @@ def main() -> None:
             allow_jp_ip=args.allow_jp_ip,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
+        if args.fail_on_crawl_error and summary["failed"]:
+            raise SystemExit(1)
         return
 
     interactive_menu(args)

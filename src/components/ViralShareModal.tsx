@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
 import {
   buildViralCardSpec,
+  VIRAL_CARD_IMAGE_SIZE,
   isIosDevice,
   renderViralCardDataUrl,
   renderViralCardDataUrlAsync,
@@ -97,7 +99,7 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
 
           {previewUrl ? (
             <div className="rounded-2xl overflow-hidden border border-[#E4E4E7] bg-[#FAFAFA]">
-              <img src={previewUrl} alt={spec.headline} className="w-full h-auto block select-none" />
+              <Image src={previewUrl} alt={spec.headline} {...VIRAL_CARD_IMAGE_SIZE} className="w-full h-auto block select-none" />
             </div>
           ) : (
             <div className="h-56 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11px] text-[#71717A]">

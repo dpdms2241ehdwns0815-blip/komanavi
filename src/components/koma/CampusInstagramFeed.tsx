@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import {
   CAMPUS_FEED_CATEGORIES,
   ICEBREAKER_PURPOSE_TAGS,
@@ -87,10 +88,12 @@ function KomaEditorialVisual({
         onDoubleClick={onDoubleTapSave}
         className="relative w-full aspect-[4/3] rounded-2xl border border-[#E4E4E7] bg-[#F4F4F5] overflow-hidden select-none"
       >
-        <img
+        <Image
           src={photos[safeIdx]}
           alt={post.caption.slice(0, 24) || 'キャンパス投稿'}
-          className={`w-full h-full object-cover transition-[filter,transform,opacity] ${filterCls}`}
+          fill
+          sizes="(min-width: 640px) 430px, 100vw"
+          className={`object-cover transition-[filter,transform,opacity] ${filterCls}`}
         />
         {photos.length > 1 && (
           <>
@@ -211,6 +214,25 @@ export function CampusInstagramFeed({
   const [requests, setRequests] = useState<CampusIcebreakerRequest[]>(() => loadIcebreakerRequests(userId));
 
   const [catFilter, setCatFilter] = useState<'すべて' | '保存済み' | CampusFeedCategory>('すべて');
+  const feedRef = useRef<HTMLDivElement>(null);
+  const [toolsHidden, setToolsHidden] = useState(false);
+  useEffect(() => {
+    const scroller = feedRef.current?.closest('[data-campus-feed-scroll]');
+    if (!scroller) return;
+    let anchor = scroller.scrollTop;
+    const onScroll = () => {
+      const position = scroller.scrollTop;
+      if (position <= 8) {
+        setToolsHidden(false);
+        anchor = position;
+      } else if (Math.abs(position - anchor) >= 20) {
+        setToolsHidden(position > anchor);
+        anchor = position;
+      }
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [activeSpotFilter, setActiveSpotFilter] = useState<string | null>(null);
@@ -628,9 +650,9 @@ export function CampusInstagramFeed({
   }, [posts, profileTarget, profileTab]);
 
   return (
-    <div className="pb-8 bg-[#FAFAFA] min-h-full">
+    <div ref={feedRef} className="pb-8 bg-[#FAFAFA] min-h-full">
       {/* Sticky KomaTomo Search, Post & Filter Bar (Opaque layer strictly above scrolled feed cards) */}
-      <div className="sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#E4E4E7] px-3.5 py-2.5 space-y-2 shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
+      <div className={`sticky top-0 z-30 bg-white border-b border-[#E4E4E7] px-3.5 py-2.5 space-y-2 transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${toolsHidden ? "-translate-y-full" : ""}`}>
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
@@ -775,7 +797,7 @@ export function CampusInstagramFeed({
             </div>
             <div className="text-[13px] font-bold text-[#111111]">該当する投稿がありません</div>
             <p className="text-[11px] text-[#71717A]">
-              右上の「＋ 投稿」からキャンパスの日常写真やカフェ・勉強風景を気軽にシェアしてみましょう。
+              ＋ 投稿から写真をシェアできます。
             </p>
           </div>
         ) : (
@@ -1030,7 +1052,7 @@ export function CampusInstagramFeed({
                     <div className="grid grid-cols-4 gap-2">
                       {newPhotos.map((src, i) => (
                         <div key={i} className="relative aspect-square rounded-xl overflow-hidden border border-[#E4E4E7]">
-                          <img src={src} alt="" className={`w-full h-full object-cover ${FILTER_CSS[newFilter]}`} />
+                          <Image src={src} alt="" fill sizes="100px" className={`object-cover ${FILTER_CSS[newFilter]}`} />
                           <button
                             type="button"
                             onClick={() => setNewPhotos((prev) => prev.filter((_, idx) => idx !== i))}
@@ -1373,10 +1395,12 @@ export function CampusInstagramFeed({
                           className="aspect-square rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] overflow-hidden relative"
                         >
                           {thumb ? (
-                            <img
+                            <Image
                               src={thumb}
                               alt=""
-                              className={`w-full h-full object-cover ${FILTER_CSS[gp.filterPreset ?? 'none']}`}
+                              fill
+                              sizes="(min-width: 640px) 185px, 50vw"
+                              className={`object-cover ${FILTER_CSS[gp.filterPreset ?? 'none']}`}
                             />
                           ) : (
                             <div className="w-full h-full p-2 flex flex-col items-center justify-center text-center bg-[#FAFAFA]">

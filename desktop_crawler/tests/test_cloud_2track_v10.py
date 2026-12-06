@@ -4,6 +4,7 @@ Unit tests for 2-Track Cloud R2-Direct Operations & JP_PROXY_URL / Crawler Fixes
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import unittest
@@ -39,6 +40,7 @@ class TestCloud2TrackV10(unittest.TestCase):
 
     def test_launcher_2track_split_and_r2_direct_bypass(self) -> None:
         import komanavi_launcher as kl  # type: ignore
+        from lib.university_registry import registered_universities
 
         def _boom_rpc(*_a, **_kw):
             raise AssertionError("Supabase RPC must NOT be called when r2_direct=True")
@@ -47,36 +49,71 @@ class TestCloud2TrackV10(unittest.TestCase):
             res_a = kl.run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="overseas", rpc_fn=_boom_rpc)
             res_b = kl.run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only", rpc_fn=_boom_rpc)
 
-        self.assertEqual(len(res_a["completed"]), 41)
+        schools = registered_universities()
+        self.assertEqual(set(res_a["completed"]), {u["id"] for u in schools if u["track"] == "track_a_overseas"})
         self.assertEqual(res_a["failed"], [])
-        self.assertEqual(set(res_b["completed"]), {"kyushu", "waseda", "tus", "toyo", "kumamoto"})
+        self.assertEqual(set(res_b["completed"]), {u["id"] for u in schools if u["track"] == "track_b_jp_ip"})
         self.assertEqual(res_b["failed"], [])
+
+    def test_registry_integrity_and_balanced_ten_shards(self) -> None:
+        import komanavi_launcher as kl
+        from lib.university_registry import MASTER_MANIFEST_PATH, REGISTRY_PATH, permanently_excluded_ids
+
+        master = json.loads(MASTER_MANIFEST_PATH.read_text(encoding="utf-8"))
+        compatible = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(master, compatible)
+        schools = {school["id"]: school for school in master["universities"]}
+        self.assertEqual(len(schools), len(master["universities"]))
+        self.assertEqual(len(schools), 55)
+        self.assertEqual(len({school["db_id"] for school in schools.values()}), 55)
+        excluded = {"keio", "omu", "tokai", "kanagawa", "kansaigaidai", "dokkyo", "nodai", "saitama"}
+        self.assertEqual(permanently_excluded_ids(), excluded)
+        self.assertTrue(excluded.isdisjoint(set(schools) | {u["db_id"] for u in schools.values()}))
+        overseas = [u for u in schools.values() if u["track"] == "track_a_overseas"]
+        self.assertEqual(master["summary"]["track_a_overseas"], len(overseas))
+        self.assertEqual([u["id"] for u in schools.values() if u["track"] == "tier0_csv"], ["tsukuba"])
+        self.assertEqual({u["id"] for u in schools.values() if u["track"] == "track_b_jp_ip"},
+                         {"kyushu", "waseda", "tus", "toyo", "kumamoto"})
+        shards = [kl.partition_universities_lpt(overseas, i, 10) for i in range(10)]
+        self.assertEqual(sorted(map(len, shards)), [4] + [5] * 9)
+        self.assertCountEqual([u["id"] for shard in shards for u in shard], [u["id"] for u in overseas])
 
     def test_workflow_yaml_valid_and_has_two_tracks(self) -> None:
         repo = resolve_studio_paths().workspace_root
-        wf = (repo / ".github" / "workflows" / "v12_autonomous_ops.yml").read_text(encoding="utf-8")
-        for cron_expr in ("30 0 1 3 *", "30 0 20 3 *", "30 0 10 4 *", "30 0 5 9 *"):
+        wf = (repo / ".github" / "workflows" / "komanavi_v2_55univ_factory.yml").read_text(encoding="utf-8")
+        for cron_expr in ("30 0 1,20 3 *", "30 0 10 4 *", "30 0 5 9 *"):
             self.assertIn(cron_expr, wf)
-        self.assertNotIn("0 1 * * 0,3", wf)
-        self.assertIn("track_a_overseas:", wf)
-        self.assertIn("track_b_jp_proxy:", wf)
-        self.assertNotIn("track_b_jp_tokyo:", wf)
+        for identifier in ("track_a_overseas_10shard", "tier0_tsukuba_csv", "track_b_jp_proxy",
+                           "consolidate_and_audit", "auto_heal_tier1_api", "escalate_to_antigravity"):
+            self.assertIn(f"  {identifier}:", wf)
+        self.assertIn(f"shard: {list(range(10))}", wf)
+        self.assertIn("--shard-total 10 --max-runtime-minutes 150", wf)
+        self.assertIn("github.event_name == 'workflow_dispatch' && needs.prepare.outputs.run_track_b_proxy == 'true'", wf)
+        self.assertIn("needs: [prepare, track_a_overseas_10shard, tier0_tsukuba_csv, track_b_jp_proxy]", wf)
+        self.assertIn("concurrency:\n  group: komanavi-r2-direct-crawl", wf)
         self.assertNotIn("self-hosted", wf)
-        self.assertIn("shard: [0, 1, 2, 3, 4, 5, 6, 7]", wf)
-        self.assertIn("JP_PROXY_URL", wf)
-        self.assertIn("--rebuild-manifest", wf)
-        self.assertIn("github.event_name == 'workflow_dispatch'", wf)
-        self.assertIn('if [ "$EVENT_NAME" != "workflow_dispatch" ]; then', wf)
-        self.assertIn("needs: [prepare, track_a_overseas, track_b_jp_proxy]", wf)
-        self.assertIn("merged-autofix-payload", wf)
-        self.assertIn("auto_heal_pr:", wf)
-        self.assertIn("needs.consolidate_r2_manifest.outputs.has_eligible_fixes == 'true'", wf)
-        self.assertIn("pull-requests: write", wf)
-        self.assertIn("contents: write", wf)
+
+        old_wf = (repo / ".github" / "workflows" / "v12_autonomous_ops.yml").read_text(encoding="utf-8")
+        self.assertNotIn("schedule:", old_wf)
+        self.assertIn("uses: ./.github/workflows/komanavi_v2_55univ_factory.yml", old_wf)
 
         legacy_wf = (repo / ".github" / "workflows" / "weekly_syllabus_sync.yml").read_text(encoding="utf-8")
         self.assertNotIn("schedule:", legacy_wf)
         self.assertIn("workflow_dispatch:", legacy_wf)
+
+    def test_dispatch_inputs_and_proxy_gating(self) -> None:
+        from komanavi_v2_factory import prepare
+
+        manual = {"FACTORY_HAS_R2": "true", "GITHUB_EVENT_NAME": "workflow_dispatch"}
+        self.assertFalse(prepare(manual)["run_track_b_proxy"])
+        self.assertTrue(prepare({**manual, "FACTORY_HAS_PROXY": "true"})["run_track_b_proxy"])
+        self.assertFalse(prepare({**manual, "FACTORY_HAS_PROXY": "true", "GITHUB_EVENT_NAME": "schedule"})["run_track_b_proxy"])
+        self.assertFalse(prepare({**manual, "FACTORY_HAS_PROXY": "true", "FACTORY_TRACK_B_MODE": "skip"})["run_track_b_proxy"])
+        self.assertEqual(prepare({**manual, "FACTORY_TARGETS": "  AOGAKU,tufs,aoyama "})["target_univs"], "aoyama,tufs")
+        with self.assertRaises(ValueError):
+            prepare({**manual, "FACTORY_TARGETS": "utokyo\nsecond_output=1"})
+        with self.assertRaises(ValueError):
+            prepare({**manual, "FACTORY_TARGETS": "keio"})
 
     def test_proxy_bandwidth_guard_blocks_images_fonts_and_css(self) -> None:
         from types import SimpleNamespace

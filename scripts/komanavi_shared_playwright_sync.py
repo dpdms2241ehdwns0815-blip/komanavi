@@ -34,7 +34,6 @@ if SCRIPT_DIR not in sys.path:
 
 import komanavi_hybrid_sync as hybrid
 
-REGISTRY_PATH = os.path.join(SCRIPT_DIR, "komanavi_verified_urls_50.json")
 CHECKPOINT_PATH = os.path.join(os.path.dirname(SCRIPT_DIR), "data", "grade_b_checkpoint.json")
 BLOCKED_RESOURCE_TYPES = {"image", "media", "font"}
 _DAY_MAP = {"月": 0, "火": 1, "水": 2, "木": 3, "金": 4, "土": 5, "日": 6}
@@ -69,12 +68,12 @@ def mark_done(uid: str, path: str = CHECKPOINT_PATH) -> None:
 
 
 def load_grade_b_registry() -> Dict[str, Dict[str, Any]]:
-    with open(REGISTRY_PATH, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    from lib.university_registry import PENDING_ENGINE, registered_universities
+
     return {
         u["id"]: u
-        for u in data["universities"]
-        if u["grade"] == "B" and u["id"] != "ritsumeikan" and u.get("allows_auto_crawl")
+        for u in registered_universities()
+        if u["grade"] == "B" and u["id"] != "ritsumeikan" and u["allows_auto_crawl"] and u["engine"] != PENDING_ENGINE
     }
 
 

@@ -69,7 +69,9 @@ from lib.failure_guard import (  # noqa: E402
     FailureGuard,
     get_active_failure_guard,
     mask_sensitive_text,
+    sanitize_url_for_log,
 )
+from lib.completeness_oracle import CompletenessOracle, PARTIAL_TIME_BUDGET, parse_site_reported_total  # noqa: E402
 
 REGISTRY_PATH = os.path.join(SCRIPTS_DIR, "komanavi_verified_urls_50.json")
 RETRY_QUEUE_PS1_PATH = os.path.join(REPO_ROOT, "data", "retry_queue.ps1")
@@ -703,9 +705,9 @@ def log_crawl_health(
         "synced_count": int(synced_count),
         "avg_detail_chars": int(avg_detail_chars),
         "http_status": http_status,
-        "final_url": (final_url or "")[:500] or None,
-        "error_summary": (error_summary or "")[:500] or None,
-        "body_snippet": mask_personal_contacts((body_snippet or "")[:500]) or None,
+        "final_url": sanitize_url_for_log(final_url)[:500] or None,
+        "error_summary": mask_sensitive_text(error_summary or "")[:500] or None,
+        "body_snippet": mask_sensitive_text(mask_personal_contacts(body_snippet or ""))[:500] or None,
         "elapsed_sec": round(float(elapsed_sec), 2),
         "runner_id": runner_id or f"{socket.gethostname()}:{os.getpid()}",
     }
@@ -1596,7 +1598,7 @@ def push_course_to_active_flusher(course: Dict[str, Any]) -> Optional[Dict[str, 
     if flusher is None or flusher.dry_run:
         return None
     txt_len = len(str(course.get("raw_syllabus_text") or "").strip())
-    if flusher.univ_id.lower() not in QUALITY_GATE_EXEMPT_UNIVS and txt_len < MIN_AVG_DETAIL_CHARS:
+    if flusher.univ_id.lower() not in QUALITY_GATE_EXEMPT_UNIVS and txt_len < 150:
         return None
     return flusher.add(course)
 
@@ -1623,6 +1625,7 @@ class CrawlResult:
     failed_dom_html: str = ""
     failed_dom_path: Optional[str] = None
     failure_report: Optional[Dict[str, Any]] = None
+    completeness: Optional[Dict[str, Any]] = None
 
 
 def finalize_crawl_result(
@@ -1632,6 +1635,9 @@ def finalize_crawl_result(
     retry_ps1_path: str = RETRY_QUEUE_PS1_PATH,
     retry_json_path: str = RETRY_QUEUE_JSON_PATH,
     failed_dom_dir: str = FAILED_DOM_DIR,
+    listing_guard: Optional[FailureGuard] = None,
+    quality_courses: Optional[List[Dict[str, Any]]] = None,
+    write_retry_queue: bool = True,
 ) -> CrawlResult:
     """
     Enforces:
@@ -1639,14 +1645,40 @@ def finalize_crawl_result(
         saves <=20KB DOM snapshot (`data/failed_dom/<univ_id>.html`), logs `failed`, and queues retry.
       - Quality gate: avg detail chars < min_avg_detail_chars (default 500, except keio/tokai) -> failed.
     """
+    if listing_guard is not None:
+        codes = {str(c["course_code"]) for c in result.courses if c.get("course_code")}
+        details = {str(c["course_code"]) for c in result.courses if c.get("course_code")
+                   and len(str(c.get("raw_syllabus_text") or "")) >= 500}
+        coverage = CompletenessOracle().evaluate(
+            result.univ_id, result.year, grade, discovered=len(codes), crawled=len(codes),
+            detail_completed=len(details), site_reported_total=listing_guard.site_reported_total,
+            timed_out=listing_guard.last_category == PARTIAL_TIME_BUDGET,
+            bounded_sample=dry_run,
+        )
+        result.completeness = coverage.to_summary()
+        if coverage.failure_categories and result.status == "ok":
+            evidence = listing_guard.list_evidence
+            try:
+                result.error_summary = listing_guard.record_failure(
+                    url=str(evidence.get("url") or result.final_url), method=str(evidence.get("method") or "GET"),
+                    raw_html=str(evidence.get("raw_html") or result.failed_dom_html),
+                    http_status=result.http_status, parameters=evidence.get("parameters"),
+                    failure_category=coverage.failure_categories[0],
+                )
+            except CircuitBreakerTripped as exc:
+                result.error_summary = exc.category
+            result.status = "failed"
+            result.failure_report = listing_guard.to_diagnostic_entry()
+            result.failed_dom_path = result.failure_report.get("failed_dom_path")
+
     passed, avg_chars, gate_reason = evaluate_quality_gate(
         result.univ_id,
-        result.courses,
+        result.courses if quality_courses is None else quality_courses,
         min_avg_chars=result.min_avg_detail_chars,
     )
     result.avg_detail_chars = avg_chars
 
-    if not passed:
+    if not passed or result.status == "failed":
         result.status = "failed"
         result.error_summary = mask_sensitive_text(result.error_summary or gate_reason)
         snippet = mask_sensitive_text(mask_personal_contacts((result.body_snippet or "")[:500]))
@@ -1679,19 +1711,20 @@ def finalize_crawl_result(
             elapsed_sec=result.elapsed_sec,
             dry_run=dry_run,
         )
-        register_retry_queue(
-            univ_id=result.univ_id,
-            year=result.year,
-            reason=result.error_summary,
-            grade=grade,
-            ps1_path=retry_ps1_path,
-            json_path=retry_json_path,
-            crawled=len(result.courses),
-            synced=0,
-            avg_detail_chars=avg_chars,
-            http_status=result.http_status,
-            failed_dom_path=saved_dom,
-        )
+        if write_retry_queue:
+            register_retry_queue(
+                univ_id=result.univ_id,
+                year=result.year,
+                reason=result.error_summary,
+                grade=grade,
+                ps1_path=retry_ps1_path,
+                json_path=retry_json_path,
+                crawled=len(result.courses),
+                synced=0,
+                avg_detail_chars=avg_chars,
+                http_status=result.http_status,
+                failed_dom_path=saved_dom,
+            )
     else:
         result.status = "ok"
         if not dry_run:
@@ -1845,6 +1878,19 @@ class SessionHttpEngine:
             if jp_px:
                 self.session.proxies.update({"http": jp_px, "https": jp_px})
 
+    def fork(self) -> "SessionHttpEngine":
+        """Use an independent requests session for one detail worker."""
+        worker = SessionHttpEngine(
+            timeout_sec=self.timeout_sec, request_timeout=self.request_timeout,
+            delay_sec=self.delay_sec, extra_allowed_domains=self.extra_allowed_domains,
+            max_redirects=self.max_redirects,
+        )
+        if self.session is not None and worker.session is not None:
+            worker.session.headers.update(self.session.headers)
+            worker.session.cookies.update(self.session.cookies)
+            worker.session.proxies.update(self.session.proxies)
+        return worker
+
     def fetch(
         self,
         url: str,
@@ -1853,6 +1899,7 @@ class SessionHttpEngine:
         data: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
         deadline: Optional[CrawlDeadline] = None,
+        list_total_is_global: Optional[bool] = None,
     ) -> Tuple[int, str, str, str]:
         """
         SSRF-safe HTTP request with manual redirect validation.
@@ -1919,6 +1966,10 @@ class SessionHttpEngine:
                 header_cs = m.group(1)
 
             decoded, enc = decode_jp_bytes(resp.content, header_charset=header_cs)
+            guard = get_active_failure_guard()
+            if guard is not None and list_total_is_global is not None and resp.status_code == 200:
+                guard.observe_list_page(decoded, resp.url, method=method, params={**(params or {}), **(data or {})},
+                                        global_total=list_total_is_global)
             return resp.status_code, current_url, decoded, enc
 
         raise RuntimeError(f"Exceeded max redirects ({self.max_redirects}) for {url}")
@@ -1965,6 +2016,8 @@ class SessionHttpEngine:
                     )
                     break
 
+                if guard.pages_seen == 0:
+                    fg.observe_list_page(html, final_url)
                 page_courses, next_url = parse_page_fn(html, final_url)
                 codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
 
@@ -2028,7 +2081,7 @@ class SessionHttpEngine:
                 failed_dom_path=rep.get("failed_dom_path"),
                 failure_report=rep,
             )
-            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
         if cb_tripped is not None:
             rep = cb_tripped.report
@@ -2048,7 +2101,7 @@ class SessionHttpEngine:
                 failed_dom_path=rep.get("failed_dom_path"),
                 failure_report=rep,
             )
-            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
         res = CrawlResult(
             univ_id=univ_id,
@@ -2064,7 +2117,7 @@ class SessionHttpEngine:
             stop_reason=guard.stop_reason,
             failure_report=fg.to_diagnostic_entry() if fg.failed > 0 else None,
         )
-        return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+        return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
 
 # ---------------------------------------------------------------------------
@@ -2179,6 +2232,8 @@ class CampusSquareEngine(SessionHttpEngine):
                     )
                     break
 
+                if guard.pages_seen == 0:
+                    fg.observe_list_page(html, final_url, method="POST", params=next_payload)
                 page_courses, next_step = parse_page_fn(html, final_url)
                 codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
                 if not codes and guard.pages_seen == 0:
@@ -2241,7 +2296,7 @@ class CampusSquareEngine(SessionHttpEngine):
                 failed_dom_path=rep.get("failed_dom_path"),
                 failure_report=rep,
             )
-            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
         if cb_tripped is not None:
             rep = cb_tripped.report
@@ -2261,7 +2316,7 @@ class CampusSquareEngine(SessionHttpEngine):
                 failed_dom_path=rep.get("failed_dom_path"),
                 failure_report=rep,
             )
-            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
         res = CrawlResult(
             univ_id=univ_id,
@@ -2277,7 +2332,7 @@ class CampusSquareEngine(SessionHttpEngine):
             stop_reason=guard.stop_reason,
             failure_report=fg.to_diagnostic_entry() if fg.failed > 0 else None,
         )
-        return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+        return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
 
 # ---------------------------------------------------------------------------
@@ -2377,6 +2432,8 @@ class AspNetWebFormsEngine(SessionHttpEngine):
                     )
                     break
 
+                if guard.pages_seen == 0:
+                    fg.observe_list_page(html, final_url, method="POST", params=payload)
                 page_courses, next_postback = parse_page_fn(html, final_url)
                 codes = [str(c.get("course_code", "")).strip() for c in page_courses if str(c.get("course_code", "")).strip()]
                 if not codes and guard.pages_seen == 0:
@@ -2442,7 +2499,7 @@ class AspNetWebFormsEngine(SessionHttpEngine):
                 failed_dom_path=rep.get("failed_dom_path"),
                 failure_report=rep,
             )
-            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
         if cb_tripped is not None:
             rep = cb_tripped.report
@@ -2462,7 +2519,7 @@ class AspNetWebFormsEngine(SessionHttpEngine):
                 failed_dom_path=rep.get("failed_dom_path"),
                 failure_report=rep,
             )
-            return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+            return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
         res = CrawlResult(
             univ_id=univ_id,
@@ -2478,7 +2535,7 @@ class AspNetWebFormsEngine(SessionHttpEngine):
             stop_reason=guard.stop_reason,
             failure_report=fg.to_diagnostic_entry() if fg.failed > 0 else None,
         )
-        return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+        return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
 
 # ---------------------------------------------------------------------------
@@ -2629,6 +2686,8 @@ class PlaywrightFormEngine:
                     try:
                         last_body = (page.inner_text("body") or "")[:500]
                         last_html = (page.content() or "")[:20480]
+                        if not fg.list_evidence:
+                            fg.observe_list_page(last_html, last_url)
                     except Exception:
                         last_body = ""
                     if not courses:
@@ -2685,7 +2744,7 @@ class PlaywrightFormEngine:
             failed_dom_path=rep.get("failed_dom_path") if isinstance(rep, dict) else None,
             failure_report=rep,
         )
-        return finalize_crawl_result(res, grade=grade, dry_run=dry_run)
+        return finalize_crawl_result(res, grade=grade, dry_run=dry_run, listing_guard=fg)
 
 
 # ---------------------------------------------------------------------------
@@ -2698,10 +2757,6 @@ _DYNAMIC_TOKEN_INPUT_RE = re.compile(
 _DYNAMIC_URL_SESSION_RE = re.compile(r"(?:;jsessionid=[A-Za-z0-9_\-.!]+|[?&](?:PHPSESSID|_flowExecutionKey)=[^&\"'>\s]+)", re.IGNORECASE)
 _DYNAMIC_TIMESTAMP_RE = re.compile(
     r"\b20\d{2}[/\-.年]\s*\d{1,2}[/\-.月]\s*\d{1,2}日?\s+\d{1,2}:\d{2}(?::\d{2})?\b|\b20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+\-]\d{2}:?\d{2})?\b"
-)
-_TOTAL_HIT_COUNT_RE = re.compile(
-    r"(?:検索結果|該当件数|総件数|全)\s*[:：]?\s*([0-9,，]+)\s*件|([0-9,，]+)\s*件(?:中|が該当)",
-    re.IGNORECASE,
 )
 _UPDATED_HEADER_RE = re.compile(
     r"(?:最終更新日|更新日|データ更新日|Last\s*Updated)\s*[:：]?\s*([0-9]{4}[/\-.年][0-9]{1,2}[/\-.月][0-9]{1,2}日?)",
@@ -2766,12 +2821,7 @@ def compute_preflight_entry_fingerprint(html_text: str) -> Dict[str, Any]:
 
     form_hash = hashlib.sha256(form_struct.encode("utf-8")).hexdigest()[:24]
 
-    total_hit_count: Optional[int] = None
-    m_hits = _TOTAL_HIT_COUNT_RE.search(norm_html)
-    if m_hits:
-        raw_num = (m_hits.group(1) or m_hits.group(2) or "").replace(",", "").replace("，", "")
-        if raw_num.isdigit():
-            total_hit_count = int(raw_num)
+    total_hit_count = parse_site_reported_total(norm_html)
 
     header_updated_date = ""
     m_upd = _UPDATED_HEADER_RE.search(norm_html)

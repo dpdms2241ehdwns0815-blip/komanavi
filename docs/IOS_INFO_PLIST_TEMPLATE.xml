@@ -3,6 +3,8 @@
 <dict>
   <key>NSCameraUsageDescription</key>
   <string>時間割の自動読取やプロフィール写真撮影のためカメラを使用します。</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>コマ友のボイス自己紹介を録音するためにマイクを使用します。</string>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>時間割画像やプロフィール写真の選択のため写真ライブラリを使用します。</string>
   <key>NSLocationWhenInUseUsageDescription</key>

@@ -1,5 +1,5 @@
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
-import { normalizeUniversityCatalogId } from '@/data/universities';
+import { getSupportedUniversity } from '@/data/universities';
 import { normalizeCourseSearchText } from '@/lib/textNormalize';
 import type { CourseCategory, CourseUserReview, TimetableCourse } from '@/types/komanavi';
 
@@ -401,14 +401,12 @@ export function findCatalogEntryForCourse(
   course: Pick<TimetableCourse, 'courseCode' | 'name' | 'prof'>,
   universityName?: string
 ): CourseCatalogItem | null {
-  const targetUniId = universityName ? normalizeUniversityCatalogId(universityName) : '';
-  const uniFiltered = targetUniId
-    ? catalog.filter((c) => {
-        const cUni = normalizeUniversityCatalogId(c.universityId ?? c.universityName ?? '');
-        return cUni === targetUniId || c.universityName === universityName;
-      })
-    : [];
-  const searchPool = uniFiltered.length > 0 ? [...uniFiltered, ...catalog] : catalog;
+  const university = universityName ? getSupportedUniversity(universityName) : undefined;
+  if (universityName && !university) return null;
+  const searchPool = catalog.filter((c) => {
+    const courseUniversity = getSupportedUniversity(c.universityId || c.universityName);
+    return courseUniversity && (!university || courseUniversity.id === university.id);
+  });
 
   if (course.courseCode) {
     const codeNorm = course.courseCode.trim().toUpperCase();

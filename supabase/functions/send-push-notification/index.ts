@@ -28,7 +28,7 @@ function encodeJsonBase64Url(obj: Record<string, unknown>): string {
   return toBase64Url(new TextEncoder().encode(JSON.stringify(obj)));
 }
 
-function pemToPkcs8Bytes(pem: string): Uint8Array {
+function pemToPkcs8Bytes(pem: string): Uint8Array<ArrayBuffer> {
   const b64 = pem
     .replace(/\\n/g, '\n')
     .replace(/-----BEGIN PRIVATE KEY-----/g, '')
@@ -77,6 +77,7 @@ async function getFcmV1AccessToken(sa: FirebaseServiceAccount): Promise<string> 
 
   const tokenRes = await fetch(tokenUri, {
     method: 'POST',
+    signal: AbortSignal.timeout(10_000),
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -84,7 +85,7 @@ async function getFcmV1AccessToken(sa: FirebaseServiceAccount): Promise<string> 
     }),
   });
   if (!tokenRes.ok) {
-    throw new Error(`OAuth2 token exchange failed (${tokenRes.status}): ${(await tokenRes.text()).slice(0, 300)}`);
+    throw new Error(`OAuth2 token exchange failed (${tokenRes.status})`);
   }
   const tokenJson = (await tokenRes.json()) as { access_token?: string; expires_in?: number };
   if (!tokenJson.access_token) {
@@ -132,10 +133,14 @@ Deno.serve(async (req) => {
     const fcmServerKey = Deno.env.get('FCM_SERVER_KEY') ?? '';
 
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
-    const { data: tokens } = await admin
+    const { data: tokens, error: tokenError } = await admin
       .from('push_tokens')
       .select('platform, token, asiato_enabled, first_period_enabled, dm_enabled')
       .eq('user_id', targetUserId);
+    if (tokenError) {
+      console.error('send-push-notification: token lookup failed', tokenError.code);
+      return jsonResponse({ ok: false, error: 'PUSH_TOKEN_LOOKUP_FAILED' }, 503);
+    }
 
     const eligible = (tokens ?? []).filter((row) => {
       if (kind === 'asiato') return Boolean(row.asiato_enabled);
@@ -158,10 +163,11 @@ Deno.serve(async (req) => {
       const accessToken = await getFcmV1AccessToken(sa);
       const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`;
 
-      await Promise.all(
+      const results = await Promise.allSettled(
         eligible.map(async (item) => {
           const res = await fetch(endpoint, {
             method: 'POST',
+            signal: AbortSignal.timeout(10_000),
             headers: {
               Authorization: `Bearer ${accessToken}`,
               'Content-Type': 'application/json',
@@ -183,12 +189,16 @@ Deno.serve(async (req) => {
           }
         })
       );
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') errors.push(`${eligible[index].platform}:NETWORK_ERROR`);
+      });
     } else if (fcmServerKey) {
       mode = 'fcm_legacy';
-      await Promise.all(
+      const results = await Promise.allSettled(
         eligible.map(async (item) => {
           const res = await fetch('https://fcm.googleapis.com/fcm/send', {
             method: 'POST',
+            signal: AbortSignal.timeout(10_000),
             headers: {
               Authorization: `key=${fcmServerKey}`,
               'Content-Type': 'application/json',
@@ -206,6 +216,11 @@ Deno.serve(async (req) => {
           }
         })
       );
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') errors.push(`${eligible[index].platform}:NETWORK_ERROR`);
+      });
+    } else {
+      return jsonResponse({ ok: false, mode, sent, eligible: eligible.length, error: 'PUSH_PROVIDER_UNAVAILABLE' }, 503);
     }
 
     return jsonResponse(
@@ -213,6 +228,7 @@ Deno.serve(async (req) => {
       200
     );
   } catch (err) {
-    return jsonResponse({ ok: false, error: String(err) }, 500);
+    console.error('send-push-notification: request handling failed', err instanceof Error ? err.name : 'UnknownError');
+    return jsonResponse({ ok: false, error: 'PUSH_DELIVERY_FAILED' }, 500);
   }
 });

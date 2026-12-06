@@ -8,12 +8,22 @@
  * - Strictly isolates per-university records & NEVER touches `R2_BUCKET_RAW`
  */
 
+import universityManifest from '../../../data/univ_v2_55_manifest.json' with { type: 'json' };
+import type { CourseCatalogItem } from '../../data/courseCatalog';
+
+const blockedIds = new Set(universityManifest.permanently_excluded_univs);
+const catalogUniversities = universityManifest.universities.filter(
+  (u) => !blockedIds.has(u.id) && !blockedIds.has(u.db_id)
+);
+
 export interface CatalogManifestUniEntry {
   id: string;
   name?: string;
   sha256: string;
-  url: string;
+  url?: string;
+  file?: string;
   courseCount?: number;
+  count?: number;
   updatedAt?: string;
   gzipped?: boolean;
 }
@@ -50,7 +60,7 @@ export function decideCatalogSyncAction(params: {
   cached: Pick<CachedUniversityCatalog, 'sha256'> | null;
   manifestEntry: CatalogManifestUniEntry | null;
 }): CatalogSyncDecision {
-  if (!params.manifestEntry || !params.manifestEntry.url) {
+  if (!params.manifestEntry || !(params.manifestEntry.file || params.manifestEntry.url)) {
     return 'fallback-local';
   }
   if (
@@ -69,6 +79,63 @@ export function resolveCatalogUrl(baseUrl: string, entryUrl: string): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const cleanPath = entryUrl.replace(/^\/+/, '');
   return `${cleanBase}/${cleanPath}`;
+}
+
+/** The academic year changes for the March catalogue release in Japan. */
+export function getCatalogAcademicYear(now = new Date()): number {
+  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  return jst.getUTCFullYear() - (jst.getUTCMonth() < 2 ? 1 : 0);
+}
+
+function toPublicCatalogCourse(
+  value: unknown,
+  university: (typeof catalogUniversities)[number],
+  academicYear?: number
+): CourseCatalogItem | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  const code = row.code ?? row.courseCode;
+  if (typeof code !== 'string' || !code.trim() || typeof row.title !== 'string' || !row.title.trim()) return null;
+  if (row.university_id != null && row.university_id !== university.db_id && row.university_id !== university.id) return null;
+  if (row.universityId != null && row.universityId !== university.db_id && row.universityId !== university.id) return null;
+  if (row.universityName != null && row.universityName !== university.name) return null;
+
+  const schedule = /^([月火水木金土])\s*([1-7])(?:限)?$/.exec(String(row.day_period ?? ''));
+  const day = schedule ? '月火水木金土'.indexOf(schedule[1]) : row.day;
+  const period = schedule ? Number(schedule[2]) : row.period;
+  const professor = typeof row.professor === 'string' ? row.professor : '担当教員未設定';
+  const syllabus = row.syllabus_url ?? row.syllabusUrl;
+  const tags = row.ai_summary_tags ?? row.tags;
+  return {
+    id: typeof row.id === 'string' ? row.id : undefined,
+    universityId: university.db_id,
+    universityName: university.name,
+    academicYear: academicYear === undefined ? undefined : String(academicYear),
+    courseCode: code,
+    title: row.title,
+    professor,
+    day: typeof day === 'number' && Number.isInteger(day) && day >= 0 && day <= 5 ? day : -1,
+    period: typeof period === 'number' && Number.isInteger(period) && period >= 1 && period <= 7 ? period : 0,
+    credits: typeof row.credits === 'number' && Number.isFinite(row.credits) ? row.credits : 0,
+    campus: typeof row.campus === 'string' ? row.campus : '',
+    room: typeof row.room === 'string' ? row.room : '',
+    syllabusUrl: typeof syllabus === 'string' && /^https?:\/\//i.test(syllabus) ? syllabus : university.url,
+    category: '専門選択',
+    evalBreakdown: '',
+    examInfo: '',
+    tags: Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === 'string') : [],
+    summary: { jp: '', en: '' },
+    sampleReview: '',
+    overallRating: 0,
+    easinessRating: 0,
+    fulfillmentRating: 0,
+    workloadRating: 0,
+    attendancePolicy: '',
+    aiStudyTips: [],
+    lastAiSyncedAt: '',
+    copyrightSafeNotice: '公開シラバスの科目情報',
+    userReviews: [],
+  };
 }
 
 /**
@@ -178,10 +245,13 @@ export interface SyncCatalogResult<TCourse = Record<string, unknown>> {
 export async function syncUniversityCatalogFromR2<TCourse = Record<string, unknown>>(params: {
   uniId: string;
   universityName: string;
+  academicYear?: number;
   r2CatalogBaseUrl?: string;
   backend?: CatalogStoreBackend;
   fetcher?: typeof fetch;
 }): Promise<SyncCatalogResult<TCourse>> {
+  const university = catalogUniversities.find((u) => u.db_id === params.uniId || u.id === params.uniId);
+  if (!university || university.name !== params.universityName) return { status: 'not-configured', record: null };
   const baseUrl = (
     params.r2CatalogBaseUrl ??
     (typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_R2_PUBLIC_CATALOG_URL : '') ??
@@ -190,7 +260,8 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
   const backend = params.backend ?? createIndexedDbCatalogBackend();
   const fetcher = params.fetcher ?? fetch;
 
-  const cached = (await backend.get(params.uniId)) as CachedUniversityCatalog<TCourse> | null;
+  const stored = (await backend.get(university.db_id)) as CachedUniversityCatalog<TCourse> | null;
+  const cached = stored?.universityName === university.name ? stored : null;
 
   if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) {
     return cached
@@ -199,16 +270,19 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
   }
 
   try {
-    const manifestResp = await fetcher(`${baseUrl}/catalog/manifest.json`, {
-      method: 'GET',
-      cache: 'no-cache',
-    });
+    const fetchManifest = (path: string) => fetcher(`${baseUrl}/catalog/${path}`, { method: 'GET', cache: 'no-cache' });
+    let manifestResp = await fetchManifest(params.academicYear ? `${params.academicYear}/manifest.json` : 'manifest.json');
+    const versioned = Boolean(params.academicYear && manifestResp.ok);
+    if (params.academicYear && [403, 404].includes(manifestResp.status)) {
+      manifestResp = await fetchManifest('manifest.json');
+    }
     if (!manifestResp.ok) {
       return { status: 'cache-offline-fallback', record: cached };
     }
     const manifest = (await manifestResp.json()) as CatalogManifest;
     const entry =
-      manifest.universities?.[params.uniId] ??
+      manifest.universities?.[university.db_id] ??
+      manifest.universities?.[university.id] ??
       manifest.universities?.[params.universityName] ??
       null;
 
@@ -220,7 +294,10 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
       return { status: 'cache-offline-fallback', record: cached };
     }
 
-    const catalogUrl = resolveCatalogUrl(baseUrl, entry.url);
+    const catalogUrl = resolveCatalogUrl(baseUrl, (entry.file || entry.url)!);
+    if (new URL(catalogUrl).origin !== new URL(baseUrl).origin) {
+      return { status: 'cache-offline-fallback', record: cached };
+    }
     const headers: Record<string, string> = {};
     if (cached?.etag) headers['If-None-Match'] = cached.etag;
 
@@ -232,27 +309,32 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
       return { status: 'cache-offline-fallback', record: cached };
     }
 
-    const payload = await parseMaybeGzipJson<{
+    const payload = await parseMaybeGzipJson<unknown[] | {
       updatedAt?: string;
-      courses?: TCourse[];
+      courses?: unknown[];
       professors?: CachedUniversityCatalog['professors'];
       campuses?: CachedUniversityCatalog['campuses'];
       universityRules?: Record<string, Record<string, unknown>>;
     }>(dataResp);
 
-    const courses = Array.isArray(payload.courses) ? payload.courses : [];
+    const details = Array.isArray(payload) ? undefined : payload;
+    const records = Array.isArray(payload) ? payload : details?.courses;
+    const courses = (Array.isArray(records) ? records : [])
+      .map((row) => toPublicCatalogCourse(row, university, versioned ? params.academicYear : undefined))
+      .filter((row) => row !== null) as TCourse[];
+    if (!courses.length) return { status: 'cache-offline-fallback', record: cached };
     const nextRecord: CachedUniversityCatalog<TCourse> = {
-      uniId: params.uniId,
+      uniId: university.db_id,
       universityName: params.universityName,
       sha256: entry.sha256,
       etag: dataResp.headers.get('ETag') ?? undefined,
-      updatedAt: payload.updatedAt ?? entry.updatedAt ?? new Date().toISOString(),
+      updatedAt: details?.updatedAt ?? entry.updatedAt ?? new Date().toISOString(),
       fetchedAt: Date.now(),
       source: 'r2-static',
       courses,
-      professors: Array.isArray(payload.professors) ? payload.professors : undefined,
-      campuses: Array.isArray(payload.campuses) ? payload.campuses : undefined,
-      uniRule: payload.universityRules?.[params.universityName] ?? null,
+      professors: Array.isArray(details?.professors) ? details.professors : undefined,
+      campuses: Array.isArray(details?.campuses) ? details.campuses : undefined,
+      uniRule: details?.universityRules?.[params.universityName] ?? null,
     };
 
     await backend.set(nextRecord as CachedUniversityCatalog);
