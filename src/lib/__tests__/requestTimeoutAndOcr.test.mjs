@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { registerHooks } from 'node:module';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { withRequestTimeout } from '../requestTimeout.ts';
 
 test('timeout aborts the actual request and preserves caller cancellation', async () => {
@@ -42,4 +45,23 @@ test('OCR keeps a rejected personal key off the server and requires explicit sam
   } finally {
     hooks.deregister();
   }
+});
+
+test('admin OCR submission review tab and RLS migration enforce master-only status review', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
+  const migrationSql = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261206030000_stage_timetable_ocr_submissions.sql'),
+    'utf8'
+  );
+
+  assert.ok(adminSrc.includes("'ocr_review'"));
+  assert.ok(adminSrc.includes("from('timetable_ocr_submissions')"));
+  assert.ok(adminSrc.includes("handleOcrDecision(row.id, 'accepted')"));
+  assert.ok(adminSrc.includes("handleOcrDecision(row.id, 'rejected')"));
+
+  assert.ok(migrationSql.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(migrationSql.includes('GRANT SELECT, UPDATE (status) ON public.timetable_ocr_submissions TO authenticated'));
+  assert.ok(migrationSql.includes('timetable_ocr_submissions_master_read'));
+  assert.ok(migrationSql.includes('timetable_ocr_submissions_master_update'));
 });

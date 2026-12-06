@@ -27,7 +27,7 @@ import {
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { SupportTicketItem } from '@/types/komanavi';
 
-type AdminTab = 'id_verify' | 'moderation' | 'tickets' | 'commercial';
+type AdminTab = 'id_verify' | 'moderation' | 'tickets' | 'ocr_review' | 'commercial';
 
 interface IdVerificationRow {
   id: string;
@@ -72,6 +72,29 @@ interface StrikeProfileRow {
   posting_restricted_until: string | null;
 }
 
+interface OcrSubmissionCourse {
+  course_code?: string;
+  title?: string;
+  professor_name?: string;
+  day?: number;
+  period?: number;
+  room?: string;
+  semester?: string;
+  credits?: number;
+}
+
+interface OcrSubmissionRow {
+  id: string;
+  submitter_id: string | null;
+  university_id: string;
+  academic_year: number;
+  courses: OcrSubmissionCourse[];
+  status: 'pending' | 'accepted' | 'rejected';
+  created_at: string;
+}
+
+const OCR_DAY_LABELS = ['月', '火', '水', '木', '金', '土'] as const;
+
 export default function AdminDashboardPage() {
   const [authorizedEmail, setAuthorizedEmail] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -103,6 +126,11 @@ export default function AdminDashboardPage() {
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [ticketFilter, setTicketFilter] = useState<'all' | SupportTicketItem['status']>('all');
   const [ticketNotes, setTicketNotes] = useState<Record<string, string>>({});
+
+  // ④ OCR Submissions
+  const [ocrRows, setOcrRows] = useState<OcrSubmissionRow[]>([]);
+  const [ocrFilter, setOcrFilter] = useState<'pending' | 'accepted' | 'rejected' | 'all'>('pending');
+  const [updatingOcrId, setUpdatingOcrId] = useState<string | null>(null);
 
   useEffect(() => {
     const checkMasterSession = async () => {
@@ -244,13 +272,53 @@ export default function AdminDashboardPage() {
     }
   }, []);
 
+  const loadOcrSubmissions = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setOcrRows([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      let query = supabase
+        .from('timetable_ocr_submissions')
+        .select('id, submitter_id, university_id, academic_year, courses, status, created_at')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (ocrFilter !== 'all') {
+        query = query.eq('status', ocrFilter);
+      }
+      const { data, error } = await query;
+      if (error) {
+        setFeedback(`OCR投稿の取得に失敗しました: ${error.message}`);
+        setOcrRows([]);
+        return;
+      }
+      const mapped = ((data ?? []) as Array<Record<string, unknown>>).map((row): OcrSubmissionRow => ({
+        id: String(row.id),
+        submitter_id: row.submitter_id ? String(row.submitter_id) : null,
+        university_id: String(row.university_id ?? ''),
+        academic_year: Number(row.academic_year) || new Date().getFullYear(),
+        courses: Array.isArray(row.courses) ? (row.courses as OcrSubmissionCourse[]) : [],
+        status:
+          row.status === 'accepted' || row.status === 'rejected'
+            ? row.status
+            : 'pending',
+        created_at: String(row.created_at ?? new Date().toISOString()),
+      }));
+      setOcrRows(mapped);
+    } finally {
+      setLoading(false);
+    }
+  }, [ocrFilter]);
+
   useEffect(() => {
     if (!authorizedEmail) return;
     setFeedback(null);
     if (activeTab === 'id_verify') void loadIdQueue();
     else if (activeTab === 'moderation') void loadModeration();
     else if (activeTab === 'tickets') void loadTickets();
-  }, [authorizedEmail, activeTab, loadIdQueue, loadModeration, loadTickets]);
+    else if (activeTab === 'ocr_review') void loadOcrSubmissions();
+  }, [authorizedEmail, activeTab, loadIdQueue, loadModeration, loadTickets, loadOcrSubmissions]);
 
   const handleMasterSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -395,6 +463,33 @@ export default function AdminDashboardPage() {
       )
     );
     setFeedback('問い合わせステータスを更新しました。');
+  };
+
+  const handleOcrDecision = async (submissionId: string, nextStatus: 'accepted' | 'rejected') => {
+    if (!isSupabaseConfigured || !supabase) return;
+    setUpdatingOcrId(submissionId);
+    try {
+      const { error } = await supabase
+        .from('timetable_ocr_submissions')
+        .update({ status: nextStatus })
+        .eq('id', submissionId);
+      if (error) {
+        setFeedback(`OCR審査の更新に失敗しました: ${error.message}`);
+        return;
+      }
+      setOcrRows((prev) =>
+        ocrFilter === 'pending'
+          ? prev.filter((row) => row.id !== submissionId)
+          : prev.map((row) => (row.id === submissionId ? { ...row, status: nextStatus } : row))
+      );
+      setFeedback(
+        nextStatus === 'accepted'
+          ? 'OCR時間割投稿を承認（カタログ候補として受理）しました。'
+          : 'OCR時間割投稿を却下しました。'
+      );
+    } finally {
+      setUpdatingOcrId(null);
+    }
   };
 
   const filteredIdRows = useMemo(() => {
@@ -568,7 +663,8 @@ export default function AdminDashboardPage() {
               { id: 'id_verify' as const, label: '① 身分証・本人確認審査', badge: `${idRows.length}件` },
               { id: 'moderation' as const, label: '② 通報・ブラインド・警告管理', badge: `${takedownRows.length + flaggedPosts.length}` },
               { id: 'tickets' as const, label: '③ お問い合わせ・バグ報告', badge: `${tickets.filter((t) => t.status === 'open').length}件` },
-              { id: 'commercial' as const, label: '④ 商用化チェック・法務', badge: commercialReady ? 'ON' : 'MVP' },
+              { id: 'ocr_review' as const, label: '④ OCR時間割投稿審査', badge: `${ocrRows.filter((r) => r.status === 'pending').length}件` },
+              { id: 'commercial' as const, label: '⑤ 商用化チェック・法務', badge: commercialReady ? 'ON' : 'MVP' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -931,6 +1027,129 @@ export default function AdminDashboardPage() {
                         >
                           対応完了
                         </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'ocr_review' && (
+            <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E4E4E7]">
+                <div>
+                  <h2 className="text-base font-bold text-[#111111]">OCR時間割投稿の審査・承認キュー</h2>
+                  <p className="text-xs text-[#71717A]">
+                    ユーザーから送信された時間割スクショ解析候補を確認し、カタログ反映候補として承認（accepted）または却下（rejected）します。
+                  </p>
+                </div>
+                <div className="flex gap-1.5">
+                  {(['pending', 'accepted', 'rejected', 'all'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setOcrFilter(st)}
+                      className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                        ocrFilter === st
+                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
+                      }`}
+                    >
+                      {st === 'pending' ? '審査待ち' : st === 'accepted' ? '承認済' : st === 'rejected' ? '却下' : 'すべて'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {loading ? (
+                <div className="py-10 text-center text-xs text-[#71717A]">OCR投稿データを読み込み中...</div>
+              ) : ocrRows.length === 0 ? (
+                <div className="py-12 text-center text-xs text-[#71717A] bg-[#FAFAFA] rounded-xl border border-[#E4E4E7]">
+                  該当するOCR時間割投稿はありません
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {ocrRows.map((row) => (
+                    <div key={row.id} className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold">
+                            {row.university_id}
+                          </span>
+                          <span className="text-xs font-bold text-[#111111]">
+                            {row.academic_year}年度 · {row.courses.length}科目
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              row.status === 'accepted'
+                                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
+                                : row.status === 'rejected'
+                                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626]'
+                                  : 'bg-[#FEF9C3] border-[#FDE047] text-[#854D0E]'
+                            }`}
+                          >
+                            {row.status === 'accepted' ? '承認済' : row.status === 'rejected' ? '却下' : '審査待ち'}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-[#71717A]">
+                          {row.submitter_id ? `${row.submitter_id.slice(0, 8)}…` : '管理者テスト'} ·{' '}
+                          {new Date(row.created_at).toLocaleString('ja-JP')}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                        {row.courses.slice(0, 12).map((course, idx) => {
+                          const dayLabel =
+                            typeof course.day === 'number' ? OCR_DAY_LABELS[course.day] ?? '月' : '?';
+                          const periodLabel = typeof course.period === 'number' ? `${course.period}限` : '';
+                          return (
+                            <div
+                              key={`${row.id}-${course.course_code ?? idx}-${idx}`}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-bold text-[#111111] truncate">
+                                  {dayLabel}{periodLabel} {course.title || '無題講義'}
+                                </div>
+                                <div className="text-[10px] text-[#71717A] truncate">
+                                  {[course.professor_name, course.room, course.course_code].filter(Boolean).join(' · ') || '詳細未入力'}
+                                </div>
+                              </div>
+                              {typeof course.credits === 'number' && (
+                                <span className="shrink-0 text-[10px] font-bold text-[#52525B]">
+                                  {course.credits}単位
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {row.courses.length > 12 && (
+                        <div className="text-[11px] text-[#71717A]">ほか {row.courses.length - 12}科目</div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {row.status !== 'accepted' && (
+                          <button
+                            type="button"
+                            disabled={updatingOcrId === row.id}
+                            onClick={() => void handleOcrDecision(row.id, 'accepted')}
+                            className="px-4 py-1.5 rounded-lg bg-[#111111] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
+                          >
+                            承認して受理
+                          </button>
+                        )}
+                        {row.status !== 'rejected' && (
+                          <button
+                            type="button"
+                            disabled={updatingOcrId === row.id}
+                            onClick={() => void handleOcrDecision(row.id, 'rejected')}
+                            className="px-4 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-xs font-bold text-[#DC2626] hover:border-[#DC2626] disabled:opacity-50"
+                          >
+                            却下する
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}

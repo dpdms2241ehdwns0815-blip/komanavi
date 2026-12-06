@@ -1528,7 +1528,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
               const dragCol = palette[ttDragState.course.colorIdx] ?? palette[0];
               return (
                 <div
-                  className={`fixed pointer-events-none z-50 rounded-xl p-1.5 flex flex-col justify-between transition-transform duration-100 ${
+                  className={`fixed pointer-events-none z-50 rounded-xl px-2.5 py-1.5 flex flex-col justify-between before:pointer-events-none before:absolute before:inset-y-1.5 before:left-1 before:w-[2px] before:rounded-full before:bg-current before:opacity-80 transition-transform duration-100 ${
                     ttDragState.overTrash
                       ? 'scale-90 opacity-85 ring-2 ring-[#EF4444]'
                       : 'scale-[1.08] rotate-[1.5deg]'
