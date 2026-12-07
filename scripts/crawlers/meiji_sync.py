@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-KomaNavi v11.0 [Batch 2] — Meiji University (`meiji`) Dedicated Crawler
+KomaNavi v14.0 [Batch 2] — Meiji University (`meiji`) Dedicated Crawler
 =======================================================================
 Target: https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja
-Extracts `a[onclick*="syllabusOpen"][data]` cards -> direct GET `/syllabus/syllabusView?...`
+Extracts `a[onclick*="syllabusOpen"][data]` cards -> 4-tab concurrent Playwright detail fetch
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -26,13 +27,14 @@ from lib.crawler_engines import (  # noqa: E402
     PaginationGuard,
     is_allowed_academic_url,
     resolve_page_limit,
-    run_with_transient_retry,
 )
+from lib.failure_guard import FailureGuard  # noqa: E402
 
 UNIV_ID = "meiji"
 ENGINE_NAME = "static_ssr_get"
 GRADE = "A"
 ENTRY_URL = "https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja"
+_MEIJI_DETAIL_READY = re.compile(r"講義概要|到達目標|成績評価|授業計画|Course|Grading|Syllabus", re.I)
 
 
 def resolve_meiji_detail_url(data_attr: str, base_url: str, year: str) -> str:
@@ -44,76 +46,157 @@ def resolve_meiji_detail_url(data_attr: str, base_url: str, year: str) -> str:
     return urllib.parse.urljoin(base_url, data_attr or "")
 
 
-def crawl_courses(
-    year: str = "2026",
-    max_faculties: int = 0,
-    max_pages: int = 0,
-    max_details: int = 0,
-    delay: float = 0.8,
-    dry_run: bool = False,
-    existing_codes: Optional[Set[str]] = None,
+async def _fetch_meiji_details_async(
+    context: Any,
+    courses: List[Dict[str, Any]],
+    *,
+    delay: float,
+    guard: FailureGuard,
+    workers: int,
+) -> int:
+    if not courses:
+        return 0
+    slots = asyncio.Semaphore(max(1, min(4, workers)))
+    started = time.monotonic()
+
+    async def fetch_one(course: Dict[str, Any]) -> bool:
+        durl = str(course.get("syllabus_url") or "")
+        if not durl.startswith("http") or not is_allowed_academic_url(durl):
+            return False
+        async with slots:
+            tab = None
+            t0 = time.monotonic()
+            try:
+                tab = await context.new_page()
+                dresp = await tab.goto(durl, wait_until="domcontentloaded", timeout=25000)
+                try:
+                    await tab.get_by_text(_MEIJI_DETAIL_READY).first.wait_for(state="attached", timeout=8000)
+                except Exception:
+                    await tab.wait_for_timeout(500)
+                txt = await tab.locator("body").inner_text(timeout=10000)
+                if len(txt.strip()) >= 120:
+                    base.enrich_course_with_detail_text(course, txt, detail_url=tab.url, guard=guard)
+                    if dresp and dresp.status == 200:
+                        guard.record_success()
+                        return True
+                guard.record_failure(
+                    url=durl,
+                    http_status=dresp.status if dresp else None,
+                    final_url=tab.url,
+                    body_excerpt=txt,
+                    elapsed_ms=(time.monotonic() - t0) * 1000.0,
+                    empty_parse=True,
+                )
+                return False
+            except Exception as exc:
+                guard.record_failure(url=durl, exception=exc, elapsed_ms=(time.monotonic() - t0) * 1000.0)
+                return False
+            finally:
+                if tab is not None and not tab.is_closed():
+                    try:
+                        await tab.close()
+                    except Exception:
+                        pass
+                if delay > 0:
+                    await asyncio.sleep(min(delay, 0.3))
+
+    try:
+        results = await asyncio.gather(*(fetch_one(c) for c in courses))
+        return sum(1 for r in results if r)
+    finally:
+        base.record_detail_elapsed(started)
+
+
+async def _crawl_async(
+    year: str,
+    max_faculties: int,
+    max_pages: int,
+    max_details: int,
+    delay: float,
+    dry_run: bool,
+    existing_codes: Set[str],
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.sync_api import sync_playwright
+    from playwright.async_api import async_playwright
 
     page_limit = resolve_page_limit(max_pages)
-    existing = existing_codes or set()
+    eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     details_done = 0
+    active_guard = base.get_active_failure_guard() or FailureGuard(target_id=UNIV_ID, step="DETAIL")
+    workers = base.resolve_detail_workers(None, univ_id=UNIV_ID)
 
-    browser = None
-    context = None
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=["--disable-http2"])
-            context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-            context.route(
-                "**/*",
-                lambda r: r.abort()
-                if (r.request.resource_type in BLOCKED_RESOURCE_TYPES or (r.request.is_navigation_request() and not is_allowed_academic_url(r.request.url)))
-                else r.continue_(),
-            )
-            page = context.new_page()
-            resp = run_with_transient_retry(
-                lambda: page.goto(ENTRY_URL, wait_until="load", timeout=45000),
-                max_retries=1,
-                wait_sec=3.0,
-                label="meiji_entry",
-            )
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--disable-http2"])
+        context = None
+        try:
+            context = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+            page = await context.new_page()
+
+            async def guard_route(route: Any) -> None:
+                req = route.request
+                block_detail_css = req.resource_type == "stylesheet" and req.frame.page != page
+                if req.resource_type in BLOCKED_RESOURCE_TYPES or block_detail_css or (
+                    req.is_navigation_request() and not is_allowed_academic_url(req.url)
+                ):
+                    await route.abort()
+                else:
+                    await route.continue_()
+
+            await context.route("**/*", guard_route)
+
+            resp = None
+            for entry_try in range(2):
+                try:
+                    resp = await page.goto(ENTRY_URL, wait_until="load", timeout=45000)
+                    break
+                except Exception:
+                    if entry_try == 1:
+                        raise
+                    await asyncio.sleep(3.0)
             try:
-                page.wait_for_function(
+                await page.wait_for_function(
                     "() => { const s = document.querySelector(\"select[name='category']\"); return Boolean(s && s.options && s.options.length > 1); }",
                     timeout=15000,
                 )
             except Exception:
-                page.wait_for_timeout(2500)
+                await page.wait_for_timeout(1500)
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
 
             fac_sel = page.locator("select[name='category']").first
-            raw_opts = [(o.get_attribute("value") or "", o.inner_text().strip()) for o in fac_sel.locator("option").all()]
+            raw_opts = [((await o.get_attribute("value")) or "", (await o.inner_text()).strip()) for o in await fac_sel.locator("option").all()]
             faculties = [(v, l) for v, l in raw_opts if v and l and "すべて" not in l]
             targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
-            detail_page = context.new_page()
 
-            for fac_val, fac_lbl in targets:
-                page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                page.wait_for_timeout(2000)
+            for f_idx, (fac_val, fac_lbl) in enumerate(targets):
+                if f_idx > 0:
+                    await page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                    try:
+                        await page.wait_for_function(
+                            "() => { const s = document.querySelector(\"select[name='category']\"); return Boolean(s && s.options && s.options.length > 1); }",
+                            timeout=10000,
+                        )
+                    except Exception:
+                        await page.wait_for_timeout(1200)
                 try:
-                    page.locator("select[name='nendo']").first.select_option(label=f"{year}年度")
+                    await page.locator("select[name='nendo']").first.select_option(label=f"{year}年度")
                 except Exception:
                     try:
-                        page.locator("select[name='nendo']").first.select_option(value=str(year))
+                        await page.locator("select[name='nendo']").first.select_option(value=str(year))
                     except Exception:
                         pass
-                page.locator("select[name='category']").first.select_option(value=fac_val)
-                page.locator("a:has-text('検索')").first.click()
-                page.wait_for_timeout(3500)
+                await page.locator("select[name='category']").first.select_option(value=fac_val)
+                await page.locator("a:has-text('検索')").first.click()
+                try:
+                    await page.locator('a[onclick*="syllabusOpen"]').first.wait_for(timeout=15000)
+                except Exception:
+                    await page.wait_for_timeout(1500)
 
                 guard = PaginationGuard(max_pages=page_limit)
                 fac_courses: List[Dict[str, Any]] = []
                 for pg in range(1, page_limit + 1):
-                    cards = page.evaluate(
+                    cards = await page.evaluate(
                         """() => Array.from(document.querySelectorAll('a[onclick*="syllabusOpen"]')).map(a => ({
                             data: a.getAttribute('data') || a.getAttribute('href') || '',
                             card: (a.closest('li, tr, div') || a.parentElement?.parentElement)?.innerText?.replace(/\\s+/g, ' ').trim() || ''
@@ -155,42 +238,72 @@ def crawl_courses(
                             fac_courses.append(r)
 
                     nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
-                    if pg >= page_limit or nxt.count() == 0:
+                    if pg >= page_limit or await nxt.count() == 0:
                         break
+                    prev_data = cards[0]["data"] if cards else ""
                     try:
-                        nxt.first.click()
-                        time.sleep(max(delay, 0.8))
-                        page.wait_for_timeout(1800)
+                        await nxt.first.click()
+                        try:
+                            await page.wait_for_function(
+                                """(prev) => {
+                                    const a = document.querySelector('a[onclick*="syllabusOpen"]');
+                                    return Boolean(a && (a.getAttribute('data') || a.getAttribute('href') || '') !== prev);
+                                }""",
+                                arg=prev_data,
+                                timeout=10000,
+                            )
+                        except Exception:
+                            await page.wait_for_timeout(1200)
                     except Exception:
                         break
 
-                for c in fac_courses:
-                    if c["course_code"] in existing:
-                        continue
-                    if max_details > 0 and details_done >= max_details:
-                        break
-                    try:
-                        dresp = detail_page.goto(c["syllabus_url"], wait_until="domcontentloaded", timeout=25000)
-                        detail_page.wait_for_timeout(600)
-                        txt = detail_page.locator("body").inner_text()
-                        base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
-                        if dresp and dresp.status == 200:
-                            details_done += 1
-                    except Exception:
-                        pass
-                    if delay > 0:
-                        time.sleep(delay)
+                pending = [c for c in fac_courses if c["course_code"] not in existing_codes]
+                if eff_details > 0:
+                    pending = pending[: max(0, eff_details - details_done)]
+                if pending and (eff_details == 0 or details_done < eff_details):
+                    details_done += await _fetch_meiji_details_async(
+                        context,
+                        pending,
+                        delay=delay,
+                        guard=active_guard,
+                        workers=workers,
+                    )
 
-            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
-    finally:
-        for obj in (context, browser):
-            if obj is not None:
+            diag["body_snippet"] = (await page.locator("body").inner_text() or "")[:500]
+        finally:
+            if context is not None:
                 try:
-                    obj.close()
+                    await context.close()
                 except Exception:
                     pass
+            try:
+                await browser.close()
+            except Exception:
+                pass
 
     return list(collected.values()), diag
+
+
+def crawl_courses(
+    year: str = "2026",
+    max_faculties: int = 0,
+    max_pages: int = 0,
+    max_details: int = 0,
+    delay: float = 0.8,
+    dry_run: bool = False,
+    existing_codes: Optional[Set[str]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    return asyncio.run(
+        _crawl_async(
+            year=year,
+            max_faculties=max_faculties,
+            max_pages=max_pages,
+            max_details=max_details,
+            delay=delay,
+            dry_run=dry_run,
+            existing_codes=existing_codes or set(),
+        )
+    )
 
 
 def run_self_test() -> None:

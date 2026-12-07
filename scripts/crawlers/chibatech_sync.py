@@ -69,10 +69,11 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     collected: Dict[str, Dict[str, Any]] = {}
+    details_done = 0
     browser = None
     context = None
     try:
@@ -86,38 +87,46 @@ def crawl_courses(
                 else r.continue_(),
             )
             page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="networkidle", timeout=30000)
+            page.set_default_timeout(25000)
+            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=40000)
             st = resp.status if resp else None
             diag["http_status"] = st
             diag["final_url"] = page.url
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
-            if st and st >= 400:
-                diag["error"] = f"http_{st}"
+            if (st and st >= 400) or "maintenance" in page.url.lower():
+                diag["error"] = f"http_{st}" if st and st >= 400 else "site_maintenance_page"
                 return [], diag
 
+            page.locator("[id='funcForm:search']").wait_for(timeout=30000)
             yobi_indices = [0] if max_faculties == 1 else list(range(7))
             detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
+            active_guard = base.get_active_failure_guard()
+
+            def _is_unipa_post(response: Any) -> bool:
+                return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
 
             for yi in yobi_indices:
-                if yi > 0:
-                    page.goto(ENTRY_URL, wait_until="networkidle", timeout=30000)
-                page.wait_for_timeout(800)
-                page.evaluate(
-                    f"""(idx) => {{
-                        const inp = document.getElementById('funcForm:kaikoNendo_input');
-                        if (inp) inp.value = {repr(str(year))};
-                        const cb = document.getElementById('funcForm:yobiList:' + idx);
-                        if (cb) {{
-                            const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
-                            if (box) box.click(); else cb.click();
-                        }}
-                    }}""",
-                    yi,
-                )
-                page.wait_for_timeout(300)
-                page.locator("[id='funcForm:search']").click()
-                page.wait_for_load_state("networkidle", timeout=25000)
-                page.wait_for_timeout(1500)
+                try:
+                    if yi > 0:
+                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=40000)
+                        page.locator("[id='funcForm:search']").wait_for(timeout=30000)
+                    page.evaluate(
+                        f"""(idx) => {{
+                            const inp = document.getElementById('funcForm:kaikoNendo_input');
+                            if (inp) inp.value = {repr(str(year))};
+                            const cb = document.getElementById('funcForm:yobiList:' + idx);
+                            if (cb) {{
+                                const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
+                                if (box) box.click(); else cb.click();
+                            }}
+                        }}""",
+                        yi,
+                    )
+                    with page.expect_response(_is_unipa_post, timeout=30000):
+                        page.locator("[id='funcForm:search']").click()
+                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
+                except (PlaywrightTimeoutError, PlaywrightError):
+                    continue
 
                 pg_no = 1
                 while True:
@@ -138,9 +147,12 @@ def crawl_courses(
                         if existing_codes and parsed["course_code"] in existing_codes:
                             collected[parsed["course_code"]] = parsed
                             continue
-                        if detail_cap == 0 or len(collected) < detail_cap:
+                        if detail_cap == 0 or details_done < detail_cap:
+                            started_detail = time.monotonic()
+                            dialog = page.locator("[id='pkx02301:dialog']")
                             try:
                                 page.locator(f"[id='{item['id']}']").click()
+                                dialog.wait_for(state="visible", timeout=15000)
                                 page.wait_for_function(
                                     "() => { const d = document.getElementById('pkx02301:dialog'); return d && (d.innerText || '').length > 150; }",
                                     timeout=12000,
@@ -149,27 +161,38 @@ def crawl_courses(
                                     "() => { const d = document.getElementById('pkx02301:dialog'); return d ? d.innerText : ''; }"
                                 )
                                 if dlg_txt and len(dlg_txt.strip()) > 120:
-                                    base.enrich_course_with_detail_text(parsed, dlg_txt, detail_url=ENTRY_URL)
-                                close_btn = page.locator("[id='pkx02301:dialog'] a.ui-dialog-titlebar-close").first
-                                if close_btn.count() > 0:
-                                    close_btn.click()
-                                    page.wait_for_timeout(200)
-                            except Exception:
-                                pass
+                                    base.enrich_course_with_detail_text(parsed, dlg_txt, detail_url=ENTRY_URL, guard=active_guard)
+                                    details_done += 1
+                                    if active_guard:
+                                        active_guard.record_success()
+                            except (PlaywrightTimeoutError, PlaywrightError) as exc:
+                                if active_guard:
+                                    active_guard.record_failure(url=page.url, exception=exc)
+                            finally:
+                                base.record_detail_elapsed(started_detail)
+                                try:
+                                    if dialog.is_visible():
+                                        dialog.locator("a.ui-dialog-titlebar-close").first.click()
+                                        dialog.wait_for(state="hidden", timeout=8000)
+                                except Exception:
+                                    pass
                         collected[parsed["course_code"]] = parsed
-                        if detail_cap > 0 and len(collected) >= detail_cap:
+                        if detail_cap > 0 and details_done >= detail_cap:
                             break
-                    if (max_pages > 0 and pg_no >= max_pages) or (detail_cap > 0 and len(collected) >= detail_cap):
+                    if (max_pages > 0 and pg_no >= max_pages) or (detail_cap > 0 and details_done >= detail_cap):
                         break
                     next_btn = page.locator("div.ui-paginator a.ui-paginator-next:not(.ui-state-disabled)").first
                     if next_btn.count() == 0:
                         break
-                    next_btn.click()
-                    page.wait_for_load_state("networkidle", timeout=20000)
-                    page.wait_for_timeout(1200)
+                    try:
+                        with page.expect_response(_is_unipa_post, timeout=30000):
+                            next_btn.click()
+                        page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
+                    except (PlaywrightTimeoutError, PlaywrightError):
+                        break
                     pg_no += 1
                     if delay > 0:
-                        time.sleep(delay)
+                        time.sleep(min(delay, 0.3))
     finally:
         for obj in (context, browser):
             if obj is not None:

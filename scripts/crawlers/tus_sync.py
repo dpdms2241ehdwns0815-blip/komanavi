@@ -179,7 +179,11 @@ def crawl_courses(
                                 row_link = page.locator("table tbody tr, .ui-datatable-data tr").nth(r_idx).locator("a, button").first
                                 if row_link.count() > 0:
                                     row_link.click()
-                                    page.wait_for_timeout(1500)
+                                    try:
+                                        page.wait_for_load_state("domcontentloaded", timeout=10000)
+                                    except Exception:
+                                        pass
+                                    page.wait_for_timeout(400)
                                     det_txt = page.locator("body").inner_text()
                                     if len(det_txt) >= 200:
                                         base.enrich_course_with_detail_text(r, det_txt, detail_url=page.url)
@@ -189,7 +193,11 @@ def crawl_courses(
                                         back_btn.click()
                                     else:
                                         page.go_back()
-                                    page.wait_for_timeout(1200)
+                                    try:
+                                        page.wait_for_load_state("domcontentloaded", timeout=10000)
+                                    except Exception:
+                                        pass
+                                    page.wait_for_timeout(300)
                             except Exception:
                                 pass
                         if delay > 0:
