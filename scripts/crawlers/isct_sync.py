@@ -105,7 +105,10 @@ def crawl_courses(
     for durl, dlbl in depts[:fac_cap]:
         if diag["pages_crawled"] >= page_limit and max_pages > 0:
             break
-        st, fu, h, _ = engine.fetch(f"{durl}?hl=ja")
+        try:
+            st, fu, h, _ = engine.fetch(f"{durl}?hl=ja")
+        except Exception:
+            continue
         diag.update({"http_status": st, "final_url": fu, "body_snippet": h[:500]})
         if st >= 400:
             continue

@@ -24,12 +24,16 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, SessionHttpEngine, resolve_page_limit  # noqa: E402
 
 UNIV_ID = "doshisha"
 ENGINE_NAME = "js_botcheck_static_detail"
 GRADE = "B"
 ENTRY_URL = "https://syllabus.doshisha.ac.jp/"
+DESKTOP_CHROME_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
 DETAIL_RE = re.compile(r"/html/\d{4}/\d{4}/\d+\.html", re.I)
 CODE_RE = re.compile(r"/(\d{8,14})\.html", re.I)
 
@@ -102,7 +106,11 @@ def _run_playwright_doshisha(
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+            context = browser.new_context(
+                locale="ja-JP",
+                viewport={"width": 1440, "height": 1100},
+                user_agent=DESKTOP_CHROME_UA,
+            )
             context.route(
                 "**/*",
                 lambda r: r.abort() if r.request.resource_type in BLOCKED_RESOURCE_TYPES else r.continue_(),
@@ -125,11 +133,16 @@ def _run_playwright_doshisha(
                 if val and lbl and not lbl.startswith(("（指定なし", "\u3000/", "/"))
             ]
             targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
-            detail_page = context.new_page()
+            http_engine = SessionHttpEngine(delay_sec=delay)
+            if http_engine.session is not None:
+                http_engine.session.headers["User-Agent"] = DESKTOP_CHROME_UA
 
             for fac_val, fac_lbl in targets:
-                page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                page.wait_for_timeout(2500)
+                try:
+                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                except Exception:
+                    continue
+                page.wait_for_timeout(1500)
                 try:
                     page.locator("select[name='select_bussinessyear']").first.select_option(label=str(year))
                 except Exception:
@@ -185,22 +198,19 @@ def _run_playwright_doshisha(
                     except Exception:
                         break
 
-                for c in fac_courses:
-                    if c["course_code"] in existing_codes:
-                        continue
-                    if max_details > 0 and details_done >= max_details:
-                        break
-                    try:
-                        dresp = detail_page.goto(c["syllabus_url"], wait_until="domcontentloaded", timeout=25000)
-                        detail_page.wait_for_timeout(700)
-                        txt = detail_page.locator("body").inner_text()
-                        base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
-                        if dresp and dresp.status == 200:
-                            details_done += 1
-                    except Exception:
-                        pass
-                    if delay > 0:
-                        time.sleep(delay)
+                if http_engine.session is not None:
+                    for ck in context.cookies([ENTRY_URL]):
+                        http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
+                remaining = max(0, max_details - details_done) if max_details > 0 else 0
+                if max_details == 0 or remaining > 0:
+                    details_done += base.enrich_courses_http(
+                        http_engine,
+                        fac_courses,
+                        delay_sec=delay,
+                        existing_codes=existing_codes,
+                        max_details=remaining,
+                        univ_id=UNIV_ID,
+                    )
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:

@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 import _base_sync as base
 from lib.crawler_engines import (
     PaginationGuard,
+    SessionHttpEngine,
     install_playwright_route_guard,
     launch_chromium_safe,
     resolve_page_limit,
@@ -209,6 +210,7 @@ def _crawl_faculty_playwright_once(
     delay: float = 0.8,
     existing_codes: Optional[Set[str]] = None,
     headless: bool = True,
+    http_detail_fastpath: bool = False,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from playwright.sync_api import sync_playwright
 
@@ -345,6 +347,23 @@ def _crawl_faculty_playwright_once(
                         page.wait_for_timeout(1800)
                     except Exception:
                         break
+
+                if http_detail_fastpath and fac_courses and (max_details == 0 or details_done < max_details):
+                    http_engine = SessionHttpEngine(delay_sec=delay)
+                    if http_engine.session is not None:
+                        for ck in context.cookies([url]):
+                            http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
+                    remaining = max(0, max_details - details_done) if max_details > 0 else 0
+                    details_done += base.enrich_courses_http(
+                        http_engine,
+                        fac_courses,
+                        delay_sec=delay,
+                        existing_codes=existing,
+                        max_details=remaining,
+                        univ_id=univ_id,
+                        guard=fg,
+                    )
+                    continue
 
                 for c in fac_courses:
                     if c["course_code"] in existing:

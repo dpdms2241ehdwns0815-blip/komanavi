@@ -78,12 +78,49 @@ def parse_shinshu_fac_html(html: str, fac_url: str, fac_lbl: str, year: str) -> 
     return list(out.values())
 
 
+_HIRAGANA_KATAKANA_RE = re.compile(r"[\u3040-\u309F\u30A0-\u30FF]")
+
+
+def _recover_rksj_mojibake(text: str) -> str:
+    """
+    Recover Shift_JIS/CP932 Japanese text that pypdf mis-decoded as UTF-16-BE
+    for `/90msp-RKSJ-H` CMap PDFs (such as Shinshu University's PDF 1.2 syllabi).
+    """
+    if not text or _HIRAGANA_KATAKANA_RE.search(text):
+        return text
+    non_ascii = sum(1 for ch in text if ord(ch) > 0x7F)
+    if non_ascii < 20:
+        return text
+    out: List[str] = []
+    buf = bytearray()
+
+    def _flush() -> None:
+        if buf:
+            cleaned = bytes(b for b in buf if b != 0)
+            out.append(cleaned.decode("cp932", errors="replace"))
+            buf.clear()
+
+    for ch in text:
+        if ord(ch) <= 0x7F:
+            _flush()
+            out.append(ch)
+        else:
+            buf.extend(ch.encode("utf-16-be", errors="ignore"))
+    _flush()
+    recovered = "".join(out)
+    # Keep recovered text only if it actually restored Japanese kana
+    if len(_HIRAGANA_KATAKANA_RE.findall(recovered)) >= 5:
+        return recovered
+    return text
+
+
 def extract_pdf_text_bytes(raw_bytes: bytes) -> str:
     sink = io.StringIO()
     with redirect_stderr(sink):
         reader = PdfReader(io.BytesIO(raw_bytes))
         parts = [(page.extract_text() or "").strip() for page in reader.pages]
-    return "\n".join(p for p in parts if p).strip()
+    raw = "\n".join(p for p in parts if p).strip()
+    return _recover_rksj_mojibake(raw)
 
 
 def crawl_courses(
@@ -118,7 +155,10 @@ def crawl_courses(
     for fac_u, fac_lbl in facs[:fac_cap]:
         if max_pages > 0 and diag["pages_crawled"] >= page_limit:
             break
-        fst, ffu, fh, _ = engine.fetch(fac_u)
+        try:
+            fst, ffu, fh, _ = engine.fetch(fac_u)
+        except Exception:
+            continue
         diag.update({"http_status": fst, "final_url": ffu, "body_snippet": fh[:500]})
         if fst >= 400:
             continue
@@ -135,7 +175,9 @@ def crawl_courses(
     if eff_details > 0:
         targets = targets[:eff_details]
 
-    enrich_lock = threading.Lock()
+    active_guard = base.get_active_failure_guard()
+    if active_guard:
+        active_guard.step = "DETAIL"
     stats = {"done": 0, "enriched": 0}
     tls = threading.local()
     jp_px = resolve_jp_proxy_url()
@@ -152,7 +194,7 @@ def crawl_courses(
             tls.sess = s
         return s
 
-    def _process_one_pdf(c: Dict[str, Any]) -> None:
+    def _fetch_one_pdf(c: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[str], Optional[str]]:
         pdf_url = c["syllabus_url"]
         if is_allowed_academic_url(pdf_url):
             for attempt in range(2):
@@ -161,26 +203,37 @@ def crawl_courses(
                     if resp.status_code == 200 and len(resp.content) <= MAX_PDF_BYTES:
                         txt = extract_pdf_text_bytes(resp.content)
                         if len(txt) >= 80:
-                            with enrich_lock:
-                                base.enrich_course_with_detail_text(c, txt, detail_url=resp.url)
-                                stats["enriched"] += 1
+                            return c, txt, resp.url
                         break
                 except Exception:
                     if attempt == 0:
                         time.sleep(0.5)
-        with enrich_lock:
-            stats["done"] += 1
-            dn = stats["done"]
-            enr = stats["enriched"]
-            if dn % 25 == 0 or dn == len(targets):
-                print(f"    [SHINSHU-PDF {dn}/{len(targets)}] enriched={enr}", flush=True)
+        return c, None, None
 
     worker_count = 1 if len(targets) <= 15 else 6
+    started_pdf = time.monotonic()
     if targets:
         with ThreadPoolExecutor(max_workers=worker_count) as pool:
-            futs = [pool.submit(_process_one_pdf, c) for c in targets]
+            futs = [pool.submit(_fetch_one_pdf, c) for c in targets]
             for fut in as_completed(futs):
-                fut.result()
+                c, txt, final_pdf_url = fut.result()
+                stats["done"] += 1
+                if txt:
+                    day, period = base.parse_day_period(txt[:500])
+                    if day is not None and c.get("day") is None:
+                        c["day"], c["period"] = day, period
+                    sem = base.normalize_semester(txt[:500])
+                    if sem:
+                        c["semester"] = sem
+                    base.enrich_course_with_detail_text(c, txt, detail_url=final_pdf_url or c["syllabus_url"], guard=active_guard)
+                    stats["enriched"] += 1
+                    if active_guard:
+                        active_guard.record_success()
+                dn = stats["done"]
+                enr = stats["enriched"]
+                if dn % 25 == 0 or dn == len(targets):
+                    print(f"    [SHINSHU-PDF {dn}/{len(targets)}] enriched={enr}", flush=True)
+        base.record_detail_elapsed(started_pdf)
     return courses, diag
 
 

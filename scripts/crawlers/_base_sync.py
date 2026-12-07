@@ -168,10 +168,14 @@ DEFAULT_HTTP_DETAIL_WORKERS = 4
 UNIV_DETAIL_WORKER_CAPS: Dict[str, int] = {
     "chiba": 4,
     "doshisha": 4,
+    "gakushuin": 2,
+    "kagoshima": 2,
     "kindai": 4,
     "kyushu": 4,
+    "meijo": 2,
     "nihon": 4,
     "ryukoku": 4,
+    "shibaura": 2,
     "tokai": 4,
 }
 _ENRICH_STATE_LOCK = threading.Lock()
@@ -725,7 +729,7 @@ def run_crawler_pipeline(
     coverage_failure = next(iter(coverage.failure_categories), None)
     if not timed_out and UNDER_CRAWL_THRESHOLD in coverage.failure_categories:
         coverage_failure = UNDER_CRAWL_THRESHOLD
-    if coverage_failure and (not tripped_cb or tripped_cb.auto_fix_eligible or timed_out):
+    if coverage_failure and (timed_out or (not err_msg and (not tripped_cb or tripped_cb.auto_fix_eligible))):
         evidence = pipeline_guard.list_evidence
         pipeline_guard.step = "LIST" if coverage_failure == UNDER_CRAWL_THRESHOLD else "DETAIL"
         try:
@@ -756,12 +760,13 @@ def run_crawler_pipeline(
     skipped_unchanged = (flusher.total_skipped_unchanged if flusher is not None else 0) + skipped_existing_count
 
     if not err_msg and is_healthy_noop:
-        if r2_direct and published_count is not None and coverage.detail_completed > published_count:
+        if r2_direct and published_count is not None and max(coverage.detail_completed, len(r2_index_map)) > published_count:
             # A prior attempt may have checkpointed all details without publishing them.
             from lib.r2_direct_store import publish_r2_university_catalog
 
             publish_r2_university_catalog(
-                univ_id, str(year), index_map=r2_index_map, enriched_count=coverage.detail_completed,
+                univ_id, str(year), index_map=r2_index_map,
+                enriched_count=max(coverage.detail_completed, len(r2_index_map)),
             )
         clear_retry_queue_entry(univ_id, year=str(year))
         elapsed_now = round(time.time() - t0, 2)
@@ -888,7 +893,11 @@ def run_crawler_pipeline(
                 str(year),
                 index_map=flusher.index_map,
                 aborted_by_breaker=bool(tripped_cb is not None),
-                failure_category=(guard_report.get("category") if isinstance(guard_report, dict) else None),
+                failure_category=(
+                    guard_report.get("category")
+                    if (isinstance(guard_report, dict) and (tripped_cb is not None or coverage_failure))
+                    else None
+                ),
                 enriched_count=enriched_n,
             )
     elif finalized.status != "ok" and r2_direct and not dry_run and flusher is not None:

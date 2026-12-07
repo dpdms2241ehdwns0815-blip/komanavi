@@ -120,7 +120,10 @@ def crawl_courses(
             if tab_u in visited_tabs:
                 continue
             visited_tabs.add(tab_u)
-            pst, pfu, ph, _ = engine.fetch(tab_u)
+            try:
+                pst, pfu, ph, _ = engine.fetch(tab_u)
+            except Exception:
+                continue
             diag.update({"http_status": pst, "final_url": pfu, "body_snippet": ph[:500]})
             if pst >= 400:
                 continue

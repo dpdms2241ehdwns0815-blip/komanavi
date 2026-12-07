@@ -100,26 +100,29 @@ def crawl_courses(
 
             for f_idx, (fac_val, fac_lbl) in enumerate(fac_targets):
                 for d_idx, day_cb in enumerate(days):
-                    if f_idx > 0 or d_idx > 0:
-                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
-                        page.locator(fac_sel).first.wait_for(timeout=20000)
-                    page.select_option("select[name='nendoKey_Serch']", str(year))
-                    page.locator(fac_sel).first.select_option(value=fac_val)
-                    cb = page.locator(f"input[name='{day_cb}']").first
-                    if cb.count() > 0:
-                        cb.check(force=True)
-                    if not dry_run and page.locator("select[name='showNum'] option[value='500']").count() > 0:
-                        page.select_option("select[name='showNum']", value="500")
-                    with page.expect_response(_is_catalog_response, timeout=18000) as search_response:
-                        page.locator("input.bSearch:visible").first.click()
-                    diag["http_status"] = search_response.value.status
-                    search_response.value.finished()
-                    rows = page.locator("td.kamoku a")
-                    empty = page.get_by_text(re.compile(r"該当.*ありません|検索結果.*ありません|(?<!\d)0\s*件"))
-                    rows.or_(empty).first.wait_for(timeout=10000)
-                    diag["final_url"] = page.url
-                    base.observe_list_page(page.content(), page.url, method="POST",
-                                           params={"faculty": fac_val, "weekday": day_cb}, global_total=False)
+                    try:
+                        if f_idx > 0 or d_idx > 0:
+                            page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
+                            page.locator(fac_sel).first.wait_for(timeout=20000)
+                        page.select_option("select[name='nendoKey_Serch']", str(year))
+                        page.locator(fac_sel).first.select_option(value=fac_val)
+                        cb = page.locator(f"input[name='{day_cb}']").first
+                        if cb.count() > 0:
+                            cb.check(force=True)
+                        if not dry_run and page.locator("select[name='showNum'] option[value='500']").count() > 0:
+                            page.select_option("select[name='showNum']", value="500")
+                        with page.expect_response(_is_catalog_response, timeout=25000) as search_response:
+                            page.locator("input.bSearch:visible").first.click()
+                        diag["http_status"] = search_response.value.status
+                        search_response.value.finished()
+                        rows = page.locator("td.kamoku a")
+                        empty = page.get_by_text(re.compile(r"該当.*ありません|検索結果.*ありません|(?<!\d)0\s*件"))
+                        rows.or_(empty).first.wait_for(timeout=15000)
+                        diag["final_url"] = page.url
+                        base.observe_list_page(page.content(), page.url, method="POST",
+                                               params={"faculty": fac_val, "weekday": day_cb}, global_total=False)
+                    except PlaywrightTimeoutError:
+                        continue
 
                     guard = PaginationGuard(max_pages=page_limit)
                     for pg in range(1, page_limit + 1):
@@ -180,18 +183,25 @@ def crawl_courses(
                             details_attempted += 1
                             started_detail = time.monotonic()
                             pop = None
+                            active_guard = base.get_active_failure_guard()
                             try:
-                                with page.expect_popup(timeout=6000) as pop_i:
-                                    kamoku_links.nth(r_idx).click(force=True)
+                                try:
+                                    with page.expect_popup(timeout=15000) as pop_i:
+                                        kamoku_links.nth(r_idx).click(force=True)
+                                except PlaywrightTimeoutError:
+                                    time.sleep(0.5)
+                                    with page.expect_popup(timeout=15000) as pop_i:
+                                        kamoku_links.nth(r_idx).click(force=True)
                                 pop = pop_i.value
-                                pop.wait_for_load_state("domcontentloaded", timeout=12000)
-                                pop.get_by_text(re.compile(r"講義概要|到達目標|成績評価|参考文献")).first.wait_for(timeout=8000)
+                                pop.wait_for_load_state("domcontentloaded", timeout=15000)
+                                pop.get_by_text(re.compile(r"講義概要|到達目標|成績評価|参考文献")).first.wait_for(timeout=10000)
                                 txt = pop.locator("body").inner_text(timeout=8000)
                                 base.enrich_course_with_detail_text(collected[course["course_code"]], txt, detail_url=pop.url)
                                 if len(txt.strip()) >= 150:
                                     visited_details.add(course["course_code"])
+                                    if active_guard:
+                                        active_guard.record_success()
                             except PlaywrightTimeoutError as exc:
-                                active_guard = base.get_active_failure_guard()
                                 if active_guard:
                                     active_guard.record_failure(url=page.url, exception=exc)
                             finally:

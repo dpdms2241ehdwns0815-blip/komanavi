@@ -2846,6 +2846,10 @@ def compute_preflight_entry_fingerprint(html_text: str) -> Dict[str, Any]:
     }
 
 
+_STATIC_NOTICE_MAINT_KEYWORDS = frozenset({"定期メンテナンス", "計画停電", "サービス停止時間", "システムメンテナンスのため"})
+_LIVE_SEARCH_FORM_RE = re.compile(r"<select\b|funcForm|Pky00101|guestlogin|slbssrch|シラバス検索|講義検索", re.IGNORECASE)
+
+
 def detect_overnight_maintenance(
     html_text: str,
     *,
@@ -2861,14 +2865,20 @@ def detect_overnight_maintenance(
     body = html_text or ""
     if "maintenance.html" in url_low or "/maintenance" in url_low:
         return True, "MAINTENANCE_URL_REDIRECT"
-    for kw in _MAINTENANCE_KEYWORDS:
-        if kw in body:
-            return True, f"MAINTENANCE_KEYWORD:{kw}"
 
     ref_utc = now_utc or datetime.now(timezone.utc)
     jst_dt = ref_utc.astimezone(timezone(timedelta(hours=9)))
     jst_minutes = jst_dt.hour * 60 + jst_dt.minute
     in_overnight_window = (2 * 60) <= jst_minutes <= (5 * 60 + 30)
+    has_live_form = (http_status in (None, 200)) and bool(_LIVE_SEARCH_FORM_RE.search(body))
+
+    for kw in _MAINTENANCE_KEYWORDS:
+        if kw in body:
+            # Ignore static maintenance schedule announcements on live, usable search forms outside 02:00-05:30 JST
+            if has_live_form and not in_overnight_window and kw in _STATIC_NOTICE_MAINT_KEYWORDS:
+                continue
+            return True, f"MAINTENANCE_KEYWORD:{kw}"
+
     if in_overnight_window and (http_status in (502, 503, 504) or not body.strip()):
         return True, f"JST_OVERNIGHT_MAINTENANCE_WINDOW ({jst_dt.strftime('%H:%M')} JST)"
     return False, ""
@@ -2884,8 +2894,26 @@ def detect_sso_auth_wall(
     Detect SAML / Shibboleth / Microsoft Entra SSO redirects and return `AUTH_WALL_DETECTED`
     with an optional public guest syllabus endpoint fallback.
     """
-    haystack = f"{final_url or ''}\n{(html_text or '')[:4000]}".lower()
-    matched = [pat for pat in _SSO_AUTH_WALL_PATTERNS if pat.lower() in haystack]
+    url_low = (final_url or "").lower()
+    body_head = (html_text or "")[:4000]
+    body_low = body_head.lower()
+
+    # Check actual SSO redirect URL first
+    matched = [pat for pat in _SSO_AUTH_WALL_PATTERNS if pat.lower() in url_low]
+    if not matched:
+        # Ignore optional login links embedded in public syllabus portals (e.g. Salesforce Experience Cloud)
+        is_public_syllabus_host = any(tok in url_low for tok in ("syllabus.", "/syllabus/", "guestlogin"))
+        stripped_scripts = re.sub(r"<script[\s\S]*?</script>", " ", body_low)
+        for pat in _SSO_AUTH_WALL_PATTERNS:
+            p_low = pat.lower()
+            if p_low not in stripped_scripts:
+                continue
+            if is_public_syllabus_host and p_low in ("login.microsoftonline.com", "shibboleth", "/auth/realms/"):
+                # Only treat as wall on a syllabus host if an actual <form action=...> posts to it
+                if not re.search(rf"""<form[^>]+action\s*=\s*["'][^"']*{re.escape(p_low)}""", stripped_scripts):
+                    continue
+            matched.append(pat)
+
     if matched:
         return {
             "auth_wall_detected": True,

@@ -57,6 +57,7 @@ def crawl_courses(
         max_details=max_details,
         delay=delay,
         existing_codes=existing_codes,
+        http_detail_fastpath=True,
     )
 
 

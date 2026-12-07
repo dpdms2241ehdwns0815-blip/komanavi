@@ -6,11 +6,13 @@ import csv
 import html as html_lib
 import json
 import re
+import ssl
 import subprocess
 import time
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
 
 import _base_sync as base
 from lib.crawler_engines import (
@@ -182,8 +184,8 @@ def _chromium_details(context, courses, existing_codes, detail_limit, delay):
             for tab, course in batch:
                 url = course["syllabus_url"]
                 try:
-                    tab.wait_for_url(url, wait_until="domcontentloaded", timeout=12000)
-                    body = tab.locator("body").inner_text(timeout=8000)
+                    tab.wait_for_url(url, wait_until="domcontentloaded", timeout=25000)
+                    body = tab.locator("body").inner_text(timeout=12000)
                     if not _record_detail(course, body, tab.url):
                         guard and guard.record_failure(url=url, http_status=200, empty_parse=True)
                 except BrowserError as exc:
@@ -257,13 +259,30 @@ def _manabo(school, *, year, max_pages, max_details, delay, dry_run, existing_co
     return list(collected.values()), diag
 
 
+class _LegacyTlsHttpAdapter(HTTPAdapter):
+    """Verified HTTPS adapter supporting OpenSSL SECLEVEL=1 + legacy renegotiation for JP university servers."""
+
+    def init_poolmanager(self, *args, **kwargs):
+        ctx = ssl.create_default_context()
+        try:
+            ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+        except ssl.SSLError:
+            pass
+        if hasattr(ssl, "OP_LEGACY_SERVER_CONNECT"):
+            ctx.options |= ssl.OP_LEGACY_SERVER_CONNECT
+        kwargs["ssl_context"] = ctx
+        return super().init_poolmanager(*args, **kwargs)
+
+
 class _NativeTlsGetEngine(SessionHttpEngine):
-    """Fetch public detail documents with the platform TLS stack if Python TLS fails."""
+    """Fetch public detail documents with verified SECLEVEL=1 TLS + platform curl fallback."""
 
     def __init__(self, hostname, delay_sec=0):
         super().__init__(delay_sec=delay_sec)
         self.hostname = hostname
         self.native_tls = False
+        if self.session is not None:
+            self.session.mount("https://", _LegacyTlsHttpAdapter())
 
     def fork(self):
         clone = _NativeTlsGetEngine(self.hostname, self.delay_sec)
@@ -291,10 +310,16 @@ class _NativeTlsGetEngine(SessionHttpEngine):
     @staticmethod
     def _curl_get(url):
         result = subprocess.run(
-            ["curl", "--disable", "--silent", "--show-error", "--max-time", "16",
-             "--proto", "=https", "--write-out", "\n%{http_code}", url],
-            capture_output=True, timeout=20, check=False,
+            ["curl", "--disable", "--silent", "--show-error", "--max-time", "20",
+             "--proto", "=https", "--ciphers", "DEFAULT@SECLEVEL=1", "--write-out", "\n%{http_code}", url],
+            capture_output=True, timeout=25, check=False,
         )
+        if result.returncode:
+            result = subprocess.run(
+                ["curl", "--disable", "--silent", "--show-error", "--max-time", "20",
+                 "--proto", "=https", "--write-out", "\n%{http_code}", url],
+                capture_output=True, timeout=25, check=False,
+            )
         if result.returncode:
             raise OSError(f"Verified HTTP request failed (curl {result.returncode})")
         listing, _, status = result.stdout.rpartition(b"\n")
@@ -478,7 +503,16 @@ def _kagoshima(school, *, year, max_pages, max_details, delay, dry_run, existing
     pagination = PaginationGuard(max_pages=page_limit, duplicate_limit=1)
     for number in range(page_limit):
         filters["firstRowNo"] = number * size
-        response = http.session.post(endpoint, json=filters, headers=headers, timeout=25, allow_redirects=False)
+        response = None
+        for attempt in range(3):
+            try:
+                response = http.session.post(endpoint, json=filters, headers=headers, timeout=25, allow_redirects=False)
+                if response.status_code < 500 and response.status_code != 429:
+                    break
+            except Exception:
+                if attempt == 2:
+                    raise
+            time.sleep(1.5 * (attempt + 1))
         diag["http_status"] = response.status_code
         if not response.ok or response.is_redirect:
             diag["raw_html"] = response.text

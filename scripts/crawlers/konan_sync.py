@@ -109,29 +109,32 @@ def crawl_courses(
             detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
 
             for idx, yi in enumerate(yobi_indices):
-                if idx:
-                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
-                page.evaluate(
-                    f"""(idx) => {{
-                        const inp = document.getElementById('funcForm:kaikoNendo_input');
-                        if (inp) inp.value = {repr(str(year))};
-                        const cb = document.getElementById('funcForm:yobiList:' + idx);
-                        if (cb) {{
-                            const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
-                            if (box) box.click(); else cb.click();
-                        }}
-                    }}""",
-                    yi,
-                )
                 def is_form_response(response: Any) -> bool:
                     return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
 
-                with page.expect_response(is_form_response, timeout=15000):
-                    page.locator("[id='funcForm:search']").click()
-                page.wait_for_load_state("domcontentloaded")
-                page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()")
-                base.observe_list_page(page.content(), page.url, method="POST",
-                                       params={"year": year, "weekday": yi}, global_total=yi is None)
+                try:
+                    if idx:
+                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
+                    page.evaluate(
+                        f"""(idx) => {{
+                            const inp = document.getElementById('funcForm:kaikoNendo_input');
+                            if (inp) inp.value = {repr(str(year))};
+                            const cb = document.getElementById('funcForm:yobiList:' + idx);
+                            if (cb) {{
+                                const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
+                                if (box) box.click(); else cb.click();
+                            }}
+                        }}""",
+                        yi,
+                    )
+                    with page.expect_response(is_form_response, timeout=25000):
+                        page.locator("[id='funcForm:search']").click()
+                    page.wait_for_load_state("domcontentloaded")
+                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()")
+                    base.observe_list_page(page.content(), page.url, method="POST",
+                                           params={"year": year, "weekday": yi}, global_total=yi is None)
+                except PlaywrightTimeoutError:
+                    continue
 
                 pg_no = 1
                 while True:
@@ -168,24 +171,33 @@ def crawl_courses(
                                 )
                                 if dlg_txt and len(dlg_txt.strip()) > 120:
                                     base.enrich_course_with_detail_text(parsed, dlg_txt, detail_url=ENTRY_URL)
+                                    guard = base.get_active_failure_guard()
+                                    if guard:
+                                        guard.record_success()
                             except PlaywrightTimeoutError as exc:
                                 guard = base.get_active_failure_guard()
                                 if guard:
                                     guard.record_failure(url=page.url, exception=exc)
                             finally:
                                 base.record_detail_elapsed(started_detail)
-                                if dialog.is_visible():
-                                    dialog.locator("a.ui-dialog-titlebar-close").first.click()
-                                    dialog.wait_for(state="hidden")
+                                try:
+                                    if dialog.is_visible():
+                                        dialog.locator("a.ui-dialog-titlebar-close").first.click()
+                                        dialog.wait_for(state="hidden", timeout=8000)
+                                except Exception:
+                                    pass
                         collected[parsed["course_code"]] = parsed
                     if max_pages > 0 and pg_no >= max_pages:
                         break
                     next_btn = page.locator("div.ui-paginator a.ui-paginator-next:not(.ui-state-disabled)").first
                     if next_btn.count() == 0:
                         break
-                    with page.expect_response(is_form_response, timeout=15000):
-                        next_btn.click()
-                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()")
+                    try:
+                        with page.expect_response(is_form_response, timeout=25000):
+                            next_btn.click()
+                        page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()")
+                    except PlaywrightTimeoutError:
+                        break
                     pg_no += 1
                     if delay > 0:
                         time.sleep(delay)

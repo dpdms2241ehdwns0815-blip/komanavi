@@ -118,7 +118,10 @@ def crawl_courses(
             post_data["gakubu"] = fac_val
 
         # Page 1: POST search form (maintains server session state)
-        st, f_url, html, _ = engine.fetch(SHOW_URL, method="POST", data=post_data)
+        try:
+            st, f_url, html, _ = engine.fetch(SHOW_URL, method="POST", data=post_data)
+        except Exception:
+            continue
         diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
         if st >= 400:
             continue
@@ -139,7 +142,10 @@ def crawl_courses(
             if not next_a:
                 break
             next_url = urllib.parse.urljoin(f_url, next_a["href"])
-            st, f_url, html, _ = engine.fetch(next_url, method="GET")
+            try:
+                st, f_url, html, _ = engine.fetch(next_url, method="GET")
+            except Exception:
+                break
             if st >= 400:
                 break
             pg += 1

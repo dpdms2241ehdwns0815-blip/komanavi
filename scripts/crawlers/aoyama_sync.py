@@ -110,21 +110,52 @@ def crawl_courses(
         for yb in days:
             guard = PaginationGuard(max_pages=page_limit)
             pg = 1
+            pc_val = ""
+            pi_val = ""
             while True:
-                params = {
-                    "__EVENTTARGET": "",
-                    "__EVENTARGUMENT": "",
-                    "__VIEWSTATEGENERATOR": vsg,
-                    "YR": str(year),
-                    "BU": bu,
-                    yb: "on",
-                    "DL": "ja",
-                    "PG": str(pg),
-                    "ctl00$CPH1$btnKensaku": "検索/Search",
-                }
-                st, f_url, html, _ = engine.fetch(
-                    ENTRY_URL, method="GET", params=params, list_total_is_global=False if pg == 1 else None,
-                )
+                if pg == 1:
+                    params = {
+                        "__EVENTTARGET": "",
+                        "__EVENTARGUMENT": "",
+                        "__VIEWSTATEGENERATOR": vsg,
+                        "YR": str(year),
+                        "BU": bu,
+                        "KW": "",
+                        "KM": "",
+                        "KI": "",
+                        yb: "on",
+                        "GKB": "",
+                        "DL": "ja",
+                        "ctl00$CPH1$btnKensaku": "検索/Search",
+                        "ST": "",
+                        "PG": "",
+                        "PC": "",
+                        "PI": "",
+                    }
+                else:
+                    params = {
+                        "__EVENTTARGET": "ctl00$CPH1$rptPagerT$ctl02$lnkPage",
+                        "__EVENTARGUMENT": "",
+                        "__VIEWSTATEGENERATOR": vsg,
+                        "YR": str(year),
+                        "BU": bu,
+                        "KW": "",
+                        "KM": "",
+                        "KI": "",
+                        yb: "on",
+                        "GKB": "",
+                        "DL": "ja",
+                        "ST": "",
+                        "PG": str(pg),
+                        "PC": pc_val or "100",
+                        "PI": pi_val or "0",
+                    }
+                try:
+                    st, f_url, html, _ = engine.fetch(
+                        ENTRY_URL, method="GET", params=params, list_total_is_global=False if pg == 1 else None,
+                    )
+                except Exception:
+                    break
                 diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
                 if st >= 400:
                     break
@@ -134,6 +165,14 @@ def crawl_courses(
                 diag["pages_crawled"] += 1
                 for r in rows:
                     collected[r["course_code"]] = r
+                # Read server-computed page count (PC) & pager block index (PI) for page >= 2
+                psoup = BeautifulSoup(html, "lxml")
+                pc_el = psoup.find("input", attrs={"id": "CPH1_PC"}) or psoup.find("input", attrs={"name": "ctl00$CPH1$PC"})
+                pi_el = psoup.find("input", attrs={"id": "CPH1_PI"}) or psoup.find("input", attrs={"name": "ctl00$CPH1$PI"})
+                if pc_el and pc_el.get("value"):
+                    pc_val = str(pc_el.get("value"))
+                if pi_el and pi_el.get("value") is not None:
+                    pi_val = str(pi_el.get("value"))
                 if not has_next or pg >= page_limit:
                     break
                 pg += 1
