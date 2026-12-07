@@ -92,9 +92,11 @@ def compute_raw_content_hash(payload: Any) -> str:
     if isinstance(payload, bytes):
         raw_bytes = payload
     elif isinstance(payload, str):
-        raw_bytes = payload.encode("utf-8")
+        raw_bytes = payload.encode("utf-8", errors="replace")
     else:
-        raw_bytes = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        raw_bytes = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+            "utf-8", errors="replace"
+        )
     return hashlib.sha256(raw_bytes).hexdigest()
 
 
@@ -121,15 +123,17 @@ def pack_raw_syllabus_gz(course: Dict[str, Any]) -> Tuple[bytes, str]:
         "syllabus_url": course.get("syllabus_url"),
         "raw_syllabus_text": str(course.get("raw_syllabus_text") or ""),
     }
-    canonical_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    canonical_json = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8", errors="replace"
+    )
     content_hash = hashlib.sha256(canonical_json).hexdigest()
     gz_bytes = gzip.compress(canonical_json, compresslevel=9, mtime=0)
     return gz_bytes, content_hash
 
 
 def unpack_raw_syllabus_gz(gz_bytes: bytes) -> Dict[str, Any]:
-    """Decompress gzip JSON object retrieved from `komanavi-raw-syllabi`."""
-    raw = gzip.decompress(gz_bytes)
+    """Decompress gzip JSON object retrieved from `komanavi-raw-syllabi` (also tolerates pre-decompressed JSON)."""
+    raw = gzip.decompress(gz_bytes) if gz_bytes[:2] == b"\x1f\x8b" else gz_bytes
     data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict):
         raise ValueError("Raw syllabus archive payload must be a JSON object")
@@ -293,15 +297,20 @@ def _default_urllib_transport(
 ) -> Tuple[int, Dict[str, str], bytes]:
     sess = _get_keepalive_session()
     if sess is not None:
-        resp = sess.request(
+        # Read raw wire bytes (`decode_content=False`) so `.json.gz` objects stored with
+        # `Content-Encoding: gzip` are NOT silently auto-decompressed before callers inspect them,
+        # while still releasing the socket cleanly back to the Keep-Alive pool.
+        with sess.request(
             method=method.upper(),
             url=url,
             headers=headers,
             data=body if method.upper() in ("PUT", "POST") else None,
             timeout=timeout,
             allow_redirects=False,
-        )
-        return resp.status_code, dict(resp.headers.items()), resp.content
+            stream=True,
+        ) as resp:
+            raw_bytes = resp.raw.read(decode_content=False)
+            return resp.status_code, dict(resp.headers.items()), raw_bytes
     req = urllib.request.Request(
         url,
         data=body if method.upper() in ("PUT", "POST") else None,

@@ -81,16 +81,24 @@ def parse_shinshu_fac_html(html: str, fac_url: str, fac_lbl: str, year: str) -> 
 _HIRAGANA_KATAKANA_RE = re.compile(r"[\u3040-\u309F\u30A0-\u30FF]")
 
 
+def sanitize_surrogates(text: str) -> str:
+    """Strip lone UTF-16 surrogates (U+D800-U+DFFF) so UTF-8 JSON/R2 encoding never crashes."""
+    if not text:
+        return ""
+    return text.encode("utf-8", errors="ignore").decode("utf-8")
+
+
 def _recover_rksj_mojibake(text: str) -> str:
     """
     Recover Shift_JIS/CP932 Japanese text that pypdf mis-decoded as UTF-16-BE
     for `/90msp-RKSJ-H` CMap PDFs (such as Shinshu University's PDF 1.2 syllabi).
+    Always returns valid UTF-8 free of lone surrogates.
     """
     if not text or _HIRAGANA_KATAKANA_RE.search(text):
-        return text
+        return sanitize_surrogates(text)
     non_ascii = sum(1 for ch in text if ord(ch) > 0x7F)
     if non_ascii < 20:
-        return text
+        return sanitize_surrogates(text)
     out: List[str] = []
     buf = bytearray()
 
@@ -105,13 +113,16 @@ def _recover_rksj_mojibake(text: str) -> str:
             _flush()
             out.append(ch)
         else:
-            buf.extend(ch.encode("utf-16-be", errors="ignore"))
+            try:
+                buf.extend(ch.encode("utf-16-be", errors="surrogatepass"))
+            except UnicodeEncodeError:
+                buf.extend(ch.encode("utf-16-be", errors="ignore"))
     _flush()
-    recovered = "".join(out)
+    recovered = sanitize_surrogates("".join(out))
     # Keep recovered text only if it actually restored Japanese kana
     if len(_HIRAGANA_KATAKANA_RE.findall(recovered)) >= 5:
         return recovered
-    return text
+    return sanitize_surrogates(text)
 
 
 def extract_pdf_text_bytes(raw_bytes: bytes) -> str:
@@ -120,7 +131,7 @@ def extract_pdf_text_bytes(raw_bytes: bytes) -> str:
         reader = PdfReader(io.BytesIO(raw_bytes))
         parts = [(page.extract_text() or "").strip() for page in reader.pages]
     raw = "\n".join(p for p in parts if p).strip()
-    return _recover_rksj_mojibake(raw)
+    return sanitize_surrogates(_recover_rksj_mojibake(raw))
 
 
 def crawl_courses(
@@ -219,6 +230,7 @@ def crawl_courses(
                 c, txt, final_pdf_url = fut.result()
                 stats["done"] += 1
                 if txt:
+                    txt = sanitize_surrogates(txt)
                     day, period = base.parse_day_period(txt[:500])
                     if day is not None and c.get("day") is None:
                         c["day"], c["period"] = day, period
@@ -241,7 +253,16 @@ def run_self_test() -> None:
     sample = '<a href="L1061100.pdf">📄法律学Ⅰ(L1061100)</a>'
     rows = parse_shinshu_fac_html(sample, "https://lms.ealps.shinshu-u.ac.jp/syllabus/l/index.html", "人文学部", "2026")
     assert len(rows) == 1 and rows[0]["course_code"] == "L1061100" and rows[0]["title"] == "法律学Ⅰ"
-    print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
+    # Verify lone UTF-16 surrogates (e.g. \ud98e from PDF CMap) never crash recovery or UTF-8 encoding
+    dirty_jp = "信州大学シラバス講義概要\ud98e単位数2"
+    cleaned_jp = _recover_rksj_mojibake(dirty_jp)
+    assert "\ud98e" not in cleaned_jp and "信州大学" in cleaned_jp
+    assert cleaned_jp.encode("utf-8")
+    dirty_mojibake = ("\u82b1" * 25) + "\ud98e" + ("\u82b2" * 10)
+    cleaned_mb = _recover_rksj_mojibake(dirty_mojibake)
+    assert "\ud98e" not in cleaned_mb
+    assert cleaned_mb.encode("utf-8")
+    print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified (surrogate_sanitize=OK).")
 
 
 def main() -> None:

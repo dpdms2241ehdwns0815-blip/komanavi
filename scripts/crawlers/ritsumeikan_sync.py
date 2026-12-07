@@ -85,33 +85,38 @@ async def _fetch_details_async(context: Any, page: Any, courses: List[Dict[str, 
     started_details = time.monotonic()
     slots = asyncio.Semaphore(4)
     click_lock = asyncio.Lock()
-    ready = re.compile(r"成績評価(?:方法)?|授業の概要|授業の到達目標|Grading|Course Overview", re.I)
+    ready = re.compile(r"成績評価(?:方法)?|授業の概要|受講生の到達目標|授業の到達目標|授業施設|Grading|Course Overview", re.I)
 
     async def fetch_one(course: Dict[str, Any]) -> bool:
         async with slots:
             tab = None
             try:
-                code = re.escape(course["course_code"])
-                label = re.compile(rf"^{code}\s*[:：]")
-                link = page.get_by_role("link", name=label).first
-                href = await link.get_attribute("href", timeout=1500) if await link.count() else None
-                url = urllib.parse.urljoin(page.url, href) if href and not href.startswith(("#", "javascript:")) else None
+                pre_url = str(course.get("syllabus_url") or "")
+                url = pre_url if (pre_url and pre_url != ENTRY_URL and is_allowed_academic_url(pre_url)) else None
+                if not url:
+                    code = re.escape(course["course_code"])
+                    label = re.compile(rf"^{code}\s*[:：]")
+                    link = page.get_by_role("link", name=label).first
+                    href = await link.get_attribute("href", timeout=3000) if await link.count() else None
+                    url = urllib.parse.urljoin(page.url, href) if href and not href.startswith(("#", "javascript:")) else None
                 if url and is_allowed_academic_url(url):
                     tab = await context.new_page()
-                    result = await tab.goto(url, wait_until="domcontentloaded", timeout=12000)
+                    result = await tab.goto(url, wait_until="domcontentloaded", timeout=30000)
                     if result and result.status >= 400:
                         return False
                 else:
+                    code = re.escape(course["course_code"])
+                    label = re.compile(rf"^{code}\s*[:：]")
                     async with click_lock:
                         trigger = page.get_by_text(label).first
                         if not await trigger.count():
                             return False
-                        async with page.expect_popup(timeout=6000) as popup:
-                            await trigger.click(timeout=6000)
+                        async with page.expect_popup(timeout=15000) as popup:
+                            await trigger.click(timeout=10000)
                         tab = await popup.value
-                await tab.wait_for_load_state("domcontentloaded", timeout=12000)
-                await tab.get_by_text(ready).first.wait_for(state="attached", timeout=12000)
-                text = await tab.locator("body").inner_text(timeout=8000)
+                await tab.wait_for_load_state("domcontentloaded", timeout=30000)
+                await tab.get_by_text(ready).first.wait_for(state="attached", timeout=30000)
+                text = await tab.locator("body").inner_text(timeout=12000)
                 start = text.find("授業科目名")
                 if start >= 0:
                     text = text[start:]
@@ -137,7 +142,9 @@ _READ_ROWS = """elements => {
     const rows = [];
     for (const row of elements) {
         const cells = Array.from(row.querySelectorAll('th, td')).map(el => (el.innerText || '').trim());
-        if (cells.length >= 5) rows.push(cells);
+        const a = row.querySelector('a[href]');
+        const href = a ? (a.getAttribute('href') || '') : '';
+        if (cells.length >= 5) rows.push({cells, href});
     }
     return rows;
 }"""
@@ -210,28 +217,68 @@ async def _crawl_async(
 
             async def collect_partition(faculty: str, weekday: Optional[str]) -> bool:
                 nonlocal first, details_attempted
-                if not first:
-                    await page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
-                    await search.wait_for(timeout=20000)
-                first = False
-                if (await year_select.inner_text()).strip() != str(year):
-                    await choose_option(year_select, str(year))
-                await choose_option(faculty_select, faculty)
-                if weekday:
-                    await page.get_by_text(weekday, exact=True).first.click()
-                await search.click()
-                await rows.first.or_(overflow).or_(empty).first.wait_for(timeout=18000)
+                max_attempts = 3  # initial attempt + up to 2 reload/re-search retries
+                part_label = f"{faculty}/{weekday or 'ALL'}"
+                ready_ok = False
+                for attempt in range(1, max_attempts + 1):
+                    try:
+                        if not first or attempt > 1:
+                            await page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=35000)
+                            await search.wait_for(timeout=25000)
+                        first = False
+                        if (await year_select.inner_text()).strip() != str(year):
+                            await choose_option(year_select, str(year))
+                        await choose_option(faculty_select, faculty)
+                        if weekday:
+                            await page.get_by_text(weekday, exact=True).first.click(timeout=15000)
+                        await search.click(timeout=15000)
+                        await rows.first.or_(overflow).or_(empty).first.wait_for(timeout=35000)
+                        ready_ok = True
+                        break
+                    except PlaywrightTimeoutError as exc:
+                        if attempt < max_attempts:
+                            print(
+                                f"  [RITSUMEIKAN-RETRY] partition={part_label} attempt {attempt}/{max_attempts} "
+                                f"timed out ({str(exc).splitlines()[0][:120]}); reloading and retrying...",
+                                flush=True,
+                            )
+                            await asyncio.sleep(2.0)
+                            continue
+                        print(
+                            f"  [RITSUMEIKAN-PARTITION-SKIP] partition={part_label} timed out after "
+                            f"{max_attempts} attempts; isolating error and continuing.",
+                            flush=True,
+                        )
+                        # If a full-faculty search timed out, return False so smaller weekday partitions are tried.
+                        return False if weekday is None else True
+
+                if not ready_ok:
+                    return False if weekday is None else True
+
                 body = await page.locator("body").inner_text()
                 # Include shadow DOM counters via their visible text while retaining the initial HTML.
                 base.observe_list_page((await page.content()) + "\n" + body, page.url, method="POST",
                                        params={"year": year}, global_total=False)
                 if await overflow.is_visible():
                     return False
+                if await empty.is_visible() and not await rows.count():
+                    return True
                 expected = base.parse_site_reported_total(body)
                 seen = set()
                 for number in range(1, page_limit + 1):
-                    result_cells = await rows.evaluate_all(_READ_ROWS)
-                    courses = [c for cells in result_cells if (c := parse_ritsumei_row(cells, year, faculty))]
+                    result_items = await rows.evaluate_all(_READ_ROWS)
+                    courses: List[Dict[str, Any]] = []
+                    for item in result_items:
+                        cells = item.get("cells") if isinstance(item, dict) else item
+                        href = str(item.get("href") or "") if isinstance(item, dict) else ""
+                        c = parse_ritsumei_row(cells, year, faculty)
+                        if not c:
+                            continue
+                        if href and not href.startswith(("#", "javascript:")):
+                            resolved = urllib.parse.urljoin(page.url, href)
+                            if is_allowed_academic_url(resolved):
+                                c["syllabus_url"] = resolved
+                        courses.append(c)
                     fresh = {c["course_code"] for c in courses} - seen
                     if not fresh:
                         break
@@ -254,8 +301,16 @@ async def _crawl_async(
                         break
                     first_course_cell = rows.first.locator("th, td").filter(has_text=re.compile(r"\S")).first
                     old_first = await first_course_cell.inner_text()
-                    await next_page.click()
-                    await expect(first_course_cell).not_to_have_text(old_first, timeout=12000)
+                    try:
+                        await next_page.click(timeout=15000)
+                        await expect(first_course_cell).not_to_have_text(old_first, timeout=25000)
+                    except PlaywrightTimeoutError:
+                        print(
+                            f"  [RITSUMEIKAN-PAGE-TIMEOUT] partition={part_label} page={number}; "
+                            "keeping collected courses and moving to next partition.",
+                            flush=True,
+                        )
+                        break
                 return expected is None or len(seen) >= expected
 
             for faculty in targets:
@@ -263,6 +318,8 @@ async def _crawl_async(
                 if not covers_faculty:
                     weekdays = [day for day in ALL_WEEKDAYS + ["集中", "その他"]
                                 if await page.get_by_text(day, exact=True).count()]
+                    if not weekdays:
+                        weekdays = list(ALL_WEEKDAYS)
                     if max_pages:
                         weekdays = weekdays[:1]
                     for weekday in weekdays:

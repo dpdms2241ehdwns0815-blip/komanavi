@@ -333,16 +333,26 @@ def load_r2_university_index(
     r2 = _get_r2_client(r2_client)
     db_uid = resolve_db_university_id(univ_id)
     yr = str(academic_year).strip()
-    idx_key = build_r2_index_key(yr, db_uid)
+    candidate_keys = [build_r2_index_key(yr, db_uid)]
+    raw_uid = str(univ_id or "").strip().lower()
+    if raw_uid and raw_uid != db_uid:
+        alt_key = f"raw_syllabi/{yr}/{raw_uid}/_index.json.gz"
+        if alt_key not in candidate_keys:
+            candidate_keys.append(alt_key)
 
-    try:
-        gz = r2.get_object(r2.config.bucket_raw, idx_key)
-        raw = gzip.decompress(gz).decode("utf-8")
-        parsed = json.loads(raw or "{}")
-        if isinstance(parsed, dict) and parsed:
-            return parsed
-    except Exception:
-        pass
+    for idx_key in candidate_keys:
+        try:
+            gz = r2.get_object(r2.config.bucket_raw, idx_key)
+            # Tolerate both raw gzip bytes (\x1f\x8b) and transport-decompressed UTF-8 JSON bytes
+            raw_bytes = gzip.decompress(gz) if gz[:2] == b"\x1f\x8b" else gz
+            parsed = json.loads(raw_bytes.decode("utf-8") or "{}")
+            if isinstance(parsed, dict) and parsed:
+                return parsed
+        except (R2ObjectNotFoundError, FileNotFoundError):
+            continue
+        except Exception as exc:
+            print(f"[R2-INDEX-WARN] {univ_id} ({idx_key}): {type(exc).__name__}: {str(exc)[:120]}", flush=True)
+            continue
 
     if not seed_from_catalog:
         return {}
@@ -372,6 +382,11 @@ def load_r2_university_index(
     return seeded
 
 
+def _encode_json_utf8(obj: Any, **dumps_kwargs: Any) -> bytes:
+    """Serialize JSON to UTF-8 bytes, replacing stray lone UTF-16 surrogates safely."""
+    return json.dumps(obj, ensure_ascii=False, **dumps_kwargs).encode("utf-8", errors="replace")
+
+
 def save_r2_university_index(
     univ_id: str,
     academic_year: Any,
@@ -382,7 +397,7 @@ def save_r2_university_index(
     r2 = _get_r2_client(r2_client)
     db_uid = resolve_db_university_id(univ_id)
     idx_key = build_r2_index_key(academic_year, db_uid)
-    canonical = json.dumps(index_map, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    canonical = _encode_json_utf8(index_map, sort_keys=True, separators=(",", ":"))
     gz_bytes = gzip.compress(canonical, compresslevel=6, mtime=0)
     r2.put_object(
         r2.config.bucket_raw,
@@ -508,7 +523,7 @@ def publish_r2_university_catalog(
 
     ref_now = (now_jst or datetime.now(JST)).astimezone(JST)
     version = ref_now.strftime("%Y%m%d%H%M")
-    bundle_bytes = json.dumps(records, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    bundle_bytes = _encode_json_utf8(records, separators=(",", ":"))
     bundle_sha = hashlib.sha256(bundle_bytes).hexdigest()
     bundle_key = f"catalog/{yr}/{db_uid}.v{version}-{bundle_sha[:12]}.json"
     display_name = univ_name or _lookup_university_display_name(univ_id)
@@ -557,7 +572,7 @@ def publish_r2_university_catalog(
         r2.put_object(
             bkt_cat,
             entry_key,
-            json.dumps(entry_meta, ensure_ascii=False).encode("utf-8"),
+            _encode_json_utf8(entry_meta),
             content_type="application/json; charset=utf-8",
             cache_control=CACHE_CONTROL_MANIFEST,
         )
@@ -573,7 +588,7 @@ def publish_r2_university_catalog(
         r2.put_object(
             bkt_cat,
             m_key,
-            json.dumps(new_man, ensure_ascii=False, indent=2).encode("utf-8"),
+            _encode_json_utf8(new_man, indent=2),
             content_type="application/json; charset=utf-8",
             cache_control=CACHE_CONTROL_MANIFEST,
         )
@@ -812,7 +827,7 @@ def save_r2_preflight_state(
     r2.put_object(
         r2.config.bucket_raw,
         key,
-        json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
+        _encode_json_utf8(payload, indent=2),
         content_type="application/json; charset=utf-8",
     )
     return payload
@@ -931,7 +946,7 @@ def rebuild_r2_manifest_from_entries(
     r2.put_object(
         bkt_cat,
         f"catalog/{yr}/manifest.json",
-        json.dumps(new_man, ensure_ascii=False, indent=2).encode("utf-8"),
+        _encode_json_utf8(new_man, indent=2),
         content_type="application/json; charset=utf-8",
         cache_control=CACHE_CONTROL_MANIFEST,
     )
@@ -1064,7 +1079,27 @@ def run_self_test() -> None:
         save_r2_preflight_state("ritsumeikan", "2026", entry_fingerprint="fp-abc", partial_incomplete=True, status="PARTIAL_TIME_BUDGET", crawled_count=4, r2_client=r2)
         assert fetch_r2_entry_fingerprint("ritsumeikan", "2026", r2_client=r2, enforce_completeness_guard=False) is None
 
-    print("[SELF-TEST PASSED] r2_direct_store.py verified (ChunkFlush=OK, Index=OK, Publish=OK, DiffSkip=OK, Prune=OK, Rebuild=OK, Preflight=OK).")
+        # 8) Lone UTF-16 surrogate (\ud98e) safety in raw gz packing & index/catalog JSON UTF-8 encoding
+        dirty_course = {
+            "university_id": "shinshu",
+            "academic_year": "2026",
+            "course_code": "SHIN-SURR",
+            "title": "講義\ud98e概要",
+            "raw_syllabus_text": "信州大学\ud98eシラバス",
+        }
+        gz_surr, h_surr = pack_raw_syllabus_gz(dirty_course)
+        assert gz_surr and len(h_surr) == 64
+        surr_bytes = _encode_json_utf8({"text": dirty_course["raw_syllabus_text"]}, sort_keys=True)
+        assert json.loads(surr_bytes.decode("utf-8"))["text"].startswith("信州大学")
+
+        # 9) Pre-decompressed (Content-Encoding: gzip auto-decoded) `_index.json.gz` compatibility
+        raw_idx_key = build_r2_index_key("2026", "ritsumeikan")
+        assert raw_idx_key == "raw_syllabi/2026/ritsumei/_index.json.gz"
+        stored[(r2.config.bucket_raw, raw_idx_key)] = _encode_json_utf8({"RIT-3100": {"syllabus_hash": "h3100"}})
+        loaded_plain = load_r2_university_index("ritsumeikan", "2026", r2_client=r2, seed_from_catalog=False)
+        assert "RIT-3100" in loaded_plain
+
+    print("[SELF-TEST PASSED] r2_direct_store.py verified (ChunkFlush=OK, Index=OK, Publish=OK, DiffSkip=OK, Prune=OK, Rebuild=OK, Preflight=OK, SurrogateSafe=OK, GzipPlainCompat=OK).")
 
 
 if __name__ == "__main__":

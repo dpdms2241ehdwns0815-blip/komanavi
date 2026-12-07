@@ -681,7 +681,7 @@ def run_crawler_pipeline(
                 max_details=effective_max_details,
                 delay=delay,
                 dry_run=dry_run,
-                existing_codes=existing_codes,
+                existing_codes=existing_codes | (flusher.flushed_codes if flusher is not None else set()),
             ),
             max_retries=1,
             wait_sec=5.0,
