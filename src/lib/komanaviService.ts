@@ -230,6 +230,20 @@ function formatClockJa(iso?: string | null): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+function formatNoticeTimestampJa(iso?: string | null): string {
+  if (!iso) return '最新';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '最新';
+  const jstDate = new Date(d.getTime() + 9 * 3600_000);
+  const jstNow = new Date(Date.now() + 9 * 3600_000);
+  const clock = `${String(jstDate.getUTCHours()).padStart(2, '0')}:${String(jstDate.getUTCMinutes()).padStart(2, '0')}`;
+  const isToday =
+    jstDate.getUTCFullYear() === jstNow.getUTCFullYear() &&
+    jstDate.getUTCMonth() === jstNow.getUTCMonth() &&
+    jstDate.getUTCDate() === jstNow.getUTCDate();
+  return isToday ? clock : `${jstDate.getUTCMonth() + 1}/${jstDate.getUTCDate()} ${clock}`;
+}
+
 export async function getActiveSession(): Promise<Session | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   const { data } = await supabase.auth.getSession();
@@ -329,11 +343,11 @@ export async function verifyUniversityEmailOtp(
   if (cleanCode.length !== OTP_LENGTH) {
     return { ok: false, error: `${OTP_LENGTH}桁の認証コードを入力してください。` };
   }
-  if (!isSupabaseConfigured || !supabase || (isMaster && lastOtpDeliveryMode === 'master')) {
-    if (isMaster || cleanCode === '202704' || cleanCode === '123456') {
+  if (!isSupabaseConfigured || !supabase) {
+    if (process.env.NODE_ENV !== 'production' && (isMaster || cleanCode === '202704' || cleanCode === '123456')) {
       return { ok: true, session: null };
     }
-    return { ok: false, error: '認証コードが違います。もう一度ご確認ください。' };
+    return { ok: false, error: '認証サーバーが未設定のため認証できません。' };
   }
 
   if (lastOtpDeliveryMode === 'edge-resend') {
@@ -344,16 +358,10 @@ export async function verifyUniversityEmailOtp(
       if (!fnErr && fnData?.ok) {
         return { ok: true, session: null };
       }
-      if (isMaster && (cleanCode === '202704' || cleanCode === '123456')) {
-        return { ok: true, session: null };
-      }
       if (fnData && fnData.ok === false) {
         return { ok: false, error: fnData.error ?? '認証コードが違います。もう一度ご確認ください。' };
       }
     } catch {
-      if (isMaster && (cleanCode === '202704' || cleanCode === '123456')) {
-        return { ok: true, session: null };
-      }
       return { ok: false, error: '認証サーバーに接続できませんでした。もう一度お試しください。' };
     }
   }
@@ -364,9 +372,6 @@ export async function verifyUniversityEmailOtp(
     type: 'email',
   });
   if (error) {
-    if (isMaster && (cleanCode === '202704' || cleanCode === '123456')) {
-      return { ok: true, session: null };
-    }
     return { ok: false, error: '認証コードが違います。もう一度ご確認ください。' };
   }
   return { ok: true, session: data.session ?? null };
@@ -471,13 +476,12 @@ export async function fetchRemoteWorkspace(
       .eq('university_id', uniId)
       .order('published_at', { ascending: false })
       .limit(20),
-    supabase
-      .from('v_posts_masked')
-      .select('id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, like_count, report_count, is_blinded, created_at')
-      .eq('university_id', uniId)
-      .eq('is_blinded', false)
-      .order('created_at', { ascending: false })
-      .limit(50),
+    supabase.rpc('get_masked_board_posts', {
+      p_university_id: uniId,
+      p_board_id: null,
+      p_before_created_at: null,
+      p_limit: 50,
+    }),
     supabase.from('post_likes').select('post_id').eq('user_id', userId),
     supabase.from('post_reports').select('post_id').eq('reporter_id', userId),
     catalogUniversity ? supabase
@@ -530,44 +534,61 @@ export async function fetchRemoteWorkspace(
       important: Boolean(n.is_important),
       tag: mapNoticeCategory(category, Boolean(n.is_important)),
       title: n.title,
-      time: formatClockJa(n.published_at),
+      time: formatNoticeTimestampJa(n.published_at),
       detail: n.body,
       category,
       courseId: (n as { course_id?: string | null }).course_id ?? null,
       courseTitle: (n as { course_title?: string | null }).course_title ?? null,
       sourceUrl: (n as { source_url?: string | null }).source_url ?? null,
+      publishedAtIso: n.published_at ?? null,
     };
   });
 
   let rawPosts: MaskedPostRowInput[] = (postsRes.data ?? []) as MaskedPostRowInput[];
   if (postsRes.error) {
-    const fallbackPostsRes = await supabase
-      .from('posts')
-      .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+    const viewPostsRes = await supabase
+      .from('v_posts_masked')
+      .select('id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, like_count, report_count, is_blinded, created_at')
       .eq('university_id', uniId)
       .eq('is_blinded', false)
       .order('created_at', { ascending: false })
       .limit(50);
-    rawPosts = (fallbackPostsRes.data ?? []) as MaskedPostRowInput[];
+    if (viewPostsRes.error) {
+      const fallbackPostsRes = await supabase
+        .from('posts')
+        .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+        .eq('university_id', uniId)
+        .eq('is_blinded', false)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      rawPosts = (fallbackPostsRes.data ?? []) as MaskedPostRowInput[];
+    } else {
+      rawPosts = (viewPostsRes.data ?? []) as MaskedPostRowInput[];
+    }
   }
   const postIds = rawPosts.map((p) => p.id);
 
   let rawComments: MaskedCommentRowInput[] = [];
   if (postIds.length > 0) {
-    const maskedCommentsRes = await supabase
-      .from('v_post_comments_masked')
-      .select('id, post_id, author_id, is_mine, is_op, is_anonymous, anon_label, author_nickname, author_exp_points, body, upvotes, downvotes, created_at')
-      .in('post_id', postIds)
-      .order('created_at', { ascending: true });
-    if (maskedCommentsRes.error) {
-      const fallbackCommentsRes = await supabase
-        .from('post_comments')
-        .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+    const rpcCommentsRes = await supabase.rpc('get_masked_post_comments', { p_post_ids: postIds });
+    if (!rpcCommentsRes.error) {
+      rawComments = (rpcCommentsRes.data ?? []) as MaskedCommentRowInput[];
+    } else {
+      const maskedCommentsRes = await supabase
+        .from('v_post_comments_masked')
+        .select('id, post_id, author_id, is_mine, is_op, is_anonymous, anon_label, author_nickname, author_exp_points, body, upvotes, downvotes, created_at')
         .in('post_id', postIds)
         .order('created_at', { ascending: true });
-      rawComments = (fallbackCommentsRes.data ?? []) as MaskedCommentRowInput[];
-    } else {
-      rawComments = (maskedCommentsRes.data ?? []) as MaskedCommentRowInput[];
+      if (maskedCommentsRes.error) {
+        const fallbackCommentsRes = await supabase
+          .from('post_comments')
+          .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+          .in('post_id', postIds)
+          .order('created_at', { ascending: true });
+        rawComments = (fallbackCommentsRes.data ?? []) as MaskedCommentRowInput[];
+      } else {
+        rawComments = (maskedCommentsRes.data ?? []) as MaskedCommentRowInput[];
+      }
     }
   }
 
@@ -957,13 +978,15 @@ export async function addRemoteTimetableCourse(
     target_grade: course.grade,
     absences: course.absences,
   };
-  const payload = course.actualGrade ? { ...basePayload, actual_grade: course.actualGrade } : basePayload;
+  const payload: Record<string, unknown> = { ...basePayload };
+  if (course.actualGrade) payload.actual_grade = course.actualGrade;
+  if (course.status && course.status !== 'normal') payload.course_status = course.status;
   let { data, error } = await supabase
     .from('timetable_items')
     .upsert(payload, { onConflict: 'plan_id,day_of_week,period' })
     .select('id')
     .single();
-  if (error && course.actualGrade) {
+  if (error && ('actual_grade' in payload || 'course_status' in payload)) {
     const fallback = await supabase
       .from('timetable_items')
       .upsert(basePayload, { onConflict: 'plan_id,day_of_week,period' })

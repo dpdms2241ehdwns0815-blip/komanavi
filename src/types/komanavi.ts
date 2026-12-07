@@ -114,6 +114,7 @@ export interface NoticeItem {
   courseTitle?: string | null;
   courseId?: string | null;
   sourceUrl?: string | null;
+  publishedAtIso?: string | null;
   matchedCourseId?: string | null;
   noticeAction?: 'cancelled' | 'makeup' | 'room_change' | null;
 }

@@ -188,6 +188,15 @@ export function buildEnrolledCourseLocalNotices(enrolledCourses: TimetableCourse
   return alerts;
 }
 
+const TRANSIT_FRESH_MAX_AGE_MS = 18 * 60 * 60 * 1000;
+
+function isFreshTransitNotice(notice: NoticeItem, nowMs: number): boolean {
+  if (!notice.publishedAtIso) return true;
+  const ts = Date.parse(notice.publishedAtIso);
+  if (!Number.isFinite(ts)) return true;
+  return nowMs - ts <= TRANSIT_FRESH_MAX_AGE_MS;
+}
+
 /**
  * Composes the unified, real-data-first Notice strip for HomeBoardChapter:
  *  - Live transit status (`university_notices` category='transit') or real station fallback
@@ -199,11 +208,14 @@ export function composeEffectiveNotices(params: {
   remoteNotices: NoticeItem[];
   cancelNotices: CancelNoticeLike[];
   enrolledCourses: TimetableCourse[];
+  nowMs?: number;
 }): NoticeItem[] {
-  const { uni, remoteNotices, cancelNotices, enrolledCourses } = params;
+  const { uni, remoteNotices, cancelNotices, enrolledCourses, nowMs = Date.now() } = params;
   const fallback = buildUniversityFallbackNotices(uni, enrolledCourses);
 
-  const transitNotices = remoteNotices.filter((n) => n.category === 'transit');
+  const transitNotices = remoteNotices.filter(
+    (n) => n.category === 'transit' && isFreshTransitNotice(n, nowMs)
+  );
   const effectiveTransit =
     transitNotices.length > 0 ? transitNotices : fallback.filter((n) => n.category === 'transit');
 

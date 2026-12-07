@@ -112,13 +112,22 @@ export async function fetchLiveBoardPosts(
       return q;
     };
 
-    const [boardsRes, maskedPostsRes, authRes] = await Promise.all([
+    const [boardsRes, rpcPostsRes, authRes] = await Promise.all([
       supabase.from('boards').select('id, name').eq('university_id', universityId),
-      buildPostsQuery('v_posts_masked'),
+      supabase.rpc('get_masked_board_posts', {
+        p_university_id: universityId,
+        p_board_id: options?.boardId ?? null,
+        p_before_created_at: options?.beforeCreatedAt ?? null,
+        p_limit: pageSize,
+      }),
       supabase.auth.getUser(),
     ]);
 
-    const postsRes = maskedPostsRes.error ? await buildPostsQuery('posts') : maskedPostsRes;
+    let postsRes: { data: unknown[] | null; error: unknown } = rpcPostsRes;
+    if (postsRes.error) {
+      const viewPostsRes = await buildPostsQuery('v_posts_masked');
+      postsRes = viewPostsRes.error ? await buildPostsQuery('posts') : viewPostsRes;
+    }
     if (postsRes.error || !postsRes.data || postsRes.data.length === 0) return [];
 
     const boardNameById = new Map<string, string>();
@@ -130,12 +139,8 @@ export async function fetchLiveBoardPosts(
     const postIds = rawPosts.map((p) => p.id);
     const currentUserId = authRes.data.user?.id ?? null;
 
-    const [maskedCommentsRes, likesRes, reportsRes] = await Promise.all([
-      supabase
-        .from('v_post_comments_masked')
-        .select('id, post_id, author_id, is_mine, is_op, is_anonymous, anon_label, author_nickname, author_exp_points, body, upvotes, downvotes, created_at')
-        .in('post_id', postIds)
-        .order('created_at', { ascending: true }),
+    const [rpcCommentsRes, likesRes, reportsRes] = await Promise.all([
+      supabase.rpc('get_masked_post_comments', { p_post_ids: postIds }),
       currentUserId
         ? supabase.from('post_likes').select('post_id').eq('user_id', currentUserId).in('post_id', postIds)
         : Promise.resolve({ data: [] as { post_id: string }[] }),
@@ -144,14 +149,23 @@ export async function fetchLiveBoardPosts(
         : Promise.resolve({ data: [] as { post_id: string }[] }),
     ]);
 
-    let rawComments: MaskedCommentRowInput[] = (maskedCommentsRes.data ?? []) as MaskedCommentRowInput[];
-    if (maskedCommentsRes.error) {
-      const fallbackCommentsRes = await supabase
-        .from('post_comments')
-        .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+    let rawComments: MaskedCommentRowInput[] = (rpcCommentsRes.data ?? []) as MaskedCommentRowInput[];
+    if (rpcCommentsRes.error) {
+      const maskedCommentsRes = await supabase
+        .from('v_post_comments_masked')
+        .select('id, post_id, author_id, is_mine, is_op, is_anonymous, anon_label, author_nickname, author_exp_points, body, upvotes, downvotes, created_at')
         .in('post_id', postIds)
         .order('created_at', { ascending: true });
-      rawComments = (fallbackCommentsRes.data ?? []) as MaskedCommentRowInput[];
+      if (maskedCommentsRes.error) {
+        const fallbackCommentsRes = await supabase
+          .from('post_comments')
+          .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+          .in('post_id', postIds)
+          .order('created_at', { ascending: true });
+        rawComments = (fallbackCommentsRes.data ?? []) as MaskedCommentRowInput[];
+      } else {
+        rawComments = (maskedCommentsRes.data ?? []) as MaskedCommentRowInput[];
+      }
     }
 
     // Strictly exclude `is_anonymous = true` rows from any `users` table lookup

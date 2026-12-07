@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
@@ -821,12 +822,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         }}
                         className="rounded-2xl overflow-hidden border border-[#E4E4E7] block max-w-[230px] bg-[#FFFFFF]"
                       >
-                        <img
+                        <Image
                           src={m.mediaUrl}
                           alt={m.fileName || '送信画像'}
+                          width={460}
+                          height={480}
+                          unoptimized
                           loading="lazy"
                           decoding="async"
-                          className="w-full max-h-[240px] object-cover"
+                          className="w-full h-auto max-h-[240px] object-cover"
                         />
                       </button>
                       <a
@@ -1439,7 +1443,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               <div className="w-8" />
             </div>
             <div className="flex-1 my-3 rounded-3xl overflow-hidden flex items-center justify-center bg-[#F4F4F5] border border-[#E4E4E7] p-2">
-              <img src={pendingPhoto.previewUrl} alt="送信写真" className="max-h-full max-w-full object-contain rounded-2xl" />
+              <Image
+                src={pendingPhoto.previewUrl}
+                alt="送信写真"
+                width={960}
+                height={960}
+                unoptimized
+                className="w-auto h-auto max-h-full max-w-full object-contain rounded-2xl"
+              />
             </div>
             <div className="space-y-2.5">
               {/* 2-Tier WebP Quality Selector (Standard vs HD — Light Card / Black Active) */}
@@ -1565,7 +1576,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               </div>
               <div className="flex-1 my-3 rounded-3xl overflow-hidden flex items-center justify-center">
                 {viewer.url ? (
-                  <img src={viewer.url} alt="表示画像" className="max-h-full max-w-full object-contain" />
+                  <Image
+                    src={viewer.url}
+                    alt="表示画像"
+                    width={1200}
+                    height={1200}
+                    unoptimized
+                    className="w-auto h-auto max-h-full max-w-full object-contain"
+                  />
                 ) : (
                   <EditorialPhoto scene={viewer.scene ?? 'vinyl_corner'} caption="" />
                 )}

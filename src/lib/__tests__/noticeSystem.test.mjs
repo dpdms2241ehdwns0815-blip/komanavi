@@ -27,6 +27,13 @@ const {
   composeEffectiveNotices,
   findMatchingEnrolledCourse,
 } = await import('../noticeEngine.ts');
+const {
+  preserveMandatoryOfficialThread,
+} = await import('../universityNoticeService.ts');
+const {
+  INITIAL_DM_THREADS,
+  filterOutDemoDmThreads,
+} = await import('../../data/seed.ts');
 
 test.after(() => {
   resolveAliasHook.deregister();
@@ -210,4 +217,82 @@ test('5. Client services fix official_accounts table typo, course_status sync, R
   const adminPage = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
   assert.ok(adminPage.includes("activeTab === 'notices'"));
   assert.ok(adminPage.includes('hasLiveJwt'));
+});
+
+test('6. preserveMandatoryOfficialThread preserves dm5 & live uni_notice_* messages while stripping demo messages', () => {
+  const previousThreads = INITIAL_DM_THREADS.map((t) =>
+    t.id === 'dm5'
+      ? {
+          ...t,
+          messages: [
+            ...t.messages,
+            { id: 'uni_notice_live_1', from: 'them', text: '【休講連絡】本日の経済学入門は休講です', time: '2026-12-07' },
+          ],
+        }
+      : t
+  );
+  const filtered = filterOutDemoDmThreads(previousThreads);
+  assert.equal(filtered.length, 0, 'raw filterOutDemoDmThreads strips dm5');
+
+  const preserved = preserveMandatoryOfficialThread({
+    filteredThreads: filtered,
+    previousThreads,
+    uni: '立命館大学',
+    officialVerified: false,
+  });
+  const dm5 = preserved.find((t) => t.id === 'dm5');
+  assert.ok(dm5, 'dm5 must survive auth boot / demo filtering');
+  assert.ok(dm5.messages.some((m) => m.id === 'uni_notice_live_1'), 'live cancel message must be preserved');
+  assert.equal(
+    dm5.messages.some((m) => m.text.includes('来週火曜2限「憲法Ⅰ」')),
+    false,
+    'demo seed message must be stripped from dm5 for real users'
+  );
+});
+
+test('7. Stale (>18h) transit notices are excluded in favor of live station fallback', () => {
+  const nowMs = Date.parse('2026-12-07T09:00:00+09:00');
+  const staleIso = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
+  const freshIso = new Date(nowMs - 2 * 60 * 60 * 1000).toISOString();
+
+  const withStale = composeEffectiveNotices({
+    uni: '立命館大学',
+    remoteNotices: [
+      {
+        id: 't_stale',
+        important: true,
+        tag: '重要 · 交通',
+        title: '昨日の遅延情報',
+        time: '12/6 09:00',
+        detail: '古い遅延情報',
+        category: 'transit',
+        publishedAtIso: staleIso,
+      },
+    ],
+    cancelNotices: [],
+    enrolledCourses: [],
+    nowMs,
+  });
+  assert.equal(withStale.some((n) => n.id === 't_stale'), false, 'Stale >18h transit alert must be dropped');
+  assert.ok(withStale.some((n) => n.category === 'transit' && n.id.startsWith('fallback_transit_')));
+
+  const withFresh = composeEffectiveNotices({
+    uni: '立命館大学',
+    remoteNotices: [
+      {
+        id: 't_fresh',
+        important: true,
+        tag: '重要 · 交通',
+        title: 'JR京都線：列車遅延',
+        time: '07:00',
+        detail: 'ただいま遅れが出ています',
+        category: 'transit',
+        publishedAtIso: freshIso,
+      },
+    ],
+    cancelNotices: [],
+    enrolledCourses: [],
+    nowMs,
+  });
+  assert.ok(withFresh.some((n) => n.id === 't_fresh'), 'Fresh transit alert within 18h must be preserved');
 });

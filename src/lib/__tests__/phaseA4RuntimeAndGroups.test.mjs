@@ -90,7 +90,7 @@ test('buildDefaultCampusGroups seeds valid 3+ mixed or same-gender groups with o
   for (const g of groups) {
     if (g.genderPolicy === 'mixed_3plus') {
       assert.ok(g.minMembers >= 3, `group ${g.id} minMembers must be >= 3`);
-      assert.ok(g.maxMembers >= 3, `group ${g.id} maxMembers must be >= 3`);
+      assert.ok(g.isUnlimited || g.maxMembers >= 3, `group ${g.id} maxMembers must be >= 3 or unlimited`);
     }
     assert.ok(g.messages.length >= 1, `group ${g.id} should have open chat starter messages`);
   }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   APP_COMMERCIAL_CONFIG,
@@ -16,7 +17,6 @@ import {
   finalizeAdminKomaIdWithPurge,
   getAdminIdSignedUrl,
   isMasterUniversityEmail,
-  MASTER_UNIVERSITY_EMAIL,
   updateSupportTicketStatus,
 } from '@/lib/komanaviService';
 import {
@@ -782,7 +782,7 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setLoginEmailInput(authorizedEmail || MASTER_UNIVERSITY_EMAIL);
+                  setLoginEmailInput(authorizedEmail || '');
                   setAuthorizedEmail(null);
                 }}
                 className="px-3.5 py-2 rounded-xl bg-[#FEF3C7] border border-[#F59E0B] text-xs font-bold text-[#92400E] hover:bg-[#FDE68A]"
@@ -942,10 +942,13 @@ export default function AdminDashboardPage() {
                         {row.storage_path && (
                           <div>
                             {previewUrls[row.id] ? (
-                              <img
+                              <Image
                                 src={previewUrls[row.id]!}
                                 alt="本人確認書類プレビュー"
-                                className="w-full max-h-[210px] object-contain rounded-xl bg-[#FFFFFF] border border-[#E4E4E7]"
+                                width={640}
+                                height={420}
+                                unoptimized
+                                className="w-full h-auto max-h-[210px] object-contain rounded-xl bg-[#FFFFFF] border border-[#E4E4E7]"
                               />
                             ) : (
                               <button

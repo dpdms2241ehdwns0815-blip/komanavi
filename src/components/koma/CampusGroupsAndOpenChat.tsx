@@ -11,16 +11,27 @@ import {
   formatArchiveStatus,
   isGroupAutoArchived,
   loadCampusGroups,
+  loadClubExtrasMap,
+  mergeClubExtras,
   normalizeActivityScore,
   rankCampusGroupsForStudent,
   saveCampusGroups,
+  saveClubExtrasMap,
   validateCampusGroupDraft,
   type CampusGroupCategory,
   type CampusGroupGenderPolicy,
   type CampusGroupRoom,
   type CampusOpenChatMessage,
+  type ClubBoardPost,
+  type ClubExtrasData,
+  type ClubMeetupSchedule,
+  type ClubMemberRole,
+  type ClubPoll,
   type MannerFeedbackId,
 } from '@/lib/campusGroups';
+import { ClubDetailView } from '@/components/koma/ClubDetailView';
+import { ClubJoinSetupModal, type ClubJoinProfileInput } from '@/components/koma/ClubJoinSetupModal';
+import { ClubManagerModal } from '@/components/koma/ClubManagerModal';
 import {
   campusGroupError,
   fetchCampusGroupMessages,
@@ -269,10 +280,32 @@ export function CampusGroupsAndOpenChat({
     return () => scroller.removeEventListener('scroll', onScroll);
   }, []);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [detailRoomId, setDetailRoomId] = useState<string | null>(null);
+  const [joinSetupRoomId, setJoinSetupRoomId] = useState<string | null>(null);
+  const [managerRoomId, setManagerRoomId] = useState<string | null>(null);
+  const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [chatToolModal, setChatToolModal] = useState<'schedule' | 'lightning' | 'poll' | 'notice' | null>(null);
+  const [toolSchTitle, setToolSchTitle] = useState('');
+  const [toolSchMonth, setToolSchMonth] = useState('12月');
+  const [toolSchDay, setToolSchDay] = useState('10');
+  const [toolSchWeekday, setToolSchWeekday] = useState('木');
+  const [toolSchTime, setToolSchTime] = useState('13:00〜14:30');
+  const [toolSchLoc, setToolSchLoc] = useState('');
+  const [toolSchMax, setToolSchMax] = useState(6);
+  const [toolPollQ, setToolPollQ] = useState('');
+  const [toolPollOpts, setToolPollOpts] = useState<string[]>(['図書館 2F', '生協カフェ', 'オンライン']);
+  const [toolNoticeDraft, setToolNoticeDraft] = useState('');
+  const [clubExtrasMap, setClubExtrasMap] = useState<Record<string, ClubExtrasData>>(() =>
+    practice ? {} : loadClubExtrasMap(uni)
+  );
   const [chatDraft, setChatDraft] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [showMannerPicker, setShowMannerPicker] = useState(false);
   const [showCoverSettings, setShowCoverSettings] = useState(false);
+  const [newApprovalRequired, setNewApprovalRequired] = useState(false);
+  const [newTargetCondition, setNewTargetCondition] = useState('全学部 · 1〜4回生歓迎');
 
   // Create form state (default mixed_3plus with capacity >= 3; 2-person mixed forbidden)
   const [newTitle, setNewTitle] = useState('');
@@ -423,9 +456,20 @@ export function CampusGroupsAndOpenChat({
   }, [externalOpenCreateSignal]);
 
   useEffect(() => {
+    if (!practice) {
+      setClubExtrasMap(loadClubExtrasMap(uni));
+    }
+  }, [practice, uni]);
+
+  useEffect(() => {
     if (externalCloseModalsSignal > 0) {
       setCreateOpen(false);
       setActiveRoomId(null);
+      setDetailRoomId(null);
+      setJoinSetupRoomId(null);
+      setManagerRoomId(null);
+      setChatDrawerOpen(false);
+      setChatToolModal(null);
       setShowCoverSettings(false);
       setPendingConfirm(null);
     }
@@ -434,13 +478,17 @@ export function CampusGroupsAndOpenChat({
   useEffect(() => {
     setShowCoverSettings(false);
     setShowMannerPicker(false);
+    setChatSearchOpen(false);
+    setChatSearchQuery('');
+    setChatDrawerOpen(false);
+    setChatToolModal(null);
   }, [activeRoomId]);
 
   useEffect(() => {
     if (!externalOpenRoomId) return;
     const localHit = localGroups.find((g) => g.id === externalOpenRoomId);
     if (localHit) {
-      setActiveRoomId(localHit.id);
+      setDetailRoomId(localHit.id);
       onClearExternalRoomId?.();
       return;
     }
@@ -449,7 +497,7 @@ export function CampusGroupsAndOpenChat({
       if (previewHit) {
         if (isMasterUser) {
           setLocalGroups((prev) => (prev.some((g) => g.id === previewHit.id) ? prev : [previewHit, ...prev]));
-          setActiveRoomId(previewHit.id);
+          setDetailRoomId(previewHit.id);
         } else {
           onToast?.('大学アカウントにログインすると関連グループチャットに参加できます');
         }
@@ -468,7 +516,7 @@ export function CampusGroupsAndOpenChat({
         onToast?.('この募集は見つかりませんでした。');
       } else {
         setRemoteGroups((previous) => previous.some((item) => item.id === room.id) ? previous : [...previous, room]);
-        setActiveRoomId(room.id);
+        setDetailRoomId(room.id);
       }
       onClearExternalRoomId?.();
     }).catch((error: unknown) => {
@@ -480,7 +528,10 @@ export function CampusGroupsAndOpenChat({
     return () => controller.abort();
   }, [externalOpenRoomId, isMasterUser, localGroups, onClearExternalRoomId, onToast, remoteUserId, uni]);
 
+  useOverlayLock(Boolean(managerRoomId), () => setManagerRoomId(null));
+  useOverlayLock(Boolean(joinSetupRoomId), () => setJoinSetupRoomId(null));
   useOverlayLock(Boolean(activeRoomId), () => setActiveRoomId(null));
+  useOverlayLock(Boolean(detailRoomId), () => setDetailRoomId(null));
   useOverlayLock(createOpen, () => setCreateOpen(false));
 
   const persist = (next: CampusGroupRoom[]) => {
@@ -489,11 +540,40 @@ export function CampusGroupsAndOpenChat({
       saveCampusGroups(uni, next);
     }
   };
-  const groups = [...remoteGroups, ...localGroups];
+  const groups = [...remoteGroups, ...localGroups].map((room) =>
+    mergeClubExtras(room, clubExtrasMap[room.id])
+  );
   const selectedRoom = activeRoomId ? groups.find((g) => g.id === activeRoomId) ?? null : null;
   const activeRoom = selectedRoom && remoteMessages?.groupId === selectedRoom.id
-    ? { ...selectedRoom, messages: remoteMessages.messages }
+    ? mergeClubExtras({ ...selectedRoom, messages: remoteMessages.messages }, clubExtrasMap[selectedRoom.id])
     : selectedRoom;
+  const detailRoom = detailRoomId ? groups.find((g) => g.id === detailRoomId) ?? null : null;
+  const joinSetupRoom = joinSetupRoomId ? groups.find((g) => g.id === joinSetupRoomId) ?? null : null;
+  const managerRoom = managerRoomId ? groups.find((g) => g.id === managerRoomId) ?? null : null;
+
+  const updateClubExtras = (
+    groupId: string,
+    updater: (prev: ClubExtrasData, room: CampusGroupRoom) => ClubExtrasData
+  ) => {
+    const baseRoom = groups.find((g) => g.id === groupId);
+    if (!baseRoom) return;
+    setClubExtrasMap((prev) => {
+      const current = prev[groupId] ?? {};
+      const nextEntry = updater(current, baseRoom);
+      const nextMap = { ...prev, [groupId]: nextEntry };
+      if (!practice) saveClubExtrasMap(uni, nextMap);
+      return nextMap;
+    });
+  };
+
+  const isClubManager = (room: CampusGroupRoom | null): boolean => {
+    if (!room) return false;
+    if (isMasterUser || room.isHost) return true;
+    const myNick = (room.myClubProfile?.nickname || myName.trim()).trim();
+    return (room.members ?? []).some(
+      (m) => (m.role === 'manager' || m.role === 'sub_manager') && myNick && m.name === myNick
+    );
+  };
 
   const activeRoomKey = activeRoom?.id ?? null;
   const activeRoomMsgCount = activeRoom?.messages.length ?? 0;
@@ -664,66 +744,509 @@ export function CampusGroupsAndOpenChat({
   };
 
   const myDisplayTag = `${myName.trim() || 'あなた'}（${myFaculty ? myFaculty.slice(0, 3) : '在学生'}${myYear ? myYear.slice(0, 1) : ''}）`;
+  const persistLocalOnly = (nextAll: CampusGroupRoom[]) => {
+    persist(nextAll.filter((g) => !remoteGroups.some((rg) => rg.id === g.id)));
+  };
 
-  const executeJoinAndOpen = (room: CampusGroupRoom) => {
-    if (remoteUserId) {
-      void performRemoteAction('join', room.id, undefined, () => {
-        setActiveRoomId(room.id);
-        onToast?.(`「${room.title}」に参加しました`);
-      });
-      return;
-    }
-    const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
-    if (!room.joined) {
-      if (!unlimited && room.memberNames.length >= room.maxMembers) {
-        onToast?.('この募集は定員に達しています');
-        return;
+  const applyJoinClubUpdates = (room: CampusGroupRoom, profile?: ClubJoinProfileInput) => {
+    const nick = profile?.nickname.trim() || myName.trim() || 'あなた';
+    const memberTag = `${nick}（${myFaculty ? myFaculty.slice(0, 3) : '在学生'}${myYear ? myYear.slice(0, 1) : ''}）`;
+    const attrSummary = [myFaculty || '在学生', myYear].filter(Boolean).join(' · ');
+    const nowTime = 'たった今';
+
+    updateClubExtras(room.id, (prev, base) => {
+      const existingMembers = prev.members ?? base.members ?? [];
+      const alreadyMem = existingMembers.some((m) => m.name === nick);
+      const nextMembers = alreadyMem
+        ? existingMembers
+        : [
+            ...existingMembers,
+            {
+              id: `mem_${Date.now()}`,
+              name: nick,
+              campusMeta: attrSummary || '在学生',
+              intro: profile?.intro || undefined,
+              preferredTime: profile?.preferredTime || 'いつでも',
+              role: 'member' as ClubMemberRole,
+              verifiedLabel: '在学メール認証済',
+              attributeSummary: attrSummary,
+              joinedAt: new Date().toISOString().slice(0, 10),
+            },
+          ];
+
+      const nextBoards: ClubBoardPost[] = [...(prev.boardPosts ?? base.boardPosts ?? [])];
+      if (profile?.greetingAnswer?.trim()) {
+        nextBoards.unshift({
+          id: `bp_${Date.now()}`,
+          category: '参加あいさつ',
+          authorName: nick,
+          authorMeta: attrSummary || '在学生',
+          timeLabel: 'たった今',
+          questionPrompt: 'Q. 参加のきっかけ・やってみたい活動は？',
+          body: profile.greetingAnswer.trim(),
+          likes: 0,
+          views: 1,
+          comments: [],
+        });
       }
+
+      const welcomeMsgs: CampusOpenChatMessage[] = [
+        ...(prev.extraMessages ?? []),
+        {
+          id: `sys_${Date.now()}`,
+          senderName: 'システム',
+          senderMeta: 'グループチャット',
+          text: `${nick}さんがグループに参加しました。`,
+          time: nowTime,
+          msgType: 'system',
+        },
+        {
+          id: `bot_${Date.now() + 1}`,
+          senderName: 'マネージャーボット',
+          senderMeta: '公式案内',
+          text: `こんにちは！\n「${room.title}」へようこそ。\n\n掲示板で参加あいさつを残したり、チャット上部の「日程」「突発集合」からいつでも予定を立てられます！`,
+          time: nowTime,
+          msgType: 'bot_welcome',
+          actionLabel: '参加あいさつを書く',
+        },
+      ];
+
+      return {
+        ...prev,
+        members: nextMembers,
+        boardPosts: nextBoards,
+        extraMessages: welcomeMsgs,
+        removedMemberNames: (prev.removedMemberNames ?? []).filter((n) => n !== memberTag && n !== nick),
+        myClubProfile: {
+          nickname: nick,
+          intro: profile?.intro || '',
+          preferredTime: profile?.preferredTime || 'いつでも',
+        },
+      };
+    });
+
+    if (!remoteUserId) {
       const next = groups.map((g) =>
         g.id === room.id
           ? {
               ...g,
               joined: true,
-              memberNames: g.memberNames.includes(myDisplayTag)
+              memberNames: g.memberNames.includes(memberTag)
                 ? g.memberNames
-                : [...g.memberNames, myDisplayTag],
-              messages: [
-                ...g.messages,
-                {
-                  id: `sys_${Date.now()}`,
-                  senderName: 'システム',
-                  senderMeta: 'グループチャット',
-                  text: `${myName.trim() || 'あなた'}さんが参加しました。学内マナーを守って交流しましょう。`,
-                  time: 'たった今',
-                },
-              ],
+                : [...g.memberNames, memberTag],
             }
           : g
       );
-      persist(next);
-      onToast?.(`「${room.title}」に参加しました`);
+      persistLocalOnly(next);
     }
+  };
+
+  const handleJoinWithProfile = (room: CampusGroupRoom, profile: ClubJoinProfileInput) => {
+    const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
+    if (!unlimited && room.memberNames.length >= room.maxMembers) {
+      onToast?.('このグループは定員に達しています');
+      setJoinSetupRoomId(null);
+      return;
+    }
+
+    if (room.joinApprovalRequired && !isClubManager(room)) {
+      const attrSummary = [myFaculty || '在学生', myYear].filter(Boolean).join(' · ');
+      updateClubExtras(room.id, (prev, base) => ({
+        ...prev,
+        pendingRequests: [
+          ...(prev.pendingRequests ?? base.pendingRequests ?? []),
+          {
+            id: `req_${Date.now()}`,
+            name: profile.nickname,
+            campusMeta: attrSummary || '在学生',
+            intro: profile.intro,
+            preferredTime: profile.preferredTime,
+            greetingAnswer: profile.greetingAnswer,
+            attributeSummary: attrSummary,
+            requestedAt: 'たった今',
+          },
+        ],
+      }));
+      setJoinSetupRoomId(null);
+      onToast?.('マネージャーに参加申請を送りました（承認後にトークへ入れます）');
+      return;
+    }
+
+    if (remoteUserId) {
+      void performRemoteAction('join', room.id, undefined, () => {
+        applyJoinClubUpdates(room, profile);
+        setJoinSetupRoomId(null);
+        setDetailRoomId(null);
+        setActiveRoomId(room.id);
+        onToast?.(`「${room.title}」に参加しました`);
+      });
+      return;
+    }
+
+    applyJoinClubUpdates(room, profile);
+    setJoinSetupRoomId(null);
+    setDetailRoomId(null);
     setActiveRoomId(room.id);
+    onToast?.(`「${room.title}」に参加しました`);
   };
 
   const handleJoinAndOpen = (room: CampusGroupRoom) => {
     if (catDrag.didDrag()) return;
-    if (room.joined || isGroupAutoArchived(room)) {
-      setActiveRoomId(room.id);
-      return;
+    setDetailRoomId(room.id);
+  };
+
+  const handleToggleClubInterest = (room: CampusGroupRoom) => {
+    void hapticLight();
+    updateClubExtras(room.id, (prev, base) => {
+      const curInterested = prev.interestedByMe ?? base.interestedByMe ?? false;
+      const curCount = prev.interestCount ?? base.interestCount ?? Math.max(2, base.memberNames.length);
+      return {
+        ...prev,
+        interestedByMe: !curInterested,
+        interestCount: Math.max(0, curCount + (curInterested ? -1 : 1)),
+      };
+    });
+  };
+
+  const handleCreateScheduleOrLightning = (
+    room: CampusGroupRoom,
+    input: {
+      title: string;
+      dateMonth: string;
+      dateDay: string;
+      dateWeekday: string;
+      timeLabel: string;
+      location: string;
+      maxParticipants: number;
+      kind: 'schedule' | 'lightning';
+    },
+    announceInChat = true
+  ) => {
+    const creator = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const schId = `sch_${Date.now()}`;
+    const newSch: ClubMeetupSchedule = {
+      id: schId,
+      title: input.title,
+      dateMonth: input.dateMonth,
+      dateDay: input.dateDay,
+      dateWeekday: input.dateWeekday,
+      timeLabel: input.timeLabel,
+      location: input.location,
+      maxParticipants: Math.max(3, input.maxParticipants),
+      participants: [creator],
+      creatorName: creator,
+      kind: input.kind,
+      status: 'open',
+      createdAt: new Date().toISOString(),
+    };
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      schedules: [newSch, ...(prev.schedules ?? base.schedules ?? [])],
+      extraMessages: announceInChat
+        ? [
+            ...(prev.extraMessages ?? []),
+            {
+              id: `msg_sch_${Date.now()}`,
+              senderName: creator,
+              senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
+              text:
+                input.kind === 'lightning'
+                  ? `突発集合「${input.title}」を立てました！（${input.location} / ${input.timeLabel}）`
+                  : `新しい予定「${input.title}」を作成しました！（${input.dateMonth}${input.dateDay}日(${input.dateWeekday}) ${input.timeLabel}）`,
+              time: 'たった今',
+              msgType: input.kind === 'lightning' ? 'lightning_card' : 'schedule_card',
+              refId: schId,
+            },
+          ]
+        : prev.extraMessages,
+    }));
+    onToast?.(input.kind === 'lightning' ? '突発集合をトークに共有しました' : '新しい日程を作成しました');
+  };
+
+  const handleToggleJoinSchedule = (room: CampusGroupRoom, scheduleId: string) => {
+    void hapticLight();
+    const myNick = (room.myClubProfile?.nickname || myName.trim() || 'あなた').trim();
+    updateClubExtras(room.id, (prev, base) => {
+      const list = prev.schedules ?? base.schedules ?? [];
+      return {
+        ...prev,
+        schedules: list.map((s) => {
+          if (s.id !== scheduleId || s.status === 'ended') return s;
+          const joined = s.participants.includes(myNick);
+          if (!joined && s.participants.length >= s.maxParticipants) return s;
+          return {
+            ...s,
+            participants: joined
+              ? s.participants.filter((p) => p !== myNick)
+              : [...s.participants, myNick],
+          };
+        }),
+      };
+    });
+  };
+
+  const handleToggleEndSchedule = (room: CampusGroupRoom, scheduleId: string) => {
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      schedules: (prev.schedules ?? base.schedules ?? []).map((s) =>
+        s.id === scheduleId ? { ...s, status: s.status === 'ended' ? 'open' : 'ended' } : s
+      ),
+    }));
+  };
+
+  const handleCreatePoll = (room: CampusGroupRoom, question: string, optionLabels: string[]) => {
+    const cleanQ = question.trim();
+    const opts = optionLabels.map((o) => o.trim()).filter(Boolean).slice(0, 5);
+    if (!cleanQ || opts.length < 2) return;
+    const creator = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const pollId = `poll_${Date.now()}`;
+    const poll: ClubPoll = {
+      id: pollId,
+      question: cleanQ,
+      creatorName: creator,
+      options: opts.map((label, idx) => ({ id: `opt_${idx}_${Date.now()}`, label, voters: [] })),
+      createdAt: new Date().toISOString(),
+    };
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      polls: [poll, ...(prev.polls ?? base.polls ?? [])],
+      extraMessages: [
+        ...(prev.extraMessages ?? []),
+        {
+          id: `msg_poll_${Date.now()}`,
+          senderName: creator,
+          senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
+          text: `投票を作成しました：「${cleanQ}」`,
+          time: 'たった今',
+          msgType: 'poll_card',
+          refId: pollId,
+        },
+      ],
+    }));
+    onToast?.('投票をトークルームに送信しました');
+  };
+
+  const handleVotePoll = (room: CampusGroupRoom, pollId: string, optionId: string) => {
+    void hapticLight();
+    const voter = (room.myClubProfile?.nickname || myName.trim() || 'あなた').trim();
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      polls: (prev.polls ?? base.polls ?? []).map((p) => {
+        if (p.id !== pollId || p.closed) return p;
+        return {
+          ...p,
+          options: p.options.map((opt) => {
+            const withoutMe = opt.voters.filter((v) => v !== voter);
+            if (opt.id === optionId && !opt.voters.includes(voter)) {
+              return { ...opt, voters: [...withoutMe, voter] };
+            }
+            return { ...opt, voters: withoutMe };
+          }),
+        };
+      }),
+    }));
+  };
+
+  const handleCreateBoardPost = (
+    room: CampusGroupRoom,
+    input: { category: '自由掲示板' | '参加あいさつ'; body: string; questionPrompt?: string }
+  ) => {
+    const author = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const meta = [myFaculty || '在学生', myYear].filter(Boolean).join(' ');
+    const post: ClubBoardPost = {
+      id: `bp_${Date.now()}`,
+      category: input.category,
+      authorName: author,
+      authorMeta: meta,
+      timeLabel: 'たった今',
+      questionPrompt: input.questionPrompt,
+      body: input.body,
+      likes: 0,
+      views: 1,
+      comments: [],
+    };
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      boardPosts: [post, ...(prev.boardPosts ?? base.boardPosts ?? [])],
+    }));
+    onToast?.('掲示板に投稿しました');
+  };
+
+  const handleToggleLikeBoardPost = (room: CampusGroupRoom, postId: string) => {
+    void hapticLight();
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      boardPosts: (prev.boardPosts ?? base.boardPosts ?? []).map((p) => {
+        if (p.id !== postId) return p;
+        const nextLiked = !p.likedByMe;
+        return { ...p, likedByMe: nextLiked, likes: Math.max(0, p.likes + (nextLiked ? 1 : -1)) };
+      }),
+    }));
+  };
+
+  const handleAddBoardComment = (room: CampusGroupRoom, postId: string, body: string) => {
+    const author = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const meta = [myFaculty || '在学生', myYear].filter(Boolean).join(' ');
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      boardPosts: (prev.boardPosts ?? base.boardPosts ?? []).map((p) =>
+        p.id === postId
+          ? {
+              ...p,
+              comments: [
+                ...p.comments,
+                { id: `bc_${Date.now()}`, authorName: author, authorMeta: meta, body, timeLabel: 'たった今' },
+              ],
+            }
+          : p
+      ),
+    }));
+  };
+
+  const handleSaveManagerSettings = (
+    room: CampusGroupRoom,
+    patch: {
+      title: string;
+      description: string;
+      campusSpot: string;
+      targetConditionLabel: string;
+      maxMembers: number;
+      isUnlimited: boolean;
+      joinApprovalRequired: boolean;
+      recruitmentClosed: boolean;
+      pinnedAnnouncement: string | null;
     }
-    const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
-    if (!unlimited && room.memberNames.length >= room.maxMembers) {
-      onToast?.('この募集は定員に達しています');
-      return;
-    }
+  ) => {
+    const prevNotice = room.pinnedAnnouncement ?? null;
+    updateClubExtras(room.id, (prev) => ({
+      ...prev,
+      titleOverride: patch.title,
+      descriptionOverride: patch.description,
+      campusSpotOverride: patch.campusSpot,
+      targetConditionLabel: patch.targetConditionLabel,
+      maxMembersOverride: patch.maxMembers,
+      isUnlimitedOverride: patch.isUnlimited,
+      joinApprovalRequired: patch.joinApprovalRequired,
+      recruitmentClosed: patch.recruitmentClosed,
+      pinnedAnnouncement: patch.pinnedAnnouncement,
+      extraMessages:
+        patch.pinnedAnnouncement && patch.pinnedAnnouncement !== prevNotice
+          ? [
+              ...(prev.extraMessages ?? []),
+              {
+                id: `notice_${Date.now()}`,
+                senderName: 'マネージャーお知らせ',
+                senderMeta: room.hostName,
+                text: patch.pinnedAnnouncement,
+                time: 'たった今',
+                msgType: 'notice_card',
+              },
+            ]
+          : prev.extraMessages,
+    }));
+    onToast?.('グループ設定を保存しました');
+  };
+
+  const handleChangeMemberRole = (room: CampusGroupRoom, memberId: string, role: ClubMemberRole) => {
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      members: (prev.members ?? base.members ?? []).map((m) =>
+        m.id === memberId ? { ...m, role } : m
+      ),
+    }));
+    onToast?.(role === 'sub_manager' ? '副マネージャーに任命しました' : '通常メンバーに変更しました');
+  };
+
+  const handleRemoveMember = (room: CampusGroupRoom, memberId: string) => {
+    const target = (room.members ?? []).find((m) => m.id === memberId);
+    if (!target || target.role === 'manager') return;
     setPendingConfirm({
-      title: `「${room.title}」に参加しますか？`,
-      message: `${room.campusSpot} · ${room.scheduleLabel} のグループチャットに参加します。`,
-      confirmLabel: '参加してチャットを開く',
+      title: `${target.name}さんをグループから退出させますか？`,
+      message: 'マネージャー権限による退会処理を実行します。',
+      confirmLabel: '退出させる',
+      danger: true,
       onConfirm: () => {
         setPendingConfirm(null);
-        executeJoinAndOpen(room);
+        updateClubExtras(room.id, (prev, base) => ({
+          ...prev,
+          members: (prev.members ?? base.members ?? []).filter((m) => m.id !== memberId),
+          removedMemberNames: Array.from(new Set([...(prev.removedMemberNames ?? []), target.name])),
+          extraMessages: [
+            ...(prev.extraMessages ?? []),
+            {
+              id: `sys_rem_${Date.now()}`,
+              senderName: 'システム',
+              senderMeta: 'マネージャー管理',
+              text: `${target.name}さんがグループ管理により退出しました。`,
+              time: 'たった今',
+              msgType: 'system',
+            },
+          ],
+        }));
+        onToast?.(`${target.name}さんを退出させました`);
+      },
+    });
+  };
+
+  const handleApproveJoinRequest = (room: CampusGroupRoom, reqId: string) => {
+    const req = (room.pendingRequests ?? []).find((r) => r.id === reqId);
+    if (!req) return;
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      pendingRequests: (prev.pendingRequests ?? base.pendingRequests ?? []).filter((r) => r.id !== reqId),
+      members: [
+        ...(prev.members ?? base.members ?? []),
+        {
+          id: `mem_${Date.now()}`,
+          name: req.name,
+          campusMeta: req.campusMeta,
+          intro: req.intro || undefined,
+          preferredTime: req.preferredTime,
+          role: 'member',
+          verifiedLabel: '在学メール認証済',
+          attributeSummary: req.attributeSummary,
+          joinedAt: new Date().toISOString().slice(0, 10),
+        },
+      ],
+      extraMessages: [
+        ...(prev.extraMessages ?? []),
+        {
+          id: `sys_app_${Date.now()}`,
+          senderName: 'システム',
+          senderMeta: '承認完了',
+          text: `${req.name}さんの参加申請が承認されました！`,
+          time: 'たった今',
+          msgType: 'system',
+        },
+      ],
+    }));
+    onToast?.(`${req.name}さんの参加を承認しました`);
+  };
+
+  const handleRejectJoinRequest = (room: CampusGroupRoom, reqId: string) => {
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      pendingRequests: (prev.pendingRequests ?? base.pendingRequests ?? []).filter((r) => r.id !== reqId),
+    }));
+    onToast?.('参加申請を却下しました');
+  };
+
+  const handleArchiveClub = (room: CampusGroupRoom) => {
+    setPendingConfirm({
+      title: `「${room.title}」を運営終了にしますか？`,
+      message: 'アーカイブ後は閲覧専用になり、新規メッセージや日程作成ができなくなります。',
+      confirmLabel: '運営終了にする',
+      danger: true,
+      onConfirm: () => {
+        setPendingConfirm(null);
+        setManagerRoomId(null);
+        setActiveRoomId(null);
+        setDetailRoomId(null);
+        if (!remoteUserId) {
+          persistLocalOnly(groups.map((g) => (g.id === room.id ? { ...g, archived: true } : g)));
+        }
+        updateClubExtras(room.id, (prev) => ({ ...prev, recruitmentClosed: true }));
+        onToast?.('グループを運営終了にしました');
       },
     });
   };
@@ -732,7 +1255,7 @@ export function CampusGroupsAndOpenChat({
     if (!onShareGroupCard || (!isMasterUser && !remoteGroups.some((group) => group.id === room.id))) return;
     setPendingConfirm({
       title: `「${room.title}」を招待共有しますか？`,
-      message: 'この募集・グループチャットの招待カードを生成して共有できます。',
+      message: 'このグループの招待カードを生成して共有できます。',
       confirmLabel: '共有カードを作る',
       onConfirm: () => {
         setPendingConfirm(null);
@@ -745,22 +1268,30 @@ export function CampusGroupsAndOpenChat({
     if (remoteUserId) {
       void performRemoteAction('leave', roomId, undefined, () => {
         setActiveRoomId(null);
-        onToast?.('グループチャットから退出しました');
+        setDetailRoomId(null);
+        onToast?.('グループから退出しました');
       });
       return;
     }
+    const targetRoom = groups.find((g) => g.id === roomId);
+    const nick = targetRoom?.myClubProfile?.nickname || myName.trim() || 'あなた';
+    updateClubExtras(roomId, (prev, base) => ({
+      ...prev,
+      members: (prev.members ?? base.members ?? []).filter((m) => m.name !== nick),
+    }));
     const next = groups.map((g) =>
       g.id === roomId
         ? {
             ...g,
             joined: false,
-            memberNames: g.memberNames.filter((m) => m !== myDisplayTag),
+            memberNames: g.memberNames.filter((m) => m !== myDisplayTag && !m.startsWith(`${nick}（`)),
           }
         : g
     );
-    persist(next);
+    persistLocalOnly(next);
     setActiveRoomId(null);
-    onToast?.('グループチャットから退出しました');
+    setDetailRoomId(null);
+    onToast?.('グループから退出しました');
   };
 
   const handleSendOpenChat = () => {
@@ -778,6 +1309,7 @@ export function CampusGroupsAndOpenChat({
       });
       return;
     }
+    const sender = activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた';
     const next = groups.map((g) =>
       g.id === activeRoom.id
         ? {
@@ -787,7 +1319,7 @@ export function CampusGroupsAndOpenChat({
               ...g.messages,
               {
                 id: `msg_${Date.now()}`,
-                senderName: myName.trim() || 'あなた',
+                senderName: sender,
                 senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
                 text: clean,
                 time: 'たった今',
@@ -797,7 +1329,7 @@ export function CampusGroupsAndOpenChat({
           }
         : g
     );
-    persist(next);
+    persistLocalOnly(next);
     setChatDraft('');
   };
 
@@ -820,17 +1352,25 @@ export function CampusGroupsAndOpenChat({
     }
 
     if (!practice && !remoteUserId && !isMasterUser) {
-      setFormError('募集を作成するには大学アカウントでログインしてください。');
+      setFormError('グループを作成するには大学アカウントでログインしてください。');
       return;
     }
     const finishCreate = (groupId: string) => {
+      updateClubExtras(groupId, (prev) => ({
+        ...prev,
+        isPersistentClub: true,
+        targetConditionLabel: newTargetCondition.trim() || '全学部 · 1〜4回生歓迎',
+        joinApprovalRequired: newApprovalRequired,
+        establishedLabel: `${new Date().getFullYear()}年${new Date().getMonth() + 1}月 開設`,
+      }));
       setCreateOpen(false);
       setNewTitle('');
       setNewDesc('');
       setNewUnlimited(false);
+      setNewApprovalRequired(false);
       setNewCoverImageUrl(null);
-      setActiveRoomId(groupId);
-      onToast?.(newUnlimited ? '定員無制限のグループチャットを作成しました' : '募集・グループチャットを作成しました');
+      setDetailRoomId(groupId);
+      onToast?.(newUnlimited ? '定員無制限の常設グループを作成しました' : '常設グループを作成しました');
     };
     if (remoteUserId) {
       const id = crypto.randomUUID();
@@ -839,7 +1379,7 @@ export function CampusGroupsAndOpenChat({
         title: newTitle.trim(),
         description: newDesc.trim(),
         campus_spot: newSpot.trim() || 'キャンパス内',
-        schedule_label: newSchedule.trim() || '日程相談',
+        schedule_label: newSchedule.trim() || '随時・空きコマ',
         gender_policy: newPolicy,
         max_members: effectiveMax,
       };
@@ -850,6 +1390,7 @@ export function CampusGroupsAndOpenChat({
       return;
     }
 
+    const hostNick = myName.trim() || 'あなた';
     const created: CampusGroupRoom = {
       id: `cg_${Date.now()}`,
       universityName: uni,
@@ -857,7 +1398,7 @@ export function CampusGroupsAndOpenChat({
       title: newTitle.trim(),
       description: newDesc.trim(),
       campusSpot: newSpot.trim() || 'キャンパス内',
-      scheduleLabel: newSchedule.trim() || '日程相談',
+      scheduleLabel: newSchedule.trim() || '随時・空きコマ',
       genderPolicy: newPolicy,
       minMembers: newPolicy === 'mixed_3plus' ? MIN_MIXED_GENDER_GROUP_MEMBERS : 2,
       maxMembers: newUnlimited
@@ -868,24 +1409,40 @@ export function CampusGroupsAndOpenChat({
       isUnlimited: newUnlimited,
       coverImageUrl: newCoverImageUrl,
       memberNames: [myDisplayTag],
-      hostName: myName.trim() || 'あなた',
+      hostName: hostNick,
       hostTrustTemp: 75,
       joined: true,
-      autoArchiveHours: 48,
+      autoArchiveHours: 0,
+      isPersistentClub: true,
+      targetConditionLabel: newTargetCondition.trim() || '全学部 · 1〜4回生歓迎',
+      joinApprovalRequired: newApprovalRequired,
       isHost: true,
+      members: [
+        {
+          id: `mem_host_${Date.now()}`,
+          name: hostNick,
+          campusMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim() || '在学生',
+          role: 'manager',
+          verifiedLabel: '在学メール認証済',
+          joinedAt: new Date().toISOString().slice(0, 10),
+        },
+      ],
+      schedules: [],
+      boardPosts: [],
+      polls: [],
       messages: [
         {
           id: `init_${Date.now()}`,
-          senderName: myName.trim() || 'あなた',
-          senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
-          text: `「${newTitle.trim()}」のグループチャットを作成しました！気軽にコメントしてください。`,
+          senderName: hostNick,
+          senderMeta: `マネージャー · ${myFaculty || '在学生'} ${myYear || ''}`.trim(),
+          text: `「${newTitle.trim()}」の常設グループを作成しました！日程や掲示板で自由に集合予定を立てましょう。`,
           time: 'たった今',
           isMe: true,
         },
       ],
       createdAt: new Date().toISOString(),
     };
-    persist([created, ...groups]);
+    persistLocalOnly([created, ...groups]);
     finishCreate(created.id);
   };
 

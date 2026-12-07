@@ -31,6 +31,15 @@ export type CampusGroupCategory =
 
 export type CampusGroupGenderPolicy = 'mixed_3plus' | 'same_gender';
 
+export type CampusOpenChatMsgType =
+  | 'text'
+  | 'system'
+  | 'bot_welcome'
+  | 'schedule_card'
+  | 'lightning_card'
+  | 'poll_card'
+  | 'notice_card';
+
 export interface CampusOpenChatMessage {
   id: string;
   senderName: string;
@@ -38,6 +47,119 @@ export interface CampusOpenChatMessage {
   text: string;
   time: string;
   isMe?: boolean;
+  msgType?: CampusOpenChatMsgType;
+  refId?: string;
+  actionLabel?: string;
+}
+
+export type ClubMemberRole = 'manager' | 'sub_manager' | 'member';
+
+export interface ClubMemberProfile {
+  id: string;
+  name: string;
+  campusMeta: string;
+  intro?: string;
+  preferredTime?: string;
+  role: ClubMemberRole;
+  verifiedLabel?: string;
+  attributeSummary?: string; // Visible to manager/sub-manager only
+  joinedAt: string;
+}
+
+export interface ClubJoinRequest {
+  id: string;
+  name: string;
+  campusMeta: string;
+  intro: string;
+  preferredTime: string;
+  greetingPrompt?: string;
+  greetingAnswer?: string;
+  attributeSummary?: string;
+  requestedAt: string;
+}
+
+export interface ClubMeetupSchedule {
+  id: string;
+  title: string;
+  dateMonth: string;
+  dateDay: string;
+  dateWeekday: string;
+  timeLabel: string;
+  location: string;
+  maxParticipants: number;
+  participants: string[];
+  creatorName: string;
+  kind: 'schedule' | 'lightning';
+  status: 'open' | 'ended';
+  createdAt: string;
+}
+
+export interface ClubBoardComment {
+  id: string;
+  authorName: string;
+  authorMeta: string;
+  body: string;
+  timeLabel: string;
+}
+
+export interface ClubBoardPost {
+  id: string;
+  category: '自由掲示板' | '参加あいさつ';
+  authorName: string;
+  authorMeta: string;
+  timeLabel: string;
+  questionPrompt?: string;
+  body: string;
+  likes: number;
+  likedByMe?: boolean;
+  views: number;
+  comments: ClubBoardComment[];
+}
+
+export interface ClubPollOption {
+  id: string;
+  label: string;
+  voters: string[];
+}
+
+export interface ClubPoll {
+  id: string;
+  question: string;
+  creatorName: string;
+  options: ClubPollOption[];
+  closed?: boolean;
+  createdAt: string;
+}
+
+export interface ClubExtrasData {
+  isPersistentClub?: boolean;
+  establishedLabel?: string;
+  targetConditionLabel?: string;
+  joinApprovalRequired?: boolean;
+  recruitmentClosed?: boolean;
+  interestCount?: number;
+  interestedByMe?: boolean;
+  aiSummaryHeadline?: string;
+  aiSummaryBody?: string;
+  hostIntro?: string;
+  pinnedAnnouncement?: string | null;
+  members?: ClubMemberProfile[];
+  pendingRequests?: ClubJoinRequest[];
+  schedules?: ClubMeetupSchedule[];
+  boardPosts?: ClubBoardPost[];
+  polls?: ClubPoll[];
+  extraMessages?: CampusOpenChatMessage[];
+  removedMemberNames?: string[];
+  myClubProfile?: {
+    nickname: string;
+    intro: string;
+    preferredTime: string;
+  };
+  titleOverride?: string;
+  descriptionOverride?: string;
+  campusSpotOverride?: string;
+  maxMembersOverride?: number;
+  isUnlimitedOverride?: boolean;
 }
 
 export interface CampusGroupRoom {
@@ -65,6 +187,28 @@ export interface CampusGroupRoom {
   archived?: boolean;
   messages: CampusOpenChatMessage[];
   createdAt: string;
+  // Persistent Karrot-style Moim extensions
+  isPersistentClub?: boolean;
+  establishedLabel?: string;
+  targetConditionLabel?: string;
+  joinApprovalRequired?: boolean;
+  recruitmentClosed?: boolean;
+  interestCount?: number;
+  interestedByMe?: boolean;
+  aiSummaryHeadline?: string;
+  aiSummaryBody?: string;
+  hostIntro?: string;
+  pinnedAnnouncement?: string | null;
+  members?: ClubMemberProfile[];
+  pendingRequests?: ClubJoinRequest[];
+  schedules?: ClubMeetupSchedule[];
+  boardPosts?: ClubBoardPost[];
+  polls?: ClubPoll[];
+  myClubProfile?: {
+    nickname: string;
+    intro: string;
+    preferredTime: string;
+  };
 }
 
 export interface CreateCampusGroupInput {
@@ -150,31 +294,103 @@ export function buildDefaultCampusGroups(universityName: string): CampusGroupRoo
       id: 'cg_study_lib',
       universityName,
       category: '勉強・試験',
-      title: '水曜3限 空きコマ図書館もくもく勉強会',
-      description: 'テスト前・レポート課題を進めたい人同士で静かに作業する3〜6人グループです。途中参加・退出OK。',
+      title: '空きコマ図書館もくもく勉強会',
+      description: 'テスト前・レポート課題を進めたい学生が空きコマや放課後にゆるく集まる常設グループです。日程を立てて自由に集合できます。',
       campusSpot: '中央図書館 2F ラーニングコモンズ',
-      scheduleLabel: '水曜 3限 (13:00〜14:30)',
+      scheduleLabel: '水曜3限・随時開催',
       genderPolicy: 'mixed_3plus',
       minMembers: 3,
-      maxMembers: 6,
-      memberNames: ['はるか（法3）', 'けんた（経済2）', 'みお（文2）'],
+      maxMembers: 20,
+      memberNames: ['はるか（法3）', 'けんた（経済2）', 'みお（文2）', 'そうた（情報2）'],
       hostName: 'はるか',
       hostTrustTemp: 84,
       joined: false,
-      autoArchiveHours: 24,
+      autoArchiveHours: 0,
+      isPersistentClub: true,
+      establishedLabel: '2026年4月 開設',
+      targetConditionLabel: '全学部 · 1〜4回生歓迎',
+      interestCount: 9,
+      aiSummaryHeadline: 'レポート・試験対策を一緒に頑張る常設スタディグループです',
+      aiSummaryBody: '図書館2Fでのもくもく作業を中心に、メンバーが空きコマに合わせて「突発集合」や日程を立てて集まっています。試験前の過去問情報シェアも活発です。',
+      hostIntro: '法学部3回生のはるかです！一人で勉強すると集中が切れやすいので作りました。無言作業も雑談休憩も大歓迎です。',
+      pinnedAnnouncement: '初回参加の方は掲示板の「参加あいさつ」に履修中の科目や目標をひとこと残してください！',
+      members: [
+        { id: 'm_1', name: 'はるか', campusMeta: '法学部 3回生', intro: '公務員試験と期末レポートを並行中。', preferredTime: '平日午後', role: 'manager', verifiedLabel: '在学メール認証済', joinedAt: '2026-04-10' },
+        { id: 'm_2', name: 'けんた', campusMeta: '経済学部 2回生', intro: 'マクロ経済と統計学をメインに勉強してます。', preferredTime: '空きコマ', role: 'sub_manager', verifiedLabel: '在学メール認証済', joinedAt: '2026-05-02' },
+        { id: 'm_3', name: 'みお', campusMeta: '文学部 2回生', intro: 'TOEIC 800点目標です！', preferredTime: 'いつでも', role: 'member', verifiedLabel: '在学メール認証済', joinedAt: '2026-06-14' },
+        { id: 'm_4', name: 'そうた', campusMeta: '情報理工学部 2回生', intro: '課題・プログラミング演習を進める用。', preferredTime: '平日午後', role: 'member', verifiedLabel: '在学メール認証済', joinedAt: '2026-09-21' },
+      ],
+      schedules: [
+        {
+          id: 'sch_lib_1',
+          title: '水曜3限 図書館2F 窓側集合もくもく会',
+          dateMonth: '12月',
+          dateDay: '9',
+          dateWeekday: '水',
+          timeLabel: '13:00〜14:30',
+          location: '中央図書館 2F ラーニングコモンズ',
+          maxParticipants: 8,
+          participants: ['はるか', 'けんた', 'みお'],
+          creatorName: 'はるか',
+          kind: 'schedule',
+          status: 'open',
+          createdAt: nowIso,
+        },
+        {
+          id: 'sch_lib_0',
+          title: '中間レポート集中タイム',
+          dateMonth: '11月',
+          dateDay: '25',
+          dateWeekday: '水',
+          timeLabel: '14:40〜16:10',
+          location: '図書館 グループ学習室B',
+          maxParticipants: 6,
+          participants: ['はるか', 'けんた', 'そうた', 'みお'],
+          creatorName: 'けんた',
+          kind: 'schedule',
+          status: 'ended',
+          createdAt: nowIso,
+        },
+      ],
+      boardPosts: [
+        {
+          id: 'bp_lib_1',
+          category: '参加あいさつ',
+          authorName: 'みお',
+          authorMeta: '文学部 2回生',
+          timeLabel: '3日前',
+          questionPrompt: 'Q. 今学期特に力を入れたい科目や目標は？',
+          body: 'TOEIC対策とゼミの発表資料づくりを計画的に進めたいです！よろしくお願いします。',
+          likes: 3,
+          views: 14,
+          comments: [{ id: 'bc_1', authorName: 'はるか', authorMeta: 'マネージャー', body: 'ようこそ！水曜3限によく集まっているのでぜひ来てください！', timeLabel: '3日前' }],
+        },
+        {
+          id: 'bp_lib_2',
+          category: '自由掲示板',
+          authorName: 'けんた',
+          authorMeta: '経済学部 2回生',
+          timeLabel: '1日前',
+          body: '図書館2Fのコンセント付き窓側席、今週テスト前でも13時前なら結構空いてました共有です！',
+          likes: 5,
+          views: 19,
+          comments: [],
+        },
+      ],
+      polls: [],
       messages: [
         {
           id: 'cgm_1',
           senderName: 'はるか',
-          senderMeta: '法学部 3年',
-          text: 'こんにちは！今週水曜3限、2Fの窓側エリアにいます。課題ある人気軽にどうぞ！',
+          senderMeta: 'マネージャー · 法学部 3年',
+          text: '水曜3限、図書館2Fに集まる予定を立てました！途中参加・途中退出も自由です。',
           time: '10:15',
         },
         {
           id: 'cgm_2',
           senderName: 'けんた',
-          senderMeta: '経済学部 2年',
-          text: '参加します！マクロ経済のレポート進めつつ休憩時間に情報交換したいです。',
+          senderMeta: '副マネージャー · 経済学部 2年',
+          text: '日程参加しました！他の曜日で合える人いたら「突発集合」や「日程」から気軽に立ててください〜',
           time: '10:28',
         },
       ],
@@ -184,24 +400,68 @@ export function buildDefaultCampusGroups(universityName: string): CampusGroupRoo
       id: 'cg_career_es',
       universityName,
       category: '就活・ゼミ',
-      title: '27卒・28卒 ES添削＆インターン情報グループチャット',
-      description: '志望業界不問でESの見せ合い・GD練習・院試相談をする学内限定グループチャットです。勧誘禁止。',
+      title: '27卒・28卒 ES添削＆インターン情報モイム',
+      description: '志望業界不問でESの見せ合い・GD練習・院試相談をする学内常設グループです。メンバー同士で模擬GD日程も組めます。勧誘禁止。',
       campusSpot: 'キャリアセンター前ラウンジ / オンライン併用',
-      scheduleLabel: '毎週木曜 5限後 / 随時チャット',
+      scheduleLabel: '毎週木曜・随時相談',
       genderPolicy: 'mixed_3plus',
       minMembers: 3,
-      maxMembers: 12,
+      maxMembers: 30,
       memberNames: ['だいき（経営3）', 'あおい（国関3）', 'りく（理工3）', 'ゆい（法3）', 'はるか（法3）', 'たくみ（情報3）'],
       hostName: 'だいき',
       hostTrustTemp: 91,
       joined: false,
-      autoArchiveHours: 168,
+      autoArchiveHours: 0,
+      isPersistentClub: true,
+      establishedLabel: '2026年5月 開設',
+      targetConditionLabel: '27卒・28卒中心 · 全学部',
+      interestCount: 12,
+      aiSummaryHeadline: 'ES相互添削と模擬GD・インターン情報交換の常設コミュニティ',
+      aiSummaryBody: '週1のラウンジ相談のほか、オンラインでのES添削会やGD練習会をメンバーが自由に企画しています。初めて就活を始める方も歓迎の雰囲気です。',
+      hostIntro: '経営学部3回生のだいきです。1人で情報収集すると偏るので、学内で助け合える場として運営しています。',
+      members: [
+        { id: 'mc_1', name: 'だいき', campusMeta: '経営学部 3回生', intro: 'コンサル・IT志望。ES添削できます！', preferredTime: '平日午後', role: 'manager', verifiedLabel: '在学メール認証済', joinedAt: '2026-05-01' },
+        { id: 'mc_2', name: 'あおい', campusMeta: '国際関係学部 3回生', intro: 'メーカー・商社志望。英語面接対策も。', preferredTime: 'いつでも', role: 'sub_manager', verifiedLabel: '在学メール認証済', joinedAt: '2026-05-12' },
+        { id: 'mc_3', name: 'りく', campusMeta: '理工学部 3回生', intro: '技術職・院進と迷い中。', preferredTime: '空きコマ', role: 'member', verifiedLabel: '在学メール認証済', joinedAt: '2026-06-08' },
+      ],
+      schedules: [
+        {
+          id: 'sch_es_1',
+          title: '冬インターン向け 30分模擬GD練習',
+          dateMonth: '12月',
+          dateDay: '11',
+          dateWeekday: '金',
+          timeLabel: '16:30〜17:30',
+          location: 'キャリアセンター前ラウンジ',
+          maxParticipants: 6,
+          participants: ['だいき', 'あおい', 'りく', 'ゆい'],
+          creatorName: 'だいき',
+          kind: 'schedule',
+          status: 'open',
+          createdAt: nowIso,
+        },
+      ],
+      boardPosts: [
+        {
+          id: 'bp_es_1',
+          category: '参加あいさつ',
+          authorName: 'りく',
+          authorMeta: '理工学部 3回生',
+          timeLabel: '5日前',
+          questionPrompt: 'Q. 興味のある業界や相談したいことは？',
+          body: 'エンジニア職インターンと大学院進学のバランスについて話したいです！',
+          likes: 4,
+          views: 17,
+          comments: [],
+        },
+      ],
+      polls: [],
       messages: [
         {
           id: 'cgm_3',
           senderName: 'だいき',
-          senderMeta: '経営学部 3年',
-          text: '夏インターン締切カレンダーまとめました！ES相互チェックしたい人リプください。',
+          senderMeta: 'マネージャー · 経営学部 3年',
+          text: '冬インターン締切まとめました！金曜夕方に模擬GD練習するので、参加したい方は日程カードからどうぞ。',
           time: '昨日',
         },
       ],
@@ -211,24 +471,68 @@ export function buildDefaultCampusGroups(universityName: string): CampusGroupRoo
       id: 'cg_lunch_cafe',
       universityName,
       category: 'ごはん・カフェ',
-      title: '昼休み学食＆キャンパス周辺カフェ開拓メンバー',
-      description: '1人飯になりがちな昼休みや空きコマに、3〜5人で気軽に学食や近くのカフェに行くグループです。',
+      title: '昼休み学食＆キャンパス周辺カフェ開拓隊',
+      description: '1人飯になりがちな昼休みや空きコマに、メンバー同士で「今ヒマな人ランチ行こ！」と突発集合できる常設グループです。',
       campusSpot: '生協カフェテラス集合',
-      scheduleLabel: '火・木 12:15〜13:00',
+      scheduleLabel: '昼休み・空きコマ随時',
       genderPolicy: 'mixed_3plus',
       minMembers: 3,
-      maxMembers: 5,
+      maxMembers: 15,
       memberNames: ['さくら（産社2）', 'そうた（映像2）', 'ゆうな（心理1）'],
       hostName: 'さくら',
       hostTrustTemp: 79,
       joined: false,
-      autoArchiveHours: 24,
+      autoArchiveHours: 0,
+      isPersistentClub: true,
+      establishedLabel: '2026年6月 開設',
+      targetConditionLabel: '空きコマ・昼休みに動ける学生',
+      interestCount: 7,
+      aiSummaryHeadline: '昼休みや空きコマに気軽に3人以上でランチ・カフェに行くグループ',
+      aiSummaryBody: 'その日の気分で生協や周辺カフェに集まる「突発集合（ライトニング）」がメイン。1回生から参加しやすい穏やかな空気感です。',
+      hostIntro: '産社2回生のさくらです！新歓期が終わっても気軽に昼ごはん仲間が見つかる場所にしたくて立ち上げました。',
+      members: [
+        { id: 'ml_1', name: 'さくら', campusMeta: '産業社会学部 2回生', intro: '甘いものとハンドドリップ好きです。', preferredTime: 'いつでも', role: 'manager', verifiedLabel: '在学メール認証済', joinedAt: '2026-06-01' },
+        { id: 'ml_2', name: 'そうた', campusMeta: '映像学部 2回生', intro: 'ラーメンと喫茶店巡りが趣味。', preferredTime: '空きコマ', role: 'member', verifiedLabel: '在学メール認証済', joinedAt: '2026-06-19' },
+        { id: 'ml_3', name: 'ゆうな', campusMeta: '総合心理学部 1回生', intro: '大学近くの穴場カフェ知りたいです！', preferredTime: '平日午後', role: 'member', verifiedLabel: '在学メール認証済', joinedAt: '2026-09-15' },
+      ],
+      schedules: [
+        {
+          id: 'sch_lunch_1',
+          title: '正門前ロースタリー 3限空きカフェ',
+          dateMonth: '12月',
+          dateDay: '10',
+          dateWeekday: '木',
+          timeLabel: '13:00〜14:00',
+          location: '生協カフェテラス集合',
+          maxParticipants: 5,
+          participants: ['さくら', 'ゆうな'],
+          creatorName: 'さくら',
+          kind: 'lightning',
+          status: 'open',
+          createdAt: nowIso,
+        },
+      ],
+      boardPosts: [
+        {
+          id: 'bp_lunch_1',
+          category: '参加あいさつ',
+          authorName: 'ゆうな',
+          authorMeta: '総合心理学部 1回生',
+          timeLabel: '2日前',
+          questionPrompt: 'Q. 好きな学食メニューやカフェの雰囲気は？',
+          body: '抹茶ラテと静かなカフェが好きです！木曜午後よく空いてます。',
+          likes: 2,
+          views: 8,
+          comments: [],
+        },
+      ],
+      polls: [],
       messages: [
         {
           id: 'cgm_4',
           senderName: 'さくら',
-          senderMeta: '産業社会学部 2年',
-          text: '今日の新作カフェラテ気になってます！3人以上揃ったら行きましょう〜',
+          senderMeta: 'マネージャー · 産業社会学部 2年',
+          text: '今日や木曜3限空いてる人、チャット上の「突発集合」ボタンからいつでも誘ってみてください〜！',
           time: '11:05',
         },
       ],
@@ -238,24 +542,56 @@ export function buildDefaultCampusGroups(universityName: string): CampusGroupRoo
       id: 'cg_hobby_photo',
       universityName,
       category: '趣味・サークル',
-      title: 'カメラ・建築散歩・コーヒー好きの放課後サークル',
-      description: 'スマホ写真からフィルムカメラまでOK。放課後にキャンパス周辺を撮って共有するゆるい同好会です。',
+      title: 'カメラ・建築散歩・コーヒー放課後クラブ',
+      description: 'スマホ写真からフィルムカメラまでOK。放課後や週末にキャンパス周辺を撮って共有する常設ホビーグループです。',
       campusSpot: '正門前ロータリー集合',
-      scheduleLabel: '金曜 16:30〜18:00',
+      scheduleLabel: '金曜夕方・不定期開催',
       genderPolicy: 'mixed_3plus',
       minMembers: 3,
-      maxMembers: 10,
+      maxMembers: 0,
+      isUnlimited: true,
       memberNames: ['れん（理工2）', 'ひかり（文2）', 'たくみ（情報3）'],
       hostName: 'れん',
       hostTrustTemp: 82,
       joined: false,
-      autoArchiveHours: 72,
+      autoArchiveHours: 0,
+      isPersistentClub: true,
+      establishedLabel: '2026年5月 開設',
+      targetConditionLabel: '定員無制限 · カメラ初心者歓迎',
+      interestCount: 15,
+      aiSummaryHeadline: '写真・散歩・コーヒーをゆるく楽しむ人数無制限サークル',
+      aiSummaryBody: '機材不問で、金曜放課後の散歩や週末の展示会めぐりなどメンバー発案の日程も多数開催されています。',
+      hostIntro: '理工2年のれんです。フィルムカメラを持ち歩いてます。スマホ撮影の人も大歓迎なのでぜひ！',
+      members: [
+        { id: 'mh_1', name: 'れん', campusMeta: '理工学部 2回生', intro: 'オールドレンズと珈琲が好きです。', preferredTime: 'いつでも', role: 'manager', verifiedLabel: '在学メール認証済', joinedAt: '2026-05-18' },
+        { id: 'mh_2', name: 'ひかり', campusMeta: '文学部 2回生', intro: '美術館と建築散歩メインです。', preferredTime: '平日午後', role: 'member', verifiedLabel: '在学メール認証済', joinedAt: '2026-07-02' },
+        { id: 'mh_3', name: 'たくみ', campusMeta: '情報理工学部 3回生', intro: '夜景スナップ撮ってます。', preferredTime: 'いつでも', role: 'member', verifiedLabel: '在学メール認証済', joinedAt: '2026-08-22' },
+      ],
+      schedules: [
+        {
+          id: 'sch_photo_1',
+          title: '金曜夕方 キャンパス建築スナップ散歩',
+          dateMonth: '12月',
+          dateDay: '11',
+          dateWeekday: '金',
+          timeLabel: '16:30〜18:00',
+          location: '正門前ロータリー集合',
+          maxParticipants: 10,
+          participants: ['れん', 'ひかり'],
+          creatorName: 'れん',
+          kind: 'schedule',
+          status: 'open',
+          createdAt: nowIso,
+        },
+      ],
+      boardPosts: [],
+      polls: [],
       messages: [
         {
           id: 'cgm_5',
           senderName: 'れん',
-          senderMeta: '理工学部 2年',
-          text: '今週金曜の夕方にキャンパス周辺で撮影散歩します！初心者の方も歓迎です。',
+          senderMeta: 'マネージャー · 理工学部 2年',
+          text: '今週金曜の夕方に撮影散歩します！初心者の方も「日程」から参加ボタンを押して合流しましょう。',
           time: '09:40',
         },
       ],
@@ -331,6 +667,9 @@ export function canHostCampusGroup(activityScore: number): boolean {
 
 export function isGroupAutoArchived(group: CampusGroupRoom, nowMs: number = Date.now()): boolean {
   if (group.archived) return true;
+  if (group.autoArchiveHours === 0 || (group.isPersistentClub && !(group.autoArchiveHours > 0))) {
+    return false;
+  }
   return nowMs >= getGroupArchiveTime(group);
 }
 
@@ -340,11 +679,107 @@ function getGroupArchiveTime(group: CampusGroupRoom): number {
 }
 
 export function formatArchiveStatus(group: CampusGroupRoom, nowMs: number = Date.now()): string {
+  if (group.archived) return '運営終了（閲覧専用）';
+  if (group.recruitmentClosed) return '新規募集終了';
+  if (group.isPersistentClub || group.autoArchiveHours === 0) {
+    const schCount = (group.schedules ?? []).filter((s) => s.status === 'open').length;
+    return schCount > 0 ? `常設モイム · 予定${schCount}件` : '常設グループ';
+  }
   if (isGroupAutoArchived(group, nowMs)) return 'アーカイブ済み（閲覧専用）';
   const archiveTime = getGroupArchiveTime(group);
   if (Number.isNaN(archiveTime)) return `${group.autoArchiveHours}h後に自動アーカイブ`;
   const remainHours = Math.max(1, Math.ceil((archiveTime - nowMs) / 3_600_000));
   return remainHours <= 24 ? `残り約${remainHours}hで自動アーカイブ` : `${Math.ceil(remainHours / 24)}日後に自動アーカイブ`;
+}
+
+export function loadClubExtrasMap(universityName: string): Record<string, ClubExtrasData> {
+  if (typeof window === 'undefined') return {};
+  const key = `komanavi_club_extras_v1_${universityName}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, ClubExtrasData>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveClubExtrasMap(universityName: string, map: Record<string, ClubExtrasData>): void {
+  if (typeof window === 'undefined') return;
+  const key = `komanavi_club_extras_v1_${universityName}`;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData | null): CampusGroupRoom {
+  const defaultEstablished = (() => {
+    const d = room.createdAt ? new Date(room.createdAt) : new Date();
+    if (Number.isNaN(d.getTime())) return '2026年 開設';
+    return `${d.getFullYear()}年${d.getMonth() + 1}月 開設`;
+  })();
+  const removed = new Set(extras?.removedMemberNames ?? []);
+  const baseMembers: ClubMemberProfile[] =
+    extras?.members ??
+    room.members ??
+    room.memberNames
+      .filter((n) => !removed.has(n))
+      .map((n, idx) => ({
+        id: `mem_${idx}_${n}`,
+        name: n.replace(/（.*$/, '').trim() || n,
+        campusMeta: n.includes('（') ? n.replace(/^.*?（/, '').replace(/）$/, '') : '在学生',
+        role: (idx === 0 || n.startsWith(room.hostName) ? 'manager' : 'member') as ClubMemberRole,
+        verifiedLabel: '在学メール認証済',
+        joinedAt: (room.createdAt || new Date().toISOString()).slice(0, 10),
+      }));
+
+  const mergedMessages = [
+    ...room.messages,
+    ...(extras?.extraMessages ?? []).filter((m) => !room.messages.some((orig) => orig.id === m.id)),
+  ];
+
+  const baseMemberNames = extras?.members
+    ? extras.members.map((m) => (m.campusMeta ? `${m.name}（${m.campusMeta}）` : m.name))
+    : room.memberNames.filter((n) => !removed.has(n));
+
+  return {
+    ...room,
+    title: extras?.titleOverride ?? room.title,
+    description: extras?.descriptionOverride ?? room.description,
+    campusSpot: extras?.campusSpotOverride ?? room.campusSpot,
+    maxMembers: extras?.maxMembersOverride ?? room.maxMembers,
+    isUnlimited: extras?.isUnlimitedOverride ?? room.isUnlimited,
+    memberNames: baseMemberNames,
+    messages: mergedMessages,
+    isPersistentClub: extras?.isPersistentClub ?? room.isPersistentClub ?? true,
+    establishedLabel: extras?.establishedLabel ?? room.establishedLabel ?? defaultEstablished,
+    targetConditionLabel:
+      extras?.targetConditionLabel ??
+      room.targetConditionLabel ??
+      (room.genderPolicy === 'mixed_3plus' ? '全学部 · 3名以上交流歓迎' : '同性限定 · 全学部歓迎'),
+    joinApprovalRequired: extras?.joinApprovalRequired ?? room.joinApprovalRequired ?? false,
+    recruitmentClosed: extras?.recruitmentClosed ?? room.recruitmentClosed ?? false,
+    interestCount: extras?.interestCount ?? room.interestCount ?? Math.max(2, room.memberNames.length),
+    interestedByMe: extras?.interestedByMe ?? room.interestedByMe ?? false,
+    aiSummaryHeadline:
+      extras?.aiSummaryHeadline ?? room.aiSummaryHeadline ?? `${room.category}を中心にした学内常設グループです`,
+    aiSummaryBody:
+      extras?.aiSummaryBody ??
+      room.aiSummaryBody ??
+      `${room.description} メンバー同士で日程や突発集合を提案して活動できます。`,
+    hostIntro:
+      extras?.hostIntro ?? room.hostIntro ?? `${room.hostName}です！空きコマや放課後に気軽に集まれる場として運営しています。`,
+    pinnedAnnouncement: extras?.pinnedAnnouncement !== undefined ? extras.pinnedAnnouncement : (room.pinnedAnnouncement ?? null),
+    members: baseMembers,
+    pendingRequests: extras?.pendingRequests ?? room.pendingRequests ?? [],
+    schedules: extras?.schedules ?? room.schedules ?? [],
+    boardPosts: extras?.boardPosts ?? room.boardPosts ?? [],
+    polls: extras?.polls ?? room.polls ?? [],
+    myClubProfile: extras?.myClubProfile ?? room.myClubProfile,
+  };
 }
 
 function normalizeSlotToken(raw: string): string {

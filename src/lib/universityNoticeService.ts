@@ -22,6 +22,60 @@ export function isMandatoryUniversityNoticeThread(thread: Pick<DmThread, 'id' | 
   return thread.category === '公式・通知' || thread.id === MANDATORY_UNI_NOTICE_THREAD_ID;
 }
 
+const DEMO_DM5_SNIPPETS = [
+  '春学期の履修登録確認・修正期間が始まっています。詳細は大学ポータルをご確認ください。',
+  '来週火曜2限「憲法Ⅰ」（1号館101）は休講予定です。補講日は後日お知らせします。',
+];
+
+/**
+ * Strips demo-only seed threads while preserving the mandatory university official notice
+ * thread (`dm5`) and any live `uni_notice_*` / `uni_official_upgrade_*` messages already received.
+ */
+export function preserveMandatoryOfficialThread(params: {
+  filteredThreads: DmThread[];
+  previousThreads: DmThread[];
+  uni: UniversityName;
+  officialVerified?: boolean;
+}): DmThread[] {
+  const { filteredThreads, previousThreads, uni, officialVerified = false } = params;
+  const prevOfficial = previousThreads.find((t) => isMandatoryUniversityNoticeThread(t));
+  const filteredHasOfficial = filteredThreads.some((t) => isMandatoryUniversityNoticeThread(t));
+
+  let base = filteredThreads;
+  if (!filteredHasOfficial && prevOfficial) {
+    const cleanedMsgs = prevOfficial.messages.filter(
+      (m) => !DEMO_DM5_SNIPPETS.includes(m.text)
+    );
+    base = [
+      ...filteredThreads,
+      {
+        ...prevOfficial,
+        messages: cleanedMsgs,
+      },
+    ];
+  } else if (filteredHasOfficial) {
+    // Merge any live uni_notice_* / uni_official_upgrade_* messages from previousThreads into the official thread
+    base = filteredThreads.map((t) => {
+      if (!isMandatoryUniversityNoticeThread(t) || !prevOfficial) return t;
+      const existingIds = new Set(t.messages.map((m) => m.id).filter(Boolean));
+      const existingTexts = new Set(t.messages.map((m) => m.text));
+      const liveExtras = prevOfficial.messages.filter(
+        (m) =>
+          (m.id?.startsWith('uni_notice_') || m.id?.startsWith('uni_official_upgrade_')) &&
+          (!m.id || !existingIds.has(m.id)) &&
+          !existingTexts.has(m.text)
+      );
+      if (liveExtras.length === 0) return t;
+      return {
+        ...t,
+        messages: [...t.messages, ...liveExtras],
+      };
+    });
+  }
+
+  return ensureMandatoryUniversityNoticeThread(base, uni, officialVerified);
+}
+
 /**
  * Guarantees every student has their university's Academic & Registrar Notice account
  * automatically present in `dmThreads` (muteable, never deletable).

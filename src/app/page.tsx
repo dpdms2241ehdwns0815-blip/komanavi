@@ -2,6 +2,7 @@
 
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
   FONT_PRESETS,
@@ -75,6 +76,7 @@ import {
 import {
   ensureMandatoryUniversityNoticeThread,
   isMandatoryUniversityNoticeThread,
+  preserveMandatoryOfficialThread,
   subscribeUniversityAcademicNotices,
   type LiveUniversityNoticeRow,
 } from '@/lib/universityNoticeService';
@@ -141,15 +143,9 @@ import {
   shouldUseDemoSeeds,
   stripDemoPinsFromCampusData,
 } from '@/data/seed';
-import { CourseSearchSheet } from '@/components/CourseSearchSheet';
-import { TimetableImportModal } from '@/components/TimetableImportModal';
 import { atomicReplaceTimetablePlan } from '@/lib/timetableMatcher';
 import { HomeBoardChapter } from '@/components/HomeBoardChapter';
-import { KomaTomoChapter } from '@/components/KomaTomoChapter';
-import { AttConsentModal } from '@/components/AttConsentModal';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
-import { LegalCenterModal } from '@/components/LegalCenterModal';
-import { NotificationInboxModal } from '@/components/NotificationInboxModal';
 import { OfflineStatusBanner } from '@/components/OfflineStatusBanner';
 import { registerKomaNaviServiceWorker } from '@/lib/pwaRegister';
 import { subscribeForegroundResume, syncTimetableWidgetSnapshot } from '@/lib/native';
@@ -184,17 +180,63 @@ import {
 } from '@/lib/liveLocationAndPush';
 import { initRevenueCat, purchaseLikePackNative } from '@/lib/iapService';
 import { hapticLight } from '@/lib/haptics';
-import { MapChapter, type MapRadiusMeters } from '@/components/MapChapter';
-import { MessagesChapter } from '@/components/MessagesChapter';
-import { MyPageOverlay, RankSheet } from '@/components/MyPageOverlay';
-import { OnboardingView } from '@/components/OnboardingView';
-import { TimetableChapter } from '@/components/TimetableChapter';
+import type { MapRadiusMeters } from '@/components/MapChapter';
 import {
   INTERACTIVE_TUTORIAL_STEPS,
   TutorialCompleteBanner,
   TutorialLiveCoachHud,
   TutorialOverlay,
 } from '@/components/TutorialOverlay';
+
+// Lazy-loaded chapters & heavy modals to keep First Load JS lean on mobile WebViews
+const CourseSearchSheet = dynamic(
+  () => import('@/components/CourseSearchSheet').then((m) => m.CourseSearchSheet),
+  { ssr: false }
+);
+const TimetableImportModal = dynamic(
+  () => import('@/components/TimetableImportModal').then((m) => m.TimetableImportModal),
+  { ssr: false }
+);
+const TimetableChapter = dynamic(
+  () => import('@/components/TimetableChapter').then((m) => m.TimetableChapter),
+  { ssr: false }
+);
+const MessagesChapter = dynamic(
+  () => import('@/components/MessagesChapter').then((m) => m.MessagesChapter),
+  { ssr: false }
+);
+const MapChapter = dynamic(
+  () => import('@/components/MapChapter').then((m) => m.MapChapter),
+  { ssr: false }
+);
+const KomaTomoChapter = dynamic(
+  () => import('@/components/KomaTomoChapter').then((m) => m.KomaTomoChapter),
+  { ssr: false }
+);
+const MyPageOverlay = dynamic(
+  () => import('@/components/MyPageOverlay').then((m) => m.MyPageOverlay),
+  { ssr: false }
+);
+const RankSheet = dynamic(
+  () => import('@/components/MyPageOverlay').then((m) => m.RankSheet),
+  { ssr: false }
+);
+const OnboardingView = dynamic(
+  () => import('@/components/OnboardingView').then((m) => m.OnboardingView),
+  { ssr: false }
+);
+const AttConsentModal = dynamic(
+  () => import('@/components/AttConsentModal').then((m) => m.AttConsentModal),
+  { ssr: false }
+);
+const LegalCenterModal = dynamic(
+  () => import('@/components/LegalCenterModal').then((m) => m.LegalCenterModal),
+  { ssr: false }
+);
+const NotificationInboxModal = dynamic(
+  () => import('@/components/NotificationInboxModal').then((m) => m.NotificationInboxModal),
+  { ssr: false }
+);
 import type {
   AccountRoleMode,
   AppNotificationItem,
@@ -638,32 +680,34 @@ function KomaNaviAppPageInner() {
       setRemotePlanIds(remote.planIds);
       setPlans(remote.plans);
     }
-    if (remote.dmThreads.length > 0) {
-      const merged = ensureMandatoryUniversityNoticeThread(
-        remote.dmThreads,
-        remote.profile?.uni ?? fallbackUni,
-        officialAccountVerified
-      );
-      setDmThreads(
-        reconcileThreadReadState({
-          threads: merged,
-          watermarks: dmWatermarksRef.current,
-          deletedIds: dmPrefsRef.current.deleted,
-          mutedIds: dmPrefsRef.current.muted,
-          blockedIds: blockedAuthorsRef.current,
-          activeThreadId: activeDmIdRef.current,
-          protectedIds: merged.filter((t) => t.category === '公式・通知').map((t) => t.id),
-        })
-      );
-    } else if (remote.profile) {
-      setDmThreads((prev) =>
-        ensureMandatoryUniversityNoticeThread(
-          filterOutDemoDmThreads(prev),
-          remote.profile?.uni ?? fallbackUni,
-          officialAccountVerified
-        )
-      );
-    }
+    setDmThreads((prev) => {
+      const targetUni = remote.profile?.uni ?? fallbackUni;
+      const merged =
+        remote.dmThreads.length > 0
+          ? preserveMandatoryOfficialThread({
+              filteredThreads: remote.dmThreads,
+              previousThreads: prev,
+              uni: targetUni,
+              officialVerified: officialAccountVerifiedRef.current,
+            })
+          : remote.profile
+            ? preserveMandatoryOfficialThread({
+                filteredThreads: filterOutDemoDmThreads(prev),
+                previousThreads: prev,
+                uni: targetUni,
+                officialVerified: officialAccountVerifiedRef.current,
+              })
+            : prev;
+      return reconcileThreadReadState({
+        threads: merged,
+        watermarks: dmWatermarksRef.current,
+        deletedIds: dmPrefsRef.current.deleted,
+        mutedIds: dmPrefsRef.current.muted,
+        blockedIds: blockedAuthorsRef.current,
+        activeThreadId: activeDmIdRef.current,
+        protectedIds: merged.filter((t) => t.category === '公式・通知').map((t) => t.id),
+      });
+    });
     if (remote.profile) {
       setKomaProfiles(remote.komaProfiles);
     } else if (remote.komaProfiles.length > 0) {
@@ -671,6 +715,11 @@ function KomaNaviAppPageInner() {
     }
 
     setRemoteSynced(true);
+  }, []);
+
+  const officialAccountVerifiedRef = useRef(officialAccountVerified);
+  useEffect(() => {
+    officialAccountVerifiedRef.current = officialAccountVerified;
   }, [officialAccountVerified]);
 
   // Guarantee mandatory University Academic/Registrar Notice subscription for every student
@@ -680,9 +729,11 @@ function KomaNaviAppPageInner() {
     if (prevUniForNoticesRef.current !== uni) {
       prevUniForNoticesRef.current = uni;
       setRemoteNotices([]);
+      setOfficialAccountVerified(false);
+      officialAccountVerifiedRef.current = false;
     }
     setLiveCancelNoticeRows([]);
-    setDmThreads((prev) => ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerified));
+    setDmThreads((prev) => ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerifiedRef.current));
 
     return subscribeUniversityAcademicNotices({
       uni,
@@ -698,7 +749,7 @@ function KomaNaviAppPageInner() {
       onNoticesBatch: (incomingMsgs) => {
         if (incomingMsgs.length === 0) return;
         setDmThreads((prev) => {
-          const ensured = ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerified);
+          const ensured = ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerifiedRef.current);
           const updated = ensured.map((t) => {
             if (!isMandatoryUniversityNoticeThread(t)) return t;
             const existingIds = new Set(t.messages.map((m) => m.id).filter(Boolean));
@@ -724,6 +775,7 @@ function KomaNaviAppPageInner() {
         });
       },
       onOfficialVerifiedDetected: (orgName, deptRole) => {
+        officialAccountVerifiedRef.current = true;
         setOfficialAccountVerified(true);
         setDmThreads((prev) => {
           const ensured = ensureMandatoryUniversityNoticeThread(prev, uni, true);
@@ -743,7 +795,7 @@ function KomaNaviAppPageInner() {
         });
       },
     });
-  }, [uni, officialAccountVerified]);
+  }, [uni]);
 
   // Realtime subscription to user's personal in_app_notifications table
   useEffect(() => {
@@ -938,7 +990,16 @@ function KomaNaviAppPageInner() {
             ? { ...sd, ...t, messages: safeMsgs, officialTier: t.officialTier ?? sd.officialTier, officialRole: t.officialRole ?? sd.officialRole }
             : { ...t, messages: safeMsgs };
         });
-        setDmThreads(allowLocalDemo ? hydratedDms : filterOutDemoDmThreads(hydratedDms));
+        setDmThreads(
+          allowLocalDemo
+            ? hydratedDms
+            : preserveMandatoryOfficialThread({
+                filteredThreads: filterOutDemoDmThreads(hydratedDms),
+                previousThreads: hydratedDms,
+                uni: saved.uni ? (getSupportedUniversity(saved.uni)?.name ?? saved.uni) : uniRef.current,
+                officialVerified: officialAccountVerifiedRef.current,
+              })
+        );
       }
       if (saved.selectedCampus) setSelectedCampus(saved.selectedCampus);
       if (saved.campusData && typeof saved.campusData === 'object') {
@@ -1148,10 +1209,10 @@ function KomaNaviAppPageInner() {
         fetchBlockedAuthorsRemote(activeUid),
       ]);
       if (cancelled) return;
-      if (livePosts.length > 0) setPosts(livePosts);
-      if (liveKoma.length > 0) setKomaProfiles(liveKoma);
-      if (liveNotes.length > 0) setFriendNotes(liveNotes);
-      if (liveThreads.length > 0) {
+      if (sessionUserId) {
+        setPosts(livePosts);
+        setKomaProfiles(liveKoma);
+        setFriendNotes(liveNotes);
         setKomaThreads(
           reconcileThreadReadState({
             threads: liveThreads,
@@ -1161,6 +1222,21 @@ function KomaNaviAppPageInner() {
             blockedIds: blockedAuthorsRef.current,
           })
         );
+      } else {
+        if (livePosts.length > 0) setPosts(livePosts);
+        if (liveKoma.length > 0) setKomaProfiles(liveKoma);
+        if (liveNotes.length > 0) setFriendNotes(liveNotes);
+        if (liveThreads.length > 0) {
+          setKomaThreads(
+            reconcileThreadReadState({
+              threads: liveThreads,
+              watermarks: komaWatermarksRef.current,
+              deletedIds: komaPrefsRef.current.deleted,
+              mutedIds: komaPrefsRef.current.muted,
+              blockedIds: blockedAuthorsRef.current,
+            })
+          );
+        }
       }
       if (liveBlocks.length > 0) setBlockedAuthors(liveBlocks);
     };
@@ -1171,12 +1247,12 @@ function KomaNaviAppPageInner() {
       myUserId: activeUid,
       onBoardChanged: () => {
         void fetchLiveBoardPosts(activeUniId).then((list) => {
-          if (!cancelled && list.length > 0) setPosts(list);
+          if (!cancelled && (sessionUserId || list.length > 0)) setPosts(list);
         });
       },
       onNoteChanged: () => {
         void fetchLiveFriendNotes(activeUniId).then((list) => {
-          if (!cancelled && list.length > 0) setFriendNotes(list);
+          if (!cancelled && (sessionUserId || list.length > 0)) setFriendNotes(list);
         });
       },
     });
@@ -1353,6 +1429,19 @@ function KomaNaviAppPageInner() {
         if (session?.user) {
           setSessionUserId(session.user.id);
           if (session.user.email) setEmail(session.user.email);
+          setPosts(filterOutDemoPosts);
+          setFriendNotes(filterOutDemoFriendNotes);
+          setDmThreads((prev) =>
+            preserveMandatoryOfficialThread({
+              filteredThreads: filterOutDemoDmThreads(prev),
+              previousThreads: prev,
+              uni: uniRef.current,
+              officialVerified: officialAccountVerifiedRef.current,
+            })
+          );
+          setKomaProfiles(filterOutDemoKomaProfiles);
+          setKomaThreads(filterOutDemoKomaThreads);
+          setCampusData(stripDemoPinsFromCampusData);
           await syncFromSupabase(session.user.id, uniRef.current);
         }
       })
@@ -1367,6 +1456,19 @@ function KomaNaviAppPageInner() {
       if (session?.user) {
         setSessionUserId(session.user.id);
         if (session.user.email) setEmail(session.user.email);
+        setPosts(filterOutDemoPosts);
+        setFriendNotes(filterOutDemoFriendNotes);
+        setDmThreads((prev) =>
+          preserveMandatoryOfficialThread({
+            filteredThreads: filterOutDemoDmThreads(prev),
+            previousThreads: prev,
+            uni: uniRef.current,
+            officialVerified: officialAccountVerifiedRef.current,
+          })
+        );
+        setKomaProfiles(filterOutDemoKomaProfiles);
+        setKomaThreads(filterOutDemoKomaThreads);
+        setCampusData(stripDemoPinsFromCampusData);
         void syncFromSupabase(session.user.id, uniRef.current);
       } else {
         setSessionUserId(null);
@@ -2988,6 +3090,7 @@ function KomaNaviAppPageInner() {
                 <MapChapter
                   uni={uni}
                   userId={sessionUserId || email || 'local-student'}
+                  isAuthenticatedUser={Boolean(sessionUserId)}
                   nickname={nickname}
                   myStatusText={myNote}
                   locationSharing={permLocation}
@@ -3960,8 +4063,15 @@ function KomaNaviAppPageInner() {
             setFriendNotes(getInitialDemoFriendNotes());
             setReadNoteIds([]);
             setDmThreads(getInitialDemoDmThreads());
+            setCampusData(buildCampusDataForUniversity('立命館大学', IS_DEMO_SEED_ENABLED));
             setBlockedAuthors([]);
+            setRemoteNotices([]);
+            setLiveCancelNoticeRows([]);
+            localAlertedRefsRef.current.clear();
+            persistedAlertRefsRef.current.clear();
+            setNotifications([]);
             setOfficialAccountVerified(false);
+            officialAccountVerifiedRef.current = false;
             setDismissedTips([]);
             setMapRadiusMeters(500);
             setTutorialSeen(false);
