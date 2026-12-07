@@ -22,7 +22,16 @@ GRADE_MINIMUMS = {"A": 2500, "B": 1000}
 UNDER_CRAWL_THRESHOLD = "UNDER_CRAWL_THRESHOLD"
 PARTIAL_TIME_BUDGET = "PARTIAL_TIME_BUDGET"
 DETAIL_INCOMPLETE_RATIO = "DETAIL_INCOMPLETE_RATIO"
-COMPLETENESS_FAILURES = frozenset({UNDER_CRAWL_THRESHOLD, PARTIAL_TIME_BUDGET, DETAIL_INCOMPLETE_RATIO})
+SLOW_CRAWL_BOTTLENECK = "SLOW_CRAWL_BOTTLENECK"
+COMPLETENESS_FAILURES = frozenset({
+    UNDER_CRAWL_THRESHOLD,
+    PARTIAL_TIME_BUDGET,
+    DETAIL_INCOMPLETE_RATIO,
+    SLOW_CRAWL_BOTTLENECK,
+})
+SLOW_DETAIL_AVG_SEC = 1.5
+SLOW_DETAIL_MIN_SAMPLES = 20
+SLOW_FULL_RUN_MAX_MIN = 60.0
 
 _NUMBER = r"([0-9][0-9,]*)"
 _CONTENTS = re.compile(
@@ -86,6 +95,8 @@ class Coverage:
     threshold_source: str
     detail_completion_ratio: float
     failure_categories: tuple[str, ...]
+    per_detail_sec: float | None = None
+    estimated_full_min: float | None = None
 
     def to_summary(self) -> dict:
         return asdict(self)
@@ -103,6 +114,7 @@ class CompletenessOracle:
         discovered: int, crawled: int, detail_completed: int,
         site_reported_total: int | None = None, existing_r2_count: int = 0,
         timed_out: bool = False, bounded_sample: bool = False,
+        fetched_details: int | None = None, detail_elapsed_sec: float = 0.0,
     ) -> Coverage:
         config = self.expected.get(university, {})
         history = config.get("years", {}).get(str(year), {})
@@ -127,7 +139,19 @@ class CompletenessOracle:
                 if PARTIAL_TIME_BUDGET not in failures:
                     failures.append(PARTIAL_TIME_BUDGET)
                 failures.append(DETAIL_INCOMPLETE_RATIO)
-        return Coverage(discovered, crawled, detail_completed, site_reported_total, minimum, source, ratio, tuple(failures))
+        speed_count = detail_completed if fetched_details is None else fetched_details
+        per_detail_sec: float | None = None
+        estimated_full_min: float | None = None
+        if speed_count >= SLOW_DETAIL_MIN_SAMPLES and detail_elapsed_sec > 0.0:
+            per_detail_sec = round(detail_elapsed_sec / speed_count, 3)
+            basis_count = max(discovered, minimum, crawled, detail_completed)
+            estimated_full_min = round((per_detail_sec * basis_count) / 60.0, 1)
+            if per_detail_sec > SLOW_DETAIL_AVG_SEC or estimated_full_min > SLOW_FULL_RUN_MAX_MIN:
+                failures.append(SLOW_CRAWL_BOTTLENECK)
+        return Coverage(
+            discovered, crawled, detail_completed, site_reported_total, minimum, source,
+            ratio, tuple(failures), per_detail_sec, estimated_full_min,
+        )
 
 
 def refresh_expected_counts(year: str) -> None:

@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
@@ -39,7 +40,7 @@ from lib.failure_guard import (  # noqa: E402
 )
 from lib.completeness_oracle import (  # noqa: E402
     CompletenessOracle, DETAIL_INCOMPLETE_RATIO, PARTIAL_TIME_BUDGET,
-    UNDER_CRAWL_THRESHOLD, parse_site_reported_total,
+    SLOW_CRAWL_BOTTLENECK, UNDER_CRAWL_THRESHOLD, parse_site_reported_total,
 )
 from lib.r2_direct_store import (  # noqa: E402
     R2Config,
@@ -849,6 +850,81 @@ class TestFailureGuard(unittest.TestCase):
         self.assertEqual(enriched, 8)
         self.assertEqual(len(guard.detail_codes), 8)
         self.assertGreaterEqual(len(_ForkableEngine.instances), 2)
+
+    def test_slow_crawl_bottleneck_gate_and_autofix_payload_and_post_maint_relay(self) -> None:
+        from crawlers import _base_sync as base
+        import komanavi_v2_factory as factory
+
+        oracle = CompletenessOracle({})
+        # 1) >=20 details AND avg > 1.5s/detail triggers SLOW_CRAWL_BOTTLENECK even when bounded_sample=False/100% covered
+        slow = oracle.evaluate(
+            "slow_u", "2026", "B",
+            discovered=1200, crawled=1200, detail_completed=1200,
+            fetched_details=25, detail_elapsed_sec=50.0,
+        )
+        self.assertIn(SLOW_CRAWL_BOTTLENECK, slow.failure_categories)
+        self.assertEqual(slow.per_detail_sec, 2.0)
+        self.assertEqual(slow.estimated_full_min, 40.0)
+
+        # 2) <=1.5s/detail but estimated full crawl > 60 min (e.g. 1.0s * 4000 = 66.7 min) triggers SLOW_CRAWL_BOTTLENECK
+        over_60m = oracle.evaluate(
+            "big_u", "2026", "A",
+            discovered=4000, crawled=4000, detail_completed=4000,
+            fetched_details=30, detail_elapsed_sec=30.0,
+        )
+        self.assertIn(SLOW_CRAWL_BOTTLENECK, over_60m.failure_categories)
+        self.assertEqual(over_60m.per_detail_sec, 1.0)
+        self.assertEqual(over_60m.estimated_full_min, 66.7)
+
+        # 3) Fast crawl (<1.5s/detail and <=60 min) passes cleanly
+        fast = oracle.evaluate(
+            "fast_u", "2026", "A",
+            discovered=4000, crawled=4000, detail_completed=4000,
+            fetched_details=30, detail_elapsed_sec=6.0,
+        )
+        self.assertEqual(fast.failure_categories, ())
+
+        # 4) Pipeline integration saves _LIST.html and marks SLOW_CRAWL_BOTTLENECK auto_fix_eligible=True
+        def slow_crawl(**_):
+            base.observe_list_page("<form><input name='page' value='1'/>全30件</form>", "https://example.ac.jp/list")
+            courses = []
+            for idx in range(30):
+                c = {"course_code": f"S-{idx:02d}", "title": f"高速化検証科目 {idx}"}
+                base.enrich_course_with_detail_text(c, "シラバス概要：演習とレポート評価100%。" * 20)
+                courses.append(c)
+            base.record_detail_elapsed(time.monotonic() - 60.0)
+            return courses, {"http_status": 200, "final_url": "https://example.ac.jp/list"}
+
+        with (
+            tempfile.TemporaryDirectory() as td,
+            patch.object(base, "load_env"),
+            patch.object(base, "normalize_and_tag_courses", side_effect=lambda _, __, rows: rows),
+            patch("lib.failure_guard.DEFAULT_FAILED_DOM_DIR", td),
+            patch("lib.crawler_engines.register_retry_queue"),
+            patch.object(base, "clear_retry_queue_entry"),
+            patch.object(base, "log_crawl_health"),
+            redirect_stdout(io.StringIO()),
+        ):
+            summary = base.run_crawler_pipeline(
+                univ_id="ryukoku", engine_name="playwright", grade="B", year="2026", mode="full",
+                skip_existing=False, max_faculties=0, max_pages=0, max_details=0,
+                delay=0, dry_run=False, crawl_fn=slow_crawl,
+            )
+        self.assertEqual(summary["status"], "failed")
+        self.assertEqual(summary["failure_guard"]["category"], SLOW_CRAWL_BOTTLENECK)
+        self.assertTrue(summary["failure_guard"]["auto_fix_eligible"])
+        self.assertTrue(str(summary["failure_guard"].get("failed_dom_path") or "").endswith("ryukoku_LIST.html"))
+        payload = build_autofix_payload([summary["failure_guard"]], shard_or_run="slow-test")
+        cov = payload["targets"][0]["coverage"]
+        self.assertGreater(cov["per_detail_sec"], 1.5)
+        self.assertIn("estimated_full_min", cov)
+
+        # 5) Post-maintenance relay: tohokugakuin inside (03:00 JST) vs outside (09:30 JST) 02:00-07:00 window
+        maint_res = {"tohokugakuin": {"status": "NIGHT_MAINTENANCE"}}
+        in_maint_utc = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)  # 03:00 JST
+        post_maint_utc = datetime(2026, 12, 6, 0, 30, tzinfo=timezone.utc)  # 09:30 JST
+        self.assertEqual(factory.extract_partial_univs(maint_res, {}, {"tohokugakuin"}, now_utc=in_maint_utc), [])
+        self.assertEqual(factory.extract_partial_univs(maint_res, {}, {"tohokugakuin"}, now_utc=post_maint_utc), ["tohokugakuin"])
 
 
 if __name__ == "__main__":

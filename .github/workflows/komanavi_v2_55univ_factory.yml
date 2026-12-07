@@ -309,6 +309,7 @@ jobs:
       has_eligible_fixes: ${{ steps.consolidate.outputs.has_eligible_fixes }}
       eligible_count: ${{ steps.consolidate.outputs.eligible_count }}
       partial_univs: ${{ steps.consolidate.outputs.partial_univs }}
+      maintenance_univs: ${{ steps.consolidate.outputs.maintenance_univs }}
     steps:
       - uses: actions/checkout@v4
         with:

@@ -25,6 +25,7 @@ from lib.completeness_oracle import (
     COMPLETENESS_FAILURES,
     DETAIL_INCOMPLETE_RATIO,
     PARTIAL_TIME_BUDGET,
+    SLOW_CRAWL_BOTTLENECK,
     UNDER_CRAWL_THRESHOLD,
     parse_site_reported_total,
 )
@@ -62,10 +63,11 @@ AUTO_FIX_ELIGIBLE_MAP: Dict[str, bool] = {
     UNDER_CRAWL_THRESHOLD: True,
     PARTIAL_TIME_BUDGET: True,
     DETAIL_INCOMPLETE_RATIO: True,
+    SLOW_CRAWL_BOTTLENECK: True,
 }
 
 RECOMMENDED_ACTIONS: Dict[str, str] = {
-    FAIL_NIGHT_MAINTENANCE: "야간 점검 시간대(JST 00~06시) 종료 후 자동 재실행 (코드 수정 금지, 기존 R2 보존)",
+    FAIL_NIGHT_MAINTENANCE: "야간 점검 시간대(00:00~06:00 JST, 일부 대학 07:00 JST) 종료 후 09:00~09:30 JST 이후 자동 재실행·예약 실행 (코드 수정 금지, 기존 R2 보존)",
     FAIL_GEO_OR_WAF_BLOCKED: "일본 IP(Track B / JP_PROXY_URL) 실행 또는 WAF 차단 해제 대기 (코드 수정 금지, 기존 R2 보존)",
     FAIL_RATE_LIMIT_429: "요청 지연(`--delay`) 상향 또는 동시성 축소 후 재실행 (코드 수정 불필요)",
     FAIL_UPSTREAM_5XX_TRANSIENT: "원본 대학 서버 일시 장애; 다음 배치 재시도 대기",
@@ -76,6 +78,7 @@ RECOMMENDED_ACTIONS: Dict[str, str] = {
     UNDER_CRAWL_THRESHOLD: "검색 조건·페이지네이션 전수화 후 재실행",
     PARTIAL_TIME_BUDGET: "체크포인트를 보존하고 상세조회 병렬화 또는 재실행",
     DETAIL_INCOMPLETE_RATIO: "미완료 상세조회 재실행",
+    SLOW_CRAWL_BOTTLENECK: "5단계 고속화 사다리(1수단 직접API → 2수단 HTTP세션 → 3수단 in-page fetch → 4수단 리소스차단+4탭 → 5수단 분할)로 ≤60분(≤1.5s/건) 최적화 필요 (Auto-Fix 가능)",
 }
 
 
@@ -688,8 +691,8 @@ class FailureGuard:
                     }
                 )
 
-            # Save <=12KB stripped DOM on first DOM_OR_PARSER_ZERO or SESSION_OR_AUTH_EXPIRED
-            if category == UNDER_CRAWL_THRESHOLD and raw_html:
+            # Save <=12KB stripped DOM on completeness bottlenecks or first DOM/session error
+            if category in (UNDER_CRAWL_THRESHOLD, PARTIAL_TIME_BUDGET, SLOW_CRAWL_BOTTLENECK) and raw_html:
                 self.failed_dom_path = save_step_failed_dom(
                     self.target_id, "LIST", raw_html, failed_dom_dir=self.failed_dom_dir,
                 )
@@ -873,6 +876,7 @@ def build_autofix_payload(
             key: coverage_in[key] for key in (
                 "discovered", "crawled", "detail_completed", "site_reported_total", "min_expected_courses",
                 "detail_completion_ratio", "max_reported_partition_total", "detail_elapsed_sec",
+                "per_detail_sec", "estimated_full_min",
             ) if key in coverage_in and (coverage_in[key] is None or isinstance(coverage_in[key], (int, float)))
         }
         if isinstance(coverage_in.get("failure_categories"), (list, tuple)):

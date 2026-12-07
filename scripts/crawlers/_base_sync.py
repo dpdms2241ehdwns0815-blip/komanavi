@@ -70,7 +70,7 @@ from lib.failure_guard import (  # noqa: E402
     set_active_failure_guard,
 )
 from lib.completeness_oracle import (  # noqa: E402
-    CompletenessOracle, PARTIAL_TIME_BUDGET, UNDER_CRAWL_THRESHOLD, parse_site_reported_total,
+    CompletenessOracle, PARTIAL_TIME_BUDGET, SLOW_CRAWL_BOTTLENECK, UNDER_CRAWL_THRESHOLD, parse_site_reported_total,
 )
 from lib.university_registry import is_permanently_excluded  # noqa: E402
 
@@ -753,6 +753,8 @@ def run_crawler_pipeline(
         detail_completed=len(completed_codes & crawled_codes),
         site_reported_total=site_total, existing_r2_count=existing_r2_count, timed_out=timed_out,
         bounded_sample=dry_run,
+        fetched_details=len(pipeline_guard.detail_codes),
+        detail_elapsed_sec=pipeline_guard.detail_elapsed_sec,
     )
     coverage_summary = coverage.to_summary()
     coverage_summary["max_reported_partition_total"] = pipeline_guard.reported_partition_total
@@ -764,7 +766,7 @@ def run_crawler_pipeline(
         coverage_failure = UNDER_CRAWL_THRESHOLD
     if coverage_failure and (timed_out or (not err_msg and (not tripped_cb or tripped_cb.auto_fix_eligible))):
         evidence = pipeline_guard.list_evidence
-        pipeline_guard.step = "LIST" if coverage_failure == UNDER_CRAWL_THRESHOLD else "DETAIL"
+        pipeline_guard.step = "LIST" if coverage_failure in (UNDER_CRAWL_THRESHOLD, SLOW_CRAWL_BOTTLENECK) else "DETAIL"
         try:
             category = pipeline_guard.record_failure(
                 url=str(evidence.get("url") or diag.get("final_url") or ""),

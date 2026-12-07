@@ -143,11 +143,18 @@ def collect_artifacts(
     relay_depth: int = 0,
 ) -> tuple[dict, dict]:
     from lib.failure_guard import (
-        AUTO_FIX_ELIGIBLE_MAP, PARTIAL_TIME_BUDGET, build_autofix_payload, resolve_crawler_file, strip_html_for_failed_dom,
+        AUTO_FIX_ELIGIBLE_MAP, FAIL_NIGHT_MAINTENANCE, PARTIAL_TIME_BUDGET, SLOW_CRAWL_BOTTLENECK,
+        build_autofix_payload, in_maintenance_window, resolve_crawler_file, strip_html_for_failed_dom,
+        university_maintenance_window,
     )
 
     results, entries = {}, {}
-    priorities = {"UNDER_CRAWL_THRESHOLD": 3, "PARTIAL_TIME_BUDGET": 2, "DETAIL_INCOMPLETE_RATIO": 1}
+    priorities = {
+        "UNDER_CRAWL_THRESHOLD": 3,
+        "SLOW_CRAWL_BOTTLENECK": 2,
+        "PARTIAL_TIME_BUDGET": 2,
+        "DETAIL_INCOMPLETE_RATIO": 1,
+    }
     for artifact in sorted(folder.glob("v2-crawl-*")):
         for report in sorted(artifact.rglob("v2_shard_*.json")):
             shard = read_artifact_report(report)
@@ -223,10 +230,31 @@ def coverage_report(year: str, results: dict, public: dict, targets: set[str], t
     return "\n".join(lines)
 
 
-def extract_partial_univs(results: dict, payload: dict, track_a_ids: set[str]) -> list[str]:
-    """Return sorted Track A IDs that hit `PARTIAL_TIME_BUDGET` and are not already healthy."""
-    from lib.failure_guard import PARTIAL_TIME_BUDGET
+def extract_maintenance_deferred_univs(results: dict, track_a_ids: set[str]) -> list[str]:
+    """Return sorted Track A IDs deferred by `NIGHT_MAINTENANCE` / `MAINTENANCE_DEFERRED`."""
+    found: list[str] = []
+    for uid in sorted(track_a_ids):
+        res = results.get(uid, {}) if isinstance(results.get(uid), dict) else {}
+        status = str(res.get("status") or "").upper()
+        cat = str(res.get("category") or "").upper()
+        if status in ("NIGHT_MAINTENANCE", "MAINTENANCE_DEFERRED") or cat == "NIGHT_MAINTENANCE":
+            found.append(uid)
+    return found
 
+
+def extract_partial_univs(
+    results: dict,
+    payload: dict,
+    track_a_ids: set[str],
+    *,
+    now_utc=None,
+) -> list[str]:
+    """Return sorted Track A IDs needing Auto-Relay (`PARTIAL_TIME_BUDGET` or now-open `NIGHT_MAINTENANCE`)."""
+    from datetime import datetime, timedelta, timezone
+    from lib.failure_guard import PARTIAL_TIME_BUDGET, in_maintenance_window, university_maintenance_window
+
+    now_ref = now_utc or datetime.now(timezone.utc)
+    now_jst = now_ref.astimezone(timezone(timedelta(hours=9)))
     payload_partial = {
         str(t.get("target_id"))
         for t in payload.get("targets", [])
@@ -235,11 +263,18 @@ def extract_partial_univs(results: dict, payload: dict, track_a_ids: set[str]) -
     found: list[str] = []
     for uid in sorted(track_a_ids):
         res = results.get(uid, {}) if isinstance(results.get(uid), dict) else {}
-        if res.get("status") == "HEALTHY":
+        status = str(res.get("status") or "").upper()
+        if status == "HEALTHY":
             continue
         reason = str(res.get("reason") or "")
         if res.get("category") == PARTIAL_TIME_BUDGET or reason.startswith(PARTIAL_TIME_BUDGET) or uid in payload_partial:
             found.append(uid)
+            continue
+        if status in ("NIGHT_MAINTENANCE", "MAINTENANCE_DEFERRED") or res.get("category") == "NIGHT_MAINTENANCE":
+            win = university_maintenance_window(uid)
+            still_maint = in_maintenance_window(win, now_utc=now_ref) if win else (0 <= now_jst.hour < 6)
+            if not still_maint:
+                found.append(uid)
     return found
 
 
@@ -251,10 +286,13 @@ def consolidate(year: str, folder: Path, targets: set[str], track_b_result: str,
     results, payload = collect_artifacts(folder, year, {school["id"] for school in schools}, relay_depth=relay_depth)
     track_a_ids = {s["id"] for s in schools if s["track"] == "track_a_overseas"}
     partial_univs = extract_partial_univs(results, payload, track_a_ids)
+    maint_univs = extract_maintenance_deferred_univs(results, track_a_ids)
+    still_waiting_maint = [u for u in maint_univs if u not in set(partial_univs)]
     write_json(MERGED, payload)
     output("eligible_count", payload["eligible_count"])
     output("has_eligible_fixes", payload["has_eligible_fixes"])
     output("partial_univs", ",".join(partial_univs))
+    output("maintenance_univs", ",".join(still_waiting_maint))
     try:
         rebuild_r2_manifest_from_entries(year, allowed_db_ids={school["db_id"] for school in schools})
         public, manifest = fetch_r2_manifest_counts(year)
@@ -265,6 +303,14 @@ def consolidate(year: str, folder: Path, targets: set[str], track_b_result: str,
         summary(render_github_step_summary(payload))
         raise RuntimeError(f"R2 manifest consolidation failed ({type(exc).__name__})") from None
     summary(coverage_report(year, results, public, targets, track_b_result))
+    if still_waiting_maint:
+        maint_csv = ",".join(still_waiting_maint)
+        summary(
+            "\n### Post-Maintenance Rerun Notice (09:00~09:30 JST 이후 실행)\n"
+            f"- 심야 점검(`00:00~06:00 JST`, 일부 `07:00 JST`)으로 보류된 대학: `{maint_csv}`\n"
+            f"- 권장 재실행 (`workflow_dispatch` `target_univs={maint_csv}` 또는 로컬 `>= 09:00 JST`): "
+            f"`python scripts/komanavi_launcher.py --univ {maint_csv} --year {year} --mode incremental`\n"
+        )
     summary(render_github_step_summary(payload))
 
 

@@ -3,7 +3,7 @@ KomaNavi Crawler Studio — 4-Category Error Classifier (`desktop_crawler/error_
 =============================================================================================
 Strict priority classification:
   1. `SUPABASE_5XX`      : `[Supabase 5xx/520]`
-  2. `NIGHT_MAINTENANCE` : `[심야 점검(00:00~06:00 JST)]` (fixed UTC+9, injectable `now_utc`)
+  2. `NIGHT_MAINTENANCE` : `[심야 점검(00:00~06:00 JST, 일부 07:00 JST)]` (fixed UTC+9, injectable `now_utc`)
   3. `NETWORK_TIMEOUT`   : `[네트워크/타임아웃]` (adds `geo_suspected=True` when `requires_jp_ip` or blocked)
   4. `DOM_SELECTOR_ZERO` : `[DOM/셀렉터 0건 실패]`
 
@@ -27,7 +27,7 @@ JST = timezone(timedelta(hours=9))
 
 CATEGORY_LABELS: Dict[str, str] = {
     "SUPABASE_5XX": "[Supabase 5xx/520]",
-    "NIGHT_MAINTENANCE": "[심야 점검(00:00~06:00 JST)]",
+    "NIGHT_MAINTENANCE": "[심야 점검(00:00~06:00 JST, 일부 07:00 JST)]",
     "NETWORK_TIMEOUT": "[네트워크/타임아웃]",
     "DOM_SELECTOR_ZERO": "[DOM/셀렉터 0건 실패]",
 }
@@ -127,6 +127,8 @@ def classify_crawl_failure(
         geo_suspected = bool(requires_jp_ip or blocked_history) and ("empty_course_list" in combined.lower() and crawled == 0)
 
     rec = _merge_recommendations(univ_id, reason, dom_snippet, requires_jp_ip=(requires_jp_ip or geo_suspected), paths=p)
+    if category == "NIGHT_MAINTENANCE":
+        rec = f"심야 점검(00:00~06:00 JST, 일부 대학 07:00 JST) 종료 후 09:00~09:30 JST 이후 재실행·예약하세요. ({rec})"
     return ClassifiedError(
         univ_id=univ_id,
         category=category,

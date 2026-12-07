@@ -3,7 +3,7 @@ KomaNavi Crawler Studio — AI Self-Healer & 3-Round Recovery Engine (`desktop_c
 ===================================================================================================
 Implements deterministic 3-round recovery across all 4 error categories:
   - `NETWORK_TIMEOUT` / `SUPABASE_5XX`: 15s / 45s / 120s + 0~20% jitter backoff
-  - `NIGHT_MAINTENANCE`: optional countdown until 09:00 JST (with sleep guard)
+  - `NIGHT_MAINTENANCE`: 00:00~06:00 JST(일부 07:00 JST) 점검 종료 후 09:00~09:30 JST 이후 재실행·예약 카운트다운 (with sleep guard)
   - `DOM_SELECTOR_ZERO`:
       `failed_dom_path` -> `distill_dom_for_healer()` (<=8KB) -> budget & session cap (15)
       -> `ai_router` (Round 1 `quality`, Round 2+ `patch`) with JSON schema & untrusted-DOM prompt

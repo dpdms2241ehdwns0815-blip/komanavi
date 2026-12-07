@@ -47,8 +47,8 @@ Inspect every entry in `targets[]` of the payload and classify strictly into **H
 
 1. **`auto_fix_eligible: false`** (`NIGHT_MAINTENANCE`, `GEO_OR_WAF_BLOCKED`, `UPSTREAM_5XX_TRANSIENT`, `RATE_LIMIT_429`):
    - **DO NOT edit code** unless `crawler_file` contains concrete evidence of missing request delay, broken headers, or missing session reuse causing WAF/429.
-   - Confirm external cause (`NIGHT_MAINTENANCE` during JST 00:00-06:00 or Japanese maintenance text; `GEO_OR_WAF_BLOCKED` for JP-IP-only / WAF challenge) and classify as **코드 수정 보류 (HOLD)** with operational action (e.g., rerun after 09:30 JST, move to Track B `JP_PROXY_URL`, or increase `--delay`).
-2. **`auto_fix_eligible: true`** (`SESSION_OR_AUTH_EXPIRED`, `URL_OR_PARAM_ERROR`, `DOM_OR_PARSER_ZERO`, `RUNTIME_CODE_ERROR`, `UNDER_CRAWL_THRESHOLD`, `PARTIAL_TIME_BUDGET` including `DETAIL_INCOMPLETE_RATIO`):
+   - Confirm external cause (`NIGHT_MAINTENANCE` during JST 00:00-06:00 or up to 07:00 JST, or Japanese maintenance text; `GEO_OR_WAF_BLOCKED` for JP-IP-only / WAF challenge) and classify as **코드 수정 보류 (HOLD)** with operational action (e.g., rerun/schedule after `09:00~09:30 JST`, move to Track B `JP_PROXY_URL`, or increase `--delay`).
+2. **`auto_fix_eligible: true`** (`SESSION_OR_AUTH_EXPIRED`, `URL_OR_PARAM_ERROR`, `DOM_OR_PARSER_ZERO`, `RUNTIME_CODE_ERROR`, `UNDER_CRAWL_THRESHOLD`, `PARTIAL_TIME_BUDGET`, `DETAIL_INCOMPLETE_RATIO`, `SLOW_CRAWL_BOTTLENECK`):
    - Proceed immediately to Steps 2-4.
 
 Declare the triage split briefly before editing files.
@@ -64,8 +64,14 @@ For each `auto_fix_eligible: true` target:
    - **URL / Param / ViewState (`URL_OR_PARAM_ERROR`):** Fix relative-to-absolute `urljoin` resolution, refresh `__VIEWSTATE` / `__EVENTVALIDATION` / `_flowExecutionKey` tokens per response, or fix JP charset decoding (`cp932` / `euc_jp` / `utf-8`).
    - **DOM / Parser / Async Wait (`DOM_OR_PARSER_ZERO`, `RUNTIME_CODE_ERROR`):** Update changed selectors/JSON keys/regexes or replace brittle sleeps with explicit Playwright selector/network waits and defensive null guards.
 3. **Shared Engine Rule:** If 2 or more targets fail with the exact same engine/pattern bug, fix it **once** in `scripts/lib/crawler_engines.py`, `scripts/crawlers/_base_sync.py`, or `scripts/crawlers/_pw_helper.py` rather than duplicating patches across individual crawler files.
-4. **Supreme Completeness Rule:** Treat `UNDER_CRAWL_THRESHOLD` and `PARTIAL_TIME_BUDGET` as failed crawls, including HTTP 200 runs. Exhaust search conditions and pagination for the former. Parallelize incomplete detail work or rerun it from the private checkpoints for the latter. Protect the healthy public snapshot and honor configured JST maintenance windows.
-5. **4-Tier Waterfall Benchmark Rule:** Probe Tier 1 (asynchronous HTTP, 4–6 workers), Tier 2 (one session/list bootstrap and parallel HTTP details), Tier 3 (lightweight Playwright tabs, `domcontentloaded`, abort images/CSS/fonts), then Tier 4 (PDF processing with six threads). Measure `--dry-run --max-pages 2` and aim for a full run within 60 minutes. Retain the observed total, sample rate, estimate basis, and any blockers.
+4. **Supreme Completeness & Slow = Error Rule:** Treat `UNDER_CRAWL_THRESHOLD`, `PARTIAL_TIME_BUDGET`, `DETAIL_INCOMPLETE_RATIO`, and `SLOW_CRAWL_BOTTLENECK` (detail avg `> 1.5s/course` at `>= 20` details, or estimated full runtime `> 60 min`) as failed crawls even when HTTP 200. Exhaust search conditions/pagination, preserve `[R2-NO-CLOBBER]` on public snapshots, capture `data/failed_dom/<uid>_LIST.html` (`<=12KB`) + sanitized list params, and honor JST maintenance windows (`00:00~06:00/07:00 JST` -> rerun `>= 09:00~09:30 JST`).
+5. **5-Stage Speedup Ladder (`<=60 min`, `<=1.5s/course`):**
+   - **1수단:** Direct JSON/REST/Bulk CSV/OData/Aura API (`workers=4~6`).
+   - **2수단:** 1-time browser cookie bootstrap -> parallel HTTP detail fetching (`workers=4`, or server-safe cap `2`).
+   - **3수단:** Same-origin in-page 4-way `Promise.all(fetch(...))` inside the authenticated page context.
+   - **4수단:** Resource-blocked (`image/stylesheet/font` aborted) 4-tab Playwright with `domcontentloaded` and 2-phase catalog-first fetch (no `networkidle`, no blind sleeps).
+   - **5수단:** Search partitioning (faculty/weekday/keyword), 100-course R2 chunk flushing (`_index.json.gz`), `--skip-existing` resume, and `Auto-Relay`.
+   - Measure `--dry-run --max-pages 1` / `--max-pages 2` and verify `per_detail_sec <= 1.5s` and `estimated_full_min <= 60 min`.
 
 ---
 

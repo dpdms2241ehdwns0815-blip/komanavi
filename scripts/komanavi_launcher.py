@@ -104,7 +104,6 @@ HEAVY_UNIV_WEIGHTS: Dict[str, int] = {
     "fukuoka": 600,
     "kindai": 520,
     "osaka": 500,
-    "ritsumeikan": 460,
     "gakushuin": 440,
     "utokyo": 380,
     "chuo": 370,
@@ -130,6 +129,7 @@ HEAVY_UNIV_WEIGHTS: Dict[str, int] = {
     "kagoshima": 240,
     "doshisha": 240,
     "aoyama": 240,
+    "ritsumeikan": 220,
     "niigata": 230,
     "hitotsubashi": 220,
     "kyotosangyo": 220,
@@ -1035,9 +1035,11 @@ def run_distributed_crawl(
                 maintenance_deferred.append(uid)
                 per_univ_results[uid] = {
                     "university_id": uid, "status": "NIGHT_MAINTENANCE",
-                    "crawled": 0, "synced": 0, "reason": f"Configured JST maintenance {window}",
+                    "crawled": 0, "synced": 0,
+                    "reason": f"Configured JST maintenance {window} (rerun >= 09:00-09:30 JST)",
+                    "recommended_rerun_window_jst": "09:00-09:30",
                 }
-                print(f"[NIGHT_MAINTENANCE] {uid}: {window} JST")
+                print(f"[NIGHT_MAINTENANCE] {uid}: {window} JST (rerun >= 09:00-09:30 JST)")
                 continue
 
             # Cloud/CI Guard: skip Japan-IP-only universities cleanly unless Track B / JP proxy enabled
@@ -1094,6 +1096,7 @@ def run_distributed_crawl(
                         unchanged_skipped.append(uid)
                     elif pf_status == "MAINTENANCE_DEFERRED":
                         maintenance_deferred.append(uid)
+                        per_univ_results[uid]["recommended_rerun_window_jst"] = "09:00-09:30"
                     elif pf_status == "YEAR_NOT_OPENED_YET":
                         year_not_opened.append(uid)
                     elif pf_status == "AUTH_WALL_DETECTED":
@@ -1223,7 +1226,9 @@ def run_distributed_crawl(
                     maintenance_deferred.append(uid)
                     per_univ_results[uid] = {
                         "university_id": uid, "status": "NIGHT_MAINTENANCE",
-                        "crawled": 0, "synced": 0, "reason": f"Configured JST maintenance {window}",
+                        "crawled": 0, "synced": 0,
+                        "reason": f"Configured JST maintenance {window} (rerun >= 09:00-09:30 JST)",
+                        "recommended_rerun_window_jst": "09:00-09:30",
                     }
                     continue
                 if rc == 0 and not timed_out and child_summary.get("status") != "failed":
@@ -1437,9 +1442,18 @@ def run_distributed_crawl(
         "skipped_locked": skipped_locked,
         "failed": failed,
         "paused_by_size_guard": paused_by_size,
+        "recommended_rerun_window_jst": "09:00-09:30" if maintenance_deferred else None,
         "universities": per_univ_results,
         "log_path": log_path,
     }
+    if maintenance_deferred:
+        maint_csv = ",".join(maintenance_deferred)
+        print(
+            f"[MAINTENANCE_RERUN_SCHEDULE] {len(maintenance_deferred)} university(s) deferred during "
+            f"overnight maintenance (00:00~07:00 JST). Re-run at >=09:00-09:30 JST: "
+            f"python scripts/komanavi_launcher.py --univ {maint_csv} --year {year} --mode incremental",
+            flush=True,
+        )
 
     if not dry_run:
         _atomic_json_dump(CHECKPOINT_PATH, summary)
