@@ -86,7 +86,27 @@ create policy "notices_admin_manage"
 grant select, insert, update, delete on table public.university_notices to authenticated;
 grant all privileges on table public.university_notices to service_role;
 
--- 4. Enrich in_app_notifications + grants + unique dedup index
+-- 4. Ensure & enrich in_app_notifications + grants + unique dedup index
+create table if not exists public.in_app_notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null default 'system',
+  title text not null,
+  body text not null,
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.in_app_notifications enable row level security;
+
+drop policy if exists "Users read and update own notifications" on public.in_app_notifications;
+create policy "Users read and update own notifications"
+  on public.in_app_notifications
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
 alter table if exists public.in_app_notifications
   add column if not exists target_tab integer,
   add column if not exists source_ref text;
