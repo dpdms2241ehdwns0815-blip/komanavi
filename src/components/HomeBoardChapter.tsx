@@ -929,37 +929,22 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         }}
         className="px-4 pb-3 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing"
       >
-        {props.notices.map((n) => {
-          const isNormalTransit = n.category === 'transit' && !n.important;
-          const dotColor = n.important
-            ? 'bg-[#EF4444]'
-            : isNormalTransit
-              ? 'bg-[#10B981]'
-              : 'bg-[#111111]';
-          const tagColor = n.important
-            ? 'text-[#EF4444]'
-            : isNormalTransit
-              ? 'text-[#059669]'
-              : 'text-[#52525B]';
-          return (
-            <div
-              key={n.id}
-              onClick={() => setActiveNotice(n)}
-              className={`w-[264px] shrink-0 p-3 rounded-2xl bg-[#FFFFFF] border cursor-pointer hover:bg-[#FAFAFA] smooth-tap ${
-                n.important ? 'border-[#FECACA]' : 'border-[#E4E4E7]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold truncate ${tagColor}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
-                  {n.tag}
-                </span>
-                <span className="font-num text-[9.5px] text-[#71717A] shrink-0">{n.time}</span>
-              </div>
-              <div className="text-[12px] font-bold text-[#111111] mt-1.5 truncate">{n.title}</div>
+        {props.notices.map((n) => (
+          <div
+            key={n.id}
+            onClick={() => setActiveNotice(n)}
+            className="w-[264px] shrink-0 p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA] smooth-tap"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold truncate text-[#111111]">
+                <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[#EF4444]" />
+                {n.tag}
+              </span>
+              <span className="font-num text-[9.5px] text-[#71717A] shrink-0">{n.time}</span>
             </div>
-          );
-        })}
+            <div className="text-[12px] font-bold text-[#111111] mt-1.5 truncate">{n.title}</div>
+          </div>
+        ))}
       </div>
 
       {/* FMKorea Poten-Style HOT Board Header: Categories ('話題' / '最新') + Auto Scroll Anchor */}
@@ -1252,7 +1237,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               <div {...noticeSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#111111]">
-                  <span className={`w-1.5 h-1.5 rounded-full ${activeNotice.important ? 'bg-[#EF4444]' : 'bg-[#111111]'}`} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444]" />
                   {activeNotice.tag} · {activeNotice.time}
                 </span>
                 <button onClick={() => setActiveNotice(null)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">

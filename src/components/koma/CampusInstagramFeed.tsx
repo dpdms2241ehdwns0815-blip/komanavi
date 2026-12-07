@@ -1032,7 +1032,7 @@ export function CampusInstagramFeed({
                               <AppIcon name="users" className="w-3.5 h-3.5 text-[#111111]" />
                             </span>
                             <div className="min-w-0">
-                              <div className="text-[10.5px] font-bold text-[#2563EB]">関連グループチャット</div>
+                              <div className="text-[10.5px] font-bold text-[#EF4444]">関連グループチャット</div>
                               <div className="text-xs font-bold text-[#111111] truncate">{post.linkedGroupTitle}</div>
                             </div>
                           </div>
@@ -1290,7 +1290,7 @@ export function CampusInstagramFeed({
                           <AppIcon name="users" className="w-3.5 h-3.5 text-[#111111]" />
                         </span>
                         <div className="min-w-0">
-                          <div className="text-[10.5px] font-bold text-[#2563EB]">関連グループチャット</div>
+                          <div className="text-[10.5px] font-bold text-[#EF4444]">関連グループチャット</div>
                           <div className="text-xs font-bold text-[#111111] truncate">{post.linkedGroupTitle}</div>
                         </div>
                       </div>
@@ -1908,7 +1908,7 @@ export function CampusInstagramFeed({
                         <AppIcon name="users" className="w-4 h-4 text-[#111111]" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-[10.5px] font-bold text-[#2563EB]">関連グループチャット</div>
+                        <div className="text-[10.5px] font-bold text-[#EF4444]">関連グループチャット</div>
                         <div className="text-xs font-bold text-[#111111] truncate">{detailPost.linkedGroupTitle}</div>
                       </div>
                     </div>

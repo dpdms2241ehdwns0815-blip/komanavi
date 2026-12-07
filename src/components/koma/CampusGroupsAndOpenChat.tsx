@@ -1777,7 +1777,7 @@ export function CampusGroupsAndOpenChat({
                       {(matchedFreeSlots.length > 0 || matchedTags.length > 0 || room.joinApprovalRequired) && (
                         <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
                           {matchedFreeSlots.length > 0 && (
-                            <span className="text-[#2563EB] text-[11px] font-bold inline-flex items-center gap-1">
+                            <span className="text-[#EF4444] text-[11px] font-bold inline-flex items-center gap-1">
                               <AppIcon name="zap" className="w-3 h-3" />
                               <span>空き {matchedFreeSlots[0]} 一致</span>
                             </span>
