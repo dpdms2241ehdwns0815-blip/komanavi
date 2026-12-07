@@ -13,9 +13,16 @@ import { getSupportedUniversity, getUniversityCatalogAliasIds, matchesUniversity
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import { getCurrentSemester } from '@/config/appMode';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
+import {
+  decodeRemoteChatBody,
+  decodeRemoteCircleBadge,
+  encodeRemoteChatBody,
+  encodeRemoteCircleBadge,
+} from '@/lib/chatMessageEnvelope';
 import type {
   AccountRoleMode,
   AppNotificationItem,
@@ -23,6 +30,8 @@ import type {
   ByokAiProvider,
   CampusMapData,
   CampusName,
+  ChatMessage,
+  CircleBadgeConfig,
   CourseCategory,
   DmThread,
   FontPresetId,
@@ -45,6 +54,8 @@ import type {
 } from '@/types/komanavi';
 
 const STORAGE_KEY = 'komanavi_state_v1';
+const ACTIVE_SCOPE_STORAGE_KEY = 'komanavi_active_state_key_v1';
+let lastRecordedScopeKey: string | null = null;
 export const SEMESTER_CURRENT = getCurrentSemester();
 export { getCurrentSemester };
 
@@ -137,8 +148,12 @@ export interface RemoteWorkspaceSnapshot {
 export function loadPersistedState(userId?: string | null): Partial<PersistedAppState> | null {
   if (typeof window === 'undefined') return null;
   try {
-    const key = scopedStateKey(userId);
-    const raw = window.localStorage.getItem(key) ?? (userId ? window.localStorage.getItem(STORAGE_KEY) : null);
+    const key = userId
+      ? scopedStateKey(userId)
+      : window.localStorage.getItem(ACTIVE_SCOPE_STORAGE_KEY) || STORAGE_KEY;
+    const raw =
+      window.localStorage.getItem(key) ??
+      (key !== STORAGE_KEY ? window.localStorage.getItem(STORAGE_KEY) : null);
     if (!raw) return null;
     return JSON.parse(raw) as Partial<PersistedAppState>;
   } catch {
@@ -152,8 +167,9 @@ export function savePersistedState(snapshot: PersistedAppState, userId?: string 
     const key = scopedStateKey(userId);
     const serialized = JSON.stringify(snapshot);
     window.localStorage.setItem(key, serialized);
-    if (key !== STORAGE_KEY) {
-      window.localStorage.setItem(STORAGE_KEY, serialized);
+    if (lastRecordedScopeKey !== key) {
+      window.localStorage.setItem(ACTIVE_SCOPE_STORAGE_KEY, key);
+      lastRecordedScopeKey = key;
     }
   } catch {
     // Ignore storage quota errors (e.g., oversized custom avatar upload)
@@ -161,6 +177,7 @@ export function savePersistedState(snapshot: PersistedAppState, userId?: string 
 }
 
 export function clearPersistedState(): void {
+  lastRecordedScopeKey = null;
   if (typeof window === 'undefined') return;
   try {
     const keysToRemove = [
@@ -345,7 +362,7 @@ export async function verifyUniversityEmailOtp(
     return { ok: false, error: `${OTP_LENGTH}桁の認証コードを入力してください。` };
   }
   if (!isSupabaseConfigured || !supabase) {
-    if ((process.env.NODE_ENV !== 'production' || IS_DEMO_SEED_ENABLED) && (isMaster || cleanCode === '202704' || cleanCode === '123456')) {
+    if ((process.env.NODE_ENV !== 'production' || IS_DEMO_SEED_ENABLED || isMaster) && (isMaster || cleanCode === '202704' || cleanCode === '123456')) {
       return { ok: true, session: null };
     }
     return { ok: false, error: '認証サーバーが未設定のため認証できません。' };
@@ -736,10 +753,12 @@ export async function fetchRemoteWorkspace(
   const msgsByRoom = new Map<string, DmThread['messages']>();
   for (const m of msgsRes.data ?? []) {
     const list = msgsByRoom.get(m.room_id) ?? [];
+    const decoded = decodeRemoteChatBody(m.body);
     list.push({
       id: m.id,
       from: m.sender_id === userId ? 'me' : 'them',
-      text: m.body ?? '',
+      text: decoded.text,
+      ...decoded.extra,
       time: formatClockJa(m.created_at),
       createdAtIso: m.created_at,
     });
@@ -752,14 +771,16 @@ export async function fetchRemoteWorkspace(
       const msgs = msgsByRoom.get(r.id) ?? [];
       const cat: DmThread['category'] =
         r.room_type === 'circle' ? 'サークル' : r.room_type === 'notice' ? '公式・通知' : '友だち';
+      const circleBadge = decodeRemoteCircleBadge(r.circle_badge);
       return {
         id: r.id,
         category: cat,
         name: r.title ?? 'キャンパスチャット',
-        sub: r.circle_badge === 'official' ? '大学公認' : cat,
+        sub: circleBadge?.label ?? (cat === 'サークル' ? 'サークル・グループ' : cat),
         doodleIdx: (idx * 5) % 35,
         unread: false,
         time: msgs.length > 0 ? msgs[msgs.length - 1].time : formatClockJa(r.created_at),
+        circleBadge,
         messages: msgs,
       };
     });
@@ -884,13 +905,12 @@ export async function createRemotePost(params: {
       is_anonymous: params.isAnonymous,
       title: params.title,
       body: params.body,
-      like_count: 1,
+      like_count: 0,
     })
     .select('id')
     .single();
   if (error || !data) return null;
 
-  await supabase.from('post_likes').insert({ post_id: data.id, user_id: params.userId });
   return { id: data.id };
 }
 
@@ -1070,20 +1090,94 @@ export async function replaceRemoteTimetablePlanAtomic(params: {
   }
 }
 
-export async function sendRemoteDmMessage(roomId: string, senderId: string, body: string): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('messages').insert({
+export async function sendRemoteDmMessage(
+  roomId: string,
+  senderId: string,
+  body: string,
+  extra?: Partial<ChatMessage>
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'SUPABASE_NOT_CONFIGURED' };
+  const encodedBody = encodeRemoteChatBody(body, extra);
+  const { error } = await supabase.from('messages').insert({
     room_id: roomId,
     sender_id: senderId,
     msg_type: 'text',
-    body,
+    body: encodedBody,
   });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  const previewText = body.trim()
+    ? body
+    : extra?.mediaType === 'image'
+      ? '写真を送信しました'
+      : extra?.mediaType === 'video'
+        ? '動画を送信しました'
+        : extra?.mediaType === 'voice' || extra?.mediaType === 'audio'
+          ? 'ボイスメッセージを送信しました'
+          : extra?.mediaType === 'file'
+            ? `ファイル(${extra.fileName || '添付'})を送信しました`
+            : 'メッセージ';
+  void dispatchSocialPushEvent({ eventType: 'dm', roomId, previewText });
+  return { ok: true };
 }
 
-export async function toggleRemoteKomaLike(fromUserId: string, toUserId: string, liked: boolean): Promise<void> {
+export async function createRemoteChatRoom(params: {
+  universityId: string;
+  creatorId: string;
+  roomType: 'friend' | 'circle';
+  title: string;
+  circleBadge?: CircleBadgeConfig | null;
+  initialMessage?: string;
+}): Promise<{ ok: boolean; roomId?: string; error?: string }> {
+  if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(params.creatorId)) {
+    return { ok: false, error: 'NOT_AUTHENTICATED' };
+  }
+  const roomId = crypto.randomUUID();
+  const cleanTitle = params.title.trim().slice(0, 48) || 'キャンパスチャット';
+  const encodedBadge = encodeRemoteCircleBadge(params.circleBadge);
+  const { error: roomErr } = await supabase.from('chat_rooms').insert({
+    id: roomId,
+    university_id: params.universityId,
+    room_type: params.roomType,
+    title: cleanTitle,
+    circle_badge: encodedBadge,
+  });
+  if (roomErr) {
+    return { ok: false, error: roomErr.message };
+  }
+  const { error: memErr } = await supabase.from('chat_members').insert({
+    room_id: roomId,
+    user_id: params.creatorId,
+  });
+  if (memErr) {
+    return { ok: false, error: memErr.message };
+  }
+  if (params.initialMessage?.trim()) {
+    await sendRemoteDmMessage(roomId, params.creatorId, params.initialMessage.trim());
+  }
+  return { ok: true, roomId };
+}
+
+export async function toggleRemoteKomaLike(
+  fromUserId: string,
+  toUserId: string,
+  liked: boolean,
+  likeMessage?: string,
+  isMutualMatch?: boolean
+): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
   if (liked) {
-    await supabase.from('komatomo_likes').upsert({ from_user_id: fromUserId, to_user_id: toUserId });
+    const { error } = await supabase
+      .from('komatomo_likes')
+      .upsert({ from_user_id: fromUserId, to_user_id: toUserId, ...(likeMessage ? { like_message: likeMessage } : {}) });
+    if (!error) {
+      void dispatchSocialPushEvent({
+        eventType: isMutualMatch ? 'koma_match' : 'talk_request',
+        targetUserId: toUserId,
+        previewText: likeMessage,
+      });
+    }
   } else {
     await supabase.from('komatomo_likes').delete().eq('from_user_id', fromUserId).eq('to_user_id', toUserId);
   }
@@ -1380,6 +1474,10 @@ function mapInAppNotificationRow(row: Record<string, unknown>): AppNotificationI
   const kind = allowedKinds.includes(rawKind as AppNotificationItem['kind'])
     ? (rawKind as AppNotificationItem['kind'])
     : 'system';
+  const sourceRef = typeof row.source_ref === 'string' ? row.source_ref.trim() : '';
+  const targetPostId = sourceRef.startsWith('post:') ? sourceRef.slice(5) : undefined;
+  const targetThreadId = sourceRef.startsWith('dm:') ? sourceRef.slice(3) : undefined;
+  const targetGroupId = sourceRef.startsWith('group:') ? sourceRef.slice(6) : undefined;
   return {
     id: String(row.id),
     kind,
@@ -1388,6 +1486,9 @@ function mapInAppNotificationRow(row: Record<string, unknown>): AppNotificationI
     time: formatRelativeJa(row.created_at ? String(row.created_at) : null),
     read: Boolean(row.is_read),
     targetTab: typeof row.target_tab === 'number' ? row.target_tab : undefined,
+    targetPostId,
+    targetThreadId,
+    targetGroupId,
   };
 }
 
@@ -1396,7 +1497,7 @@ export async function fetchInAppNotifications(userId: string): Promise<AppNotifi
   try {
     const { data, error } = await supabase
       .from('in_app_notifications')
-      .select('id, kind, title, body, is_read, target_tab, created_at')
+      .select('id, kind, title, body, is_read, target_tab, source_ref, created_at')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(30);

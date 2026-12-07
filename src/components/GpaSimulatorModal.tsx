@@ -3,7 +3,11 @@
 import React from 'react';
 import { COURSE_CATEGORIES, GPA_SCALES, getEffectiveCourseGrade, getGradePoints } from '@/data/constants';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import type { CourseCategory, GpaScaleId, GraduationSettings, PlanCode, TimetableCourse } from '@/types/komanavi';
 
 interface GpaSimulatorModalProps {
@@ -75,7 +79,7 @@ export function GpaSimulatorModal({
 
   return (
     <ModalPortal>
-      <div ref={swipe.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-40')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
           ref={swipe.sheetRef}

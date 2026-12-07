@@ -5,7 +5,11 @@ import { DAYS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { splitAiTipHeading } from '@/lib/aiClient';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import type { UniversityName } from '@/types/komanavi';
 
@@ -43,7 +47,7 @@ export function CourseArchiveSheet({
 
   return (
     <ModalPortal>
-      <div ref={swipe.overlayRef} className="absolute inset-0 z-[55] flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[55]')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}

@@ -105,9 +105,61 @@ export function saveTutorWeekRecord(
     const nextCourse = { ...(all[cKey] ?? {}), [record.weekNum]: record };
     all[cKey] = nextCourse;
     window.localStorage.setItem(TUTOR_NOTEBOOK_STORAGE_KEY, JSON.stringify(all));
+    if (isSupabaseConfigured && supabase) {
+      void (async () => {
+        try {
+          const { data: sess } = await supabase.auth.getSession();
+          const uid = sess.session?.user?.id;
+          if (!uid) return;
+          await supabase.from('ai_tutor_notebooks').upsert({
+            user_id: uid,
+            course_key: cKey,
+            records: nextCourse,
+            updated_at: new Date().toISOString(),
+          });
+        } catch {
+          // non-fatal local cache fallback
+        }
+      })();
+    }
     return nextCourse;
   } catch {
     return { [record.weekNum]: record };
+  }
+}
+
+export async function fetchRemoteTutorWeekRecords(
+  uni: string,
+  courseCodeOrTitle: string
+): Promise<Record<number, TutorWeekAnalysisRecord>> {
+  const local = loadTutorWeekRecords(uni, courseCodeOrTitle);
+  if (!isSupabaseConfigured || !supabase) return local;
+  try {
+    const { data: sess } = await supabase.auth.getSession();
+    const uid = sess.session?.user?.id;
+    if (!uid) return local;
+    const cKey = buildCourseKey(uni, courseCodeOrTitle);
+    const { data, error } = await supabase
+      .from('ai_tutor_notebooks')
+      .select('records')
+      .eq('user_id', uid)
+      .eq('course_key', cKey)
+      .maybeSingle();
+    if (error || !data?.records || typeof data.records !== 'object') return local;
+    const merged = { ...(data.records as Record<number, TutorWeekAnalysisRecord>), ...local };
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(TUTOR_NOTEBOOK_STORAGE_KEY);
+        const all = raw ? (JSON.parse(raw) as Record<string, Record<number, TutorWeekAnalysisRecord>>) : {};
+        all[cKey] = merged;
+        window.localStorage.setItem(TUTOR_NOTEBOOK_STORAGE_KEY, JSON.stringify(all));
+      } catch {
+        // ignore quota
+      }
+    }
+    return merged;
+  } catch {
+    return local;
   }
 }
 
@@ -159,6 +211,14 @@ export function getAggregatedCourseExamSignals(
     }
   }
 
+  return aggregateSignalItems(universityId, courseCode, list);
+}
+
+function aggregateSignalItems(
+  universityId: string,
+  courseCode: string,
+  list: StoredSignalItem[]
+): CourseExamSignalAggregate {
   const topicFreq: Record<string, number> = {};
   let latestCarryInRule: string | null = null;
   let latestExamFormat: string | null = null;
@@ -190,6 +250,63 @@ export function getAggregatedCourseExamSignals(
     latestScopeChange,
     updatedAt: list[list.length - 1]?.createdAt ?? new Date().toISOString(),
   };
+}
+
+export async function fetchRemoteCourseExamSignals(
+  uni: string,
+  courseCodeOrTitle: string
+): Promise<CourseExamSignalAggregate> {
+  const localAgg = getAggregatedCourseExamSignals(uni, courseCodeOrTitle);
+  if (!isSupabaseConfigured || !supabase) return localAgg;
+  try {
+    const { data, error } = await supabase
+      .from('course_exam_signals')
+      .select('contributor_hash, week_num, emphasized_topics, carry_in_rule, exam_format_signal, scope_change_note, created_at')
+      .eq('university_id', localAgg.universityId)
+      .eq('course_code', localAgg.courseCode)
+      .order('created_at', { ascending: true })
+      .limit(100);
+    if (error || !data || data.length === 0) return localAgg;
+
+    const mergedMap = new Map<string, StoredSignalItem>();
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(EXAM_SIGNALS_STORAGE_KEY);
+        const map = raw ? (JSON.parse(raw) as Record<string, StoredSignalItem[]>) : {};
+        for (const item of map[`${localAgg.universityId}::${localAgg.courseCode}`] ?? []) {
+          mergedMap.set(`${item.contributorId}::${item.weekNum}`, item);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    for (const row of data) {
+      const k = `${row.contributor_hash}::${row.week_num}`;
+      mergedMap.set(k, {
+        contributorId: String(row.contributor_hash),
+        weekNum: Number(row.week_num ?? 1),
+        emphasizedTopics: Array.isArray(row.emphasized_topics) ? (row.emphasized_topics as string[]) : [],
+        carryInRule: (row.carry_in_rule as string | null) ?? null,
+        examFormatSignal: (row.exam_format_signal as string | null) ?? null,
+        scopeChangeNote: (row.scope_change_note as string | null) ?? null,
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+      });
+    }
+    const mergedList = Array.from(mergedMap.values());
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(EXAM_SIGNALS_STORAGE_KEY);
+        const map = raw ? (JSON.parse(raw) as Record<string, StoredSignalItem[]>) : {};
+        map[`${localAgg.universityId}::${localAgg.courseCode}`] = mergedList;
+        window.localStorage.setItem(EXAM_SIGNALS_STORAGE_KEY, JSON.stringify(map));
+      } catch {
+        // ignore
+      }
+    }
+    return aggregateSignalItems(localAgg.universityId, localAgg.courseCode, mergedList);
+  } catch {
+    return localAgg;
+  }
 }
 
 async function hashContributorAnon(seed: string): Promise<string> {

@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity {
 
         // Queue custom Android plugins in initialPlugins before super.onCreate.
         this.initialPlugins.add(AppPermissionsPlugin.class);
+        this.initialPlugins.add(TimetableWidgetPlugin.class);
         super.onCreate(savedInstanceState);
 
         Window window = getWindow();

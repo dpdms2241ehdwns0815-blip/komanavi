@@ -3,6 +3,7 @@ import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { PushNotifications } from '@capacitor/push-notifications';
 
 export type OsPermissionKey =
   | 'location'
@@ -210,8 +211,13 @@ export async function requestRealOsPermission(
   if (key === 'push') {
     if (Capacitor.isNativePlatform()) {
       try {
-        const permission = await LocalNotifications.requestPermissions();
-        const ok = permission.display === 'granted';
+        const localPerm = await LocalNotifications.requestPermissions().catch(() => null);
+        let pushGranted = false;
+        if (Capacitor.isPluginAvailable('PushNotifications')) {
+          const pushPerm = await PushNotifications.requestPermissions().catch(() => null);
+          pushGranted = pushPerm?.receive === 'granted';
+        }
+        const ok = localPerm?.display === 'granted' || pushGranted;
         return {
           granted: ok,
           state: ok ? 'granted' : 'denied',

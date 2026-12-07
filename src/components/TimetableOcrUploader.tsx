@@ -64,9 +64,23 @@ export function TimetableOcrUploader({
   const universityId = getSupportedUniversity(uni)?.id;
 
   const [busy, setBusy] = useState(false);
+  const [dotFrameIdx, setDotFrameIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
   const [extracted, setExtracted] = useState<OcrExtractedCourse[]>([]);
+
+  React.useEffect(() => {
+    if (!busy) {
+      setDotFrameIdx(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setDotFrameIdx((prev) => (prev + 1) % 4);
+    }, 320);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+
+  const busyDots = ['.', '..', '...', '..'][dotFrameIdx] ?? '...';
 
   if (!universityId || !isOcrCrowdsourcedUniversity(uni)) {
     return null;
@@ -169,20 +183,29 @@ export function TimetableOcrUploader({
           </div>
         </div>
         {quotaRemaining !== null && (
-          <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] shrink-0">
+          <span className="crayon-yellow-badge font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full shrink-0">
             本日残 {quotaRemaining}/10
           </span>
         )}
       </div>
 
-      <label className="block py-3 px-4 rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FFFFFF] hover:border-[#111111] text-center cursor-pointer transition smooth-tap">
+      <label className={`block py-3 px-4 rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FFFFFF] hover:border-[#111111] text-center cursor-pointer transition smooth-tap ${busy ? 'pointer-events-none opacity-85' : ''}`}>
         <span className="text-[11.5px] font-bold text-[#111111] inline-flex items-center justify-center gap-1.5">
           <AppIcon name="camera" className="w-4 h-4" />
-          <span>{busy ? 'AI OCRで読み取り中...' : '時間割スクリーンショットをアップロード'}</span>
+          <span>
+            {busy ? (
+              <>
+                <span>AI OCRで読み取り中</span>
+                <span aria-hidden="true" className="inline-block w-[1.2em] text-left font-mono">{busyDots}</span>
+              </>
+            ) : (
+              '時間割スクリーンショットをアップロード'
+            )}
+          </span>
         </span>
         <input
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept="image/*"
           disabled={busy}
           onChange={handleUpload}
           className="hidden"

@@ -48,8 +48,7 @@ export async function moderateCourseReview(params: {
 
   if (params.byokApiKey?.trim()) {
     const aiRes = await generateWithPreferredAi({
-      userProvider: params.byokProvider,
-      userApiKey: params.byokApiKey,
+      forceAppBuiltIn: true,
       systemPrompt:
         '大学の授業レビュー監視として、健全な授業レビューなら "OK"、スパム・誹謗中傷・無関係なら "NG: 理由(25字以内)" とだけ回答してください。',
       userPrompt: clean,
@@ -202,8 +201,7 @@ export async function generateInlineStudentReviewSummary(params: {
     .join('\n');
 
   const aiRes = await generateWithPreferredAi({
-    userProvider: byokProvider,
-    userApiKey: byokApiKey,
+    forceAppBuiltIn: true,
     systemPrompt:
       '大学の在学生授業レビューを客観的に要約するアシスタントです。宣伝文句を一切含めず、投稿されたレビュー内容のみを根拠に有効なJSONだけを返してください。',
     userPrompt: `科目: ${courseTitle} (${professor}) / レビュー${reviews.length}件\n${joined}\n\n以下のJSON形式で出力:\n{"headline":"全体の傾向1文(45〜75字)","examPoint":"試験・課題・持込に関する具体的傾向(40〜75字)","attendancePoint":"出席・授業進行のリアル(35〜70字)","keywords":["キーワード1","キーワード2","キーワード3"]}`,
@@ -268,8 +266,7 @@ export async function summarizeCourseReviewsFiveAxes(params: {
       .map((r, i) => `${i + 1}. ★${r.overall} / 出席:${r.attendance} / 試験:${r.examFormat} / 「${r.comment}」`)
       .join('\n');
     const aiRes = await generateWithPreferredAi({
-      userProvider: byokProvider,
-      userApiKey: byokApiKey,
+      forceAppBuiltIn: true,
       systemPrompt:
         '大学講義レビュー要約AIとして、実際のレビューコメント内容を反映した5行を "見出し|要約文(40〜70字)" 形式で出力してください。見出しは ① 授業の進行・充実度 ② 出席確認・課題負担 ③ 試験・過去問傾向 ④ 採点・単位取得目安 ⑤ 受講時の注意点 の5項目です。',
       userPrompt: `科目: ${courseTitle} (${professor})\nレビュー数: ${reviews.length}件\n${joined}`,

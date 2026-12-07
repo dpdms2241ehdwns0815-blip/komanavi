@@ -18,7 +18,8 @@ export type IcebreakerPurposeTag =
   | '空きコマカフェ'
   | '試験・レポート'
   | '就活・ES相談'
-  | '趣味・サークル';
+  | '趣味・サークル'
+  | '交流';
 
 export type PhotoFilterPreset = 'none' | 'mono' | 'film' | 'vivid';
 
@@ -36,6 +37,7 @@ export const ICEBREAKER_PURPOSE_TAGS: IcebreakerPurposeTag[] = [
   '試験・レポート',
   '就活・ES相談',
   '趣味・サークル',
+  '交流',
 ];
 
 export const MAX_DAILY_ICEBREAKERS = 3;

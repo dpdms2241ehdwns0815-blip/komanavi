@@ -13,7 +13,11 @@ import {
 } from '@/lib/chatMediaService';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 
 export interface TutorAttachmentItem extends ByokMediaAttachment {
   id: string;
@@ -282,7 +286,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className="absolute inset-0 z-[130] flex items-end justify-center sm:p-4">
+      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[130]')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}

@@ -20,6 +20,8 @@ import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { getDefaultHomeLocationForUniversity } from '@/data/universities';
 import { applyPrivacyCaptureProtection, triggerLightHaptic } from '@/lib/native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { fetchKomaRequestStatuses, upsertKomaRequestStatus } from '@/lib/liveSocialService';
 import { isMasterUniversityEmail } from '@/lib/komanaviService';
 import { NotificationInboxModal } from '@/components/NotificationInboxModal';
 import {
@@ -68,7 +70,12 @@ import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { LIKE_PACK_CATALOG, SUPER_IINE_COST, getActiveDailyFreeLikeLimit, getJstResetCountdownLabel } from '@/lib/iapService';
 import { isIapEnabled } from '@/config/appMode';
-import { getExpandableSheetFrameClass, useExpandableSheet, useSwipeToClose } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+  useSwipeToClose,
+} from '@/lib/useSwipeToClose';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { generateKomaAiBio, pickPrebuiltKomaBio, type KomaBioTone } from '@/lib/komaBioGenerator';
@@ -134,6 +141,8 @@ interface KomaTomoChapterProps {
   doodleIdx?: number;
   customPhotoUrl?: string | null;
   quickActionSignal?: number;
+  externalOpenGroupId?: string | null;
+  onClearExternalOpenGroupId?: () => void;
   showDelayedTip?: boolean;
   onDismissTip?: () => void;
   onToggleLike: (profileId: string, likeMessage?: string, isFreePick?: boolean) => void;
@@ -158,6 +167,7 @@ interface KomaTomoChapterProps {
     showGrade: boolean;
   }) => void;
   onToast?: (msg: string) => void;
+  onRefresh?: () => Promise<void>;
 }
 
 type KomaTabMode = 'all' | 'konomi' | 'free';
@@ -235,6 +245,20 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [gatePhotos, setGatePhotos] = useState<KomaPhotoItem[]>(() => props.myPhotos.filter((p) => Boolean(p.customUrl)));
 
   const [komaMainView, setKomaMainView] = useState<'groups' | 'feed'>('groups');
+  const [subtabAnimClass, setSubtabAnimClass] = useState<string>('');
+  const komaSubtabPanelRef = useRef<HTMLDivElement | null>(null);
+  const switchKomaMainView = (next: 'groups' | 'feed') => {
+    if (next === komaMainView) return;
+    setSubtabAnimClass(next === 'feed' ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
+    if (komaSubtabPanelRef.current) {
+      komaSubtabPanelRef.current.style.transition = '';
+      komaSubtabPanelRef.current.style.transform = '';
+      komaSubtabPanelRef.current.style.opacity = '';
+      komaSubtabPanelRef.current.style.willChange = '';
+    }
+    if (next === 'feed') setOpenMyIgProfileSeq(0);
+    setKomaMainView(next);
+  };
   const [openMyIgProfileSeq, setOpenMyIgProfileSeq] = useState(0);
   const [openComposerSeq, setOpenComposerSeq] = useState(0);
   const [openCreateGroupSeq, setOpenCreateGroupSeq] = useState(0);
@@ -247,6 +271,15 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       setQuickActionOpen((v) => !v);
     }
   }, [props.quickActionSignal]);
+
+  const { externalOpenGroupId, onClearExternalOpenGroupId } = props;
+  useEffect(() => {
+    if (externalOpenGroupId) {
+      setKomaMainView('groups');
+      setOpenLinkedGroupId(externalOpenGroupId);
+      onClearExternalOpenGroupId?.();
+    }
+  }, [externalOpenGroupId, onClearExternalOpenGroupId]);
 
   useOverlayLock(quickActionOpen, () => setQuickActionOpen(false));
   // Symmetric 10-condition campus-community filter grid (strictly NO opposite-sex matching filter)
@@ -347,8 +380,13 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     sx: number;
     sy: number;
     dx: number;
+    dy: number;
+    t0: number;
     mode: 'idle' | 'pending' | 'horizontal' | 'vertical';
-  }>({ sx: 0, sy: 0, dx: 0, mode: 'idle' });
+    pointerId: number | null;
+    source: 'touch' | 'pointer' | null;
+  }>({ sx: 0, sy: 0, dx: 0, dy: 0, t0: 0, mode: 'idle', pointerId: null, source: null });
+  const didInnerDragRef = React.useRef(false);
   const [idDocPreview, setIdDocPreview] = useState<string | null>(null);
   const [idBirthDate, setIdBirthDate] = useState('');
   const [sufficiencyNote, setSufficiencyNote] = useState<string | null>(null);
@@ -479,11 +517,10 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const komaPull = usePullToRefresh({
     getScrollTop: () => komaScrollRef.current?.scrollTop ?? 0,
     onRefresh: async () => {
-      if (komaMainView === 'groups') {
-        await groupsRefreshRef.current?.();
-      } else {
-        await feedRefreshRef.current?.();
-      }
+      await Promise.all([
+        props.onRefresh?.(),
+        komaMainView === 'groups' ? groupsRefreshRef.current?.() : feedRefreshRef.current?.(),
+      ]);
     },
   });
 
@@ -537,7 +574,34 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     [props.profiles, props.threads, deletedKthIds, props.blockedUserIds, respondedRequestIds]
   );
 
+  useEffect(() => {
+    const uid = props.userId;
+    if (!uid || !/^[0-9a-f-]{36}$/i.test(uid)) return;
+    let cancelled = false;
+    void fetchKomaRequestStatuses(uid).then((remote) => {
+      if (cancelled || Object.keys(remote).length === 0) return;
+      setRespondedRequestIds((prev) => {
+        const next = { ...remote, ...prev };
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(`komanavi_koma_req_status_${uid}`, JSON.stringify(next));
+            window.dispatchEvent(new CustomEvent('komanavi-koma-prefs-changed'));
+          } catch {
+            // ignore
+          }
+        }
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.userId]);
+
   const markRequestStatus = (profileId: string, decision: 'accepted' | 'declined') => {
+    if (props.userId && /^[0-9a-f-]{36}$/i.test(props.userId)) {
+      void upsertKomaRequestStatus(props.userId, profileId, decision);
+    }
     setRespondedRequestIds((prev) => {
       const next = { ...prev, [profileId]: decision };
       if (typeof window !== 'undefined') {
@@ -563,6 +627,13 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     props.onMarkThreadRead(kthId);
     setInboxTab('threads');
     setActiveKthId(kthId);
+    if (props.userId && /^[0-9a-f-]{36}$/i.test(req.profile.id)) {
+      void dispatchSocialPushEvent({
+        eventType: 'koma_match',
+        targetUserId: req.profile.id,
+        threadId: /^[0-9a-f-]{36}$/i.test(kthId) ? kthId : undefined,
+      });
+    }
     void hapticSuccess();
     props.onToast?.(`${req.profile.name}さんのリクエストを承認しトークを開始しました`);
   };
@@ -601,7 +672,12 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const openProfileSheet = (prof: KomaProfile) => {
     setSheetProfileId(prof.id);
     if (!stealthAsiato && isSupabaseConfigured && supabase && props.userId) {
-      void supabase.rpc('record_koma_footprint_v10', { p_target_user_id: prof.id });
+      void supabase.rpc('record_koma_footprint_v10', { p_target_user_id: prof.id }).then(({ data }) => {
+        const res = data as { ok?: boolean; stealth?: boolean; skipped?: boolean } | null;
+        if (res?.ok && !res.stealth && !res.skipped && /^[0-9a-f-]{36}$/i.test(prof.id)) {
+          void dispatchSocialPushEvent({ eventType: 'asiato', targetUserId: prof.id });
+        }
+      });
     }
   };
 
@@ -788,7 +864,14 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   ]);
 
   const sheetProfile = sheetProfileId ? props.profiles.find((p) => p.id === sheetProfileId) ?? null : null;
-  const activeThread = activeKthId ? props.threads.find((t) => t.id === activeKthId) ?? null : null;
+  const activeThread = activeKthId
+    ? props.threads.find((t) => t.id === activeKthId || t.clientTempId === activeKthId) ?? null
+    : null;
+  useEffect(() => {
+    if (activeThread && activeKthId && activeThread.id !== activeKthId) {
+      setActiveKthId(activeThread.id);
+    }
+  }, [activeThread, activeKthId]);
   const markThreadReadRef = React.useRef(props.onMarkThreadRead);
   markThreadReadRef.current = props.onMarkThreadRead;
   useEffect(() => {
@@ -1372,58 +1455,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   }
 
   return (
-    <div
-      className="h-full flex flex-col overflow-hidden bg-[#FFFFFF]"
-      onTouchStart={(e) => {
-        if (e.touches.length !== 1) return;
-        const target = e.target as HTMLElement;
-        if (target.closest('.touch-pan-x, [data-no-chapter-swipe], input, textarea, select')) {
-          komaInnerSwipeRef.current.mode = 'idle';
-          return;
-        }
-        komaInnerSwipeRef.current = {
-          sx: e.touches[0].clientX,
-          sy: e.touches[0].clientY,
-          dx: 0,
-          mode: 'pending',
-        };
-      }}
-      onTouchMove={(e) => {
-        const st = komaInnerSwipeRef.current;
-        if (st.mode === 'idle' || st.mode === 'vertical' || e.touches.length !== 1) return;
-        const dx = e.touches[0].clientX - st.sx;
-        const dy = e.touches[0].clientY - st.sy;
-        if (st.mode === 'pending') {
-          if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-          if (Math.abs(dx) > Math.abs(dy) * 1.2) {
-            if ((dx < 0 && komaMainView === 'groups') || (dx > 0 && komaMainView === 'feed')) {
-              st.mode = 'horizontal';
-              st.dx = dx;
-              e.stopPropagation();
-              return;
-            }
-          }
-          st.mode = 'vertical';
-          return;
-        }
-        if (st.mode === 'horizontal') {
-          st.dx = dx;
-          e.stopPropagation();
-        }
-      }}
-      onTouchEnd={(e) => {
-        const st = komaInnerSwipeRef.current;
-        komaInnerSwipeRef.current.mode = 'idle';
-        if (st.mode !== 'horizontal') return;
-        e.stopPropagation();
-        if (st.dx < -44 && komaMainView === 'groups') {
-          setOpenMyIgProfileSeq(0);
-          setKomaMainView('feed');
-        } else if (st.dx > 44 && komaMainView === 'feed') {
-          setKomaMainView('groups');
-        }
-      }}
-    >
+    <div className="h-full w-full max-w-full flex flex-col overflow-hidden bg-[#FFFFFF]">
       <div className="relative shrink-0 z-30 bg-[#FFFFFF]">
         <AppHeader
           title="コマ友"
@@ -1447,21 +1479,25 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   setKomaMainView('feed');
                   setOpenMyIgProfileSeq((s) => s + 1);
                 }}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold bg-surface-subtle hover:bg-surface-muted text-ink-primary whitespace-nowrap shrink-0 transition-colors smooth-tap"
+                className="px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-surface-subtle hover:bg-surface-muted text-ink-primary whitespace-nowrap shrink-0 transition-colors smooth-tap"
               >
                 プロフィール
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setInboxTab(incomingRequests.length > 0 && unreadCount === 0 ? 'requests' : 'threads');
                   setInboxOpen(true);
                 }}
-                className="relative px-3 py-1.5 rounded-full bg-surface-card border border-line-subtle hover:border-line-strong text-ink-primary text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors smooth-tap"
+                className="relative px-2.5 py-1.5 rounded-full bg-surface-card border border-line-subtle hover:border-line-strong text-ink-primary text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors smooth-tap"
               >
                 {!isMessagingApproved && <AppIcon name="lock" className="w-3 h-3 text-ink-secondary" />}
                 <span>メッセージ</span>
                 {isMessagingApproved && (unreadCount > 0 || incomingRequests.length > 0) && (
-                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#EF4444] ring-[1.5px] ring-[#FFFFFF]" aria-label="未読メッセージあり" />
+                  <span
+                    className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0"
+                    aria-label="未読メッセージあり"
+                  />
                 )}
               </button>
             </>
@@ -1490,7 +1526,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           <button
             type="button"
             data-tutorial-target="tutorial-koma-tab-groups"
-            onClick={() => setKomaMainView('groups')}
+            onClick={() => switchKomaMainView('groups')}
             className={`relative py-2.5 text-[12px] transition-colors smooth-tap ${
               komaMainView === 'groups'
                 ? 'font-bold text-[#111111]'
@@ -1505,14 +1541,11 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           <button
             type="button"
             data-tutorial-target="tutorial-koma-tab-feed"
-            onClick={() => {
-              setOpenMyIgProfileSeq(0);
-              setKomaMainView('feed');
-            }}
+            onClick={() => switchKomaMainView('feed')}
             className={`relative py-2.5 text-[12px] transition-colors smooth-tap ${
               komaMainView === 'feed'
                 ? 'font-bold text-[#111111]'
-                : 'font-medium text-[#71717A] hover:text-[#111111]'
+                : 'font-medium text-[#71717A] hover:text-[#11117A]'
             }`}
           >
             キャンパスフィード
@@ -1526,7 +1559,237 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       <div
         ref={komaScrollRef}
         data-campus-feed-scroll
+        data-no-chapter-swipe={komaMainView === 'feed' ? 'strict' : undefined}
         {...komaPull.handlers}
+        onClickCapture={(e) => {
+          if (didInnerDragRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            didInnerDragRef.current = false;
+          }
+        }}
+        onTouchStart={(e) => {
+          komaPull.handlers.onTouchStart(e);
+          if (e.touches.length !== 1) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('input, textarea, select')) {
+            komaInnerSwipeRef.current.mode = 'idle';
+            return;
+          }
+          const hScroll = target?.closest('.touch-pan-x, .overflow-x-auto, [data-no-chapter-swipe]') as HTMLElement | null;
+          if (hScroll && hScroll !== e.currentTarget && hScroll.scrollWidth > hScroll.clientWidth + 2) {
+            komaInnerSwipeRef.current.mode = 'idle';
+            return;
+          }
+          const applySubtabDrag = (dragDx: number, animate = false) => {
+            const el = komaSubtabPanelRef.current;
+            if (!el) return;
+            const reduced =
+              typeof window !== 'undefined' &&
+              Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+            el.style.willChange = animate && dragDx === 0 ? '' : 'transform, opacity';
+            el.style.transition =
+              animate && !reduced
+                ? 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease'
+                : 'none';
+            el.style.transform = dragDx === 0 ? 'translate3d(0, 0, 0)' : `translate3d(${dragDx}px, 0, 0)`;
+            el.style.opacity = dragDx === 0 ? '1' : String(Math.max(0.76, 1 - Math.abs(dragDx) / 520));
+          };
+          void applySubtabDrag;
+          komaInnerSwipeRef.current = {
+            sx: e.touches[0].clientX,
+            sy: e.touches[0].clientY,
+            dx: 0,
+            dy: 0,
+            t0: Date.now(),
+            mode: 'pending',
+            pointerId: null,
+            source: 'touch',
+          };
+        }}
+        onTouchMove={(e) => {
+          komaPull.handlers.onTouchMove(e);
+          const st = komaInnerSwipeRef.current;
+          if (st.source !== 'touch' || st.mode === 'idle' || st.mode === 'vertical' || e.touches.length !== 1) return;
+          const dx = e.touches[0].clientX - st.sx;
+          const dy = e.touches[0].clientY - st.sy;
+          st.dx = dx;
+          st.dy = dy;
+          if (st.mode === 'pending') {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            const wantsSubtab =
+              Math.abs(dx) > Math.abs(dy) * 1.25 &&
+              ((komaMainView === 'groups' && dx < 0) || (komaMainView === 'feed' && dx > 0));
+            if (wantsSubtab) {
+              st.mode = 'horizontal';
+              st.t0 = Date.now();
+              didInnerDragRef.current = true;
+              e.stopPropagation();
+            } else {
+              st.mode = 'vertical';
+            }
+            return;
+          }
+          if (st.mode === 'horizontal') {
+            e.stopPropagation();
+            const el = komaSubtabPanelRef.current;
+            if (el) {
+              const damped = (komaMainView === 'groups' ? Math.min(0, dx) : Math.max(0, dx)) * 0.82;
+              el.style.willChange = 'transform, opacity';
+              el.style.transition = 'none';
+              el.style.transform = `translate3d(${damped}px, 0, 0)`;
+              el.style.opacity = String(Math.max(0.76, 1 - Math.abs(damped) / 520));
+            }
+          }
+        }}
+        onTouchEnd={(e) => {
+          komaPull.handlers.onTouchEnd();
+          const st = komaInnerSwipeRef.current;
+          if (st.source !== 'touch') return;
+          const wasHorizontal = st.mode === 'horizontal';
+          st.mode = 'idle';
+          st.source = null;
+          if (!wasHorizontal) return;
+          e.stopPropagation();
+          didInnerDragRef.current = false;
+          const velocity = Math.abs(st.dx) / Math.max(1, Date.now() - st.t0);
+          const fastFlick = Math.abs(st.dx) >= 24 && velocity >= 0.32;
+          if (komaMainView === 'groups' && (st.dx <= -44 || (st.dx < 0 && fastFlick)) && Math.abs(st.dx) > Math.abs(st.dy) * 1.25) {
+            switchKomaMainView('feed');
+            void hapticLight();
+          } else if (komaMainView === 'feed' && (st.dx >= 44 || (st.dx > 0 && fastFlick)) && Math.abs(st.dx) > Math.abs(st.dy) * 1.25) {
+            switchKomaMainView('groups');
+            void hapticLight();
+          } else if (komaSubtabPanelRef.current) {
+            const el = komaSubtabPanelRef.current;
+            el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
+            el.style.transform = 'translate3d(0, 0, 0)';
+            el.style.opacity = '1';
+          }
+        }}
+        onTouchCancel={(e) => {
+          komaPull.handlers.onTouchCancel();
+          const st = komaInnerSwipeRef.current;
+          if (st.source !== 'touch') return;
+          if (st.mode === 'horizontal') e.stopPropagation();
+          st.mode = 'idle';
+          st.source = null;
+          didInnerDragRef.current = false;
+          if (komaSubtabPanelRef.current) {
+            const el = komaSubtabPanelRef.current;
+            el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
+            el.style.transform = 'translate3d(0, 0, 0)';
+            el.style.opacity = '1';
+          }
+        }}
+        onPointerDown={(e) => {
+          komaPull.handlers.onPointerDown?.(e);
+          if (e.pointerType === 'touch' || e.button !== 0) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('input, textarea, select')) {
+            komaInnerSwipeRef.current.mode = 'idle';
+            return;
+          }
+          const hScroll = target?.closest('.touch-pan-x, .overflow-x-auto, [data-no-chapter-swipe]') as HTMLElement | null;
+          if (hScroll && hScroll !== e.currentTarget && hScroll.scrollWidth > hScroll.clientWidth + 2) {
+            komaInnerSwipeRef.current.mode = 'idle';
+            return;
+          }
+          komaInnerSwipeRef.current = {
+            sx: e.clientX,
+            sy: e.clientY,
+            dx: 0,
+            dy: 0,
+            t0: Date.now(),
+            mode: 'pending',
+            pointerId: e.pointerId,
+            source: 'pointer',
+          };
+        }}
+        onPointerMove={(e) => {
+          komaPull.handlers.onPointerMove?.(e);
+          const st = komaInnerSwipeRef.current;
+          if (st.source !== 'pointer' || st.pointerId !== e.pointerId || st.mode === 'idle' || st.mode === 'vertical') {
+            return;
+          }
+          const dx = e.clientX - st.sx;
+          const dy = e.clientY - st.sy;
+          st.dx = dx;
+          st.dy = dy;
+          if (st.mode === 'pending') {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            const wantsSubtab =
+              Math.abs(dx) > Math.abs(dy) * 1.25 &&
+              ((komaMainView === 'groups' && dx < 0) || (komaMainView === 'feed' && dx > 0));
+            if (wantsSubtab) {
+              st.mode = 'horizontal';
+              st.t0 = Date.now();
+              didInnerDragRef.current = true;
+              e.stopPropagation();
+            } else {
+              st.mode = 'vertical';
+            }
+            return;
+          }
+          if (st.mode === 'horizontal') {
+            e.stopPropagation();
+            const el = komaSubtabPanelRef.current;
+            if (el) {
+              const damped = (komaMainView === 'groups' ? Math.min(0, dx) : Math.max(0, dx)) * 0.82;
+              el.style.willChange = 'transform, opacity';
+              el.style.transition = 'none';
+              el.style.transform = `translate3d(${damped}px, 0, 0)`;
+              el.style.opacity = String(Math.max(0.76, 1 - Math.abs(damped) / 520));
+            }
+          }
+        }}
+        onPointerUp={(e) => {
+          komaPull.handlers.onPointerUp?.();
+          const st = komaInnerSwipeRef.current;
+          if (st.source !== 'pointer' || st.pointerId !== e.pointerId) return;
+          const wasHorizontal = st.mode === 'horizontal';
+          st.mode = 'idle';
+          st.pointerId = null;
+          st.source = null;
+          if (!wasHorizontal) {
+            didInnerDragRef.current = false;
+            return;
+          }
+          e.stopPropagation();
+          window.setTimeout(() => {
+            didInnerDragRef.current = false;
+          }, 80);
+          const velocity = Math.abs(st.dx) / Math.max(1, Date.now() - st.t0);
+          const fastFlick = Math.abs(st.dx) >= 24 && velocity >= 0.32;
+          if (komaMainView === 'groups' && (st.dx <= -44 || (st.dx < 0 && fastFlick)) && Math.abs(st.dx) > Math.abs(st.dy) * 1.25) {
+            switchKomaMainView('feed');
+            void hapticLight();
+          } else if (komaMainView === 'feed' && (st.dx >= 44 || (st.dx > 0 && fastFlick)) && Math.abs(st.dx) > Math.abs(st.dy) * 1.25) {
+            switchKomaMainView('groups');
+            void hapticLight();
+          } else if (komaSubtabPanelRef.current) {
+            const el = komaSubtabPanelRef.current;
+            el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
+            el.style.transform = 'translate3d(0, 0, 0)';
+            el.style.opacity = '1';
+          }
+        }}
+        onPointerCancel={(e) => {
+          komaPull.handlers.onPointerCancel?.();
+          const st = komaInnerSwipeRef.current;
+          if (st.source !== 'pointer' || st.pointerId !== e.pointerId) return;
+          if (st.mode === 'horizontal') e.stopPropagation();
+          st.mode = 'idle';
+          st.pointerId = null;
+          st.source = null;
+          didInnerDragRef.current = false;
+          if (komaSubtabPanelRef.current) {
+            const el = komaSubtabPanelRef.current;
+            el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
+            el.style.transform = 'translate3d(0, 0, 0)';
+            el.style.opacity = '1';
+          }
+        }}
         className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-16 overscroll-y-contain"
       >
         <PullToRefreshIndicator
@@ -1535,6 +1798,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           armed={komaPull.armed}
         />
         <div style={komaPull.contentStyle} className={`min-h-full ${komaPull.contentClassName}`}>
+        <div ref={komaSubtabPanelRef} key={`koma-subtab-${komaMainView}`} className={`min-h-full ${subtabAnimClass}`}>
         {komaMainView === 'groups' ? (
           <CampusGroupsAndOpenChat
             key={`${props.uni}:${props.userId ?? ''}:${komaTourActive}:${isMasterUser}`}
@@ -1549,6 +1813,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             myAvatarUrl={props.myPhotos[0]?.customUrl ?? props.customPhotoUrl ?? null}
             myFreeSlotLabels={props.myFreeSlotLabels}
             myInterestTags={props.myKonomiCards}
+            komaProfiles={props.profiles}
             externalOpenCreateSignal={openCreateGroupSeq}
             externalOpenRoomId={openLinkedGroupId}
             externalCloseModalsSignal={komaTourCloseModalsSeq}
@@ -1626,6 +1891,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           />
         )}
         </div>
+        </div>
       </div>
 
       <ViralShareModal
@@ -1637,7 +1903,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       {/* Message-with-Connection-Request Modal */}
       {msgLikeTarget && (
         <ModalPortal>
-          <div ref={msgLikeSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={msgLikeSheet.overlayRef} className={getExpandableSheetOverlayClass(msgLikeSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setMsgLikeTarget(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
               ref={msgLikeSheet.sheetRef}
@@ -1741,7 +2007,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
 
       {myEditOpen && (
         <ModalPortal>
-          <div ref={myEditSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={myEditSheet.overlayRef} className={getExpandableSheetOverlayClass(myEditSheet.isFullscreen, 'z-50')}>
             <div onClick={closeMyEdit} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
               ref={myEditSheet.sheetRef}
@@ -2289,6 +2555,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           onChangeBirthDate={setIdBirthDate}
           onResubmitIdDoc={(dataUrl) => void handleRunIdVerification(dataUrl)}
           onRefreshVerificationStatus={() => void refreshVerificationStatus()}
+          onRefresh={props.onRefresh}
           onCloseInbox={() => {
             setActiveKthId(null);
             setInboxOpen(false);

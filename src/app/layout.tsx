@@ -1,8 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import '@fontsource/noto-serif-jp/400.css';
-import '@fontsource/noto-serif-jp/500.css';
-import '@fontsource/noto-serif-jp/600.css';
-import '@fontsource/noto-serif-jp/700.css';
 import './globals.css';
 import { VisualEditorHost } from '@/components/VisualEditorHost';
 

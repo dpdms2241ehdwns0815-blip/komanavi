@@ -149,6 +149,10 @@ export async function insertFreshInAppNotificationsAndDispatchPush(params: {
             kind: pushKind,
             title: target.title,
             message: target.body,
+            data: {
+              type: pushKind,
+              targetTab: target.target_tab,
+            },
           }),
         });
         if (!res.ok) return 0;

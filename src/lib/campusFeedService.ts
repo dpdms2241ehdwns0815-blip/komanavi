@@ -1,0 +1,349 @@
+import type {
+  CampusFeedCategory,
+  CampusFeedComment,
+  CampusFeedPost,
+  CampusIcebreakerRequest,
+  IcebreakerPurposeTag,
+  PhotoFilterPreset,
+} from '@/lib/campusFeed';
+import { getUniversityId } from '@/lib/komanaviService';
+import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { withRequestTimeout } from '@/lib/requestTimeout';
+import { supabase } from '@/lib/supabase';
+
+type FeedCommentRow = {
+  id: string;
+  author_name: string;
+  author_meta?: string | null;
+  text: string;
+  created_at: string;
+};
+
+type FeedPostRow = {
+  id: string;
+  university_id: string;
+  author_id: string;
+  author_name?: string | null;
+  author_faculty?: string | null;
+  author_year?: string | null;
+  author_doodle_no?: number | null;
+  author_avatar_url?: string | null;
+  author_bio?: string | null;
+  category: CampusFeedCategory;
+  caption: string;
+  photo_url?: string | null;
+  photo_urls?: string[] | null;
+  filter_preset?: string | null;
+  photo_scene?: string | null;
+  spot_label?: string | null;
+  linked_group_id?: string | null;
+  linked_group_title?: string | null;
+  tags?: string[] | null;
+  report_count?: number | null;
+  created_at: string;
+  comments?: FeedCommentRow[] | null;
+};
+
+export interface PersonalFeedPrefs {
+  bookmarkedIds: string[];
+  hiddenIds: string[];
+}
+
+const VALID_SCENES = new Set<NonNullable<CampusFeedPost['photoScene']>>([
+  'campus_coffee',
+  'library_desk',
+  'sunset_walk',
+  'studio_camera',
+  'circle_stage',
+]);
+
+const VALID_FILTERS = new Set<PhotoFilterPreset>(['none', 'mono', 'film', 'vivid']);
+
+const VALID_CATEGORIES = new Set<CampusFeedCategory>([
+  '日常・スナップ',
+  'カフェ・学食',
+  '勉強・ゼミ',
+  '就活・資格',
+  'サークル・趣味',
+]);
+
+export function formatFeedRelativeJa(iso?: string | null): string {
+  if (!iso) return 'たった今';
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return 'たった今';
+  const diffSec = Math.max(0, Math.floor((Date.now() - parsed) / 1000));
+  if (diffSec < 60) return 'たった今';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}分前`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}時間前`;
+  const d = new Date(parsed);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+export function mapRemoteFeedComment(row: FeedCommentRow): CampusFeedComment {
+  return {
+    id: row.id,
+    authorName: row.author_name || '在学生',
+    authorMeta: row.author_meta || '在学生',
+    text: row.text,
+    time: formatFeedRelativeJa(row.created_at),
+  };
+}
+
+export function mapRemoteFeedPost(row: FeedPostRow, universityName: string): CampusFeedPost {
+  const urls = Array.isArray(row.photo_urls)
+    ? row.photo_urls.filter((u): u is string => typeof u === 'string' && u.length > 0)
+    : [];
+  const primaryPhoto = row.photo_url || urls[0] || undefined;
+  const resolvedCategory: CampusFeedCategory = VALID_CATEGORIES.has(row.category)
+    ? row.category
+    : '日常・スナップ';
+  const resolvedFilter: PhotoFilterPreset =
+    row.filter_preset && VALID_FILTERS.has(row.filter_preset as PhotoFilterPreset)
+      ? (row.filter_preset as PhotoFilterPreset)
+      : 'none';
+  const resolvedScene =
+    row.photo_scene && VALID_SCENES.has(row.photo_scene as NonNullable<CampusFeedPost['photoScene']>)
+      ? (row.photo_scene as NonNullable<CampusFeedPost['photoScene']>)
+      : undefined;
+
+  return {
+    id: row.id,
+    universityName,
+    authorId: row.author_id,
+    authorName: row.author_name || '在学生',
+    authorFaculty: row.author_faculty || '在学生',
+    authorYear: row.author_year || '',
+    authorDoodleIdx: Math.max(0, Math.min(34, ((row.author_doodle_no ?? 1) || 1) - 1)),
+    authorAvatarUrl: row.author_avatar_url || undefined,
+    authorBio: row.author_bio || undefined,
+    authorTemp: 36.8,
+    category: resolvedCategory,
+    caption: row.caption,
+    photoUrl: primaryPhoto,
+    photoUrls: urls.length > 0 ? urls : primaryPhoto ? [primaryPhoto] : undefined,
+    filterPreset: resolvedFilter,
+    photoScene: resolvedScene,
+    spotLabel: row.spot_label || undefined,
+    linkedGroupId: row.linked_group_id || undefined,
+    linkedGroupTitle: row.linked_group_title || undefined,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    createdAt: formatFeedRelativeJa(row.created_at),
+    reportCount: row.report_count ?? 0,
+    comments: Array.isArray(row.comments) ? row.comments.map(mapRemoteFeedComment) : [],
+  };
+}
+
+export async function fetchLiveCampusFeedPosts(
+  universityName: string,
+  limit = 60,
+  cancellation?: AbortSignal
+): Promise<CampusFeedPost[]> {
+  const client = supabase;
+  if (!client) throw new Error('FEED_AUTH_REQUIRED');
+  const { data, error } = await withRequestTimeout(
+    12_000,
+    (signal) => client.rpc('list_campus_feed_posts', { p_limit: limit }).abortSignal(signal),
+    cancellation
+  );
+  if (error) throw error;
+  return ((data ?? []) as FeedPostRow[]).map((row) => mapRemoteFeedPost(row, universityName));
+}
+
+export async function createLiveCampusFeedPost(
+  universityName: string,
+  input: {
+    category: CampusFeedCategory;
+    caption: string;
+    photoUrls?: string[];
+    filterPreset?: PhotoFilterPreset;
+    photoScene?: CampusFeedPost['photoScene'];
+    spotLabel?: string;
+    linkedGroupId?: string;
+    tags?: string[];
+  }
+): Promise<CampusFeedPost> {
+  const client = supabase;
+  if (!client) throw new Error('FEED_AUTH_REQUIRED');
+  const payload = {
+    category: input.category,
+    caption: input.caption.trim(),
+    photo_url: input.photoUrls?.[0] ?? null,
+    photo_urls: input.photoUrls ?? [],
+    filter_preset: input.filterPreset ?? 'none',
+    photo_scene: input.photoScene ?? null,
+    spot_label: input.spotLabel?.trim() || null,
+    linked_group_id: input.linkedGroupId?.trim() || null,
+    tags: input.tags ?? [],
+  };
+  const { data, error } = await withRequestTimeout(15_000, (signal) =>
+    client.rpc('create_campus_feed_post', { p_input: payload }).abortSignal(signal)
+  );
+  if (error) throw error;
+  if (!data) throw new Error('FEED_CREATE_FAILED');
+  return mapRemoteFeedPost(data as FeedPostRow, universityName);
+}
+
+export async function addLiveCampusFeedComment(postId: string, body: string): Promise<CampusFeedComment> {
+  const client = supabase;
+  if (!client) throw new Error('FEED_AUTH_REQUIRED');
+  const { data, error } = await withRequestTimeout(12_000, (signal) =>
+    client.rpc('add_campus_feed_comment', { p_post_id: postId, p_body: body.trim() }).abortSignal(signal)
+  );
+  if (error) throw error;
+  if (!data) throw new Error('FEED_COMMENT_FAILED');
+  return mapRemoteFeedComment(data as FeedCommentRow);
+}
+
+export async function deleteLiveCampusFeedPost(postId: string): Promise<void> {
+  const client = supabase;
+  if (!client) throw new Error('FEED_AUTH_REQUIRED');
+  const { error } = await withRequestTimeout(12_000, (signal) =>
+    client.rpc('delete_campus_feed_post', { p_post_id: postId }).abortSignal(signal)
+  );
+  if (error) throw error;
+}
+
+export async function reportLiveCampusFeedPost(
+  postId: string
+): Promise<{ reportCount: number; isBlinded: boolean }> {
+  const client = supabase;
+  if (!client) throw new Error('FEED_AUTH_REQUIRED');
+  const { data, error } = await withRequestTimeout(12_000, (signal) =>
+    client.rpc('report_campus_feed_post', { p_post_id: postId }).abortSignal(signal)
+  );
+  if (error) throw error;
+  const row = (data ?? {}) as { report_count?: number; is_blinded?: boolean };
+  return {
+    reportCount: Number(row.report_count ?? 1),
+    isBlinded: Boolean(row.is_blinded),
+  };
+}
+
+const PREFS_PREFIX = 'komanavi_campus_feed_prefs_v1_';
+
+export function loadPersonalFeedPrefs(userId: string): PersonalFeedPrefs {
+  if (typeof window === 'undefined' || !userId) return { bookmarkedIds: [], hiddenIds: [] };
+  try {
+    const raw = window.localStorage.getItem(`${PREFS_PREFIX}${userId}`);
+    if (!raw) return { bookmarkedIds: [], hiddenIds: [] };
+    const parsed = JSON.parse(raw) as Partial<PersonalFeedPrefs>;
+    return {
+      bookmarkedIds: Array.isArray(parsed.bookmarkedIds) ? parsed.bookmarkedIds.filter((x): x is string => typeof x === 'string') : [],
+      hiddenIds: Array.isArray(parsed.hiddenIds) ? parsed.hiddenIds.filter((x): x is string => typeof x === 'string') : [],
+    };
+  } catch {
+    return { bookmarkedIds: [], hiddenIds: [] };
+  }
+}
+
+export function savePersonalFeedPrefs(userId: string, prefs: PersonalFeedPrefs): void {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    window.localStorage.setItem(
+      `${PREFS_PREFIX}${userId}`,
+      JSON.stringify({
+        bookmarkedIds: prefs.bookmarkedIds.slice(-300),
+        hiddenIds: prefs.hiddenIds.slice(-300),
+      })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function applyPersonalFeedPrefs(posts: CampusFeedPost[], prefs: PersonalFeedPrefs): CampusFeedPost[] {
+  const bookmarked = new Set(prefs.bookmarkedIds);
+  const hidden = new Set(prefs.hiddenIds);
+  return posts.map((p) => ({
+    ...p,
+    bookmarked: bookmarked.has(p.id) || Boolean(p.bookmarked),
+    hiddenByMe: hidden.has(p.id) || Boolean(p.hiddenByMe),
+  }));
+}
+
+export function campusFeedError(error: unknown): string {
+  const msg = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error);
+  if (msg.includes('FEED_AUTH_REQUIRED')) return '大学アカウントへのログインが必要です。';
+  if (msg.includes('FEED_INVALID_LINKED_GROUP')) return '選択された関連グループチャットが見つかりません。';
+  if (msg.includes('FEED_INVALID_CAPTION')) return '本文を1〜500文字で入力してください。';
+  if (msg.includes('FEED_INVALID_COMMENT')) return 'コメントを1〜300文字で入力してください。';
+  if (msg.includes('FEED_POST_NOT_FOUND')) return '対象の投稿が見つからないか、操作権限がありません。';
+  if (error instanceof DOMException && error.name === 'TimeoutError') return '通信がタイムアウトしました。再度お試しください。';
+  return 'キャンパスフィードの読み込みに失敗しました。通信状況をご確認ください。';
+}
+
+export async function fetchLiveIcebreakerRequests(userId: string): Promise<CampusIcebreakerRequest[]> {
+  const client = supabase;
+  if (!client || !/^[0-9a-f-]{36}$/i.test(userId)) return [];
+  try {
+    const { data, error } = await withRequestTimeout(10_000, (signal) =>
+      client
+        .from('campus_icebreaker_requests')
+        .select('id, recipient_id, purpose_tag, intro_message, status, created_at')
+        .eq('sender_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(100)
+        .abortSignal(signal)
+    );
+    if (error || !data) return [];
+    return data.map((r) => {
+      const iso = String(r.created_at ?? new Date().toISOString());
+      return {
+        id: String(r.id),
+        targetAuthorId: String(r.recipient_id),
+        targetAuthorName: '在学生',
+        purpose: String(r.purpose_tag).replace(/^[^\p{L}\p{N}]+/u, '') as IcebreakerPurposeTag,
+        message: String(r.intro_message ?? ''),
+        status: r.status === 'accepted' ? 'accepted' : 'pending',
+        createdDateKey: iso.slice(0, 10),
+        createdAt: iso,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function sendLiveIcebreakerRequest(params: {
+  universityName: string;
+  senderId: string;
+  recipientId: string;
+  purpose: IcebreakerPurposeTag;
+  message: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const client = supabase;
+  if (!client || !/^[0-9a-f-]{36}$/i.test(params.senderId) || !/^[0-9a-f-]{36}$/i.test(params.recipientId)) {
+    return { ok: false };
+  }
+  try {
+    const universityId = getUniversityId(params.universityName);
+    const { error } = await withRequestTimeout(10_000, (signal) =>
+      client
+        .from('campus_icebreaker_requests')
+        .insert({
+          university_id: universityId,
+          sender_id: params.senderId,
+          recipient_id: params.recipientId,
+          purpose_tag: params.purpose,
+          intro_message: params.message.trim(),
+        })
+        .abortSignal(signal)
+    );
+    if (error) {
+      if (error.code === '23505') {
+        return { ok: false, error: 'この相手には承認待ちのトークリクエストが送信済みです。' };
+      }
+      return { ok: false, error: error.message };
+    }
+    void dispatchSocialPushEvent({
+      eventType: 'talk_request',
+      targetUserId: params.recipientId,
+      previewText: params.message.trim(),
+    });
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+}

@@ -118,7 +118,7 @@ export function KomaFeedCard({
           <p className="text-[12.5px] text-[#111111] leading-[1.6] line-clamp-2">{prof.specs.bio}</p>
           <div className="flex flex-wrap gap-1">
             {prof.purposeBadge && (
-              <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold">
+              <span className="crayon-purple-badge px-2 py-0.5 rounded-full text-[10px] font-bold">
                 {prof.purposeBadge}
               </span>
             )}
@@ -127,10 +127,10 @@ export function KomaFeedCard({
               return (
                 <span
                   key={card}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                     isShared
-                      ? 'bg-[#FEF9C3] border-[#FDE047] text-[#854D0E] komanavi-pastel-yellow'
-                      : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B]'
+                      ? 'crayon-yellow-badge komanavi-pastel-yellow'
+                      : 'crayon-neutral-badge'
                   }`}
                 >
                   {isShared ? `✓ ${card}` : card}

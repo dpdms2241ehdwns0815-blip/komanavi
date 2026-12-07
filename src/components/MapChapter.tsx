@@ -22,7 +22,11 @@ import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import {
   CampusMapAdapter,
   resolveConfiguredMapProvider,
@@ -43,6 +47,7 @@ interface MapChapterProps {
   uni: UniversityName;
   userId?: string;
   isAuthenticatedUser?: boolean;
+  isMasterUser?: boolean;
   nickname?: string;
   myStatusText?: string;
   locationSharing: boolean;
@@ -78,15 +83,14 @@ export function MapChapter(props: MapChapterProps) {
   const [stationModalOpen, setStationModalOpen] = useState(false);
   const stationSheet = useExpandableSheet({ onClose: () => setStationModalOpen(false) });
   const [customLineInput, setCustomLineInput] = useState('');
-  const [allowOtherCampusPreview, setAllowOtherCampusPreview] = useState(false);
   const stationViewportRef = useRef<HTMLDivElement | null>(null);
   const stationMeasureRef = useRef<HTMLDivElement | null>(null);
   const [stationOverflowPx, setStationOverflowPx] = useState(0);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const campusChipDrag = useHorizontalDragScroll();
   const ownUniId = getUniversityId(props.uni);
 
   useEffect(() => {
-    setAllowOtherCampusPreview(false);
     setSelectedPinId(null);
   }, [ownUniId, props.assignedCampus]);
 
@@ -103,7 +107,7 @@ export function MapChapter(props: MapChapterProps) {
     };
   }, [ownUniId]);
 
-  const allowDemoPins = !props.isAuthenticatedUser && shouldUseDemoSeeds();
+  const allowDemoPins = !props.isAuthenticatedUser && (shouldUseDemoSeeds() || Boolean(props.isMasterUser));
 
   const mergedCampusData = useMemo<Record<CampusName, CampusMapData>>(() => {
     const sanitized: Record<CampusName, CampusMapData> = {};
@@ -191,11 +195,15 @@ export function MapChapter(props: MapChapterProps) {
 
   const campusKeys = Object.keys(mergedCampusData);
   const activeKey =
-    !allowOtherCampusPreview && props.assignedCampus && mergedCampusData[props.assignedCampus]
+    props.assignedCampus && mergedCampusData[props.assignedCampus]
       ? props.assignedCampus
       : mergedCampusData[props.selectedCampus]
         ? props.selectedCampus
         : campusKeys[0] ?? 'メイン';
+  const visibleCampusKeys =
+    props.assignedCampus && mergedCampusData[props.assignedCampus]
+      ? [props.assignedCampus]
+      : campusKeys;
   const baseCampusInfo = mergedCampusData[activeKey];
   const cInfo = useMemo(() => {
     if (!baseCampusInfo) return baseCampusInfo;
@@ -285,6 +293,15 @@ export function MapChapter(props: MapChapterProps) {
         : '';
     return `${stationsPart}${linesPart}`;
   }, [cInfoStations, cInfoLines]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReducedMotion(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
 
   useEffect(() => {
     const viewport = stationViewportRef.current;
@@ -396,13 +413,32 @@ export function MapChapter(props: MapChapterProps) {
     activeKey,
   ]);
 
+  const isMarqueeActive = stationOverflowPx > 0 && !prefersReducedMotion;
+  const renderStationLineCopy = (ariaHidden = false) => (
+    <span aria-hidden={ariaHidden || undefined} className="inline-flex items-center whitespace-nowrap pr-8">
+      <span>{cInfoStations.slice(0, 3).join(' · ')}</span>
+      {cInfoStations.length > 3 && (
+        <span className="ml-1 font-bold text-[#111111]">他{cInfoStations.length - 3}駅</span>
+      )}
+      {cInfoLines.length > 0 && (
+        <span className="text-[#71717A] ml-1">
+          （{cInfoLines.slice(0, 3).join(' / ')}
+          {cInfoLines.length > 3 && (
+            <span className="ml-1 font-bold text-[#111111]">他{cInfoLines.length - 3}路線</span>
+          )}
+          ）
+        </span>
+      )}
+    </span>
+  );
+
   return (
-    <div className="h-full flex flex-col">
-      <header className="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+    <div className="h-full w-full max-w-full overflow-x-hidden flex flex-col">
+      <header className="sticky top-0 z-20 glass-bar px-3.5 sm:px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <h1 className="text-[16px] font-bold tracking-tight text-[#111111]">マップ</h1>
+          <h1 className="text-[16px] font-bold tracking-tight text-[#111111] truncate">マップ</h1>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={props.onToggleLocation}
             className={`px-3 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1.5 ${
@@ -417,89 +453,73 @@ export function MapChapter(props: MapChapterProps) {
         </div>
       </header>
 
-      {/* Campus Switcher (Faculty-Locked by Default) + Perimeter Distance Switcher (500m / 1km / 1.5km) */}
-      <div className="px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
-        <div
-          {...campusChipDrag.handlers}
-          className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
-        >
-          {campusKeys.map((camp) => {
-            const isAssigned = Boolean(props.assignedCampus && camp === props.assignedCampus);
-            const lockedAway = Boolean(props.assignedCampus && !allowOtherCampusPreview && !isAssigned);
-            return (
-              <button
-                key={camp}
-                type="button"
-                disabled={lockedAway}
-                onClick={() => {
-                  if (lockedAway) return;
-                  props.onSelectCampus(camp);
-                  setSelectedPinId(null);
-                }}
-                title={
-                  isAssigned && props.faculty
-                    ? `${props.faculty}の固定キャンパス`
-                    : lockedAway
-                      ? '所属学部のキャンパスに固定されています'
-                      : camp
-                }
-                className={`px-3 py-1 rounded-full text-[11px] font-bold smooth-tap shrink-0 inline-flex items-center gap-1 ${
-                  activeKey === camp
-                    ? 'bg-[#111111] text-[#FFFFFF]'
-                    : lockedAway
-                      ? 'text-[#A1A1AA] opacity-55 cursor-not-allowed'
-                      : 'text-[#71717A] hover:text-[#111111]'
-                }`}
-              >
-                {isAssigned && (
-                  <span className={`w-1.5 h-1.5 rounded-full ${activeKey === camp ? 'bg-[#60A5FA]' : 'bg-[#2563EB]'}`} />
-                )}
-                <span>{camp}</span>
-              </button>
-            );
-          })}
-          {props.assignedCampus && campusKeys.length > 1 && (
-            <button
-              type="button"
-              onClick={() => {
-                if (allowOtherCampusPreview) {
-                  setAllowOtherCampusPreview(false);
-                  if (props.assignedCampus && activeKey !== props.assignedCampus) {
-                    props.onSelectCampus(props.assignedCampus);
+      {/* Row 1: Faculty-Locked Campus Bar + Row 2: Perimeter Distance Switcher (360px zero clipping) */}
+      <div className="px-3.5 sm:px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex flex-col gap-1.5 shrink-0">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div
+            {...campusChipDrag.handlers}
+            className="flex-1 min-w-0 flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] overflow-x-auto no-scrollbar whitespace-nowrap select-none"
+          >
+            {visibleCampusKeys.map((camp) => {
+              const isAssigned = Boolean(props.assignedCampus && camp === props.assignedCampus);
+              return (
+                <button
+                  key={camp}
+                  type="button"
+                  onClick={() => {
+                    props.onSelectCampus(camp);
                     setSelectedPinId(null);
+                  }}
+                  title={
+                    isAssigned && props.faculty
+                      ? `${props.faculty}の固定キャンパス`
+                      : camp
                   }
-                } else {
-                  setAllowOtherCampusPreview(true);
-                }
-              }}
-              className="px-2 py-0.5 rounded-full text-[9.5px] font-bold text-[#2563EB] bg-[#DBEAFE] border border-[#93C5FD] shrink-0 smooth-tap"
-            >
-              {allowOtherCampusPreview ? '固定に戻す' : '他も見る'}
-            </button>
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold smooth-tap shrink-0 inline-flex items-center gap-1 ${
+                    activeKey === camp
+                      ? 'bg-[#111111] text-[#FFFFFF]'
+                      : 'text-[#71717A] hover:text-[#111111]'
+                  }`}
+                >
+                  {isAssigned && (
+                    <span className={`w-1.5 h-1.5 rounded-full ${activeKey === camp ? 'bg-[#60A5FA]' : 'bg-[#2563EB]'}`} />
+                  )}
+                  <span>{camp}</span>
+                </button>
+              );
+            })}
+          </div>
+          {props.assignedCampus && props.faculty && (
+            <span className="text-[10px] font-semibold text-[#71717A] truncate max-w-[140px] shrink-0">
+              {props.faculty}
+            </span>
           )}
         </div>
 
-        <div
-          data-tutorial-target="tutorial-map-radius"
-          className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] shrink-0"
-        >
-          {([500, 1000, 1500] as const).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => props.onChangeRadius(r)}
-              className={`px-2.5 py-1 rounded-full font-num text-[10.5px] font-bold smooth-tap ${
-                props.radiusMeters === r ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
-              }`}
-            >
-              {formatRadiusLabel(r)}
-            </button>
-          ))}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10.5px] font-semibold text-[#71717A] shrink-0">表示範囲</span>
+          <div
+            data-tutorial-target="tutorial-map-radius"
+            className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] shrink-0"
+          >
+            {([500, 1000, 1500] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => props.onChangeRadius(r)}
+                className={`px-2.5 py-1 rounded-full font-num text-[10.5px] font-bold smooth-tap ${
+                  props.radiusMeters === r ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
+                }`}
+              >
+                {formatRadiusLabel(r)}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Friend Search Bar */}
-      <div className="px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center gap-1.5 shrink-0">
+      <div className="px-3.5 sm:px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center gap-1.5 shrink-0">
         <input
           type="text"
           value={friendSearch}
@@ -518,43 +538,51 @@ export function MapChapter(props: MapChapterProps) {
         )}
       </div>
 
-      {/* Compact Campus Station (Max 3 + 他N駅) & Commuter Line Bar with Auto Overflow Slide */}
+      {/* Compact Campus Station (Max 3 + 他N駅) & Seamless GPU Marquee */}
       {cInfo && (
         <button
           type="button"
           onClick={() => setStationModalOpen(true)}
-          className="w-full px-4 py-1.5 bg-[#FAFAFA] hover:bg-[#F4F4F5] border-b border-[#E4E4E7] flex items-center gap-2 text-left shrink-0 smooth-tap"
+          className="w-full px-3.5 sm:px-4 py-1.5 bg-[#FAFAFA] hover:bg-[#F4F4F5] border-b border-[#E4E4E7] flex items-center gap-2 text-left shrink-0 smooth-tap"
           title="タップして利用駅・お気に入り路線を管理"
         >
           <span className="text-[10px] font-bold text-[#111111] shrink-0">
             利用駅・路線
           </span>
-          <div ref={stationViewportRef} className="flex-1 min-w-0 overflow-hidden relative">
+          <div
+            ref={stationViewportRef}
+            className={`flex-1 min-w-0 overflow-hidden relative ${isMarqueeActive ? 'komanavi-marquee-mask' : ''}`}
+          >
+            {/* Hidden single-copy measurer so overflow check is exact */}
             <div
               ref={stationMeasureRef}
-              style={
-                stationOverflowPx > 0
-                  ? ({ '--marquee-shift': `-${stationOverflowPx + 20}px` } as React.CSSProperties)
-                  : undefined
-              }
-              className={`inline-block whitespace-nowrap text-[10.5px] text-[#52525B] ${
-                stationOverflowPx > 0 ? 'komanavi-marquee-active' : ''
-              }`}
+              aria-hidden="true"
+              className="pointer-events-none absolute opacity-0 whitespace-nowrap text-[10.5px]"
             >
-              <span>{cInfoStations.slice(0, 3).join(' · ')}</span>
-              {cInfoStations.length > 3 && (
-                <span className="ml-1 font-bold text-[#111111]">他{cInfoStations.length - 3}駅</span>
-              )}
-              {cInfoLines.length > 0 && (
-                <span className="text-[#71717A] ml-1">
-                  （{cInfoLines.slice(0, 3).join(' / ')}
-                  {cInfoLines.length > 3 && (
-                    <span className="ml-1 font-bold text-[#111111]">他{cInfoLines.length - 3}路線</span>
-                  )}
-                  ）
-                </span>
-              )}
+              {renderStationLineCopy(true)}
             </div>
+            {isMarqueeActive ? (
+              <div className="komanavi-marquee-loop text-[10.5px] text-[#52525B]">
+                {renderStationLineCopy(false)}
+                {renderStationLineCopy(true)}
+              </div>
+            ) : (
+              <div className="truncate text-[10.5px] text-[#52525B]">
+                <span>{cInfoStations.slice(0, 3).join(' · ')}</span>
+                {cInfoStations.length > 3 && (
+                  <span className="ml-1 font-bold text-[#111111]">他{cInfoStations.length - 3}駅</span>
+                )}
+                {cInfoLines.length > 0 && (
+                  <span className="text-[#71717A] ml-1">
+                    （{cInfoLines.slice(0, 3).join(' / ')}
+                    {cInfoLines.length > 3 && (
+                      <span className="ml-1 font-bold text-[#111111]">他{cInfoLines.length - 3}路線</span>
+                    )}
+                    ）
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           {((props.favoriteStations?.length ?? 0) + (props.favoriteLines?.length ?? 0)) > 0 && (
             <span className="crayon-yellow-badge px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0">
@@ -720,7 +748,7 @@ export function MapChapter(props: MapChapterProps) {
       {/* Campus Stations & Favorite Lines Expandable Sheet */}
       {stationModalOpen && cInfo && (
         <ModalPortal>
-          <div ref={stationSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={stationSheet.overlayRef} className={getExpandableSheetOverlayClass(stationSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setStationModalOpen(false)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
             <div
               ref={stationSheet.sheetRef}

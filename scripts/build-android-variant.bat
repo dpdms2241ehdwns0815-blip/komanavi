@@ -149,13 +149,21 @@ if not exist "%APK_SRC%" (
   exit /b 1
 )
 
+set "DESKTOP_APK_DIR=C:\Users\user\Desktop\KomaNavi 명령어"
+if not exist "%DESKTOP_APK_DIR%" mkdir "%DESKTOP_APK_DIR%"
+copy /y "%APK_SRC%" "%DESKTOP_APK_DIR%\%APK_DEST_NAME%" >nul
+if errorlevel 1 (
+  echo [ERROR] 바탕화면 폴더로 APK 복사 실패: %DESKTOP_APK_DIR%\%APK_DEST_NAME%
+  exit /b 1
+)
 if not exist "%ROOT_DIR%\dist_apk" mkdir "%ROOT_DIR%\dist_apk"
 copy /y "%APK_SRC%" "%ROOT_DIR%\dist_apk\%APK_DEST_NAME%" >nul
 
 echo.
 echo [4/4] 빌드 완료!
 echo ============================================================================
-echo   생성된 APK: %ROOT_DIR%\dist_apk\%APK_DEST_NAME%
+echo   생성된 APK: %DESKTOP_APK_DIR%\%APK_DEST_NAME%
+echo   백업 사본 : %ROOT_DIR%\dist_apk\%APK_DEST_NAME%
 echo ============================================================================
 
 :: 6. Optional ADB install if device connected
@@ -174,7 +182,7 @@ if defined ADB_BIN (
     set /p "DO_INST=연결된 Android 기기에 바로 설치할까요? [Y/n] (기본 Y): "
     if /i "!DO_INST!"=="Y" (
       echo 기기에 설치 중...
-      "%ADB_BIN%" install -r "%ROOT_DIR%\dist_apk\%APK_DEST_NAME%"
+      "%ADB_BIN%" install -r "%DESKTOP_APK_DIR%\%APK_DEST_NAME%"
       if errorlevel 1 (
         echo [WARN] adb install 실패 ^(서명 충돌 시 기존 같은 패키지 앱 삭제 후 재설치 필요^)
       ) else (

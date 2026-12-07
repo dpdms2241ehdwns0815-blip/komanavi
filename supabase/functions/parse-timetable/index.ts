@@ -5,7 +5,16 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 import { fetchGeminiGenerateContent } from '../_shared/gemini.ts';
-import { BASE_CORS_HEADERS, jsonResponse, verifySupabaseUserJwt } from '../_shared/security.ts';
+import {
+  BASE_CORS_HEADERS,
+  enforceRateLimitV10,
+  extractBearerToken,
+  getClientIp,
+  jsonResponse,
+  sha256Hex,
+  timingSafeEqualStr,
+  verifySupabaseUserJwt,
+} from '../_shared/security.ts';
 
 const DAILY_LIMIT = 10;
 const MAX_IMAGE_BASE64_LENGTH = 8_000_000;
@@ -24,29 +33,60 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, courses: [], error: '時間割AI解析は現在ご利用いただけません。' }, 503);
     }
 
-    const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
-    const auth = await verifySupabaseUserJwt(req, admin);
-    if (!auth.ok) return auth.response;
-
     if (Number(req.headers.get('content-length')) > MAX_IMAGE_BASE64_LENGTH + 4096) {
       return jsonResponse({ ok: false, courses: [], error: '画像サイズが上限を超えています。' }, 413);
     }
+
+    const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+    const auth = await verifySupabaseUserJwt(req, admin);
     const body = await req.json().catch(() => null);
+    let quotaUserKey = '';
+    const effectiveDailyLimit = DAILY_LIMIT;
+    const isInternalAdmin = auth.ok && Boolean(auth.isInternalAdmin);
+
+    if (auth.ok) {
+      quotaUserKey = auth.userId;
+    } else {
+      const anonKey = (Deno.env.get('SUPABASE_ANON_KEY') ?? '').trim();
+      const bearer = extractBearerToken(req);
+      const apiKeyHeader = (req.headers.get('apikey') ?? '').trim();
+      const matchesAnon = Boolean(
+        anonKey &&
+          ((bearer && (await timingSafeEqualStr(bearer, anonKey))) ||
+            (apiKeyHeader && (await timingSafeEqualStr(apiKeyHeader, anonKey))))
+      );
+      if (!matchesAnon) return auth.response;
+      const ipHash = (await sha256Hex(getClientIp(req))).slice(0, 24);
+      const rateBlocked = await enforceRateLimitV10(
+        admin,
+        `parse_tt_anon:${ipHash}`,
+        6,
+        60,
+        '時間割AI解析の連続リクエスト上限に達しました。1分ほど待ってから再試行してください。'
+      );
+      if (rateBlocked) return rateBlocked;
+      const rawHintEmail = typeof body?.userEmail === 'string' ? body.userEmail.trim().toLowerCase() : '';
+      quotaUserKey = rawHintEmail.includes('@')
+        ? `email:${(await sha256Hex(rawHintEmail)).slice(0, 24)}`
+        : `anon_ip:${ipHash}`;
+    }
+
     const imageDataUrl = body?.imageDataUrl;
     if (typeof imageDataUrl !== 'string' || imageDataUrl.length > MAX_IMAGE_BASE64_LENGTH + 32) {
       return jsonResponse({ ok: false, courses: [], error: '対応する形式・サイズの画像を選んでください。' }, 400);
     }
-    const match = imageDataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/);
+    const match = imageDataUrl.match(
+      /^data:(image\/(?:jpeg|jpg|png|webp))(?:;[^;]*)?;base64,([A-Za-z0-9+/=\s]+)$/i
+    );
     if (!match) {
       return jsonResponse({ ok: false, courses: [], error: 'JPEG・PNG・WebPの画像を選んでください。' }, 400);
     }
 
-    const isPrivileged = Boolean(auth.isInternalAdmin || auth.isMaster);
-    if (!isPrivileged) {
+    if (!isInternalAdmin) {
       const { data: quota, error: quotaError } = await admin.rpc('consume_ai_daily_quota', {
-        p_user_key: auth.userId,
+        p_user_key: quotaUserKey,
         p_feature: 'parse-timetable',
-        p_daily_limit: DAILY_LIMIT,
+        p_daily_limit: effectiveDailyLimit,
       });
       if (quotaError || typeof quota?.allowed !== 'boolean') {
         console.error('parse-timetable: quota unavailable', quotaError?.code ?? 'INVALID_QUOTA_RESPONSE');
@@ -58,16 +98,19 @@ Deno.serve(async (req) => {
           code: 'DAILY_LIMIT_EXCEEDED',
           courses: [],
           remaining: 0,
-          error: `本日のAI利用上限（1日${DAILY_LIMIT}回）に達しました。明日再試行するか、ご自身のAIキーをご利用ください。`,
+          error: `本日のAI利用上限（1日${effectiveDailyLimit}回）に達しました。明日再試行するか「ポータル文字列を貼付」をご利用ください。`,
         }, 429);
       }
     }
 
-    const [, mimeType, base64Data] = match;
+    const rawMime = match[1].toLowerCase();
+    const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+    const base64Data = match[2].replace(/\s+/g, '');
     const prompt = [
-      '日本の大学履修時間割画像から講義セルをJSONで抽出してください。',
+      '日本の大学履修時間割画像から講義セルをJSON形式で抽出してください。',
+      '出力は必ず {"courses":[{"day":0,"period":1,"spanPeriods":1,"raw_title":"科目名","raw_professor":"教員名","raw_room":"教室","raw_code":"科目コード","credits":2}]} のJSONオブジェクトのみとしてください。',
       'day: 0=月,1=火,2=水,3=木,4=金,5=土 / period: 1..6 / 連続コマはspanPeriods=2..4。',
-      '折り返された科目名は1つのraw_titleに連結し、教員はraw_professor、教室はraw_room、科目コードはraw_codeに分離。',
+      '空欄や履修なしセルは出力せず、折り返された科目名は1つのraw_titleに連結し、教員はraw_professor、教室はraw_room、科目コードはraw_codeに分離してください。',
     ].join('\n');
 
     const responseSchema = {
@@ -94,17 +137,18 @@ Deno.serve(async (req) => {
       required: ['courses'],
     };
 
-    const aiResult = await fetchGeminiGenerateContent(
+    const contents = [
+      {
+        parts: [
+          { text: prompt },
+          { inlineData: { mimeType, data: base64Data } },
+        ],
+      },
+    ];
+    let aiResult = await fetchGeminiGenerateContent(
       geminiKey,
       {
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              { inlineData: { mimeType, data: base64Data } },
-            ],
-          },
-        ],
+        contents,
         generationConfig: {
           responseMimeType: 'application/json',
           responseSchema,
@@ -113,10 +157,36 @@ Deno.serve(async (req) => {
         },
       },
       ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
-      { fastTier: true, strictModelList: true, fallbackOn404: true, timeoutMs: 9000 }
+      { fastTier: true, strictModelList: true, fallbackOn404: true, timeoutMs: 15000 }
     );
 
+    if (!aiResult.ok && aiResult.status === 400) {
+      // Retry without responseSchema in case schema constraints triggered a 400 on the endpoint
+      aiResult = await fetchGeminiGenerateContent(
+        geminiKey,
+        {
+          contents,
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0,
+            maxOutputTokens: 4096,
+          },
+        },
+        ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
+        { fastTier: true, strictModelList: true, fallbackOn404: true, timeoutMs: 15000 }
+      );
+    }
+
     if (!aiResult.ok) {
+      console.error('parse-timetable: gemini failed', aiResult.status, aiResult.model, aiResult.errorText ?? '');
+      if (aiResult.status === 429) {
+        return jsonResponse({
+          ok: false,
+          code: 'GEMINI_RATE_LIMIT',
+          courses: [],
+          error: 'AI解析リクエストが集中しています（Gemini API制限）。30秒ほど待ってから再試行してください。',
+        }, 429);
+      }
       return jsonResponse({
           ok: false,
           courses: [],
@@ -128,20 +198,77 @@ Deno.serve(async (req) => {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
     };
     const raw = aiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
-    const cleaned = raw.replace(/```json\s*|```/gi, '').trim();
-    let parsed: { courses?: Array<Record<string, unknown>> } = {};
-    try {
-      parsed = JSON.parse(cleaned) as { courses?: Array<Record<string, unknown>> };
-    } catch {
-      const m = cleaned.match(/\{[\s\S]*\}/);
-      if (m) {
+    const cleaned = raw.replace(/```(?:json)?\s*|```/gi, '').trim();
+    const extractCourseRows = (text: string): Array<Record<string, unknown>> => {
+      const pickList = (val: unknown): Array<Record<string, unknown>> | null => {
+        if (Array.isArray(val)) return val.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
+        if (val && typeof val === 'object' && Array.isArray((val as { courses?: unknown }).courses)) {
+          return ((val as { courses: unknown[] }).courses).filter(
+            (x): x is Record<string, unknown> => Boolean(x && typeof x === 'object')
+          );
+        }
+        return null;
+      };
+      try {
+        const direct = pickList(JSON.parse(text));
+        if (direct) return direct;
+      } catch {
+        // fallback below
+      }
+      const objMatch = text.match(/\{[\s\S]*\}/);
+      if (objMatch) {
         try {
-          parsed = JSON.parse(m[0]) as { courses?: Array<Record<string, unknown>> };
+          const inner = pickList(JSON.parse(objMatch[0]));
+          if (inner) return inner;
         } catch {
-          parsed = {};
+          // salvage partial objects
         }
       }
-    }
+      const arrMatch = text.match(/\[[\s\S]*\]/);
+      if (arrMatch) {
+        try {
+          const inner = pickList(JSON.parse(arrMatch[0]));
+          if (inner) return inner;
+        } catch {
+          // salvage partial objects
+        }
+      }
+      const salvaged: Array<Record<string, unknown>> = [];
+      let depth = 0;
+      let start = -1;
+      let inStr = false;
+      let esc = false;
+      const arrIdx = text.indexOf('[');
+      const scanFrom = arrIdx >= 0 ? arrIdx + 1 : 0;
+      for (let i = scanFrom; i < text.length; i++) {
+        const ch = text[i];
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === '"') inStr = false;
+          continue;
+        }
+        if (ch === '"') { inStr = true; continue; }
+        if (ch === '{') { if (depth === 0) start = i; depth++; }
+        else if (ch === '}') {
+          depth--;
+          if (depth === 0 && start >= 0) {
+            try {
+              const obj = JSON.parse(text.slice(start, i + 1)) as Record<string, unknown>;
+              if (obj && typeof obj === 'object' && (obj.raw_title || obj.title || obj.name)) salvaged.push(obj);
+            } catch {
+              // ignore malformed fragment
+            }
+            start = -1;
+          } else if (depth < 0) {
+            depth = 0;
+            start = -1;
+          }
+        }
+      }
+      return salvaged;
+    };
+    const courseRows = extractCourseRows(cleaned);
     const dayMap: Record<string, number> = { 月: 0, 火: 1, 水: 2, 木: 3, 金: 4, 土: 5, mon: 0, tue: 1, wed: 2, thu: 3, fri: 4, sat: 5 };
     const parseDay = (val: unknown): number => {
       if (typeof val === 'number' && Number.isFinite(val)) return Math.max(0, Math.min(5, Math.trunc(val)));
@@ -152,13 +279,19 @@ Deno.serve(async (req) => {
       }
       return 0;
     };
+    const parsePeriod = (val: unknown): number => {
+      if (typeof val === 'number' && Number.isFinite(val)) return Math.max(1, Math.min(6, Math.trunc(val)));
+      const digits = String(val ?? '').replace(/[^\d]/g, '');
+      const num = digits ? parseInt(digits[0], 10) : 1;
+      return Math.max(1, Math.min(6, Number.isFinite(num) ? num : 1));
+    };
     const inferCategory = (title: string): string => {
       if (/english|writing|英語|中国語|韓国語|ドイツ語|フランス語|語学/i.test(title)) return '外国語';
       if (/ゼミ|演習|必修|憲法|民法|刑法|アルゴリズム|マクロ経済/.test(title)) return '専門必修';
       if (/概論|入門|教養|社会|文化|データ/.test(title)) return '教養';
       return '専門選択';
     };
-    const normalized = (Array.isArray(parsed?.courses) ? parsed.courses : [])
+    const normalized = courseRows
       .map((r, idx) => {
         if (!r || typeof r !== 'object') return null;
         const title = String(r.raw_title ?? r.name ?? r.title ?? '')
@@ -170,11 +303,11 @@ Deno.serve(async (req) => {
         const code = String(r.raw_code ?? r.course_code ?? '').trim();
         return {
           day: parseDay(r.day),
-          period: Math.max(1, Math.min(6, Math.trunc(Number(r.period) || 1))),
+          period: parsePeriod(r.period),
           ...(Number.isFinite(span) && span > 1 ? { spanPeriods: Math.min(4, Math.trunc(span)) } : {}),
           name: title,
           room: String(r.raw_room ?? r.room ?? '').trim() || '未定',
-          prof: String(r.raw_professor ?? r.prof ?? r.professor_name ?? '').trim() || '担当教員',
+          prof: String(r.raw_professor ?? r.prof ?? r.professor ?? r.professor_name ?? '').trim() || '担当教員',
           credits: Math.max(1, Math.min(6, Number(r.credits) || 2)),
           category: inferCategory(title),
           colorIdx: idx % 8,

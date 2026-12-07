@@ -77,7 +77,7 @@ export function usePullToRefresh({
     (x: number, y: number, target: EventTarget | null, pointerId: number | null) => {
       if (disabled || refreshingRef.current || getScrollTopRef.current() > 2) return;
       const el = target as HTMLElement | null;
-      if (el?.closest('[data-no-chapter-swipe="strict"], input, textarea, select, button')) return;
+      if (el?.closest('input, textarea, select, .leaflet-container, [data-no-pull-refresh="true"]')) return;
       dragRef.current = { active: true, startX: x, startY: y, armed: false, pointerId };
     },
     [disabled]
@@ -151,6 +151,9 @@ export function usePullToRefresh({
         void finishPull();
       },
       onPointerCancel: () => {
+        void finishPull();
+      },
+      onPointerLeave: () => {
         void finishPull();
       },
     },

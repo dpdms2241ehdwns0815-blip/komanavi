@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
   CHAT_ATTACHMENT_ACCEPT,
   CHAT_VISUAL_MEDIA_ACCEPT,
@@ -23,7 +23,12 @@ import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
 import { buildMeetupText, MEETUP_PRESET_SPOTS, parseMeetupText } from '@/lib/meetupMessage';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+  useSwipeToClose,
+} from '@/lib/useSwipeToClose';
 import type { ChatMediaType, ChatViewMode, KomaPhotoItem } from '@/types/komanavi';
 
 export interface UnifiedChatMessage {
@@ -72,6 +77,16 @@ interface RichChatThreadViewProps {
   onBack: () => void;
   onMarkThreadRead?: (threadId: string) => void;
   onOpenPartnerProfile?: () => void;
+  canRename?: boolean;
+  onRenameThread?: (nextName: string) => void;
+  isMuted?: boolean;
+  onToggleMute?: () => void;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
+  inviteCandidates?: Array<{ id: string; name: string; sub: string; doodleIdx: number }>;
+  onInviteFriends?: (friends: Array<{ id: string; name: string; sub: string; doodleIdx: number }>) => void;
+  onJumpToMap?: () => void;
+  onDeleteThread?: () => void;
   onSendMessage: (msg: Omit<UnifiedChatMessage, 'id' | 'time'>) => void;
   onUpdateMessage?: (msgId: string, patch: Partial<UnifiedChatMessage>) => void;
   onApplyNoticeToTimetable?: (noticeText: string) => void;
@@ -125,6 +140,69 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [replyTarget, setReplyTarget] = useState<UnifiedChatMessage | null>(null);
   const [contextMenuMsgId, setContextMenuMsgId] = useState<string | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+
+  // Slide-over chat menu drawer (hamburger button + left/right 120fps swipe)
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMediaTab, setDrawerMediaTab] = useState<'media' | 'files'>('media');
+  const [renameEditing, setRenameEditing] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(props.partnerName);
+  const [drawerInviteOpen, setDrawerInviteOpen] = useState(false);
+  const [drawerInviteQuery, setDrawerInviteQuery] = useState('');
+  const [drawerInviteSelectedIds, setDrawerInviteSelectedIds] = useState<string[]>([]);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const drawerAsideRef = useRef<HTMLElement | null>(null);
+  const drawerBackdropRef = useRef<HTMLDivElement | null>(null);
+  const chatSwipeRef = useRef<{ x: number; y: number; dx: number; t0: number; active: boolean; dragging: boolean }>({
+    x: 0,
+    y: 0,
+    dx: 0,
+    t0: 0,
+    active: false,
+    dragging: false,
+  });
+  const drawerSwipeRef = useRef<{ x: number; y: number; dx: number; t0: number; active: boolean; dragging: boolean }>({
+    x: 0,
+    y: 0,
+    dx: 0,
+    t0: 0,
+    active: false,
+    dragging: false,
+  });
+  useOverlayLock(drawerOpen, () => setDrawerOpen(false));
+
+  useEffect(() => {
+    setRenameDraft(props.partnerName);
+  }, [props.partnerName]);
+
+  const [drawerResolvedUrls, setDrawerResolvedUrls] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!drawerOpen) return;
+    let cancelled = false;
+    const targets = localMessages.filter(
+      (m) => m.mediaType === 'image' && m.mediaUrl && !drawerResolvedUrls[m.id]
+    );
+    if (targets.length === 0) return;
+    void Promise.all(
+      targets.map(async (m) => {
+        const url = await getChatMediaSignedUrl(m.mediaUrl!);
+        return [m.id, url] as const;
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      setDrawerResolvedUrls((prev) => {
+        const next = { ...prev };
+        for (const [id, u] of entries) {
+          if (u) next[id] = u;
+        }
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [drawerOpen, localMessages, drawerResolvedUrls]);
 
   // Photo pre-send preview
   const [pendingPhoto, setPendingPhoto] = useState<{ file: File; previewUrl: string } | null>(null);
@@ -171,6 +249,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [spotDrawerOpen, setSpotDrawerOpen] = useState(false);
   const [customSpotDraft, setCustomSpotDraft] = useState('');
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const mapPickerSheet = useExpandableSheet({ onClose: () => setMapPickerOpen(false) });
+  const meetupViewerSheet = useExpandableSheet({ onClose: () => setViewingMeetupPin(null) });
   const meetupPickerMapRef = useRef<CampusMapAdapterHandle | null>(null);
   const meetupViewerMapRef = useRef<CampusMapAdapterHandle | null>(null);
   const defaultMapCenter: [number, number] = props.mapCenter ?? [35.0324, 135.7243];
@@ -193,6 +273,35 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       return {};
     }
   });
+
+  useEffect(() => {
+    const uid = props.userId;
+    if (!isSupabaseConfigured || !supabase || !uid || !/^[0-9a-f-]{36}$/i.test(uid) || !props.threadId) return;
+    let cancelled = false;
+    void supabase
+      .from('message_reactions')
+      .select('message_id, emoji')
+      .eq('user_id', uid)
+      .eq('thread_id', props.threadId)
+      .then(({ data }) => {
+        if (cancelled || !data || data.length === 0) return;
+        setMyReactions((prev) => {
+          const next = { ...prev };
+          for (const r of data) {
+            if (r.message_id && r.emoji) next[String(r.message_id)] = String(r.emoji);
+          }
+          try {
+            window.localStorage.setItem(rxStorageKey, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.userId, props.threadId, rxStorageKey]);
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
 
   const onMarkReadRef = useRef(props.onMarkThreadRead);
@@ -344,6 +453,24 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         window.localStorage.setItem(rxStorageKey, JSON.stringify(nextMineMap));
       } catch {
         // ignore storage errors
+      }
+    }
+    if (isSupabaseConfigured && supabase && props.userId && /^[0-9a-f-]{36}$/i.test(props.userId) && props.threadId) {
+      if (prevMine === emoji) {
+        void supabase
+          .from('message_reactions')
+          .delete()
+          .eq('user_id', props.userId)
+          .eq('thread_id', props.threadId)
+          .eq('message_id', msgId);
+      } else {
+        void supabase.from('message_reactions').upsert({
+          user_id: props.userId,
+          thread_id: props.threadId,
+          message_id: msgId,
+          emoji,
+          updated_at: new Date().toISOString(),
+        });
       }
     }
 
@@ -684,9 +811,134 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
   };
 
+  const visibleMessages = React.useMemo(() => {
+    const q = chatSearchQuery.trim().toLowerCase();
+    if (!q) return localMessages;
+    return localMessages.filter(
+      (m) =>
+        m.text.toLowerCase().includes(q) ||
+        (m.fileName ?? '').toLowerCase().includes(q)
+    );
+  }, [localMessages, chatSearchQuery]);
+
+  const drawerMediaImages = React.useMemo(
+    () =>
+      localMessages.filter((m) => {
+        if (m.mediaType !== 'image') return false;
+        const maxViews = m.maxViews ?? (m.viewMode === 'once' ? 1 : m.viewMode === 'replay' ? 2 : null);
+        const exhausted = maxViews !== null && (m.viewCount ?? 0) >= maxViews;
+        return !exhausted;
+      }),
+    [localMessages]
+  );
+
+  const drawerVoices = React.useMemo(
+    () => localMessages.filter((m) => m.mediaType === 'voice'),
+    [localMessages]
+  );
+
+  const drawerFiles = React.useMemo(
+    () => localMessages.filter((m) => m.mediaType === 'file' || Boolean(m.fileName)),
+    [localMessages]
+  );
+
+  const drawerLinks = React.useMemo(() => {
+    const list: Array<{ id: string; url: string; time: string }> = [];
+    for (const m of localMessages) {
+      const urls = m.text.match(/https?:\/\/[^\s]+/gi);
+      if (urls) {
+        for (const u of urls) {
+          list.push({ id: `${m.id}_${u}`, url: u, time: m.time });
+        }
+      }
+    }
+    return list;
+  }, [localMessages]);
+
   return (
-    <div className="relative w-full h-full bg-[#FFFFFF] flex flex-col overflow-hidden">
-      {/* Top Header with Clickable Profile */}
+    <div
+      onTouchStart={(e) => {
+        if (drawerOpen || viewer || mapPickerOpen || Boolean(viewingMeetupPin)) return;
+        const tEl = e.target as HTMLElement | null;
+        if (tEl?.closest('input, textarea, select, [data-no-chat-drawer-swipe]')) return;
+        const t = e.touches[0];
+        if (t) {
+          chatSwipeRef.current = { x: t.clientX, y: t.clientY, dx: 0, t0: Date.now(), active: true, dragging: false };
+        }
+      }}
+      onTouchMove={(e) => {
+        const sw = chatSwipeRef.current;
+        if (!sw.active) return;
+        const t = e.touches[0];
+        if (!t) return;
+        const dx = t.clientX - sw.x;
+        const dy = t.clientY - sw.y;
+        if (!sw.dragging) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+            sw.dragging = true;
+            sw.t0 = Date.now();
+          } else {
+            sw.active = false;
+            return;
+          }
+        }
+        sw.dx = Math.min(0, dx);
+        const aside = drawerAsideRef.current;
+        const backdrop = drawerBackdropRef.current;
+        if (aside) {
+          const w = aside.offsetWidth || 300;
+          const pct = Math.max(0, Math.min(100, 100 + (sw.dx / w) * 100));
+          aside.style.transition = 'none';
+          aside.style.transform = `translate3d(${pct}%, 0, 0)`;
+        }
+        if (backdrop) {
+          const w = drawerAsideRef.current?.offsetWidth || 300;
+          backdrop.style.transition = 'none';
+          backdrop.style.opacity = String(Math.min(1, Math.abs(sw.dx) / w));
+        }
+      }}
+      onTouchEnd={(e) => {
+        const sw = chatSwipeRef.current;
+        if (!sw.active) return;
+        const wasDragging = sw.dragging;
+        sw.active = false;
+        sw.dragging = false;
+        const t = e.changedTouches[0];
+        const dx = t ? t.clientX - sw.x : sw.dx;
+        const dy = t ? t.clientY - sw.y : 0;
+        const velocity = Math.abs(dx) / Math.max(1, Date.now() - sw.t0);
+        const fastFlick = dx < -24 && velocity >= 0.32;
+        const aside = drawerAsideRef.current;
+        const backdrop = drawerBackdropRef.current;
+        if (aside) {
+          aside.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
+          aside.style.transform = '';
+        }
+        if (backdrop) {
+          backdrop.style.transition = '';
+          backdrop.style.opacity = '';
+        }
+        if ((wasDragging && (dx < -44 || fastFlick)) || (!wasDragging && dx < -44 && Math.abs(dx) > Math.abs(dy) * 1.2)) {
+          void hapticLight();
+          setDrawerOpen(true);
+        }
+      }}
+      onTouchCancel={() => {
+        chatSwipeRef.current.active = false;
+        chatSwipeRef.current.dragging = false;
+        if (drawerAsideRef.current) {
+          drawerAsideRef.current.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
+          drawerAsideRef.current.style.transform = '';
+        }
+        if (drawerBackdropRef.current) {
+          drawerBackdropRef.current.style.transition = '';
+          drawerBackdropRef.current.style.opacity = '';
+        }
+      }}
+      className="relative w-full h-full bg-[#FFFFFF] flex flex-col overflow-hidden"
+    >
+      {/* Top Header with Clickable Profile + Search + Menu Drawer */}
       <header className="glass-bar px-3.5 py-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -710,13 +962,75 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           >
             {props.partnerAvatar}
             <div className="min-w-0">
-              <div className="text-[13.5px] font-bold text-[#111111] truncate">{props.partnerName}</div>
+              <div className="text-[13.5px] font-bold text-[#111111] truncate flex items-center gap-1">
+                <span className="truncate">{props.partnerName}</span>
+                {props.isMuted && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#F4F4F5] text-[9px] font-semibold text-[#71717A] shrink-0">
+                    通知OFF
+                  </span>
+                )}
+              </div>
               <div className="text-[10px] text-[#71717A] truncate">{props.partnerSub}</div>
             </div>
           </button>
         </div>
-        {props.headerRight}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {props.headerRight}
+          <button
+            type="button"
+            aria-label="トーク内検索"
+            onClick={() => {
+              setChatSearchOpen((v) => !v);
+              if (chatSearchOpen) setChatSearchQuery('');
+            }}
+            className={`w-8 h-8 rounded-full border flex items-center justify-center smooth-tap ${
+              chatSearchOpen
+                ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#111111]'
+            }`}
+          >
+            <AppIcon name="search" className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="トークメニュー"
+            onClick={() => setDrawerOpen(true)}
+            className="w-8 h-8 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center smooth-tap"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="w-4 h-4">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+        </div>
       </header>
+
+      {chatSearchOpen && (
+        <div className="px-4 py-2 border-b border-[#E4E4E7] bg-[#FAFAFA] flex items-center gap-2 shrink-0 anim-fade">
+          <AppIcon name="search" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+          <input
+            type="text"
+            autoFocus
+            value={chatSearchQuery}
+            onChange={(e) => setChatSearchQuery(e.target.value)}
+            placeholder="トーク内のメッセージを検索..."
+            className="flex-1 bg-transparent text-[12px] text-[#111111] placeholder:text-[#8E8E93] outline-none"
+          />
+          {chatSearchQuery && (
+            <span className="font-num text-[10.5px] font-semibold text-[#71717A] shrink-0">
+              {visibleMessages.length}件
+            </span>
+          )}
+          {chatSearchQuery && (
+            <button
+              type="button"
+              onClick={() => setChatSearchQuery('')}
+              className="text-[11px] font-bold text-[#71717A]"
+            >
+              クリア
+            </button>
+          )}
+        </div>
+      )}
 
       {props.subBanner}
 
@@ -726,7 +1040,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         onClick={() => setContextMenuMsgId(null)}
         className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5 bg-[#FAFAFA]"
       >
-        {localMessages.map((m) => {
+        {visibleMessages.map((m) => {
           const isMe = m.from === 'me';
           const rxEntries = Object.entries(m.reactions ?? {}).filter(([, c]) => c > 0);
           const isHighlighted = highlightedMsgId === m.id;
@@ -1597,31 +1911,39 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       {/* KomaNavi Map Meetup Pin Picker Modal (Vertical/horizontal swipe pans map; close via ✕ button only) */}
       {mapPickerOpen && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div ref={mapPickerSheet.overlayRef} className={getExpandableSheetOverlayClass(mapPickerSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setMapPickerOpen(false)} className="absolute inset-0 bg-[#111111]/45 anim-fade" />
             <div
+              ref={mapPickerSheet.sheetRef}
               data-no-chapter-swipe="strict"
-              className="relative w-full max-w-[430px] max-h-[90dvh] flex flex-col overflow-hidden bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-2.5 shadow-2xl anim-up"
+              className={`${getExpandableSheetFrameClass(mapPickerSheet.isFullscreen, mapPickerSheet.hasSheetInteracted, 'max-h-[90dvh]')} p-4 space-y-2.5 shadow-2xl`}
             >
-              <div className="flex items-center justify-between gap-2 shrink-0">
-                <div>
-                  <h4 className="text-[14px] font-bold text-[#111111] flex items-center gap-1.5">
-                    <AppIcon name="pin" className="w-4 h-4 shrink-0" />
-                    <span>コマナビマップで待ち合わせ位置を指定</span>
-                  </h4>
-                  <p className="text-[10.5px] text-[#71717A]">半径1km圏内で上下左右スワイプ・拡大・ピン設定が可能です</p>
+              <div
+                ref={mapPickerSheet.headerDragZoneRef}
+                {...mapPickerSheet.headerHandlers}
+                className="shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={mapPickerSheet.grabberProps} isFullscreen={mapPickerSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-[14px] font-bold text-[#111111] flex items-center gap-1.5">
+                      <AppIcon name="pin" className="w-4 h-4 shrink-0" />
+                      <span>コマナビマップで待ち合わせ位置を指定</span>
+                    </h4>
+                    <p className="text-[10.5px] text-[#71717A]">半径1km圏内で上下左右スワイプ・拡大・ピン設定が可能です</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMapPickerOpen(false)}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] shrink-0"
+                  >
+                    ✕
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setMapPickerOpen(false)}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] shrink-0"
-                >
-                  ✕
-                </button>
               </div>
 
               {/* Nearby Place Search inside Campus Radius */}
-              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2.5">
+              <div ref={mapPickerSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2.5">
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5">
                     <input
@@ -1647,7 +1969,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     </button>
                   </div>
                   {placeSearchResults.length > 0 && (
-                    <div className="max-h-[115px] overflow-y-auto no-scrollbar space-y-1 p-1 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <div
+                      className={`${
+                        mapPickerSheet.isFullscreen ? 'max-h-[38dvh]' : 'max-h-[115px]'
+                      } overflow-y-auto no-scrollbar space-y-1 p-1 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]`}
+                    >
                       {placeSearchResults.map((res) => (
                         <button
                           key={res.id}
@@ -1767,29 +2093,37 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       {/* Meetup Pin Viewer Modal (KomaNavi Map — vertical swipe pans map, does not close modal) */}
       {viewingMeetupPin && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div ref={meetupViewerSheet.overlayRef} className={getExpandableSheetOverlayClass(meetupViewerSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setViewingMeetupPin(null)} className="absolute inset-0 bg-[#111111]/45 anim-fade" />
             <div
+              ref={meetupViewerSheet.sheetRef}
               data-no-chapter-swipe="strict"
-              className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border-t sm:border border-[#E4E4E7] p-4 space-y-3 shadow-2xl anim-up"
+              className={`${getExpandableSheetFrameClass(meetupViewerSheet.isFullscreen, meetupViewerSheet.hasSheetInteracted, 'max-h-[86dvh]')} p-4 space-y-3 shadow-2xl`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[10px] font-bold text-[#71717A] flex items-center gap-1">
-                    <AppIcon name="pin" className="w-3 h-3" />
-                    <span>待ち合わせスポット（1km圏内）</span>
+              <div
+                ref={meetupViewerSheet.headerDragZoneRef}
+                {...meetupViewerSheet.headerHandlers}
+                className="shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={meetupViewerSheet.grabberProps} isFullscreen={meetupViewerSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] font-bold text-[#71717A] flex items-center gap-1">
+                      <AppIcon name="pin" className="w-3 h-3" />
+                      <span>待ち合わせスポット（1km圏内）</span>
+                    </div>
+                    <h4 className="text-[14px] font-bold text-[#111111]">{viewingMeetupPin.label}</h4>
                   </div>
-                  <h4 className="text-[14px] font-bold text-[#111111]">{viewingMeetupPin.label}</h4>
+                  <button
+                    type="button"
+                    onClick={() => setViewingMeetupPin(null)}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] shrink-0"
+                  >
+                    ✕
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setViewingMeetupPin(null)}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] shrink-0"
-                >
-                  ✕
-                </button>
               </div>
-              <div className="space-y-3">
+              <div ref={meetupViewerSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3">
                 <div
                   data-no-chapter-swipe="strict"
                   className="relative w-full h-[268px] rounded-2xl overflow-hidden border border-[#E4E4E7]"
@@ -1864,6 +2198,501 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           </div>
         </ModalPortal>
       )}
+
+      {/* Slide-Over Chat Menu Drawer (≡ Button / Swipe Left) */}
+      <div
+        aria-hidden={!drawerOpen}
+        className={`absolute inset-0 z-30 flex justify-end transition-opacity duration-300 ${
+          drawerOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
+        <div
+          ref={drawerBackdropRef}
+          onClick={() => {
+            setDrawerOpen(false);
+            setDrawerInviteOpen(false);
+            setRenameEditing(false);
+            setDeleteConfirm(false);
+          }}
+          className="absolute inset-0 bg-[#111111]/35 transition-opacity duration-300"
+        />
+        <aside
+          ref={drawerAsideRef}
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            if (t) {
+              drawerSwipeRef.current = { x: t.clientX, y: t.clientY, dx: 0, t0: Date.now(), active: true, dragging: false };
+            }
+          }}
+          onTouchMove={(e) => {
+            const sw = drawerSwipeRef.current;
+            if (!sw.active) return;
+            const t = e.touches[0];
+            if (!t) return;
+            const dx = t.clientX - sw.x;
+            const dy = t.clientY - sw.y;
+            if (!sw.dragging) {
+              if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+              if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+                sw.dragging = true;
+                sw.t0 = Date.now();
+              } else {
+                sw.active = false;
+                return;
+              }
+            }
+            sw.dx = Math.max(0, dx);
+            const aside = drawerAsideRef.current;
+            const backdrop = drawerBackdropRef.current;
+            if (aside) {
+              aside.style.transition = 'none';
+              aside.style.transform = `translate3d(${sw.dx}px, 0, 0)`;
+            }
+            if (backdrop) {
+              const w = aside?.offsetWidth || 300;
+              backdrop.style.transition = 'none';
+              backdrop.style.opacity = String(Math.max(0, 1 - sw.dx / w));
+            }
+          }}
+          onTouchEnd={(e) => {
+            const sw = drawerSwipeRef.current;
+            if (!sw.active) return;
+            const wasDragging = sw.dragging;
+            sw.active = false;
+            sw.dragging = false;
+            const t = e.changedTouches[0];
+            const dx = t ? t.clientX - sw.x : sw.dx;
+            const dy = t ? t.clientY - sw.y : 0;
+            const velocity = Math.abs(dx) / Math.max(1, Date.now() - sw.t0);
+            const fastFlick = dx > 24 && velocity >= 0.32;
+            const aside = drawerAsideRef.current;
+            const backdrop = drawerBackdropRef.current;
+            if (aside) {
+              aside.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
+              aside.style.transform = '';
+            }
+            if (backdrop) {
+              backdrop.style.transition = '';
+              backdrop.style.opacity = '';
+            }
+            if ((wasDragging && (dx > 44 || fastFlick)) || (!wasDragging && dx > 44 && Math.abs(dx) > Math.abs(dy) * 1.2)) {
+              setDrawerOpen(false);
+              setDrawerInviteOpen(false);
+              setRenameEditing(false);
+              setDeleteConfirm(false);
+            }
+          }}
+          onTouchCancel={() => {
+            drawerSwipeRef.current.active = false;
+            drawerSwipeRef.current.dragging = false;
+            if (drawerAsideRef.current) {
+              drawerAsideRef.current.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
+              drawerAsideRef.current.style.transform = '';
+            }
+            if (drawerBackdropRef.current) {
+              drawerBackdropRef.current.style.transition = '';
+              drawerBackdropRef.current.style.opacity = '';
+            }
+          }}
+          style={{
+            transform: drawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)',
+            transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'transform',
+          }}
+          className="relative z-10 w-[84%] max-w-[320px] h-full bg-[#FFFFFF] flex flex-col shadow-2xl border-l border-[#E4E4E7]"
+        >
+          <div className="px-4 py-3.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
+            <span className="text-[14px] font-bold text-[#111111]">トーク設定・メニュー</span>
+            <button
+              type="button"
+              aria-label="メニューを閉じる"
+              onClick={() => {
+                setDrawerOpen(false);
+                setDrawerInviteOpen(false);
+                setRenameEditing(false);
+                setDeleteConfirm(false);
+              }}
+              className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center smooth-tap"
+            >
+              <AppIcon name="close" className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-5">
+            {/* Room Info & Group / Chat Name Editor */}
+            <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {props.partnerAvatar}
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-bold text-[#111111] truncate">{props.partnerName}</div>
+                  <div className="text-[10.5px] text-[#71717A] truncate">{props.partnerSub}</div>
+                </div>
+              </div>
+
+              {props.canRename && props.onRenameThread && (
+                renameEditing ? (
+                  <div className="flex items-center gap-1.5 pt-1 border-t border-[#E4E4E7]">
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={renameDraft}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      placeholder="トーク・グループ名を入力"
+                      className="flex-1 min-w-0 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#111111] px-2.5 py-1.5 text-[11.5px] outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!renameDraft.trim()}
+                      onClick={() => {
+                        const clean = renameDraft.trim();
+                        if (!clean) return;
+                        props.onRenameThread?.(clean);
+                        setRenameEditing(false);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-40"
+                    >
+                      保存
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenameDraft(props.partnerName);
+                      setRenameEditing(true);
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-[11.5px] font-bold text-[#111111] flex items-center justify-between smooth-tap"
+                  >
+                    <span>トーク名・グループ名を変更</span>
+                    <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[#71717A]" />
+                  </button>
+                )
+              )}
+            </div>
+
+            {/* Media / Files / Voice Archive */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-[#71717A]">メディア・ファイル</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMediaTab('media')}
+                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition ${
+                      drawerMediaTab === 'media'
+                        ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#52525B]'
+                    }`}
+                  >
+                    写真 ({drawerMediaImages.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMediaTab('files')}
+                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition ${
+                      drawerMediaTab === 'files'
+                        ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#52525B]'
+                    }`}
+                  >
+                    ファイル・音声 ({drawerFiles.length + drawerVoices.length + drawerLinks.length})
+                  </button>
+                </div>
+              </div>
+
+              {drawerMediaTab === 'media' ? (
+                drawerMediaImages.length === 0 ? (
+                  <div className="py-5 text-center text-[11px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
+                    共有された写真・画像はまだありません
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {drawerMediaImages.map((m) => {
+                      const src = drawerResolvedUrls[m.id] ?? m.mediaUrl;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            void openMediaBubble(m);
+                          }}
+                          className="aspect-square rounded-xl overflow-hidden bg-[#F4F4F5] border border-[#E4E4E7] relative smooth-tap"
+                        >
+                          {src && (src.startsWith('http') || src.startsWith('data:') || src.startsWith('blob:')) ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={src} alt="共有メディア" className="w-full h-full object-cover" />
+                          ) : m.scene ? (
+                            <EditorialPhoto scene={m.scene} caption="" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-[#71717A]">
+                              画像
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )
+              ) : (
+                <div className="space-y-1.5">
+                  {drawerFiles.length === 0 && drawerVoices.length === 0 && drawerLinks.length === 0 ? (
+                    <div className="py-5 text-center text-[11px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
+                      ファイル・音声・リンクはまだありません
+                    </div>
+                  ) : (
+                    <>
+                      {drawerFiles.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={async () => {
+                            if (f.mediaUrl) {
+                              const url = await getChatMediaSignedUrl(f.mediaUrl);
+                              window.open(url, '_blank', 'noopener,noreferrer');
+                            }
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between gap-2 text-left"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[11.5px] font-bold text-[#111111] truncate">
+                              {f.fileName ?? f.text}
+                            </div>
+                            <div className="text-[9.5px] text-[#71717A]">
+                              {f.fileSize ? formatFileSizeLabel(f.fileSize) : 'ファイル'} · {f.time}
+                            </div>
+                          </div>
+                          <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                        </button>
+                      ))}
+                      {drawerVoices.map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => void toggleVoicePlay(v)}
+                          className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between gap-2 text-left"
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] flex items-center justify-center shrink-0">
+                              {playingVoiceId === v.id ? '■' : '▶'}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-[11.5px] font-bold text-[#111111] truncate">
+                                ボイスメッセージ ({v.voiceDurationSec ?? 3}秒)
+                              </div>
+                              <div className="text-[9.5px] text-[#71717A]">{v.time}</div>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                      {drawerLinks.map((lnk) => (
+                        <a
+                          key={lnk.id}
+                          href={lnk.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111]"
+                        >
+                          <div className="text-[11px] font-semibold text-[#2563EB] truncate">{lnk.url}</div>
+                          <div className="text-[9.5px] text-[#71717A]">{lnk.time}</div>
+                        </a>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Room Settings & Quick Actions */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-bold text-[#71717A]">トーク設定</div>
+
+              {props.onToggleMute && (
+                <button
+                  type="button"
+                  onClick={props.onToggleMute}
+                  className="w-full py-2.5 px-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] flex items-center justify-between smooth-tap"
+                >
+                  <span>通知設定</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      props.isMuted
+                        ? 'bg-[#E4E4E7] text-[#52525B]'
+                        : 'bg-[#111111] text-[#FFFFFF]'
+                    }`}
+                  >
+                    {props.isMuted ? 'ミュート中' : '通知 ON'}
+                  </span>
+                </button>
+              )}
+
+              {props.onTogglePin && (
+                <button
+                  type="button"
+                  onClick={props.onTogglePin}
+                  className="w-full py-2.5 px-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] flex items-center justify-between smooth-tap"
+                >
+                  <span>トーク上部にピン留め</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      props.isPinned
+                        ? 'bg-[#111111] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] border border-[#E4E4E7] text-[#71717A]'
+                    }`}
+                  >
+                    {props.isPinned ? 'ピン留め中' : 'OFF'}
+                  </span>
+                </button>
+              )}
+
+              {props.inviteCandidates && props.inviteCandidates.length > 0 && props.onInviteFriends && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerInviteQuery('');
+                      setDrawerInviteSelectedIds([]);
+                      setDrawerInviteOpen((v) => !v);
+                    }}
+                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] flex items-center justify-between smooth-tap"
+                  >
+                    <span>＋ 友だちを招待</span>
+                    <AppIcon name={drawerInviteOpen ? 'chevronDown' : 'chevronRight'} className="w-4 h-4 text-[#71717A]" />
+                  </button>
+                  {drawerInviteOpen && (() => {
+                    const qInv = drawerInviteQuery.trim().toLowerCase();
+                    const filteredInv = qInv
+                      ? props.inviteCandidates!.filter(
+                          (c) => c.name.toLowerCase().includes(qInv) || c.sub.toLowerCase().includes(qInv)
+                        )
+                      : props.inviteCandidates!;
+                    const picked = props.inviteCandidates!.filter((c) => drawerInviteSelectedIds.includes(c.id));
+                    return (
+                      <div className="p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2 anim-fade">
+                        <input
+                          type="text"
+                          value={drawerInviteQuery}
+                          onChange={(e) => setDrawerInviteQuery(e.target.value)}
+                          placeholder="友だちを検索..."
+                          className="w-full rounded-full bg-[#FFFFFF] border border-[#E4E4E7] px-3 py-1.5 text-[11.5px] outline-none focus:border-[#111111]"
+                        />
+                        <div className="max-h-44 overflow-y-auto divide-y divide-[#EFEFEF] rounded-xl border border-[#E4E4E7] bg-[#FFFFFF]">
+                          {filteredInv.map((cand) => {
+                            const checked = drawerInviteSelectedIds.includes(cand.id);
+                            return (
+                              <button
+                                key={cand.id}
+                                type="button"
+                                onClick={() =>
+                                  setDrawerInviteSelectedIds((prev) =>
+                                    prev.includes(cand.id)
+                                      ? prev.filter((x) => x !== cand.id)
+                                      : [...prev, cand.id]
+                                  )
+                                }
+                                className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#FAFAFA]"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-[11.5px] font-bold text-[#111111] truncate">{cand.name}</div>
+                                  <div className="text-[9.5px] text-[#71717A] truncate">{cand.sub}</div>
+                                </div>
+                                <span
+                                  className={`w-4 h-4 rounded-full border flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                                    checked
+                                      ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                                      : 'bg-[#FFFFFF] border-[#D4D4D8] text-transparent'
+                                  }`}
+                                >
+                                  ✓
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={picked.length === 0}
+                          onClick={() => {
+                            props.onInviteFriends?.(picked);
+                            setDrawerInviteSelectedIds([]);
+                            setDrawerInviteOpen(false);
+                          }}
+                          className="w-full py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold disabled:opacity-40"
+                        >
+                          {picked.length > 0 ? `${picked.length}名を招待` : '招待する相手を選択'}
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+
+              {props.onOpenPartnerProfile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    props.onOpenPartnerProfile?.();
+                  }}
+                  className="w-full py-2.5 px-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] flex items-center justify-between smooth-tap"
+                >
+                  <span>相手の詳細プロフィール</span>
+                  <AppIcon name="chevronRight" className="w-4 h-4 text-[#71717A]" />
+                </button>
+              )}
+
+              {props.onJumpToMap && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    props.onJumpToMap?.();
+                  }}
+                  className="w-full py-2.5 px-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] flex items-center justify-between smooth-tap"
+                >
+                  <span>キャンパスマップを見る</span>
+                  <AppIcon name="chevronRight" className="w-4 h-4 text-[#71717A]" />
+                </button>
+              )}
+
+              {props.onDeleteThread && (
+                <div className="pt-2">
+                  {deleteConfirm ? (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirm(false)}
+                        className="py-2 rounded-xl bg-[#F4F4F5] text-[#52525B] text-[11.5px] font-bold"
+                      >
+                        キャンセル
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteConfirm(false);
+                          setDrawerOpen(false);
+                          props.onDeleteThread?.();
+                        }}
+                        className="py-2 rounded-xl bg-[#EF4444] text-[#FFFFFF] text-[11.5px] font-bold"
+                      >
+                        削除を実行
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirm(true)}
+                      className="w-full py-2.5 px-3.5 rounded-xl bg-[#FFFFFF] border border-[#FCA5A5] text-[#DC2626] text-[12px] font-bold smooth-tap"
+                    >
+                      このトークを削除・退出
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

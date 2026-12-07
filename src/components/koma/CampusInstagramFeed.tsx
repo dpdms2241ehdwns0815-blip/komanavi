@@ -21,7 +21,20 @@ import {
   type PhotoFilterPreset,
 } from '@/lib/campusFeed';
 import { generateQaFeedComment } from '@/lib/qaLiveSimulation';
-import { loadCampusGroups, type CampusGroupRoom } from '@/lib/campusGroups';
+import {
+  addLiveCampusFeedComment,
+  applyPersonalFeedPrefs,
+  campusFeedError,
+  createLiveCampusFeedPost,
+  deleteLiveCampusFeedPost,
+  fetchLiveCampusFeedPosts,
+  fetchLiveIcebreakerRequests,
+  loadPersonalFeedPrefs,
+  reportLiveCampusFeedPost,
+  savePersonalFeedPrefs,
+  sendLiveIcebreakerRequest,
+} from '@/lib/campusFeedService';
+import { buildDefaultCampusGroups, loadCampusGroups, type CampusGroupRoom } from '@/lib/campusGroups';
 import { fetchCampusGroups, uploadGroupCoverImage } from '@/lib/campusGroupService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { hapticLight } from '@/lib/haptics';
@@ -33,7 +46,11 @@ import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
 import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { getExpandableSheetFrameClass, useExpandableSheet, useSwipeToClose } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import { ExpandableBioText } from '@/components/koma/ExpandableBioText';
 import type { KomaPurposeBadge, UniversityName } from '@/types/komanavi';
 
@@ -92,12 +109,139 @@ function KomaEditorialVisual({
 }) {
   const photos = post.photoUrls && post.photoUrls.length > 0 ? post.photoUrls : post.photoUrl ? [post.photoUrl] : [];
   const filterCls = FILTER_CSS[post.filterPreset ?? 'none'];
+  const trackRef = React.useRef<HTMLDivElement | null>(null);
+  const swipeRef = React.useRef<{
+    active: boolean;
+    locked: boolean;
+    sx: number;
+    sy: number;
+    dx: number;
+    t0: number;
+    swiped: boolean;
+    pointerId: number | null;
+    source: 'touch' | 'pointer' | null;
+  }>({ active: false, locked: false, sx: 0, sy: 0, dx: 0, t0: 0, swiped: false, pointerId: null, source: null });
 
   if (photos.length > 0) {
-    const safeIdx = Math.max(0, Math.min(photos.length - 1, slideIdx));
+    const total = photos.length;
+    const safeIdx = Math.max(0, Math.min(total - 1, slideIdx));
+
+    const snapTrack = (targetIdx: number, animate = true) => {
+      const track = trackRef.current;
+      if (!track || total <= 1) return;
+      const reduced = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      track.style.transition = animate && !reduced ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      track.style.transform = `translate3d(${-targetIdx * (100 / total)}%, 0, 0)`;
+    };
+
+    const startSwipe = (x: number, y: number, pointerId: number | null, source: 'touch' | 'pointer') => {
+      if (total <= 1) return;
+      swipeRef.current = { active: true, locked: false, sx: x, sy: y, dx: 0, t0: Date.now(), swiped: false, pointerId, source };
+    };
+
+    const moveSwipe = (x: number, y: number, pointerId: number | null, source: 'touch' | 'pointer', stopProp: () => void) => {
+      const st = swipeRef.current;
+      if (!st.active || st.source !== source || (pointerId !== null && st.pointerId !== pointerId) || total <= 1) return;
+      const rawDx = x - st.sx;
+      const rawDy = y - st.sy;
+      if (!st.locked) {
+        if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+        if (Math.abs(rawDx) > Math.abs(rawDy) * 1.15) {
+          st.locked = true;
+          st.swiped = true;
+          st.t0 = Date.now();
+          stopProp();
+        } else {
+          st.active = false;
+          return;
+        }
+      }
+      stopProp();
+      const damped = (safeIdx === 0 && rawDx > 0) || (safeIdx === total - 1 && rawDx < 0) ? rawDx * 0.28 : rawDx;
+      st.dx = damped;
+      const track = trackRef.current;
+      if (track) {
+        const boxW = track.parentElement?.clientWidth || 360;
+        const pct = (damped / boxW) * (100 / total);
+        track.style.transition = 'none';
+        track.style.transform = `translate3d(${-safeIdx * (100 / total) + pct}%, 0, 0)`;
+      }
+    };
+
+    const endSwipe = (pointerId: number | null, source: 'touch' | 'pointer') => {
+      const st = swipeRef.current;
+      if (!st.active || st.source !== source || (pointerId !== null && st.pointerId !== pointerId)) return;
+      const wasLocked = st.locked;
+      const dx = st.dx;
+      const velocity = Math.abs(dx) / Math.max(1, Date.now() - st.t0);
+      st.active = false;
+      st.locked = false;
+      st.pointerId = null;
+      st.source = null;
+      if (wasLocked) {
+        const boxW = trackRef.current?.parentElement?.clientWidth || 360;
+        const threshold = Math.max(42, boxW * 0.16);
+        const fastFlick = Math.abs(dx) >= 24 && velocity >= 0.34;
+        if ((dx < -threshold || (dx < 0 && fastFlick)) && safeIdx < total - 1) {
+          snapTrack(safeIdx + 1, true);
+          onChangeSlide(safeIdx + 1);
+        } else if ((dx > threshold || (dx > 0 && fastFlick)) && safeIdx > 0) {
+          snapTrack(safeIdx - 1, true);
+          onChangeSlide(safeIdx - 1);
+        } else {
+          snapTrack(safeIdx, true);
+        }
+        window.setTimeout(() => {
+          swipeRef.current.swiped = false;
+        }, 70);
+      } else {
+        swipeRef.current.swiped = false;
+      }
+    };
+
     return (
       <div
-        onClick={() => onOpenFullscreen?.(safeIdx)}
+        data-no-chapter-swipe={total > 1 ? 'strict' : undefined}
+        onTouchStart={(e) => {
+          if (e.touches.length === 1) startSwipe(e.touches[0].clientX, e.touches[0].clientY, null, 'touch');
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length === 1) {
+            moveSwipe(e.touches[0].clientX, e.touches[0].clientY, null, 'touch', () => e.stopPropagation());
+          }
+        }}
+        onTouchEnd={() => endSwipe(null, 'touch')}
+        onTouchCancel={() => {
+          swipeRef.current.active = false;
+          swipeRef.current.locked = false;
+          swipeRef.current.swiped = false;
+          snapTrack(safeIdx, true);
+        }}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'touch' || e.button !== 0) return;
+          startSwipe(e.clientX, e.clientY, e.pointerId, 'pointer');
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'touch') return;
+          moveSwipe(e.clientX, e.clientY, e.pointerId, 'pointer', () => e.stopPropagation());
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType === 'touch') return;
+          endSwipe(e.pointerId, 'pointer');
+        }}
+        onPointerCancel={() => {
+          swipeRef.current.active = false;
+          swipeRef.current.locked = false;
+          swipeRef.current.swiped = false;
+          snapTrack(safeIdx, true);
+        }}
+        onClick={() => {
+          if (swipeRef.current.swiped) {
+            swipeRef.current.swiped = false;
+            return;
+          }
+          onOpenFullscreen?.(safeIdx);
+        }}
         onDoubleClick={(e) => {
           e.stopPropagation();
           onDoubleTapSave();
@@ -106,13 +250,28 @@ function KomaEditorialVisual({
           edgeToEdge ? 'border-y border-[#EFEFEF]' : 'rounded-2xl border border-[#E4E4E7]'
         }`}
       >
-        <Image
-          src={photos[safeIdx]}
-          alt={post.caption.slice(0, 24) || 'キャンパス投稿'}
-          fill
-          sizes="(min-width: 640px) 430px, 100vw"
-          className={`object-cover transition-[filter,transform,opacity] ${filterCls}`}
-        />
+        <div
+          ref={trackRef}
+          style={{
+            width: `${total * 100}%`,
+            transform: `translate3d(${-safeIdx * (100 / total)}%, 0, 0)`,
+            transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: total > 1 ? 'transform' : undefined,
+          }}
+          className="flex h-full"
+        >
+          {photos.map((photoSrc, i) => (
+            <div key={`${photoSrc}-${i}`} style={{ width: `${100 / total}%` }} className="relative h-full shrink-0">
+              <Image
+                src={photoSrc}
+                alt={post.caption.slice(0, 24) || 'キャンパス投稿'}
+                fill
+                sizes="(min-width: 640px) 430px, 100vw"
+                className={`object-cover transition-[filter,transform,opacity] pointer-events-none ${filterCls}`}
+              />
+            </div>
+          ))}
+        </div>
         {photos.length > 1 && (
           <>
             <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-[#111111]/75 text-[#FFFFFF] font-num text-[11px] font-bold">
@@ -202,31 +361,62 @@ export function CampusInstagramFeed({
   onStartPurposeChat,
   onToast,
 }: CampusInstagramFeedProps) {
-  const [posts, setPosts] = useState<CampusFeedPost[]>(() => loadCampusFeedPosts(uni));
-  const [groupsForLink, setGroupsForLink] = useState<CampusGroupRoom[]>(() => loadCampusGroups(uni));
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
+  const isRemoteFeed = Boolean(isSupabaseConfigured && supabase && isUuid);
+  const allowLocalDemoFeed = Boolean(isMasterUser) || isDemoFeedEnabled();
+  const [posts, setPosts] = useState<CampusFeedPost[]>(() => (isRemoteFeed ? [] : loadCampusFeedPosts(uni, allowLocalDemoFeed)));
+  const [feedLoaded, setFeedLoaded] = useState<boolean>(() => !isRemoteFeed);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const publishingRef = useRef(false);
+  const [groupsForLink, setGroupsForLink] = useState<CampusGroupRoom[]>(() => (isRemoteFeed ? [] : loadCampusGroups(uni)));
   const [requests, setRequests] = useState<CampusIcebreakerRequest[]>(() => loadIcebreakerRequests(userId));
   const onRegisterRefreshRef = useRef(onRegisterRefresh);
   onRegisterRefreshRef.current = onRegisterRefresh;
-  const loadLinkableGroups = async () => {
-    const local = loadCampusGroups(uni);
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
-    if (isSupabaseConfigured && supabase && isUuid) {
+
+  const loadLinkableGroups = async (signal?: AbortSignal) => {
+    if (isRemoteFeed) {
       try {
-        const remote = await fetchCampusGroups(uni, userId);
-        const merged = [...remote, ...local.filter((l) => !remote.some((r) => r.id === l.id))];
-        setGroupsForLink(merged);
-        return;
+        const remote = await fetchCampusGroups(uni, userId, signal);
+        setGroupsForLink(remote);
       } catch {
-        // Fallback to local groups when offline
+        // Keep previously loaded remote groups if refresh fails transiently
+      }
+      return;
+    }
+    const local = loadCampusGroups(uni);
+    const demoDefaults = allowLocalDemoFeed ? buildDefaultCampusGroups(uni) : [];
+    setGroupsForLink([...local, ...demoDefaults.filter((d) => !local.some((l) => l.id === d.id))]);
+  };
+
+  const loadFeedPosts = async (signal?: AbortSignal) => {
+    if (!isRemoteFeed) {
+      setPosts(loadCampusFeedPosts(uni, allowLocalDemoFeed));
+      setFeedError(null);
+      setFeedLoaded(true);
+      return;
+    }
+    try {
+      const remote = await fetchLiveCampusFeedPosts(uni, 60, signal);
+      if (signal?.aborted) return;
+      const prefs = loadPersonalFeedPrefs(userId);
+      setPosts(applyPersonalFeedPrefs(remote, prefs));
+      setFeedError(null);
+    } catch (error) {
+      if (!signal?.aborted) {
+        setFeedError(campusFeedError(error));
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setFeedLoaded(true);
       }
     }
-    setGroupsForLink(local);
   };
+
   const manualRefreshRef = useRef<() => Promise<void>>(async () => {});
   manualRefreshRef.current = async () => {
-    setPosts(loadCampusFeedPosts(uni));
     setRequests(loadIcebreakerRequests(userId));
-    await loadLinkableGroups();
+    await Promise.all([loadFeedPosts(), loadLinkableGroups()]);
   };
   useEffect(() => {
     onRegisterRefreshRef.current?.(() => manualRefreshRef.current());
@@ -289,6 +479,8 @@ export function CampusInstagramFeed({
   const [commentSheetPostId, setCommentSheetPostId] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   const commentSheet = useExpandableSheet({ onClose: () => setCommentSheetPostId(null) });
+  const composerSheet = useExpandableSheet({ onClose: () => setComposerOpen(false) });
+  const iceSheet = useExpandableSheet({ onClose: () => setIcebreakerTarget(null) });
 
   // KomaTomo Editorial Profile Sheet
   const [profileTarget, setProfileTarget] = useState<KomaProfileTarget | null>(null);
@@ -303,14 +495,54 @@ export function CampusInstagramFeed({
   const [iceError, setIceError] = useState<string | null>(null);
 
   useEffect(() => {
-    setPosts(loadCampusFeedPosts(uni));
-    void loadLinkableGroups();
+    const controller = new AbortController();
+    if (isRemoteFeed) {
+      setFeedLoaded(false);
+    }
+    void loadFeedPosts(controller.signal);
+    void loadLinkableGroups(controller.signal);
+    if (!isRemoteFeed || !supabase) {
+      return () => controller.abort();
+    }
+    const client = supabase;
+    const channel = client
+      .channel(`komanavi-campus-feed-${uni}-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'campus_feed_posts' }, () => {
+        if (!controller.signal.aborted) {
+          void loadFeedPosts(controller.signal);
+        }
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'campus_feed_comments' }, () => {
+        if (!controller.signal.aborted) {
+          void loadFeedPosts(controller.signal);
+        }
+      })
+      .subscribe();
+    return () => {
+      controller.abort();
+      void client.removeChannel(channel);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uni, userId]);
+  }, [uni, userId, isRemoteFeed]);
 
   useEffect(() => {
-    setRequests(loadIcebreakerRequests(userId));
-  }, [userId]);
+    const localReqs = loadIcebreakerRequests(userId);
+    setRequests(localReqs);
+    if (!isRemoteFeed) return;
+    let cancelled = false;
+    void fetchLiveIcebreakerRequests(userId).then((remoteReqs) => {
+      if (cancelled || remoteReqs.length === 0) return;
+      const merged = [
+        ...remoteReqs,
+        ...localReqs.filter((l) => !remoteReqs.some((r) => r.targetAuthorId === l.targetAuthorId)),
+      ];
+      setRequests(merged);
+      saveIcebreakerRequests(userId, merged);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, isRemoteFeed]);
 
   const openMyProfile = () => {
     setProfileTab('grid');
@@ -489,24 +721,41 @@ export function CampusInstagramFeed({
 
   const persistPosts = (next: CampusFeedPost[]) => {
     setPosts(next);
-    saveCampusFeedPosts(uni, next);
+    if (!isRemoteFeed) {
+      saveCampusFeedPosts(uni, next);
+    }
   };
 
   const toggleBookmark = (postId: string, silent = false) => {
     void hapticLight();
+    let nextSavedState = false;
     const next = posts.map((p) => {
       if (p.id !== postId) return p;
-      const nextSaved = !p.bookmarked;
+      nextSavedState = !p.bookmarked;
       if (!silent) {
-        onToast?.(nextSaved ? 'コレクションに保存しました' : '保存を解除しました');
+        onToast?.(nextSavedState ? 'コレクションに保存しました' : '保存を解除しました');
       }
-      return { ...p, bookmarked: nextSaved };
+      return { ...p, bookmarked: nextSavedState };
     });
     persistPosts(next);
+    if (isRemoteFeed) {
+      const prefs = loadPersonalFeedPrefs(userId);
+      const bookmarkedIds = nextSavedState
+        ? Array.from(new Set([...prefs.bookmarkedIds, postId]))
+        : prefs.bookmarkedIds.filter((id) => id !== postId);
+      savePersonalFeedPrefs(userId, { ...prefs, bookmarkedIds });
+    }
   };
 
   const handleHidePost = (postId: string) => {
     persistPosts(posts.map((p) => (p.id === postId ? { ...p, hiddenByMe: true } : p)));
+    if (isRemoteFeed) {
+      const prefs = loadPersonalFeedPrefs(userId);
+      savePersonalFeedPrefs(userId, {
+        ...prefs,
+        hiddenIds: Array.from(new Set([...prefs.hiddenIds, postId])),
+      });
+    }
     setPostMenuId(null);
     onToast?.('この投稿を非表示にしました');
   };
@@ -517,8 +766,33 @@ export function CampusInstagramFeed({
         p.id === postId ? { ...p, hiddenByMe: true, reportCount: (p.reportCount ?? 0) + 1 } : p
       )
     );
+    if (isRemoteFeed) {
+      const prefs = loadPersonalFeedPrefs(userId);
+      savePersonalFeedPrefs(userId, {
+        ...prefs,
+        hiddenIds: Array.from(new Set([...prefs.hiddenIds, postId])),
+      });
+      if (isUuid && /^[0-9a-f-]{36}$/i.test(postId)) {
+        void reportLiveCampusFeedPost(postId).catch(() => {});
+      }
+    }
     setPostMenuId(null);
     onToast?.('通報を受け付けました（累計3件で自動非表示となります）');
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    setPostMenuId(null);
+    if (isRemoteFeed && /^[0-9a-f-]{36}$/i.test(postId)) {
+      try {
+        await deleteLiveCampusFeedPost(postId);
+      } catch (error) {
+        onToast?.(campusFeedError(error));
+        return;
+      }
+    }
+    persistPosts(posts.filter((p) => p.id !== postId));
+    if (detailPostId === postId) setDetailPostId(null);
+    onToast?.('投稿を削除しました');
   };
 
   const handleComposerPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -531,7 +805,7 @@ export function CampusInstagramFeed({
     let firstError: string | null = null;
     try {
       for (const file of files) {
-        const res = await uploadGroupCoverImage(file, userId, false);
+        const res = await uploadGroupCoverImage(file, userId, isRemoteFeed);
         if (res.ok) {
           loaded.push(res.url);
         } else if (!firstError) {
@@ -549,7 +823,8 @@ export function CampusInstagramFeed({
     }
   };
 
-  const handlePublishPost = () => {
+  const handlePublishPost = async () => {
+    if (publishingRef.current) return;
     const parsedTags = newTagsText
       .split(/[,、\s#]+/)
       .map((t) => t.trim())
@@ -571,6 +846,52 @@ export function CampusInstagramFeed({
       ? groupsForLink.find((g) => g.id === newLinkedGroupId) ?? null
       : null;
 
+    const resolvedScene: CampusFeedPost['photoScene'] =
+      newCategory === '勉強・ゼミ'
+        ? 'library_desk'
+        : newCategory === '就活・資格'
+          ? 'studio_camera'
+          : newCategory === 'サークル・趣味'
+            ? 'circle_stage'
+            : newCategory === '日常・スナップ'
+              ? 'sunset_walk'
+              : 'campus_coffee';
+
+    const resolvedTags = parsedTags.length > 0 ? parsedTags : [newCategory];
+
+    if (isRemoteFeed) {
+      publishingRef.current = true;
+      setPublishing(true);
+      setComposerError(null);
+      try {
+        const created = await createLiveCampusFeedPost(uni, {
+          category: newCategory,
+          caption: newCaption.trim(),
+          photoUrls: newPhotos,
+          filterPreset: newFilter,
+          photoScene: resolvedScene,
+          spotLabel: newSpot.trim() || undefined,
+          linkedGroupId: linkedRoom?.id,
+          tags: resolvedTags,
+        });
+        setPosts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+        setComposerOpen(false);
+        setNewCaption('');
+        setNewSpot('');
+        setNewTagsText('');
+        setNewLinkedGroupId('');
+        setNewPhotos([]);
+        setNewFilter('none');
+        onToast?.('キャンパスフィードに投稿しました');
+      } catch (error) {
+        setComposerError(campusFeedError(error));
+      } finally {
+        publishingRef.current = false;
+        setPublishing(false);
+      }
+      return;
+    }
+
     const created: CampusFeedPost = {
       id: `feed_${Date.now()}`,
       universityName: uni,
@@ -588,20 +909,11 @@ export function CampusInstagramFeed({
       photoUrl: newPhotos[0],
       photoUrls: newPhotos.length > 0 ? newPhotos : undefined,
       filterPreset: newFilter,
-      photoScene:
-        newCategory === '勉強・ゼミ'
-          ? 'library_desk'
-          : newCategory === '就活・資格'
-            ? 'studio_camera'
-            : newCategory === 'サークル・趣味'
-              ? 'circle_stage'
-              : newCategory === '日常・スナップ'
-                ? 'sunset_walk'
-                : 'campus_coffee',
+      photoScene: resolvedScene,
       spotLabel: newSpot.trim() || undefined,
       linkedGroupId: linkedRoom?.id,
       linkedGroupTitle: linkedRoom?.title,
-      tags: parsedTags.length > 0 ? parsedTags : [newCategory],
+      tags: resolvedTags,
       createdAt: 'たった今',
       comments: [],
     };
@@ -617,8 +929,7 @@ export function CampusInstagramFeed({
     setComposerError(null);
     onToast?.('キャンパスフィードに投稿しました');
 
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
-    if (isDemoFeedEnabled() && !isUuid) {
+    if (allowLocalDemoFeed && !isUuid) {
       window.setTimeout(() => {
         const sim = generateQaFeedComment(created.caption, true, created.authorName);
         setPosts((prev) => {
@@ -646,7 +957,7 @@ export function CampusInstagramFeed({
     }
   };
 
-  const handleAddComment = (postId: string) => {
+  const handleAddComment = async (postId: string) => {
     const text = commentDraft.trim();
     if (!text) return;
     const safety = checkCampusFeedSafety(text);
@@ -655,6 +966,28 @@ export function CampusInstagramFeed({
       return;
     }
     void hapticLight();
+
+    if (isRemoteFeed && /^[0-9a-f-]{36}$/i.test(postId)) {
+      setCommentDraft('');
+      try {
+        const comment = await addLiveCampusFeedComment(postId, text);
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === postId
+              ? {
+                  ...p,
+                  comments: p.comments.some((c) => c.id === comment.id) ? p.comments : [...p.comments, comment],
+                }
+              : p
+          )
+        );
+      } catch (error) {
+        setCommentDraft(text);
+        onToast?.(campusFeedError(error));
+      }
+      return;
+    }
+
     const targetPost = posts.find((p) => p.id === postId);
     const next = posts.map((p) =>
       p.id === postId
@@ -676,8 +1009,7 @@ export function CampusInstagramFeed({
     persistPosts(next);
     setCommentDraft('');
 
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
-    if (isDemoFeedEnabled() && !isUuid && targetPost && targetPost.authorId !== userId) {
+    if (allowLocalDemoFeed && !isUuid && targetPost && targetPost.authorId !== userId) {
       window.setTimeout(() => {
         const sim = generateQaFeedComment(targetPost.caption, false, targetPost.authorName);
         setPosts((prev) => {
@@ -742,6 +1074,15 @@ export function CampusInstagramFeed({
         const nextReqs = [req, ...requests];
         setRequests(nextReqs);
         saveIcebreakerRequests(userId, nextReqs);
+        if (isRemoteFeed && /^[0-9a-f-]{36}$/i.test(recipient.authorId)) {
+          void sendLiveIcebreakerRequest({
+            universityName: uni,
+            senderId: userId,
+            recipientId: recipient.authorId,
+            purpose: chosenPurpose,
+            message: body,
+          });
+        }
         onStartPurposeChat?.(recipient.authorId, recipient.authorName, chosenPurpose, body);
         onToast?.(`${recipient.authorName}さんへ「${chosenPurpose}」トークリクエストを送りました`);
         setIcebreakerTarget(null);
@@ -779,7 +1120,7 @@ export function CampusInstagramFeed({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="検索（投稿・ユーザー・タグ）"
+              placeholder="投稿・タグ検索"
               className="w-full pl-8 pr-7 py-1.5 rounded-full bg-[#F4F4F5] border border-transparent focus:bg-[#FFFFFF] focus:border-[#D4D4D8] text-[11.5px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition-colors"
             />
             {searchQuery && (
@@ -796,6 +1137,7 @@ export function CampusInstagramFeed({
           <button
             type="button"
             onClick={() => {
+              void loadLinkableGroups();
               setComposerError(null);
               setComposerOpen(true);
             }}
@@ -899,7 +1241,36 @@ export function CampusInstagramFeed({
           </div>
         )}
 
-        {visiblePosts.length === 0 ? (
+        {feedError && (
+          <div role="status" className="mx-4 my-2.5 px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-xs text-[#52525B]">
+            <p>{feedError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFeedError(null);
+                void loadFeedPosts();
+              }}
+              className="font-bold text-[#2563EB] underline shrink-0"
+            >
+              再試行
+            </button>
+          </div>
+        )}
+
+        {isRemoteFeed && !feedLoaded ? (
+          <div role="status" aria-label="フィードを読み込み中" className="divide-y divide-[#F1F1F3]">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="px-4 py-4 flex items-start gap-3 animate-pulse">
+                <div className="w-10 h-10 rounded-full bg-[#F4F4F5] shrink-0" />
+                <div className="flex-1 space-y-2 py-0.5">
+                  <div className="h-3.5 w-1/3 rounded-full bg-[#F4F4F5]" />
+                  <div className="h-3 w-full rounded-full bg-[#F4F4F5]" />
+                  <div className="h-3 w-2/3 rounded-full bg-[#F4F4F5]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : visiblePosts.length === 0 ? (
           <div className="py-16 px-6 text-center space-y-2">
             <div className="w-10 h-10 rounded-full bg-[#F4F4F5] mx-auto flex items-center justify-center text-[#71717A]">
               <AppIcon name="camera" className="w-4 h-4" />
@@ -927,6 +1298,26 @@ export function CampusInstagramFeed({
                 onClick={(e) => e.stopPropagation()}
                 className="mb-2 p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-end gap-2 text-[11px] anim-fade"
               >
+                {(isMine || isMasterUser) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingConfirm({
+                        title: 'この投稿を削除しますか？',
+                        message: '削除すると他の学生のタイムラインからも完全に削除されます。',
+                        confirmLabel: '削除する',
+                        danger: true,
+                        onConfirm: () => {
+                          setPendingConfirm(null);
+                          void handleDeletePost(post.id);
+                        },
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] border border-[#FECACA] font-bold text-[#B91C1C]"
+                  >
+                    削除する
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -1010,26 +1401,27 @@ export function CampusInstagramFeed({
 
                     {/* Right Content Column */}
                     <div className="flex-1 min-w-0">
-                      {/* X Author Meta Line */}
-                      <div className="flex items-center justify-between gap-2">
+                      {/* 2-Line Editorial Author Header (360px safe) */}
+                      <div className="flex items-start justify-between gap-2">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             openPeerProfile(post);
                           }}
-                          className="flex items-center gap-1.5 min-w-0 text-left"
+                          className="min-w-0 flex-1 text-left"
                         >
-                          <span className="text-[13.5px] font-bold text-[#111111] truncate">
-                            {post.authorName}
-                          </span>
-                          <span className="text-[11.5px] text-[#71717A] truncate">
-                            {post.authorFaculty} {post.authorYear}
-                          </span>
-                          <span className="text-[11px] text-[#A1A1AA] shrink-0">· {post.createdAt}</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[13px] font-semibold text-[#111111] truncate">
+                              {post.authorName}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#71717A] truncate mt-0.5">
+                            {post.authorFaculty} {post.authorYear} · {post.createdAt}
+                          </div>
                         </button>
                         <div className="flex items-center gap-1 shrink-0">
-                          <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[10px] font-semibold text-[#52525B]">
+                          <span className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0">
                             {post.category}
                           </span>
                           <button
@@ -1039,7 +1431,7 @@ export function CampusInstagramFeed({
                               e.stopPropagation();
                               setPostMenuId(postMenuId === post.id ? null : post.id);
                             }}
-                            className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] text-[#71717A] text-xs font-bold flex items-center justify-center"
+                            className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] text-[#71717A] text-xs font-bold flex items-center justify-center shrink-0"
                           >
                             •••
                           </button>
@@ -1077,7 +1469,7 @@ export function CampusInstagramFeed({
                                 e.stopPropagation();
                                 setActiveTagFilter(tag);
                               }}
-                              className="text-[12px] font-medium text-[#2563EB] hover:underline transition-colors"
+                              className="text-[11px] font-semibold text-[#2563EB] hover:underline transition-colors smooth-tap"
                             >
                               #{tag}
                             </button>
@@ -1101,7 +1493,7 @@ export function CampusInstagramFeed({
                             </span>
                             <div className="min-w-0">
                               <div className="text-[10.5px] font-extrabold text-[#111111] tracking-tight inline-flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#111111] shrink-0" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
                                 <span>関連グループチャット</span>
                               </div>
                               <div className="text-xs font-bold text-[#111111] truncate">{post.linkedGroupTitle}</div>
@@ -1194,7 +1586,7 @@ export function CampusInstagramFeed({
                 }}
                 className="pb-4 bg-[#FFFFFF] relative komanavi-feed-item cursor-pointer"
               >
-                {/* Instagram-style Author Header */}
+                {/* Instagram-style 2-Line Author Header (360px safe) */}
                 <div className="px-3.5 py-3 flex items-center justify-between gap-2">
                   <button
                     type="button"
@@ -1202,7 +1594,7 @@ export function CampusInstagramFeed({
                       e.stopPropagation();
                       openPeerProfile(post);
                     }}
-                    className="flex items-center gap-2.5 min-w-0 text-left smooth-tap"
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left smooth-tap"
                   >
                     <div className="p-[2px] rounded-full ring-[1.5px] ring-[#111111]/80 shrink-0">
                       <UserAvatar
@@ -1211,30 +1603,25 @@ export function CampusInstagramFeed({
                         sizeClass="w-8 h-8"
                       />
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[13px] font-bold text-[#111111] truncate">
-                          {post.authorName}
-                        </span>
-                        <span className="text-[10.5px] font-medium text-[#71717A] shrink-0">
-                          · {post.createdAt}
-                        </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-semibold text-[#111111] truncate">
+                        {post.authorName}
                       </div>
-                      <div className="text-[11px] text-[#71717A] truncate flex items-center gap-1">
+                      <div className="text-xs text-[#71717A] truncate flex items-center gap-1 mt-0.5">
                         {post.spotLabel ? (
                           <>
                             <AppIcon name="pin" className="w-3 h-3 shrink-0" />
-                            <span className="truncate">{post.spotLabel}</span>
+                            <span className="truncate">{post.spotLabel} · {post.createdAt}</span>
                           </>
                         ) : (
-                          <span>{post.authorFaculty} {post.authorYear}</span>
+                          <span className="truncate">{post.authorFaculty} {post.authorYear} · {post.createdAt}</span>
                         )}
                       </div>
                     </div>
                   </button>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#F4F4F5] text-[10.5px] font-semibold text-[#52525B]">
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0">
                       {post.category}
                     </span>
                     <button
@@ -1244,7 +1631,7 @@ export function CampusInstagramFeed({
                         e.stopPropagation();
                         setPostMenuId(postMenuId === post.id ? null : post.id);
                       }}
-                      className="w-8 h-8 rounded-full hover:bg-[#F4F4F5] text-[#71717A] text-xs font-bold shrink-0"
+                      className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] text-[#71717A] text-xs font-bold shrink-0"
                     >
                       •••
                     </button>
@@ -1339,7 +1726,7 @@ export function CampusInstagramFeed({
                             e.stopPropagation();
                             setActiveTagFilter(tag);
                           }}
-                          className="px-2 py-0.5 rounded-md bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11px] font-medium text-[#2563EB] transition-colors"
+                          className="text-[11px] font-semibold text-[#2563EB] hover:underline transition-colors smooth-tap"
                         >
                           #{tag}
                         </button>
@@ -1362,7 +1749,7 @@ export function CampusInstagramFeed({
                         </span>
                         <div className="min-w-0">
                           <div className="text-[10.5px] font-extrabold text-[#111111] tracking-tight inline-flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#111111] shrink-0" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
                             <span>関連グループチャット</span>
                           </div>
                           <div className="text-xs font-bold text-[#111111] truncate">{post.linkedGroupTitle}</div>
@@ -1404,26 +1791,33 @@ export function CampusInstagramFeed({
       {/* New Post Composer Modal: Backdrop Tap -> Close, Top-Right X Button ONLY (No Cancel/Share in Header) */}
       {composerOpen && (
         <ModalPortal>
-          <div
-            onClick={() => setComposerOpen(false)}
-            className="absolute inset-0 z-50 bg-[#111111]/45 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          >
+          <div ref={composerSheet.overlayRef} className={getExpandableSheetOverlayClass(composerSheet.isFullscreen, 'z-50')}>
+            <div onClick={() => setComposerOpen(false)} className="absolute inset-0 bg-[#111111]/45 anim-fade" />
             <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl p-4 space-y-3 border border-[#E4E4E7] max-h-[88%] overflow-y-auto no-scrollbar anim-up"
+              ref={composerSheet.sheetRef}
+              {...composerSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(composerSheet.isFullscreen, composerSheet.hasSheetInteracted, 'max-h-[88dvh]')}
             >
-              <div className="flex items-center justify-between border-b border-[#F4F4F5] pb-2.5">
-                <div className="w-7" />
-                <h3 className="text-[14.5px] font-bold text-[#111111]">新規投稿</h3>
-                <button
-                  type="button"
-                  aria-label="閉じる"
-                  onClick={() => setComposerOpen(false)}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[12px] font-bold flex items-center justify-center smooth-tap"
-                >
-                  ✕
-                </button>
+              <div
+                ref={composerSheet.headerDragZoneRef}
+                {...composerSheet.headerHandlers}
+                className="px-4 pt-2.5 pb-2.5 border-b border-[#F4F4F5] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={composerSheet.grabberProps} isFullscreen={composerSheet.isFullscreen} />
+                <div className="flex items-center justify-between">
+                  <div className="w-7" />
+                  <h3 className="text-[14.5px] font-bold text-[#111111]">新規投稿</h3>
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={() => setComposerOpen(false)}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[12px] font-bold flex items-center justify-center smooth-tap"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
+              <div ref={composerSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-3">
 
               {/* Photo Picker + EXIF Auto-Strip Notice (Roadmap #23) */}
               <div className="space-y-2">
@@ -1560,12 +1954,13 @@ export function CampusInstagramFeed({
 
               <button
                 type="button"
-                disabled={photosUploading}
-                onClick={handlePublishPost}
+                disabled={photosUploading || publishing}
+                onClick={() => void handlePublishPost()}
                 className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold disabled:opacity-45 smooth-tap"
               >
-                {photosUploading ? '画像を最適化中...' : 'フィードに投稿する'}
+                {photosUploading ? '画像を最適化中...' : publishing ? '投稿中...' : 'フィードに投稿する'}
               </button>
+              </div>
             </div>
           </div>
         </ModalPortal>
@@ -1718,20 +2113,26 @@ export function CampusInstagramFeed({
                       写真を投稿
                     </button>
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const t = profileTarget;
-                      setProfileTarget(null);
-                      openTalkRequestModal(t.userId, t.name);
-                    }}
-                    className="w-full h-10 rounded-xl bg-[#111111] text-[#FFFFFF] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 smooth-tap"
-                  >
-                    <AppIcon name="mail" className="w-3.5 h-3.5" />
-                    <span>目的タグ付きトークリクエストを送る</span>
-                  </button>
-                )}
+                ) : (() => {
+                  const hasPendingReq = requests.some(
+                    (r) => r.targetAuthorId === profileTarget.userId && r.status === 'pending'
+                  );
+                  return (
+                    <button
+                      type="button"
+                      disabled={hasPendingReq}
+                      onClick={() => openTalkRequestModal(profileTarget.userId, profileTarget.name)}
+                      className={`w-full h-10 rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 smooth-tap ${
+                        hasPendingReq
+                          ? 'bg-[#F4F4F5] text-[#71717A] cursor-not-allowed'
+                          : 'bg-[#111111] text-[#FFFFFF]'
+                      }`}
+                    >
+                      <AppIcon name="mail" className="w-3.5 h-3.5" />
+                      <span>{hasPendingReq ? 'リクエスト済み' : '目的タグ付きトークリクエストを送る'}</span>
+                    </button>
+                  );
+                })()}
               </div>
 
               {/* Crisp Minimal Tab Bar */}
@@ -1979,7 +2380,7 @@ export function CampusInstagramFeed({
                           setDetailPostId(null);
                           setActiveTagFilter(tag);
                         }}
-                        className="px-2 py-0.5 rounded-md bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11.5px] font-medium text-[#2563EB] transition-colors"
+                        className="text-[11.5px] font-semibold text-[#2563EB] hover:underline transition-colors smooth-tap"
                       >
                         #{tag}
                       </button>
@@ -2002,7 +2403,7 @@ export function CampusInstagramFeed({
                       </span>
                       <div className="min-w-0">
                         <div className="text-[10.5px] font-extrabold text-[#111111] tracking-tight inline-flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#111111] shrink-0" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
                           <span>関連グループチャット</span>
                         </div>
                         <div className="text-xs font-bold text-[#111111] truncate">{detailPost.linkedGroupTitle}</div>
@@ -2176,33 +2577,40 @@ export function CampusInstagramFeed({
       {/* Purpose-Tagged 1-Shot Talk Request Modal */}
       {icebreakerTarget && (
         <ModalPortal>
-          <div
-            onClick={() => setIcebreakerTarget(null)}
-            className="absolute inset-0 z-[60] bg-[#111111]/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          >
+          <div ref={iceSheet.overlayRef} className={getExpandableSheetOverlayClass(iceSheet.isFullscreen, 'z-[60]')}>
+            <div onClick={() => setIcebreakerTarget(null)} className="absolute inset-0 bg-[#111111]/50 anim-fade" />
             <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl p-4 space-y-3 border border-[#E4E4E7]"
+              ref={iceSheet.sheetRef}
+              {...iceSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(iceSheet.isFullscreen, iceSheet.hasSheetInteracted, 'max-h-[84dvh]')}
             >
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-[14px] font-bold text-[#111111]">
-                    {icebreakerTarget.authorName}さんへトークリクエスト
-                  </h3>
-                  <p className="text-[10px] text-[#71717A]">
-                    {isMasterUser
-                      ? 'マスター権限 · リクエスト上限なし'
-                      : `承認まで1通のみ送信可能 · 本日残り ${Math.max(0, MAX_DAILY_ICEBREAKERS - sentTodayCount)}/${MAX_DAILY_ICEBREAKERS}回`}
-                  </p>
+              <div
+                ref={iceSheet.headerDragZoneRef}
+                {...iceSheet.headerHandlers}
+                className="px-4 pt-2.5 pb-2.5 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={iceSheet.grabberProps} isFullscreen={iceSheet.isFullscreen} />
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-[14px] font-bold text-[#111111]">
+                      {icebreakerTarget.authorName}さんへトークリクエスト
+                    </h3>
+                    <p className="text-[10px] text-[#71717A]">
+                      {isMasterUser
+                        ? 'マスター権限 · リクエスト上限なし'
+                        : `承認まで1通のみ送信可能 · 本日残り ${Math.max(0, MAX_DAILY_ICEBREAKERS - sentTodayCount)}/${MAX_DAILY_ICEBREAKERS}回`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIcebreakerTarget(null)}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] font-bold"
+                  >
+                    ✕
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIcebreakerTarget(null)}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] font-bold"
-                >
-                  ✕
-                </button>
               </div>
+              <div ref={iceSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-3">
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -2260,6 +2668,7 @@ export function CampusInstagramFeed({
               >
                 目的タグ付きで1通リクエストを送る
               </button>
+              </div>
             </div>
           </div>
         </ModalPortal>
@@ -2268,7 +2677,7 @@ export function CampusInstagramFeed({
       {/* Instagram-Style Dedicated Comment Sheet Modal */}
       {commentSheetPost && (
         <ModalPortal>
-          <div ref={commentSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={commentSheet.overlayRef} className={getExpandableSheetOverlayClass(commentSheet.isFullscreen, 'z-50')}>
             <div
               onClick={() => setCommentSheetPostId(null)}
               className="absolute inset-0 bg-[#111111]/45 anim-fade"

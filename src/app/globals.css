@@ -7,7 +7,7 @@
 
 :root {
   --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
-  --font-serif-brand: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Sans JP", serif;
+  --font-serif-brand: "Hiragino Mincho ProN", "YuMincho", "Yu Mincho", "Noto Serif CJK JP", "Hiragino Serif", Georgia, serif;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -178,6 +178,28 @@ html[data-theme="dark"] .glass-bar {
   }
 }
 
+@keyframes komaSubtabEnterFromRight {
+  from {
+    opacity: 0.74;
+    transform: translate3d(36px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes komaSubtabEnterFromLeft {
+  from {
+    opacity: 0.74;
+    transform: translate3d(-36px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @keyframes modalPop {
   from {
     opacity: 0;
@@ -274,6 +296,16 @@ html[data-theme="dark"] .glass-bar {
   animation: screenSlide var(--motion-modal-ms, 360ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
 }
 
+.koma-subtab-enter-right {
+  backface-visibility: hidden;
+  animation: komaSubtabEnterFromRight 320ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.koma-subtab-enter-left {
+  backface-visibility: hidden;
+  animation: komaSubtabEnterFromLeft 320ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
 .anim-pop {
   backface-visibility: hidden;
   animation: modalPop var(--motion-popup-ms, 340ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
@@ -300,6 +332,8 @@ html[data-theme="dark"] .glass-bar {
 @media (prefers-reduced-motion: reduce) {
   .anim-up,
   .anim-slide,
+  .koma-subtab-enter-right,
+  .koma-subtab-enter-left,
   .anim-pop,
   .anim-fade,
   .komanavi-splash-pop,
@@ -413,6 +447,35 @@ html[data-theme="dark"] .glass-bar {
   animation: komanaviMarqueeScroll 11s ease-in-out infinite;
 }
 
+@keyframes komanaviMarqueeSeamless {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.komanavi-marquee-loop {
+  display: inline-flex;
+  width: max-content;
+  will-change: transform;
+  animation: komanaviMarqueeSeamless 16s linear infinite;
+}
+
+.komanavi-marquee-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .komanavi-marquee-loop,
+  .komanavi-marquee-active {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 /* Luminous pastel sky-periwinkle crayon-textured badge preserving crisp #111111 ink */
 .crayon-blue-badge {
   background-color: #cde6ff;
@@ -477,6 +540,226 @@ html[data-theme="dark"] .glass-bar {
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
     inset 0 -1.5px 2px rgba(217, 119, 6, 0.18);
   color: #111111;
+}
+
+/* Luminous pastel mint-sage green crayon-textured badge preserving crisp #111111 ink */
+.crayon-green-badge {
+  background-color: #d3f6de;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.12 0 0 0 0 0.68 0 0 0 0 0.36 0 0 0 0.17 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      115deg,
+      rgba(52, 211, 153, 0.22) 0px,
+      rgba(52, 211, 153, 0.22) 1.5px,
+      rgba(255, 255, 255, 0.38) 1.5px,
+      rgba(255, 255, 255, 0.38) 2.5px,
+      transparent 2.5px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      -21deg,
+      rgba(110, 231, 183, 0.22) 0px,
+      rgba(110, 231, 183, 0.22) 2px,
+      transparent 2px,
+      transparent 4.5px
+    ),
+    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.62) 0%, transparent 52%),
+    radial-gradient(ellipse at 82% 78%, rgba(74, 222, 128, 0.32) 0%, transparent 56%),
+    linear-gradient(128deg, #e7fbf0 0%, #c4f3d6 48%, #dcf8e6 82%, #ccf5dc 100%);
+  background-size: 64px 64px, auto, auto, auto, auto, auto;
+  border: 1px solid rgba(52, 211, 153, 0.62);
+  box-shadow:
+    0 1px 2px rgba(16, 185, 129, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 0 -1.5px 2px rgba(16, 185, 129, 0.16);
+  color: #111111;
+}
+
+/* Luminous pastel rose-blush pink crayon-textured badge preserving crisp #111111 ink */
+.crayon-pink-badge {
+  background-color: #ffdce3;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.88 0 0 0 0 0.28 0 0 0 0 0.42 0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      114deg,
+      rgba(251, 113, 133, 0.2) 0px,
+      rgba(251, 113, 133, 0.2) 1.5px,
+      rgba(255, 255, 255, 0.38) 1.5px,
+      rgba(255, 255, 255, 0.38) 2.5px,
+      transparent 2.5px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      -20deg,
+      rgba(253, 164, 175, 0.22) 0px,
+      rgba(253, 164, 175, 0.22) 2px,
+      transparent 2px,
+      transparent 4.5px
+    ),
+    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.64) 0%, transparent 52%),
+    radial-gradient(ellipse at 82% 78%, rgba(251, 113, 133, 0.28) 0%, transparent 56%),
+    linear-gradient(128deg, #fff0f3 0%, #ffd2dc 48%, #ffe5eb 82%, #ffd8e1 100%);
+  background-size: 64px 64px, auto, auto, auto, auto, auto;
+  border: 1px solid rgba(244, 114, 138, 0.56);
+  box-shadow:
+    0 1px 2px rgba(244, 63, 94, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 0 -1.5px 2px rgba(244, 63, 94, 0.14);
+  color: #111111;
+}
+
+/* Luminous pastel lavender-lilac crayon-textured badge preserving crisp #111111 ink */
+.crayon-purple-badge {
+  background-color: #e9e2ff;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.48 0 0 0 0 0.34 0 0 0 0 0.88 0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      115deg,
+      rgba(167, 139, 250, 0.2) 0px,
+      rgba(167, 139, 250, 0.2) 1.5px,
+      rgba(255, 255, 255, 0.38) 1.5px,
+      rgba(255, 255, 255, 0.38) 2.5px,
+      transparent 2.5px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      -20deg,
+      rgba(196, 181, 253, 0.24) 0px,
+      rgba(196, 181, 253, 0.24) 2px,
+      transparent 2px,
+      transparent 4.5px
+    ),
+    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.64) 0%, transparent 52%),
+    radial-gradient(ellipse at 82% 78%, rgba(167, 139, 250, 0.28) 0%, transparent 56%),
+    linear-gradient(128deg, #f5f2ff 0%, #e1d8ff 48%, #ede8ff 82%, #e4dcff 100%);
+  background-size: 64px 64px, auto, auto, auto, auto, auto;
+  border: 1px solid rgba(167, 139, 250, 0.56);
+  box-shadow:
+    0 1px 2px rgba(139, 92, 246, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 0 -1.5px 2px rgba(139, 92, 246, 0.14);
+  color: #111111;
+}
+
+/* Luminous pastel warm cream-apricot crayon-textured badge preserving crisp #111111 ink */
+.crayon-amber-badge {
+  background-color: #fde8d2;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.86 0 0 0 0 0.5 0 0 0 0 0.18 0 0 0 0.17 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      115deg,
+      rgba(251, 146, 60, 0.2) 0px,
+      rgba(251, 146, 60, 0.2) 1.5px,
+      rgba(255, 255, 255, 0.4) 1.5px,
+      rgba(255, 255, 255, 0.4) 2.5px,
+      transparent 2.5px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      -20deg,
+      rgba(253, 186, 116, 0.24) 0px,
+      rgba(253, 186, 116, 0.24) 2px,
+      transparent 2px,
+      transparent 4.5px
+    ),
+    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.65) 0%, transparent 52%),
+    radial-gradient(ellipse at 82% 78%, rgba(251, 146, 60, 0.26) 0%, transparent 56%),
+    linear-gradient(128deg, #fff5eb 0%, #fcdfc2 48%, #ffeedc 82%, #fce2c8 100%);
+  background-size: 64px 64px, auto, auto, auto, auto, auto;
+  border: 1px solid rgba(245, 158, 86, 0.56);
+  box-shadow:
+    0 1px 2px rgba(234, 88, 12, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.84),
+    inset 0 -1.5px 2px rgba(234, 88, 12, 0.14);
+  color: #111111;
+}
+
+/* Soft pastel paper-stone crayon-textured neutral badge preserving crisp #111111 ink */
+.crayon-neutral-badge {
+  background-color: #f1efe9;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.45 0 0 0 0 0.43 0 0 0 0 0.39 0 0 0 0.14 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      115deg,
+      rgba(161, 161, 170, 0.14) 0px,
+      rgba(161, 161, 170, 0.14) 1.5px,
+      rgba(255, 255, 255, 0.45) 1.5px,
+      rgba(255, 255, 255, 0.45) 2.5px,
+      transparent 2.5px,
+      transparent 5px
+    ),
+    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.72) 0%, transparent 54%),
+    linear-gradient(128deg, #faf9f6 0%, #eae7df 52%, #f4f2ec 86%, #ece9e1 100%);
+  background-size: 64px 64px, auto, auto, auto;
+  border: 1px solid rgba(161, 161, 170, 0.48);
+  box-shadow:
+    0 1px 2px rgba(24, 24, 27, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 1.5px rgba(113, 113, 122, 0.12);
+  color: #111111;
+}
+
+/* Rich pastel deep-indigo/cobalt crayon-textured badge for hashtags preserving crisp ink */
+.crayon-deepblue-badge {
+  background-color: #bccfff;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.14 0 0 0 0 0.25 0 0 0 0 0.72 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      114deg,
+      rgba(59, 91, 219, 0.22) 0px,
+      rgba(59, 91, 219, 0.22) 1.5px,
+      rgba(255, 255, 255, 0.3) 1.5px,
+      rgba(255, 255, 255, 0.3) 2.5px,
+      transparent 2.5px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      -21deg,
+      rgba(79, 115, 240, 0.2) 0px,
+      rgba(79, 115, 240, 0.2) 2px,
+      transparent 2px,
+      transparent 4.5px
+    ),
+    radial-gradient(ellipse at 18% 30%, rgba(255, 255, 255, 0.52) 0%, transparent 52%),
+    radial-gradient(ellipse at 82% 78%, rgba(67, 97, 238, 0.32) 0%, transparent 56%),
+    linear-gradient(128deg, #d8e3ff 0%, #b4c8ff 46%, #cad9ff 82%, #b8ccff 100%);
+  background-size: 64px 64px, auto, auto, auto, auto, auto;
+  border: 1px solid rgba(67, 97, 238, 0.62);
+  box-shadow:
+    0 1px 2px rgba(37, 56, 172, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 2px rgba(49, 75, 198, 0.24);
+  color: #0f2357;
+}
+
+/* Pastel crayon paper grain overlay for timetable grid course cells (layered over dynamic backgroundColor) */
+.crayon-timetable-cell {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.22 0 0 0 0 0.22 0 0 0 0 0.25 0 0 0 0.10 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.34) 0px,
+      rgba(255, 255, 255, 0.34) 1.5px,
+      rgba(17, 17, 17, 0.03) 1.5px,
+      rgba(17, 17, 17, 0.03) 2.5px,
+      transparent 2.5px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      -20deg,
+      rgba(255, 255, 255, 0.22) 0px,
+      rgba(255, 255, 255, 0.22) 2px,
+      transparent 2px,
+      transparent 4.5px
+    ),
+    radial-gradient(ellipse at 20% 24%, rgba(255, 255, 255, 0.56) 0%, transparent 56%),
+    radial-gradient(ellipse at 82% 84%, rgba(17, 17, 17, 0.045) 0%, transparent 58%);
+  background-size: 64px 64px, auto, auto, auto, auto;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  box-shadow:
+    0 1px 2px rgba(24, 24, 27, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 2px rgba(24, 24, 27, 0.08);
 }
 
 /* Editorial monochrome styling for Leaflet map panes */
@@ -1077,8 +1360,11 @@ summary {
 
 .komanavi-app-frame {
   width: 100%;
-  height: 100vh;
+  max-width: 100%;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
   height: 100dvh;
+  min-height: 100dvh;
   padding-top: var(--sat);
   padding-inline: var(--sal) var(--sar);
 }

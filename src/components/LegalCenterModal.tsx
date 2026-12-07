@@ -3,7 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LEGAL_DOCUMENTS, type LegalDocTab } from '@/data/legalDocuments';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 
 interface LegalCenterModalProps {
   initialTab?: LegalDocTab;
@@ -143,7 +147,7 @@ export function LegalCenterModal({
 
   return (
     <ModalPortal>
-      <div ref={swipe.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-50')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}

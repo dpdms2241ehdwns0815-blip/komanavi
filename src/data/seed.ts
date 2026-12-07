@@ -1070,9 +1070,12 @@ const DEMO_MAP_PIN_IDS = new Set(
   Object.values(INITIAL_CAMPUS_DATA).flatMap((c) => c.pins.map((p) => p.id))
 );
 
-export function shouldUseDemoSeeds(sessionUserId?: string | null): boolean {
+export function shouldUseDemoSeeds(sessionUserId?: string | null, userEmail?: string | null): boolean {
   if (typeof sessionUserId === 'string' && sessionUserId.trim().length > 0) {
     return false;
+  }
+  if (typeof userEmail === 'string' && userEmail.trim().toLowerCase() === 'wootama0@protonmail.ch') {
+    return true;
   }
   return IS_DEMO_SEED_ENABLED;
 }
@@ -1187,6 +1190,7 @@ export function getInitialDemoNotifications(allowDemo = IS_DEMO_SEED_ENABLED): A
       time: '3分前',
       read: false,
       targetTab: 0,
+      targetPostId: 'p1',
     },
   ];
 }

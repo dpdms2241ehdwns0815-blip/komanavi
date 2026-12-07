@@ -2,13 +2,19 @@
 
 import React, { useState } from 'react';
 import {
+  CIRCLE_BADGE_OPTIONS,
+  CIRCLE_BADGE_PRESETS,
   MIN_MIXED_GENDER_GROUP_MEMBERS,
+  getCircleBadgeClass,
   type CampusGroupRoom,
+  type CircleBadgeConfig,
+  type CircleBadgeTone,
   type ClubMemberRole,
 } from '@/lib/campusGroups';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
+import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { resolveKomaMemberAvatar } from '@/components/koma/komaShared';
 
 interface ClubManagerModalProps {
@@ -29,6 +35,7 @@ interface ClubManagerModalProps {
     joinApprovalRequired: boolean;
     recruitmentClosed: boolean;
     pinnedAnnouncement: string | null;
+    circleBadge: CircleBadgeConfig | null;
   }) => void;
   onUpdateCoverFile: (file: File | null) => void;
   onChangeMemberRole: (memberId: string, role: ClubMemberRole) => void;
@@ -64,6 +71,9 @@ export function ClubManagerModal({
   const [joinApprovalRequired, setJoinApprovalRequired] = useState(Boolean(room.joinApprovalRequired));
   const [recruitmentClosed, setRecruitmentClosed] = useState(Boolean(room.recruitmentClosed));
   const [pinnedAnnouncement, setPinnedAnnouncement] = useState(room.pinnedAnnouncement ?? '');
+  const [circleBadgeEnabled, setCircleBadgeEnabled] = useState(Boolean(room.circleBadge?.label));
+  const [circleBadgeLabel, setCircleBadgeLabel] = useState(room.circleBadge?.label ?? '新歓中');
+  const [circleBadgeTone, setCircleBadgeTone] = useState<CircleBadgeTone>(room.circleBadge?.tone ?? 'green');
 
   const members = room.members ?? [];
   const pendingRequests = room.pendingRequests ?? [];
@@ -72,6 +82,7 @@ export function ClubManagerModal({
     const cleanTitle = title.trim();
     const cleanDesc = description.trim();
     if (cleanTitle.length < 4 || cleanDesc.length < 8) return;
+    const cleanBadgeLabel = circleBadgeLabel.trim().slice(0, 14);
     onSaveSettings({
       title: cleanTitle,
       description: cleanDesc,
@@ -86,6 +97,7 @@ export function ClubManagerModal({
       joinApprovalRequired,
       recruitmentClosed,
       pinnedAnnouncement: pinnedAnnouncement.trim() || null,
+      circleBadge: circleBadgeEnabled && cleanBadgeLabel ? { label: cleanBadgeLabel, tone: circleBadgeTone } : null,
     });
     onClose();
   };
@@ -193,7 +205,8 @@ export function ClubManagerModal({
                     type="text"
                     value={campusSpot}
                     onChange={(e) => setCampusSpot(e.target.value)}
-                    className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px]"
+                    placeholder="場所を入力（例: 中央図書館）"
+                    className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px] placeholder:text-[#A1A1AA]"
                   />
                 </div>
                 <div className="space-y-1">
@@ -202,17 +215,18 @@ export function ClubManagerModal({
                     type="text"
                     value={targetConditionLabel}
                     onChange={(e) => setTargetConditionLabel(e.target.value)}
-                    className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px]"
+                    placeholder="例: 全学部 · 1〜4回生歓迎"
+                    className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px] placeholder:text-[#A1A1AA]"
                   />
                 </div>
               </div>
 
-              {/* Cover Image */}
+              {/* Cover Image (optional) */}
               <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[12px] font-bold text-[#111111]">代表画像（必須）</div>
+                  <div className="text-[12px] font-bold text-[#111111]">代表画像（任意）</div>
                   <div className="text-[10.5px] text-[#71717A]">
-                    {room.coverImageUrl ? '設定済み' : '代表写真を設定してください'}
+                    {room.coverImageUrl ? '設定済み' : '未設定の場合はメンバーアイコンタイルを使用'}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -232,6 +246,15 @@ export function ClubManagerModal({
                   </label>
                 </div>
               </div>
+
+              <CircleBadgePicker
+                enabled={circleBadgeEnabled}
+                onToggleEnabled={setCircleBadgeEnabled}
+                label={circleBadgeLabel}
+                onChangeLabel={setCircleBadgeLabel}
+                tone={circleBadgeTone}
+                onChangeTone={setCircleBadgeTone}
+              />
 
               {/* Capacity & Approval & Recruitment Toggles */}
               <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">

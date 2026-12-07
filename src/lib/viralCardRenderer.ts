@@ -72,7 +72,7 @@ export const KOMANAVI_UI_FONT_STACK =
   '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif';
 
 export const KOMANAVI_BRAND_SERIF_STACK =
-  '"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Sans JP", serif';
+  '"Hiragino Mincho ProN", "YuMincho", "Yu Mincho", "Noto Serif CJK JP", "Hiragino Serif", Georgia, serif';
 
 export function getLiveUiFontFamily(): string {
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -88,12 +88,6 @@ export async function ensureUiFontsReady(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
     await document.fonts.ready;
-    await Promise.allSettled([
-      document.fonts.load('400 28px "Noto Serif JP"'),
-      document.fonts.load('500 28px "Noto Serif JP"'),
-      document.fonts.load('600 28px "Noto Serif JP"'),
-      document.fonts.load('700 28px "Noto Serif JP"'),
-    ]);
   } catch {
     // Fallback gracefully to system UI font
   }
@@ -457,6 +451,67 @@ export function drawRoundedRect(
   ctx.arcTo(x, y + h, x, y, radius);
   ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
+}
+
+/** Paints a pastel + crayon paper grain & hatching texture inside a rounded canvas cell. */
+export function drawCanvasPastelCrayonCell(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+  baseColor: string
+): void {
+  ctx.save();
+  ctx.fillStyle = baseColor;
+  drawRoundedRect(ctx, x, y, w, h, radius);
+  ctx.fill();
+
+  ctx.clip();
+
+  // Soft pastel highlight & bottom depth
+  const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
+  grad.addColorStop(1, 'rgba(24, 24, 27, 0.055)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+
+  // Diagonal crayon stroke hatching (white highlights + subtle ink grain)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = Math.max(1.4, w * 0.014);
+  for (let d = -h; d < w + h; d += 11) {
+    ctx.beginPath();
+    ctx.moveTo(x + d, y);
+    ctx.lineTo(x + d - h * 0.45, y + h);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(17, 17, 17, 0.032)';
+  ctx.lineWidth = Math.max(1, w * 0.01);
+  for (let d = -h; d < w + h; d += 15) {
+    ctx.beginPath();
+    ctx.moveTo(x + d, y + h);
+    ctx.lineTo(x + d - h * 0.35, y);
+    ctx.stroke();
+  }
+
+  // Deterministic tactile paper speckles inside cell
+  ctx.fillStyle = 'rgba(24, 24, 27, 0.045)';
+  const count = Math.min(28, Math.max(10, Math.round((w * h) / 650)));
+  for (let i = 0; i < count; i++) {
+    const px = x + ((i * 37 + Math.round(x)) % Math.max(1, Math.floor(w)));
+    const py = y + ((i * 53 + Math.round(y)) % Math.max(1, Math.floor(h)));
+    ctx.fillRect(px, py, 1.4, 1.4);
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(24, 24, 27, 0.12)';
+  ctx.lineWidth = 1.6;
+  drawRoundedRect(ctx, x + 0.8, y + 0.8, w - 1.6, h - 1.6, Math.max(1, radius - 0.8));
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function fitTextWithEllipsis(
@@ -1824,9 +1879,7 @@ function drawViralCardToCanvas(
         // Rank badge (#1, #2, #3)
         const rankSize = Math.min(54, Math.round(rowH * 0.56));
         const rankY = rowY + Math.round((rowH - rankSize) / 2);
-        ctx.fillStyle = accent.bg;
-        drawRoundedRect(ctx, innerX + 16, rankY, rankSize, rankSize, 14);
-        ctx.fill();
+        drawCanvasPastelCrayonCell(ctx, innerX + 16, rankY, rankSize, rankSize, 14, accent.bg);
         ctx.fillStyle = accent.ink;
         ctx.font = `700 24px ${uiFont}`;
         ctx.textAlign = 'center';

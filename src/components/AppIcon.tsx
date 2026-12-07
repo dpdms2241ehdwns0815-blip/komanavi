@@ -508,4 +508,5 @@ export const KOMA_PURPOSE_ICON_MAP: Record<string, AppIconName> = {
   '試験・レポート': 'book',
   '就活・ES相談': 'briefcase',
   '趣味・サークル': 'target',
+  '交流': 'users',
 };

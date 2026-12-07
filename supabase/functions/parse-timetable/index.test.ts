@@ -43,8 +43,10 @@ Deno.test('server OCR requires an authenticated quota reservation before calling
       body: JSON.stringify({ imageDataUrl: 'data:image/png;base64,AAAA', userKey: 'untrusted-client-id' }),
     }));
 
-    assertEqual((await send('test-anon-key')).status, 401);
+    assertEqual((await send('invalid-token')).status, 401);
     assertEqual(quotaUser, undefined);
+    assertEqual((await send('test-anon-key')).status, 429);
+    assertEqual(quotaUser?.startsWith('anon_ip:'), true);
     assertEqual((await send('test-user-token')).status, 429);
     assertEqual(quotaUser, userId);
     quotaStatus = 503;

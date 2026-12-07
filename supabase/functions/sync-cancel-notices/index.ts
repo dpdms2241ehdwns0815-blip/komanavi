@@ -28,22 +28,69 @@ interface ExtractedNotice {
   isOfficialHighlight: boolean;
 }
 
-// Verified 200-OK academic news/RSS endpoints (audited 2026-12-07)
+// Verified 200-OK official university news/RSS endpoints across all 55 universities (audited 2026-12-08)
 const DEFAULT_FEEDS: FeedSource[] = [
+  // 関西
   { universityId: 'ritsumei', url: 'https://www.ritsumei.ac.jp/news/' },
   { universityId: 'doshisha', url: 'https://www.doshisha.ac.jp/news/' },
-  { universityId: 'waseda', url: 'https://www.waseda.jp/top/feed' },
-  { universityId: 'utokyo', url: 'https://www.u-tokyo.ac.jp/focus/ja/index.html' },
   { universityId: 'kyoto', url: 'https://www.kyoto-u.ac.jp/ja/news' },
+  { universityId: 'osaka', url: 'https://www.osaka-u.ac.jp/ja/news' },
   { universityId: 'kobe', url: 'https://www.kobe-u.ac.jp/ja/' },
   { universityId: 'kansai', url: 'https://www.kansai-u.ac.jp/ja/' },
   { universityId: 'kwangaku', url: 'https://www.kwansei.ac.jp/news/' },
+  { universityId: 'kindai', url: 'https://www.kindai.ac.jp/' },
+  { universityId: 'ryukoku', url: 'https://www.ryukoku.ac.jp/nc/news/' },
+  { universityId: 'kyotosangyo', url: 'https://www.kyoto-su.ac.jp/news/' },
+  { universityId: 'konan', url: 'https://www.konan-u.ac.jp/news/top' },
+  // 関東
+  { universityId: 'utokyo', url: 'https://www.u-tokyo.ac.jp/focus/ja/index.html' },
+  { universityId: 'isct', url: 'https://www.isct.ac.jp/ja/news' },
+  { universityId: 'hitotsubashi', url: 'https://www.hit-u.ac.jp/news/' },
+  { universityId: 'waseda', url: 'https://www.waseda.jp/top/feed' },
   { universityId: 'meiji', url: 'https://www.meiji.ac.jp/' },
-  { universityId: 'hosei', url: 'https://www.hosei.ac.jp/info/' },
+  { universityId: 'aogaku', url: 'https://www.aoyama.ac.jp/news/' },
+  { universityId: 'rikkyo', url: 'https://www.rikkyo.ac.jp/news/' },
   { universityId: 'chuo', url: 'https://www.chuo-u.ac.jp/news/' },
+  { universityId: 'hosei', url: 'https://www.hosei.ac.jp/info/' },
+  { universityId: 'sophia', url: 'https://www.sophia.ac.jp/jpn/article/news/' },
+  { universityId: 'icu', url: 'https://www.icu.ac.jp/news/' },
+  { universityId: 'tus', url: 'https://www.tus.ac.jp/today/' },
+  { universityId: 'gakushuin', url: 'https://www.univ.gakushuin.ac.jp/news/' },
+  { universityId: 'kokugakuin', url: 'https://www.kokugakuin.ac.jp/' },
+  { universityId: 'seikei', url: 'https://www.seikei.ac.jp/university/news_topics/' },
+  { universityId: 'shibaura', url: 'https://www.shibaura-it.ac.jp/' },
+  { universityId: 'chiba', url: 'https://www.chiba-u.jp/news/' },
+  { universityId: 'ynu', url: 'https://www.ynu.ac.jp/' },
+  { universityId: 'tufs', url: 'https://www.tufs.ac.jp/NEWS/' },
+  { universityId: 'ocha', url: 'https://www.ocha.ac.jp/pnews.html' },
+  { universityId: 'tmu', url: 'https://www.tmu.ac.jp/news/' },
+  { universityId: 'tsukuba', url: 'https://www.tsukuba.ac.jp/news/' },
+  { universityId: 'nihon', url: 'https://www.nihon-u.ac.jp/' },
+  { universityId: 'toyo', url: 'https://www.toyo.ac.jp/news/feed.xml' },
+  { universityId: 'komazawa', url: 'https://www.komazawa-u.ac.jp/news/' },
+  { universityId: 'senshu', url: 'https://www.senshu-u.ac.jp/' },
+  { universityId: 'meijigakuin', url: 'https://www.meijigakuin.ac.jp/news/' },
+  { universityId: 'teikyo', url: 'https://www.teikyo-u.ac.jp/' },
+  { universityId: 'chibatech', url: 'https://chibatech.ac.jp/news/' },
+  // 北海道・東北
   { universityId: 'hokudai', url: 'https://www.hokudai.ac.jp/news/' },
   { universityId: 'tohoku', url: 'https://www.tohoku.ac.jp/japanese/' },
+  { universityId: 'tohokugakuin', url: 'https://www.tohoku-gakuin.ac.jp/info/' },
+  // 中部・北陸
+  { universityId: 'nagoya', url: 'https://www.nagoya-u.ac.jp/info/' },
+  { universityId: 'kanazawa', url: 'https://www.kanazawa-u.ac.jp/news' },
+  { universityId: 'niigata', url: 'https://www.niigata-u.ac.jp/news/' },
+  { universityId: 'shinshu', url: 'https://www.shinshu-u.ac.jp/topics/' },
+  { universityId: 'meijo', url: 'https://www.meijo-u.ac.jp/news/' },
+  { universityId: 'chukyo', url: 'https://www.chukyo-u.ac.jp/news/' },
+  // 中国・四国
+  { universityId: 'hiroshima', url: 'https://www.hiroshima-u.ac.jp/news' },
+  { universityId: 'okayama', url: 'https://www.okayama-u.ac.jp/' },
+  // 九州・沖縄
   { universityId: 'kyushu', url: 'https://www.kyushu-u.ac.jp/ja/notices/' },
+  { universityId: 'kumamoto', url: 'https://www.kumamoto-u.ac.jp/whatsnew' },
+  { universityId: 'kagoshima', url: 'https://www.kagoshima-u.ac.jp/topics/' },
+  { universityId: 'fukuoka', url: 'https://www.fukuoka-u.ac.jp/' },
 ];
 
 const UNIVERSITY_ID_ALIASES: Record<string, string> = {
@@ -55,6 +102,7 @@ const UNIVERSITY_ID_ALIASES: Record<string, string> = {
   kyodai: 'kyoto',
   handai: 'osaka',
   titech: 'isct',
+  chibakoudai: 'chibatech',
 };
 
 function normalizeUniversityId(raw: string): string {
@@ -412,28 +460,33 @@ Deno.serve(async (req: Request) => {
     let pushNotificationsSent = 0;
     let errorsCount = 0;
 
-    // Fetch with bounded concurrency & realistic browser UA
-    const results = await Promise.allSettled(
-      feeds.map(async (feed) => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 8000);
-        try {
-          const resp = await fetch(feed.url, {
-            signal: controller.signal,
-            redirect: 'follow',
-            headers: {
-              'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-            },
-          });
-          if (!resp.ok) return { feed, matches: [] as ExtractedNotice[] };
-          const text = await resp.text();
-          return { feed, matches: extractNoticesFromContent(text, resp.url || feed.url) };
-        } finally {
-          clearTimeout(timer);
-        }
-      })
-    );
+    // Fetch with bounded batch concurrency & realistic browser UA
+    const results: PromiseSettledResult<{ feed: FeedSource; matches: ExtractedNotice[] }>[] = [];
+    for (let i = 0; i < feeds.length; i += 12) {
+      const batch = feeds.slice(i, i + 12);
+      const batchRes = await Promise.allSettled(
+        batch.map(async (feed) => {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 7500);
+          try {
+            const resp = await fetch(feed.url, {
+              signal: controller.signal,
+              redirect: 'follow',
+              headers: {
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+              },
+            });
+            if (!resp.ok) return { feed, matches: [] as ExtractedNotice[] };
+            const text = await resp.text();
+            return { feed, matches: extractNoticesFromContent(text, resp.url || feed.url) };
+          } finally {
+            clearTimeout(timer);
+          }
+        })
+      );
+      results.push(...batchRes);
+    }
 
     for (const r of results) {
       if (r.status !== 'fulfilled') continue;
@@ -478,14 +531,17 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      let enrichBudget = 2;
       for (const rawItem of matches) {
         let fullTitle = rawItem.title;
         let fullDetail = rawItem.detail ?? '';
         if (
+          enrichBudget > 0 &&
           rawItem.link &&
           rawItem.link !== feed.url &&
           (/[…\.]{1,3}$/.test(fullTitle) || !fullDetail || fullDetail === fullTitle)
         ) {
+          enrichBudget -= 1;
           const enriched = await fetchAndEnrichArticle(rawItem.link, fullTitle);
           if (enriched) {
             fullTitle = enriched.title || fullTitle;

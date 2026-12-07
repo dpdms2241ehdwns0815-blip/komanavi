@@ -1,5 +1,4 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { extractTimetableWithByokVision } from '@/lib/aiClient';
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { ByokAiProvider, CourseCategory, TimetableCourse } from '@/types/komanavi';
@@ -264,7 +263,8 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1280): Pro
     reader.readAsDataURL(file);
   });
 
-  if (!rawUrl.startsWith('data:image/')) return rawUrl;
+  if (!rawUrl) return '';
+  const normalizedRawUrl = rawUrl.replace(/^data:image\/jpg;/i, 'data:image/jpeg;');
 
   return new Promise<string>((resolve) => {
     const img = new Image();
@@ -277,25 +277,26 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1280): Pro
       canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        resolve(rawUrl);
+        resolve(/^data:image\/(?:jpeg|png|webp);base64,/i.test(normalizedRawUrl) ? normalizedRawUrl : '');
         return;
       }
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
-      const out = encodeCanvasOptimizedDataUrl(canvas, 0.82);
+      const out = encodeCanvasOptimizedDataUrl(canvas, 0.84);
       recordPreprocessPerf(preprocessStartMs, w, h, out);
       canvas.width = 0;
       canvas.height = 0;
       resolve(out);
     };
-    img.onerror = () => resolve(rawUrl);
-    img.src = rawUrl;
+    img.onerror = () => resolve(/^data:image\/(?:jpeg|png|webp);base64,/i.test(normalizedRawUrl) ? normalizedRawUrl : '');
+    img.src = normalizedRawUrl;
   });
 }
 
 /**
- * Extracts raw text from PDF on-device using pdfjs-dist (up to maxPages).
+ * Extracts raw text from PDF on-device using pdfjs-dist (up to maxPages),
+ * preserving visual line breaks via Y-baseline shifts and `hasEOL`.
  */
 export async function extractTextFromPdfFile(file: File, maxPagesLimit = 8): Promise<string> {
   const pdfjsLib = await import('pdfjs-dist');
@@ -310,20 +311,40 @@ export async function extractTextFromPdfFile(file: File, maxPagesLimit = 8): Pro
   for (let p = 1; p <= maxPages; p++) {
     const page = await pdf.getPage(p);
     const content = await page.getTextContent();
-    const lines = content.items
-      .map((item) => ('str' in item ? item.str : ''))
-      .filter(Boolean)
-      .join(' ');
-    pages.push(`[p.${p}] ${lines}`);
+    const pageLines: string[] = [];
+    let currentLine: string[] = [];
+    let lastY: number | null = null;
+    for (const item of content.items) {
+      if (!('str' in item)) continue;
+      const str = String(item.str ?? '').trim();
+      const y = Array.isArray((item as { transform?: unknown }).transform)
+        ? Number((item as { transform: number[] }).transform[5])
+        : null;
+      if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+        if (currentLine.length > 0) {
+          pageLines.push(currentLine.join(' '));
+          currentLine = [];
+        }
+      }
+      if (str) currentLine.push(str);
+      if (y !== null) lastY = y;
+      if ('hasEOL' in item && item.hasEOL && currentLine.length > 0) {
+        pageLines.push(currentLine.join(' '));
+        currentLine = [];
+      }
+    }
+    if (currentLine.length > 0) pageLines.push(currentLine.join(' '));
+    pages.push(`[p.${p}]\n${pageLines.join('\n')}`);
   }
   return pages.join('\n');
 }
 
 /**
- * Renders the first page of a scanned/table PDF into a compact 1080px JPEG data URL for Vision AI.
+ * Renders the first page of a scanned/table PDF into a crisp white-backed JPEG data URL for Vision AI.
  */
 export async function renderPdfFirstPageToDataUrl(file: File): Promise<string | null> {
   if (typeof window === 'undefined') return null;
+  const preprocessStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   try {
     const pdfjsLib = await import('pdfjs-dist');
     pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
@@ -332,17 +353,23 @@ export async function renderPdfFirstPageToDataUrl(file: File): Promise<string | 
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
     const page = await pdf.getPage(1);
     const baseVp = page.getViewport({ scale: 1 });
-    const scale = Math.min(1.8, 1120 / Math.max(baseVp.width, baseVp.height));
+    const scale = Math.min(2.2, 1440 / Math.max(1, baseVp.width, baseVp.height));
     const viewport = page.getViewport({ scale });
 
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(viewport.width);
-    canvas.height = Math.round(viewport.height);
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-    return canvas.toDataURL('image/jpeg', 0.82);
+    const out = canvas.toDataURL('image/jpeg', 0.86);
+    recordPreprocessPerf(preprocessStartMs, canvas.width, canvas.height, out);
+    canvas.width = 0;
+    canvas.height = 0;
+    return out;
   } catch {
     return null;
   }
@@ -429,7 +456,7 @@ export interface TimetableVisionPerf {
 export async function extractTimetableFromDataUrl(
   imageDataUrl: string,
   byok?: { provider: ByokAiProvider; apiKey: string },
-  options?: { sample?: boolean }
+  options?: { sample?: boolean; userEmail?: string }
 ): Promise<{
   courses: ParsedCourseDraft[];
   source: 'user-byok-vision' | 'app-vision' | 'sample-vision' | 'failed';
@@ -466,28 +493,20 @@ export async function extractTimetableFromDataUrl(
   }
 
   let capturedError: string | null = null;
-
-  if (byok?.apiKey?.trim()) {
-    const result = await extractTimetableWithByokVision({
-      provider: byok.provider,
-      apiKey: byok.apiKey,
-      imageDataUrl,
-    });
-    if (result.ok) {
-      return {
-        courses: result.courses,
-        source: 'user-byok-vision',
-        perf: buildPerf(result.model, result.courses.length),
-      };
-    }
-    return { courses: [], source: 'failed', error: result.error, perf: buildPerf(byok.provider, 0) };
-  }
+  // Timetable OCR always routes through the Application Built-in API (never personal BYOK keys).
+  void byok;
 
   const client = supabase;
   if (isSupabaseConfigured && client) {
     try {
-      const { data, error } = await withRequestTimeout(22_000, (signal) =>
-        client.functions.invoke('parse-timetable', { body: { imageDataUrl }, signal }));
+      const { data, error } = await withRequestTimeout(35_000, (signal) =>
+        client.functions.invoke('parse-timetable', {
+          body: {
+            imageDataUrl,
+            ...(options?.userEmail ? { userEmail: options.userEmail } : {}),
+          },
+          signal,
+        }));
       if (!error && data?.ok && Array.isArray(data?.courses) && data.courses.length > 0) {
         const list = data.courses as ParsedCourseDraft[];
         return {
@@ -496,7 +515,14 @@ export async function extractTimetableFromDataUrl(
           perf: buildPerf(String(data.model ?? 'edge:parse-timetable'), list.length),
         };
       }
-      const response = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : data;
+      let response: Record<string, unknown> | null = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+      if (error instanceof FunctionsHttpError) {
+        const ctx = error.context as { clone?: () => { json: () => Promise<unknown> }; json?: () => Promise<unknown> } | undefined;
+        const target = ctx && typeof ctx.clone === 'function' ? ctx.clone() : ctx;
+        if (target && typeof target.json === 'function') {
+          response = (await target.json().catch(() => null)) as Record<string, unknown> | null;
+        }
+      }
       if (typeof response?.error === 'string' && response.error.trim()) {
         capturedError = response.error;
       } else if (error) {

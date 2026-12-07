@@ -113,17 +113,22 @@ export function KomaPhotoAvatar({
   name?: string;
   sizeClass?: string;
 }) {
+  const [customFailed, setCustomFailed] = React.useState(false);
+  React.useEffect(() => {
+    setCustomFailed(false);
+  }, [photo?.customUrl]);
   const style = SCENE_STYLES[photo?.scene ?? 'campus_coffee'] ?? SCENE_STYLES.campus_coffee;
 
-  if (photo?.customUrl) {
+  if (photo?.customUrl && !customFailed) {
     return (
-      <div className={`${sizeClass} relative rounded-full overflow-hidden border border-line-subtle shrink-0 bg-surface-card komanavi-white-surface-dark`}>
+      <div className={`${sizeClass} relative rounded-full overflow-hidden ring-1 ring-[#E4E4E7] shrink-0 bg-surface-card komanavi-white-surface-dark`}>
         <Image
           src={photo.customUrl}
           alt={name ? `${name}のプロフィール写真` : 'プロフィール写真'}
           fill
           sizes="48px"
           className="object-cover select-none"
+          onError={() => setCustomFailed(true)}
         />
       </div>
     );

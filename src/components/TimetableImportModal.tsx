@@ -57,6 +57,7 @@ function getCurrentTranslateY(el: HTMLElement): number {
 
 interface TimetableImportModalProps {
   uni?: UniversityName;
+  userEmail?: string;
   activePlan: PlanCode;
   byokAiProvider?: ByokAiProvider;
   byokApiKey?: string;
@@ -95,6 +96,7 @@ function draftsToExtractedSlots(drafts: ParsedCourseDraft[]): ExtractedTimetable
 
 export function TimetableImportModal({
   uni = '立命館大学',
+  userEmail,
   activePlan,
   byokAiProvider = 'gemini',
   byokApiKey = '',
@@ -173,6 +175,20 @@ export function TimetableImportModal({
   const [saving, setSaving] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dotFrameIdx, setDotFrameIdx] = useState(0);
+
+  useEffect(() => {
+    if (!busy) {
+      setDotFrameIdx(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setDotFrameIdx((prev) => (prev + 1) % 4);
+    }, 320);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+
+  const busyDots = ['.', '..', '...', '..'][dotFrameIdx] ?? '...';
 
   const clearPendingAnimations = useCallback(() => {
     if (rafRef.current !== null) {
@@ -775,7 +791,7 @@ export function TimetableImportModal({
           );
         } else {
           const pageImg = await renderPdfFirstPageToDataUrl(file);
-          const vis = await extractTimetableFromDataUrl(pageImg ?? '', byokOpt);
+          const vis = await extractTimetableFromDataUrl(pageImg ?? '', byokOpt, { userEmail });
           if (vis.courses.length > 0) {
             await runMatchingPipeline(
               vis.courses,
@@ -783,15 +799,15 @@ export function TimetableImportModal({
               { startedAtMs, visionPerf: vis.perf, preloadedCatalog: catRes }
             );
           } else {
-            setTab('text');
+            if (text.trim().length > 0) setTab('text');
             setStatusNote(vis.error ?? 'PDFから講義を検出できませんでした。文字列貼付をお試しください。');
           }
         }
       } else {
-        const visionPromise = compressImageFileToDataUrl(file)
+        const visionPromise = compressImageFileToDataUrl(file, 1600)
           .catch(() => '')
           .then((dataUrl) =>
-            extractTimetableFromDataUrl(dataUrl, byokOpt)
+            extractTimetableFromDataUrl(dataUrl, byokOpt, { userEmail })
           );
         const [res, catRes] = await Promise.all([visionPromise, catalogPromise]);
         await runMatchingPipeline(
@@ -971,10 +987,10 @@ export function TimetableImportModal({
           onMouseMove={handleBodyMouseMove}
           onMouseUp={finishBodyDrag}
           onMouseLeave={finishBodyDrag}
-          className={`relative w-full max-w-[430px] bg-[#FFFFFF] border-[#E4E4E7] flex flex-col ${
+          className={`relative w-full bg-[#FFFFFF] border-[#E4E4E7] flex flex-col ${
             sheetState === 'fullscreen'
-              ? 'h-[100dvh] max-h-full rounded-none border-0 pt-[env(safe-area-inset-top)]'
-              : 'h-[84dvh] max-h-[85%] rounded-t-2xl border border-b-0'
+              ? 'max-w-full h-full max-h-full rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+              : 'max-w-[430px] h-[84dvh] max-h-[85%] rounded-t-2xl border border-b-0'
           } ${hasSheetInteracted ? '' : 'anim-up'}`}
         >
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
@@ -1056,16 +1072,24 @@ export function TimetableImportModal({
             >
               {tab === 'file' ? (
                 <div className="space-y-2.5">
-                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "block"} p-4 rounded-2xl border border-dashed border-[#18181B]/30 bg-[#FAFAFA] hover:border-[#111111] cursor-pointer text-center space-y-1.5`}>
+                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "block"} p-4 rounded-2xl border border-dashed border-[#18181B]/30 bg-[#FAFAFA] hover:border-[#111111] cursor-pointer text-center space-y-1.5 ${busy ? 'pointer-events-none opacity-85' : ''}`}>
                     <div className="text-[12.5px] font-bold text-[#111111]">
-                      {busy ? 'AI解析・シラバス照合中...' : '時間割スクショ・登録画面PDFを選択'}
+                      {busy ? (
+                        <span className="inline-flex items-center justify-center">
+                          <span>AI解析・シラバス照合中</span>
+                          <span aria-hidden="true" className="inline-block w-[1.2em] text-left font-mono">{busyDots}</span>
+                        </span>
+                      ) : (
+                        '時間割スクショ・登録画面PDFを選択'
+                      )}
                     </div>
                     <div className="text-[10.5px] text-[#71717A]">
                       JPG / PNG / PDF対応 · EXIF自動補正・最大1600px最適化 · 端末外に公開保存されません
                     </div>
                     <input
                       type="file"
-                      accept=".pdf,image/png,image/jpeg,image/webp"
+                      accept="image/*,.pdf,application/pdf"
+                      disabled={busy}
                       className="hidden"
                       onChange={handleFileUpload}
                     />
@@ -1106,8 +1130,15 @@ export function TimetableImportModal({
                       {statusNote && <p role="status" className="text-sm">{statusNote}</p>}
                       <div className="flex items-center justify-end gap-3">
                         <button type="button" data-tutorial-sample-back disabled={busy} onClick={() => setSamplePreviewOpen(false)} className="min-h-11 px-3 text-sm">閉じる</button>
-                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-h-11 rounded-full bg-[#111111] px-5 text-sm font-bold text-white">
-                          {busy ? '読み取り中…' : '読み取る'}
+                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-h-11 rounded-full bg-[#111111] px-5 text-sm font-bold text-white inline-flex items-center justify-center">
+                          {busy ? (
+                            <>
+                              <span>読み取り中</span>
+                              <span aria-hidden="true" className="inline-block w-[1.2em] text-left font-mono">{busyDots}</span>
+                            </>
+                          ) : (
+                            '読み取る'
+                          )}
                         </button>
                       </div>
                       </div>
@@ -1192,13 +1223,13 @@ export function TimetableImportModal({
                       )}
                     </div>
                     <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-                      <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46]">
+                      <span className="crayon-green-badge px-2 py-0.5 rounded-full">
                         自動連携 {summary.matchedCount}件
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E]">
+                      <span className="crayon-yellow-badge px-2 py-0.5 rounded-full">
                         要確認 {summary.confirmCount}件
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B]">
+                      <span className="crayon-neutral-badge px-2 py-0.5 rounded-full">
                         未一致 {summary.unmatchedCount}件
                       </span>
                     </div>
@@ -1253,10 +1284,10 @@ export function TimetableImportModal({
                                 <span
                                   className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
                                     it.status === 'matched'
-                                      ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                      ? 'crayon-green-badge'
                                       : it.status === 'needs_confirmation'
-                                        ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
-                                        : 'bg-[#F4F4F5] text-[#52525B] border border-[#E4E4E7]'
+                                        ? 'crayon-yellow-badge'
+                                        : 'crayon-neutral-badge'
                                   }`}
                                 >
                                   {it.status === 'matched'
@@ -1392,7 +1423,11 @@ export function TimetableImportModal({
                                 一致するシラバスが見つかりませんでした。下の編集欄でそのまま登録できます。
                               </div>
                             ) : (
-                              <div className="space-y-1 max-h-[150px] overflow-y-auto no-scrollbar">
+                              <div
+                                className={`space-y-1 ${
+                                  sheetState === 'fullscreen' ? 'max-h-[360px]' : 'max-h-[150px]'
+                                } overflow-y-auto no-scrollbar`}
+                              >
                                 {inlineSearchResults.map((cand, sIdx) => (
                                   <button
                                     key={`quick-${cand.courseCode}-${sIdx}`}

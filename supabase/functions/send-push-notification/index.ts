@@ -99,6 +99,30 @@ async function getFcmV1AccessToken(sa: FirebaseServiceAccount): Promise<string> 
   return cachedToken.accessToken;
 }
 
+type PushKind =
+  | 'asiato'
+  | 'dm'
+  | 'koma_dm'
+  | 'group_chat'
+  | 'talk_request'
+  | 'koma_match'
+  | 'first_period'
+  | 'cancel_notice'
+  | 'transit_notice';
+
+function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = { kind };
+  if (!raw || typeof raw !== 'object') return out;
+  const allowedKeys = new Set(['type', 'targetTab', 'roomId', 'threadId', 'groupId', 'profileId']);
+  for (const [k, v] of Object.entries(raw)) {
+    if (!allowedKeys.has(k) || v === null || v === undefined) continue;
+    const str = String(v).trim().slice(0, 120);
+    if (str) out[k] = str;
+  }
+  if (!out.type) out.type = kind;
+  return out;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: BASE_CORS_HEADERS });
   if (req.method !== 'POST') {
@@ -113,15 +137,17 @@ Deno.serve(async (req) => {
   try {
     const body = (await req.json().catch(() => ({}))) as {
       targetUserId?: string;
-      kind?: 'asiato' | 'dm' | 'first_period' | 'cancel_notice' | 'transit_notice';
+      kind?: PushKind;
       title?: string;
       message?: string;
+      data?: Record<string, unknown>;
     };
 
     const targetUserId = (body.targetUserId ?? '').trim();
-    const kind = body.kind ?? 'dm';
+    const kind: PushKind = body.kind ?? 'dm';
     const title = (body.title ?? 'コマナビ').trim().slice(0, 120);
     const message = (body.message ?? '').trim().slice(0, 500);
+    const fcmData = sanitizePushData(kind, body.data);
 
     if (!targetUserId || !message) {
       return jsonResponse({ ok: false, error: 'targetUserId と message は必須です。' }, 400);
@@ -145,7 +171,15 @@ Deno.serve(async (req) => {
     const eligible = (tokens ?? []).filter((row) => {
       if (kind === 'asiato') return Boolean(row.asiato_enabled);
       if (kind === 'first_period') return Boolean(row.first_period_enabled);
-      if (kind === 'dm') return row.dm_enabled !== false;
+      if (
+        kind === 'dm' ||
+        kind === 'koma_dm' ||
+        kind === 'group_chat' ||
+        kind === 'talk_request' ||
+        kind === 'koma_match'
+      ) {
+        return row.dm_enabled !== false;
+      }
       return true;
     });
 
@@ -176,8 +210,11 @@ Deno.serve(async (req) => {
               message: {
                 token: item.token,
                 notification: { title, body: message },
-                data: { kind },
-                android: { priority: 'high' },
+                data: fcmData,
+                android: {
+                  priority: 'high',
+                  notification: { channel_id: 'komanavi_default' },
+                },
                 apns: { payload: { aps: { sound: 'default' } } },
               },
             }),
@@ -206,7 +243,7 @@ Deno.serve(async (req) => {
             body: JSON.stringify({
               to: item.token,
               notification: { title, body: message },
-              data: { kind },
+              data: fcmData,
             }),
           });
           if (res.ok) {

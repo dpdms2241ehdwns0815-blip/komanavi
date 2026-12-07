@@ -4,4 +4,5 @@
     <string name="title_activity_main">コマナビ</string>
     <string name="package_name">jp.komanavi.app</string>
     <string name="custom_url_scheme">jp.komanavi.app</string>
+    <string name="timetable_widget_description">今日の時間割と次の授業・教室をホーム画面に表示します</string>
 </resources>

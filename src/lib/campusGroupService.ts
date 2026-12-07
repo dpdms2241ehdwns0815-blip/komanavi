@@ -1,6 +1,7 @@
-import type { CampusGroupRoom, CampusOpenChatMessage } from '@/lib/campusGroups';
+import { mergeClubExtras, type CampusGroupRoom, type CampusOpenChatMessage, type ClubExtrasData } from '@/lib/campusGroups';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
+import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
@@ -38,6 +39,7 @@ type GroupRow = {
   auto_archive_at: string;
   created_at: string;
   last_message?: LastMessageRow | null;
+  extras?: ClubExtrasData | null;
 };
 
 const japanTime = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
@@ -60,32 +62,37 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
   const { data, error } = await withRequestTimeout(12_000, (signal) =>
     client.rpc('list_campus_groups', { p_group_id: groupId ?? null }).abortSignal(signal), cancellation);
   if (error) throw error;
-  return ((data ?? []) as GroupRow[]).map((row): CampusGroupRoom => ({
-    id: row.id,
-    universityName,
-    category: row.category,
-    title: row.title,
-    description: row.description,
-    campusSpot: row.campus_spot,
-    scheduleLabel: row.schedule_label,
-    genderPolicy: row.gender_policy,
-    minMembers: row.min_members,
-    maxMembers: row.max_members,
-    isUnlimited: row.max_members === 0,
-    coverImageUrl: row.cover_image_url ?? null,
-    memberNames: row.member_names,
-    hostName: row.host_name,
-    hostTrustTemp: row.host_score,
-    joined: row.joined,
-    isHost: row.host_user_id === viewerId,
-    autoArchiveAt: row.auto_archive_at,
-    autoArchiveHours: 48,
-    safetyCheckedIn: row.checked_in,
-    ratedByMe: row.rated_by_me,
-    archived: row.is_archived,
-    messages: row.last_message ? [mapMessageRow(row.last_message, viewerId)] : [],
-    createdAt: row.created_at,
-  }));
+  return ((data ?? []) as GroupRow[]).map((row): CampusGroupRoom =>
+    mergeClubExtras(
+      {
+        id: row.id,
+        universityName,
+        category: row.category,
+        title: row.title,
+        description: row.description,
+        campusSpot: row.campus_spot,
+        scheduleLabel: row.schedule_label,
+        genderPolicy: row.gender_policy,
+        minMembers: row.min_members,
+        maxMembers: row.max_members,
+        isUnlimited: row.max_members === 0,
+        coverImageUrl: row.cover_image_url ?? null,
+        memberNames: row.member_names,
+        hostName: row.host_name,
+        hostTrustTemp: row.host_score,
+        joined: row.joined,
+        isHost: row.host_user_id === viewerId,
+        autoArchiveAt: row.auto_archive_at,
+        autoArchiveHours: row.extras?.isPersistentClub === false ? 48 : 0,
+        safetyCheckedIn: row.checked_in,
+        ratedByMe: row.rated_by_me,
+        archived: row.is_archived,
+        messages: row.last_message ? [mapMessageRow(row.last_message, viewerId)] : [],
+        createdAt: row.created_at,
+      },
+      row.extras ?? null
+    )
+  );
 }
 
 export async function fetchCampusGroupMessages(groupId: string, userId: string, cancellation: AbortSignal) {
@@ -99,9 +106,9 @@ export async function fetchCampusGroupMessages(groupId: string, userId: string, 
   return (data ?? []).reverse().map((row): CampusOpenChatMessage => mapMessageRow(row as LastMessageRow, userId));
 }
 
-type GroupAction = 'create' | 'join' | 'leave' | 'send' | 'check_in' | 'rate' | 'update_cover';
+type GroupAction = 'create' | 'join' | 'leave' | 'send' | 'check_in' | 'rate' | 'update_cover' | 'update_extras' | 'archive';
 
-export async function updateCampusGroup(action: GroupAction, groupId: string, input: Record<string, string | number> = {}) {
+export async function updateCampusGroup(action: GroupAction, groupId: string, input: Record<string, unknown> = {}) {
   const client = supabase;
   if (!client) throw new Error('GROUP_AUTH_REQUIRED');
   const { error } = await withRequestTimeout(15_000, (signal) => client.rpc('mutate_campus_group', {
@@ -110,6 +117,13 @@ export async function updateCampusGroup(action: GroupAction, groupId: string, in
     p_input: input,
   }).abortSignal(signal));
   if (error) throw error;
+  if (action === 'send') {
+    void dispatchSocialPushEvent({
+      eventType: 'group_chat',
+      groupId,
+      previewText: typeof input.body === 'string' ? input.body : undefined,
+    });
+  }
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {

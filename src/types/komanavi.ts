@@ -85,6 +85,9 @@ export interface AppNotificationItem {
   time: string;
   read: boolean;
   targetTab?: number;
+  targetPostId?: string;
+  targetThreadId?: string;
+  targetGroupId?: string;
   komaAction?: 'likes' | 'asiato' | 'messages' | 'requests' | 'profile';
   komaProfileId?: string;
 }
@@ -232,6 +235,12 @@ export interface ChatMessage {
 }
 
 export type OfficialVerificationTier = 'official_verified' | 'unverified_summary' | 'club_certified';
+export type CircleBadgeTone = 'blue' | 'yellow' | 'green' | 'pink' | 'purple' | 'amber' | 'neutral';
+
+export interface CircleBadgeConfig {
+  label: string;
+  tone: CircleBadgeTone;
+}
 
 export interface DmThread {
   id: string;
@@ -243,6 +252,7 @@ export interface DmThread {
   time: string;
   officialTier?: OfficialVerificationTier;
   officialRole?: string;
+  circleBadge?: CircleBadgeConfig | null;
   messages: ChatMessage[];
 }
 
@@ -360,6 +370,7 @@ export interface KomaMessage {
 
 export interface KomaThread {
   id: string;
+  clientTempId?: string;
   profileId: string;
   name: string;
   sub: string;

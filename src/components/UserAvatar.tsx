@@ -12,16 +12,18 @@ interface UserAvatarProps {
 
 export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' }: UserAvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [customFailed, setCustomFailed] = useState(false);
   const safeIdx = ((doodleIdx % 35) + 35) % 35;
   const doodle = DOODLE_LIST[safeIdx];
 
   useEffect(() => {
     setImgFailed(false);
+    setCustomFailed(false);
   }, [doodle.no, customPhotoUrl]);
 
-  if (customPhotoUrl) {
+  if (customPhotoUrl && !customFailed) {
     return (
-      <div className={`${sizeClass} aspect-square rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark shrink-0`}>
+      <div className={`${sizeClass} aspect-square rounded-full ring-1 ring-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark shrink-0`}>
         <Image
           src={customPhotoUrl}
           alt="プロフィール写真"
@@ -30,13 +32,14 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
           loading="lazy"
           decoding="async"
           className="w-full h-full object-cover"
+          onError={() => setCustomFailed(true)}
         />
       </div>
     );
   }
 
   return (
-    <div className={`${sizeClass} aspect-square rounded-full border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark flex items-center justify-center shrink-0`}>
+    <div className={`${sizeClass} aspect-square rounded-full ring-1 ring-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark flex items-center justify-center shrink-0`}>
       {!imgFailed ? (
         <Image
           src={`/assets/doodles/doodle_${doodle.no}.png`}

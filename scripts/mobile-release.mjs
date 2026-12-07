@@ -39,8 +39,8 @@ function checkStoreReadiness() {
     issues.push('ios/App/App/Info.plist is missing (run `npx cap add ios`).');
   } else {
     const plist = readText('ios/App/App/Info.plist');
-    if (plist.includes('ca-app-pub-3940256099942544')) {
-      warnings.push('ios/App/App/Info.plist uses Google test GADApplicationIdentifier (replace before App Store submit).');
+    if (plist.includes('ca-app-pub-')) {
+      warnings.push('ios/App/App/Info.plist still contains a ca-app-pub AdMob ID.');
     }
   }
 

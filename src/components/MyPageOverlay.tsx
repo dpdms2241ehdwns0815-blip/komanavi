@@ -4,7 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import NextImage from 'next/image';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import { SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
@@ -43,7 +47,7 @@ export function RankSheet({
     : 100;
 
   return (
-    <div ref={swipe.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
+    <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-40')}>
       <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
       <div
         ref={swipe.sheetRef}
@@ -416,7 +420,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
         <button
           onClick={props.onOpenRank}
-          className="font-num text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] inline-flex items-center gap-1"
+          className="font-num text-[11px] font-semibold text-[#111111] inline-flex items-center gap-1.5 smooth-tap"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
           <span>
@@ -430,16 +434,21 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <div className="flex items-center gap-3.5">
             <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-16 h-16" />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[15px] font-bold text-[#111111] truncate">{props.nickname || '未設定'}</span>
-                <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-num text-[9.5px] font-semibold inline-flex items-center gap-1 shrink-0">
+                <span className="font-num text-[10px] font-semibold text-[#047857] inline-flex items-center gap-1 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
                   {props.accountRoleMode === 'obog' ? 'OB/OG卒業生' : '在学認証済'}
                 </span>
                 <span
                   title={isMasterUniversityEmail(verifiedEmail) ? 'マスターメール（全大学対応）' : '毎年4月に再認証'}
-                  className="px-2 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#71717A] font-num text-[9px] font-semibold shrink-0"
+                  className="font-num text-[10px] font-semibold text-[#52525B] inline-flex items-center gap-1 shrink-0"
                 >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isMasterUniversityEmail(verifiedEmail) ? 'bg-[#6366F1]' : 'bg-[#A1A1AA]'
+                    }`}
+                  />
                   {isMasterUniversityEmail(verifiedEmail) ? 'マスター全大学' : '年次.ac.jp更新'}
                 </span>
               </div>
@@ -448,7 +457,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </div>
               <div className="font-num text-[10px] text-[#71717A] truncate mt-0.5">{verifiedEmail}</div>
               {props.syncStatusLabel && (
-                <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]">
+                <div className="mt-1 inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#52525B]">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       (props.pendingSyncCount ?? 0) > 0

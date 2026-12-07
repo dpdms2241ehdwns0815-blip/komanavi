@@ -10,17 +10,19 @@ interface UseQaAmbientSimulationOptions {
   onboarded: boolean;
   sessionUserId: string | null;
   tutorialLiveActive: boolean;
+  allowDemo?: boolean;
   setFriendNotes: React.Dispatch<React.SetStateAction<FriendNote[]>>;
   setCampusData: React.Dispatch<React.SetStateAction<Record<string, CampusMapData>>>;
   setPosts: React.Dispatch<React.SetStateAction<PostItem[]>>;
   setKomaProfiles: React.Dispatch<React.SetStateAction<KomaProfile[]>>;
 }
 
-/** Runs ambient QA/demo activity simulation when unauthenticated with demo seeds enabled. */
+/** Runs ambient QA/demo activity simulation when unauthenticated with demo seeds or master access enabled. */
 export function useQaAmbientSimulation({
   onboarded,
   sessionUserId,
   tutorialLiveActive,
+  allowDemo = IS_DEMO_SEED_ENABLED,
   setFriendNotes,
   setCampusData,
   setPosts,
@@ -29,7 +31,7 @@ export function useQaAmbientSimulation({
   const qaPulseTickRef = useRef(0);
 
   useEffect(() => {
-    if (!IS_DEMO_SEED_ENABLED || sessionUserId || !onboarded || tutorialLiveActive) return;
+    if (!allowDemo || sessionUserId || !onboarded || tutorialLiveActive) return;
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       const step = qaPulseTickRef.current;
@@ -93,5 +95,5 @@ export function useQaAmbientSimulation({
       }
     }, 35_000);
     return () => window.clearInterval(timer);
-  }, [onboarded, sessionUserId, tutorialLiveActive, setFriendNotes, setCampusData, setPosts, setKomaProfiles]);
+  }, [allowDemo, onboarded, sessionUserId, tutorialLiveActive, setFriendNotes, setCampusData, setPosts, setKomaProfiles]);
 }

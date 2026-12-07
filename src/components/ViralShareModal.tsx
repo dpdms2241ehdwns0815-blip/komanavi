@@ -11,9 +11,14 @@ import {
   saveOrShareViralCardSync,
   type ViralCardInput,
 } from '@/lib/viralCardRenderer';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 
 interface ViralShareModalProps {
   input: ViralCardInput | null;
@@ -23,6 +28,7 @@ interface ViralShareModalProps {
 
 export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const sheet = useExpandableSheet({ onClose });
 
   useOverlayLock(Boolean(input), onClose);
 
@@ -84,28 +90,35 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
 
   return (
     <ModalPortal>
-      <div
-        onClick={onClose}
-        className="absolute inset-0 z-50 bg-[#111111]/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      >
+      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/50 anim-fade" />
         <div
-          onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[420px] bg-surface-card rounded-t-3xl sm:rounded-3xl p-4 space-y-3 border border-line-subtle max-h-[90%] overflow-y-auto no-scrollbar"
+          ref={sheet.sheetRef}
+          {...sheet.bodyHandlers}
+          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[90dvh]')}
         >
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-[11px] font-semibold text-ink-secondary">{spec.badgeText}</div>
-              <h3 className="text-base font-bold text-ink-primary">{modalTitle}</h3>
+          <div
+            ref={sheet.headerDragZoneRef}
+            {...sheet.headerHandlers}
+            className="px-4 pt-2.5 pb-2.5 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-semibold text-ink-secondary">{spec.badgeText}</div>
+                <h3 className="text-base font-bold text-ink-primary">{modalTitle}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="閉じる"
+                className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center smooth-tap"
+              >
+                <AppIcon name="close" className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="閉じる"
-              className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center smooth-tap"
-            >
-              <AppIcon name="close" className="w-4 h-4" />
-            </button>
           </div>
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-3">
 
           {previewUrl ? (
             <div className="rounded-2xl overflow-hidden border border-line-subtle bg-surface-subtle">
@@ -151,6 +164,7 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
               </button>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </ModalPortal>

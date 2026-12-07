@@ -3,7 +3,11 @@
 import React from 'react';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import type { AppNotificationItem } from '@/types/komanavi';
 
 interface NotificationInboxModalProps {
@@ -40,7 +44,7 @@ export function NotificationInboxModal({
 
   return (
     <ModalPortal>
-      <div ref={swipe.overlayRef} className="absolute inset-0 z-[58] flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[58]')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
           ref={swipe.sheetRef}
@@ -109,7 +113,16 @@ export function NotificationInboxModal({
                         {item.time}
                       </span>
                     </div>
-                    <div className="text-[12.5px] font-bold text-[#111111]">{item.title}</div>
+                    <div className="text-[12.5px] font-bold text-[#111111] flex items-center justify-between gap-2">
+                      <span className="truncate">{item.title}</span>
+                      {(item.targetPostId ||
+                        item.targetThreadId ||
+                        item.targetGroupId ||
+                        typeof item.targetTab === 'number' ||
+                        item.komaAction) && (
+                        <span className="text-[10.5px] font-semibold text-[#71717A] shrink-0">›</span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-[#52525B] leading-relaxed">{item.body}</p>
                   </button>
                 );

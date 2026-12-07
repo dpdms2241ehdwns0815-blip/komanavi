@@ -138,12 +138,59 @@ export interface ClubPoll {
   createdAt: string;
 }
 
+export type CircleBadgeTone = 'blue' | 'yellow' | 'green' | 'pink' | 'purple' | 'amber' | 'neutral';
+
+export interface CircleBadgeConfig {
+  label: string;
+  tone: CircleBadgeTone;
+}
+
+export const CIRCLE_BADGE_OPTIONS: Array<{ tone: CircleBadgeTone; label: string; sample: string; cls: string }> = [
+  { tone: 'blue', label: 'ブルー', sample: '大学公認', cls: 'crayon-blue-badge' },
+  { tone: 'green', label: 'グリーン', sample: '新歓中', cls: 'crayon-green-badge' },
+  { tone: 'yellow', label: 'イエロー', sample: '文化系', cls: 'crayon-yellow-badge' },
+  { tone: 'amber', label: 'アンバー', sample: '体育会', cls: 'crayon-amber-badge' },
+  { tone: 'purple', label: 'パープル', sample: 'ゼミ・研究', cls: 'crayon-purple-badge' },
+  { tone: 'pink', label: 'ピンク', sample: '交流・企画', cls: 'crayon-pink-badge' },
+  { tone: 'neutral', label: 'グレー', sample: 'サークル', cls: 'crayon-neutral-badge' },
+];
+
+export const CIRCLE_BADGE_PRESETS: CircleBadgeConfig[] = [
+  { label: '大学公認', tone: 'blue' },
+  { label: '新歓中', tone: 'green' },
+  { label: '文化系', tone: 'yellow' },
+  { label: '体育会', tone: 'amber' },
+  { label: 'ゼミ・研究', tone: 'purple' },
+  { label: '制作・テック', tone: 'blue' },
+  { label: '学生団体', tone: 'neutral' },
+];
+
+export function getCircleBadgeClass(tone?: CircleBadgeTone): string {
+  switch (tone) {
+    case 'blue':
+      return 'crayon-blue-badge';
+    case 'yellow':
+      return 'crayon-yellow-badge';
+    case 'green':
+      return 'crayon-green-badge';
+    case 'pink':
+      return 'crayon-pink-badge';
+    case 'purple':
+      return 'crayon-purple-badge';
+    case 'amber':
+      return 'crayon-amber-badge';
+    default:
+      return 'crayon-neutral-badge';
+  }
+}
+
 export interface ClubExtrasData {
   isPersistentClub?: boolean;
   establishedLabel?: string;
   targetConditionLabel?: string;
   joinApprovalRequired?: boolean;
   recruitmentClosed?: boolean;
+  circleBadge?: CircleBadgeConfig | null;
   interestCount?: number;
   interestedByMe?: boolean;
   aiSummaryHeadline?: string;
@@ -200,6 +247,7 @@ export interface CampusGroupRoom {
   targetConditionLabel?: string;
   joinApprovalRequired?: boolean;
   recruitmentClosed?: boolean;
+  circleBadge?: CircleBadgeConfig | null;
   interestCount?: number;
   interestedByMe?: boolean;
   aiSummaryHeadline?: string;
@@ -1057,6 +1105,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
       (room.genderPolicy === 'mixed_3plus' ? '全学部 · 3名以上交流歓迎' : '同性限定 · 全学部歓迎'),
     joinApprovalRequired: extras?.joinApprovalRequired ?? room.joinApprovalRequired ?? false,
     recruitmentClosed: extras?.recruitmentClosed ?? room.recruitmentClosed ?? false,
+    circleBadge: extras?.circleBadge !== undefined ? extras.circleBadge : (room.circleBadge ?? null),
     interestCount: extras?.interestCount ?? room.interestCount ?? Math.max(2, room.memberNames.length),
     interestedByMe: extras?.interestedByMe ?? room.interestedByMe ?? false,
     aiSummaryHeadline:

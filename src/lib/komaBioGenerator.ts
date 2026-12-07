@@ -289,8 +289,7 @@ export async function generateKomaAiBio(
     .join('\n');
 
   const res = await generateWithPreferredAi({
-    userProvider: params.byokProvider,
-    userApiKey: params.byokApiKey,
+    forceAppBuiltIn: true,
     systemPrompt:
       '大学生向けキャンパス交流プロフィールの編集者として、自然な約500文字（470〜530字）の日本語自己紹介文だけを出力してください。恋愛・出会い系表現は使用しないでください。',
     userPrompt,

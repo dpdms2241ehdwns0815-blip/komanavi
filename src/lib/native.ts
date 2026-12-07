@@ -1,9 +1,17 @@
 import { App } from '@capacitor/app';
 import { Clipboard } from '@capacitor/clipboard';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { getClassHours } from '@/data/classHours';
 import { hapticLight } from '@/lib/haptics';
 import type { TimetableCourse } from '@/types/komanavi';
+
+interface TimetableWidgetPlugin {
+  updateSnapshot(options: { snapshotJson: string }): Promise<void>;
+  clearSnapshot(): Promise<void>;
+}
+
+const TimetableWidget = registerPlugin<TimetableWidgetPlugin>('TimetableWidget');
 
 export {
   checkRealOsPermissions,
@@ -460,6 +468,7 @@ export function subscribeForegroundResume(onResume: () => void): () => void {
  */
 export function syncTimetableWidgetSnapshot(params: {
   universityName: string;
+  faculty?: string;
   activePlan: string;
   courses: Array<{
     id: string;
@@ -473,23 +482,37 @@ export function syncTimetableWidgetSnapshot(params: {
 }): void {
   if (typeof window === 'undefined') return;
   try {
+    const classHours = getClassHours(params.universityName, params.faculty ?? '');
     const payload = {
       updatedAt: new Date().toISOString(),
       universityName: params.universityName,
       activePlan: params.activePlan,
-      courses: params.courses.map((c) => ({
-        id: c.id,
-        day: c.day,
-        period: c.period,
-        name: c.name,
-        room: c.room,
-        prof: c.prof,
-        credits: c.credits,
-      })),
+      courses: params.courses.map((c) => {
+        const slot = classHours?.[c.period - 1];
+        return {
+          id: c.id,
+          day: c.day,
+          period: c.period,
+          name: c.name,
+          room: c.room,
+          prof: c.prof,
+          credits: c.credits,
+          startTime: slot?.[0] ?? '',
+          endTime: slot?.[1] ?? '',
+        };
+      }),
     };
-    window.localStorage.setItem('komanavi_widget_timetable_snapshot_v1', JSON.stringify(payload));
+    const serialized = JSON.stringify(payload);
+    window.localStorage.setItem('komanavi_widget_timetable_snapshot_v1', serialized);
     window.dispatchEvent(new CustomEvent('komanavi-timetable-widget-sync', { detail: payload }));
+    if (
+      Capacitor.isNativePlatform() &&
+      Capacitor.getPlatform() === 'android' &&
+      Capacitor.isPluginAvailable('TimetableWidget')
+    ) {
+      void TimetableWidget.updateSnapshot({ snapshotJson: serialized }).catch(() => undefined);
+    }
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage quota or native bridge errors
   }
 }

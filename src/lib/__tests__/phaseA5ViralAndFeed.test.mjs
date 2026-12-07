@@ -322,8 +322,9 @@ test('7-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(viralRenderer.includes('無料で使ってみる'), false, 'Promo CTA 無料で使ってみる must be removed');
 
   const komaChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaInboxCheckSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
   assert.equal(komaChapterSrc.includes('w-2 h-2 rounded-full bg-[#FFFFFF]'), false, 'KomaTomo message unread dot must not be white');
-  assert.ok(komaChapterSrc.includes('w-2 h-2 rounded-full bg-[#EF4444]'), 'KomaTomo message unread dot must be red');
+  assert.ok(komaChapterSrc.includes('bg-[#EF4444]') && komaInboxCheckSrc.includes('w-2 h-2 rounded-full bg-[#EF4444]'), 'KomaTomo & inbox unread dots must be red');
 
   const campusGroupsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   assert.equal(campusGroupsSrc.includes('男女混合 · 3名以上'), false, 'Main group cards must omit 男女混合 · 3名以上 label');

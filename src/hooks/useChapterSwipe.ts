@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { useCallback, useMemo, useRef } from 'react';
+import { hapticLight } from '@/lib/haptics';
 import { isOverlaySwipeBlocked } from '@/lib/overlayNavigation';
 
 interface UseChapterSwipeOptions {
@@ -22,6 +23,12 @@ interface SwipeGestureState {
   source: 'touch' | 'pointer' | null;
   mapEdge?: boolean;
 }
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+const CHAPTER_TRANSITION = 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)';
 
 const IDLE_SWIPE_STATE: SwipeGestureState = {
   mode: 'idle',
@@ -58,8 +65,17 @@ export function useChapterSwipe({
   const snapTrack = useCallback((idx: number, animate = true) => {
     const track = trackRef.current;
     if (!track) return;
-    track.style.transition = animate ? 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+    const shouldAnimate = animate && !prefersReducedMotion();
+    track.style.willChange = shouldAnimate ? 'transform' : '';
+    track.style.transition = shouldAnimate ? CHAPTER_TRANSITION : 'none';
     track.style.transform = `translate3d(${-idx * 20}%, 0, 0)`;
+    if (shouldAnimate) {
+      window.setTimeout(() => {
+        if (trackRef.current && swipeState.current.mode === 'idle') {
+          trackRef.current.style.willChange = '';
+        }
+      }, 360);
+    }
   }, []);
 
   const resetSwipeGesture = useCallback(
@@ -130,7 +146,7 @@ export function useChapterSwipe({
         if (!isMapEdge && (relX < 12 || relX > rect.width - 12)) return;
         const allowChapterSwipe = isMapEdge || Boolean(target.closest('[data-allow-chapter-swipe="true"]'));
         if (!allowChapterSwipe && target.closest(STRICT_NO_SWIPE_SELECTOR)) return;
-        const noSwipeEl = target.closest('[data-no-chapter-swipe]') as HTMLElement | null;
+        const noSwipeEl = target.closest('[data-no-chapter-swipe], .overflow-x-auto') as HTMLElement | null;
         if (!isMapEdge && noSwipeEl && noSwipeEl.scrollWidth > noSwipeEl.clientWidth + 2) return;
         swipeState.current = {
           mode: 'pending',
@@ -157,11 +173,15 @@ export function useChapterSwipe({
         const deltaX = e.touches[0].clientX - st.sx;
         const deltaY = e.touches[0].clientY - st.sy;
         if (st.mode === 'pending') {
-          if (Math.abs(deltaX) < 8 && Math.abs(deltaY) < 8) return;
-          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.25) {
+          if (Math.abs(deltaX) < 14 && Math.abs(deltaY) < 14) return;
+          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.5) {
             st.mode = 'horizontal';
             st.sx = e.touches[0].clientX;
-            if (trackRef.current) trackRef.current.style.transition = 'none';
+            st.t0 = Date.now();
+            if (trackRef.current) {
+              trackRef.current.style.transition = 'none';
+              trackRef.current.style.willChange = 'transform';
+            }
           } else {
             st.mode = 'vertical';
             return;
@@ -170,8 +190,9 @@ export function useChapterSwipe({
         if (st.mode === 'horizontal' && trackRef.current && viewportRef.current) {
           const rawDx = e.touches[0].clientX - st.sx;
           st.dx = (activeChapter === 0 && rawDx > 0) || (activeChapter === 4 && rawDx < 0) ? rawDx * 0.28 : rawDx;
-          const frameW = viewportRef.current.clientWidth || 430;
-          trackRef.current.style.transform = `translate3d(${-activeChapter * frameW + st.dx}px, 0, 0)`;
+          const frameW = viewportRef.current.clientWidth || 360;
+          const offsetPct = (st.dx / frameW) * 20;
+          trackRef.current.style.transform = `translate3d(${-activeChapter * 20 + offsetPct}%, 0, 0)`;
         }
       },
       onTouchEnd: () => {
@@ -184,12 +205,19 @@ export function useChapterSwipe({
         }
         st.mode = 'idle';
         st.source = null;
-        const frameW = viewportRef.current?.clientWidth || 430;
-        const isFlick = !st.mapEdge && Date.now() - st.t0 < 260 && Math.abs(st.dx) > 36;
-        const threshold = st.mapEdge ? Math.max(120, frameW * 0.42) : isFlick ? 36 : Math.max(48, frameW * 0.16);
-        if (st.dx < -threshold && activeChapter < 4) switchChapter(activeChapter + 1);
-        else if (st.dx > threshold && activeChapter > 0) switchChapter(activeChapter - 1);
-        else switchChapter(activeChapter);
+        const frameW = viewportRef.current?.clientWidth || 360;
+        const threshold = st.mapEdge ? Math.max(120, frameW * 0.42) : Math.max(56, frameW * 0.16);
+        const velocity = Math.abs(st.dx) / Math.max(1, Date.now() - st.t0);
+        const fastFlick = Math.abs(st.dx) >= (st.mapEdge ? 56 : 26) && velocity >= 0.34;
+        if ((st.dx < -threshold || (st.dx < 0 && fastFlick)) && activeChapter < 4) {
+          void hapticLight();
+          switchChapter(activeChapter + 1);
+        } else if ((st.dx > threshold || (st.dx > 0 && fastFlick)) && activeChapter > 0) {
+          void hapticLight();
+          switchChapter(activeChapter - 1);
+        } else {
+          switchChapter(activeChapter);
+        }
         st.mapEdge = false;
       },
       onTouchCancel: () => {
@@ -209,7 +237,7 @@ export function useChapterSwipe({
         if (!isMapEdge && (relX < 12 || relX > rect.width - 12)) return;
         const allowChapterSwipe = isMapEdge || Boolean(target.closest('[data-allow-chapter-swipe="true"]'));
         if (!allowChapterSwipe && target.closest(STRICT_NO_SWIPE_SELECTOR)) return;
-        const noSwipeEl = target.closest('[data-no-chapter-swipe]') as HTMLElement | null;
+        const noSwipeEl = target.closest('[data-no-chapter-swipe], .overflow-x-auto') as HTMLElement | null;
         if (!allowChapterSwipe && noSwipeEl && noSwipeEl.scrollWidth > noSwipeEl.clientWidth + 2) return;
         swipeState.current = {
           mode: 'pending',
@@ -240,12 +268,16 @@ export function useChapterSwipe({
         const deltaX = e.clientX - st.sx;
         const deltaY = e.clientY - st.sy;
         if (st.mode === 'pending') {
-          if (Math.abs(deltaX) < 12 && Math.abs(deltaY) < 12) return;
-          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
+          if (Math.abs(deltaX) < 14 && Math.abs(deltaY) < 14) return;
+          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.5) {
             st.mode = 'horizontal';
             st.sx = e.clientX;
+            st.t0 = Date.now();
             didSwipeDragRef.current = true;
-            if (trackRef.current) trackRef.current.style.transition = 'none';
+            if (trackRef.current) {
+              trackRef.current.style.transition = 'none';
+              trackRef.current.style.willChange = 'transform';
+            }
           } else {
             st.mode = 'vertical';
             return;
@@ -254,8 +286,9 @@ export function useChapterSwipe({
         if (st.mode === 'horizontal' && trackRef.current && viewportRef.current) {
           const rawDx = e.clientX - st.sx;
           st.dx = (activeChapter === 0 && rawDx > 0) || (activeChapter === 4 && rawDx < 0) ? rawDx * 0.28 : rawDx;
-          const frameW = viewportRef.current.clientWidth || 430;
-          trackRef.current.style.transform = `translate3d(${-activeChapter * frameW + st.dx}px, 0, 0)`;
+          const frameW = viewportRef.current.clientWidth || 360;
+          const offsetPct = (st.dx / frameW) * 20;
+          trackRef.current.style.transform = `translate3d(${-activeChapter * 20 + offsetPct}%, 0, 0)`;
         }
       },
       onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
@@ -272,12 +305,19 @@ export function useChapterSwipe({
         setTimeout(() => {
           didSwipeDragRef.current = false;
         }, 80);
-        const frameW = viewportRef.current?.clientWidth || 430;
-        const isFlick = !st.mapEdge && Date.now() - st.t0 < 260 && Math.abs(st.dx) > 36;
-        const threshold = st.mapEdge ? Math.max(120, frameW * 0.42) : isFlick ? 36 : Math.max(48, frameW * 0.16);
-        if (st.dx < -threshold && activeChapter < 4) switchChapter(activeChapter + 1);
-        else if (st.dx > threshold && activeChapter > 0) switchChapter(activeChapter - 1);
-        else switchChapter(activeChapter);
+        const frameW = viewportRef.current?.clientWidth || 360;
+        const threshold = st.mapEdge ? Math.max(120, frameW * 0.42) : Math.max(56, frameW * 0.16);
+        const velocity = Math.abs(st.dx) / Math.max(1, Date.now() - st.t0);
+        const fastFlick = Math.abs(st.dx) >= (st.mapEdge ? 56 : 26) && velocity >= 0.34;
+        if ((st.dx < -threshold || (st.dx < 0 && fastFlick)) && activeChapter < 4) {
+          void hapticLight();
+          switchChapter(activeChapter + 1);
+        } else if ((st.dx > threshold || (st.dx > 0 && fastFlick)) && activeChapter > 0) {
+          void hapticLight();
+          switchChapter(activeChapter - 1);
+        } else {
+          switchChapter(activeChapter);
+        }
         st.mapEdge = false;
       },
       onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {

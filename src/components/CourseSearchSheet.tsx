@@ -33,6 +33,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { buildGoogleCalendarCourseUrl } from '@/lib/native';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import {
+  fetchRemoteCourseExamSignals,
   getAggregatedCourseExamSignals,
   type CourseExamSignalAggregate,
 } from '@/lib/myAiTutorService';
@@ -61,7 +62,11 @@ import {
   syncCourseSearchWorkerIndex,
 } from '@/lib/catalog/courseSearchWorkerClient';
 import type { SearchableCourseRecord } from '@/lib/catalog/courseSearchEngine';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import type { ByokAiProvider, PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
 
@@ -478,12 +483,17 @@ export function CourseSearchSheet({
       setCollectiveSignal(null);
       return;
     }
+    let cancelled = false;
     setCollectiveSignal(getAggregatedCourseExamSignals(uni, activeCourse.courseCode));
+    void fetchRemoteCourseExamSignals(uni, activeCourse.courseCode).then((agg) => {
+      if (!cancelled) setCollectiveSignal(agg);
+    });
     if (activeCourse.userReviews.length === 0) {
       setInlineReviewSummary(null);
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
-    let cancelled = false;
     void generateInlineStudentReviewSummary({
       courseTitle: activeCourse.title,
       professor: activeCourse.professor,
@@ -643,7 +653,7 @@ export function CourseSearchSheet({
   return (
     <>
     <ModalPortal>
-      <div ref={swipe.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-50')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
           ref={swipe.sheetRef}
@@ -986,7 +996,7 @@ export function CourseSearchSheet({
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9px] font-bold">
+                              <span className="crayon-purple-badge px-2 py-0.5 rounded-full text-[9px] font-bold">
                                 教授プロフィール
                               </span>
                               <span className="text-[13px] font-bold text-[#111111] truncate">
@@ -1016,7 +1026,7 @@ export function CourseSearchSheet({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]">
+                            <span className="crayon-blue-badge font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full">
                               {item.universityName} · {DAYS[item.day] && item.period > 0 ? `${DAYS[item.day]}${item.period}` : '時限未定'}
                             </span>
                             <span className="font-num text-[10px] text-[#71717A]">{item.courseCode}</span>
@@ -1046,9 +1056,15 @@ export function CourseSearchSheet({
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap gap-1">
                           {item.tags.slice(0, 3).map((t) => (
-                            <span key={t} className="px-2 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[9.5px] text-[#71717A]">
-                              {t}
-                            </span>
+                            t.startsWith('#') ? (
+                              <span key={t} className="text-[10px] font-semibold text-[#2563EB]">
+                                {t}
+                              </span>
+                            ) : (
+                              <span key={t} className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[9.5px]">
+                                {t}
+                              </span>
+                            )
                           ))}
                         </div>
                         <span className="text-[10.5px] font-bold text-[#111111] shrink-0">講義評価・対策 ›</span>
@@ -1133,25 +1149,16 @@ export function CourseSearchSheet({
                   <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0 text-left flex-wrap">
                       <span className="text-[11.5px] font-bold text-[#111111] whitespace-nowrap">過去問傾向・AI試験対策</span>
-                      <span className="font-num text-[9.5px] px-1.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-semibold whitespace-nowrap shrink-0">
+                      <span className="crayon-neutral-badge font-num text-[9.5px] px-1.5 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
                         {resolvedActiveTips.length || 8}項目
                       </span>
                       {resolvedActiveQualityTier === 'high' && (
-                        <span className="text-[9.5px] px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] font-semibold whitespace-nowrap shrink-0">
+                        <span className="crayon-purple-badge text-[9.5px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
                           高精度分析済み
                         </span>
                       )}
                     </div>
-                    {resolvedActiveQualityTier !== 'high' && hasByokGeminiKey ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleRefreshAiSummary(activeCourse, { forceRefresh: true, upgrade: true })}
-                        disabled={crawling}
-                        className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
-                      >
-                        {crawling ? '再分析中...' : '高精度AIで再分析（自分のキー）'}
-                      </button>
-                    ) : resolvedActiveQualityTier !== 'high' && resolvedActiveTips.length < 8 ? (
+                    {resolvedActiveQualityTier !== 'high' && resolvedActiveTips.length < 8 && (
                       <button
                         type="button"
                         onClick={() => void handleRefreshAiSummary(activeCourse, true)}
@@ -1160,7 +1167,7 @@ export function CourseSearchSheet({
                       >
                         {crawling ? '生成中...' : '↻ 再取得'}
                       </button>
-                    ) : null}
+                    )}
                   </div>
                   <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E4E4E7] space-y-2">
                     {crawlError && (
@@ -1185,9 +1192,15 @@ export function CourseSearchSheet({
                     {activeCourse.tags.length > 0 && (
                       <div className="flex flex-wrap gap-1">
                         {activeCourse.tags.map((t) => (
-                          <span key={t} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#111111]">
-                            {t}
-                          </span>
+                          t.startsWith('#') ? (
+                            <span key={t} className="text-[10px] font-semibold text-[#2563EB]">
+                              {t}
+                            </span>
+                          ) : (
+                            <span key={t} className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[9.5px] font-semibold">
+                              {t}
+                            </span>
+                          )
                         ))}
                       </div>
                     )}

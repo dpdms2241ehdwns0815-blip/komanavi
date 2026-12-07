@@ -14,7 +14,11 @@ import {
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { EVENT_REVIEW_MIN_CHARS, moderateCourseReview } from '@/lib/reviewGuard';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import type { ByokAiProvider } from '@/types/komanavi';
 
 const ATTENDANCE_CHIPS = ['毎回確認', '時々確認', '課題で代替', '確認なし'] as const;
@@ -185,7 +189,7 @@ export function ReviewWriteModal({
 
   return (
     <ModalPortal>
-      <div ref={swipe.overlayRef} className="absolute inset-0 z-[60] flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[60]')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}

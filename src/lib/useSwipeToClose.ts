@@ -142,19 +142,24 @@ export function useSwipeToClose({
       ((mode === 'pulldown' && (dy > threshold || (dy > 42 && velocityY > 0.42))) ||
         (mode === 'edgeswipe' && (dx > threshold || (dx > 42 && velocityX > 0.42))));
 
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     if (shouldClose) {
-      el.style.transition = 'transform 240ms cubic-bezier(0.4, 0, 0.2, 1)';
+      el.style.transition = reduceMotion ? 'none' : 'transform 240ms cubic-bezier(0.4, 0, 0.2, 1)';
       el.style.transform = mode === 'pulldown' ? 'translate3d(0, 100%, 0)' : 'translate3d(100%, 0, 0)';
       setTimeout(() => {
         el.style.willChange = '';
         onClose();
-      }, 220);
+      }, reduceMotion ? 0 : 220);
     } else if (wasLocked) {
-      el.style.transition = 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)';
+      el.style.transition = reduceMotion ? 'none' : 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)';
       el.style.transform = 'translate3d(0, 0, 0)';
       setTimeout(() => {
         el.style.willChange = '';
-      }, 370);
+      }, reduceMotion ? 0 : 370);
     }
   };
 
@@ -225,6 +230,15 @@ function getCurrentTranslateY(el: HTMLElement): number {
   return 0;
 }
 
+export function getExpandableSheetOverlayClass(
+  isFullscreen: boolean,
+  zIndexClass = 'z-50'
+): string {
+  return `absolute inset-0 ${zIndexClass} flex ${
+    isFullscreen ? 'items-stretch p-0' : 'items-end sm:p-3'
+  } justify-center overflow-hidden`;
+}
+
 export function getExpandableSheetFrameClass(
   isFullscreen: boolean,
   hasInteracted: boolean,
@@ -232,7 +246,7 @@ export function getExpandableSheetFrameClass(
 ): string {
   const anim = hasInteracted ? '' : ' anim-up';
   if (isFullscreen) {
-    return `relative w-full max-w-[430px] h-[100dvh] max-h-full bg-[#FFFFFF] rounded-none border-0 pt-[env(safe-area-inset-top)] flex flex-col overflow-hidden${anim}`;
+    return `relative w-full max-w-full h-full max-h-full bg-[#FFFFFF] rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden${anim}`;
   }
   return `relative w-full max-w-[430px] ${defaultSizeClass} bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-b-0 border-[#E4E4E7] flex flex-col overflow-hidden${anim}`;
 }
@@ -262,6 +276,7 @@ export function useExpandableSheet({
   const rafRef = useRef<number | null>(null);
   const snapTimerRef = useRef<number | null>(null);
   const lastPointerToggleAtRef = useRef(0);
+  const touchMoveCleanupRef = useRef<(() => void) | null>(null);
 
   const dragRef = useRef<{
     active: boolean;
@@ -346,6 +361,7 @@ export function useExpandableSheet({
     snapTimerRef.current = window.setTimeout(() => {
       el.style.willChange = '';
       snapTimerRef.current = null;
+      isClosingRef.current = false;
       onClose();
     }, reduced ? 20 : 260);
   }, [clearPendingAnimations, onClose]);
@@ -404,17 +420,43 @@ export function useExpandableSheet({
     });
   }, [sheetState, clearPendingAnimations]);
 
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
+  const setSheetRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node === null && sheetRef.current !== null) {
+        isClosingRef.current = false;
+        dragRef.current.active = false;
+        dragRef.current.locked = false;
+        dragRef.current.source = null;
+        dragRef.current.pointerId = null;
+        clearPendingAnimations();
+        if (sheetStateRef.current !== initialState) {
+          sheetStateRef.current = initialState;
+          setSheetState(initialState);
+        }
+        setHasSheetInteracted(false);
+      }
+      sheetRef.current = node;
+    },
+    [clearPendingAnimations, initialState]
+  );
+
+  const setScrollRef = useCallback((node: HTMLDivElement | null) => {
+    touchMoveCleanupRef.current?.();
+    touchMoveCleanupRef.current = null;
+    scrollRef.current = node;
+    if (!node) return;
     const onNativeTouchMove = (e: TouchEvent) => {
       if (dragRef.current.active && dragRef.current.source === 'body' && dragRef.current.locked) {
         if (e.cancelable) e.preventDefault();
       }
     };
-    scroller.addEventListener('touchmove', onNativeTouchMove, { passive: false });
-    return () => scroller.removeEventListener('touchmove', onNativeTouchMove);
+    node.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    touchMoveCleanupRef.current = () => {
+      node.removeEventListener('touchmove', onNativeTouchMove);
+    };
   }, []);
+
+  useEffect(() => () => touchMoveCleanupRef.current?.(), []);
 
   const isNestedScrollAtTop = useCallback((target: EventTarget | null): boolean => {
     const mainScroller = scrollRef.current;
@@ -622,10 +664,22 @@ export function useExpandableSheet({
 
     if (!d.locked) {
       if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
-      if (isNestedScrollAtTop(target) && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15) {
+      const scroller = scrollRef.current;
+      const bodyCanExpandUp =
+        sheetStateRef.current === 'default' &&
+        rawDy < 0 &&
+        Math.abs(rawDy) > Math.abs(rawDx) * 1.15 &&
+        (!scroller || scroller.scrollHeight <= scroller.clientHeight + 4);
+      const bodyCanPullDown =
+        isNestedScrollAtTop(target) && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15;
+      if (bodyCanExpandUp || bodyCanPullDown) {
         const baseY =
           snapTimerRef.current !== null || rafRef.current !== null ? getCurrentTranslateY(el) : 0;
         clearPendingAnimations();
+        const overlayH =
+          overlayRef.current?.getBoundingClientRect().height ??
+          (typeof window !== 'undefined' ? window.innerHeight : 800);
+        d.maxUpPx = Math.max(80, overlayH - el.getBoundingClientRect().height);
         d.locked = true;
         d.hasMoved = true;
         d.baseY = baseY;
@@ -641,7 +695,13 @@ export function useExpandableSheet({
       }
     }
 
-    const nextY = Math.max(0, d.baseY + rawDy);
+    const rawY = d.baseY + rawDy;
+    const nextY =
+      sheetStateRef.current === 'fullscreen'
+        ? Math.max(0, rawY)
+        : rawY < -d.maxUpPx
+          ? -d.maxUpPx + (rawY + d.maxUpPx) * 0.2
+          : rawY;
     d.fingerDy = rawDy;
     d.dy = nextY;
     el.style.transform = `translate3d(0, ${nextY}px, 0)`;
@@ -676,6 +736,15 @@ export function useExpandableSheet({
     }
 
     if (
+      dy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
+      fingerDy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
+      (fingerDy <= -20 && velocityY <= -SHEET_FLICK_VELOCITY_PX_MS)
+    ) {
+      transitionSheetState('fullscreen', dy);
+      return;
+    }
+
+    if (
       dy >= SHEET_CLOSE_DOWN_THRESHOLD_PX ||
       (fingerDy >= 44 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
     ) {
@@ -690,9 +759,9 @@ export function useExpandableSheet({
     isFullscreen: sheetState === 'fullscreen',
     hasSheetInteracted,
     overlayRef,
-    sheetRef,
+    sheetRef: setSheetRef,
     headerDragZoneRef,
-    scrollRef,
+    scrollRef: setScrollRef,
     animateClose,
     toggleFullscreen: () =>
       transitionSheetState(sheetStateRef.current === 'default' ? 'fullscreen' : 'default', 0),
@@ -702,6 +771,9 @@ export function useExpandableSheet({
       onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => finishHeaderDrag(e, false),
       onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => finishHeaderDrag(e, true),
       onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => e.stopPropagation(),
+      onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => e.stopPropagation(),
+      onTouchEnd: (e: React.TouchEvent<HTMLDivElement>) => e.stopPropagation(),
+      onTouchCancel: (e: React.TouchEvent<HTMLDivElement>) => e.stopPropagation(),
       style: { touchAction: 'none' } as React.CSSProperties,
     },
     grabberProps: {

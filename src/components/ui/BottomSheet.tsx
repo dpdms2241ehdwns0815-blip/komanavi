@@ -3,7 +3,11 @@
 import React from 'react';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 
 interface BottomSheetProps {
   title: string;
@@ -27,7 +31,7 @@ export function BottomSheet({
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={sheet.sheetRef}

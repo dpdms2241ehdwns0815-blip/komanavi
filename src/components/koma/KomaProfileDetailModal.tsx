@@ -8,7 +8,11 @@ import { StarConnectSvg } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import { ExpandableBioText } from '@/components/koma/ExpandableBioText';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import type { KomaProfile } from '@/types/komanavi';
 
 const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
@@ -54,20 +58,43 @@ export function KomaProfileDetailModal({
 }: KomaProfileDetailModalProps) {
   const sheet = useExpandableSheet({ onClose });
   const [avatarLightboxMode, setAvatarLightboxMode] = useState<'avatar' | 'gallery' | null>(null);
-  const detailPhotoSwipeRef = useRef<{ active: boolean; sx: number; sy: number; swiped: boolean }>({
+  const detailPhotoTrackRef = useRef<HTMLDivElement | null>(null);
+  const detailPhotoSwipeRef = useRef<{
+    active: boolean;
+    locked: boolean;
+    sx: number;
+    sy: number;
+    dx: number;
+    t0: number;
+    swiped: boolean;
+    pointerId: number | null;
+    source: 'touch' | 'pointer' | null;
+  }>({
     active: false,
+    locked: false,
     sx: 0,
     sy: 0,
+    dx: 0,
+    t0: 0,
     swiped: false,
+    pointerId: null,
+    source: null,
   });
   const total = profile.photos.length;
   const idx = ((photoIndex % Math.max(1, total)) + Math.max(1, total)) % Math.max(1, total);
-  const curPhoto = profile.photos[idx] ?? profile.photos[0];
   const avatarPhoto = profile.photos.find((p) => Boolean(p?.customUrl)) ?? profile.photos[0];
+
+  const snapDetailPhotoTrack = (targetIdx: number, animate = true) => {
+    const track = detailPhotoTrackRef.current;
+    if (!track || total <= 1) return;
+    const reduced = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    track.style.transition = animate && !reduced ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+    track.style.transform = `translate3d(${-targetIdx * (100 / total)}%, 0, 0)`;
+  };
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
+      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-40')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
           ref={sheet.sheetRef}
@@ -135,30 +162,161 @@ export function KomaProfileDetailModal({
           <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-4 space-y-4">
             <div
               data-no-chapter-swipe={total > 1 ? 'strict' : undefined}
+              onTouchStart={(e) => {
+                if (total <= 1 || e.touches.length !== 1) return;
+                detailPhotoSwipeRef.current = {
+                  active: true,
+                  locked: false,
+                  sx: e.touches[0].clientX,
+                  sy: e.touches[0].clientY,
+                  dx: 0,
+                  t0: Date.now(),
+                  swiped: false,
+                  pointerId: null,
+                  source: 'touch',
+                };
+              }}
+              onTouchMove={(e) => {
+                const st = detailPhotoSwipeRef.current;
+                if (!st.active || st.source !== 'touch' || total <= 1 || e.touches.length !== 1) return;
+                const rawDx = e.touches[0].clientX - st.sx;
+                const rawDy = e.touches[0].clientY - st.sy;
+                if (!st.locked) {
+                  if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+                  if (Math.abs(rawDx) > Math.abs(rawDy) * 1.15) {
+                    st.locked = true;
+                    st.swiped = true;
+                    st.t0 = Date.now();
+                    e.stopPropagation();
+                  } else {
+                    st.active = false;
+                    return;
+                  }
+                }
+                e.stopPropagation();
+                const damped = (idx === 0 && rawDx > 0) || (idx === total - 1 && rawDx < 0) ? rawDx * 0.28 : rawDx;
+                st.dx = damped;
+                const track = detailPhotoTrackRef.current;
+                if (track) {
+                  const boxW = track.parentElement?.clientWidth || 340;
+                  const pct = (damped / boxW) * (100 / total);
+                  track.style.transition = 'none';
+                  track.style.transform = `translate3d(${-idx * (100 / total) + pct}%, 0, 0)`;
+                }
+              }}
+              onTouchEnd={() => {
+                const st = detailPhotoSwipeRef.current;
+                if (!st.active || st.source !== 'touch') return;
+                const wasLocked = st.locked;
+                const dx = st.dx;
+                const velocity = Math.abs(dx) / Math.max(1, Date.now() - st.t0);
+                st.active = false;
+                st.locked = false;
+                st.source = null;
+                if (wasLocked && total > 1) {
+                  const boxW = detailPhotoTrackRef.current?.parentElement?.clientWidth || 340;
+                  const threshold = Math.max(40, boxW * 0.16);
+                  const fastFlick = Math.abs(dx) >= 24 && velocity >= 0.34;
+                  if ((dx < -threshold || (dx < 0 && fastFlick)) && idx < total - 1) {
+                    snapDetailPhotoTrack(idx + 1, true);
+                    onChangePhotoIndex(idx + 1);
+                  } else if ((dx > threshold || (dx > 0 && fastFlick)) && idx > 0) {
+                    snapDetailPhotoTrack(idx - 1, true);
+                    onChangePhotoIndex(idx - 1);
+                  } else {
+                    snapDetailPhotoTrack(idx, true);
+                  }
+                  setTimeout(() => {
+                    detailPhotoSwipeRef.current.swiped = false;
+                  }, 70);
+                } else {
+                  detailPhotoSwipeRef.current.swiped = false;
+                }
+              }}
+              onTouchCancel={() => {
+                detailPhotoSwipeRef.current.active = false;
+                detailPhotoSwipeRef.current.locked = false;
+                detailPhotoSwipeRef.current.swiped = false;
+                snapDetailPhotoTrack(idx, true);
+              }}
               onPointerDown={(e) => {
-                if (total <= 1) return;
-                detailPhotoSwipeRef.current = { active: true, sx: e.clientX, sy: e.clientY, swiped: false };
+                if (e.pointerType === 'touch' || e.button !== 0 || total <= 1) return;
+                detailPhotoSwipeRef.current = {
+                  active: true,
+                  locked: false,
+                  sx: e.clientX,
+                  sy: e.clientY,
+                  dx: 0,
+                  t0: Date.now(),
+                  swiped: false,
+                  pointerId: e.pointerId,
+                  source: 'pointer',
+                };
               }}
               onPointerMove={(e) => {
                 const st = detailPhotoSwipeRef.current;
-                if (!st.active || total <= 1) return;
-                const dx = e.clientX - st.sx;
-                const dy = e.clientY - st.sy;
-                if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-                  st.active = false;
-                  st.swiped = true;
-                  onChangePhotoIndex(dx < 0 ? (idx + 1) % total : (idx - 1 + total) % total);
+                if (!st.active || st.source !== 'pointer' || st.pointerId !== e.pointerId || total <= 1) return;
+                const rawDx = e.clientX - st.sx;
+                const rawDy = e.clientY - st.sy;
+                if (!st.locked) {
+                  if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+                  if (Math.abs(rawDx) > Math.abs(rawDy) * 1.15) {
+                    st.locked = true;
+                    st.swiped = true;
+                    st.t0 = Date.now();
+                    e.stopPropagation();
+                  } else {
+                    st.active = false;
+                    return;
+                  }
+                }
+                e.stopPropagation();
+                const damped = (idx === 0 && rawDx > 0) || (idx === total - 1 && rawDx < 0) ? rawDx * 0.28 : rawDx;
+                st.dx = damped;
+                const track = detailPhotoTrackRef.current;
+                if (track) {
+                  const boxW = track.parentElement?.clientWidth || 340;
+                  const pct = (damped / boxW) * (100 / total);
+                  track.style.transition = 'none';
+                  track.style.transform = `translate3d(${-idx * (100 / total) + pct}%, 0, 0)`;
                 }
               }}
-              onPointerUp={() => {
-                detailPhotoSwipeRef.current.active = false;
-                setTimeout(() => {
+              onPointerUp={(e) => {
+                const st = detailPhotoSwipeRef.current;
+                if (!st.active || st.source !== 'pointer' || st.pointerId !== e.pointerId) return;
+                const wasLocked = st.locked;
+                const dx = st.dx;
+                const velocity = Math.abs(dx) / Math.max(1, Date.now() - st.t0);
+                st.active = false;
+                st.locked = false;
+                st.pointerId = null;
+                st.source = null;
+                if (wasLocked && total > 1) {
+                  const boxW = detailPhotoTrackRef.current?.parentElement?.clientWidth || 340;
+                  const threshold = Math.max(40, boxW * 0.16);
+                  const fastFlick = Math.abs(dx) >= 24 && velocity >= 0.34;
+                  if ((dx < -threshold || (dx < 0 && fastFlick)) && idx < total - 1) {
+                    snapDetailPhotoTrack(idx + 1, true);
+                    onChangePhotoIndex(idx + 1);
+                  } else if ((dx > threshold || (dx > 0 && fastFlick)) && idx > 0) {
+                    snapDetailPhotoTrack(idx - 1, true);
+                    onChangePhotoIndex(idx - 1);
+                  } else {
+                    snapDetailPhotoTrack(idx, true);
+                  }
+                  setTimeout(() => {
+                    detailPhotoSwipeRef.current.swiped = false;
+                  }, 70);
+                } else {
                   detailPhotoSwipeRef.current.swiped = false;
-                }, 60);
+                }
               }}
               onPointerCancel={() => {
                 detailPhotoSwipeRef.current.active = false;
+                detailPhotoSwipeRef.current.locked = false;
                 detailPhotoSwipeRef.current.swiped = false;
+                detailPhotoSwipeRef.current.pointerId = null;
+                snapDetailPhotoTrack(idx, true);
               }}
               onClick={(e) => {
                 if (detailPhotoSwipeRef.current.swiped) {
@@ -175,7 +333,26 @@ export function KomaProfileDetailModal({
               }}
               className="relative aspect-[4/5] w-full rounded-3xl overflow-hidden border border-[#E4E4E7] cursor-pointer select-none touch-pan-y"
             >
-              <EditorialPhoto scene={curPhoto.scene} caption={curPhoto.caption} customUrl={curPhoto.customUrl} />
+              <div
+                ref={detailPhotoTrackRef}
+                style={{
+                  width: `${Math.max(1, total) * 100}%`,
+                  transform: `translate3d(${-idx * (100 / Math.max(1, total))}%, 0, 0)`,
+                  transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  willChange: total > 1 ? 'transform' : undefined,
+                }}
+                className="flex h-full"
+              >
+                {profile.photos.map((ph, i) => (
+                  <div
+                    key={i}
+                    style={{ width: `${100 / Math.max(1, total)}%` }}
+                    className="relative h-full shrink-0"
+                  >
+                    <EditorialPhoto scene={ph.scene} caption={ph.caption} customUrl={ph.customUrl} />
+                  </div>
+                ))}
+              </div>
               <button
                 type="button"
                 aria-label="写真を拡大表示"
@@ -224,11 +401,14 @@ export function KomaProfileDetailModal({
             </div>
 
             {commonCourses.length > 0 && (
-              <div className="p-3.5 rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE]">
-                <div className="text-[11px] font-bold text-[#3730A3]">共通の履修授業 ({commonCourses.length})</div>
-                <div className="flex flex-wrap gap-1.5 mt-2">
+              <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#71717A]">共通の履修授業</span>
+                  <span className="font-num text-[10px] font-bold text-[#111111]">{commonCourses.length}科目</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
                   {commonCourses.map((c) => (
-                    <span key={c} className="px-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#C7D2FE] text-[10.5px] font-bold text-[#3730A3]">
+                    <span key={c} className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-semibold text-[#111111]">
                       {c}
                     </span>
                   ))}

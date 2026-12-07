@@ -8,7 +8,12 @@ import {
   summarizeCourseReviewsFiveAxes,
   type ReviewFiveCriteriaSummaryItem,
 } from '@/lib/reviewGuard';
-import { getExpandableSheetFrameClass, useExpandableSheet, useSwipeToClose } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+  useSwipeToClose,
+} from '@/lib/useSwipeToClose';
 import type { ByokAiProvider, CourseUserReview } from '@/types/komanavi';
 
 interface StarRatingPickerModalProps {
@@ -165,7 +170,7 @@ export function AllCourseReviewsModal({
 
   return (
     <ModalPortal>
-      <div ref={swipe.overlayRef} className="absolute inset-0 z-[65] flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[65]')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}

@@ -388,6 +388,7 @@ export async function generateWithPreferredAi(params: {
   userProvider?: ByokAiProvider;
   userApiKey?: string;
   userKey?: string;
+  forceAppBuiltIn?: boolean;
   systemPrompt: string;
   userPrompt: string;
   fastTier?: boolean;
@@ -399,7 +400,7 @@ export async function generateWithPreferredAi(params: {
   attributionLabel: string;
   error?: string;
 }> {
-  const userKey = (params.userApiKey ?? params.userKey ?? '').trim();
+  const userKey = params.forceAppBuiltIn ? '' : (params.userApiKey ?? params.userKey ?? '').trim();
   let byokError: string | undefined;
 
   // 1) User BYOK API key first
@@ -755,11 +756,10 @@ export async function fetchLiveCourseAiTips(
 
   const opts =
     typeof forceRefreshOrOptions === 'boolean'
-      ? { forceRefresh: forceRefreshOrOptions, upgrade: false, byokGeminiKey: undefined }
+      ? { forceRefresh: forceRefreshOrOptions, upgrade: false }
       : forceRefreshOrOptions;
-  const candidateByok = opts.byokGeminiKey ?? userKey ?? readLocalByokGeminiKey();
-  const byokGeminiKey = isGeminiByokKeyLike(candidateByok) ? candidateByok.trim() : '';
-  const headers = buildCourseAiTipsInvokeHeaders(byokGeminiKey);
+  // Shared course AI summaries/tips strictly use the Application Built-in API (never personal BYOK keys).
+  void userKey;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data, error } = await supabase.functions.invoke('course-ai-tips', {
@@ -769,9 +769,8 @@ export async function fetchLiveCourseAiTips(
         courseCode: courseLookup?.courseCode,
         courseMeta: courseLookup?.courseMeta,
         forceRefresh: Boolean(opts.forceRefresh) && attempt === 0,
-        upgrade: Boolean(opts.upgrade) && attempt === 0,
+        upgrade: false,
       },
-      ...(Object.keys(headers).length > 0 ? { headers } : {}),
     });
 
     if (error) {
@@ -822,7 +821,7 @@ export async function fetchLiveCourseAiTips(
         qualityTier,
         cached: payload?.cached ?? payload?.source === 'cache',
         upgraded: Boolean(payload?.upgraded),
-        billingSource: payload?.billingSource ?? (payload?.source === 'cache' ? 'cache' : byokGeminiKey ? 'byok' : 'server'),
+        billingSource: payload?.billingSource ?? (payload?.source === 'cache' ? 'cache' : 'server'),
         alreadyUpgraded: payload?.alreadyUpgraded,
         summaryJp: payload?.data?.summary_jp,
         tags: Array.isArray(payload?.data?.tags) ? payload.data.tags : undefined,
@@ -872,14 +871,10 @@ export async function generateAndPublishCourseTips(params: {
   errorCode?: string;
   error?: string;
 }> {
-  const explicitKey = params.userApiKey?.trim() ?? '';
-  const storedGeminiKey = readLocalByokGeminiKey();
-  const userKey = explicitKey || storedGeminiKey;
-  const provider = params.userProvider ?? detectByokProviderFromKey(userKey) ?? 'gemini';
   const codeKey = params.courseCode ?? params.courseTitle;
 
-  // 0) Local cache hit (skip on explicit refresh or high-precision upgrade)
-  if (!params.forceRefresh && !params.upgrade) {
+  // 0) Local cache hit (skip on explicit refresh)
+  if (!params.forceRefresh) {
     const cachedMap = loadSavedCourseAiTipsCache();
     const cached = cachedMap[buildCourseAiCacheKey(params.universityName, codeKey)];
     if (cached && Array.isArray(cached.aiStudyTips) && cached.aiStudyTips.length === 8) {
@@ -900,22 +895,19 @@ export async function generateAndPublishCourseTips(params: {
     }
   }
 
-  // 1) Authenticated Supabase Edge Function (`course-ai-tips`) — Server Key or Zero-Persistence BYOK Header
+  // 1) Authenticated Supabase Edge Function (`course-ai-tips`) — Strictly App Built-in API
   if (
     isSupabaseConfigured &&
     supabase &&
-    (params.courseId || params.courseCode || params.courseTitle) &&
-    (provider !== 'openai' || params.upgrade)
+    (params.courseId || params.courseCode || params.courseTitle)
   ) {
     const { data: sess } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
     if (sess.session?.access_token) {
-      const byokGemini = provider === 'gemini' && isGeminiByokKeyLike(userKey) ? userKey : undefined;
       const live = await fetchLiveCourseAiTips(
         params.courseId,
         {
           forceRefresh: Boolean(params.forceRefresh),
-          upgrade: Boolean(params.upgrade),
-          byokGeminiKey: byokGemini,
+          upgrade: false,
         },
         undefined,
         {
@@ -933,16 +925,15 @@ export async function generateAndPublishCourseTips(params: {
       );
 
       if (live.ok && live.aiStudyTips && live.aiStudyTips.length >= 8) {
-        const tierLabel = live.qualityTier === 'high' ? '高精度AI分析済み' : '標準AI分析';
-        const cacheLabel = live.cached ? 'キャッシュ取得' : live.billingSource === 'byok' ? '自分のキーで再分析' : 'AI生成';
-        const attribution = `${tierLabel} · ${cacheLabel} (${live.aiStudyTips.length}項目)`;
+        const cacheLabel = live.cached ? 'キャッシュ取得' : 'AI生成';
+        const attribution = `公式シラバスAI分析 · ${cacheLabel} (${live.aiStudyTips.length}項目)`;
         saveCourseAiTipToLocalCache(params.universityName, codeKey, {
           summaryJp: live.summaryJp ?? params.summaryJp ?? '',
           tags: live.tags ?? params.tags ?? [],
           aiStudyTips: live.aiStudyTips,
           sampleReview: live.sampleReview,
           attribution,
-          source: live.billingSource === 'byok' ? 'user-byok' : 'app-gemini',
+          source: 'app-gemini',
           modelName: live.modelUsed,
           qualityTier: live.qualityTier ?? classifyQualityTier(live.modelUsed),
           updatedAt: new Date().toISOString(),
@@ -950,26 +941,21 @@ export async function generateAndPublishCourseTips(params: {
         return {
           tips: live.aiStudyTips,
           attribution,
-          source: live.billingSource === 'byok' ? 'user-byok' : 'app-gemini',
+          source: 'app-gemini',
           summaryJp: live.summaryJp,
           tags: live.tags,
           sampleReview: live.sampleReview,
           modelName: live.modelUsed,
           qualityTier: live.qualityTier ?? classifyQualityTier(live.modelUsed),
           cached: live.cached,
-          upgraded: live.upgraded,
-          billingSource: live.billingSource,
+          upgraded: false,
+          billingSource: live.billingSource ?? (live.cached ? 'cache' : 'server'),
           alreadyUpgraded: live.alreadyUpgraded,
           cacheSource: live.source,
         };
       }
 
-      if (
-        live.errorCode === 'BYOK_INVALID_KEY' ||
-        live.errorCode === 'BYOK_QUOTA_EXCEEDED' ||
-        live.errorCode === 'DAILY_LIMIT_EXCEEDED' ||
-        params.upgrade
-      ) {
+      if (live.errorCode === 'DAILY_LIMIT_EXCEEDED') {
         return {
           tips: buildStructuredFallbackEightTips(params),
           attribution: live.error ?? 'AI呼び出しエラー',
@@ -977,55 +963,6 @@ export async function generateAndPublishCourseTips(params: {
           errorCode: live.errorCode,
           error: live.error,
         };
-      }
-    }
-  }
-
-  // 2) User personal OpenAI key (`sk-...`): local-only generation (NEVER writes shared Supabase DB cache)
-  if (userKey && provider === 'openai') {
-    const prompt = buildEightItemJsonPrompt(params);
-    const userRes = await callUserByokAi({
-      provider: 'openai',
-      apiKey: userKey,
-      systemPrompt: '日本の大学生向け履修対策JSONアナライザーとして有効なJSONのみを返してください。',
-      userPrompt: prompt,
-    });
-    if (userRes.ok && userRes.text) {
-      try {
-        const cleaned = userRes.text.replace(/```json\s*|```/gi, '').trim();
-        const parsed = JSON.parse(cleaned) as {
-          summaryJp?: unknown;
-          tags?: unknown;
-          sampleReview?: unknown;
-          aiStudyTips?: unknown;
-        };
-        const normalized = normalizeEightItemPayload(parsed, params);
-        const attribution = '自分のChatGPT APIで生成・端末内保存 (8項目)';
-        saveCourseAiTipToLocalCache(params.universityName, codeKey, {
-          summaryJp: normalized.summaryJp,
-          tags: normalized.tags,
-          aiStudyTips: normalized.aiStudyTips,
-          sampleReview: normalized.sampleReview,
-          attribution,
-          source: 'user-byok',
-          modelName: userRes.modelUsed,
-          qualityTier: 'standard',
-          updatedAt: new Date().toISOString(),
-        });
-        return {
-          tips: normalized.aiStudyTips,
-          attribution,
-          source: 'user-byok',
-          summaryJp: normalized.summaryJp,
-          tags: normalized.tags,
-          sampleReview: normalized.sampleReview,
-          modelName: userRes.modelUsed,
-          qualityTier: 'standard',
-          billingSource: 'byok',
-          cacheSource: 'user-byok-local-only',
-        };
-      } catch {
-        // Fall through to structured fallback
       }
     }
   }
@@ -1046,15 +983,17 @@ export async function extractTimetableWithByokVision(params: {
   imageDataUrl: string;
 }): Promise<{ ok: true; courses: ParsedCourseDraft[]; model: string } | { ok: false; error: string }> {
   const key = params.apiKey.trim();
-  const match = params.imageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  const match = params.imageDataUrl.match(/^data:([^;]+)(?:;[^;]*)?;base64,([A-Za-z0-9+/=\s]+)$/i);
   if (!key || !match) {
     return { ok: false, error: !key ? 'APIキーが未設定です。' : '画像データの形式を読み込めませんでした。' };
   }
-  const mimeType = match[1];
-  const base64Data = match[2];
+  const rawMime = match[1].toLowerCase();
+  const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+  const base64Data = match[2].replace(/\s+/g, '');
 
   const instruction = [
     '日本の大学時間割画像から講義セルをJSON抽出してください。',
+    '- 出力は必ず {"courses":[{"day":0,"period":1,"spanPeriods":1,"raw_title":"科目名","raw_professor":"教員名","raw_room":"教室","raw_code":"科目コード","credits":2}]} のJSONオブジェクトのみにしてください。',
     '- day: 0=月,1=火,2=水,3=木,4=金,5=土 / period: 1..6 (連続コマはspanPeriods=2..4)',
     '- 折り返し科目名は1つのraw_titleに連結、括弧内の教室はraw_room、教員はraw_professor、科目コードがあればraw_codeへ分離。',
   ].join('\n');
@@ -1114,7 +1053,7 @@ export async function extractTimetableWithByokVision(params: {
             max_tokens: 3072,
           }),
         },
-        10500
+        16000
       );
       const json = (await resp.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
       if (!resp.ok) {
@@ -1122,17 +1061,18 @@ export async function extractTimetableWithByokVision(params: {
       }
       raw = json.choices?.[0]?.message?.content ?? '';
     } else {
-      const res = await postGeminiWithFallback(
+      const contents = [
+        {
+          parts: [
+            { text: instruction },
+            { inlineData: { mimeType, data: base64Data } },
+          ],
+        },
+      ];
+      let res = await postGeminiWithFallback(
         key,
         {
-          contents: [
-            {
-              parts: [
-                { text: instruction },
-                { inlineData: { mimeType, data: base64Data } },
-              ],
-            },
-          ],
+          contents,
           generationConfig: {
             responseMimeType: 'application/json',
             responseSchema,
@@ -1141,8 +1081,23 @@ export async function extractTimetableWithByokVision(params: {
           },
         },
         true,
-        9000
+        16000
       );
+      if (!res.ok && res.error && /schema|invalid/i.test(res.error)) {
+        res = await postGeminiWithFallback(
+          key,
+          {
+            contents,
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0,
+              maxOutputTokens: 4096,
+            },
+          },
+          true,
+          16000
+        );
+      }
       usedModel = res.model ?? 'gemini-failed';
       if (!res.ok) {
         return { ok: false, error: res.error ?? 'Gemini Vision APIでエラーが発生しました' };
@@ -1176,6 +1131,12 @@ export async function extractTimetableWithByokVision(params: {
       }
       return 0;
     };
+    const parsePeriod = (val: unknown): number => {
+      if (typeof val === 'number' && Number.isFinite(val)) return Math.max(1, Math.min(6, Math.trunc(val)));
+      const digits = String(val ?? '').replace(/[^\d]/g, '');
+      const parsed = digits ? parseInt(digits[0], 10) : 1;
+      return Math.max(1, Math.min(6, Number.isFinite(parsed) ? parsed : 1));
+    };
 
     const validCategories = ['教養', '外国語', '専門必修', '専門選択', '自由'] as const;
     const mapped = list
@@ -1196,7 +1157,7 @@ export async function extractTimetableWithByokVision(params: {
         const confRaw = Number(r.confidence);
         return {
           day: parseDay(r.day),
-          period: Math.max(1, Math.min(6, Math.trunc(Number(r.period) || 1))),
+          period: parsePeriod(r.period),
           ...(spanPeriods ? { spanPeriods } : {}),
           name: courseName,
           room: String(r.raw_room ?? r.room ?? '').trim() || '未定',

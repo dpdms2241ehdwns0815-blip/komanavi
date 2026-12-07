@@ -17,7 +17,6 @@
     "mobile:prepare:qa": "node scripts/mobile-release.mjs prepare-qa"
   },
   "dependencies": {
-    "@capacitor-community/admob": "^6.2.0",
     "@capacitor/android": "^6.2.0",
     "@capacitor/app": "6.0.0",
     "@capacitor/camera": "^6.1.2",
@@ -28,7 +27,6 @@
     "@capacitor/ios": "6.2.4",
     "@capacitor/local-notifications": "6.0.0",
     "@capacitor/push-notifications": "^6.0.3",
-    "@fontsource/noto-serif-jp": "^5.3.1",
     "@revenuecat/purchases-capacitor": "^9.2.1",
     "@supabase/supabase-js": "^2.46.1",
     "@types/qrcode": "^1.5.6",

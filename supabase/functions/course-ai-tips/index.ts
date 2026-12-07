@@ -461,8 +461,11 @@ Deno.serve(async (req: Request) => {
       if (rlBlocked) return rlBlocked;
     }
 
-    // Zero-Persistence BYOK key: read from request header into local memory only, never store or log
-    const rawByokHeader = req.headers.get("x-byok-gemini-key")?.trim() ?? "";
+    const body = await req.json().catch(() => ({}));
+
+    // Only My AI Tutor (`mode === "tutor_prompt"`) uses user BYOK keys; all lecture summaries/tips strictly use server built-in API
+    const allowByok = body.mode === "tutor_prompt";
+    const rawByokHeader = allowByok ? (req.headers.get("x-byok-gemini-key")?.trim() ?? "") : "";
     const hasByokKey = rawByokHeader.length > 0;
     if (hasByokKey && !isGeminiApiKeyLike(rawByokHeader)) {
       return jsonResponse(
@@ -474,8 +477,6 @@ Deno.serve(async (req: Request) => {
         401
       );
     }
-
-    const body = await req.json().catch(() => ({}));
 
     // Block untrusted client-side JSON writes into shared DB cache
     if (body.mode === "save_byok_tips") {

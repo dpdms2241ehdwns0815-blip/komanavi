@@ -519,3 +519,188 @@ test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON,
   assert.match(feedSrc, /sticky top-0 z-30 (?:bg-white|bg-\[#FFFFFF\])\s/, '2nd bar must use opaque white at z-30');
   assert.ok(feedSrc.includes('relative z-0 isolate'), 'Feed cards container must sit in isolated z-0 layer');
 });
+
+test('Campus Feed Supabase Linked Group Persistence & Red Indicator Integration', async () => {
+  const resolveAppImports = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+      return nextResolve(new URL(`../../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+    },
+  });
+  try {
+    const {
+      mapRemoteFeedPost,
+      applyPersonalFeedPrefs,
+      campusFeedError,
+    } = await import('../campusFeedService.ts');
+
+    const mapped = mapRemoteFeedPost(
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        university_id: 'ritsumeikan',
+        author_id: '22222222-2222-4222-8222-222222222222',
+        author_name: 'はるか',
+        author_faculty: '法学部',
+        author_year: '3回生',
+        author_doodle_no: 27,
+        category: '勉強・ゼミ',
+        caption: '3限前の図書館勉強グループ募集中です！',
+        photo_urls: ['https://cdn.example.com/study.webp'],
+        filter_preset: 'film',
+        linked_group_id: '33333333-3333-4333-8333-333333333333',
+        linked_group_title: '図書館もくもく会',
+        tags: ['勉強', '図書館'],
+        created_at: new Date().toISOString(),
+        comments: [
+          {
+            id: '44444444-4444-4444-8444-444444444444',
+            author_name: 'けんた',
+            author_meta: '経済2回',
+            text: 'あとで行きます！',
+            created_at: new Date().toISOString(),
+          },
+        ],
+      },
+      '立命館大学'
+    );
+
+    assert.equal(mapped.linkedGroupId, '33333333-3333-4333-8333-333333333333');
+    assert.equal(mapped.linkedGroupTitle, '図書館もくもく会');
+    assert.equal(mapped.authorDoodleIdx, 26);
+    assert.equal(mapped.comments.length, 1);
+    assert.equal(mapped.photoUrl, 'https://cdn.example.com/study.webp');
+
+    const withPrefs = applyPersonalFeedPrefs([mapped], {
+      bookmarkedIds: [mapped.id],
+      hiddenIds: [],
+    });
+    assert.equal(withPrefs[0].bookmarked, true);
+    assert.equal(withPrefs[0].hiddenByMe, false);
+    assert.match(campusFeedError(new Error('FEED_INVALID_LINKED_GROUP')), /関連グループチャット/);
+  } finally {
+    resolveAppImports.deregister();
+  }
+
+  const sql = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261207080000_connect_campus_feed_linked_groups.sql'),
+    'utf8'
+  );
+  assert.ok(sql.includes('ADD COLUMN IF NOT EXISTS linked_group_id UUID'));
+  assert.ok(sql.includes('CREATE OR REPLACE FUNCTION public.list_campus_feed_posts'));
+  assert.ok(sql.includes('CREATE OR REPLACE FUNCTION public.create_campus_feed_post'));
+  assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.campus_feed_comments'));
+
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
+  assert.ok(feedSrc.includes('fetchLiveCampusFeedPosts') && feedSrc.includes('createLiveCampusFeedPost'));
+  assert.ok(feedSrc.includes('w-1.5 h-1.5 rounded-full bg-[#EF4444]'));
+});
+
+test('Master Email Full Access & Campus Group Extras + Signals Server Sync Contracts', async () => {
+  const { shouldUseDemoSeeds } = await import('../../data/seed.ts');
+  assert.equal(shouldUseDemoSeeds(null, 'wootama0@protonmail.ch'), true, 'Master email without JWT gets full local demo access');
+  assert.equal(shouldUseDemoSeeds('uuid-master', 'wootama0@protonmail.ch'), false, 'Master email with live JWT uses live server data');
+
+  const sql = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261207090000_master_full_access_and_group_extras.sql'),
+    'utf8'
+  );
+  assert.ok(sql.includes('ADD COLUMN IF NOT EXISTS extras JSONB'));
+  assert.ok(sql.includes("p_action = 'update_extras'"));
+  assert.ok(sql.includes("wootama0@protonmail.ch"));
+
+  const grpSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusGroupService.ts'), 'utf8');
+  assert.ok(grpSvcSrc.includes('mergeClubExtras') && grpSvcSrc.includes("'update_extras'"));
+
+  const tutorSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/myAiTutorService.ts'), 'utf8');
+  assert.ok(tutorSvcSrc.includes('fetchRemoteCourseExamSignals'));
+});
+
+test('AdMob IDs Removed & Remaining Social/Tutor/Reaction Persistence Connected', () => {
+  const checkedPaths = [
+    'src/lib/admobService.ts',
+    'src/components/AdMobBannerPreview.tsx',
+    'android/app/build.gradle',
+    'android/app/src/main/AndroidManifest.xml',
+    'ios/App/App/Info.plist',
+    '.env.example',
+  ];
+  for (const rel of checkedPaths) {
+    const content = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+    assert.equal(content.includes('ca-app-pub-'), false, `${rel} must contain zero AdMob IDs`);
+  }
+
+  const sql = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261207100000_persist_social_prefs_and_notebook.sql'),
+    'utf8'
+  );
+  assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.koma_talk_request_statuses'));
+  assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.ai_tutor_notebooks'));
+  assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.message_reactions'));
+
+  const chatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  assert.ok(chatSrc.includes("from('message_reactions')"));
+
+  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  assert.ok(komaSrc.includes('fetchKomaRequestStatuses') && komaSrc.includes('upsertKomaRequestStatus'));
+});
+
+test('Workers media API allows Android https://localhost origin and push registration guards plugin availability cleanly', () => {
+  const wrangler = fs.readFileSync(path.join(repoRoot, 'workers/media-api/wrangler.toml'), 'utf8');
+  assert.match(wrangler, /https:\/\/localhost/);
+  assert.match(wrangler, /capacitor:\/\/localhost/);
+  assert.match(wrangler, /https:\/\/komanavi\.app/);
+
+  const pushLib = fs.readFileSync(path.join(repoRoot, 'src/lib/liveLocationAndPush.ts'), 'utf8');
+  assert.ok(pushLib.includes("isPluginAvailable('PushNotifications')"));
+  assert.ok(pushLib.includes("createChannel"));
+  assert.ok(pushLib.includes("pushNotificationReceived"));
+  assert.ok(pushLib.includes("pushNotificationActionPerformed"));
+
+  const nativePerms = fs.readFileSync(path.join(repoRoot, 'src/lib/nativePermissions.ts'), 'utf8');
+  assert.ok(nativePerms.includes('PushNotifications.requestPermissions()'));
+});
+
+test('Android timetable home widget, verified social push Edge Function, and audit fixes are wired', () => {
+  const mainActivity = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
+    'utf8'
+  );
+  assert.ok(mainActivity.includes('TimetableWidgetPlugin.class'));
+
+  const manifest = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/AndroidManifest.xml'),
+    'utf8'
+  );
+  assert.ok(manifest.includes('TimetableWidgetProvider'));
+  assert.ok(manifest.includes('android.appwidget.action.APPWIDGET_UPDATE'));
+
+  const widgetPlugin = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/TimetableWidgetPlugin.java'),
+    'utf8'
+  );
+  assert.ok(widgetPlugin.includes('@CapacitorPlugin(name = "TimetableWidget")'));
+
+  const widgetProvider = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/TimetableWidgetProvider.java'),
+    'utf8'
+  );
+  assert.ok(widgetProvider.includes('extends AppWidgetProvider'));
+
+  const nativeTs = fs.readFileSync(path.join(repoRoot, 'src/lib/native.ts'), 'utf8');
+  assert.ok(nativeTs.includes("registerPlugin<TimetableWidgetPlugin>('TimetableWidget')"));
+  assert.ok(nativeTs.includes('TimetableWidget.updateSnapshot'));
+
+  const socialPushFn = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/dispatch-social-push/index.ts'),
+    'utf8'
+  );
+  assert.ok(socialPushFn.includes('verifySupabaseUserJwt'));
+  assert.ok(socialPushFn.includes("eventType === 'dm'") && socialPushFn.includes("eventType === 'group_chat'"));
+  assert.ok(socialPushFn.includes("eventType === 'asiato'") && socialPushFn.includes('koma_match'));
+
+  const liveSocial = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
+  assert.ok(liveSocial.includes("from('koma_footprints')"));
+
+  const profModal = fs.readFileSync(path.join(repoRoot, 'src/components/ProfessorProfileModal.tsx'), 'utf8');
+  assert.ok(profModal.includes("from('professor_style_votes')"));
+});

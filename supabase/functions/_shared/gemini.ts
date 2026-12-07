@@ -80,7 +80,7 @@ export async function fetchGeminiGenerateContent(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const requestBody = withFastThinkingConfig(model, payload, fastTier);
-      const resp = await fetch(
+      let resp = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
@@ -110,8 +110,29 @@ export async function fetchGeminiGenerateContent(
           isAuthError: true,
         };
       }
+      if (resp.status === 400 && fastTier && /thinking/i.test(lastError)) {
+        resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          }
+        );
+        if (resp.ok) {
+          const json = (await resp.json()) as Record<string, unknown>;
+          return { ok: true, status: resp.status, model, json, fallbackUsed: i > 0 };
+        }
+        lastStatus = resp.status;
+        lastError = await resp.text();
+      }
       if (resp.status === 400) {
-        break;
+        console.warn(`gemini[${model}] HTTP 400:`, lastError.slice(0, 200));
+        continue;
       }
       if (resp.status === 404) {
         if (options?.fallbackOn404) continue;

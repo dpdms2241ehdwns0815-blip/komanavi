@@ -4,9 +4,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { DAYS, PROFESSOR_STYLE_TAGS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { getUniversityId } from '@/lib/komanaviService';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { coerceCourseTextField, normalizeCourseSearchText } from '@/lib/textNormalize';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import type { UniversityName } from '@/types/komanavi';
 
 const PROF_STYLE_STORAGE_KEY = 'komanavi_professor_style_votes_v1';
@@ -226,14 +232,50 @@ export function ProfessorProfileModal({
 
   const storageKey = `${uni}::${normalizeProfessorLookupName(professorName)}`;
   const [myStyleVotes, setMyStyleVotes] = useState<string[]>([]);
+  const [remoteStyleCounts, setRemoteStyleCounts] = useState<Record<string, number>>({});
   const [myAxisRatings, setMyAxisRatings] = useState<Partial<ProfAxisScores>>({});
   const [ratingFormOpen, setRatingFormOpen] = useState(false);
 
   useEffect(() => {
     setMyStyleVotes(loadStoredMap<string[]>(PROF_STYLE_STORAGE_KEY)[storageKey] ?? []);
+    setRemoteStyleCounts({});
     setMyAxisRatings(loadStoredMap<Partial<ProfAxisScores>>(PROF_AXIS_STORAGE_KEY)[storageKey] ?? {});
     setRatingFormOpen(false);
-  }, [storageKey]);
+
+    if (!isSupabaseConfigured || !supabase || !professorName.trim()) return;
+    let cancelled = false;
+    const uniId = getUniversityId(uni);
+    const profKey = professorName.trim();
+    void (async () => {
+      try {
+        const [{ data: sess }, { data: rows }] = await Promise.all([
+          supabase.auth.getSession(),
+          supabase
+            .from('professor_style_votes')
+            .select('style_tag, voter_user_id')
+            .eq('university_id', uniId)
+            .eq('professor_name', profKey),
+        ]);
+        if (cancelled || !rows) return;
+        const counts: Record<string, number> = {};
+        const mine: string[] = [];
+        const uid = sess.session?.user?.id ?? null;
+        for (const r of rows as Array<{ style_tag: string; voter_user_id: string | null }>) {
+          counts[r.style_tag] = (counts[r.style_tag] ?? 0) + 1;
+          if (uid && r.voter_user_id === uid) mine.push(r.style_tag);
+        }
+        setRemoteStyleCounts(counts);
+        if (uid) {
+          setMyStyleVotes(mine);
+        }
+      } catch {
+        // Keep local fallback
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [storageKey, uni, professorName]);
 
   const summary = useMemo(() => {
     const all = buildProfessorAggregates(catalog, uni);
@@ -298,6 +340,7 @@ export function ProfessorProfileModal({
   }, [myAxisRatings, summary]);
 
   const toggleStyleTag = (tag: string) => {
+    const currentlyVoted = myStyleVotes.includes(tag);
     setMyStyleVotes((prev) => {
       const next = prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag];
       const map = loadStoredMap<string[]>(PROF_STYLE_STORAGE_KEY);
@@ -305,6 +348,37 @@ export function ProfessorProfileModal({
       saveStoredMap(PROF_STYLE_STORAGE_KEY, map);
       return next;
     });
+    setRemoteStyleCounts((prev) => ({
+      ...prev,
+      [tag]: Math.max(0, (prev[tag] ?? 0) + (currentlyVoted ? -1 : 1)),
+    }));
+    if (isSupabaseConfigured && supabase && professorName.trim()) {
+      const uniId = getUniversityId(uni);
+      const profKey = professorName.trim();
+      void supabase.auth.getSession().then(async ({ data: sess }) => {
+        const uid = sess.session?.user?.id;
+        if (!uid || !supabase) return;
+        if (currentlyVoted) {
+          await supabase
+            .from('professor_style_votes')
+            .delete()
+            .eq('university_id', uniId)
+            .eq('professor_name', profKey)
+            .eq('style_tag', tag)
+            .eq('voter_user_id', uid);
+        } else {
+          await supabase.from('professor_style_votes').upsert(
+            {
+              university_id: uniId,
+              professor_name: profKey,
+              style_tag: tag,
+              voter_user_id: uid,
+            },
+            { onConflict: 'university_id,professor_name,style_tag,voter_user_id' }
+          );
+        }
+      });
+    }
   };
 
   const setAxisScore = (axis: ProfAxisId, val: number) => {
@@ -332,7 +406,7 @@ export function ProfessorProfileModal({
 
   return (
     <ModalPortal>
-      <div ref={swipe.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-50')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
           ref={swipe.sheetRef}
@@ -489,7 +563,11 @@ export function ProfessorProfileModal({
                   <div className="flex flex-wrap gap-1.5">
                     {PROFESSOR_STYLE_TAGS.map((tag, idx) => {
                       const voted = myStyleVotes.includes(tag);
-                      const count = (summary.baseEndorsements[tag] ?? 1) + (voted ? 1 : 0);
+                      const remoteCount = remoteStyleCounts[tag];
+                      const count =
+                        typeof remoteCount === 'number'
+                          ? (summary.baseEndorsements[tag] ?? 0) + remoteCount
+                          : (summary.baseEndorsements[tag] ?? 1) + (voted ? 1 : 0);
                       return (
                         <button
                           key={tag}

@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getExpandableSheetFrameClass, useExpandableSheet, useSwipeToClose } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+  useSwipeToClose,
+} from '@/lib/useSwipeToClose';
 import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge, getHotThresholdForUni, selectPopularComments } from '@/data/constants';
 import { getUniversityMeta } from '@/data/universities';
 import { hapticLight } from '@/lib/haptics';
@@ -55,6 +60,8 @@ interface HomeBoardChapterProps {
   onOpenLegalReport?: (target: string) => void;
   unreadNotificationsCount?: number;
   onOpenNotifications?: () => void;
+  externalOpenPostId?: string | null;
+  onClearExternalOpenPostId?: () => void;
   onApplyNoticeCourseStatus?: (notice: NoticeItem) => void;
   assignedCampus?: string;
   favoriteStations?: string[];
@@ -110,7 +117,7 @@ function usePullToRefresh(opts: {
   const begin = (x: number, y: number, target: EventTarget | null, pointerId: number | null) => {
     if (refreshing || opts.getScrollTop() > 2) return;
     const el = target as HTMLElement | null;
-    if (el?.closest('[data-no-chapter-swipe="strict"], input, textarea, select, button')) return;
+    if (el?.closest('input, textarea, select, .leaflet-container, [data-no-pull-refresh="true"]')) return;
     dragRef.current = { active: true, startX: x, startY: y, armed: false, pointerId };
   };
 
@@ -171,6 +178,9 @@ function usePullToRefresh(opts: {
       onPointerCancel: () => {
         void finishPull();
       },
+      onPointerLeave: () => {
+        void finishPull();
+      },
     },
   };
 }
@@ -182,7 +192,10 @@ function PullToRefreshIndicator({ pullPx, refreshing, armed }: { pullPx: number;
   return (
     <div
       aria-live="polite"
-      style={{ height: `${height}px` }}
+      style={{
+        height: `${height}px`,
+        transition: refreshing || pullPx === 0 ? 'height 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+      }}
       className="w-full flex items-center justify-center overflow-hidden text-[10.5px] font-semibold text-[#71717A] select-none"
     >
       <div className="inline-flex items-center gap-2">
@@ -290,6 +303,13 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   }, [composeTitle, composeBody, composeBoard, draftKey]);
 
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
+  const { externalOpenPostId, onClearExternalOpenPostId } = props;
+
+  useEffect(() => {
+    if (!externalOpenPostId) return;
+    setDetailPostId(externalOpenPostId);
+    onClearExternalOpenPostId?.();
+  }, [externalOpenPostId, onClearExternalOpenPostId]);
   const [commentInput, setCommentInput] = useState('');
   const [replyToLabel, setReplyToLabel] = useState<string | null>(null);
   const [myCommentsOnly, setMyCommentsOnly] = useState(false);
@@ -798,9 +818,9 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
           <>
             <button
               onClick={props.onOpenRank}
-              className="font-num text-[11px] font-semibold px-2.5 py-1 rounded-full bg-surface-subtle border border-line-subtle text-ink-primary hover:border-line-strong smooth-tap inline-flex items-center gap-1"
+              className="bg-[#111111] text-[#FFFFFF] border border-[#111111] font-num text-[11px] font-semibold px-2.5 py-1 rounded-full smooth-tap inline-flex items-center gap-1"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FFFFFF]" />
               <span>{rankBadge.communityLabel}</span>
             </button>
             {props.onOpenNotifications && (
@@ -1035,7 +1055,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-[12.5px] font-bold text-[#111111]">HOT 掲示板</span>
-            <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#71717A]">
+            <span className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[9.5px] font-semibold">
               閲覧専用
             </span>
           </div>
@@ -1268,7 +1288,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {/* Create Minor Board Modal */}
       {showMiniModal && (
         <ModalPortal>
-          <div ref={miniSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={miniSheet.overlayRef} className={getExpandableSheetOverlayClass(miniSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setShowMiniModal(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
               ref={miniSheet.sheetRef}
@@ -1326,7 +1346,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {/* Expandable Notice Detail Modal (Swipe up Fullscreen / Down Close) */}
       {activeNotice && (
         <ModalPortal>
-          <div ref={noticeSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={noticeSheet.overlayRef} className={getExpandableSheetOverlayClass(noticeSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setActiveNotice(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
               ref={noticeSheet.sheetRef}
@@ -1552,7 +1572,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {/* Compose Post Modal (Locked to Board Room — Everytime Style Anonymity) */}
       {showCompose && (
         <ModalPortal>
-          <div ref={composeSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={composeSheet.overlayRef} className={getExpandableSheetOverlayClass(composeSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setShowCompose(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
               ref={composeSheet.sheetRef}
@@ -1653,7 +1673,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {/* Everytime-Style Post Detail Sheet (主 / 匿名1, 匿名2 Consistent Thread IDs + Legal Block) */}
       {activePost && !activePost.blinded && (
         <ModalPortal>
-          <div ref={postSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={postSheet.overlayRef} className={getExpandableSheetOverlayClass(postSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setDetailPostId(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
               ref={postSheet.sheetRef}

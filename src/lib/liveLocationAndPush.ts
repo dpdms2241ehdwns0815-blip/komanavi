@@ -91,10 +91,102 @@ export async function fetchLiveCampusPings(
 
 let inFlightPushRegistration: Promise<void> | null = null;
 let registeredPushSignature: string | null = null;
+let pushRuntimeListenersBound = false;
+
+function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
+  if (pushRuntimeListenersBound || !Capacitor.isNativePlatform()) return;
+  if (!Capacitor.isPluginAvailable('PushNotifications')) return;
+  pushRuntimeListenersBound = true;
+
+  if (platform === 'android' && typeof PushNotifications.createChannel === 'function') {
+    void PushNotifications.createChannel({
+      id: 'komanavi_default',
+      name: 'コマナビ通知',
+      description: '休講・交通・コマ友メッセージ・リマインド通知',
+      importance: 4,
+      visibility: 1,
+    }).catch(() => undefined);
+  }
+
+  void PushNotifications.addListener('pushNotificationReceived', (notification) => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(
+      new CustomEvent('komanavi-foreground-push', {
+        detail: {
+          title: notification?.title ?? 'コマナビ',
+          body: notification?.body ?? '',
+          kind: (notification?.data as { kind?: string } | undefined)?.kind ?? 'system',
+        },
+      })
+    );
+  }).catch(() => undefined);
+
+  void PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+    if (typeof window === 'undefined') return;
+    const raw = (action?.notification?.data ?? {}) as Record<string, unknown>;
+    const kind = typeof raw.kind === 'string' ? raw.kind : typeof raw.type === 'string' ? raw.type : 'system';
+    window.dispatchEvent(
+      new CustomEvent('komanavi-push-navigate', {
+        detail: {
+          kind,
+          type: typeof raw.type === 'string' ? raw.type : kind,
+          targetTab: raw.targetTab !== undefined ? Number(raw.targetTab) : undefined,
+          roomId: typeof raw.roomId === 'string' ? raw.roomId : undefined,
+          threadId: typeof raw.threadId === 'string' ? raw.threadId : undefined,
+          groupId: typeof raw.groupId === 'string' ? raw.groupId : undefined,
+          profileId: typeof raw.profileId === 'string' ? raw.profileId : undefined,
+        },
+      })
+    );
+  }).catch(() => undefined);
+}
+
+export type SocialPushEventType =
+  | 'dm'
+  | 'koma_dm'
+  | 'group_chat'
+  | 'asiato'
+  | 'talk_request'
+  | 'koma_match';
+
+/**
+ * Triggers verified social push delivery via `dispatch-social-push` Edge Function.
+ * Fire-and-forget; requires active user JWT and fails silently on network/guest errors.
+ */
+export async function dispatchSocialPushEvent(params: {
+  eventType: SocialPushEventType;
+  roomId?: string;
+  threadId?: string;
+  groupId?: string;
+  targetUserId?: string;
+  previewText?: string;
+}): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').trim().replace(/\/$/, '');
+  const anonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
+  if (!supabaseUrl || !anonKey) return;
+  try {
+    const { data: sess } = await supabase.auth.getSession();
+    const token = sess.session?.access_token;
+    if (!token) return;
+    await fetch(`${supabaseUrl}/functions/v1/dispatch-social-push`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(6_000),
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: anonKey,
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(params),
+    });
+  } catch {
+    // Non-blocking best-effort remote push notification
+  }
+}
 
 /**
  * Registers native iOS (APNs) or Android (FCM) push token into `public.push_tokens`.
- * Deduplicates concurrent/repeat registrations and guards missing OS permission or auth session.
+ * Deduplicates concurrent/repeat registrations and guards missing OS permission, plugin availability, or auth session.
  */
 export async function registerNativePushToken(params: {
   userId: string;
@@ -103,6 +195,7 @@ export async function registerNativePushToken(params: {
   firstPeriodEnabled: boolean;
 }): Promise<void> {
   if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;
+  if (!Capacitor.isPluginAvailable('PushNotifications')) return;
   if (!UUID_RE.test(params.userId)) return;
 
   const signature = `${params.userId}:${params.universityId}:${params.asiatoEnabled}:${params.firstPeriodEnabled}`;
@@ -120,6 +213,8 @@ export async function registerNativePushToken(params: {
 
       const perm = await PushNotifications.checkPermissions().catch(() => null);
       if (!perm || perm.receive !== 'granted') return;
+
+      ensureNativePushRuntimeListeners(platform);
 
       let regListener: { remove: () => Promise<void> } | null = null;
       let errListener: { remove: () => Promise<void> } | null = null;

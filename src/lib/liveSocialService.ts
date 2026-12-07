@@ -11,8 +11,11 @@ import {
 import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
 import type { MediaPurpose, MediaQualityMode } from '@/lib/media/imageProcessor';
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
+import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { decodeRemoteChatBody, encodeRemoteChatBody } from '@/lib/chatMessageEnvelope';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
+  ChatMessage,
   FriendNote,
   KomaThread,
   KomaPhotoItem,
@@ -296,7 +299,7 @@ export async function fetchLiveKomaProfiles(
       query = query.neq('user_id', myUserId);
     }
 
-    const [discRes, likesRes, footprintsRes] = await Promise.all([
+    const [discRes, likesRes, footprintsRes, v10FootprintsRes] = await Promise.all([
       query,
       UUID_RE.test(myUserId)
         ? supabase.from('komatomo_likes').select('to_user_id, like_message').eq('from_user_id', myUserId)
@@ -304,6 +307,9 @@ export async function fetchLiveKomaProfiles(
       UUID_RE.test(myUserId)
         ? supabase.from('komatomo_footprints').select('visitor_id, visited_at').eq('target_id', myUserId)
         : Promise.resolve({ data: [] as { visitor_id: string; visited_at: string }[] }),
+      UUID_RE.test(myUserId)
+        ? supabase.from('koma_footprints').select('viewer_user_id, viewed_at').eq('target_user_id', myUserId)
+        : Promise.resolve({ data: [] as { viewer_user_id: string; viewed_at: string }[] }),
     ]);
 
     if (discRes.error || !discRes.data || discRes.data.length === 0) return [];
@@ -313,9 +319,22 @@ export async function fetchLiveKomaProfiles(
       likeMap.set(l.to_user_id, l.like_message ?? undefined);
     }
 
+    const footprintTimeMap = new Map<string, number>();
     const footprintMap = new Map<string, string>();
+    const recordFp = (visitorId: string, iso: string) => {
+      if (!visitorId || !iso) return;
+      const ms = new Date(iso).getTime();
+      const prevMs = footprintTimeMap.get(visitorId) ?? -1;
+      if (ms >= prevMs) {
+        footprintTimeMap.set(visitorId, ms);
+        footprintMap.set(visitorId, formatRelativeJa(iso));
+      }
+    };
     for (const fp of footprintsRes.data ?? []) {
-      footprintMap.set(fp.visitor_id, formatRelativeJa(fp.visited_at));
+      recordFp(fp.visitor_id, fp.visited_at);
+    }
+    for (const fp of v10FootprintsRes.data ?? []) {
+      recordFp(fp.viewer_user_id, fp.viewed_at);
     }
 
     return discRes.data.map((kp, idx) => {
@@ -476,6 +495,27 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
           },
           (payload) => {
             const visitorId = (payload.new as { visitor_id?: string } | null)?.visitor_id;
+            if (!visitorId || !params.onNewFootprint) return;
+            void client
+              .from('users')
+              .select('nickname')
+              .eq('id', visitorId)
+              .maybeSingle()
+              .then(({ data }) => {
+                params.onNewFootprint?.(data?.nickname || 'キャンパスメンバー');
+              });
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'koma_footprints',
+            filter: `target_user_id=eq.${params.myUserId}`,
+          },
+          (payload) => {
+            const visitorId = (payload.new as { viewer_user_id?: string } | null)?.viewer_user_id;
             if (!visitorId || !params.onNewFootprint) return;
             void client
               .from('users')
@@ -706,20 +746,25 @@ export async function sendLiveKomaMessageRemote(params: {
   body?: string;
   scene?: string;
   photoUrl?: string;
+  extra?: Partial<ChatMessage>;
 }): Promise<string | null> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.threadId) || !UUID_RE.test(params.senderId)) {
     return null;
   }
   try {
-    const { data } = await supabase
+    const encodedBody = params.msgType === 'onetime'
+      ? (params.body ?? null)
+      : encodeRemoteChatBody(params.body ?? '', params.extra);
+    const resolvedPhotoUrl = params.photoUrl ?? params.extra?.mediaUrl ?? null;
+    const { data, error } = await supabase
       .from('komatomo_messages')
       .insert({
         thread_id: params.threadId,
         sender_id: params.senderId,
         msg_type: params.msgType,
-        body: params.body ?? null,
-        scene: params.scene ?? null,
-        photo_url: params.photoUrl ?? null,
+        body: encodedBody,
+        scene: params.scene ?? params.extra?.scene ?? null,
+        photo_url: resolvedPhotoUrl,
         expires_at: params.msgType === 'onetime' ? new Date(Date.now() + 24 * 3600_000).toISOString() : null,
       })
       .select('id')
@@ -728,6 +773,13 @@ export async function sendLiveKomaMessageRemote(params: {
       .from('komatomo_threads')
       .update({ updated_at: new Date().toISOString() })
       .eq('id', params.threadId);
+    if (!error && data?.id) {
+      void dispatchSocialPushEvent({
+        eventType: 'koma_dm',
+        threadId: params.threadId,
+        previewText: params.msgType === 'onetime' ? '1回表示の写真を送信しました' : (params.body || 'メディアを送信しました'),
+      });
+    }
     return data?.id ?? null;
   } catch {
     return null;
@@ -767,7 +819,7 @@ export async function fetchLiveKomaThreads(
     const [msgsRes, peersRes] = await Promise.all([
       supabase
         .from('komatomo_messages')
-        .select('id, thread_id, sender_id, msg_type, body, scene, is_opened, created_at')
+        .select('id, thread_id, sender_id, msg_type, body, scene, photo_url, is_opened, created_at')
         .in('thread_id', threadIds)
         .order('created_at', { ascending: true }),
       supabase.from('users').select('id, nickname, faculty, grade, doodle_no').in('id', peerIds),
@@ -787,27 +839,40 @@ export async function fetchLiveKomaThreads(
     const msgsByThread = new Map<string, KomaThread['messages']>();
     for (const m of msgsRes.data ?? []) {
       const list = msgsByThread.get(m.thread_id) ?? [];
-      list.push(
-        m.msg_type === 'onetime'
-          ? {
-              id: m.id,
-              from: m.sender_id === myUserId ? 'me' : 'them',
-              type: 'onetime',
-              scene: (m.scene as 'campus_coffee') ?? 'campus_coffee',
-              label: '1回表示の写真 · 10秒',
-              opened: Boolean(m.is_opened),
-              time: formatRelativeJa(m.created_at),
-              createdAtIso: m.created_at,
-            }
-          : {
-              id: m.id,
-              from: m.sender_id === myUserId ? 'me' : 'them',
-              type: 'text',
-              text: m.body ?? '',
-              time: formatRelativeJa(m.created_at),
-              createdAtIso: m.created_at,
-            }
-      );
+      if (m.msg_type === 'onetime') {
+        list.push({
+          id: m.id,
+          from: m.sender_id === myUserId ? 'me' : 'them',
+          type: 'onetime',
+          scene: (m.scene as 'campus_coffee') ?? 'campus_coffee',
+          mediaUrl: m.photo_url ?? undefined,
+          label: '1回表示の写真 · 10秒',
+          opened: Boolean(m.is_opened),
+          time: formatRelativeJa(m.created_at),
+          createdAtIso: m.created_at,
+        });
+      } else {
+        const decoded = decodeRemoteChatBody(m.body);
+        list.push({
+          id: m.id,
+          from: m.sender_id === myUserId ? 'me' : 'them',
+          type: 'text',
+          text: decoded.text,
+          mediaType: decoded.extra.mediaType,
+          mediaUrl: decoded.extra.mediaUrl ?? m.photo_url ?? undefined,
+          scene: (decoded.extra.scene ?? (m.scene as KomaPhotoItem['scene'] | undefined)),
+          fileName: decoded.extra.fileName,
+          fileSize: decoded.extra.fileSize,
+          mimeType: decoded.extra.mimeType,
+          voiceDurationSec: decoded.extra.voiceDurationSec,
+          viewMode: decoded.extra.viewMode,
+          maxViews: decoded.extra.maxViews,
+          replyToId: decoded.extra.replyToId,
+          replyPreview: decoded.extra.replyPreview,
+          time: formatRelativeJa(m.created_at),
+          createdAtIso: m.created_at,
+        });
+      }
       msgsByThread.set(m.thread_id, list);
     }
 
@@ -829,5 +894,45 @@ export async function fetchLiveKomaThreads(
     });
   } catch {
     return [];
+  }
+}
+
+export async function fetchKomaRequestStatuses(
+  userId: string
+): Promise<Record<string, 'accepted' | 'declined'>> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return {};
+  try {
+    const { data, error } = await supabase
+      .from('koma_talk_request_statuses')
+      .select('peer_id, decision')
+      .eq('user_id', userId);
+    if (error || !data) return {};
+    const out: Record<string, 'accepted' | 'declined'> = {};
+    for (const row of data) {
+      if (row.decision === 'accepted' || row.decision === 'declined') {
+        out[String(row.peer_id)] = row.decision;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export async function upsertKomaRequestStatus(
+  userId: string,
+  peerId: string,
+  decision: 'accepted' | 'declined'
+): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId) || !peerId) return;
+  try {
+    await supabase.from('koma_talk_request_statuses').upsert({
+      user_id: userId,
+      peer_id: peerId,
+      decision,
+      updated_at: new Date().toISOString(),
+    });
+  } catch {
+    // non-fatal offline fallback
   }
 }
