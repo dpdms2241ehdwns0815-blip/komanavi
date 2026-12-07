@@ -137,7 +137,8 @@ export function extractArticleFullDetails(
 
   const isGenericHeading = (t: string) =>
     t.length < 8 ||
-    /^(NEWS\s*(&|＆)?\s*TOPICS|TOPICS|NEWS|お知らせ|最新情報|新着情報|プレスリリース|生命科学研究科|立命館大学)$/i.test(t);
+    /^(NEWS\s*(&|＆)?\s*TOPICS|TOPICS|NEWS|お知らせ|最新情報|新着情報|プレスリリース)$/i.test(t) ||
+    /^[^\s。！？]+大学(?:\s+[^\s。！？]+(?:学部|研究科|学院|センター|機構|研究所))?$/u.test(t);
 
   const metaOgTitle =
     html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ??
@@ -148,9 +149,9 @@ export function extractArticleFullDetails(
   const h2Matches = [...html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)].map((m) => stripSiteSuffix(m[1]));
 
   const titleCandidates = [
-    ...h1Matches,
-    ...h2Matches,
     stripSiteSuffix(docTitle),
+    ...h2Matches,
+    ...h1Matches,
     stripSiteSuffix(metaOgTitle),
   ].filter((t) => !isGenericHeading(t));
 
@@ -368,11 +369,13 @@ export function extractNoticesFromContent(content: string, baseUrl: string): Ext
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: BASE_CORS_HEADERS });
   if (req.method === 'GET') {
-    const urlParam = (new URL(req.url).searchParams.get('url') ?? '').trim();
+    const search = new URL(req.url).searchParams;
+    const urlParam = (search.get('url') ?? '').trim();
+    const fallbackParam = (search.get('fallback') ?? '').trim();
     if (!urlParam || !isSafeAcademicUrl(urlParam)) {
       return jsonResponse({ ok: false, error: 'Invalid or disallowed academic URL' }, 400);
     }
-    const enriched = await fetchAndEnrichArticle(urlParam, '');
+    const enriched = await fetchAndEnrichArticle(urlParam, fallbackParam);
     if (!enriched) {
       return jsonResponse({ ok: false, error: 'Failed to load article details' }, 502);
     }

@@ -322,7 +322,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
     let cancelled = false;
     setNoticeDetailLoadingUrl(srcUrl);
     void fetch(
-      `${supabaseUrl}/functions/v1/sync-cancel-notices?url=${encodeURIComponent(srcUrl)}`,
+      `${supabaseUrl}/functions/v1/sync-cancel-notices?url=${encodeURIComponent(srcUrl)}&fallback=${encodeURIComponent(cleanTitle)}`,
       anonKey
         ? { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } }
         : undefined
@@ -475,6 +475,12 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   };
 
   const blockedSet = useMemo(() => new Set(props.blockedAuthors ?? []), [props.blockedAuthors]);
+  const officialBoardSet = useMemo(() => new Set<string>(OFFICIAL_BOARDS), []);
+  const isMinorBoardName = (boardName: string): boolean => {
+    const dirEntry = props.boardDirectory.find((b) => b.name === boardName);
+    if (dirEntry) return Boolean(dirEntry.minor);
+    return !officialBoardSet.has(boardName);
+  };
   const rankBadge = formatRankTopBadge(props.exp, props.uni, props.peerDriftPts ?? 0);
   const q = debouncedQuery.trim().toLowerCase();
   const drawerItems =
@@ -604,7 +610,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   e.stopPropagation();
                   openBoardRoom(p.board);
                 }}
-                className="crayon-blue-badge px-2.5 py-0.5 rounded-full text-[11px] font-semibold truncate hover:underline"
+                className={`${isMinorBoardName(p.board) ? 'crayon-blue-badge' : 'crayon-yellow-badge'} px-2.5 py-0.5 rounded-full text-[11px] font-semibold truncate hover:underline`}
               >
                 {p.board}
               </span>
@@ -1668,7 +1674,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                         setDetailPostId(null);
                         openBoardRoom(target);
                       }}
-                      className="crayon-blue-badge px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold shrink-0 hover:underline"
+                      className={`${isMinorBoardName(activePost.board) ? 'crayon-blue-badge' : 'crayon-yellow-badge'} px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold shrink-0 hover:underline`}
                     >
                       {activePost.board} ›
                     </button>
