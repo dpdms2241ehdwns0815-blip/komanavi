@@ -790,6 +790,66 @@ class TestFailureGuard(unittest.TestCase):
         self.assertFalse(_repro_has_verified_details({**verified, "detail_completed": 0}))
         self.assertFalse(_repro_has_verified_details({**verified, "crawled": 0}))
 
+    def test_auto_relay_partial_time_budget_suppression_and_final_escalation(self) -> None:
+        import komanavi_v2_factory as factory
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shard = root / "v2-crawl-a-0"
+            shard.mkdir(parents=True)
+            factory.write_json(shard / "v2_shard_a_0.json", {
+                "year": "2026",
+                "universities": {
+                    "chiba": {"status": "BROKEN", "category": PARTIAL_TIME_BUDGET},
+                    "doshisha": {"status": "HEALTHY"},
+                },
+            })
+            factory.write_json(shard / "autofix_payload_a.json", {"targets": [
+                {"target_id": "chiba", "category": PARTIAL_TIME_BUDGET, "auto_fix_eligible": True},
+            ]})
+            with patch.object(factory, "DOM_ROOT", root / "assembled"):
+                res0, merged0 = factory.collect_artifacts(root, "2026", {"chiba", "doshisha"}, relay_depth=0)
+                partial_ids = factory.extract_partial_univs(res0, merged0, {"chiba", "doshisha"})
+                _, merged4 = factory.collect_artifacts(root, "2026", {"chiba", "doshisha"}, relay_depth=4)
+            self.assertEqual(partial_ids, ["chiba"])
+            self.assertFalse(merged0["has_eligible_fixes"])
+            self.assertEqual(merged0["eligible_count"], 0)
+            self.assertTrue(merged4["has_eligible_fixes"])
+            self.assertEqual(merged4["eligible_count"], 1)
+
+    def test_enrich_courses_http_parallel_workers4_and_fork_support(self) -> None:
+        import threading
+        from crawlers import _base_sync as base
+
+        class _ForkableEngine:
+            instances: list[int] = []
+
+            def __init__(self) -> None:
+                self.tid = threading.get_ident()
+                _ForkableEngine.instances.append(self.tid)
+
+            def fork(self):
+                return _ForkableEngine()
+
+            def fetch(self, url: str):
+                text = "授業概要：マクロ経済学の基礎理論と金融政策を分析する。成績評価は定期試験80%、小テスト20%。" * 6
+                return 200, url, f"<html><body>{text}</body></html>", "utf-8"
+
+        guard = FailureGuard(target_id="utokyo", step="DETAIL")
+        courses = [
+            {"course_code": f"U-{i}", "title": f"Test {i}", "syllabus_url": f"https://example.edu/s/{i}"}
+            for i in range(8)
+        ]
+        enriched = base.enrich_courses_http(
+            _ForkableEngine(),
+            courses,
+            delay_sec=0.0,
+            guard=guard,
+        )
+        self.assertEqual(enriched, 8)
+        self.assertEqual(len(guard.detail_codes), 8)
+        self.assertGreaterEqual(len(_ForkableEngine.instances), 2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

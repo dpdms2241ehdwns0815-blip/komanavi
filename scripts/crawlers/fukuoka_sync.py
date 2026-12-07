@@ -15,7 +15,10 @@ from __future__ import annotations
 import os
 import re
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -138,25 +141,78 @@ def crawl_courses(
         if dry_run and max_pages == 1 and len(rows) > 30:
             rows = rows[:30]
 
+        detail_targets: List[Tuple[Dict[str, Any], Dict[str, str]]] = []
         for r in rows:
             idx_val = r.pop("_idx_val")
             hid = r.pop("_hiddens")
             collected.append(r)
             if r["course_code"] in existing:
                 continue
-            if eff_details > 0 and details_done >= eff_details:
+            if eff_details > 0 and (details_done + len(detail_targets)) >= eff_details:
                 continue
             d_payload = dict(hid or payload)
             d_payload["select_syllabus[]"] = idx_val
+            detail_targets.append((r, d_payload))
+
+        if detail_targets:
+            worker_state = threading.local()
+            workers = base.resolve_detail_workers(univ_id=UNIV_ID)
+            active_guard = base.get_active_failure_guard()
+            if active_guard:
+                active_guard.step = "DETAIL"
             started_detail = time.monotonic()
-            dst, _, dhtml, _ = engine.fetch(DETAIL_URL, method="POST", data=d_payload)
-            if dst < 400:
-                txt = base.clean_html_to_text(dhtml)
-                if len(txt) >= 100:
-                    base.enrich_course_with_detail_text(r, txt, detail_url=r["syllabus_url"])
-                    details_done += 1
-            if delay > 0:
-                time.sleep(delay)
+
+            def _fetch_fukuoka_detail(item: Tuple[Dict[str, Any], Dict[str, str]]) -> Tuple[Dict[str, Any], Optional[int], str, Optional[Exception], float]:
+                course, d_payload = item
+                if active_guard and hasattr(active_guard, "wait_cooldown"):
+                    active_guard.wait_cooldown()
+                t0_req = time.monotonic()
+                if workers > 1 and not hasattr(worker_state, "engine"):
+                    worker_state.engine = engine.fork()
+                http_engine = worker_state.engine if workers > 1 else engine
+                try:
+                    dst, _, dhtml, _ = http_engine.fetch(DETAIL_URL, method="POST", data=d_payload)
+                    return course, dst, dhtml, None, (time.monotonic() - t0_req) * 1000.0
+                except Exception as exc:
+                    return course, None, "", exc, (time.monotonic() - t0_req) * 1000.0
+                finally:
+                    if workers > 1 and delay > 0:
+                        time.sleep(delay)
+
+            pool_ctx = ThreadPoolExecutor(max_workers=workers) if workers > 1 else nullcontext()
+            with pool_ctx as pool:
+                results_iter = pool.map(_fetch_fukuoka_detail, detail_targets) if pool else map(_fetch_fukuoka_detail, detail_targets)
+                for idx, (course, dst, dhtml, exc, elapsed_ms) in enumerate(results_iter, 1):
+                    if exc is not None:
+                        if active_guard:
+                            active_guard.record_failure(url=course["syllabus_url"], exception=exc, elapsed_ms=elapsed_ms)
+                        continue
+                    if dst is not None and dst < 400:
+                        txt = base.clean_html_to_text(dhtml)
+                        if len(txt) >= 100:
+                            base.enrich_course_with_detail_text(course, txt, detail_url=course["syllabus_url"], guard=active_guard)
+                            details_done += 1
+                            if active_guard:
+                                active_guard.record_success()
+                        elif active_guard:
+                            active_guard.record_failure(
+                                url=course["syllabus_url"],
+                                http_status=dst,
+                                body_excerpt=txt or dhtml,
+                                raw_html=dhtml,
+                                elapsed_ms=elapsed_ms,
+                                empty_parse=True,
+                            )
+                    elif active_guard:
+                        active_guard.record_failure(
+                            url=course["syllabus_url"],
+                            http_status=dst,
+                            body_excerpt=dhtml,
+                            raw_html=dhtml,
+                            elapsed_ms=elapsed_ms,
+                        )
+                    if workers == 1 and delay > 0 and idx < len(detail_targets):
+                        time.sleep(delay)
             base.record_detail_elapsed(started_detail)
 
     return collected, diag

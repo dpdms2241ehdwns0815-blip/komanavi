@@ -126,7 +126,7 @@ def crawl_courses(
 
     courses = list(collected.values())
     base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes,
-                             max_details=max_details, workers=4)
+                             max_details=max_details, workers=base.resolve_detail_workers(univ_id=UNIV_ID))
     return courses, diag
 
 

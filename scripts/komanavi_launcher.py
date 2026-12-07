@@ -539,6 +539,7 @@ def build_crawl_command(
     skip_existing: Optional[bool] = None,
     max_faculties: int = 0,
     max_details: int = 0,
+    workers: int = 0,
     dry_run: bool = False,
 ) -> List[str]:
     uid = u["id"]
@@ -569,26 +570,14 @@ def build_crawl_command(
             cmd.extend(["--max-faculties", str(int(max_faculties))])
         if max_details > 0:
             cmd.extend(["--max-details", str(int(max_details))])
+        if workers and int(workers) > 0:
+            cmd.extend(["--workers", str(int(workers))])
         if eff_skip:
             cmd.append("--skip-existing")
         if dry_run:
             cmd.append("--dry-run")
         return cmd
 
-    if uid == "ritsumeikan" and not dry_run:
-        return [
-            sys.executable,
-            "-u",
-            os.path.join(SCRIPT_DIR, "komanavi_v10_async_ritsumei.py"),
-            "--year",
-            str(year),
-            "--max-faculties",
-            "0",
-            "--weekdays",
-            "ALL",
-            "--concurrency",
-            "5",
-        ]
     shared_script = "komanavi_grade_a_sync.py" if u.get("grade") == "A" else "komanavi_shared_playwright_sync.py"
     cmd = [
         sys.executable,
@@ -791,6 +780,55 @@ def parse_child_summary_and_error(lines: List[str], rc: int) -> Tuple[Dict[str, 
     return child_summary, real_reason[:350]
 
 
+def _fetch_r2_preflight_fingerprint(
+    univ_id: str,
+    year: str,
+    *,
+    r2_preflight_fetcher: Optional[Callable[[str, str], Optional[str]]] = None,
+) -> Optional[str]:
+    if r2_preflight_fetcher is not None:
+        return r2_preflight_fetcher(univ_id, year)
+    try:
+        from lib.r2_direct_store import fetch_r2_entry_fingerprint
+        return fetch_r2_entry_fingerprint(univ_id, year)
+    except Exception:
+        return None
+
+
+def _save_r2_preflight_state(
+    univ_id: str,
+    year: str,
+    *,
+    entry_fingerprint: Optional[str] = None,
+    partial_incomplete: bool = False,
+    status: str = "ok",
+    crawled_count: Optional[int] = None,
+    r2_preflight_saver: Optional[Callable[..., Any]] = None,
+) -> None:
+    try:
+        if r2_preflight_saver is not None:
+            r2_preflight_saver(
+                univ_id=univ_id,
+                year=year,
+                entry_fingerprint=entry_fingerprint,
+                partial_incomplete=partial_incomplete,
+                status=status,
+                crawled_count=crawled_count,
+            )
+            return
+        from lib.r2_direct_store import save_r2_preflight_state
+        save_r2_preflight_state(
+            univ_id,
+            year,
+            entry_fingerprint=entry_fingerprint,
+            partial_incomplete=partial_incomplete,
+            status=status,
+            crawled_count=crawled_count,
+        )
+    except Exception as exc:
+        print(f"[R2-PREFLIGHT-WARN] {univ_id}: unable to save _preflight.json ({type(exc).__name__})", flush=True)
+
+
 def run_distributed_crawl(
     shard: str = "all",
     year: str = "2026",
@@ -816,6 +854,10 @@ def run_distributed_crawl(
     r2_direct: Optional[bool] = None,
     track: str = "all",
     allow_jp_ip: bool = False,
+    workers: int = 0,
+    r2_preflight_fetcher: Optional[Callable[[str, str], Optional[str]]] = None,
+    r2_preflight_saver: Optional[Callable[..., Any]] = None,
+    preflight_http_fetcher: Optional[Callable[[str, float], Tuple[int, str, str]]] = None,
 ) -> Dict[str, Any]:
     """
     Execute sharded crawl with:
@@ -996,8 +1038,21 @@ def run_distributed_crawl(
             # Tier-1 Pre-Flight Skip Check (before acquiring heavy Playwright resources)
             entry_fp: Optional[str] = None
             if preflight_skip and not force_full:
-                prev_fp = None if (dry_run or eff_r2_direct) else fetch_previous_entry_fingerprint(uid)
-                pf = run_tier1_preflight_check(u, year=year, previous_fingerprint=prev_fp, force_full=force_full)
+                if dry_run:
+                    prev_fp = None
+                elif eff_r2_direct:
+                    prev_fp = _fetch_r2_preflight_fingerprint(
+                        uid, year, r2_preflight_fetcher=r2_preflight_fetcher
+                    )
+                else:
+                    prev_fp = fetch_previous_entry_fingerprint(uid)
+                pf = run_tier1_preflight_check(
+                    u,
+                    year=year,
+                    previous_fingerprint=prev_fp,
+                    force_full=force_full,
+                    http_fetcher=preflight_http_fetcher,
+                )
                 entry_fp = pf.get("entry_fingerprint")
                 if pf["action"] == "SKIP":
                     pf_status = pf["status"]
@@ -1063,6 +1118,7 @@ def run_distributed_crawl(
                     u, year=year, max_pages=max_pages, delay=delay, mode=crawl_mode,
                     dry_run=live_sample, max_faculties=1 if live_sample else 0,
                     max_details=12 if live_sample else 0,
+                    workers=workers,
                 )
                 eff_timeout = compute_effective_univ_timeout(
                     max_univ_seconds=max_univ_seconds,
@@ -1159,6 +1215,16 @@ def run_distributed_crawl(
                         "site_reported_total": child_summary.get("site_reported_total"),
                         "detail_completed": child_summary.get("detail_completed"),
                     }
+                    if eff_r2_direct and not dry_run:
+                        _save_r2_preflight_state(
+                            uid,
+                            year,
+                            entry_fingerprint=entry_fp,
+                            partial_incomplete=False,
+                            status=str(child_summary.get("status") or "ok"),
+                            crawled_count=int(child_summary.get("crawled") or 0),
+                            r2_preflight_saver=r2_preflight_saver,
+                        )
                     if entry_fp:
                         log_crawl_health(
                             univ_id=uid,
@@ -1259,6 +1325,16 @@ def run_distributed_crawl(
                         "detail_completed": child_summary.get("detail_completed"),
                         "failure_categories": child_summary.get("failure_categories"),
                     }
+                    if eff_r2_direct and not dry_run:
+                        _save_r2_preflight_state(
+                            uid,
+                            year,
+                            entry_fingerprint=None if diag_entry.get("category") == PARTIAL_TIME_BUDGET else entry_fp,
+                            partial_incomplete=True,
+                            status=str(diag_entry.get("category") or "failed"),
+                            crawled_count=crawled_cnt,
+                            r2_preflight_saver=r2_preflight_saver,
+                        )
                     log_crawl_health(
                         univ_id=uid,
                         year=year,
@@ -1595,10 +1671,37 @@ def run_self_test() -> None:
     tr_jp = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only")
     assert set(tr_jp["completed"]) == {"kyushu", "waseda", "tus", "toyo", "kumamoto"}
 
+    # Test 8: ritsumeikan routing to ritsumeikan_sync.py (live & dry-run) + --workers + R2 Pre-Flight skip
+    rits_u = next(u for u in univs if u["id"] == "ritsumeikan")
+    for dr in (False, True):
+        rcmd = build_crawl_command(rits_u, year="2026", mode="incremental", workers=4, dry_run=dr)
+        assert os.path.basename(rcmd[2]) == "ritsumeikan_sync.py"
+        assert "komanavi_v10_async_ritsumei.py" not in " ".join(rcmd)
+        assert "--workers" in rcmd and rcmd[rcmd.index("--workers") + 1] == "4"
+
+    utokyo_u = next(u for u in univs if u["id"] == "utokyo")
+    fp_r2_html = "<html><body>syllabus V1</body></html>"
+    r2_pf = run_tier1_preflight_check(
+        utokyo_u, "2026", http_fetcher=lambda _u, _t: (200, utokyo_u["url"], fp_r2_html)
+    )
+    saved_pf: List[Dict[str, Any]] = []
+    skip_r2 = run_distributed_crawl(
+        dry_run=False,
+        cloud_mode=True,
+        r2_direct=True,
+        preflight_skip=True,
+        targets_override=[utokyo_u],
+        r2_preflight_fetcher=lambda _uid, _yr: r2_pf["entry_fingerprint"],
+        r2_preflight_saver=lambda **kw: saved_pf.append(kw),
+        preflight_http_fetcher=lambda _u, _t: (200, utokyo_u["url"], fp_r2_html),
+        run_cmd_fn=lambda _cmd: (_ for _ in ()).throw(AssertionError("should skip before running command")),
+    )
+    assert skip_r2["unchanged_skipped"] == ["utokyo"] and skip_r2["completed"] == []
+
     print(
         f"[SELF-TEST PASSED] v13.10 Launcher verified "
         f"({len(univs)}-Univ LPT 4-Shards={[len(s) for s in shards_4]}, PreFlight-Skip=OK, "
-        f"Lock+420MB=OK, UnivTimeout+Stream=OK, CloudGeo=OK, R2TrackAB={len(overseas)}+{len(tr_jp['completed'])})."
+        f"Lock+420MB=OK, UnivTimeout+Stream=OK, CloudGeo=OK, R2TrackAB={len(overseas)}+{len(tr_jp['completed'])}, R2Preflight+Rits=OK)."
     )
 
 
@@ -1608,6 +1711,7 @@ def main() -> None:
     parser.add_argument("--year", default="2026")
     parser.add_argument("--max-pages", type=int, default=0, help="0 = auto to last page (max 5000)")
     parser.add_argument("--delay", type=float, default=1.0)
+    parser.add_argument("--workers", type=int, default=0, help="Concurrent HTTP detail workers (0 = crawler default 4)")
     parser.add_argument("--shard", choices=["all", "odd", "even", "a", "1", "2"], default="all")
     parser.add_argument("--shard-index", type=int, default=None, help="0-based LPT shard index (0..shard_total-1)")
     parser.add_argument("--shard-total", type=int, default=4, help="Total LPT shards (default: 4)")
@@ -1662,6 +1766,7 @@ def main() -> None:
             r2_direct=True if args.r2_direct else None,
             track=args.track,
             allow_jp_ip=args.allow_jp_ip,
+            workers=args.workers,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         if args.fail_on_crawl_error and summary["failed"]:

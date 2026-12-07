@@ -34,6 +34,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import threading
 import time
 import re
 import urllib.parse
@@ -633,6 +634,7 @@ class R2DirectChunkFlusher:
         self.dry_run = bool(dry_run)
         self.normalize_fn = normalize_fn
         self._r2 = r2_client
+        self._lock = threading.Lock()
 
         self._buffer: List[Dict[str, Any]] = []
         self.flushed_codes: Set[str] = set()
@@ -649,11 +651,14 @@ class R2DirectChunkFlusher:
         if self.dry_run:
             return
         code = str(course.get("course_code") or "").strip()
-        if not code or code in self.flushed_codes:
+        if not code:
             return
-        self._buffer.append(dict(course))
-        if len(self._buffer) >= self.chunk_size:
-            self.flush()
+        with self._lock:
+            if code in self.flushed_codes:
+                return
+            self._buffer.append(dict(course))
+            if len(self._buffer) >= self.chunk_size:
+                self._flush_locked()
 
     def add(self, course: Dict[str, Any]) -> None:
         """Implement the shared incremental flusher interface."""
@@ -662,6 +667,10 @@ class R2DirectChunkFlusher:
     def flush(self, extra_courses: Optional[List[Dict[str, Any]]] = None) -> Dict[str, int]:
         if self.dry_run:
             return {"synced": 0, "skipped": 0}
+        with self._lock:
+            return self._flush_locked(extra_courses=extra_courses)
+
+    def _flush_locked(self, extra_courses: Optional[List[Dict[str, Any]]] = None) -> Dict[str, int]:
         batch: List[Dict[str, Any]] = []
         seen_in_batch: Set[str] = set()
         for c in list(self._buffer) + list(extra_courses or []):
@@ -745,6 +754,130 @@ class R2DirectChunkFlusher:
             flush=True,
         )
         return {"synced": synced_now, "skipped": skipped_now}
+
+
+def build_r2_preflight_key(academic_year: Any, univ_id: str) -> str:
+    yr = str(academic_year).strip()
+    db_uid = resolve_db_university_id(univ_id)
+    return f"raw_syllabi/{yr}/{db_uid}/_preflight.json"
+
+
+def load_r2_preflight_state(
+    univ_id: str,
+    academic_year: Any = 2026,
+    *,
+    r2_client: Optional[R2SigV4Client] = None,
+) -> Optional[Dict[str, Any]]:
+    r2 = _get_r2_client(r2_client)
+    db_uid = resolve_db_university_id(univ_id)
+    key = build_r2_preflight_key(academic_year, db_uid)
+    try:
+        raw = r2.get_object(r2.config.bucket_raw, key)
+    except (R2ObjectNotFoundError, FileNotFoundError):
+        return None
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def save_r2_preflight_state(
+    univ_id: str,
+    academic_year: Any = 2026,
+    *,
+    entry_fingerprint: Optional[str] = None,
+    partial_incomplete: bool = False,
+    status: str = "ok",
+    crawled_count: Optional[int] = None,
+    r2_client: Optional[R2SigV4Client] = None,
+) -> Dict[str, Any]:
+    r2 = _get_r2_client(r2_client)
+    db_uid = resolve_db_university_id(univ_id)
+    yr = str(academic_year).strip()
+    existing = load_r2_preflight_state(univ_id, yr, r2_client=r2) or {}
+    payload: Dict[str, Any] = {
+        "univ_id": str(univ_id),
+        "db_univ_id": db_uid,
+        "year": yr,
+        "entry_fingerprint": entry_fingerprint if entry_fingerprint else existing.get("entry_fingerprint"),
+        "partial_incomplete": bool(partial_incomplete),
+        "status": str(status or "ok"),
+        "crawled_count": int(crawled_count) if crawled_count is not None else existing.get("crawled_count"),
+        "updated_at": datetime.now(JST).isoformat(timespec="seconds"),
+    }
+    key = build_r2_preflight_key(yr, db_uid)
+    r2.put_object(
+        r2.config.bucket_raw,
+        key,
+        json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
+        content_type="application/json; charset=utf-8",
+    )
+    return payload
+
+
+def fetch_r2_entry_fingerprint(
+    univ_id: str,
+    academic_year: Any = 2026,
+    *,
+    r2_client: Optional[R2SigV4Client] = None,
+    enforce_completeness_guard: bool = True,
+) -> Optional[str]:
+    """
+    Return the previous Pre-Flight fingerprint stored in R2 ONLY when safe to skip:
+      - Not marked `partial_incomplete` (e.g., never skip after PARTIAL_TIME_BUDGET)
+      - Published catalog count > 0 and >= CompletenessOracle `min_expected_courses`
+      - Private `_index.json.gz` is not ahead of published public catalog count
+    """
+    try:
+        r2 = _get_r2_client(r2_client)
+    except Exception:
+        return None
+    db_uid = resolve_db_university_id(univ_id)
+    yr = str(academic_year).strip()
+    state = load_r2_preflight_state(univ_id, yr, r2_client=r2)
+    entry_meta = _read_catalog_metadata(r2, f"catalog/{yr}/_entries/{db_uid}.json")
+    fp = None
+    if isinstance(state, dict):
+        if state.get("partial_incomplete"):
+            return None
+        fp = str(state.get("entry_fingerprint") or "").strip() or None
+    if not fp and entry_meta:
+        fp = str(entry_meta.get("entry_fingerprint") or "").strip() or None
+    if not fp:
+        return None
+
+    if enforce_completeness_guard:
+        pub = fetch_published_count_metadata(yr, university_id=univ_id, r2_client=r2).get(db_uid, {})
+        pub_count = int(pub.get("count") or 0)
+        high_water = int(pub.get("high_water_count") or pub_count)
+        if pub_count <= 0 or high_water > pub_count:
+            return None
+        from lib.completeness_oracle import CompletenessOracle
+        from lib.university_registry import registered_universities
+
+        grade = next((str(s.get("grade") or "B") for s in registered_universities() if s["id"] == univ_id), "B")
+        cov = CompletenessOracle().evaluate(
+            univ_id,
+            yr,
+            grade,
+            discovered=pub_count,
+            crawled=pub_count,
+            detail_completed=pub_count,
+            existing_r2_count=high_water,
+        )
+        if cov.min_expected_courses > 0 and pub_count < cov.min_expected_courses:
+            return None
+        try:
+            idx_map = load_r2_university_index(univ_id, yr, r2_client=r2)
+            if len(idx_map) > pub_count:
+                return None
+        except Exception:
+            pass
+
+    return fp
 
 
 def rebuild_r2_manifest_from_entries(
@@ -922,7 +1055,16 @@ def run_self_test() -> None:
         reb = rebuild_r2_manifest_from_entries("2026", r2_client=r2)
         assert reb["universities_count"] == 2 and reb["total_courses"] == 8504
 
-    print("[SELF-TEST PASSED] r2_direct_store.py verified (ChunkFlush=OK, Index=OK, Publish=OK, DiffSkip=OK, Prune=OK, Rebuild=OK).")
+        # 7) R2 Pre-Flight fingerprint + completeness/partial safety guards
+        # Published count is 4 for ritsumeikan -> below min_expected_courses, so guard blocks Pre-Flight skip!
+        save_r2_preflight_state("ritsumeikan", "2026", entry_fingerprint="fp-abc", partial_incomplete=False, status="ok", crawled_count=4, r2_client=r2)
+        assert fetch_r2_entry_fingerprint("ritsumeikan", "2026", r2_client=r2, enforce_completeness_guard=True) is None
+        assert fetch_r2_entry_fingerprint("ritsumeikan", "2026", r2_client=r2, enforce_completeness_guard=False) == "fp-abc"
+        # Partial incomplete state ALWAYS returns None even without threshold guard
+        save_r2_preflight_state("ritsumeikan", "2026", entry_fingerprint="fp-abc", partial_incomplete=True, status="PARTIAL_TIME_BUDGET", crawled_count=4, r2_client=r2)
+        assert fetch_r2_entry_fingerprint("ritsumeikan", "2026", r2_client=r2, enforce_completeness_guard=False) is None
+
+    print("[SELF-TEST PASSED] r2_direct_store.py verified (ChunkFlush=OK, Index=OK, Publish=OK, DiffSkip=OK, Prune=OK, Rebuild=OK, Preflight=OK).")
 
 
 if __name__ == "__main__":

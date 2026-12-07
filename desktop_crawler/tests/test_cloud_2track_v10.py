@@ -84,10 +84,16 @@ class TestCloud2TrackV10(unittest.TestCase):
         for cron_expr in ("30 0 1,20 3 *", "30 0 10 4 *", "30 0 5 9 *"):
             self.assertIn(cron_expr, wf)
         for identifier in ("track_a_overseas_10shard", "tier0_tsukuba_csv", "track_b_jp_proxy",
-                           "consolidate_and_audit", "auto_heal_tier1_api", "escalate_to_antigravity"):
+                           "consolidate_and_audit", "auto_heal_tier1_api", "escalate_to_antigravity",
+                           "auto_relay_partial"):
             self.assertIn(f"  {identifier}:", wf)
         self.assertIn(f"shard: {list(range(10))}", wf)
-        self.assertIn("--shard-total 10 --max-runtime-minutes 150", wf)
+        self.assertIn("--shard-total 10 --delay 0.5 --max-runtime-minutes 300", wf)
+        self.assertIn("timeout-minutes: 330", wf)
+        self.assertIn("default: '14400'", wf)
+        self.assertIn("relay_depth:", wf)
+        self.assertIn("partial_univs", wf)
+        self.assertIn("AUTO_RELAY_TOKEN", wf)
         self.assertIn("github.event_name == 'workflow_dispatch' && needs.prepare.outputs.run_track_b_proxy == 'true'", wf)
         self.assertIn("needs: [prepare, track_a_overseas_10shard, tier0_tsukuba_csv, track_b_jp_proxy]", wf)
         self.assertIn("concurrency:\n  group: komanavi-r2-direct-crawl", wf)
@@ -105,7 +111,13 @@ class TestCloud2TrackV10(unittest.TestCase):
         from komanavi_v2_factory import prepare
 
         manual = {"FACTORY_HAS_R2": "true", "GITHUB_EVENT_NAME": "workflow_dispatch"}
-        self.assertFalse(prepare(manual)["run_track_b_proxy"])
+        cfg = prepare(manual)
+        self.assertEqual(cfg["max_univ_seconds"], 14400)
+        self.assertEqual(cfg["relay_depth"], 0)
+        self.assertFalse(cfg["run_track_b_proxy"])
+        self.assertEqual(prepare({**manual, "FACTORY_RELAY_DEPTH": "3"})["relay_depth"], 3)
+        with self.assertRaises(ValueError):
+            prepare({**manual, "FACTORY_RELAY_DEPTH": "11"})
         self.assertTrue(prepare({**manual, "FACTORY_HAS_PROXY": "true"})["run_track_b_proxy"])
         self.assertFalse(prepare({**manual, "FACTORY_HAS_PROXY": "true", "GITHUB_EVENT_NAME": "schedule"})["run_track_b_proxy"])
         self.assertFalse(prepare({**manual, "FACTORY_HAS_PROXY": "true", "FACTORY_TRACK_B_MODE": "skip"})["run_track_b_proxy"])

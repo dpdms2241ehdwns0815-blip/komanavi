@@ -164,7 +164,37 @@ def extract_detail_fields_jp(full_text: str) -> Dict[str, Optional[str]]:
     }
 
 
+DEFAULT_HTTP_DETAIL_WORKERS = 4
+UNIV_DETAIL_WORKER_CAPS: Dict[str, int] = {
+    "chiba": 4,
+    "doshisha": 4,
+    "kindai": 4,
+    "kyushu": 4,
+    "nihon": 4,
+    "ryukoku": 4,
+    "tokai": 4,
+}
+_ENRICH_STATE_LOCK = threading.Lock()
 _ENRICH_HEARTBEAT_COUNTER = 0
+_CLI_DETAIL_WORKERS: Optional[int] = None
+
+
+def resolve_detail_workers(
+    requested: Optional[int] = None,
+    *,
+    univ_id: Optional[str] = None,
+    default_workers: int = DEFAULT_HTTP_DETAIL_WORKERS,
+) -> int:
+    """Resolve HTTP detail worker count from explicit arg, CLI `--workers`, env, and per-univ cap."""
+    if requested is not None and int(requested) > 0:
+        w = int(requested)
+    elif _CLI_DETAIL_WORKERS is not None and int(_CLI_DETAIL_WORKERS) > 0:
+        w = int(_CLI_DETAIL_WORKERS)
+    else:
+        env_w = os.environ.get("KOMANAVI_DETAIL_WORKERS", "").strip()
+        w = int(env_w) if env_w.isdigit() and int(env_w) > 0 else int(default_workers)
+    cap = UNIV_DETAIL_WORKER_CAPS.get(str(univ_id or "").lower(), 6)
+    return max(1, min(cap, w))
 
 
 def observe_list_page(html: str, url: str, *, method: str = "GET",
@@ -193,7 +223,13 @@ def record_detail_elapsed(started: float) -> None:
         guard.detail_elapsed_sec += time.monotonic() - started
 
 
-def enrich_course_with_detail_text(course: Dict[str, Any], detail_text: str, detail_url: Optional[str] = None) -> None:
+def enrich_course_with_detail_text(
+    course: Dict[str, Any],
+    detail_text: str,
+    detail_url: Optional[str] = None,
+    *,
+    guard: Optional[FailureGuard] = None,
+) -> None:
     global _ENRICH_HEARTBEAT_COUNTER
     cleaned = mask_personal_contacts(re.sub(r"\n{3,}", "\n\n", (detail_text or "")).strip())
     if detail_url:
@@ -210,13 +246,19 @@ def enrich_course_with_detail_text(course: Dict[str, Any], detail_text: str, det
         if flds["attendance_policy"]:
             course["attendance_policy"] = flds["attendance_policy"]
     if len(cleaned) >= 150 and _is_usable_syllabus_text(cleaned)[0]:
-        guard = get_active_failure_guard()
-        if guard:
-            guard.detail_codes.add(str(course.get("course_code") or ""))
+        target_guard = guard or get_active_failure_guard()
+        if target_guard:
+            if hasattr(target_guard, "record_detail_code"):
+                target_guard.record_detail_code(str(course.get("course_code") or ""))
+            else:
+                with _ENRICH_STATE_LOCK:
+                    target_guard.detail_codes.add(str(course.get("course_code") or ""))
         push_course_to_active_flusher(course)
-    _ENRICH_HEARTBEAT_COUNTER += 1
-    if _ENRICH_HEARTBEAT_COUNTER % 25 == 0:
-        print(f"    [PROGRESS] enriched_total={_ENRICH_HEARTBEAT_COUNTER}", flush=True)
+    with _ENRICH_STATE_LOCK:
+        _ENRICH_HEARTBEAT_COUNTER += 1
+        hb = _ENRICH_HEARTBEAT_COUNTER
+    if hb % 25 == 0:
+        print(f"    [PROGRESS] enriched_total={hb}", flush=True)
 
 
 def _is_usable_syllabus_text(txt: str) -> Tuple[bool, str]:
@@ -245,7 +287,7 @@ def enrich_courses_http(
     encoding_override: Optional[str] = None,
     univ_id: Optional[str] = None,
     guard: Optional[FailureGuard] = None,
-    workers: int = 1,
+    workers: Optional[int] = None,
 ) -> int:
     """
     Fetch individual detail syllabus pages using SessionHttpEngine (SSRF-guarded + JP auto-encoding
@@ -276,12 +318,18 @@ def enrich_courses_http(
 
     worker_state = threading.local()
 
+    eff_workers = resolve_detail_workers(workers, univ_id=univ_id)
+    can_fork = hasattr(engine, "fork")
+
     def fetch_detail(c: Dict[str, Any]):
         url = str(c["syllabus_url"])
+        if hasattr(active_guard, "wait_cooldown"):
+            active_guard.wait_cooldown()
         t_req = time.monotonic()
-        if workers > 1 and not hasattr(worker_state, "engine"):
+        use_fork = eff_workers > 1 and can_fork
+        if use_fork and not hasattr(worker_state, "engine"):
             worker_state.engine = engine.fork()
-        http_engine = worker_state.engine if workers > 1 else engine
+        http_engine = worker_state.engine if use_fork else engine
         try:
             status, final_url, html, _ = run_with_transient_retry(
                 lambda: http_engine.fetch(url),
@@ -295,7 +343,7 @@ def enrich_courses_http(
         except Exception as exc:
             return None, url, "", exc, (time.monotonic() - t_req) * 1000.0
         finally:
-            if workers > 1 and delay_sec > 0:
+            if eff_workers > 1 and delay_sec > 0:
                 time.sleep(delay_sec)
 
     def apply_detail(c: Dict[str, Any], result: tuple) -> bool:
@@ -311,7 +359,7 @@ def enrich_courses_http(
                 if usable:
                     if lang != "ja":
                         c["_language"] = lang
-                    enrich_course_with_detail_text(c, txt, detail_url=final_url)
+                    enrich_course_with_detail_text(c, txt, detail_url=final_url, guard=active_guard)
                     active_guard.record_success()
                     return True
                 else:
@@ -345,7 +393,7 @@ def enrich_courses_http(
 
     enriched = 0
     failed = 0
-    width = min(6, max(1, workers))
+    width = min(6, max(1, eff_workers))
     pool_context = ThreadPoolExecutor(max_workers=width) if width > 1 else nullcontext()
     started_details = time.monotonic()
     with pool_context as pool:
@@ -403,6 +451,17 @@ def normalize_and_tag_courses(univ_id: str, year: str, courses: List[Dict[str, A
     return list(normalized.values())
 
 
+class _StoreWorkersAction(argparse.Action):
+    """Capture explicit CLI `--workers N` into `_CLI_DETAIL_WORKERS` across crawler pipelines."""
+
+    def __call__(self, parser: argparse.ArgumentParser, namespace: argparse.Namespace, values: Any, option_string: Optional[str] = None) -> None:
+        global _CLI_DETAIL_WORKERS
+        val = int(values) if values is not None else 0
+        setattr(namespace, self.dest, val)
+        if val > 0:
+            _CLI_DETAIL_WORKERS = val
+
+
 def build_common_arg_parser(univ_id: str, description: Optional[str] = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=description or f"KomaNavi v11 {univ_id} Dedicated Crawler")
     parser.add_argument("--year", default="2026")
@@ -412,6 +471,7 @@ def build_common_arg_parser(univ_id: str, description: Optional[str] = None) -> 
     parser.add_argument("--max-pages", type=int, default=0, help="0 = auto to last page (max 5000)")
     parser.add_argument("--max-details", type=int, default=0, help="0 = ALL courses on crawled pages")
     parser.add_argument("--delay", type=float, default=0.8)
+    parser.add_argument("--workers", type=int, default=0, action=_StoreWorkersAction, help="Concurrent HTTP detail workers (0 = default 4)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     return parser
@@ -461,6 +521,7 @@ def run_crawler_pipeline(
     dry_run: bool,
     crawl_fn: Callable[..., Tuple[List[Dict[str, Any]], Dict[str, Any]]],
     min_avg_detail_chars: Optional[int] = None,
+    workers: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Standardized end-to-end execution flow for dedicated crawlers:
@@ -479,6 +540,10 @@ def run_crawler_pipeline(
 
     t0 = time.time()
     load_env()
+    global _CLI_DETAIL_WORKERS
+    prev_cli_workers = _CLI_DETAIL_WORKERS
+    if workers is not None and int(workers) > 0:
+        _CLI_DETAIL_WORKERS = int(workers)
     r2_direct = (os.environ.get("KOMANAVI_R2_DIRECT") == "1") and (not dry_run)
 
     existing_codes: Set[str] = set()
@@ -627,6 +692,7 @@ def run_crawler_pipeline(
     finally:
         set_active_failure_guard(None)
         set_active_chunk_flusher(None)
+        _CLI_DETAIL_WORKERS = prev_cli_workers
         if prev_sigterm is not None:
             signal.signal(signal.SIGTERM, prev_sigterm)
 
@@ -927,6 +993,9 @@ def run_base_self_test() -> None:
         dry_run=False,
     )
     assert is_noop and disc_n == 2 and skip_n == 2 and kept_noop == []
+    assert resolve_detail_workers(univ_id="utokyo") == 4
+    assert resolve_detail_workers(6, univ_id="chiba") == 4
+    assert resolve_detail_workers(2, univ_id="utokyo") == 2
 
     print("[SELF-TEST PASSED] _base_sync.py (with 100-course incremental chunk flush) verified.")
 

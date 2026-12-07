@@ -187,8 +187,8 @@ _RE_STRIP_TAGS = re.compile(r"(?is)<(script|style|svg)\b[^>]*>.*?</\1>")
 
 _SPECIAL_CRAWLER_FILES: Dict[str, str] = {
     "tsukuba": "scripts/komanavi_tsukuba_csv_import.py",
-    "ritsumeikan": "scripts/ritsumeikan_playwright_sync.py",
-    "ritsumei": "scripts/ritsumeikan_playwright_sync.py",
+    "ritsumeikan": "scripts/crawlers/ritsumeikan_sync.py",
+    "ritsumei": "scripts/crawlers/ritsumeikan_sync.py",
 }
 
 
@@ -562,6 +562,7 @@ class FailureGuard:
         self.consecutive_failures = 0
         self.consecutive_tcp_timeouts = 0
         self.backoff_attempts_429 = 0
+        self._cooldown_until: float = 0.0
         self.consecutive_by_category: Dict[str, int] = {}
         self.category_counts: Dict[str, int] = {}
         self.last_category: Optional[str] = None
@@ -736,6 +737,7 @@ class FailureGuard:
                 ra = _parse_retry_after_seconds(clean_hdrs)
                 sleep_sec = ra if ra is not None else (5.0 if self.backoff_attempts_429 == 0 else 15.0)
                 self.backoff_attempts_429 += 1
+                self._cooldown_until = max(self._cooldown_until, time.monotonic() + float(sleep_sec))
 
             if should_trip:
                 self.tripped = True
@@ -763,6 +765,24 @@ class FailureGuard:
             self._sleep_fn(sleep_sec)
 
         return category
+
+    def record_detail_code(self, code: str) -> None:
+        """Thread-safe registration of a valid detail-enriched course code."""
+        cleaned = str(code or "").strip()
+        if not cleaned:
+            return
+        with self._lock:
+            self.detail_codes.add(cleaned)
+
+    def wait_cooldown(self) -> float:
+        """Wait if another worker recently triggered a shared 429 cooldown window."""
+        with self._lock:
+            remaining = self._cooldown_until - time.monotonic()
+        if remaining > 0 and self._sleep_fn is not None:
+            capped = min(remaining, 30.0)
+            self._sleep_fn(capped)
+            return capped
+        return 0.0
 
     def _build_entry_unlocked(self, *, now_utc: Optional[datetime] = None) -> Dict[str, Any]:
         ref_jst = (now_utc or self._now_fn()).astimezone(JST)

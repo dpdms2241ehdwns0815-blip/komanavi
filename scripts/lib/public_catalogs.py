@@ -103,7 +103,8 @@ def _campusmate(school, *, year, max_pages, max_details, delay, dry_run, existin
                 for cookie in context.cookies(entry):
                     http.session.cookies.set(cookie["name"], cookie["value"], domain=cookie["domain"], path=cookie["path"])
                 base.enrich_courses_http(http, list(collected.values()), delay_sec=delay,
-                                         existing_codes=existing_codes, max_details=detail_limit, workers=4)
+                                         existing_codes=existing_codes, max_details=detail_limit,
+                                         workers=base.resolve_detail_workers(univ_id=school["id"]))
             else:
                 _chromium_details(context, list(collected.values()), existing_codes, detail_limit, delay)
         finally:
@@ -154,7 +155,8 @@ def _seikei_http(school, *, year, max_pages, max_details, delay, dry_run, existi
         if delay:
             time.sleep(delay)
     base.enrich_courses_http(http, list(collected.values()), delay_sec=delay,
-                             existing_codes=existing_codes, max_details=detail_limit, workers=4)
+                             existing_codes=existing_codes, max_details=detail_limit,
+                             workers=base.resolve_detail_workers(univ_id=school["id"]))
     return list(collected.values()), diag
 
 
@@ -250,7 +252,8 @@ def _manabo(school, *, year, max_pages, max_details, delay, dry_run, existing_co
         if delay and n + 1 < page_limit:
             time.sleep(delay)
     base.enrich_courses_http(engine, list(collected.values()), delay_sec=delay,
-                             existing_codes=existing_codes, max_details=detail_limit, workers=4)
+                             existing_codes=existing_codes, max_details=detail_limit,
+                             workers=base.resolve_detail_workers(univ_id=school["id"]))
     return list(collected.values()), diag
 
 
@@ -407,7 +410,8 @@ def _sit_static(school, *, year, max_pages, max_faculties, max_details, delay, d
         if len(seen) >= page_limit:
             break
     base.enrich_courses_http(engine, list(collected.values()), delay_sec=delay,
-                             existing_codes=existing_codes, max_details=detail_limit, workers=4)
+                             existing_codes=existing_codes, max_details=detail_limit,
+                             workers=base.resolve_detail_workers(univ_id=school["id"]))
     return list(collected.values()), diag
 
 
@@ -504,7 +508,8 @@ def _kagoshima(school, *, year, max_pages, max_details, delay, dry_run, existing
         if delay and number + 1 < page_limit:
             time.sleep(delay)
     base.enrich_courses_http(http, list(collected.values()), delay_sec=delay,
-                             existing_codes=existing_codes, max_details=detail_limit, workers=4)
+                             existing_codes=existing_codes, max_details=detail_limit,
+                             workers=base.resolve_detail_workers(univ_id=school["id"]))
     return list(collected.values()), diag
 
 

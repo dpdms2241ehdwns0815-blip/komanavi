@@ -63,7 +63,8 @@ def prepare(env: dict[str, str]) -> dict:
     mode = env.get("FACTORY_CRAWL_MODE", "incremental")
     track_b = env.get("FACTORY_TRACK_B_MODE", "auto")
     heal = env.get("FACTORY_AUTO_HEAL_MODE", "pr_and_issue")
-    seconds = env.get("FACTORY_MAX_SECONDS", "7200")
+    seconds = env.get("FACTORY_MAX_SECONDS", "14400")
+    relay_raw = (env.get("FACTORY_RELAY_DEPTH", "0") or "0").strip()
     if year not in SUPPORTED_YEARS:
         raise ValueError("academic_year must be 2026 or 2027")
     if mode not in {"incremental", "full"}:
@@ -72,6 +73,8 @@ def prepare(env: dict[str, str]) -> dict:
         raise ValueError("Invalid Track B or auto-heal mode")
     if not re.fullmatch(r"[0-9]{1,6}", seconds):
         raise ValueError("max_univ_seconds must be an integer number of seconds")
+    if not re.fullmatch(r"[0-9]{1,2}", relay_raw) or int(relay_raw) > 10:
+        raise ValueError("relay_depth must be an integer between 0 and 10")
 
     aliases = {}
     for row in registered_universities():
@@ -89,6 +92,7 @@ def prepare(env: dict[str, str]) -> dict:
     return {
         "academic_year": year, "crawl_mode": mode, "target_univs": ",".join(sorted(targets)),
         "max_univ_seconds": int(seconds), "auto_heal_mode": heal,
+        "relay_depth": int(relay_raw),
         "run_track_b_proxy": (
             env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and track_b == "auto"
             and env.get("FACTORY_HAS_PROXY") == "true"
@@ -128,9 +132,18 @@ def check_tsukuba(year: str, mode: str) -> None:
     output("import_required", not count)
 
 
-def collect_artifacts(folder: Path, year: str, school_ids: set[str]) -> tuple[dict, dict]:
+AUTO_RELAY_MAX_DEPTH = 4
+
+
+def collect_artifacts(
+    folder: Path,
+    year: str,
+    school_ids: set[str],
+    *,
+    relay_depth: int = 0,
+) -> tuple[dict, dict]:
     from lib.failure_guard import (
-        AUTO_FIX_ELIGIBLE_MAP, build_autofix_payload, resolve_crawler_file, strip_html_for_failed_dom,
+        AUTO_FIX_ELIGIBLE_MAP, PARTIAL_TIME_BUDGET, build_autofix_payload, resolve_crawler_file, strip_html_for_failed_dom,
     )
 
     results, entries = {}, {}
@@ -149,6 +162,9 @@ def collect_artifacts(folder: Path, year: str, school_ids: set[str]) -> tuple[di
                 if uid not in school_ids or category not in AUTO_FIX_ELIGIBLE_MAP:
                     continue
                 eligible = target.get("auto_fix_eligible") is True and AUTO_FIX_ELIGIBLE_MAP[category]
+                # Delay PR/issue escalation for PARTIAL_TIME_BUDGET while Auto-Relay still has rounds left
+                if category == PARTIAL_TIME_BUDGET and int(relay_depth) < AUTO_RELAY_MAX_DEPTH:
+                    eligible = False
                 rank = (eligible, priorities.get(category, 0))
                 if uid in entries and entries[uid][0] >= rank:
                     continue
@@ -207,15 +223,38 @@ def coverage_report(year: str, results: dict, public: dict, targets: set[str], t
     return "\n".join(lines)
 
 
-def consolidate(year: str, folder: Path, targets: set[str], track_b_result: str) -> None:
+def extract_partial_univs(results: dict, payload: dict, track_a_ids: set[str]) -> list[str]:
+    """Return sorted Track A IDs that hit `PARTIAL_TIME_BUDGET` and are not already healthy."""
+    from lib.failure_guard import PARTIAL_TIME_BUDGET
+
+    payload_partial = {
+        str(t.get("target_id"))
+        for t in payload.get("targets", [])
+        if isinstance(t, dict) and t.get("category") == PARTIAL_TIME_BUDGET
+    }
+    found: list[str] = []
+    for uid in sorted(track_a_ids):
+        res = results.get(uid, {}) if isinstance(results.get(uid), dict) else {}
+        if res.get("status") == "HEALTHY":
+            continue
+        reason = str(res.get("reason") or "")
+        if res.get("category") == PARTIAL_TIME_BUDGET or reason.startswith(PARTIAL_TIME_BUDGET) or uid in payload_partial:
+            found.append(uid)
+    return found
+
+
+def consolidate(year: str, folder: Path, targets: set[str], track_b_result: str, *, relay_depth: int = 0) -> None:
     from lib.failure_guard import render_github_step_summary
     from lib.r2_direct_store import fetch_r2_manifest_counts, rebuild_r2_manifest_from_entries
 
     schools = registered_universities()
-    results, payload = collect_artifacts(folder, year, {school["id"] for school in schools})
+    results, payload = collect_artifacts(folder, year, {school["id"] for school in schools}, relay_depth=relay_depth)
+    track_a_ids = {s["id"] for s in schools if s["track"] == "track_a_overseas"}
+    partial_univs = extract_partial_univs(results, payload, track_a_ids)
     write_json(MERGED, payload)
     output("eligible_count", payload["eligible_count"])
     output("has_eligible_fixes", payload["has_eligible_fixes"])
+    output("partial_univs", ",".join(partial_univs))
     try:
         rebuild_r2_manifest_from_entries(year, allowed_db_ids={school["db_id"] for school in schools})
         public, manifest = fetch_r2_manifest_counts(year)
@@ -315,6 +354,7 @@ def main() -> None:
     merge.add_argument("--input", type=Path, required=True)
     merge.add_argument("--targets", default="")
     merge.add_argument("--track-b-result", default="skipped")
+    merge.add_argument("--relay-depth", type=int, default=int(os.environ.get("RELAY_DEPTH", "0") or 0))
     for name in ("stage-verified", "unresolved"):
         sub = commands.add_parser(name)
         sub.add_argument("--results", type=Path, required=True)
@@ -327,7 +367,13 @@ def main() -> None:
     elif args.action == "tsukuba-check":
         check_tsukuba(args.year, args.mode)
     elif args.action == "consolidate":
-        consolidate(args.year, args.input, set(filter(None, args.targets.split(","))), args.track_b_result)
+        consolidate(
+            args.year,
+            args.input,
+            set(filter(None, args.targets.split(","))),
+            args.track_b_result,
+            relay_depth=args.relay_depth,
+        )
     elif args.action == "stage-verified":
         stage_verified(args.results)
     elif args.action == "unresolved":

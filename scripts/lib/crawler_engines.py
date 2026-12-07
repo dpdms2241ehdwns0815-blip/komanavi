@@ -809,7 +809,7 @@ def _write_retry_queue_files(
     if "ritsumeikan" in queue:
         y = queue["ritsumeikan"].get("year", year)
         lines.append(
-            f"python scripts\\komanavi_v10_async_ritsumei.py --year {y} --max-faculties 0 --weekdays ALL --concurrency 5"
+            f"python scripts\\crawlers\\ritsumeikan_sync.py --year {y} --mode incremental --skip-existing"
         )
     if grade_a:
         lines.append(
