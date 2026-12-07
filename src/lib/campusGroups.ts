@@ -52,6 +52,7 @@ export interface CampusGroupRoom {
   minMembers: number;
   maxMembers: number; // 0 represents unlimited capacity when isUnlimited === true
   isUnlimited?: boolean;
+  coverImageUrl?: string | null;
   memberNames: string[];
   hostName: string;
   hostTrustTemp: number; // Activity score (1-100, non-dating campus participation metric)
@@ -75,6 +76,7 @@ export interface CreateCampusGroupInput {
   genderPolicy: CampusGroupGenderPolicy;
   maxMembers: number;
   isUnlimited?: boolean;
+  coverImageUrl?: string | null;
 }
 
 export const CAMPUS_GROUP_CATEGORIES: CampusGroupCategory[] = [
@@ -126,7 +128,7 @@ export function validateCampusGroupDraft(
     return {
       ok: false,
       code: 'MIN_3_REQUIRED_FOR_MIXED',
-      error: '男女混合の募集・オープンチャットは3名以上（または無制限）でのみ作成できます。2名限定募集は不可です。',
+      error: '男女混合の募集・グループチャットは3名以上（または無制限）でのみ作成できます。2名限定募集は不可です。',
     };
   }
 
@@ -182,14 +184,14 @@ export function buildDefaultCampusGroups(universityName: string): CampusGroupRoo
       id: 'cg_career_es',
       universityName,
       category: '就活・ゼミ',
-      title: '27卒・28卒 ES添削＆インターン情報オープンチャット',
-      description: '志望業界不問でESの見せ合い・GD練習・院試相談をする学内限定オープンチャットです。勧誘禁止。',
+      title: '27卒・28卒 ES添削＆インターン情報グループチャット',
+      description: '志望業界不問でESの見せ合い・GD練習・院試相談をする学内限定グループチャットです。勧誘禁止。',
       campusSpot: 'キャリアセンター前ラウンジ / オンライン併用',
       scheduleLabel: '毎週木曜 5限後 / 随時チャット',
       genderPolicy: 'mixed_3plus',
       minMembers: 3,
       maxMembers: 12,
-      memberNames: ['だいき（経営3）', 'あおい（国関3）', 'りく（理工3）', 'ゆい（法3）'],
+      memberNames: ['だいき（経営3）', 'あおい（国関3）', 'りく（理工3）', 'ゆい（法3）', 'はるか（法3）', 'たくみ（情報3）'],
       hostName: 'だいき',
       hostTrustTemp: 91,
       joined: false,
@@ -286,6 +288,17 @@ export function loadCampusGroups(universityName: string): CampusGroupRoom[] {
     }));
   } catch {
     return [];
+  }
+}
+
+export function saveCampusGroups(universityName: string, rooms: CampusGroupRoom[]): void {
+  if (typeof window === 'undefined') return;
+  const key = `komanavi_campus_groups_v1_${universityName}`;
+  try {
+    const localOnly = rooms.filter((g) => /^cg_\d+$/.test(g.id)).slice(0, 40);
+    window.localStorage.setItem(key, JSON.stringify(localOnly));
+  } catch {
+    // ignore storage quota errors
   }
 }
 

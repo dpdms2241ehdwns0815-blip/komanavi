@@ -2,8 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { LEGAL_DOCUMENTS, type LegalDocTab } from '@/data/legalDocuments';
-import { ModalPortal } from '@/components/ModalPortal';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 
 interface LegalCenterModalProps {
   initialTab?: LegalDocTab;
@@ -38,7 +38,7 @@ export function LegalCenterModal({
   const [detail, setDetail] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
-  const swipe = useSwipeToClose({ onClose });
+  const swipe = useExpandableSheet({ onClose });
   const tabBarRef = useRef<HTMLDivElement | null>(null);
   const tabDragRef = useRef<{
     active: boolean;
@@ -143,15 +143,19 @@ export function LegalCenterModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up shadow-xl"
+          {...swipe.bodyHandlers}
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[88dvh] sm:h-[780px]')} shadow-xl`}
         >
-          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+          <div
+            ref={swipe.headerDragZoneRef}
+            {...swipe.headerHandlers}
+            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[15.5px] font-bold text-[#111111]">法務・著作権・安全センター</h3>

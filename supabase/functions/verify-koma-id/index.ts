@@ -65,14 +65,16 @@ Deno.serve(async (req) => {
     const authRes = await verifySupabaseUserJwt(req, admin);
     if (!authRes.ok) return authRes.response;
 
-    const rlBlocked = await enforceRateLimitV10(
-      admin,
-      `rl:verify-koma-id:${authRes.userId}`,
-      5,
-      60,
-      '本人確認のリクエストが集中しています（1分あたり5回まで）。少し待ってから再試行してください。'
-    );
-    if (rlBlocked) return rlBlocked;
+    if (!authRes.isInternalAdmin && !authRes.isMaster) {
+      const rlBlocked = await enforceRateLimitV10(
+        admin,
+        `rl:verify-koma-id:${authRes.userId}`,
+        5,
+        60,
+        '本人確認のリクエストが集中しています（1分あたり5回まで）。少し待ってから再試行してください。'
+      );
+      if (rlBlocked) return rlBlocked;
+    }
 
     const body = (await req.json().catch(() => ({}))) as {
       imageDataUrl?: string;

@@ -17,7 +17,7 @@ import {
   type LiveLocationPingRow,
 } from '@/lib/liveLocationAndPush';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { ContextualTipBanner } from '@/components/ContextualTipBanner';
+import { isDemoMapPinId, shouldUseDemoSeeds } from '@/data/seed';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import {
@@ -39,6 +39,7 @@ export type { MapRadiusMeters };
 interface MapChapterProps {
   uni: UniversityName;
   userId?: string;
+  isAuthenticatedUser?: boolean;
   nickname?: string;
   myStatusText?: string;
   locationSharing: boolean;
@@ -79,9 +80,18 @@ export function MapChapter(props: MapChapterProps) {
     };
   }, [ownUniId]);
 
+  const allowDemoPins = !props.isAuthenticatedUser && shouldUseDemoSeeds();
+
   const mergedCampusData = useMemo<Record<CampusName, CampusMapData>>(() => {
     const matchingDbCampuses = liveCampuses.filter((c) => c.university_id === ownUniId);
-    if (matchingDbCampuses.length === 0) return props.campusData;
+    if (matchingDbCampuses.length === 0) {
+      if (allowDemoPins) return props.campusData;
+      const sanitized: Record<CampusName, CampusMapData> = {};
+      for (const [k, v] of Object.entries(props.campusData)) {
+        sanitized[k] = { ...v, pins: (v.pins ?? []).filter((p) => !isDemoMapPinId(p.id)) };
+      }
+      return sanitized;
+    }
 
     const result: Record<CampusName, CampusMapData> = {};
     matchingDbCampuses.forEach((c) => {
@@ -98,6 +108,7 @@ export function MapChapter(props: MapChapterProps) {
               [center[0] - 0.0022, center[1] + 0.0028],
               [center[0] - 0.0022, center[1] - 0.0028],
             ];
+      const fallbackPins = existingFallback?.pins ?? [];
       result[c.name] = {
         campusCode: c.code,
         station: c.station || existingFallback?.station || '最寄り駅',
@@ -106,39 +117,42 @@ export function MapChapter(props: MapChapterProps) {
         riverName: c.river_name || existingFallback?.riverName || 'キャンパス周辺',
         center,
         boundary,
-        pins: existingFallback?.pins ?? [
-          {
-            id: `mp_${c.code}_1`,
-            threadId: 'dm1',
-            name: 'はるか',
-            sub: '3年',
-            doodleIdx: 26,
-            lat: center[0] + 0.0014,
-            lng: center[1] - 0.0016,
-            zoneLabel: 'キャンパス外周 500m圏内',
-          },
-          {
-            id: `mp_${c.code}_2`,
-            threadId: 'dm2',
-            name: 'けんじ',
-            sub: '3年',
-            doodleIdx: 27,
-            lat: center[0] - 0.0016,
-            lng: center[1] + 0.0018,
-            zoneLabel: 'キャンパス外周 500m圏内',
-          },
-        ],
+        pins: allowDemoPins
+          ? fallbackPins.length > 0
+            ? fallbackPins
+            : [
+                {
+                  id: `mp_${c.code}_1`,
+                  threadId: 'dm1',
+                  name: 'はるか',
+                  sub: '3年',
+                  doodleIdx: 26,
+                  lat: center[0] + 0.0014,
+                  lng: center[1] - 0.0016,
+                  zoneLabel: 'キャンパス外周 500m圏内',
+                },
+                {
+                  id: `mp_${c.code}_2`,
+                  threadId: 'dm2',
+                  name: 'けんじ',
+                  sub: '3年',
+                  doodleIdx: 27,
+                  lat: center[0] - 0.0016,
+                  lng: center[1] + 0.0018,
+                  zoneLabel: 'キャンパス外周 500m圏内',
+                },
+              ]
+          : fallbackPins.filter((p) => !isDemoMapPinId(p.id)),
       };
     });
     return result;
-  }, [liveCampuses, ownUniId, props.campusData]);
+  }, [liveCampuses, ownUniId, props.campusData, allowDemoPins]);
 
   const campusKeys = Object.keys(mergedCampusData);
   const activeKey = mergedCampusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? 'メイン';
   const baseCampusInfo = mergedCampusData[activeKey];
   const cInfo = useMemo(() => {
     if (!baseCampusInfo) return baseCampusInfo;
-    if (livePings.length === 0) return baseCampusInfo;
     const livePins = livePings
       .filter((p) => p.user_id !== props.userId)
       .map((p) => ({
@@ -151,9 +165,17 @@ export function MapChapter(props: MapChapterProps) {
         lng: Number(p.lng),
         zoneLabel: `${formatRadiusLabel((p.radius_meters as MapRadiusMeters) || 500)}圏内`,
       }));
-    if (livePins.length === 0) return baseCampusInfo;
-    return { ...baseCampusInfo, pins: livePins };
-  }, [baseCampusInfo, livePings, props.userId]);
+    if (livePins.length > 0) {
+      return { ...baseCampusInfo, pins: livePins };
+    }
+    if (!allowDemoPins) {
+      return {
+        ...baseCampusInfo,
+        pins: (baseCampusInfo.pins ?? []).filter((p) => !isDemoMapPinId(p.id)),
+      };
+    }
+    return baseCampusInfo;
+  }, [baseCampusInfo, livePings, props.userId, allowDemoPins]);
 
   const configuredProvider = resolveConfiguredMapProvider();
   // On initial entry, show the Friends List first; tapping a friend opens their Memo card
@@ -306,21 +328,11 @@ export function MapChapter(props: MapChapterProps) {
         </div>
       </header>
 
-      {props.showDelayedTip && props.onDismissTip && (
-        <ContextualTipBanner
-          doodleIdx={props.doodleIdx ?? 0}
-          customPhotoUrl={props.customPhotoUrl ?? null}
-          badge="マップ"
-          text="位置共有ONでキャンパス周辺の友だちを表示します。友だちを選ぶとメモを確認できます。"
-          onDismiss={props.onDismissTip}
-        />
-      )}
-
       {/* Campus Switcher + Perimeter Distance Switcher (500m / 1km / 1.5km) */}
       <div className="px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
         <div
           {...campusChipDrag.handlers}
-          className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7] overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
+          className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
         >
           {campusKeys.map((camp) => (
             <button
@@ -329,7 +341,7 @@ export function MapChapter(props: MapChapterProps) {
                 props.onSelectCampus(camp);
                 setSelectedPinId(null);
               }}
-              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold smooth-tap shrink-0 ${
+              className={`px-3 py-1 rounded-full text-[11px] font-bold smooth-tap shrink-0 ${
                 activeKey === camp ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
               }`}
             >
@@ -340,15 +352,15 @@ export function MapChapter(props: MapChapterProps) {
 
         <div
           data-tutorial-target="tutorial-map-radius"
-          className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7] shrink-0"
+          className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] shrink-0"
         >
           {([500, 1000, 1500] as const).map((r) => (
             <button
               key={r}
               type="button"
               onClick={() => props.onChangeRadius(r)}
-              className={`px-2 py-0.5 rounded-xl font-num text-[10px] font-bold smooth-tap ${
-                props.radiusMeters === r ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
+              className={`px-2.5 py-1 rounded-full font-num text-[10.5px] font-bold smooth-tap ${
+                props.radiusMeters === r ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
               }`}
             >
               {formatRadiusLabel(r)}
@@ -364,7 +376,7 @@ export function MapChapter(props: MapChapterProps) {
           value={friendSearch}
           onChange={(e) => setFriendSearch(e.target.value)}
           placeholder="友だち名で検索"
-          className="flex-1 min-w-0 bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+          className="flex-1 min-w-0 bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] text-[#111111] placeholder:text-[#71717A] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
         />
         {friendSearch.trim() && (
           <button
@@ -420,7 +432,7 @@ export function MapChapter(props: MapChapterProps) {
           className="absolute right-0 top-0 bottom-0 w-9 z-[415]"
         />
 
-        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] px-3.5 py-1.5 rounded-full bg-[#FFFFFF]/96 border border-[#E4E4E7] inline-flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#111111] shadow-sm whitespace-nowrap">
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] px-3.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] inline-flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#111111] shadow-sm whitespace-nowrap">
           <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
           <span>
             {activeKey} · 半径{radiusLabel}
@@ -513,6 +525,19 @@ export function MapChapter(props: MapChapterProps) {
                 </div>
               );
             })()}
+          </div>
+        ) : visiblePins.length === 0 ? (
+          <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex justify-center">
+            <div className="px-4 py-2.5 rounded-2xl bg-[#FFFFFF]/95 border border-[#E4E4E7] shadow-sm text-center">
+              <div className="text-[11.5px] font-bold text-[#111111]">
+                {friendSearch.trim()
+                  ? `「${friendSearch.trim()}」に一致する学友は見つかりませんでした`
+                  : `${activeKey}（半径${radiusLabel}）で共有中の学友はまだいません`}
+              </div>
+              <div className="text-[10px] text-[#71717A] mt-0.5">
+                同じ大学の友だちが位置共有をONにするとここに表示されます
+              </div>
+            </div>
           </div>
         ) : null}
       </div>

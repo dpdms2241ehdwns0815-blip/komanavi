@@ -1,11 +1,39 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { callUserByokAi, detectByokProviderFromKey } from '@/lib/aiClient';
+import React, { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import {
+  callMasterTutorServerFallback,
+  callUserByokAi,
+  detectByokProviderFromKey,
+} from '@/lib/aiClient';
+import { formatFileSizeLabel } from '@/lib/chatMediaService';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import {
+  TutorAttachmentSheet,
+  type TutorAttachmentItem,
+} from '@/components/TutorAttachmentSheet';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type { ByokAiProvider } from '@/types/komanavi';
+
+const MAX_TUTOR_ATTACHMENTS = 4;
+const MAX_TUTOR_MEDIA_BYTES = 12 * 1024 * 1024; // 12MB
+
+function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('ファイルの読み込みに失敗しました'));
+      }
+    };
+    reader.onerror = () => reject(new Error('ファイルの読み込みに失敗しました'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 export interface MyAiTutorPanelProps {
   uni: string;
@@ -19,6 +47,7 @@ export interface MyAiTutorPanelProps {
   reviewComments: string[];
   byokProvider?: ByokAiProvider;
   byokApiKey?: string;
+  isMasterUser?: boolean;
   tutorialActive?: boolean;
   onNavigateToAiSettings?: () => void;
 }
@@ -50,6 +79,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
   pastTips,
   byokProvider,
   byokApiKey,
+  isMasterUser = false,
   tutorialActive = false,
   onNavigateToAiSettings,
 }) => {
@@ -62,23 +92,60 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
   const [qaAnswer, setQaAnswer] = useState<string | null>(null);
   const [apiKeyGateOpen, setApiKeyGateOpen] = useState(false);
 
+  // Multimodal attachments + Real-time voice recording
+  const [attachments, setAttachments] = useState<TutorAttachmentItem[]>([]);
+  const [attachSheetOpen, setAttachSheetOpen] = useState(false);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [recordSec, setRecordSec] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
   useOverlayLock(apiKeyGateOpen, () => setApiKeyGateOpen(false));
 
-  // Clear any previous AI output immediately if user removes their API key (outside tutorial demo)
+  // Clean up any active recorder & microphone stream on unmount
   useEffect(() => {
-    if (!tutorialActive && !hasUserApiKey && qaAnswer !== null) {
+    return () => {
+      if (recordTimerRef.current) {
+        clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    };
+  }, []);
+
+  // Clear any previous AI output immediately if user removes their API key (outside tutorial/master mode)
+  useEffect(() => {
+    if (!tutorialActive && !hasUserApiKey && !isMasterUser && qaAnswer !== null) {
       setQaAnswer(null);
     }
-  }, [tutorialActive, hasUserApiKey, qaAnswer]);
+  }, [tutorialActive, hasUserApiKey, isMasterUser, qaAnswer]);
 
-  const buildTutorialTutorPreview = (question: string): string => {
+  const buildTutorialTutorPreview = (
+    question: string,
+    attachedMedia: TutorAttachmentItem[] = []
+  ): string => {
     const tipsLine = pastTips.length > 0 ? pastTips.slice(0, 2).join('・') : '講義レジュメの太字論点と配点比重の高いパート';
+    const mediaNote =
+      attachedMedia.length > 0
+        ? `\n・添付メディア確認 (${attachedMedia.map((m) => m.name).join(', ')}): ノート・資料・音声内のキータームと関連論点を試験対策優先度に紐づけて整理しました。`
+        : '';
     if (question.includes('レポート')) {
       return [
         `【${courseTitle}（${professor}）レポート構成案】`,
         `1. 序論（約15%）: 問題提起と本論で扱う分析軸を2〜3行で明示`,
         `2. 本論（約65%）: ${tipsLine}を根拠に比較・考察（評価基準: ${evalBreakdown}）`,
-        `3. 結論（約20%）: 自説の要約と今後の課題を簡潔に整理`,
+        `3. 結論（約20%）: 自説の要約と今後の課題を簡潔に整理${mediaNote}`,
       ].join('\n');
     }
     if (question.includes('減点')) {
@@ -86,19 +153,124 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
         `【${courseTitle} 減点回避チェック】`,
         `・評価軸（${evalBreakdown}）に対して記述根拠が不足しないよう定義を冒頭に明記`,
         `・試験/課題形式（${examInfo}）に合わせ、結論ファースト＋重要用語を正確に配置`,
-        `・過去受講生メモ: ${tipsLine}`,
+        `・過去受講生メモ: ${tipsLine}${mediaNote}`,
       ].join('\n');
     }
     return [
       `【${courseTitle}（${professor}）試験対策の優先順位】`,
       `① 最優先: ${tipsLine}を中心に基本概念と具体例をセットで整理`,
       `② 配点対策: ${evalBreakdown} / 形式「${examInfo}」に合わせた演習を実施`,
-      `③ 直前仕上げ: 頻出論点3つの要点を自分の言葉で3行に要約して確認`,
+      `③ 直前仕上げ: 頻出論点3つの要点を自分の言葉で3行に要約して確認${mediaNote}`,
     ].join('\n');
   };
 
-  const handleAskTutor = async (overrideQuestion?: string) => {
-    const q = (overrideQuestion ?? qaInput).trim();
+  const startVoiceRecording = async () => {
+    if (recording || qaLoading) return;
+    setAttachError(null);
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setAttachError('この環境ではリアルタイム音声録音を利用できません。');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) =>
+        MediaRecorder.isTypeSupported(m)
+      );
+      const rec = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      rec.start(250);
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = rec;
+      setRecording(true);
+      setRecordSec(0);
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      recordTimerRef.current = setInterval(() => {
+        setRecordSec((s) => s + 1);
+      }, 1000);
+    } catch {
+      setAttachError('マイクへのアクセスが許可されていないため録音できません。');
+    }
+  };
+
+  const stopVoiceRecording = async (saveAndAsk: boolean) => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const dur = Math.max(1, recordSec);
+    setRecording(false);
+    setRecordSec(0);
+
+    const rec = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    const stream = mediaStreamRef.current;
+    mediaStreamRef.current = null;
+
+    if (rec && rec.state !== 'inactive') {
+      await new Promise<void>((resolve) => {
+        const done = () => resolve();
+        rec.addEventListener('stop', done, { once: true });
+        try {
+          rec.stop();
+        } catch {
+          resolve();
+        }
+      });
+    }
+    stream?.getTracks().forEach((t) => t.stop());
+
+    if (!saveAndAsk || audioChunksRef.current.length === 0) {
+      audioChunksRef.current = [];
+      return;
+    }
+
+    const mimeType = rec?.mimeType || audioChunksRef.current[0]?.type || 'audio/webm';
+    const blob = new Blob(audioChunksRef.current, { type: mimeType });
+    audioChunksRef.current = [];
+    if (blob.size > MAX_TUTOR_MEDIA_BYTES) {
+      setAttachError('録音データが12MBを超えました。短めに区切って録音してください。');
+      return;
+    }
+
+    try {
+      const dataUrl = await readBlobAsDataUrl(blob);
+      const ext = mimeType.includes('mp4') ? 'm4a' : 'webm';
+      const voiceAtt: TutorAttachmentItem = {
+        id: `voice_${Date.now()}`,
+        name: `録音ボイス_${dur}s.${ext}`,
+        mimeType: mimeType.split(';')[0].trim() || 'audio/webm',
+        dataUrl,
+        mediaType: 'audio',
+        durationSec: dur,
+        sizeLabel: formatFileSizeLabel(blob.size),
+      };
+      const merged = [...attachments, voiceAtt].slice(0, MAX_TUTOR_ATTACHMENTS);
+      setAttachments(merged);
+      const voiceQuestion =
+        qaInput.trim() || 'この録音音声の内容を文字起こしして、重要ポイントをわかりやすく整理・解説してください。';
+      await handleAskTutor(voiceQuestion, merged);
+    } catch {
+      setAttachError('録音データの保存に失敗しました。');
+    }
+  };
+
+  const handleAskTutor = async (
+    overrideQuestion?: string,
+    overrideAttachments?: TutorAttachmentItem[]
+  ) => {
+    const activeAttachments = overrideAttachments ?? attachments;
+    const q =
+      (overrideQuestion ?? qaInput).trim() ||
+      (activeAttachments.length > 0
+        ? '添付した画像・資料・音声の内容を踏まえ、講義の重要ポイントと試験対策をわかりやすく解説してください。'
+        : '');
     if (qaLoading) return;
 
     // Prioritize interactive tutorial flow cleanly without redirecting to API settings
@@ -106,13 +278,13 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
       const targetQ = q || QUICK_QUESTION_TEMPLATES[0].prompt;
       setQaLoading(true);
       await new Promise((r) => setTimeout(r, 140));
-      setQaAnswer(buildTutorialTutorPreview(targetQ));
+      setQaAnswer(buildTutorialTutorPreview(targetQ, activeAttachments));
       setQaLoading(false);
       return;
     }
 
-    // Strict BYOK Gate outside tutorial: connect user's own API key when unregistered
-    if (!hasUserApiKey) {
+    // Strict BYOK Gate outside tutorial (bypassed for master account)
+    if (!hasUserApiKey && !isMasterUser) {
       setQaAnswer(null);
       setApiKeyGateOpen(true);
       return;
@@ -120,27 +292,64 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
 
     if (!q) return;
 
+    if (!hasUserApiKey && isMasterUser) {
+      setQaLoading(true);
+      setAttachError(null);
+      const tipsContext = pastTips.slice(0, 4).join(' / ');
+      const attachmentSummary =
+        activeAttachments.length > 0
+          ? `\n添付資料: ${activeAttachments.map((a) => `${a.name} (${a.mimeType})`).join(', ')}`
+          : '';
+      const serverRes = await callMasterTutorServerFallback({
+        systemPrompt: `${uni}の講義学習をサポートする大学チューターです。簡潔な箇条書きと論理的な構成で回答してください。`,
+        userPrompt:
+          `科目: ${courseTitle}（担当: ${professor}）\n` +
+          `評価基準: ${evalBreakdown}\n` +
+          `試験・課題情報: ${examInfo}\n` +
+          (tipsContext ? `対策傾向メモ: ${tipsContext}\n` : '') +
+          `${attachmentSummary}\n受講生の質問: ${q}`,
+      });
+      setQaLoading(false);
+      if (serverRes.ok && serverRes.text) {
+        setQaAnswer(serverRes.text);
+      } else {
+        setQaAnswer(buildTutorialTutorPreview(q, activeAttachments));
+      }
+      if (!overrideQuestion) setQaInput('');
+      setAttachments([]);
+      return;
+    }
+
     const detected = detectByokProviderFromKey(cleanKey);
     const provider: ByokAiProvider = detected ?? byokProvider ?? 'gemini';
 
     setQaLoading(true);
+    setAttachError(null);
     const tipsContext = pastTips.slice(0, 4).join(' / ');
     const res = await callUserByokAi({
       provider,
       apiKey: cleanKey,
-      systemPrompt: `${uni}の講義学習をサポートする大学チューターです。簡潔な箇条書きと論理的な構成で回答し、不要な前置きや宣伝は省いてください。`,
+      systemPrompt: `${uni}の講義学習をサポートする大学チューターです。添付された板書・ノート画像・PDF資料・録音音声がある場合は内容も正確に読み取り、簡潔な箇条書きと論理的な構成で回答し、不要な前置きや宣伝は省いてください。`,
       userPrompt:
         `科目: ${courseTitle}（担当: ${professor}）\n` +
         `評価基準: ${evalBreakdown}\n` +
         `試験・課題情報: ${examInfo}\n` +
         (tipsContext ? `対策傾向メモ: ${tipsContext}\n` : '') +
         `\n受講生の質問: ${q}`,
+      attachments: activeAttachments.map((att) => ({
+        name: att.name,
+        mimeType: att.mimeType,
+        dataUrl: att.dataUrl,
+        mediaType: att.mediaType,
+        durationSec: att.durationSec,
+      })),
     });
     setQaLoading(false);
 
     if (res.ok && res.text) {
       setQaAnswer(res.text);
       if (!overrideQuestion) setQaInput('');
+      setAttachments([]);
     } else {
       setQaAnswer(
         res.error
@@ -187,51 +396,170 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             onClick={() => {
               setQaInput(tpl.prompt);
             }}
-            className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-[10px] font-semibold text-[#27272A] smooth-tap"
+            className="px-2.5 py-1 rounded-full bg-surface-card border border-line-subtle hover:border-line-strong text-[11px] font-semibold text-ink-primary smooth-tap"
           >
             + {tpl.label}
           </button>
         ))}
       </div>
 
-      {/* Always-Open Question Input Bar (No Close / Collapse Toggle) */}
-      <div className="flex items-center gap-1.5">
-        <input
-          type="text"
-          value={qaInput}
-          onChange={(e) => setQaInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void handleAskTutor();
-            }
-          }}
-          placeholder="講義内容・試験対策・レポート構成を質問..."
-          className="flex-1 min-w-0 bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#111111] rounded-xl px-3 py-2 text-[11.5px] text-[#111111] outline-none"
-        />
-        <button
-          type="button"
-          data-tutorial-target="tutorial-ai-tutor-run"
-          disabled={qaLoading}
-          onClick={() => {
-            if (!hasUserApiKey && !tutorialActive) {
-              setQaAnswer(null);
-              setApiKeyGateOpen(true);
-              return;
-            }
-            void handleAskTutor(qaInput.trim() || QUICK_QUESTION_TEMPLATES[0].prompt);
-          }}
-          className="px-3.5 py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
-        >
-          {qaLoading ? '応答中...' : '質問する'}
-        </button>
-      </div>
+      {/* Pending Media & Voice Attachment Chips */}
+      {attachments.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 anim-fade">
+          {attachments.map((att) => (
+            <div
+              key={att.id}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-surface-card border border-line-subtle text-[10.5px] text-ink-primary max-w-full"
+            >
+              {att.mediaType === 'image' ? (
+                <Image
+                  src={att.dataUrl}
+                  alt={att.name}
+                  width={28}
+                  height={28}
+                  unoptimized
+                  className="w-7 h-7 rounded-lg object-cover border border-[#E4E4E7] shrink-0"
+                />
+              ) : att.mediaType === 'audio' ? (
+                <audio src={att.dataUrl} controls preload="metadata" className="h-7 max-w-[165px]" />
+              ) : (
+                <AppIcon name="paperclip" className="w-3.5 h-3.5 text-ink-secondary shrink-0" />
+              )}
+              <span className="truncate max-w-[120px] font-semibold">
+                {att.mediaType === 'audio' && att.durationSec ? `録音 ${att.durationSec}s` : att.name}
+              </span>
+              {att.sizeLabel && att.mediaType !== 'audio' && (
+                <span className="text-[9.5px] text-ink-secondary shrink-0">{att.sizeLabel}</span>
+              )}
+              <button
+                type="button"
+                aria-label={`${att.name}を削除`}
+                onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+                className="w-4 h-4 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] text-[9px] flex items-center justify-center shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
-      {(hasUserApiKey || tutorialActive) && qaAnswer && (
-        <div className="p-3 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] text-[#27272A] whitespace-pre-line leading-[1.65] anim-fade">
+      {attachError && (
+        <div role="alert" className="text-[11px] font-semibold text-[#B91C1C] px-1">
+          {attachError}
+        </div>
+      )}
+
+      {/* Always-Open DM-Style Multimodal Search / Question Input Bar */}
+      {recording ? (
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[26px] bg-surface-card border border-[#EF4444]/40">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] animate-pulse shrink-0" />
+            <span className="font-num text-[12px] font-bold text-[#111111] truncate">録音中 {recordSec}s</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void stopVoiceRecording(false)}
+              className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B] smooth-tap"
+            >
+              キャンセル
+            </button>
+            <button
+              type="button"
+              onClick={() => void stopVoiceRecording(true)}
+              aria-label="録音を完了してAIに質問"
+              className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center smooth-tap"
+            >
+              <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="12" y1="19" x2="12" y2="5" />
+                <polyline points="5 12 12 5 19 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-[26px] bg-surface-card border border-line-subtle focus-within:border-brand">
+          <button
+            type="button"
+            disabled={qaLoading}
+            onClick={() => setAttachSheetOpen(true)}
+            aria-label="ギャラリー・ファイル・アーティクルを添付"
+            className="w-7 h-7 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
+          >
+            <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+          </button>
+
+          <input
+            type="text"
+            value={qaInput}
+            onChange={(e) => setQaInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleAskTutor();
+              }
+            }}
+            placeholder="講義内容・画像・音声で質問..."
+            className="flex-1 min-w-0 bg-transparent px-1 py-1 text-xs text-ink-primary placeholder:text-ink-secondary outline-none"
+          />
+
+          <button
+            type="button"
+            disabled={qaLoading}
+            onClick={() => void startVoiceRecording()}
+            aria-label="リアルタイム音声録音"
+            className="w-7 h-7 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
+          >
+            <svg className="w-[14.5px] h-[14.5px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            data-tutorial-target="tutorial-ai-tutor-run"
+            disabled={qaLoading}
+            onClick={() => {
+              if (!hasUserApiKey && !tutorialActive && !isMasterUser) {
+                setQaAnswer(null);
+                setApiKeyGateOpen(true);
+                return;
+              }
+              const defaultPrompt =
+                attachments.length > 0
+                  ? '添付した画像・資料・音声の内容を踏まえ、講義の重要ポイントと試験対策をわかりやすく解説してください。'
+                  : QUICK_QUESTION_TEMPLATES[0].prompt;
+              void handleAskTutor(qaInput.trim() || defaultPrompt);
+            }}
+            className="px-3 py-1.5 rounded-full bg-brand hover:bg-brand-hover text-white text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+          >
+            {qaLoading ? '応答中...' : '質問する'}
+          </button>
+        </div>
+      )}
+
+      {(hasUserApiKey || tutorialActive || isMasterUser) && qaAnswer && (
+        <div className="p-3 rounded-xl bg-surface-card border border-line-subtle text-xs text-ink-primary whitespace-pre-line leading-relaxed anim-fade">
           {qaAnswer}
         </div>
       )}
+
+      <TutorAttachmentSheet
+        open={attachSheetOpen}
+        maxCount={MAX_TUTOR_ATTACHMENTS}
+        currentCount={attachments.length}
+        courseContext={{ courseTitle, professor, evalBreakdown, examInfo }}
+        onAddAttachments={(items) => {
+          setAttachError(null);
+          setAttachments((prev) => [...prev, ...items].slice(0, MAX_TUTOR_ATTACHMENTS));
+        }}
+        onClose={() => setAttachSheetOpen(false)}
+      />
 
       {/* Strict BYOK Registration Redirect Modal */}
       {apiKeyGateOpen && (

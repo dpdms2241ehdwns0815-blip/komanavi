@@ -83,6 +83,12 @@ export async function verifyInternalAdminAuth(
   return { ok: false };
 }
 
+export const MASTER_UNIVERSITY_EMAIL = 'wootama0@protonmail.ch';
+
+export function isMasterUniversityEmail(email?: string | null): boolean {
+  return (email ?? '').trim().toLowerCase() === MASTER_UNIVERSITY_EMAIL;
+}
+
 /**
  * End-user Supabase Auth JWT verification.
  * Explicitly rejects missing tokens, anon keys, and invalid/expired JWTs.
@@ -91,13 +97,13 @@ export async function verifySupabaseUserJwt(
   req: Request,
   admin: SupabaseClient
 ): Promise<
-  | { ok: true; userId: string; email: string; isInternalAdmin?: boolean }
+  | { ok: true; userId: string; email: string; isInternalAdmin?: boolean; isMaster?: boolean }
   | { ok: false; response: Response }
 > {
   // Allow verified internal admin/cron callers too (e.g., server-side batch)
   const internalAuth = await verifyInternalAdminAuth(req);
   if (internalAuth.ok) {
-    return { ok: true, userId: `internal:${internalAuth.via}`, email: '', isInternalAdmin: true };
+    return { ok: true, userId: `internal:${internalAuth.via}`, email: '', isInternalAdmin: true, isMaster: false };
   }
 
   const bearer = extractBearerToken(req);
@@ -124,10 +130,12 @@ export async function verifySupabaseUserJwt(
     };
   }
 
+  const normalizedEmail = (data.user.email ?? '').trim().toLowerCase();
   return {
     ok: true,
     userId: data.user.id,
-    email: (data.user.email ?? '').toLowerCase(),
+    email: normalizedEmail,
+    isMaster: isMasterUniversityEmail(normalizedEmail),
   };
 }
 
@@ -244,6 +252,25 @@ export function isSafeAcademicUrl(rawUrl: string): boolean {
     return allowedSuffixes.some((sfx) =>
       sfx.startsWith('.') ? host.endsWith(sfx) : host === sfx || host.endsWith(`.${sfx}`)
     );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * SSRF Guard for official Japanese public transit status feeds.
+ */
+export function isSafeTransitUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const allowedHosts = [
+      'transit.yahoo.co.jp',
+      'traininfo.jreast.co.jp',
+      'trafficinfo.westjr.co.jp',
+    ];
+    return allowedHosts.includes(host);
   } catch {
     return false;
   }

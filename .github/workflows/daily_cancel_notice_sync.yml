@@ -1,14 +1,16 @@
-name: KomaNavi Daily Cancel & Makeup Notice Sync
+name: KomaNavi Daily Cancel & Transit Notice Sync
 
 on:
   schedule:
-    # 평일 07:30 JST (전일 22:30 UTC) & 12:00 JST (03:00 UTC)
+    # 평일 07:30 JST (전일 22:30 UTC), 08:30 JST (23:30 UTC), 12:00 JST (03:00 UTC), 17:00 JST (08:00 UTC)
     - cron: "30 22 * * 0-4"
+    - cron: "30 23 * * 0-4"
     - cron: "0 3 * * 1-5"
+    - cron: "0 8 * * 1-5"
   workflow_dispatch:
 
 jobs:
-  sync-cancel-notices:
+  sync-notices:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -19,6 +21,18 @@ jobs:
           INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
         run: |
           curl -fsSL -X POST "${SUPABASE_URL}/functions/v1/sync-cancel-notices" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "X-Internal-Secret: ${INTERNAL_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{}'
+
+      - name: Trigger sync-transit-notices Edge Function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
+        run: |
+          curl -fsSL -X POST "${SUPABASE_URL}/functions/v1/sync-transit-notices" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "X-Internal-Secret: ${INTERNAL_CRON_SECRET}" \
             -H "Content-Type: application/json" \

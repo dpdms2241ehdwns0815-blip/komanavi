@@ -37,19 +37,19 @@ import {
   type QualityTier,
 } from '@/lib/aiModelPolicy';
 import { AppIcon } from '@/components/AppIcon';
-import { getUniversityId } from '@/lib/komanaviService';
+import { getUniversityId, isMasterUniversityEmail } from '@/lib/komanaviService';
 import { getClassHours } from '@/data/classHours';
 import { buildGoogleCalendarCourseUrl, exportTimetableIcs } from '@/lib/native';
 import { hapticLight, hapticMedium } from '@/lib/haptics';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet, useSwipeToClose } from '@/lib/useSwipeToClose';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { CourseArchiveSheet } from '@/components/CourseArchiveSheet';
 import { AllCourseReviewsModal, StarRatingPickerModal } from '@/components/CourseReviewsSheet';
 import { GpaSimulatorModal } from '@/components/GpaSimulatorModal';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { AppHeader } from '@/components/ui/AppHeader';
 import { MyAiTutorPanel } from '@/components/MyAiTutorPanel';
 import { ProfessorProfileModal } from '@/components/ProfessorProfileModal';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
@@ -122,6 +122,7 @@ interface TimetableChapterProps {
   byokAiProvider?: ByokAiProvider;
   byokGeminiKey?: string;
   userId?: string | null;
+  userEmail?: string;
   authorLabel?: string;
   doodleIdx?: number;
   customPhotoUrl?: string | null;
@@ -175,6 +176,7 @@ interface TimetableChapterProps {
 const EMPTY_TIMETABLE: readonly TimetableCourse[] = [];
 
 export function TimetableChapter(props: TimetableChapterProps) {
+  const isMasterUser = isMasterUniversityEmail(props.userEmail ?? '');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [autoRecordSignal, setAutoRecordSignal] = useState(0);
   const [inlineReviewSummary, setInlineReviewSummary] = useState<InlineReviewAiSummary | null>(null);
@@ -240,6 +242,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const [newColorIdx, setNewColorIdx] = useState(0);
 
   const [shareOpen, setShareOpen] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
   const [viralShareInput, setViralShareInput] = useState<ViralCardInput | null>(null);
   const [shareCanvasEl, setShareCanvasEl] = useState<HTMLCanvasElement | null>(null);
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
@@ -466,10 +469,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
   };
 
   const shareSwipe = useSwipeToClose({ onClose: () => setShareOpen(false) });
-  const courseSwipe = useSwipeToClose({ onClose: () => setDetailCourseId(null) });
-  const addSlotSwipe = useSwipeToClose({ onClose: () => setAddSlot(null) });
+  const courseSheet = useExpandableSheet({ onClose: () => setDetailCourseId(null) });
+  const addSlotSheet = useExpandableSheet({ onClose: () => setAddSlot(null) });
   const toolsSwipe = useSwipeToClose({ onClose: () => setToolsMenuOpen(false) });
-  const semesterArchiveSwipe = useSwipeToClose({ onClose: () => setSemesterArchiveOpen(false) });
+  const semesterArchiveSheet = useExpandableSheet({ onClose: () => setSemesterArchiveOpen(false) });
 
   useEffect(() => {
     setExamTipsShowAll(false);
@@ -678,7 +681,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
           const headH = gh * 0.065;
           const rowH = gh * 0.187;
 
-          ctx.fillStyle = '#FFFFFF';
+          ctx.fillStyle = '#FDFDFB';
           drawRoundedRect(ctx, gx, gy, gw, gh, 24);
           ctx.fill();
           ctx.save();
@@ -754,10 +757,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 drawRoundedRect(ctx, tileX + 6, tileY + 10, 5, tileH - 20, 2.5);
                 ctx.fill();
 
-                // Title: pick the largest font whose smart-wrapped text fits (<=3 lines) without truncation
-                const textInset = 16;
+                // Title: left-aligned beside ink stripe, picking largest font fitting without truncation
+                const titleX = tileX + 18;
                 const textCenterX = tileX + tileW / 2;
-                const titleMaxW = tileW - textInset * 2;
+                const titleMaxW = tileW - 28;
                 const room = course.room?.trim();
                 const roomBlockH = room ? 34 : 0;
                 const maxTitleH = tileH - roomBlockH - 14;
@@ -778,15 +781,16 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 ctx.fillStyle = col.ink;
                 ctx.font = `700 ${fontSize}px ${uiFont}`;
                 ctx.save();
-                ctx.textAlign = 'center';
+                ctx.textAlign = 'left';
                 lines.forEach((line, lIdx) => {
-                  ctx.fillText(line, textCenterX, tileY + 12 + fontSize + lIdx * lineGap);
+                  ctx.fillText(line, titleX, tileY + 12 + fontSize + lIdx * lineGap);
                 });
 
                 if (room) {
+                  ctx.textAlign = 'center';
                   ctx.font = `700 14px ${uiFont}`;
                   const horizontalPadding = 6;
-                  const maxBadgeWidth = tileW - textInset * 2;
+                  const maxBadgeWidth = tileW - 32;
                   const roomLabel = fitTextWithEllipsis(ctx, room, maxBadgeWidth - horizontalPadding * 2);
                   const badgeWidth = Math.min(maxBadgeWidth, ctx.measureText(roomLabel).width + horizontalPadding * 2);
                   const badgeHeight = 19;
@@ -1102,7 +1106,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
     if (!activeCourse) return;
     if (mode === 'ask' && !aiPrompt.trim()) return;
     const byokKey = getActiveByokKey();
-    if (!byokKey) {
+    if (!byokKey && !isMasterUser) {
       setApiKeyRequiredOpen(true);
       return;
     }
@@ -1164,7 +1168,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
     });
     setAiLoading(false);
     setCopiedAiAnswer(false);
-    if (res.ok && res.text && res.source === 'user-byok') {
+    if (res.ok && res.text && (res.source === 'user-byok' || isMasterUser)) {
       setAiOutput(`【${res.attributionLabel}】\n${res.text}`);
       if (mode === 'ask') setAiPrompt('');
       return;
@@ -1180,11 +1184,22 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const runByokDrillInTutor = async (toolId: ByokExclusiveToolId, label: string) => {
     if (!activeCourse) return;
     const byokKey = getActiveByokKey();
-    if (!byokKey) {
+    if (!byokKey && !isMasterUser) {
       setApiKeyRequiredOpen(true);
       return;
     }
     setAiLoading(true);
+    if (!byokKey && isMasterUser) {
+      const res = await generateWithPreferredAi({
+        userProvider: props.byokAiProvider ?? 'gemini',
+        systemPrompt: 'あなたは日本の大学生向け履修・試験対策の専門チューターです。日本語で実践的なガイドを作成してください。',
+        userPrompt: `大学: ${linkedCatalog?.universityName || props.uni}\n講義名: ${activeCourse.name}\n担当教員: ${activeCourse.prof}\n評価基準: ${linkedCatalog?.evalBreakdown ?? activeCourse.examInfo}\n試験情報: ${activeCourse.examInfo}\n\nツール「${label}」の内容を作成してください。`,
+      });
+      setAiLoading(false);
+      setCopiedAiAnswer(false);
+      setAiOutput(res.ok && res.text ? `【${label} · ${res.attributionLabel}】\n${res.text}` : `【${label}】\n${buildStructuredPromptForCourse(label)}`);
+      return;
+    }
     const res = await runUserByokExclusiveTool({
       toolId,
       provider: props.byokAiProvider ?? 'gemini',
@@ -1208,11 +1223,27 @@ export function TimetableChapter(props: TimetableChapterProps) {
   const runNoteQuizInTutor = async () => {
     if (!activeCourse) return;
     const byokKey = getActiveByokKey();
-    if (!byokKey) {
+    if (!byokKey && !isMasterUser) {
       setApiKeyRequiredOpen(true);
       return;
     }
     setAiLoading(true);
+    if (!byokKey && isMasterUser) {
+      const res = await generateWithPreferredAi({
+        userProvider: props.byokAiProvider ?? 'gemini',
+        systemPrompt: '日本の大学生向けに講義資料を要約し、予想クイズを3問作成してください。',
+        userPrompt: `科目「${activeCourse.name}」の資料を要約し予想小テスト3問を作成してください。\n${noteQuizText.trim() || '(シラバス・講義情報ベース)'}`,
+      });
+      setAiLoading(false);
+      setCopiedAiAnswer(false);
+      if (res.ok && res.text) {
+        setAiOutput(`【ノート1分要約・予想クイズ · ${res.attributionLabel}】\n${res.text}`);
+        setNoteQuizOpen(false);
+      } else {
+        setAiOutput(res.error ?? 'ノート解析に失敗しました。');
+      }
+      return;
+    }
     const res = await runNoteSummaryAndQuizWithByok({
       provider: props.byokAiProvider ?? 'gemini',
       apiKey: byokKey,
@@ -1230,52 +1261,73 @@ export function TimetableChapter(props: TimetableChapterProps) {
     }
   };
 
+  const requestClearAllCourses = () => {
+    if (clearingAll || courses.length === 0) return;
+    setPendingConfirm({
+      title: `Plan ${props.activePlan} の講義をすべて削除しますか？`,
+      message: `登録中の ${courses.length}科目を時間割からすべて削除します（他のプランは保持されます）。この操作は元に戻せません。`,
+      confirmLabel: 'すべて削除する',
+      danger: true,
+      onConfirm: () => {
+        setPendingConfirm(null);
+        void (async () => {
+          setClearingAll(true);
+          try {
+            const cleared = await props.onImportCourses([]);
+            if (cleared) {
+              setDetailCourseId(null);
+              setAddSlot(null);
+              props.onToast?.(`Plan ${props.activePlan} の講義をすべて削除しました`);
+            } else {
+              props.onToast?.('講義の一括削除に失敗しました。通信状況を確認して再試行してください。');
+            }
+          } finally {
+            setClearingAll(false);
+          }
+        })();
+      },
+    });
+  };
+
   return (
     <div className="pb-16">
-      <header className="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
-        <h1 className="text-[16px] font-bold tracking-tight text-[#111111] whitespace-nowrap shrink-0">時間割</h1>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            data-tutorial-target="tutorial-course-search-btn"
-            onClick={() => props.onOpenCourseSearch()}
-            className="px-2.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 transition"
-          >
-            講義検索
-          </button>
-          <button
-            type="button"
-            data-tutorial-target="tutorial-timetable-import"
-            onClick={() => setToolsMenuOpen(true)}
-            className="px-2.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold whitespace-nowrap shrink-0 smooth-tap"
-          >
-            管理・取込 ▾
-          </button>
-        </div>
-      </header>
-
-      {props.showDelayedTip && props.onDismissTip && (
-        <ContextualTipBanner
-          doodleIdx={props.doodleIdx ?? 0}
-          customPhotoUrl={props.customPhotoUrl ?? null}
-          badge="時間割ガイド"
-          text="講義タップで評価・AI対策を確認できます。取込や保存は右上のメニューから。"
-          onDismiss={props.onDismissTip}
-        />
-      )}
+      <AppHeader
+        title="時間割"
+        right={
+          <>
+            <button
+              type="button"
+              data-tutorial-target="tutorial-course-search-btn"
+              onClick={() => props.onOpenCourseSearch()}
+              className="px-3 py-1.5 rounded-full bg-surface-card border border-line-subtle text-xs font-semibold text-ink-primary hover:border-line-strong whitespace-nowrap shrink-0 transition-colors"
+            >
+              講義検索
+            </button>
+            <button
+              type="button"
+              data-tutorial-target="tutorial-timetable-import"
+              onClick={() => setToolsMenuOpen(true)}
+              className="px-3 py-1.5 rounded-full bg-brand hover:bg-brand-hover text-white text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 smooth-tap"
+            >
+              <span>管理・取込</span>
+              <AppIcon name="chevronDown" className="w-3.5 h-3.5" />
+            </button>
+          </>
+        }
+      />
 
       {props.accountRoleMode === 'obog' && (
-        <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px]">
-          <span className="font-bold text-[#111111] inline-flex items-center gap-1.5">
-            <AppIcon name="gradCap" className="w-3.5 h-3.5" />
-            <span>OB/OGモード: 履修実績アーカイブ閲覧中</span>
+        <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-surface-card border border-line-subtle flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-bold text-ink-primary inline-flex items-center gap-1.5">
+            <AppIcon name="gradCap" className="w-3.5 h-3.5 text-brand" />
+            <span>OB/OG 履歴ビュー</span>
           </span>
-          <span className="text-[#71717A] truncate">振り返り・後輩アドバイス用に表示</span>
+          <span className="text-ink-secondary truncate">過去の履修一覧</span>
         </div>
       )}
 
       {totalCredits > effectiveCapLimit && (
-        <div className="mx-4 mt-2 px-3 py-1.5 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-between gap-2 text-[10.5px]">
+        <div className="mx-4 mt-2 px-3 py-1.5 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-between gap-2 text-[11px]">
           <span className="font-bold text-[#B91C1C] inline-flex items-center gap-1.5">
             <AppIcon name="alert" className="w-3.5 h-3.5 shrink-0" />
             <span>
@@ -1288,27 +1340,27 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
       {/* Next-Class Live HUD Bar */}
       <div className="px-4 pt-2.5">
-        <div className="px-3 py-1.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center gap-2">
-          <span className="font-num text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#111111] text-[#FFFFFF] shrink-0">
-            NEXT
+        <div className="px-3.5 py-2 rounded-2xl bg-surface-card border border-line-subtle flex items-center gap-2">
+          <span className="text-[11px] font-bold text-brand shrink-0">
+            次の授業
           </span>
-          <span className="text-[11px] font-semibold text-[#111111] truncate">
+          <span className="text-xs font-semibold text-ink-primary truncate">
             {nextHudCourse
-              ? `${DAYS[nextHudCourse.day]}${nextHudCourse.period}${displayPeriods[nextHudCourse.period - 1]?.time ? ` (${displayPeriods[nextHudCourse.period - 1].time})` : ''} ${nextHudCourse.name} · ${nextHudCourse.room}`
-              : '次の予定なし · +から履修追加'}
+              ? `${DAYS[nextHudCourse.day]}${nextHudCourse.period}${displayPeriods[nextHudCourse.period - 1]?.time ? ` (${displayPeriods[nextHudCourse.period - 1].time})` : ''} ${nextHudCourse.name}${nextHudCourse.room ? ` / ${nextHudCourse.room}` : ''}`
+              : '登録なし（+ から講義を追加）'}
           </span>
         </div>
       </div>
 
       {/* 2-Row Split: Row 1 = Plan A/B (+Plan C up to 3), Row 2 = GPA & CAP */}
       <div className="px-4 pt-2.5 pb-2.5 flex flex-col gap-2">
-        <div className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
+        <div className="flex items-center gap-1 bg-surface-subtle p-1 rounded-2xl border border-line-subtle">
           {enabledPlans.map((p) => (
             <button
               key={p}
               onClick={() => props.onSelectPlan(p)}
-              className={`flex-1 py-1.5 px-2 rounded-xl font-num text-[11px] font-bold whitespace-nowrap shrink-0 text-center transition ${
-                props.activePlan === p ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
+              className={`flex-1 py-1.5 px-2 rounded-xl font-num text-xs font-bold whitespace-nowrap shrink-0 text-center transition-colors ${
+                props.activePlan === p ? 'bg-surface-card text-ink-primary shadow-sm' : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               Plan {p}
@@ -1322,34 +1374,52 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 props.onSelectPlan('C');
                 props.onToast?.('Plan C を追加しました（最大3プラン）');
               }}
-              className="py-1.5 px-2.5 rounded-xl font-num text-[10.5px] font-bold text-[#111111] bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] whitespace-nowrap shrink-0 transition"
+              className="py-1.5 px-2.5 rounded-xl font-num text-[11px] font-bold text-ink-primary bg-surface-card border border-line-subtle hover:border-line-strong whitespace-nowrap shrink-0 transition-colors"
             >
               + プラン追加
             </button>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setGpaModalOpen(true)}
-          className="w-full flex items-center gap-2 font-num text-[11px] hover:opacity-80 transition"
-        >
-          <div className="flex-1 px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-center whitespace-nowrap shrink-0">
-            <span className="text-[#71717A]">GPA</span>
-            <span className="font-bold text-[#111111] ml-1.5">{gpa}</span>
-            <span className="text-[#71717A] text-[9.5px]">/{scaleSpec.max.toFixed(1)}</span>
-          </div>
-          <div className="flex-1 px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-center whitespace-nowrap shrink-0">
-            <span className="text-[#71717A]">CAP</span>
-            <span
-              className={`font-bold ml-1.5 ${
-                totalCredits > effectiveCapLimit ? 'text-[#EF4444]' : 'text-[#111111]'
-              }`}
+        <div className="w-full flex items-center gap-2 font-num text-xs">
+          <button
+            type="button"
+            onClick={() => setGpaModalOpen(true)}
+            className="flex-1 min-w-0 flex items-center gap-2 hover:opacity-80 transition-opacity"
+          >
+            <div className="flex-1 px-3 py-1.5 rounded-xl bg-surface-card border border-line-subtle flex items-center justify-center whitespace-nowrap shrink-0">
+              <span className="text-ink-secondary">GPA</span>
+              <span className="font-bold text-ink-primary ml-1.5">{gpa}</span>
+              <span className="text-ink-secondary text-[11px]">/{scaleSpec.max.toFixed(1)}</span>
+            </div>
+            <div className="flex-1 px-3 py-1.5 rounded-xl bg-surface-card border border-line-subtle flex items-center justify-center whitespace-nowrap shrink-0">
+              <span className="text-ink-secondary">CAP</span>
+              <span
+                className={`font-bold ml-1.5 ${
+                  totalCredits > effectiveCapLimit ? 'text-[#EF4444]' : 'text-ink-primary'
+                }`}
+              >
+                {totalCredits}
+              </span>
+              <span className="text-ink-secondary text-[11px]">/{effectiveCapLimit}</span>
+            </div>
+          </button>
+          {courses.length > 0 && (
+            <button
+              type="button"
+              disabled={clearingAll}
+              onClick={requestClearAllCourses}
+              aria-label={`Plan ${props.activePlan} の講義をすべて削除`}
+              className="px-2.5 py-1.5 rounded-xl bg-surface-card border border-line-subtle hover:border-[#EF4444]/60 text-[#DC2626] font-sans text-[11px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 disabled:opacity-45 smooth-tap"
             >
-              {totalCredits}
-            </span>
-            <span className="text-[#71717A] text-[9.5px]">/{effectiveCapLimit}</span>
-          </div>
-        </button>
+              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M8 6V4h8v2" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              </svg>
+              <span>全削除</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div
@@ -1358,11 +1428,11 @@ export function TimetableChapter(props: TimetableChapterProps) {
         className={`px-3 pt-1 ${ttDragState ? 'select-none' : ''}`}
         style={ttDragState ? { touchAction: 'none' } : undefined}
       >
-        <div className="rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] overflow-hidden">
-          <div className="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] border-b border-[#E4E4E7] bg-[#FAFAFA]">
-            <div className="py-2 text-center font-num text-[9.5px] font-semibold text-[#71717A]">限</div>
+        <div className="rounded-2xl border border-line-subtle bg-surface-card overflow-hidden">
+          <div className="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] border-b border-line-subtle bg-surface-subtle">
+            <div className="py-2 text-center font-num text-[11px] font-semibold text-ink-secondary">限</div>
             {DAYS.map((d) => (
-              <div key={d} className="py-2 text-center text-[11px] font-bold text-[#111111] border-l border-[#E4E4E7]">
+              <div key={d} className="py-2 text-center text-xs font-bold text-ink-primary border-l border-line-subtle">
                 {d}
               </div>
             ))}
@@ -1403,7 +1473,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       aria-label={`${dayLabel}曜${per.num}限に講義追加`}
                       className={`border-l border-[#E4E4E7] flex items-center justify-center transition-colors duration-150 ${
                         isHoverTarget
-                          ? 'bg-[#111111]/8 ring-2 ring-inset ring-[#111111] text-[#111111]'
+                          ? 'bg-[#111111]/10 ring-2 ring-inset ring-[#111111] text-[#111111]'
                           : 'text-[#E4E4E7] hover:text-[#111111] hover:bg-[#FAFAFA]'
                       }`}
                     >
@@ -1451,7 +1521,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       }`}
                       style={{ background: col.bg, color: col.ink }}
                     >
-                      <div className={`text-center text-[10.5px] font-bold leading-tight line-clamp-2 [word-break:normal] break-words ${c.status === 'cancelled' ? 'line-through' : ''}`}>
+                      <div className={`text-left text-[10.5px] font-bold leading-tight line-clamp-2 [word-break:normal] break-words ${c.status === 'cancelled' ? 'line-through' : ''}`}>
                         {c.name}
                       </div>
                       <div className="mt-1 text-center">
@@ -1469,7 +1539,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                               <span className="w-full truncate text-center text-[8.5px] font-medium opacity-85">{c.room}</span>
                             )}
                             {c.actualGrade && (
-                              <span className="font-num text-[8px] font-bold px-1 rounded bg-[#111111]/12 shrink-0">
+                              <span className="font-num text-[8px] font-bold px-1 rounded bg-[#111111]/15 shrink-0">
                                 {c.actualGrade}
                               </span>
                             )}
@@ -1605,13 +1675,13 @@ export function TimetableChapter(props: TimetableChapterProps) {
               {sharePreviewUrl ? (
                 <Image
                   src={sharePreviewUrl}
-                  alt="時間割シェア画像プレビュー"
+                  alt="時間割シェア画像"
                   {...VIRAL_CARD_IMAGE_SIZE}
                   className="w-full h-auto max-h-[56dvh] object-contain mx-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] select-none"
                 />
               ) : (
                 <div className="h-64 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11.5px] text-[#71717A]">
-                  高画質プレビューを生成中...
+                  高画質画像を生成中...
                 </div>
               )}
               <p className="mt-2 text-[10px] text-[#71717A] text-center">
@@ -1643,12 +1713,20 @@ export function TimetableChapter(props: TimetableChapterProps) {
       {/* Course Detail Modal with Unified 3-Part Flex Layout & Balanced AI Tutor */}
       {activeCourse && (
         <ModalPortal>
-          <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
+          <div ref={courseSheet.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
           <div onClick={() => setDetailCourseId(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-          <div ref={courseSwipe.sheetRef} {...courseSwipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
+          <div
+            ref={courseSheet.sheetRef}
+            {...courseSheet.bodyHandlers}
+            className={getExpandableSheetFrameClass(courseSheet.isFullscreen, courseSheet.hasSheetInteracted, 'max-h-[88dvh]')}
+          >
             {/* Fixed Top Header (shrink-0) */}
-            <div className="shrink-0 px-5 pt-3 pb-3 border-b border-[#E4E4E7] bg-[#FFFFFF]">
-              <div {...courseSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+            <div
+              ref={courseSheet.headerDragZoneRef}
+              {...courseSheet.headerHandlers}
+              className="shrink-0 px-5 pt-3 pb-3 border-b border-[#E4E4E7] bg-[#FFFFFF] cursor-grab active:cursor-grabbing select-none"
+            >
+              <SheetGrabberBar grabberProps={courseSheet.grabberProps} isFullscreen={courseSheet.isFullscreen} />
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <span
@@ -1731,7 +1809,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
             </div>
 
             {/* Scrollable Body (flex-1 min-h-0 overflow-y-auto pt-3) */}
-            <div ref={courseSwipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pt-3 pb-4">
+            <div ref={courseSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pt-3 pb-4">
             <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex items-center rounded-xl bg-[#E4E4E7]/70 p-0.5 border border-[#E4E4E7]">
@@ -1744,7 +1822,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       type="button"
                       onClick={() => setGradeTab(t.id)}
                       className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition ${
-                        gradeTab === t.id ? 'bg-[#FFFFFF] text-[#111111] shadow-xs' : 'text-[#71717A]'
+                        gradeTab === t.id ? 'bg-[#FFFFFF] text-[#111111] shadow-sm' : 'text-[#71717A]'
                       }`}
                     >
                       {t.label}
@@ -2144,6 +2222,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 }
                 byokProvider={props.byokAiProvider}
                 byokApiKey={props.byokGeminiKey}
+                isMasterUser={isMasterUser}
                 tutorialActive={props.tutorialActive}
                 onNavigateToAiSettings={() => {
                   setDetailCourseId(null);
@@ -2403,10 +2482,21 @@ export function TimetableChapter(props: TimetableChapterProps) {
       {/* Empty Slot Add Course Modal (Syllabus Quick-Pick with JP/KR/EN AI Summary OR Manual) */}
       {addSlot && (
         <ModalPortal>
-          <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
+          <div ref={addSlotSheet.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
           <div onClick={() => setAddSlot(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-          <div ref={addSlotSwipe.sheetRef} {...addSlotSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 max-h-[84vh] overflow-y-auto no-scrollbar anim-up">
-            <div {...addSlotSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
+          <div
+            ref={addSlotSheet.sheetRef}
+            {...addSlotSheet.bodyHandlers}
+            className={getExpandableSheetFrameClass(addSlotSheet.isFullscreen, addSlotSheet.hasSheetInteracted, 'max-h-[84dvh]')}
+          >
+            <div
+              ref={addSlotSheet.headerDragZoneRef}
+              {...addSlotSheet.headerHandlers}
+              className="px-5 pt-3 pb-2 shrink-0 cursor-grab active:cursor-grabbing select-none"
+            >
+              <SheetGrabberBar grabberProps={addSlotSheet.grabberProps} isFullscreen={addSlotSheet.isFullscreen} />
+            </div>
+            <div ref={addSlotSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-5">
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="text-[15px] font-bold text-[#111111]">講義を追加 · Plan {props.activePlan}</h3>
@@ -2622,6 +2712,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 </button>
               </div>
             )}
+            </div>
           </div>
         </div>
         </ModalPortal>
@@ -2758,6 +2849,32 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   </div>
                   <span className="text-[#71717A]">›</span>
                 </button>
+                <button
+                  type="button"
+                  disabled={courses.length === 0 || clearingAll}
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    requestClearAllCourses();
+                  }}
+                  className="w-full p-3.5 rounded-2xl bg-[#FEF2F2]/70 border border-[#FECACA] flex items-center justify-between text-left hover:border-[#EF4444] disabled:opacity-45 smooth-tap"
+                >
+                  <div>
+                    <div className="text-[13px] font-bold text-[#DC2626] flex items-center gap-1.5">
+                      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M8 6V4h8v2" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                      </svg>
+                      <span>Plan {props.activePlan} の講義をすべて削除</span>
+                    </div>
+                    <div className="text-[10.5px] text-[#71717A]">
+                      {courses.length > 0
+                        ? `登録中の ${courses.length}科目を一括削除（他プランは保持）`
+                        : '削除できる講義はありません'}
+                    </div>
+                  </div>
+                  <span className="text-[#DC2626]">›</span>
+                </button>
               </div>
             </div>
           </div>
@@ -2791,23 +2908,30 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
       {semesterArchiveOpen && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={semesterArchiveSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setSemesterArchiveOpen(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
-              ref={semesterArchiveSwipe.sheetRef}
-              {...semesterArchiveSwipe.sheetHandlers}
-              className="relative w-full max-w-[430px] max-h-[84dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 flex flex-col overflow-hidden anim-up space-y-3"
+              ref={semesterArchiveSheet.sheetRef}
+              {...semesterArchiveSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(semesterArchiveSheet.isFullscreen, semesterArchiveSheet.hasSheetInteracted, 'max-h-[84dvh]')}
             >
-              <div {...semesterArchiveSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto -mt-1 mb-0.5 cursor-grab shrink-0" />
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-[15px] font-bold text-[#111111]">学期アーカイブ・履歴保存</h3>
-                  <p className="text-[10.5px] text-[#71717A] mt-0.5">現在のPlan {props.activePlan}を過去学期として記録できます</p>
+              <div
+                ref={semesterArchiveSheet.headerDragZoneRef}
+                {...semesterArchiveSheet.headerHandlers}
+                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={semesterArchiveSheet.grabberProps} isFullscreen={semesterArchiveSheet.isFullscreen} />
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-[15px] font-bold text-[#111111]">学期アーカイブ・履歴保存</h3>
+                    <p className="text-[10.5px] text-[#71717A] mt-0.5">現在のPlan {props.activePlan}を過去学期として記録できます</p>
+                  </div>
+                  <button onClick={() => setSemesterArchiveOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
+                    ✕
+                  </button>
                 </div>
-                <button onClick={() => setSemesterArchiveOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
-                  ✕
-                </button>
               </div>
+              <div className="p-5 pb-3 space-y-3 shrink-0">
               {props.onSaveSemesterArchive && (
                 <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex gap-2">
                   <input
@@ -2829,7 +2953,8 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   </button>
                 </div>
               )}
-              <div ref={semesterArchiveSwipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar space-y-2">
+              </div>
+              <div ref={semesterArchiveSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-5 space-y-2">
                 {(props.semesterArchives ?? []).length === 0 ? (
                   <div className="py-10 text-center text-[11.5px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
                     保存済みの過去学期データはありません

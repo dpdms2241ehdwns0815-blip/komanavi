@@ -54,6 +54,12 @@ export type AppIconName =
   | 'smile'
   | 'flame'
   | 'pray'
+  | 'close'
+  | 'chevronRight'
+  | 'chevronLeft'
+  | 'chevronDown'
+  | 'copy'
+  | 'externalLink'
   | 'check';
 
 export function AppIcon({
@@ -424,6 +430,45 @@ export function AppIcon({
       return (
         <svg {...common}>
           <path d="M12 4v11M12 4c-2.5 3-4.5 7-4.5 11.5l-3.5 3M12 4c2.5 3 4.5 7 4.5 11.5l3.5 3" />
+        </svg>
+      );
+    case 'close':
+      return (
+        <svg {...common}>
+          <path d="M18 6L6 18M6 6l12 12" />
+        </svg>
+      );
+    case 'chevronRight':
+      return (
+        <svg {...common}>
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      );
+    case 'chevronLeft':
+      return (
+        <svg {...common}>
+          <path d="M15 18l-6-6 6-6" />
+        </svg>
+      );
+    case 'chevronDown':
+      return (
+        <svg {...common}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      );
+    case 'copy':
+      return (
+        <svg {...common}>
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      );
+    case 'externalLink':
+      return (
+        <svg {...common}>
+          <path d="M14 5h5v5" />
+          <path d="M10 14L19 5" />
+          <path d="M19 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" />
         </svg>
       );
     case 'check':

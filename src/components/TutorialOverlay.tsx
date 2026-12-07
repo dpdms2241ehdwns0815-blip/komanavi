@@ -1249,7 +1249,7 @@ export function TutorialLiveCoachHud({
         {phase === 'explain_popup' && !peekScreen && (
           <div
             data-tutorial-hud="true"
-            className={`absolute inset-0 bg-[#111111]/35 flex items-center justify-center p-4 pointer-events-auto ${exiting ? 'tutorial-mask-leave' : 'tutorial-mask-reveal'}`}
+            className={`absolute inset-0 bg-[#111111]/35 flex items-center justify-center p-4 pt-[max(1rem,var(--sat))] pb-[max(1rem,var(--sab))] pointer-events-auto ${exiting ? 'tutorial-mask-leave' : 'tutorial-mask-reveal'}`}
           >
             <div
               key={`popup:${step.id}:${popupSubIdx}`}

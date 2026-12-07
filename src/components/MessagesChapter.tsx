@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { UNIVERSAL_STATUS_NOTE_PRESETS } from '@/data/constants';
-import { ContextualTipBanner } from '@/components/ContextualTipBanner';
+import { AppIcon } from '@/components/AppIcon';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { ModalPortal } from '@/components/ModalPortal';
 import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { UniversityLogo } from '@/components/UniversityLogo';
@@ -244,24 +246,12 @@ export function MessagesChapter(props: MessagesChapterProps) {
 
   return (
     <div className="pb-16">
-      <header className="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
-        <h1 className="text-[16px] font-bold tracking-tight text-[#111111]">メッセージ</h1>
-      </header>
-
-      {props.showDelayedTip && props.onDismissTip && (
-        <ContextualTipBanner
-          doodleIdx={props.myDoodleIdx}
-          customPhotoUrl={props.myCustomPhotoUrl}
-          badge="メッセージガイド"
-          text="ひと言ノートの共有や、休講通知の時間割反映ができます。"
-          onDismiss={props.onDismissTip}
-        />
-      )}
+      <AppHeader title="メッセージ" />
 
       {/* Notes Tray with Unread White Sparkle + <=10m Shrinking Countdown Gauge */}
       <div
         {...notesDrag.handlers}
-        className="px-4 pt-3.5 pb-3 border-b border-[#E4E4E7] flex items-start gap-3 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
+        className="px-4 pt-3.5 pb-3 border-b border-line-subtle flex items-start gap-3 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
       >
         <button
           data-tutorial-target="tutorial-my-note"
@@ -271,25 +261,24 @@ export function MessagesChapter(props: MessagesChapterProps) {
           }}
           className="w-[74px] shrink-0 flex flex-col items-center text-center smooth-tap"
         >
-          <div className="px-2 py-1 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-medium text-[#111111] truncate max-w-[74px] mb-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <div className="px-2 py-1 rounded-2xl bg-surface-card border border-line-subtle text-[11px] font-medium text-ink-primary truncate max-w-[74px] mb-1.5 shadow-sm">
             {props.myNote || '+ メモ'}
           </div>
           <AvatarWithCountdownRing remaining={props.myNote ? props.myNoteRemaining : 0} unread={false}>
             <div className="relative w-full h-full">
               <UserAvatar doodleIdx={props.myDoodleIdx} customPhotoUrl={props.myCustomPhotoUrl} sizeClass="w-full h-full" />
-              <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center border-2 border-[#FFFFFF]">
+              <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-brand text-white text-xs font-bold flex items-center justify-center border-2 border-surface-card">
                 +
               </span>
             </div>
           </AvatarWithCountdownRing>
-          <span className="text-[11px] font-bold text-[#111111] mt-1.5 truncate w-full">自分のメモ</span>
+          <span className="text-[11px] font-bold text-ink-primary mt-1.5 truncate w-full">自分のメモ</span>
           <span
-            className="font-num text-[9.5px] font-semibold"
-            style={{
-              color: props.myNote && props.myNoteRemaining <= 10 ? '#111111' : '#71717A',
-            }}
+            className={`font-num text-[11px] font-medium ${
+              props.myNote && props.myNoteRemaining <= 10 ? 'text-brand font-bold' : 'text-ink-secondary'
+            }`}
           >
-            {props.myNote ? `残り${props.myNoteRemaining}m` : 'メモを追加'}
+            {props.myNote ? `残り${props.myNoteRemaining}m` : '追加'}
           </span>
         </button>
 
@@ -306,10 +295,10 @@ export function MessagesChapter(props: MessagesChapterProps) {
               className="w-[74px] shrink-0 flex flex-col items-center text-center smooth-tap"
             >
               <div
-                className={`px-2 py-1 rounded-2xl border text-[10px] truncate max-w-[74px] mb-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${
+                className={`px-2 py-1 rounded-2xl border text-[11px] truncate max-w-[74px] mb-1.5 shadow-sm ${
                   fn.unread && !isSoon
-                    ? 'bg-[#FFFFFF] border-[#111111]/25 font-semibold text-[#111111]'
-                    : 'bg-[#FAFAFA] border-[#E4E4E7] font-medium text-[#71717A]'
+                    ? 'bg-surface-card border-line-strong font-semibold text-ink-primary'
+                    : 'bg-surface-subtle border-line-subtle font-medium text-ink-secondary'
                 }`}
               >
                 {fn.text}
@@ -317,12 +306,12 @@ export function MessagesChapter(props: MessagesChapterProps) {
               <AvatarWithCountdownRing remaining={fn.remaining} unread={fn.unread}>
                 <UserAvatar doodleIdx={fn.doodleIdx} sizeClass="w-full h-full" />
               </AvatarWithCountdownRing>
-              <span className={`text-[11px] mt-1.5 truncate w-full ${fn.unread && !isSoon ? 'font-bold text-[#111111]' : 'font-medium text-[#71717A]'}`}>
+              <span className={`text-[11px] mt-1.5 truncate w-full ${fn.unread && !isSoon ? 'font-bold text-ink-primary' : 'font-medium text-ink-secondary'}`}>
                 {fn.name}
               </span>
               <span
-                className={`font-num text-[9.5px] ${
-                  isSoon ? 'px-1.5 py-0.2 rounded-full bg-[#111111] text-[#FFFFFF] font-bold mt-0.5' : 'text-[#71717A]'
+                className={`font-num text-[11px] ${
+                  isSoon ? 'px-1.5 rounded-full bg-brand-soft text-brand-ink font-bold mt-0.5' : 'text-ink-secondary'
                 }`}
               >
                 {isSoon ? `残${fn.remaining}m` : `残り${fn.remaining}m`}
@@ -338,10 +327,10 @@ export function MessagesChapter(props: MessagesChapterProps) {
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 smooth-tap ${
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-colors smooth-tap ${
               filter === f
-                ? 'bg-[#111111] text-[#FFFFFF]'
-                : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] hover:text-[#111111]'
+                ? 'bg-brand text-white'
+                : 'bg-surface-subtle border border-line-subtle text-ink-secondary hover:text-ink-primary'
             }`}
           >
             {f}
@@ -350,15 +339,15 @@ export function MessagesChapter(props: MessagesChapterProps) {
         <button
           type="button"
           onClick={() => setUnreadOnly((v) => !v)}
-          className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold shrink-0 border smooth-tap inline-flex items-center gap-1 ${
+          className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border smooth-tap inline-flex items-center gap-1 ${
             unreadOnly
-              ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-              : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
+              ? 'bg-brand border-brand text-white'
+              : 'bg-surface-card border-line-subtle text-ink-secondary'
           }`}
         >
           <span>未読</span>
           {unreadCount > 0 && (
-            <span className="font-num text-[10px] font-bold text-current">
+            <span className="font-num text-[11px] font-bold text-current">
               ({unreadCount})
             </span>
           )}
@@ -366,17 +355,20 @@ export function MessagesChapter(props: MessagesChapterProps) {
       </div>
 
       {/* DM Thread List */}
-      <div className="divide-y divide-[#E4E4E7]">
+      <div className="divide-y divide-line-subtle">
         {filtered.length === 0 ? (
-          <div className="py-12 text-center text-[12px] text-[#71717A]">
-            {unreadOnly ? '未読メッセージはありません' : '該当するメッセージがありません'}
+          <div className="px-4 py-6">
+            <EmptyStateCard
+              icon="message"
+              title={unreadOnly ? '未読メッセージはありません' : 'メッセージはありません'}
+            />
           </div>
         ) : (
         filtered.map((th, idx) => {
           const lastMsg = th.messages[th.messages.length - 1];
           const isUniOfficial = th.category === '公式・通知';
           const verified = isThreadVerified(th);
-          const displayName = isUniOfficial ? `${props.uni} 教務・学事通知` : th.name;
+          const displayName = isUniOfficial ? `${props.uni} 学事お知らせ` : th.name;
           const isPinned = threadPrefs.pinned.includes(th.id);
           const isMuted = threadPrefs.muted.includes(th.id);
           return (
@@ -654,6 +646,9 @@ export function MessagesChapter(props: MessagesChapterProps) {
                     replyPreview: msg.replyPreview,
                   });
                 }}
+                onApplyNoticeToTimetable={
+                  activeThread.category === '公式・通知' ? props.onApplyCancelNoticeToTimetable : undefined
+                }
               />
             </div>
           </div>

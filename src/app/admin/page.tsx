@@ -10,6 +10,7 @@ import {
   isReviewBoostEnabled,
 } from '@/config/appMode';
 import { LEGAL_DOCUMENTS } from '@/data/legalDocuments';
+import { UNIVERSITIES } from '@/data/universities';
 import {
   fetchSupportTickets,
   finalizeAdminKomaIdWithPurge,
@@ -27,7 +28,31 @@ import {
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { SupportTicketItem } from '@/types/komanavi';
 
-type AdminTab = 'id_verify' | 'moderation' | 'tickets' | 'ocr_review' | 'commercial';
+type AdminTab = 'id_verify' | 'moderation' | 'tickets' | 'ocr_review' | 'notices' | 'commercial';
+
+interface AdminNoticeRow {
+  id: string;
+  university_id: string;
+  category: string;
+  is_important: boolean;
+  title: string;
+  body: string;
+  course_title?: string | null;
+  source_url?: string | null;
+  published_at: string;
+}
+
+interface AdminCancelNoticeRow {
+  id: string;
+  university_id: string;
+  course_title: string;
+  notice_type: string;
+  target_date: string;
+  period: number | null;
+  detail: string | null;
+  source_url?: string | null;
+  created_at: string;
+}
 
 interface IdVerificationRow {
   id: string;
@@ -132,34 +157,31 @@ export default function AdminDashboardPage() {
   const [ocrFilter, setOcrFilter] = useState<'pending' | 'accepted' | 'rejected' | 'all'>('pending');
   const [updatingOcrId, setUpdatingOcrId] = useState<string | null>(null);
 
+  // ⑤ Live Notices (Transit / University / Course / Cancel)
+  const [noticeRows, setNoticeRows] = useState<AdminNoticeRow[]>([]);
+  const [cancelNoticeRows, setCancelNoticeRows] = useState<AdminCancelNoticeRow[]>([]);
+  const [noticeUniId, setNoticeUniId] = useState<string>('ritsumei');
+  const [noticeCategory, setNoticeCategory] = useState<'transit' | 'university' | 'course' | 'cancel_notice'>('university');
+  const [noticeCancelType, setNoticeCancelType] = useState<'cancelled' | 'makeup' | 'room_change'>('cancelled');
+  const [noticeImportant, setNoticeImportant] = useState(false);
+  const [noticeCourseTitle, setNoticeCourseTitle] = useState('');
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeBody, setNoticeBody] = useState('');
+  const [noticeSourceUrl, setNoticeSourceUrl] = useState('');
+  const [publishingNotice, setPublishingNotice] = useState(false);
+  const [hasLiveJwt, setHasLiveJwt] = useState(false);
+
   useEffect(() => {
     const checkMasterSession = async () => {
       try {
-        if (isSupabaseConfigured && supabase) {
-          const { data } = await supabase.auth.getUser();
-          const email = data.user?.email ?? '';
-          if (email && isMasterUniversityEmail(email)) {
-            setAuthorizedEmail(email);
-            setAuthChecked(true);
-            return;
-          }
+        if (!isSupabaseConfigured || !supabase) {
+          return;
         }
-        // Check local saved workspace email (dev / offline MVP verification convenience)
-        if (typeof window !== 'undefined') {
-          for (let i = 0; i < window.localStorage.length; i += 1) {
-            const k = window.localStorage.key(i);
-            if (!k || !k.startsWith('komanavi_state_v1')) continue;
-            try {
-              const parsed = JSON.parse(window.localStorage.getItem(k) || '{}') as { email?: string };
-              if (parsed.email && isMasterUniversityEmail(parsed.email)) {
-                setAuthorizedEmail(parsed.email);
-                setAuthChecked(true);
-                return;
-              }
-            } catch {
-              // ignore
-            }
-          }
+        const { data, error } = await supabase.auth.getUser();
+        const email = data.user?.email ?? '';
+        if (!error && email && isMasterUniversityEmail(email)) {
+          setAuthorizedEmail(email);
+          setHasLiveJwt(true);
         }
       } finally {
         setAuthChecked(true);
@@ -311,6 +333,36 @@ export default function AdminDashboardPage() {
     }
   }, [ocrFilter]);
 
+  const loadNotices = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setNoticeRows([]);
+      setCancelNoticeRows([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      let nQuery = supabase
+        .from('university_notices')
+        .select('id, university_id, category, is_important, title, body, course_title, source_url, published_at')
+        .order('published_at', { ascending: false })
+        .limit(40);
+      let cQuery = supabase
+        .from('university_cancel_notices')
+        .select('id, university_id, course_title, notice_type, target_date, period, detail, source_url, created_at')
+        .order('created_at', { ascending: false })
+        .limit(40);
+      if (noticeUniId !== 'ALL') {
+        nQuery = nQuery.eq('university_id', noticeUniId);
+        cQuery = cQuery.eq('university_id', noticeUniId);
+      }
+      const [nRes, cRes] = await Promise.all([nQuery, cQuery]);
+      setNoticeRows((nRes.data as AdminNoticeRow[] | null) ?? []);
+      setCancelNoticeRows((cRes.data as AdminCancelNoticeRow[] | null) ?? []);
+    } finally {
+      setLoading(false);
+    }
+  }, [noticeUniId]);
+
   useEffect(() => {
     if (!authorizedEmail) return;
     setFeedback(null);
@@ -318,37 +370,39 @@ export default function AdminDashboardPage() {
     else if (activeTab === 'moderation') void loadModeration();
     else if (activeTab === 'tickets') void loadTickets();
     else if (activeTab === 'ocr_review') void loadOcrSubmissions();
-  }, [authorizedEmail, activeTab, loadIdQueue, loadModeration, loadTickets, loadOcrSubmissions]);
+    else if (activeTab === 'notices') void loadNotices();
+  }, [authorizedEmail, activeTab, loadIdQueue, loadModeration, loadTickets, loadOcrSubmissions, loadNotices]);
 
   const handleMasterSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthMessage(null);
-    const trimmed = loginEmailInput.trim().toLowerCase();
-    if (!isMasterUniversityEmail(trimmed)) {
-      setAuthMessage(`運営マスターアカウント（${MASTER_UNIVERSITY_EMAIL}）のみアクセスできます。`);
+    if (!isSupabaseConfigured || !supabase) {
+      setAuthMessage('サーバー認証が未設定のため管理コンソールにアクセスできません。');
       return;
     }
-    if (isSupabaseConfigured && supabase && loginPasswordInput.trim()) {
-      setAuthBusy(true);
-      try {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: trimmed,
-          password: loginPasswordInput.trim(),
-        });
-        if (error) {
-          setAuthMessage(`ログインに失敗しました: ${error.message}`);
-          return;
+    const trimmed = loginEmailInput.trim().toLowerCase();
+    const password = loginPasswordInput.trim();
+    if (!trimmed || !password) {
+      setAuthMessage('メールアドレスとパスワードを入力してください。');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: trimmed,
+        password,
+      });
+      if (error || !data.user?.email || !isMasterUniversityEmail(data.user.email)) {
+        if (data.user) {
+          await supabase.auth.signOut().catch(() => {});
         }
-        if (data.user?.email && isMasterUniversityEmail(data.user.email)) {
-          setAuthorizedEmail(data.user.email);
-          return;
-        }
-      } finally {
-        setAuthBusy(false);
+        setAuthMessage('権限がありません / 認証に失敗しました。');
+        return;
       }
-    } else {
-      // Offline MVP fallback only when email matches exact master constant & password field omitted or local mode
-      setAuthorizedEmail(trimmed);
+      setAuthorizedEmail(data.user.email);
+      setHasLiveJwt(true);
+    } finally {
+      setAuthBusy(false);
     }
   };
 
@@ -492,6 +546,89 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handlePublishNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSupabaseConfigured || !supabase) return;
+    if (!hasLiveJwt) {
+      setFeedback('Supabase Authの管理者JWTセッションが必要です。右上の「Supabase再認証」からパスワードログインしてください。');
+      return;
+    }
+    if (!noticeTitle.trim() && noticeCategory !== 'cancel_notice') return;
+    if (noticeCategory === 'cancel_notice' && !noticeCourseTitle.trim()) return;
+
+    setPublishingNotice(true);
+    try {
+      const targetIds = noticeUniId === 'ALL' ? UNIVERSITIES.map((u) => u.id) : [noticeUniId];
+      const todayJst = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+
+      if (noticeCategory === 'cancel_notice') {
+        const rows = targetIds.map((uid) => ({
+          university_id: uid,
+          course_title: noticeCourseTitle.trim(),
+          notice_type: noticeCancelType,
+          target_date: todayJst,
+          period: 0,
+          detail: noticeBody.trim() || noticeTitle.trim() || noticeCourseTitle.trim(),
+          source_url: noticeSourceUrl.trim() || null,
+        }));
+        const { error } = await supabase
+          .from('university_cancel_notices')
+          .upsert(rows, { onConflict: 'university_id,course_title,target_date,period' });
+        if (error) {
+          setFeedback(`休講・補講通知の配信に失敗しました: ${error.message}`);
+          return;
+        }
+        setFeedback(`${targetIds.length}校へ休講・補講通知（${noticeCourseTitle.trim()}）を配信しました。`);
+      } else {
+        const rows = targetIds.map((uid) => ({
+          university_id: uid,
+          category: noticeCategory,
+          is_important: noticeImportant,
+          title: noticeTitle.trim(),
+          body: noticeBody.trim() || noticeTitle.trim(),
+          course_title: noticeCategory === 'course' ? noticeCourseTitle.trim() || null : null,
+          source_url: noticeSourceUrl.trim() || null,
+        }));
+        const { error } = await supabase.from('university_notices').insert(rows);
+        if (error) {
+          setFeedback(`お知らせの配信に失敗しました: ${error.message}`);
+          return;
+        }
+        setFeedback(`${targetIds.length}校へお知らせ（${noticeCategory}）を配信しました。`);
+      }
+
+      setNoticeTitle('');
+      setNoticeBody('');
+      setNoticeCourseTitle('');
+      setNoticeSourceUrl('');
+      await loadNotices();
+    } finally {
+      setPublishingNotice(false);
+    }
+  };
+
+  const handleDeleteHomeNotice = async (id: string) => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase.from('university_notices').delete().eq('id', id);
+    if (error) {
+      setFeedback(`削除に失敗しました: ${error.message}`);
+      return;
+    }
+    setNoticeRows((prev) => prev.filter((r) => r.id !== id));
+    setFeedback('お知らせを削除しました。');
+  };
+
+  const handleDeleteCancelNotice = async (id: string) => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase.from('university_cancel_notices').delete().eq('id', id);
+    if (error) {
+      setFeedback(`削除に失敗しました: ${error.message}`);
+      return;
+    }
+    setCancelNoticeRows((prev) => prev.filter((r) => r.id !== id));
+    setFeedback('休講・学事通知を削除しました。');
+  };
+
   const filteredIdRows = useMemo(() => {
     if (idFilter === 'all') return idRows;
     return idRows.filter((r) => r.ai_status === idFilter);
@@ -566,8 +703,7 @@ export default function AdminDashboardPage() {
             </span>
             <h1 className="text-xl font-bold text-[#111111] pt-1">運営マスター専用ログイン</h1>
             <p className="text-xs text-[#71717A] leading-relaxed">
-              一般学生画面からは分離された PC 管理コンソールです。マスターアカウント（
-              <code className="font-mono">{MASTER_UNIVERSITY_EMAIL}</code>）で認証してください。
+              一般学生画面からは分離された PC 管理コンソールです。運営マスターアカウントで認証してください。
             </p>
           </div>
 
@@ -579,24 +715,21 @@ export default function AdminDashboardPage() {
                 required
                 value={loginEmailInput}
                 onChange={(e) => setLoginEmailInput(e.target.value)}
-                placeholder={MASTER_UNIVERSITY_EMAIL}
+                placeholder="admin@example.com"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm outline-none focus:border-[#111111]"
               />
             </div>
-            {isSupabaseConfigured && (
-              <div>
-                <label className="block text-[11px] font-bold text-[#52525B] mb-1">
-                  パスワード（ローカル検証時は空欄可）
-                </label>
-                <input
-                  type="password"
-                  value={loginPasswordInput}
-                  onChange={(e) => setLoginPasswordInput(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm outline-none focus:border-[#111111]"
-                />
-              </div>
-            )}
+            <div>
+              <label className="block text-[11px] font-bold text-[#52525B] mb-1">パスワード</label>
+              <input
+                type="password"
+                required
+                value={loginPasswordInput}
+                onChange={(e) => setLoginPasswordInput(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm outline-none focus:border-[#111111]"
+              />
+            </div>
             {authMessage && (
               <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-xs font-bold">
                 {authMessage}
@@ -645,6 +778,18 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {isSupabaseConfigured && !hasLiveJwt && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginEmailInput(authorizedEmail || MASTER_UNIVERSITY_EMAIL);
+                  setAuthorizedEmail(null);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#FEF3C7] border border-[#F59E0B] text-xs font-bold text-[#92400E] hover:bg-[#FDE68A]"
+              >
+                Supabase再認証（JWT未取得）
+              </button>
+            )}
             <Link
               href="/"
               className="px-3.5 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-bold text-[#111111] hover:border-[#111111]"
@@ -664,7 +809,8 @@ export default function AdminDashboardPage() {
               { id: 'moderation' as const, label: '② 通報・ブラインド・警告管理', badge: `${takedownRows.length + flaggedPosts.length}` },
               { id: 'tickets' as const, label: '③ お問い合わせ・バグ報告', badge: `${tickets.filter((t) => t.status === 'open').length}件` },
               { id: 'ocr_review' as const, label: '④ OCR時間割投稿審査', badge: `${ocrRows.filter((r) => r.status === 'pending').length}件` },
-              { id: 'commercial' as const, label: '⑤ 商用化チェック・法務', badge: commercialReady ? 'ON' : 'MVP' },
+              { id: 'notices' as const, label: '⑤ お知らせ配信（交通・大学・休講）', badge: `${noticeRows.length + cancelNoticeRows.length}件` },
+              { id: 'commercial' as const, label: '⑥ 商用化チェック・法務', badge: commercialReady ? 'ON' : 'MVP' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -1093,7 +1239,7 @@ export default function AdminDashboardPage() {
                           </span>
                         </div>
                         <span className="text-[11px] text-[#71717A]">
-                          {row.submitter_id ? `${row.submitter_id.slice(0, 8)}…` : '管理者テスト'} ·{' '}
+                          {row.submitter_id ? `${row.submitter_id.slice(0, 8)}…` : '管理者'} ·{' '}
                           {new Date(row.created_at).toLocaleString('ja-JP')}
                         </span>
                       </div>
@@ -1155,6 +1301,198 @@ export default function AdminDashboardPage() {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === 'notices' && (
+            <div className="space-y-4">
+              <form onSubmit={handlePublishNotice} className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E4E4E7]">
+                  <div>
+                    <h2 className="text-base font-bold text-[#111111]">大学公式・周辺交通・講義/休講お知らせ配信</h2>
+                    <p className="text-xs text-[#71717A]">
+                      配信すると対象大学のホーム上段お知らせ・教務通知DM（Realtime）・受講者マッチングへ即座に反映されます。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadNotices()}
+                    className="px-3 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-bold hover:border-[#111111]"
+                  >
+                    再読込
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">対象大学</label>
+                    <select
+                      value={noticeUniId}
+                      onChange={(e) => setNoticeUniId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-semibold"
+                    >
+                      <option value="ALL">全55大学（一斉配信）</option>
+                      {UNIVERSITIES.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.id})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">お知らせ種別</label>
+                    <select
+                      value={noticeCategory}
+                      onChange={(e) =>
+                        setNoticeCategory(e.target.value as 'transit' | 'university' | 'course' | 'cancel_notice')
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-semibold"
+                    >
+                      <option value="university">大学公式（ホーム＋教務通知）</option>
+                      <option value="transit">周辺交通情報（電車・バス遅延）</option>
+                      <option value="course">履修中講義お知らせ（科目名一致で表示）</option>
+                      <option value="cancel_notice">休講・補講・教室変更（Realtime DM＋時間割連動）</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end pb-1">
+                    {noticeCategory === 'cancel_notice' ? (
+                      <select
+                        value={noticeCancelType}
+                        onChange={(e) => setNoticeCancelType(e.target.value as 'cancelled' | 'makeup' | 'room_change')}
+                        className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-semibold"
+                      >
+                        <option value="cancelled">休講連絡</option>
+                        <option value="makeup">補講連絡</option>
+                        <option value="room_change">教室変更</option>
+                      </select>
+                    ) : (
+                      <label className="flex items-center gap-2 text-xs font-bold text-[#111111] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={noticeImportant}
+                          onChange={(e) => setNoticeImportant(e.target.checked)}
+                        />
+                        重要アラートとして強調（赤バッジ＋アプリ内通知）
+                      </label>
+                    )}
+                  </div>
+                </div>
+
+                {(noticeCategory === 'course' || noticeCategory === 'cancel_notice') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">
+                      対象講義名（学生の時間割の科目名と自動照合されます）
+                    </label>
+                    <input
+                      type="text"
+                      value={noticeCourseTitle}
+                      onChange={(e) => setNoticeCourseTitle(e.target.value)}
+                      placeholder="例: 憲法Ⅰ / データ構造とアルゴリズム"
+                      required={noticeCategory === 'cancel_notice'}
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
+                    />
+                  </div>
+                )}
+
+                {noticeCategory !== 'cancel_notice' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">タイトル</label>
+                    <input
+                      type="text"
+                      value={noticeTitle}
+                      onChange={(e) => setNoticeTitle(e.target.value)}
+                      placeholder="例: JR嵯峨野線 列車遅延（約15分遅れ）"
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">詳細本文</label>
+                    <textarea
+                      value={noticeBody}
+                      onChange={(e) => setNoticeBody(e.target.value)}
+                      rows={2}
+                      placeholder="学生に表示される詳細メッセージ..."
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">出典URL（任意）</label>
+                    <input
+                      type="url"
+                      value={noticeSourceUrl}
+                      onChange={(e) => setNoticeSourceUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={publishingNotice}
+                  className="px-5 py-2.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold hover:opacity-90 disabled:opacity-50"
+                >
+                  {publishingNotice ? '配信中...' : 'お知らせを配信する'}
+                </button>
+              </form>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-2.5">
+                  <h3 className="text-sm font-bold text-[#111111]">配信済みホームお知らせ ({noticeRows.length})</h3>
+                  {noticeRows.length === 0 ? (
+                    <p className="text-xs text-[#71717A]">該当大学のお知らせはありません。</p>
+                  ) : (
+                    noticeRows.map((n) => (
+                      <div key={n.id} className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-[#111111]">
+                            [{n.university_id}] {n.category} {n.is_important ? '· 重要' : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteHomeNotice(n.id)}
+                            className="text-[#DC2626] font-bold hover:underline"
+                          >
+                            削除
+                          </button>
+                        </div>
+                        <div className="text-xs font-bold text-[#111111]">{n.title}</div>
+                        <div className="text-[11px] text-[#52525B] line-clamp-2">{n.body}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-2.5">
+                  <h3 className="text-sm font-bold text-[#111111]">配信済み休講・学事通知 ({cancelNoticeRows.length})</h3>
+                  {cancelNoticeRows.length === 0 ? (
+                    <p className="text-xs text-[#71717A]">該当大学の休講・学事通知はありません。</p>
+                  ) : (
+                    cancelNoticeRows.map((c) => (
+                      <div key={c.id} className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-[#111111]">
+                            [{c.university_id}] {c.notice_type} · {c.target_date}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCancelNotice(c.id)}
+                            className="text-[#DC2626] font-bold hover:underline"
+                          >
+                            削除
+                          </button>
+                        </div>
+                        <div className="text-xs font-bold text-[#111111]">{c.course_title}</div>
+                        {c.detail && <div className="text-[11px] text-[#52525B] line-clamp-2">{c.detail}</div>}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             </div>
           )}
 

@@ -81,9 +81,15 @@ export function resolveCatalogUrl(baseUrl: string, entryUrl: string): string {
   return `${cleanBase}/${cleanPath}`;
 }
 
-/** The academic year changes for the March catalogue release in Japan. */
-export function getCatalogAcademicYear(now = new Date()): number {
-  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+/** The academic year changes for the March catalogue release in Japan (or follows NEXT_PUBLIC_CURRENT_SEMESTER). */
+export function getCatalogAcademicYear(now?: Date): number {
+  if (!now) {
+    const envRaw = (typeof process !== 'undefined' ? process.env?.NEXT_PUBLIC_CURRENT_SEMESTER : '') ?? '';
+    const match = /^(\d{4})\b/.exec(envRaw.trim());
+    if (match) return Number(match[1]);
+  }
+  const ref = now ?? new Date();
+  const jst = new Date(ref.getTime() + 9 * 60 * 60 * 1000);
   return jst.getUTCFullYear() - (jst.getUTCMonth() < 2 ? 1 : 0);
 }
 

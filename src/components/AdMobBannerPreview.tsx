@@ -33,7 +33,7 @@ export function AdMobBannerPreview({ className = '' }: { className?: string }) {
         {/* Top-right AdChoices (i) & Close (x) controls */}
         <div className="absolute top-[2px] right-[3px] flex items-center gap-[2px] z-10">
           <span
-            title="AdChoices · Google AdMob テスト広告"
+            title="AdChoices · Google AdMob"
             className="w-[14px] h-[14px] bg-[#F1F3F4] rounded-[2px] flex items-center justify-center text-[#00AECD]"
           >
             <svg className="w-[10px] h-[10px]" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -45,7 +45,7 @@ export function AdMobBannerPreview({ className = '' }: { className?: string }) {
           <button
             type="button"
             onClick={() => setHiddenInPreview(true)}
-            aria-label="広告プレビューを閉じる"
+            aria-label="広告を閉じる"
             className="w-[14px] h-[14px] bg-[#F1F3F4] hover:bg-[#E8EAED] rounded-[2px] flex items-center justify-center text-[#5F6368] text-[9.5px] leading-none"
           >
             ×

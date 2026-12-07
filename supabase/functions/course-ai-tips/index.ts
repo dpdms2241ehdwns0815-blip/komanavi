@@ -32,7 +32,7 @@ import {
 
 const MODEL_NAME = Deno.env.get("GEMINI_TIPS_MODEL") ?? SERVER_DEFAULT_FLASH_MODELS[0];
 const TUTOR_MODEL_NAME = Deno.env.get("GEMINI_TUTOR_MODEL") ?? SERVER_DEFAULT_FLASH_MODELS[0];
-const DAILY_USER_LIMIT = 5;
+const DAILY_USER_LIMIT = 10;
 const RATE_LIMIT_PER_MIN = 10;
 const BYOK_COURSE_COOLDOWN_SEC = 180;
 const AI_DAILY_MAX_CALLS = Math.max(1, Number(Deno.env.get("AI_DAILY_MAX_CALLS") ?? "400") || 400);
@@ -79,8 +79,10 @@ async function enforceAiCallQuotas(
   supabase: SupabaseClient,
   userId: string,
   feature: string,
-  isInternalAdmin = false
+  isPrivileged = false
 ): Promise<Response | null> {
+  if (isPrivileged) return null;
+
   // 1. Global service-wide daily cap (AI_DAILY_MAX_CALLS=400)
   const globalKey = `global:ai-daily:${getJstDateString()}`;
   const globalBlocked = await enforceRateLimitV10(
@@ -92,9 +94,7 @@ async function enforceAiCallQuotas(
   );
   if (globalBlocked) return globalBlocked;
 
-  if (isInternalAdmin) return null;
-
-  // 2. Per-user daily free quota (5 calls/day)
+  // 2. Per-user daily free quota (10 calls/day)
   try {
     const { data: quota } = await supabase.rpc("consume_ai_daily_quota", {
       p_user_key: userId,
@@ -447,16 +447,19 @@ Deno.serve(async (req: Request) => {
     // 1. Strict Supabase Auth JWT verification (401 on unauthenticated/anon requests)
     const authRes = await verifySupabaseUserJwt(req, supabase);
     if (!authRes.ok) return authRes.response;
+    const isPrivileged = Boolean(authRes.isInternalAdmin || authRes.isMaster);
 
-    // 2. Atomic per-user rate limit: 10 requests / minute -> 429
-    const rlBlocked = await enforceRateLimitV10(
-      supabase,
-      `rl:course-ai-tips:${authRes.userId}`,
-      RATE_LIMIT_PER_MIN,
-      60,
-      "リクエストが集中しています（1分あたり10回まで）。少し待ってから再試行してください。"
-    );
-    if (rlBlocked) return rlBlocked;
+    // 2. Atomic per-user rate limit: 10 requests / minute -> 429 (bypassed for master/internal admin)
+    if (!isPrivileged) {
+      const rlBlocked = await enforceRateLimitV10(
+        supabase,
+        `rl:course-ai-tips:${authRes.userId}`,
+        RATE_LIMIT_PER_MIN,
+        60,
+        "リクエストが集中しています（1分あたり10回まで）。少し待ってから再試行してください。"
+      );
+      if (rlBlocked) return rlBlocked;
+    }
 
     // Zero-Persistence BYOK key: read from request header into local memory only, never store or log
     const rawByokHeader = req.headers.get("x-byok-gemini-key")?.trim() ?? "";
@@ -500,7 +503,7 @@ Deno.serve(async (req: Request) => {
         if (!geminiKey) {
           return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
         }
-        const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "ai-tutor", authRes.isInternalAdmin);
+        const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "ai-tutor", isPrivileged);
         if (quotaBlocked) return quotaBlocked;
       }
       const fastTier = Boolean(body.fastTier);
@@ -552,7 +555,7 @@ Deno.serve(async (req: Request) => {
         if (!geminiKey) {
           return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
         }
-        const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "exam-planner", authRes.isInternalAdmin);
+        const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "exam-planner", isPrivileged);
         if (quotaBlocked) return quotaBlocked;
       }
       const { data: courses } = await supabase
@@ -612,10 +615,10 @@ Deno.serve(async (req: Request) => {
           supabase,
           authRes.userId,
           "course-ai-tips",
-          authRes.isInternalAdmin
+          isPrivileged
         );
         if (quotaBlocked) return quotaBlocked;
-      } else if (isUpgradeRequested) {
+      } else if (isUpgradeRequested && !isPrivileged) {
         const metaKey = sanitizeForPrompt(
           String((body.courseMeta as { courseTitle?: string }).courseTitle ?? "meta"),
           40
@@ -742,15 +745,17 @@ Deno.serve(async (req: Request) => {
           200
         );
       }
-      // Lightweight per-course upgrade cooldown to prevent spam
-      const upgradeCooldown = await enforceRateLimitV10(
-        supabase,
-        `rl:byok-upgrade:${authRes.userId}:${courseId}`,
-        1,
-        BYOK_COURSE_COOLDOWN_SEC,
-        "同じ講義の高精度再分析は3分に1回までです。少し待ってから再試行してください。"
-      );
-      if (upgradeCooldown) return upgradeCooldown;
+      // Lightweight per-course upgrade cooldown to prevent spam (bypassed for master/internal admin)
+      if (!isPrivileged) {
+        const upgradeCooldown = await enforceRateLimitV10(
+          supabase,
+          `rl:byok-upgrade:${authRes.userId}:${courseId}`,
+          1,
+          BYOK_COURSE_COOLDOWN_SEC,
+          "同じ講義の高精度再分析は3分に1回までです。少し待ってから再試行してください。"
+        );
+        if (upgradeCooldown) return upgradeCooldown;
+      }
     } else if (
       hasReadyCache &&
       !wasStaleCache &&
@@ -781,7 +786,7 @@ Deno.serve(async (req: Request) => {
         supabase,
         authRes.userId,
         "course-ai-tips",
-        authRes.isInternalAdmin
+        isPrivileged
       );
       if (quotaBlocked) return quotaBlocked;
     }

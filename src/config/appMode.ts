@@ -47,6 +47,19 @@ export function isIapEnabled(): boolean {
   return isCommercialMode();
 }
 
+export const DEFAULT_CURRENT_SEMESTER = '2026-spring';
+
+export function getCurrentSemester(): string {
+  const raw = (process.env.NEXT_PUBLIC_CURRENT_SEMESTER ?? '').trim();
+  return raw || DEFAULT_CURRENT_SEMESTER;
+}
+
+export function getConfiguredAcademicYearFromSemester(): number | null {
+  const raw = (process.env.NEXT_PUBLIC_CURRENT_SEMESTER ?? '').trim();
+  const match = /^(\d{4})\b/.exec(raw);
+  return match ? Number(match[1]) : null;
+}
+
 export function isReviewBoostEnabled(): boolean {
   return isCommercialMode();
 }

@@ -167,21 +167,27 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             leafletMapRef.current = null;
           }
 
-          const padMeters = Math.round(props.radiusMeters * 1.35);
-          const latDelta = padMeters / 111320;
-          const lngDelta = padMeters / (111320 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180)));
+          // Fit zoom fractionally so the dashed radius ring keeps the exact same comfortable screen proportion (~70%) across 500m / 1km / 1.5km
+          const viewW = containerRef.current.clientWidth || 390;
+          const viewH = containerRef.current.clientHeight || 520;
+          const minSide = Math.max(220, Math.min(viewW, viewH));
+          const targetDiameterPx = minSide * 0.7;
+          const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
+          const fitZoomRaw = Math.log2((metersAtZoom0 * targetDiameterPx) / Math.max(100, props.radiusMeters * 2));
+          const fitZoom = Math.min(18.5, Math.max(11, Math.round(fitZoomRaw * 20) / 20));
+
+          const padLatMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewH / targetDiameterPx) * 1.05));
+          const padLngMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewW / targetDiameterPx) * 1.05));
+          const latDelta = padLatMeters / 111320;
+          const lngDelta = padLngMeters / (111320 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180)));
           const campusBounds = L.latLngBounds(
             [centerLat - latDelta, centerLng - lngDelta],
             [centerLat + latDelta, centerLng + lngDelta]
           );
-          const minAllowedZoom = props.freeZoom
-            ? 11
-            : props.radiusMeters <= 500
-              ? 15
-              : props.radiusMeters <= 1000
-                ? 14
-                : 13;
-          const startZoom = props.initialZoom ?? (props.freeZoom ? 16 : minAllowedZoom);
+
+          const startZoom = props.initialZoom ?? (props.freeZoom ? 16 : fitZoom);
+          // Prevent zooming out beyond the fitted default radius scale in campus map mode
+          const minAllowedZoom = props.freeZoom ? 11 : startZoom;
           const startCenter: [number, number] =
             props.freeZoom && props.pickerPin ? props.pickerPin : [centerLat, centerLng];
 
@@ -190,8 +196,10 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             zoom: startZoom,
             minZoom: minAllowedZoom,
             maxZoom: 19,
+            zoomSnap: 0.05,
+            zoomDelta: 0.5,
             maxBounds: props.freeZoom ? undefined : campusBounds,
-            maxBoundsViscosity: props.freeZoom ? 0 : 1.0,
+            maxBoundsViscosity: props.freeZoom ? 0 : 0.85,
             scrollWheelZoom: true,
             touchZoom: true,
             doubleClickZoom: true,
@@ -222,6 +230,36 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             fillOpacity: 0.05,
             interactive: false,
           }).addTo(circleLayer);
+
+          // At minimum campus zoom, swiping in any direction smoothly snaps back to campus center
+          if (!props.freeZoom) {
+            let userDragged = false;
+            const centerLatLng = L.latLng(centerLat, centerLng);
+            const recenterIfAtMinZoom = () => {
+              if (disposed || map.getZoom() > minAllowedZoom + 0.05) return;
+              if (map.getCenter().distanceTo(centerLatLng) > 3) {
+                map.panTo(centerLatLng, { animate: true, duration: 0.28, easeLinearity: 0.25 });
+              }
+            };
+            map.on('dragstart', () => {
+              userDragged = true;
+            });
+            map.on('dragend', () => {
+              if (map.getZoom() <= minAllowedZoom + 0.05) {
+                userDragged = false;
+                map.stop();
+                recenterIfAtMinZoom();
+              }
+            });
+            map.on('moveend', () => {
+              if (!userDragged) return;
+              userDragged = false;
+              recenterIfAtMinZoom();
+            });
+            map.on('zoomend', () => {
+              recenterIfAtMinZoom();
+            });
+          }
 
           if (props.onMapClick) {
             map.on('click', (ev) => {

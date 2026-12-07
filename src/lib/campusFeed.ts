@@ -144,6 +144,7 @@ export function validateIcebreakerRequest(input: {
   message: string;
   existingRequests: CampusIcebreakerRequest[];
   todayDateKey: string;
+  isMaster?: boolean;
 }): { ok: true } | { ok: false; code: string; error: string } {
   if (!input.purpose || !(ICEBREAKER_PURPOSE_TAGS as readonly string[]).includes(input.purpose)) {
     return {
@@ -179,7 +180,7 @@ export function validateIcebreakerRequest(input: {
   }
 
   const sentToday = input.existingRequests.filter((r) => r.createdDateKey === input.todayDateKey).length;
-  if (sentToday >= MAX_DAILY_ICEBREAKERS) {
+  if (!input.isMaster && sentToday >= MAX_DAILY_ICEBREAKERS) {
     return {
       ok: false,
       code: 'DAILY_LIMIT_REACHED',

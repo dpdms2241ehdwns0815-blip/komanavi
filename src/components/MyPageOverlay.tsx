@@ -143,8 +143,10 @@ interface MyPageOverlayProps {
   onChangeByokProvider?: (p: ByokAiProvider) => void;
   permLocation: boolean;
   permPush: boolean;
+  permStorage?: boolean;
   permClipboard?: boolean;
   permCamera?: boolean;
+  permMicrophone?: boolean;
   permCalendar?: boolean;
   firstPeriodReminder?: boolean;
   syncStatusLabel?: string;
@@ -168,8 +170,10 @@ interface MyPageOverlayProps {
   onLoadCustomFont: (file: File) => void;
   onToggleLocation: () => void;
   onTogglePush: () => void;
+  onToggleStorage?: () => void;
   onToggleClipboard?: () => void;
   onToggleCamera?: () => void;
+  onToggleMicrophone?: () => void;
   onToggleCalendar?: () => void;
   onToggleFirstPeriodReminder?: () => void;
   onOpenLegalCenter?: (tab?: LegalDocTab) => void;
@@ -641,11 +645,11 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           </div>
         </div>
 
-        <div className="p-3.5 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7]">
+        <div className="p-3.5 rounded-3xl bg-surface-card border border-line-subtle">
           <div className="flex items-center justify-between">
-            <div className="text-[12.5px] font-bold text-[#111111]">フォント設定</div>
+            <div className="text-xs font-bold text-ink-primary">フォント設定</div>
             {props.fontId === 'custom' && props.customFontName && (
-              <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[9.5px] font-semibold truncate max-w-[160px]">
+              <span className="px-2 py-0.5 rounded-full bg-surface-subtle border border-line-subtle text-ink-primary text-[11px] font-semibold truncate max-w-[160px]">
                 {props.customFontName}
               </span>
             )}
@@ -658,8 +662,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   key={f.id}
                   onClick={() => props.onSelectFontPreset(f.id)}
                   style={{ fontFamily: f.stack }}
-                  className={`py-2 px-2 rounded-2xl border text-center transition ${
-                    active ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#111111]'
+                  className={`py-2 px-2 rounded-2xl border text-center transition-colors ${
+                    active ? 'bg-brand border-brand text-white' : 'bg-surface-subtle border-line-subtle text-ink-primary'
                   }`}
                 >
                   <div className="text-[11px] font-bold truncate">{f.label}</div>
@@ -668,11 +672,11 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             })}
           </div>
           <label
-            className={`mt-2 w-full py-2.5 px-3 rounded-2xl border border-dashed text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:border-[#111111] transition ${
-              props.fontId === 'custom' ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
+            className={`mt-2 w-full py-2.5 px-3 rounded-2xl border border-dashed text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:border-brand transition-colors ${
+              props.fontId === 'custom' ? 'bg-brand border-brand text-white' : 'bg-surface-subtle border-line-subtle text-ink-primary'
             }`}
           >
-            <span>マイフォントを読み込む · .ttf / .otf / .woff2</span>
+            <span>マイフォントを読み込む（.ttf / .otf / .woff2）</span>
             <input
               type="file"
               accept=".ttf,.otf,.woff,.woff2"
@@ -734,15 +738,22 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div>
               <div className="text-[13px] font-semibold text-[#111111]">利用区分（エブリタイム分離基準）</div>
               <div className="text-[10.5px] text-[#71717A]">
-                現在: <span className="font-bold text-[#111111]">{props.accountRoleMode === 'obog' ? 'OB・OG（卒業生）' : '在学生'}</span> · 1タップ変更ロック中
+                現在: <span className="font-bold text-[#111111]">{props.accountRoleMode === 'obog' ? 'OB・OG（卒業生）' : '在学生'}</span>
+                {isMasterUniversityEmail(verifiedEmail) ? ' · マスター即切替対応' : ' · 1タップ変更ロック中'}
               </div>
             </div>
             <button
               type="button"
-              onClick={() => setShowRoleReverifyModal(true)}
+              onClick={() => {
+                if (isMasterUniversityEmail(verifiedEmail)) {
+                  props.onToggleAccountRoleMode();
+                } else {
+                  setShowRoleReverifyModal(true);
+                }
+              }}
               className="px-3 py-1.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[10.5px] font-bold shrink-0 hover:border-[#111111] smooth-tap"
             >
-              再認証で区分変更
+              {isMasterUniversityEmail(verifiedEmail) ? '区分を切替' : '再認証で区分変更'}
             </button>
           </div>
           <div className="p-3.5 flex items-center justify-between gap-3">
@@ -810,11 +821,27 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </button>
             </div>
           )}
+          {props.onToggleStorage && (
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[13px] font-semibold text-[#111111]">ストレージ・写真アクセス</div>
+                <div className="text-[10.5px] text-[#71717A]">画像保存・読込用</div>
+              </div>
+              <button
+                onClick={props.onToggleStorage}
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
+                  props.permStorage ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'
+                }`}
+              >
+                {props.permStorage ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          )}
           {props.onToggleCamera && (
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div>
-                <div className="text-[13px] font-semibold text-[#111111]">カメラ・写真アクセス</div>
-                <div className="text-[10.5px] text-[#71717A]">OCR・画像用</div>
+                <div className="text-[13px] font-semibold text-[#111111]">カメラアクセス</div>
+                <div className="text-[10.5px] text-[#71717A]">OCR・QR読取用</div>
               </div>
               <button
                 onClick={props.onToggleCamera}
@@ -823,6 +850,22 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 }`}
               >
                 {props.permCamera ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          )}
+          {props.onToggleMicrophone && (
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[13px] font-semibold text-[#111111]">マイクアクセス</div>
+                <div className="text-[10.5px] text-[#71717A]">ボイス自己紹介録音用</div>
+              </div>
+              <button
+                onClick={props.onToggleMicrophone}
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
+                  props.permMicrophone ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'
+                }`}
+              >
+                {props.permMicrophone ? 'ON' : 'OFF'}
               </button>
             </div>
           )}
@@ -846,6 +889,18 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
 
         <div className="rounded-2xl border border-[#E4E4E7] divide-y divide-[#E4E4E7] bg-[#FFFFFF] text-[13px]">
+          {isMasterUniversityEmail(verifiedEmail) && (
+            <a
+              href="/admin"
+              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAFAFA]"
+            >
+              <div>
+                <div className="font-semibold text-[#111111]">運営マスターコンソール</div>
+                <div className="text-[10px] text-[#71717A]">本人確認審査・通報管理・OCR承認（/admin）</div>
+              </div>
+              <span className="text-[#71717A]">›</span>
+            </a>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -1032,8 +1087,14 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     <div className="w-36 h-36 flex items-center justify-center text-[11px] text-[#71717A]">生成中...</div>
                   )}
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="w-8 h-8 rounded-xl bg-[#111111] border-2 border-[#FFFFFF] flex items-center justify-center font-bold text-[13px] text-[#FFFFFF] shadow">
-                      K
+                    <div className="w-9 h-9 rounded-xl bg-[#FFFFFF] border-2 border-[#FFFFFF] overflow-hidden shadow-md flex items-center justify-center">
+                      <NextImage
+                        src="/assets/brand/komanavi-logo.jpg"
+                        alt="KomaNavi"
+                        width={36}
+                        height={36}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                   </div>
                 </div>
@@ -1163,16 +1224,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </div>
               {qrScanStatus && <p className="text-[10px] text-[#059669] font-semibold">{qrScanStatus}</p>}
             </div>
-
-            <button
-              onClick={() => {
-                props.onQrFriendAdded();
-                setShowQrModal(false);
-              }}
-              className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold"
-            >
-              デモ友だちで体験追加 · +50 EXP
-            </button>
           </div>
         </div>
       )}

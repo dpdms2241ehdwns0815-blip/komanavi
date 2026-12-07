@@ -39,3 +39,27 @@ export function ModalPortal({ children }: ModalPortalProps) {
     container
   );
 }
+
+export function SheetGrabberBar({
+  grabberProps,
+  isFullscreen,
+}: {
+  grabberProps: React.ButtonHTMLAttributes<HTMLButtonElement> & { 'data-sheet-grabber'?: string };
+  isFullscreen?: boolean;
+}) {
+  return (
+    <div className="flex justify-center pt-0.5 pb-2 shrink-0">
+      <button
+        {...grabberProps}
+        type="button"
+        className="px-7 py-1.5 -my-1.5 rounded-full flex items-center justify-center focus:outline-none"
+      >
+        <span
+          className={`h-1 rounded-full block ${
+            isFullscreen ? 'w-12 bg-[#A1A1AA]' : 'w-10 bg-[#D4D4D8]'
+          }`}
+        />
+      </button>
+    </div>
+  );
+}

@@ -129,6 +129,16 @@ test('Instagram Campus Feed allows casual 1-char photo captions, blocks dating/s
   });
   assert.equal(capped.ok, false);
   assert.equal(capped.code, 'DAILY_LIMIT_REACHED');
+
+  const masterAllowed = validateIcebreakerRequest({
+    targetAuthorId: 'peer_4',
+    purpose: '学食・ランチ',
+    message: '学食一緒にどうですか？同じ3限空きです！',
+    existingRequests: threeToday,
+    todayDateKey: today,
+    isMaster: true,
+  });
+  assert.equal(masterAllowed.ok, true);
 });
 
 test('3+ Campus Groups rank free-slot matches first, update manner temperature, and enforce 24h auto-archive', () => {
@@ -304,7 +314,7 @@ test('10-step Campus Onboarding (No Nested Scroll/Swipe), University Hometown De
   assert.ok(ttChapter.includes('displayPeriods.slice(0, 5)') && ttChapter.includes('成績・GPAカードを保存 (.PNG)'), 'Timetable PNG must show periods 1-5 and save label with (.PNG)');
   assert.ok(viralRenderer.includes('/assets/brand/timetable-sketch-reference.webp') && viralRenderer.includes('loadSketchTemplateImage') && viralRenderer.includes('成績ベスト TOP 3'), 'Share cards must composite exact crayon sketch frame template & Top 3 best grades');
   assert.ok(viralRenderer.includes('SCALE = 2') && viralRenderer.includes('drawTopRoundedRectPath') && viralRenderer.includes('frameFade') && viralRenderer.includes('lensWidth'), 'Share cards must render at 2x UHD with full top-to-bottom white interior and no Gemini watermark');
-  assert.ok(viralRenderer.includes('topRightBadge') && viralRenderer.includes('広告なしの非営利アプリケーション · KomaNavi'), 'GPA milestone card must show Plan badge top-right & ad-free footer');
+  assert.ok(viralRenderer.includes('topRightBadge') && viralRenderer.includes('広告なしの非営利アプリケーション'), 'GPA milestone card must show Plan badge top-right & ad-free footer');
   assert.ok(viralRenderer.includes("blur(14px)") && viralRenderer.includes('wrapSmartCanvasLines'), 'Share cards must blur cropped lower phone tail & avoid mid-word English breaks');
   assert.equal(viralRenderer.includes('コマナビで始める'), false, 'Promo CTA コマナビで始める must be removed');
   assert.equal(viralRenderer.includes('無料で使ってみる'), false, 'Promo CTA 無料で使ってみる must be removed');

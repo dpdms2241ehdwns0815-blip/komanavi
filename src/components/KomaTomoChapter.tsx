@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALCOHOL_OPTIONS,
   BLOOD_TYPE_OPTIONS,
@@ -31,7 +31,6 @@ import {
   type KomaAdminVerifyStatus,
   type KomaAiVerifyStatus,
 } from '@/lib/komaVerification';
-import { ContextualTipBanner } from '@/components/ContextualTipBanner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { CampusGroupsAndOpenChat } from '@/components/koma/CampusGroupsAndOpenChat';
@@ -62,13 +61,16 @@ import {
   parseFootprintMinutes,
   parseHeightCm,
 } from '@/components/koma/komaShared';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { LIKE_PACK_CATALOG, SUPER_IINE_COST, getActiveDailyFreeLikeLimit, getJstResetCountdownLabel } from '@/lib/iapService';
 import { isIapEnabled } from '@/config/appMode';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet, useSwipeToClose } from '@/lib/useSwipeToClose';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
+import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { generateKomaAiBio, pickPrebuiltKomaBio, type KomaBioTone } from '@/lib/komaBioGenerator';
 import { KOMA_POST_ONBOARDING_STEPS, TutorialLiveCoachHud } from '@/components/TutorialOverlay';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
@@ -467,10 +469,23 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [activeKthId, setActiveKthId] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ kthId: string; scene: KomaPhotoItem['scene']; secLeft: number } | null>(null);
 
-  const myEditSwipe = useSwipeToClose({ onClose: closeMyEdit });
+  const myEditSheet = useExpandableSheet({ onClose: closeMyEdit });
   const msgLikeSwipe = useSwipeToClose({ onClose: () => setMsgLikeTarget(null) });
   const likeShopSwipe = useSwipeToClose({ onClose: () => setLikeShopOpen(false) });
   const komaChipDrag = useHorizontalDragScroll();
+  const komaScrollRef = useRef<HTMLDivElement>(null);
+  const groupsRefreshRef = useRef<(() => Promise<void>) | null>(null);
+  const feedRefreshRef = useRef<(() => Promise<void>) | null>(null);
+  const komaPull = usePullToRefresh({
+    getScrollTop: () => komaScrollRef.current?.scrollTop ?? 0,
+    onRefresh: async () => {
+      if (komaMainView === 'groups') {
+        await groupsRefreshRef.current?.();
+      } else {
+        await feedRefreshRef.current?.();
+      }
+    },
+  });
 
   useOverlayLock(filterDrawerOpen, () => setFilterDrawerOpen(false), { blockSwipe: false });
   useOverlayLock(komaNotifOpen, () => setKomaNotifOpen(false));
@@ -861,8 +876,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     items.push({
       id: 'knotif_openchat_welcome',
       kind: 'system',
-      title: '募集・オープンチャット＆フィード公開中',
-      body: '空きコマが合うオープンチャットやキャンパスフィードの投稿をチェックしてみましょう。',
+      title: '募集・グループチャット＆フィード公開中',
+      body: '空きコマが合うグループチャットやキャンパスフィードの投稿をチェックしてみましょう。',
       time: '今日',
       read: readKomaNotifIds.includes('knotif_openchat_welcome'),
     });
@@ -1277,7 +1292,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       return false;
     }
     const cost = isFreePick && !cleanMsg ? 0 : cleanMsg ? SUPER_IINE_COST : 1;
-    if (!prof.liked && likesLeft < cost) {
+    if (!isMasterUser && !prof.liked && likesLeft < cost) {
       if (iapEnabled) {
         if (cost > 1) {
           props.onToast?.(`メッセージ付きリクエストには${cost}回分が必要です`);
@@ -1315,7 +1330,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       return;
     }
     const cost = isFreePick && !cleanMsg ? 0 : cleanMsg ? SUPER_IINE_COST : 1;
-    if (!prof.liked && likesLeft < cost) {
+    if (!isMasterUser && !prof.liked && likesLeft < cost) {
       if (iapEnabled) {
         if (cost > 1) {
           props.onToast?.(`メッセージ付きリクエストには${cost}回分が必要です`);
@@ -1451,126 +1466,138 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         }
       }}
     >
-      <div className="relative shrink-0 z-30 bg-[#FFFFFF] border-b border-[#E4E4E7]">
-        <header className="px-3.5 pt-3 pb-2.5 bg-[#FFFFFF] flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <h1 className="text-[15.5px] font-bold tracking-tight text-[#111111] whitespace-nowrap shrink-0">コマ友</h1>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setKomaNotifOpen(true)}
-              aria-label="コマ友 通知ボックス"
-              className="relative w-8 h-8 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-center shrink-0 smooth-tap"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              {komaUnreadNotifCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#EF4444] border border-[#FFFFFF]" />
-              )}
-            </button>
-            <button
-              data-tutorial-target="tutorial-koma-profile-btn"
-              onClick={() => {
-                setKomaMainView('feed');
-                setOpenMyIgProfileSeq((s) => s + 1);
-              }}
-              className="px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 smooth-tap"
-            >
-              プロフィール
-            </button>
-            <button
-              onClick={() => {
-                setInboxTab(incomingRequests.length > 0 && unreadCount === 0 ? 'requests' : 'threads');
-                setInboxOpen(true);
-              }}
-              className="relative px-2.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 smooth-tap"
-            >
-              {!isMessagingApproved && <AppIcon name="lock" className="w-3 h-3" />}
-              <span>メッセージ</span>
-              {isMessagingApproved && (unreadCount > 0 || unseenRequestCount > 0) && (
-                <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読メッセージあり" />
-              )}
-            </button>
-          </div>
-        </header>
+      <div className="relative shrink-0 z-30 bg-[#FFFFFF]">
+        <AppHeader
+          title="コマ友"
+          className="border-b-0"
+          right={
+            <>
+              <button
+                type="button"
+                onClick={() => setKomaNotifOpen(true)}
+                aria-label="コマ友 通知ボックス"
+                className="relative w-8 h-8 rounded-full hover:bg-surface-subtle flex items-center justify-center shrink-0 transition-colors smooth-tap text-ink-primary"
+              >
+                <AppIcon name="bell" className="w-4 h-4" />
+                {komaUnreadNotifCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 w-[7px] h-[7px] rounded-full bg-[#EF4444] ring-[1.5px] ring-[#FFFFFF]" />
+                )}
+              </button>
+              <button
+                data-tutorial-target="tutorial-koma-profile-btn"
+                onClick={() => {
+                  setKomaMainView('feed');
+                  setOpenMyIgProfileSeq((s) => s + 1);
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold bg-surface-subtle hover:bg-surface-muted text-ink-primary whitespace-nowrap shrink-0 transition-colors smooth-tap"
+              >
+                プロフィール
+              </button>
+              <button
+                onClick={() => {
+                  setInboxTab(incomingRequests.length > 0 && unreadCount === 0 ? 'requests' : 'threads');
+                  setInboxOpen(true);
+                }}
+                className="relative px-3 py-1.5 rounded-full bg-surface-card border border-line-subtle hover:border-line-strong text-ink-primary text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors smooth-tap"
+              >
+                {!isMessagingApproved && <AppIcon name="lock" className="w-3 h-3 text-ink-secondary" />}
+                <span>メッセージ</span>
+                {isMessagingApproved && (unreadCount > 0 || unseenRequestCount > 0) && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#EF4444] ring-[1.5px] ring-[#FFFFFF]" aria-label="未読メッセージあり" />
+                )}
+              </button>
+            </>
+          }
+        />
 
         {!isMessagingApproved && (
           <button
             type="button"
             onClick={() => setInboxOpen(true)}
-            className="w-full px-4 py-2 bg-[#FEF9C3] border-t border-b border-[#FDE047] text-left flex items-center justify-between gap-2 text-[10.5px] text-[#854D0E] smooth-tap komanavi-pastel-yellow"
+            className="w-full px-4 py-1.5 bg-[#FEFCE8] border-t border-b border-[#FEF08A] text-left flex items-center justify-between gap-2 text-[11px] text-[#854D0E] smooth-tap komanavi-pastel-yellow"
           >
-            <span className="font-bold truncate inline-flex items-center gap-1.5">
+            <span className="font-semibold truncate inline-flex items-center gap-1.5">
               <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">事務局の本人確認承認待ち：承認完了までメッセージ機能は利用できません</span>
+              <span className="truncate">本人確認の確認中（完了後にメッセージが有効になります）</span>
             </span>
-            <span className="font-bold underline shrink-0">状況確認 ›</span>
+            <span className="font-bold inline-flex items-center gap-0.5 shrink-0">
+              <span>確認</span>
+              <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
+            </span>
           </button>
         )}
 
-        {props.showDelayedTip && props.onDismissTip && (
-          <ContextualTipBanner
-            doodleIdx={props.doodleIdx ?? 0}
-            customPhotoUrl={props.customPhotoUrl ?? null}
-            badge="コマ友"
-            text="募集・オープンチャットやキャンパスフィードで学内交流できます。"
-            onDismiss={props.onDismissTip}
-          />
-        )}
-
-        {/* 2-Track Non-Dating Main Switch: 3+ Campus Groups & Open Chat (MAIN) + Instagram-Style Campus Feed */}
-        <div className="px-4 pt-2 pb-2">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7]">
-            <button
-              type="button"
-              data-tutorial-target="tutorial-koma-tab-groups"
-              onClick={() => setKomaMainView('groups')}
-              className={`py-2 px-2.5 rounded-xl text-[11px] font-bold transition smooth-tap ${
-                komaMainView === 'groups'
-                  ? 'bg-[#111111] text-[#FFFFFF] shadow-sm'
-                  : 'text-[#52525B] hover:text-[#111111]'
-              }`}
-            >
-              募集・オープンチャット
-            </button>
-            <button
-              type="button"
-              data-tutorial-target="tutorial-koma-tab-feed"
-              onClick={() => {
-                setOpenMyIgProfileSeq(0);
-                setKomaMainView('feed');
-              }}
-              className={`py-2 px-2.5 rounded-xl text-[11px] font-bold transition smooth-tap ${
-                komaMainView === 'feed'
-                  ? 'bg-[#111111] text-[#FFFFFF] shadow-sm'
-                  : 'text-[#52525B] hover:text-[#111111]'
-              }`}
-            >
-              キャンパスフィード
-            </button>
-          </div>
+        {/* Editorial Underline 2-Track Main Switch: 3+ Campus Groups & Group Chat / Campus Feed */}
+        <div className="grid grid-cols-2 border-b border-[#EFEFEF] bg-[#FFFFFF]">
+          <button
+            type="button"
+            data-tutorial-target="tutorial-koma-tab-groups"
+            onClick={() => setKomaMainView('groups')}
+            className={`relative py-2.5 text-[12px] transition-colors smooth-tap ${
+              komaMainView === 'groups'
+                ? 'font-bold text-[#111111]'
+                : 'font-medium text-[#71717A] hover:text-[#111111]'
+            }`}
+          >
+            募集・グループチャット
+            {komaMainView === 'groups' && (
+              <span className="absolute bottom-0 inset-x-7 h-[2px] rounded-full bg-[#111111]" />
+            )}
+          </button>
+          <button
+            type="button"
+            data-tutorial-target="tutorial-koma-tab-feed"
+            onClick={() => {
+              setOpenMyIgProfileSeq(0);
+              setKomaMainView('feed');
+            }}
+            className={`relative py-2.5 text-[12px] transition-colors smooth-tap ${
+              komaMainView === 'feed'
+                ? 'font-bold text-[#111111]'
+                : 'font-medium text-[#71717A] hover:text-[#111111]'
+            }`}
+          >
+            キャンパスフィード
+            {komaMainView === 'feed' && (
+              <span className="absolute bottom-0 inset-x-7 h-[2px] rounded-full bg-[#111111]" />
+            )}
+          </button>
         </div>
       </div>
 
-      <div data-campus-feed-scroll className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-16 overscroll-y-contain">
+      <div
+        ref={komaScrollRef}
+        data-campus-feed-scroll
+        {...komaPull.handlers}
+        className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-16 overscroll-y-contain"
+      >
+        <PullToRefreshIndicator
+          pullPx={komaPull.pullPx}
+          refreshing={komaPull.refreshing}
+          armed={komaPull.armed}
+        />
+        <div style={komaPull.contentStyle} className={`min-h-full ${komaPull.contentClassName}`}>
         {komaMainView === 'groups' ? (
           <CampusGroupsAndOpenChat
-            key={`${props.uni}:${props.userId ?? ''}:${komaTourActive}`}
+            key={`${props.uni}:${props.userId ?? ''}:${komaTourActive}:${isMasterUser}`}
             uni={props.uni}
             userId={props.userId}
+            isMasterUser={isMasterUser}
             practice={komaTourActive}
             myName={props.myName || 'キャンパスメンバー'}
             myFaculty={props.myFaculty}
             myYear={props.myYear}
+            myDoodleIdx={props.doodleIdx ?? 0}
+            myAvatarUrl={props.myPhotos[0]?.customUrl ?? props.customPhotoUrl ?? null}
             myFreeSlotLabels={props.myFreeSlotLabels}
             myInterestTags={props.myKonomiCards}
             externalOpenCreateSignal={openCreateGroupSeq}
             externalOpenRoomId={openLinkedGroupId}
             externalCloseModalsSignal={komaTourCloseModalsSeq}
             onClearExternalRoomId={() => setOpenLinkedGroupId(null)}
+            onRegisterRefresh={(fn) => {
+              groupsRefreshRef.current = fn;
+            }}
             onShareGroupCard={(room: CampusGroupRoom) => {
               setViralShareInput({
                 loopId: 'campus_group_card',
@@ -1597,6 +1624,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           <CampusInstagramFeed
             uni={props.uni}
             userId={props.userId || 'local-student'}
+            isMasterUser={isMasterUser}
             myName={props.myName || 'キャンパスメンバー'}
             myFaculty={props.myFaculty}
             myYear={props.myYear}
@@ -1612,6 +1640,9 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             externalCloseModalsSignal={komaTourCloseModalsSeq}
             onConsumedExternalProfile={() => setOpenMyIgProfileSeq(0)}
             onConsumedExternalComposer={() => setOpenComposerSeq(0)}
+            onRegisterRefresh={(fn) => {
+              feedRefreshRef.current = fn;
+            }}
             onOpenLinkedGroup={(gid) => {
               setKomaMainView('groups');
               setOpenLinkedGroupId(gid);
@@ -1636,6 +1667,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             onToast={props.onToast}
           />
         )}
+        </div>
       </div>
 
       <ViralShareModal
@@ -1657,7 +1689,9 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   <div>
                     <h3 className="text-[14.5px] font-bold text-[#111111]">{msgLikeTarget.name}さんにメッセージ付き申請</h3>
                     <p className="text-[10.5px] text-[#71717A] font-num">
-                      {SUPER_IINE_COST}回分消費 · 本日残り {freeLeft}/{dailyLimit}回
+                      {isMasterUser
+                        ? 'マスター権限 · リクエスト上限なし'
+                        : `${SUPER_IINE_COST}回分消費 · 本日残り ${freeLeft}/${dailyLimit}回`}
                     </p>
                   </div>
                 </div>
@@ -1732,23 +1766,33 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
 
       {myEditOpen && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={myEditSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={closeMyEdit} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-            <div ref={myEditSwipe.sheetRef} {...myEditSwipe.sheetHandlers} className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
-              <div {...myEditSwipe.handleHandlers} className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0 cursor-grab">
-                <div>
-                  <h3 className="text-[15px] font-bold text-[#111111]">マイコマ友プロフィール</h3>
-                  
+            <div
+              ref={myEditSheet.sheetRef}
+              {...myEditSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(myEditSheet.isFullscreen, myEditSheet.hasSheetInteracted, 'h-[88dvh] sm:h-[780px]')}
+            >
+              <div
+                ref={myEditSheet.headerDragZoneRef}
+                {...myEditSheet.headerHandlers}
+                className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={myEditSheet.grabberProps} isFullscreen={myEditSheet.isFullscreen} />
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-[15px] font-bold text-[#111111]">マイコマ友プロフィール</h3>
+                  </div>
+                  <button
+                    onClick={closeMyEdit}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                  >
+                    ✕
+                  </button>
                 </div>
-                <button
-                  onClick={closeMyEdit}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
-                >
-                  ✕
-                </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+              <div ref={myEditSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
                 {/* Purpose Badge Picker + Visibility & Gender Controls */}
                 <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
                   <div>
@@ -1827,7 +1871,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                                   return [picked, ...prev.filter((_, idx) => idx !== i)];
                                 })
                               }
-                              className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[#FFFFFF]/92 border border-[#E4E4E7] text-[#111111] text-[8.5px] font-bold shadow-sm"
+                              className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] text-[8.5px] font-bold shadow-sm"
                             >
                               代表にする
                             </button>
@@ -2423,7 +2467,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         <NotificationInboxModal
           items={komaNotifItems}
           title="コマ友 通知ボックス"
-          subtitle="オープンチャット・フィード・メッセージ"
+          subtitle="グループチャット・フィード・メッセージ"
           onMarkAllRead={() => {
             setReadKomaNotifIds((prev) => Array.from(new Set([...prev, ...komaNotifItems.map((i) => i.id)])));
             markRequestsSeen(incomingRequests.map((r) => r.id));
@@ -2495,7 +2539,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   className="w-full px-3.5 py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-left flex items-center justify-between smooth-tap"
                 >
                   <div className="flex items-center gap-2.5">
-                    <span className="w-8 h-8 rounded-xl bg-[#FFFFFF]/12 flex items-center justify-center shrink-0">
+                    <span className="w-8 h-8 rounded-xl bg-[#FFFFFF]/15 flex items-center justify-center shrink-0">
                       <AppIcon name="camera" className="w-4 h-4 text-[#FFFFFF]" />
                     </span>
                     <div>
@@ -2519,7 +2563,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                       <AppIcon name="users" className="w-4 h-4 text-[#111111]" />
                     </span>
                     <div>
-                      <div className="text-[12px] font-bold">募集・オープンチャットを作成</div>
+                      <div className="text-[12px] font-bold">募集・グループチャットを作成</div>
                       <div className="text-[10px] text-[#71717A]">勉強・就活・趣味のグループを立ち上げる</div>
                     </div>
                   </div>

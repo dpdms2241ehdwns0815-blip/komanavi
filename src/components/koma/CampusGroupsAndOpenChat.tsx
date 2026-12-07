@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import {
   CAMPUS_GROUP_CATEGORIES,
   MANNER_FEEDBACK_OPTIONS,
@@ -12,6 +13,7 @@ import {
   loadCampusGroups,
   normalizeActivityScore,
   rankCampusGroupsForStudent,
+  saveCampusGroups,
   validateCampusGroupDraft,
   type CampusGroupCategory,
   type CampusGroupGenderPolicy,
@@ -19,16 +21,166 @@ import {
   type CampusOpenChatMessage,
   type MannerFeedbackId,
 } from '@/lib/campusGroups';
-import { campusGroupError, fetchCampusGroupMessages, fetchCampusGroups, updateCampusGroup } from '@/lib/campusGroupService';
+import {
+  campusGroupError,
+  fetchCampusGroupMessages,
+  fetchCampusGroups,
+  updateCampusGroup,
+  uploadGroupCoverImage,
+} from '@/lib/campusGroupService';
 import { supabase } from '@/lib/supabase';
 import { hapticLight } from '@/lib/haptics';
 import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { AppIcon } from '@/components/AppIcon';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { ModalPortal } from '@/components/ModalPortal';
+import { UserAvatar } from '@/components/UserAvatar';
+import { resolveKomaMemberAvatar as resolveCampusMemberAvatar } from '@/components/koma/komaShared';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type { UniversityName } from '@/types/komanavi';
+
+const GROUP_CATEGORY_SHORT_LABEL: Record<CampusGroupCategory, string> = {
+  '勉強・試験': '勉強',
+  '就活・ゼミ': '就活',
+  'ごはん・カフェ': 'カフェ',
+  '趣味・サークル': '趣味',
+  '空きコマ': '空き',
+};
+
+function GroupAvatarTile({
+  memberNames,
+  category,
+  coverImageUrl,
+  myName,
+  myDoodleIdx,
+  myAvatarUrl,
+  compact = false,
+  showBadge = true,
+}: {
+  memberNames: string[];
+  category: CampusGroupCategory;
+  coverImageUrl?: string | null;
+  myName: string;
+  myDoodleIdx: number;
+  myAvatarUrl?: string | null;
+  compact?: boolean;
+  showBadge?: boolean;
+}) {
+  const [coverFailed, setCoverFailed] = useState(false);
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverImageUrl]);
+
+  const avatars = (memberNames.length > 0 ? memberNames : ['ホスト'])
+    .slice(0, 4)
+    .map((m) => resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl));
+  const badge = GROUP_CATEGORY_SHORT_LABEL[category] ?? '募集';
+  const hasCover = Boolean(coverImageUrl && !coverFailed);
+
+  const frameCls = compact
+    ? 'relative w-9 h-9 rounded-xl bg-[#F4F4F5] border border-[#E6E6EA] overflow-hidden shrink-0 flex items-center justify-center'
+    : 'relative w-16 h-16 rounded-[18px] bg-[#F4F4F5] border border-[#E6E6EA] overflow-hidden shrink-0 flex items-center justify-center';
+
+  return (
+    <div className={frameCls}>
+      {hasCover && coverImageUrl ? (
+        <Image
+          src={coverImageUrl}
+          alt={`${category} グループ代表画像`}
+          fill
+          sizes={compact ? '36px' : '64px'}
+          className="object-cover"
+          onError={() => setCoverFailed(true)}
+        />
+      ) : (
+        <div className={`w-full h-full flex items-center justify-center ${compact ? 'p-0.5' : 'p-1.5'}`}>
+          {avatars.length === 1 ? (
+            <UserAvatar
+              doodleIdx={avatars[0].doodleIdx}
+              customPhotoUrl={avatars[0].photoUrl}
+              sizeClass={compact ? 'w-7 h-7' : 'w-11 h-11'}
+            />
+          ) : avatars.length === 2 ? (
+            <div className="relative w-full h-full">
+              <div className="absolute top-0.5 left-0.5 rounded-full ring-2 ring-[#F4F4F5]">
+                <UserAvatar
+                  doodleIdx={avatars[0].doodleIdx}
+                  customPhotoUrl={avatars[0].photoUrl}
+                  sizeClass={compact ? 'w-5 h-5' : 'w-8 h-8'}
+                />
+              </div>
+              <div className="absolute bottom-0.5 right-0.5 rounded-full ring-2 ring-[#F4F4F5]">
+                <UserAvatar
+                  doodleIdx={avatars[1].doodleIdx}
+                  customPhotoUrl={avatars[1].photoUrl}
+                  sizeClass={compact ? 'w-5 h-5' : 'w-8 h-8'}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-0.5 place-items-center w-full h-full">
+              {avatars.slice(0, 4).map((av, idx) => (
+                <UserAvatar
+                  key={idx}
+                  doodleIdx={av.doodleIdx}
+                  customPhotoUrl={av.photoUrl}
+                  sizeClass={compact ? 'w-3.5 h-3.5' : 'w-6 h-6'}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {showBadge && !compact && (
+        <span className="absolute top-1 left-1 px-1.5 py-[1px] rounded-md bg-[#111111]/85 text-[#FFFFFF] text-[9px] font-bold leading-tight tracking-tight">
+          {badge}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ParticipantAvatarStrip({
+  memberNames,
+  myName,
+  myDoodleIdx,
+  myAvatarUrl,
+}: {
+  memberNames: string[];
+  myName: string;
+  myDoodleIdx: number;
+  myAvatarUrl?: string | null;
+}) {
+  if (memberNames.length === 0) return null;
+  const shown = memberNames.slice(0, 5);
+  const hasOverflow = memberNames.length >= 6;
+  return (
+    <div className="flex items-center gap-1 min-w-0" aria-label={`参加者 ${memberNames.length}名`}>
+      {shown.map((m, idx) => {
+        const av = resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl);
+        return (
+          <div key={`${m}-${idx}`} className="shrink-0">
+            <UserAvatar
+              doodleIdx={av.doodleIdx}
+              customPhotoUrl={av.photoUrl}
+              sizeClass="w-5 h-5"
+            />
+          </div>
+        );
+      })}
+      {hasOverflow && (
+        <span
+          className="text-[11px] font-bold text-[#71717A] tracking-[0.12em] pl-0.5 leading-none select-none shrink-0"
+          aria-label={`ほか${memberNames.length - 5}名`}
+        >
+          ...
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function getPastelMannerTempBadgeClass(_score: number): string {
   // Clean editorial monochrome ink typography across all activity levels (no loud blue/red badges)
@@ -38,16 +190,20 @@ export function getPastelMannerTempBadgeClass(_score: number): string {
 interface CampusGroupsAndOpenChatProps {
   uni: UniversityName;
   userId?: string | null;
+  isMasterUser?: boolean;
   practice?: boolean;
   myName: string;
   myFaculty: string;
   myYear: string;
+  myDoodleIdx?: number;
+  myAvatarUrl?: string | null;
   myFreeSlotLabels?: string[];
   myInterestTags?: string[];
   externalOpenCreateSignal?: number;
   externalOpenRoomId?: string | null;
   externalCloseModalsSignal?: number;
   onClearExternalRoomId?: () => void;
+  onRegisterRefresh?: (fn: (() => Promise<void>) | null) => void;
   onShareGroupCard?: (room: CampusGroupRoom) => void;
   onToast?: (msg: string) => void;
 }
@@ -55,21 +211,32 @@ interface CampusGroupsAndOpenChatProps {
 export function CampusGroupsAndOpenChat({
   uni,
   userId,
+  isMasterUser = false,
   practice = false,
   myName,
   myFaculty,
   myYear,
+  myDoodleIdx = 0,
+  myAvatarUrl = null,
   myFreeSlotLabels = [],
   myInterestTags = [],
   externalOpenCreateSignal = 0,
   externalOpenRoomId = null,
   externalCloseModalsSignal = 0,
   onClearExternalRoomId,
+  onRegisterRefresh,
   onShareGroupCard,
   onToast,
 }: CampusGroupsAndOpenChatProps) {
   const remoteUserId = !practice && supabase ? userId : null;
-  const [localGroups, setLocalGroups] = useState<CampusGroupRoom[]>(() => practice ? buildDefaultCampusGroups(uni) : []);
+  const [localGroups, setLocalGroups] = useState<CampusGroupRoom[]>(() => {
+    if (practice) return buildDefaultCampusGroups(uni);
+    if (isMasterUser) {
+      const stored = loadCampusGroups(uni);
+      return stored.length > 0 ? stored : buildDefaultCampusGroups(uni);
+    }
+    return [];
+  });
   const [remoteGroups, setRemoteGroups] = useState<CampusGroupRoom[]>([]);
   const [remoteMessages, setRemoteMessages] = useState<{ groupId: string; messages: CampusOpenChatMessage[] } | null>(null);
   const [groupError, setGroupError] = useState<string | null>(null);
@@ -80,10 +247,32 @@ export function CampusGroupsAndOpenChat({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [catFilter, setCatFilter] = useState<'すべて' | CampusGroupCategory>('すべて');
+  const [quickFilter, setQuickFilter] = useState<'all' | 'joined' | 'free_slot' | 'open'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [toolsHidden, setToolsHidden] = useState(false);
+  useEffect(() => {
+    const scroller = rootRef.current?.closest('[data-campus-feed-scroll]');
+    if (!scroller) return;
+    let anchor = scroller.scrollTop;
+    const onScroll = () => {
+      const position = scroller.scrollTop;
+      if (position <= 8) {
+        setToolsHidden(false);
+        anchor = position;
+      } else if (Math.abs(position - anchor) >= 20) {
+        setToolsHidden(position > anchor);
+        anchor = position;
+      }
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, []);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [showMannerPicker, setShowMannerPicker] = useState(false);
+  const [showCoverSettings, setShowCoverSettings] = useState(false);
 
   // Create form state (default mixed_3plus with capacity >= 3; 2-person mixed forbidden)
   const [newTitle, setNewTitle] = useState('');
@@ -94,8 +283,14 @@ export function CampusGroupsAndOpenChat({
   const [newPolicy, setNewPolicy] = useState<CampusGroupGenderPolicy>('mixed_3plus');
   const [newMaxMembers, setNewMaxMembers] = useState<number>(6);
   const [newUnlimited, setNewUnlimited] = useState<boolean>(false);
+  const [newCoverImageUrl, setNewCoverImageUrl] = useState<string | null>(null);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [roomCoverUploading, setRoomCoverUploading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
   const catDrag = useHorizontalDragScroll();
+  const subFilterDrag = useHorizontalDragScroll();
+  const createSheet = useExpandableSheet({ onClose: () => setCreateOpen(false) });
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     message: string;
@@ -105,8 +300,58 @@ export function CampusGroupsAndOpenChat({
   } | null>(null);
 
   useEffect(() => {
-    if (!practice) setLocalGroups(loadCampusGroups(uni).map((group) => ({ ...group, archived: true, joined: false })));
-  }, [practice, uni]);
+    if (practice) return;
+    const stored = loadCampusGroups(uni);
+    if (isMasterUser) {
+      setLocalGroups(stored.length > 0 ? stored : buildDefaultCampusGroups(uni));
+    } else {
+      setLocalGroups(stored.map((group) => ({ ...group, archived: true, joined: false })));
+    }
+  }, [isMasterUser, practice, uni]);
+
+  const manualRefreshGroups = async () => {
+    if (!remoteUserId) {
+      if (!practice) {
+        const stored = loadCampusGroups(uni);
+        if (isMasterUser) {
+          setLocalGroups(stored.length > 0 ? stored : buildDefaultCampusGroups(uni));
+        } else {
+          setLocalGroups(stored.map((group) => ({ ...group, archived: true, joined: false })));
+        }
+      }
+      return;
+    }
+    const controller = new AbortController();
+    try {
+      const incoming = await fetchCampusGroups(uni, remoteUserId, controller.signal);
+      setRemoteGroups((previous) => {
+        const outsideList = previous.find(
+          (room) => room.id === activeRoomId && !incoming.some((item) => item.id === room.id)
+        );
+        return outsideList ? [...incoming, outsideList] : incoming;
+      });
+      setGroupError(null);
+      if (activeRoomId && incoming.some((r) => r.id === activeRoomId)) {
+        const msgs = await fetchCampusGroupMessages(activeRoomId, remoteUserId, controller.signal);
+        setRemoteMessages({ groupId: activeRoomId, messages: msgs });
+        setChatError(null);
+      }
+    } catch (error) {
+      const msg = campusGroupError(error);
+      setGroupError(msg);
+      onToast?.(msg);
+    } finally {
+      setLoaded(true);
+    }
+  };
+
+  const manualRefreshRef = useRef(manualRefreshGroups);
+  manualRefreshRef.current = manualRefreshGroups;
+
+  useEffect(() => {
+    onRegisterRefresh?.(() => manualRefreshRef.current());
+    return () => onRegisterRefresh?.(null);
+  }, [onRegisterRefresh]);
 
   useEffect(() => {
     if (!remoteUserId) return;
@@ -181,13 +426,38 @@ export function CampusGroupsAndOpenChat({
     if (externalCloseModalsSignal > 0) {
       setCreateOpen(false);
       setActiveRoomId(null);
+      setShowCoverSettings(false);
       setPendingConfirm(null);
     }
   }, [externalCloseModalsSignal]);
 
   useEffect(() => {
+    setShowCoverSettings(false);
+    setShowMannerPicker(false);
+  }, [activeRoomId]);
+
+  useEffect(() => {
     if (!externalOpenRoomId) return;
-    if (!remoteUserId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(externalOpenRoomId)) {
+    const localHit = localGroups.find((g) => g.id === externalOpenRoomId);
+    if (localHit) {
+      setActiveRoomId(localHit.id);
+      onClearExternalRoomId?.();
+      return;
+    }
+    if (!remoteUserId) {
+      const previewHit = buildDefaultCampusGroups(uni).find((g) => g.id === externalOpenRoomId);
+      if (previewHit) {
+        if (isMasterUser) {
+          setLocalGroups((prev) => (prev.some((g) => g.id === previewHit.id) ? prev : [previewHit, ...prev]));
+          setActiveRoomId(previewHit.id);
+        } else {
+          onToast?.('大学アカウントにログインすると関連グループチャットに参加できます');
+        }
+      }
+      onClearExternalRoomId?.();
+      return;
+    }
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(externalOpenRoomId)) {
       onClearExternalRoomId?.();
       return;
     }
@@ -208,21 +478,35 @@ export function CampusGroupsAndOpenChat({
       }
     });
     return () => controller.abort();
-  }, [externalOpenRoomId, onClearExternalRoomId, onToast, remoteUserId, uni]);
+  }, [externalOpenRoomId, isMasterUser, localGroups, onClearExternalRoomId, onToast, remoteUserId, uni]);
 
   useOverlayLock(Boolean(activeRoomId), () => setActiveRoomId(null));
   useOverlayLock(createOpen, () => setCreateOpen(false));
 
-  const persist = setLocalGroups;
+  const persist = (next: CampusGroupRoom[]) => {
+    setLocalGroups(next);
+    if (!practice) {
+      saveCampusGroups(uni, next);
+    }
+  };
   const groups = [...remoteGroups, ...localGroups];
   const selectedRoom = activeRoomId ? groups.find((g) => g.id === activeRoomId) ?? null : null;
   const activeRoom = selectedRoom && remoteMessages?.groupId === selectedRoom.id
     ? { ...selectedRoom, messages: remoteMessages.messages }
     : selectedRoom;
+
+  const activeRoomKey = activeRoom?.id ?? null;
+  const activeRoomMsgCount = activeRoom?.messages.length ?? 0;
+
+  useEffect(() => {
+    if (!activeRoomKey) return;
+    chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+  }, [activeRoomKey, activeRoomMsgCount]);
+
   const filteredGroups =
     catFilter === 'すべて' ? groups : groups.filter((g) => g.category === catFilter);
   const rankedGroups = rankCampusGroupsForStudent(filteredGroups, myFreeSlotLabels, myInterestTags);
-  const canShare = Boolean(onShareGroupCard && remoteUserId);
+  const canShare = Boolean(onShareGroupCard && (remoteUserId || isMasterUser));
 
   const performRemoteAction = async (action: Parameters<typeof updateCampusGroup>[0], groupId: string,
     input: Parameters<typeof updateCampusGroup>[2], onSuccess: () => void) => {
@@ -232,23 +516,99 @@ export function CampusGroupsAndOpenChat({
     setActionError(null);
     try {
       await updateCampusGroup(action, groupId, input);
-      if (action === 'create' || action === 'join') {
-        try {
-          const [room] = await fetchCampusGroups(uni, remoteUserId, undefined, groupId);
-          if (room) setRemoteGroups((previous) => [room, ...previous.filter((item) => item.id !== groupId)]);
-        } catch (error) {
-          setGroupError(campusGroupError(error));
+      try {
+        const [room] = await fetchCampusGroups(uni, remoteUserId, undefined, groupId);
+        if (room) {
+          setRemoteGroups((previous) => {
+            const exists = previous.some((item) => item.id === groupId);
+            if (action === 'create' || !exists) {
+              return [room, ...previous.filter((item) => item.id !== groupId)];
+            }
+            return previous.map((item) => (item.id === groupId ? room : item));
+          });
         }
+        if (action === 'send' || action === 'check_in' || action === 'join') {
+          const controller = new AbortController();
+          const freshMessages = await fetchCampusGroupMessages(groupId, remoteUserId, controller.signal);
+          setRemoteMessages({ groupId, messages: freshMessages });
+          setChatError(null);
+        }
+      } catch (error) {
+        setGroupError(campusGroupError(error));
       }
       onSuccess();
       setRefreshKey((key) => key + 1);
     } catch (error) {
       const message = campusGroupError(error);
       if (action === 'create') setFormError(message);
-      else setActionError(message);
+      else {
+        setActionError(message);
+        onToast?.(message);
+      }
     } finally {
       savingRef.current = false;
       setSaving(false);
+    }
+  };
+
+  const handleSelectCreateCover = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFormError(null);
+    setCoverUploading(true);
+    try {
+      const result = await uploadGroupCoverImage(file, remoteUserId, Boolean(remoteUserId));
+      if (!result.ok) {
+        setFormError(result.error);
+        return;
+      }
+      setNewCoverImageUrl(result.url);
+      onToast?.('代表画像を設定しました');
+    } finally {
+      setCoverUploading(false);
+    }
+  };
+
+  const handleUpdateRoomCover = async (room: CampusGroupRoom, file: File | null) => {
+    if (!room.isHost || isGroupAutoArchived(room)) {
+      onToast?.('代表画像の変更は作成者（ホスト）のみ行えます');
+      return;
+    }
+    setRoomCoverUploading(true);
+    try {
+      let nextCoverUrl = '';
+      if (file) {
+        const uploaded = await uploadGroupCoverImage(file, remoteUserId, Boolean(remoteUserId));
+        if (!uploaded.ok) {
+          setActionError(uploaded.error);
+          onToast?.(uploaded.error);
+          return;
+        }
+        nextCoverUrl = uploaded.url;
+      }
+
+      if (remoteUserId && currentRemoteRoomId === room.id) {
+        await performRemoteAction(
+          'update_cover',
+          room.id,
+          { cover_image_url: nextCoverUrl },
+          () => {
+            setShowCoverSettings(false);
+            onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像をデフォルトに戻しました');
+          }
+        );
+        return;
+      }
+
+      const next = groups.map((g) =>
+        g.id === room.id ? { ...g, coverImageUrl: nextCoverUrl || null } : g
+      );
+      persist(next);
+      setShowCoverSettings(false);
+      onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像をデフォルトに戻しました');
+    } finally {
+      setRoomCoverUploading(false);
     }
   };
 
@@ -332,7 +692,7 @@ export function CampusGroupsAndOpenChat({
                 {
                   id: `sys_${Date.now()}`,
                   senderName: 'システム',
-                  senderMeta: 'オープンチャット',
+                  senderMeta: 'グループチャット',
                   text: `${myName.trim() || 'あなた'}さんが参加しました。学内マナーを守って交流しましょう。`,
                   time: 'たった今',
                 },
@@ -359,7 +719,7 @@ export function CampusGroupsAndOpenChat({
     }
     setPendingConfirm({
       title: `「${room.title}」に参加しますか？`,
-      message: `${room.campusSpot} · ${room.scheduleLabel} のオープンチャットに参加します。`,
+      message: `${room.campusSpot} · ${room.scheduleLabel} のグループチャットに参加します。`,
       confirmLabel: '参加してチャットを開く',
       onConfirm: () => {
         setPendingConfirm(null);
@@ -369,10 +729,10 @@ export function CampusGroupsAndOpenChat({
   };
 
   const requestShareGroupCard = (room: CampusGroupRoom) => {
-    if (!onShareGroupCard || !remoteGroups.some((group) => group.id === room.id)) return;
+    if (!onShareGroupCard || (!isMasterUser && !remoteGroups.some((group) => group.id === room.id))) return;
     setPendingConfirm({
       title: `「${room.title}」を招待共有しますか？`,
-      message: 'この募集・オープンチャットの招待カードを生成して共有できます。',
+      message: 'この募集・グループチャットの招待カードを生成して共有できます。',
       confirmLabel: '共有カードを作る',
       onConfirm: () => {
         setPendingConfirm(null);
@@ -385,7 +745,7 @@ export function CampusGroupsAndOpenChat({
     if (remoteUserId) {
       void performRemoteAction('leave', roomId, undefined, () => {
         setActiveRoomId(null);
-        onToast?.('オープンチャットから退出しました');
+        onToast?.('グループチャットから退出しました');
       });
       return;
     }
@@ -400,7 +760,7 @@ export function CampusGroupsAndOpenChat({
     );
     persist(next);
     setActiveRoomId(null);
-    onToast?.('オープンチャットから退出しました');
+    onToast?.('グループチャットから退出しました');
   };
 
   const handleSendOpenChat = () => {
@@ -459,7 +819,7 @@ export function CampusGroupsAndOpenChat({
       return;
     }
 
-    if (!practice && !remoteUserId) {
+    if (!practice && !remoteUserId && !isMasterUser) {
       setFormError('募集を作成するには大学アカウントでログインしてください。');
       return;
     }
@@ -468,12 +828,13 @@ export function CampusGroupsAndOpenChat({
       setNewTitle('');
       setNewDesc('');
       setNewUnlimited(false);
+      setNewCoverImageUrl(null);
       setActiveRoomId(groupId);
-      onToast?.(newUnlimited ? '定員無制限のオープンチャットを作成しました' : '募集・オープンチャットを作成しました');
+      onToast?.(newUnlimited ? '定員無制限のグループチャットを作成しました' : '募集・グループチャットを作成しました');
     };
     if (remoteUserId) {
       const id = crypto.randomUUID();
-      void performRemoteAction('create', id, {
+      const payload: Record<string, string | number> = {
         category: newCat,
         title: newTitle.trim(),
         description: newDesc.trim(),
@@ -481,7 +842,11 @@ export function CampusGroupsAndOpenChat({
         schedule_label: newSchedule.trim() || '日程相談',
         gender_policy: newPolicy,
         max_members: effectiveMax,
-      }, () => finishCreate(id));
+      };
+      if (newCoverImageUrl) {
+        payload.cover_image_url = newCoverImageUrl;
+      }
+      void performRemoteAction('create', id, payload, () => finishCreate(id));
       return;
     }
 
@@ -501,6 +866,7 @@ export function CampusGroupsAndOpenChat({
           ? Math.max(MIN_MIXED_GENDER_GROUP_MEMBERS, newMaxMembers)
           : newMaxMembers,
       isUnlimited: newUnlimited,
+      coverImageUrl: newCoverImageUrl,
       memberNames: [myDisplayTag],
       hostName: myName.trim() || 'あなた',
       hostTrustTemp: 75,
@@ -512,7 +878,7 @@ export function CampusGroupsAndOpenChat({
           id: `init_${Date.now()}`,
           senderName: myName.trim() || 'あなた',
           senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
-          text: `「${newTitle.trim()}」のオープンチャットを作成しました！気軽にコメントしてください。`,
+          text: `「${newTitle.trim()}」のグループチャットを作成しました！気軽にコメントしてください。`,
           time: 'たった今',
           isMe: true,
         },
@@ -523,205 +889,511 @@ export function CampusGroupsAndOpenChat({
     finishCreate(created.id);
   };
 
+  const isGuestPreview = !practice && !remoteUserId && !isMasterUser;
+  const previewGroups = isGuestPreview
+    ? rankCampusGroupsForStudent(
+        buildDefaultCampusGroups(uni).filter((g) => catFilter === 'すべて' || g.category === catFilter),
+        myFreeSlotLabels,
+        myInterestTags
+      )
+    : [];
+  const baseVisibleGroups = isGuestPreview && rankedGroups.length === 0 ? previewGroups : rankedGroups;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleGroups = baseVisibleGroups.filter(({ group: room, matchedFreeSlots }) => {
+    if (quickFilter === 'joined' && !room.joined) return false;
+    if (quickFilter === 'free_slot' && matchedFreeSlots.length === 0) return false;
+    if (quickFilter === 'open') {
+      const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
+      const isFull = !unlimited && room.memberNames.length >= room.maxMembers && !room.joined;
+      if (isFull || isGroupAutoArchived(room)) return false;
+    }
+    if (!normalizedQuery) return true;
+    const hay = `${room.title} ${room.description} ${room.campusSpot} ${room.scheduleLabel} ${room.category} ${room.hostName}`.toLowerCase();
+    return hay.includes(normalizedQuery);
+  });
+  const joinedRooms = groups.filter((g) => g.joined);
+
   return (
-    <div className="p-4 pt-2 space-y-3">
-      {/* Safety Rule Banner + Create CTA */}
-      <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2.5">
-        <div className="min-w-0">
-          <div className="text-[11.5px] font-bold text-[#111111]">
-            キャンパス募集・オープンチャット
+    <div ref={rootRef} className="bg-[#F5F5F7] min-h-full pb-8">
+      {/* Sticky Scroll-Collapsible Top Bar (Matches Feed Swipe Collapse: Kakao Search + Karrot Underline Tabs + Quick Filter Pills) */}
+      <div
+        className={`sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#EFEFEF] transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
+          toolsHidden ? '-translate-y-full' : ''
+        }`}
+      >
+        {/* Row 1: Search Input + Primary Create CTA */}
+        <div className="px-4 pt-2.5 pb-2 flex items-center gap-2">
+          <div className="flex-1 min-w-0 relative flex items-center">
+            <AppIcon name="search" className="w-3.5 h-3.5 text-[#8E8E93] absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="検索（募集・場所・キーワード）"
+              className="w-full pl-8 pr-7 py-1.5 rounded-full bg-[#F4F4F5] border border-transparent focus:bg-[#FFFFFF] focus:border-[#D4D4D8] text-[11.5px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="検索クリア"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 w-4 h-4 rounded-full bg-[#E4E4E7] text-[#111111] text-[9px] flex items-center justify-center"
+              >
+                ✕
+              </button>
+            )}
           </div>
-          <div className="text-[10px] text-[#71717A] leading-snug mt-0.5">
-            勉強・就活・趣味・空きコマ向けの学内オープンチャット
-          </div>
+          <button
+            type="button"
+            data-tutorial-target="tutorial-koma-create-group"
+            disabled={!practice && !remoteUserId && !isMasterUser}
+            onClick={() => {
+              setFormError(null);
+              setCreateOpen(true);
+            }}
+            className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 shadow-sm smooth-tap"
+          >
+            ＋ 募集を作成
+          </button>
         </div>
-        <button
-          type="button"
-          data-tutorial-target="tutorial-koma-create-group"
-          disabled={!practice && !remoteUserId}
-          onClick={() => {
-            setFormError(null);
-            setCreateOpen(true);
-          }}
-          className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
+
+        {/* Row 2: Karrot-style Editorial Underline Category Tabs (Swipeable) */}
+        <div
+          {...catDrag.handlers}
+          className="px-4 border-b border-[#F4F4F5] flex items-center gap-4 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
         >
-          + 募集を作る
-        </button>
+          {(['すべて', ...CAMPUS_GROUP_CATEGORIES] as const).map((cat) => {
+            const active = catFilter === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCatFilter(cat)}
+                className={`relative py-2 text-[12px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
+                  active
+                    ? 'font-bold text-[#111111]'
+                    : 'font-medium text-[#71717A] hover:text-[#111111]'
+                }`}
+              >
+                {cat}
+                {active && (
+                  <span className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#111111]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Row 3: Kakao × Karrot Compact Sub-Filter Pills */}
+        <div
+          {...subFilterDrag.handlers}
+          className="px-4 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+        >
+          {(
+            [
+              { id: 'all', label: 'おすすめ' },
+              { id: 'open', label: '募集中のみ' },
+              { id: 'free_slot', label: '空きコマ一致' },
+              { id: 'joined', label: `参加中${joinedRooms.length > 0 ? ` (${joinedRooms.length})` : ''}` },
+            ] as const
+          ).map((item) => {
+            const active = quickFilter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setQuickFilter(item.id)}
+                className={`px-3 py-1 rounded-full text-[11px] border whitespace-nowrap shrink-0 transition-colors smooth-tap ${
+                  active
+                    ? 'bg-[#111111] border-[#111111] font-bold text-[#FFFFFF]'
+                    : 'bg-[#FFFFFF] border-[#E4E4E7] font-medium text-[#52525B] hover:border-[#D4D4D8] hover:text-[#111111]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {actionError && !activeRoom && <p role="alert" className="text-xs text-red-700">{actionError}</p>}
+      {/* Status & Error Banners */}
+      {actionError && !activeRoom && <p role="alert" className="px-4 pt-2.5 text-xs text-red-700">{actionError}</p>}
       {groupError ? (
-        <div role="status" className="flex items-center justify-between gap-2 text-xs text-[#52525B]">
+        <div role="status" className="mx-3 mt-3 px-3.5 py-2.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-between gap-2 text-xs text-[#52525B]">
           <p>{groupError}</p>
-          <button type="button" onClick={() => setRefreshKey((key) => key + 1)}>再試行</button>
+          <button type="button" onClick={() => setRefreshKey((key) => key + 1)} className="font-bold text-[#2563EB] underline shrink-0">再試行</button>
         </div>
-      ) : remoteUserId && !loaded ? (
-        <p role="status" className="text-xs text-[#52525B]">募集を読み込んでいます…</p>
-      ) : !practice && !remoteUserId ? (
-        <p className="text-xs text-[#52525B]">大学アカウントにログインすると募集に参加できます。</p>
-      ) : rankedGroups.length === 0 ? (
-        <p className="text-xs text-[#52525B]">募集中のグループはありません。</p>
       ) : null}
 
-      {/* Category Chips (Smooth horizontal swipe & drag scroll) */}
-      <div
-        {...catDrag.handlers}
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 touch-pan-x select-none cursor-grab active:cursor-grabbing"
-      >
-        {(['すべて', ...CAMPUS_GROUP_CATEGORIES] as const).map((cat) => {
-          const active = catFilter === cat;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCatFilter(cat)}
-              className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border shrink-0 smooth-tap ${
-                active
-                  ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                  : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A] hover:text-[#111111]'
-              }`}
-            >
-              {cat}
-            </button>
-          );
-        })}
-      </div>
+      {/* Joined Group Chats Quick Access Strip */}
+      {joinedRooms.length > 0 && !normalizedQuery && quickFilter === 'all' && (
+        <div className="mx-3 mt-3 px-3.5 py-3 rounded-[20px] bg-[#FFFFFF] border border-[#EBEBEF] shadow-sm space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-bold text-[#111111]">参加中のグループチャット</span>
+            <span className="font-num text-[10.5px] font-bold text-[#2563EB]">{joinedRooms.length}件</span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-pan-x">
+            {joinedRooms.map((room) => (
+              <button
+                key={`joined-${room.id}`}
+                type="button"
+                onClick={() => {
+                  void hapticLight();
+                  setActiveRoomId(room.id);
+                }}
+                className="pl-1.5 pr-3 py-1 rounded-full bg-[#F4F4F5] hover:bg-[#EAEAEF] active:scale-[0.98] border border-[#E6E6EA] flex items-center gap-2 shrink-0 max-w-[210px] transition-transform smooth-tap"
+              >
+                <GroupAvatarTile
+                  memberNames={room.memberNames}
+                  category={room.category}
+                  coverImageUrl={room.coverImageUrl}
+                  myName={myName}
+                  myDoodleIdx={myDoodleIdx}
+                  myAvatarUrl={myAvatarUrl}
+                  compact
+                  showBadge={false}
+                />
+                <span className="text-[11.5px] font-semibold text-[#111111] truncate">{room.title}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
-      {/* Group Cards (Free-Slot & Interest-Tag Ranked) */}
-      <div className="space-y-3">
-        {rankedGroups.map(({ group: room, matchedFreeSlots, matchedTags }) => {
-          const lastMsg = room.messages[room.messages.length - 1];
-          const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
-          const isFull = !unlimited && room.memberNames.length >= room.maxMembers && !room.joined;
-          const archived = isGroupAutoArchived(room);
-          return (
-            <article
-              key={room.id}
-              onClick={() => {
-                void hapticLight();
-                handleJoinAndOpen(room);
-              }}
-              className="p-3.5 rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] transition cursor-pointer space-y-2.5 smooth-tap komanavi-list-item"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold">
-                    {room.category}
-                  </span>
-                  {matchedFreeSlots.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#111111]/90 text-[#FFFFFF] text-[9px] font-bold inline-flex items-center gap-1">
-                      <AppIcon name="zap" className="w-2.5 h-2.5" />
-                      <span>空きコマ一致 ({matchedFreeSlots[0]})</span>
-                    </span>
-                  )}
-                  {matchedFreeSlots.length === 0 && matchedTags.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[9px] font-bold">
-                      # {matchedTags[0]}
-                    </span>
-                  )}
-                  {room.joined && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[9.5px] font-bold">
-                      参加中
-                    </span>
-                  )}
+      {/* Main KakaoTalk × Karrot Grouped Section Container */}
+      <div className="mx-3 mt-3 rounded-[22px] bg-[#FFFFFF] border border-[#EBEBEF] shadow-sm overflow-hidden">
+        <div className="px-4 pt-3.5 pb-2.5 border-b border-[#F4F4F5] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h2 className="text-[13px] font-bold text-[#111111] tracking-tight truncate">
+              {catFilter === 'すべて' ? 'グループチャット・募集' : catFilter}
+            </h2>
+            <span className="font-num text-[11.5px] font-bold text-[#2563EB]">
+              {visibleGroups.length}
+            </span>
+          </div>
+          <span className="text-[10.5px] text-[#71717A] truncate">
+            {isGuestPreview ? 'ログイン後に参加可' : '空きコマ・場所順'}
+          </span>
+        </div>
+
+        {remoteUserId && !loaded ? (
+          <div role="status" aria-label="募集を読み込み中" className="divide-y divide-[#F1F1F3]">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="px-4 py-4 flex items-start gap-3 animate-pulse">
+                <div className="w-16 h-16 rounded-[18px] bg-[#F4F4F5] shrink-0" />
+                <div className="flex-1 space-y-2 py-0.5">
+                  <div className="h-3.5 w-3/4 rounded-full bg-[#F4F4F5]" />
+                  <div className="h-3 w-full rounded-full bg-[#F4F4F5]" />
+                  <div className="h-2.5 w-1/2 rounded-full bg-[#F4F4F5]" />
                 </div>
-                <span
-                  className={`font-num text-[10px] font-bold border px-2 py-0.5 rounded-full shrink-0 ${getPastelMannerTempBadgeClass(
-                    room.hostTrustTemp
-                  )}`}
+              </div>
+            ))}
+          </div>
+        ) : visibleGroups.length === 0 ? (
+          <div className="px-6 py-12 text-center space-y-2">
+            <div className="w-11 h-11 rounded-2xl bg-[#F4F4F5] mx-auto flex items-center justify-center text-[#71717A]">
+              <AppIcon name="users" className="w-5 h-5" />
+            </div>
+            <div className="text-[13px] font-bold text-[#111111]">該当するグループチャットがありません</div>
+            <p className="text-[11px] text-[#71717A] leading-relaxed">
+              検索やフィルターを変えるか、右上の「＋ 募集を作成」から新しく立ち上げられます。
+            </p>
+            {(normalizedQuery || quickFilter !== 'all' || catFilter !== 'すべて') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setQuickFilter('all');
+                  setCatFilter('すべて');
+                }}
+                className="mt-1 py-1 text-[11.5px] font-bold text-[#2563EB] hover:underline smooth-tap"
+              >
+                フィルターをリセット
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="divide-y divide-[#F1F1F3]">
+            {visibleGroups.map(({ group: room, matchedFreeSlots, matchedTags }) => {
+              const isPreviewRow = isGuestPreview && rankedGroups.length === 0;
+              const lastMsg = room.messages[room.messages.length - 1];
+              const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
+              const isFull = !unlimited && room.memberNames.length >= room.maxMembers && !room.joined;
+              const archived = isGroupAutoArchived(room);
+              const lastMsgAv =
+                lastMsg && lastMsg.senderName !== 'システム' && lastMsg.senderName !== '安全チェックイン'
+                  ? resolveCampusMemberAvatar(
+                      lastMsg.senderName,
+                      myName,
+                      myDoodleIdx,
+                      lastMsg.isMe ? myAvatarUrl : null
+                    )
+                  : null;
+              return (
+                <article
+                  key={room.id}
+                  onClick={() => {
+                    void hapticLight();
+                    if (isPreviewRow) {
+                      onToast?.('大学アカウントにログインすると募集に参加できます');
+                      return;
+                    }
+                    handleJoinAndOpen(room);
+                  }}
+                  className="px-4 py-4 bg-[#FFFFFF] hover:bg-[#FAFAFA] active:scale-[0.992] transition-colors cursor-pointer space-y-2.5 smooth-tap komanavi-list-item"
                 >
-                  活性度 {normalizeActivityScore(room.hostTrustTemp)}
-                </span>
-              </div>
+                  {/* Signature Row: Left Cover/Collage Thumbnail + Dense Scannable Info */}
+                  <div className="flex items-start gap-3">
+                    <div className="flex flex-col items-start gap-1.5 shrink-0">
+                      <GroupAvatarTile
+                        memberNames={room.memberNames}
+                        category={room.category}
+                        coverImageUrl={room.coverImageUrl}
+                        myName={myName}
+                        myDoodleIdx={myDoodleIdx}
+                        myAvatarUrl={myAvatarUrl}
+                      />
+                    </div>
 
-              <div>
-                <h3 className="text-[13.5px] font-bold text-[#111111] leading-snug">{room.title}</h3>
-                <p className="text-[11px] text-[#52525B] leading-relaxed mt-1 line-clamp-2">
-                  {room.description}
-                </p>
-              </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-[14px] font-bold text-[#111111] leading-snug line-clamp-1">
+                          {room.title}
+                        </h3>
+                        {room.joined ? (
+                          <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0">
+                            参加中
+                          </span>
+                        ) : isFull ? (
+                          <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#71717A] text-[10px] font-semibold shrink-0">
+                            満員
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-[#2563EB] shrink-0">
+                            募集中
+                          </span>
+                        )}
+                      </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[#71717A]">
-                <span className="inline-flex items-center gap-1">
-                  <AppIcon name="pin" className="w-3 h-3" />
-                  <span>{room.campusSpot}</span>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <AppIcon name="clock" className="w-3 h-3" />
-                  <span>{room.scheduleLabel}</span>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <AppIcon name="folder" className="w-3 h-3" />
-                  <span>{formatArchiveStatus(room)}</span>
-                </span>
-              </div>
+                      <p className="text-[12px] text-[#52525B] leading-snug line-clamp-1 mt-0.5">
+                        {room.description}
+                      </p>
 
-              {lastMsg && (
-                <div className="px-2.5 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#52525B] truncate">
-                  <span className="font-bold text-[#111111]">{lastMsg.senderName}: </span>
-                  {lastMsg.text}
-                </div>
-              )}
+                      {/* Karrot-style Compact Single-Line Meta Row */}
+                      <div className="mt-1.5 flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] text-[#71717A]">
+                        <span className="inline-flex items-center gap-0.5 min-w-0 max-w-[165px]">
+                          <AppIcon name="pin" className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{room.campusSpot}</span>
+                        </span>
+                        <span className="text-[#D4D4D8]">·</span>
+                        <span className="font-num font-semibold text-[#52525B] inline-flex items-center gap-0.5 shrink-0">
+                          <AppIcon name="users" className="w-3 h-3 text-[#71717A]" />
+                          <span>
+                            {unlimited
+                              ? `${room.memberNames.length}名`
+                              : `${room.memberNames.length}/${room.maxMembers}名`}
+                          </span>
+                        </span>
+                        <span className="text-[#D4D4D8]">·</span>
+                        <span
+                          className={`font-num text-[10.5px] font-semibold shrink-0 ${getPastelMannerTempBadgeClass(
+                            room.hostTrustTemp
+                          )} border-0 bg-transparent px-0 py-0`}
+                        >
+                          活性度 {normalizeActivityScore(room.hostTrustTemp)}
+                        </span>
+                      </div>
 
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <div className="font-num text-[10.5px] font-bold text-[#111111]">
-                  {unlimited
-                    ? `参加メンバー ${room.memberNames.length}名（無制限）`
-                    : `参加メンバー ${room.memberNames.length} / ${room.maxMembers}名`}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {canShare && remoteGroups.some((group) => group.id === room.id) && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        requestShareGroupCard(room);
-                      }}
-                      className="px-2.5 py-1.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10px] font-bold text-[#111111]"
-                    >
-                      招待共有
-                    </button>
+                      {(matchedFreeSlots.length > 0 || matchedTags.length > 0) && (
+                        <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                          {matchedFreeSlots.length > 0 && (
+                            <span className="text-[#2563EB] text-[11px] font-bold inline-flex items-center gap-1">
+                              <AppIcon name="zap" className="w-3 h-3" />
+                              <span>空き {matchedFreeSlots[0]} 一致</span>
+                            </span>
+                          )}
+                          {matchedFreeSlots.length === 0 && matchedTags.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#52525B] text-[10px] font-semibold">
+                              #{matchedTags[0]}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Participant Small Avatars Row Below Cover/Thumbnail (Max 5 + '...' when 6+) */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ParticipantAvatarStrip
+                        memberNames={room.memberNames}
+                        myName={myName}
+                        myDoodleIdx={myDoodleIdx}
+                        myAvatarUrl={myAvatarUrl}
+                      />
+                      <span className="font-num text-[10.5px] font-medium text-[#71717A] truncate">
+                        {unlimited
+                          ? `${room.memberNames.length}名参加中`
+                          : `参加者 ${room.memberNames.length}/${room.maxMembers}名`}
+                      </span>
+                    </div>
+                    <span className="text-[10.5px] font-medium text-[#71717A] shrink-0">
+                      {formatArchiveStatus(room)}
+                    </span>
+                  </div>
+
+                  {/* Live Last-Message Preview Strip with Real Avatar */}
+                  {lastMsg && (
+                    <div className="px-3 py-1.5 rounded-xl bg-[#F4F5F7] text-[11.5px] text-[#3F3F46] flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {lastMsgAv ? (
+                          <UserAvatar
+                            doodleIdx={lastMsgAv.doodleIdx}
+                            customPhotoUrl={lastMsgAv.photoUrl}
+                            sizeClass="w-5 h-5"
+                          />
+                        ) : (
+                          <span className="w-5 h-5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center shrink-0">
+                            <AppIcon name="message" className="w-3 h-3 text-[#71717A]" />
+                          </span>
+                        )}
+                        <span className="truncate">
+                          <strong className="font-semibold text-[#111111]">{lastMsg.senderName} </strong>
+                          {lastMsg.text}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-num text-[10px] shrink-0 ${
+                          lastMsg.time === 'たった今' ? 'text-[#2563EB] font-bold' : 'text-[#71717A]'
+                        }`}
+                      >
+                        {lastMsg.time}
+                      </span>
+                    </div>
                   )}
-                  <span
-                    className={`px-3 py-1.5 rounded-full text-[10.5px] font-bold ${
-                      archived
-                        ? 'bg-[#F4F4F5] text-[#71717A]'
-                        : room.joined
-                          ? 'bg-[#111111] text-[#FFFFFF]'
-                          : isFull
+
+                  {/* Footer: Schedule + Crisp Action CTA */}
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="flex items-center gap-1.5 min-w-0 text-[10.5px] text-[#71717A]">
+                      <AppIcon name="clock" className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{room.scheduleLabel}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {canShare && remoteGroups.some((group) => group.id === room.id) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            requestShareGroupCard(room);
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[10.5px] font-semibold text-[#52525B] hover:text-[#111111]"
+                        >
+                          招待共有
+                        </button>
+                      )}
+                      <span
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-0.5 ${
+                          isFull
                             ? 'bg-[#F4F4F5] text-[#A1A1AA]'
-                            : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]'
-                    }`}
-                  >
-                    {archived ? 'アーカイブ閲覧 ›' : room.joined ? 'チャットを開く ›' : isFull ? '満員' : '参加して話す ›'}
-                  </span>
-                </div>
-              </div>
-            </article>
-          );
-        })}
+                            : room.joined
+                              ? 'bg-[#111111] text-[#FFFFFF]'
+                              : 'bg-[#F4F4F5] text-[#111111] hover:bg-[#E4E4E7]'
+                        }`}
+                      >
+                        <span>
+                          {isPreviewRow
+                            ? 'ログイン'
+                            : archived
+                              ? 'アーカイブ'
+                              : room.joined
+                                ? 'トークを開く'
+                                : isFull
+                                  ? '満員'
+                                  : '参加する'}
+                        </span>
+                        {!isFull && <AppIcon name="chevronRight" className="w-3 h-3" />}
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Create Group Modal (Strict 3+ rule for mixed-gender) */}
       {createOpen && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={createSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setCreateOpen(false)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
-            <div className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
-              <div className="px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
-                <div>
-                  <h3 className="text-[14.5px] font-bold text-[#111111]">募集・オープンチャットを作成</h3>
-                  <p className="text-[10px] text-[#71717A]">テーマと集合場所を設定して学内メンバーを募集します</p>
+            <div
+              ref={createSheet.sheetRef}
+              {...createSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(createSheet.isFullscreen, createSheet.hasSheetInteracted, 'max-h-[88dvh]')}
+            >
+              <div
+                ref={createSheet.headerDragZoneRef}
+                {...createSheet.headerHandlers}
+                className="px-4 pt-2.5 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={createSheet.grabberProps} isFullscreen={createSheet.isFullscreen} />
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-[14.5px] font-bold text-[#111111]">募集・グループチャットを作成</h3>
+                    <p className="text-[10px] text-[#71717A]">テーマと集合場所を設定して学内メンバーを募集します</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(false)}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                  >
+                    ✕
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(false)}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
-                >
-                  ✕
-                </button>
               </div>
-              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
+              <div ref={createSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
+                {/* Cover Image Picker (Fallback: Participant Avatar Collage) */}
+                <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center gap-3">
+                  <GroupAvatarTile
+                    memberNames={[myDisplayTag]}
+                    category={newCat}
+                    coverImageUrl={newCoverImageUrl}
+                    myName={myName}
+                    myDoodleIdx={myDoodleIdx}
+                    myAvatarUrl={myAvatarUrl}
+                  />
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="text-[11.5px] font-bold text-[#111111]">グループ代表画像</div>
+                    <p className="text-[10.5px] text-[#71717A] leading-snug">
+                      未設定の場合は参加者のプロフィール写真組み合わせが自動表示されます。
+                    </p>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <label className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-[11px] font-bold text-[#111111] cursor-pointer inline-flex items-center gap-1 smooth-tap">
+                        <AppIcon name="camera" className="w-3 h-3" />
+                        <span>{coverUploading ? 'アップロード中...' : newCoverImageUrl ? '画像を変更' : '画像を設定'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={coverUploading}
+                          onChange={(e) => void handleSelectCreateCover(e)}
+                          className="hidden"
+                        />
+                      </label>
+                      {newCoverImageUrl && (
+                        <button
+                          type="button"
+                          disabled={coverUploading}
+                          onClick={() => setNewCoverImageUrl(null)}
+                          className="px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[11px] font-semibold text-[#52525B] hover:text-[#111111]"
+                        >
+                          削除
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-[#111111]">カテゴリー</label>
                   <div className="flex flex-wrap gap-1.5">
@@ -881,10 +1553,10 @@ export function CampusGroupsAndOpenChat({
                 <button
                   type="button"
                   onClick={handleCreateGroup}
-                  disabled={saving}
-                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                  disabled={saving || coverUploading}
+                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold disabled:opacity-45 smooth-tap"
                 >
-                  {saving ? '保存中…' : practice ? '練習用チャットを作成' : 'オープンチャットを公開する'}
+                  {saving ? '保存中…' : coverUploading ? '画像をアップロード中…' : practice ? '練習用チャットを作成' : 'グループチャットを公開する'}
                 </button>
               </div>
             </div>
@@ -892,27 +1564,45 @@ export function CampusGroupsAndOpenChat({
         </ModalPortal>
       )}
 
-      {/* Open Chat Room Modal */}
+      {/* Group Chat Room Modal */}
       {activeRoom && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 bg-[#FFFFFF] flex flex-col">
-            <div className="px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
+          <div className="absolute inset-0 z-50 bg-[#FFFFFF] flex flex-col anim-slide">
+            <div className="px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0 bg-[#FFFFFF]">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
+                  aria-label="一覧に戻る"
                   onClick={() => setActiveRoomId(null)}
-                  className="w-8 h-8 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[14px] font-bold shrink-0"
+                  className="w-8 h-8 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 smooth-tap"
                 >
-                  ‹
+                  <AppIcon name="chevronLeft" className="w-4 h-4" />
                 </button>
+                <GroupAvatarTile
+                  memberNames={activeRoom.memberNames}
+                  category={activeRoom.category}
+                  coverImageUrl={activeRoom.coverImageUrl}
+                  myName={myName}
+                  myDoodleIdx={myDoodleIdx}
+                  myAvatarUrl={myAvatarUrl}
+                  compact
+                  showBadge={false}
+                />
                 <div className="min-w-0">
-                  <div className="text-[13px] font-bold text-[#111111] truncate">{activeRoom.title}</div>
-                  <div className="text-[10px] text-[#71717A] truncate">
-                    {activeRoom.category} ·{' '}
-                    {activeRoom.isUnlimited || activeRoom.maxMembers === 0
-                      ? `${activeRoom.memberNames.length}名（無制限）`
-                      : `${activeRoom.memberNames.length}/${activeRoom.maxMembers}名`}{' '}
-                    · {activeRoom.campusSpot}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-bold text-[#111111] truncate">{activeRoom.title}</span>
+                    <span className="font-num text-[11.5px] font-bold text-[#2563EB] shrink-0">
+                      {activeRoom.isUnlimited || activeRoom.maxMembers === 0
+                        ? `${activeRoom.memberNames.length}名`
+                        : `${activeRoom.memberNames.length}/${activeRoom.maxMembers}名`}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#71717A] truncate flex items-center gap-1.5 mt-0.5">
+                    <span>{activeRoom.category}</span>
+                    <span>·</span>
+                    <span>{activeRoom.campusSpot}</span>
+                    <span>·</span>
+                    <span>{activeRoom.scheduleLabel}</span>
                   </div>
                 </div>
               </div>
@@ -921,7 +1611,7 @@ export function CampusGroupsAndOpenChat({
                 disabled={saving}
                 onClick={() =>
                   setPendingConfirm({
-                    title: 'オープンチャットから退出しますか？',
+                    title: 'グループチャットから退出しますか？',
                     message: `「${activeRoom.title}」のメンバー一覧から抜けます。後から再参加も可能です。`,
                     confirmLabel: '退出する',
                     danger: true,
@@ -931,36 +1621,42 @@ export function CampusGroupsAndOpenChat({
                     },
                   })
                 }
-                className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10px] font-bold text-[#71717A] shrink-0"
+                className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#71717A] hover:text-[#111111] shrink-0"
               >
                 退出
               </button>}
             </div>
 
-            <div className="px-4 py-2 bg-[#FAFAFA] border-b border-[#E4E4E7] space-y-1.5 shrink-0">
+            {/* Pinned Group Notice & Participant Real Avatars Strip */}
+            <div className="px-4 py-2.5 bg-[#FAFAFA] border-b border-[#E4E4E7] space-y-2 shrink-0">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <span
-                  className={`font-num px-2 py-0.5 rounded-full border text-[9.5px] font-bold shrink-0 ${getPastelMannerTempBadgeClass(
+                  className={`font-num px-2.5 py-1 rounded-full border text-[11px] font-bold shrink-0 ${getPastelMannerTempBadgeClass(
                     activeRoom.hostTrustTemp
                   )}`}
                 >
-                  アクティブ度 {normalizeActivityScore(activeRoom.hostTrustTemp)}/100
+                  活性度 {normalizeActivityScore(activeRoom.hostTrustTemp)}/100
                 </span>
-                <span className="text-[10px] font-medium text-[#111111] shrink-0">
-                  {formatArchiveStatus(activeRoom)}
+                <span className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 inline-flex items-center gap-1">
+                  <AppIcon name="zap" className="w-3 h-3" />
+                  <span>{myFreeSlotLabels[0] || activeRoom.scheduleLabel}</span>
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold shrink-0 inline-flex items-center gap-1">
-                  <AppIcon name="zap" className="w-2.5 h-2.5" />
-                  <span>共通空きコマ目安: {myFreeSlotLabels[0] || activeRoom.scheduleLabel}</span>
-                </span>
-                {activeRoom.memberNames.map((m, index) => (
-                  <span
-                    key={`${m}-${index}`}
-                    className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] text-[#52525B] shrink-0"
-                  >
-                    {m}
-                  </span>
-                ))}
+                {activeRoom.memberNames.map((m, index) => {
+                  const av = resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl);
+                  return (
+                    <span
+                      key={`${m}-${index}`}
+                      className="pl-1 pr-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-medium text-[#111111] shrink-0 inline-flex items-center gap-1.5"
+                    >
+                      <UserAvatar
+                        doodleIdx={av.doodleIdx}
+                        customPhotoUrl={av.photoUrl}
+                        sizeClass="w-5 h-5"
+                      />
+                      <span>{m}</span>
+                    </span>
+                  );
+                })}
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <button
@@ -977,20 +1673,20 @@ export function CampusGroupsAndOpenChat({
                       },
                     })
                   }
-                  className={`px-2.5 py-1 rounded-full text-[9.5px] font-bold border inline-flex items-center gap-1 smooth-tap ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border inline-flex items-center gap-1 smooth-tap ${
                     activeRoom.safetyCheckedIn
                       ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
                       : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
                   }`}
                 >
                   <AppIcon name={activeRoom.safetyCheckedIn ? 'check' : 'shield'} className="w-3 h-3" />
-                  <span>{activeRoom.safetyCheckedIn ? '安全チェックイン済' : '安全チェックイン（無事合流）'}</span>
+                  <span>{activeRoom.safetyCheckedIn ? 'チェックイン済' : '安全チェックイン'}</span>
                 </button>
                 <button
                   type="button"
                   disabled={saving || !activeRoom.joined || activeRoom.isHost || Boolean(activeRoom.ratedByMe)}
                   onClick={() => setShowMannerPicker((v) => !v)}
-                  className={`px-2.5 py-1 rounded-full text-[9.5px] font-bold border inline-flex items-center gap-1 smooth-tap ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border inline-flex items-center gap-1 smooth-tap ${
                     activeRoom.ratedByMe
                       ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'
                       : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
@@ -999,20 +1695,80 @@ export function CampusGroupsAndOpenChat({
                   <AppIcon name="temp" className="w-3 h-3" />
                   <span>
                     {activeRoom.ratedByMe
-                      ? `活性度評価済 (${normalizeActivityScore(activeRoom.hostTrustTemp)}/100)`
-                      : `アクティブ度を評価 (${normalizeActivityScore(activeRoom.hostTrustTemp)}/100)`}
+                      ? `評価済 (${normalizeActivityScore(activeRoom.hostTrustTemp)})`
+                      : '活性度を評価'}
                   </span>
                 </button>
+                {activeRoom.isHost && !isGroupAutoArchived(activeRoom) && (
+                  <button
+                    type="button"
+                    disabled={saving || roomCoverUploading}
+                    onClick={() => setShowCoverSettings((v) => !v)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border inline-flex items-center gap-1 smooth-tap ${
+                      showCoverSettings
+                        ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                    }`}
+                  >
+                    <AppIcon name="camera" className="w-3 h-3" />
+                    <span>代表画像</span>
+                  </button>
+                )}
                 {canShare && currentRemoteRoomId && (
                   <button
                     type="button"
                     onClick={() => requestShareGroupCard(activeRoom)}
-                    className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold ml-auto"
+                    className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold ml-auto"
                   >
-                    招待カード共有
+                    招待共有
                   </button>
                 )}
               </div>
+              {showCoverSettings && activeRoom.isHost && (
+                <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2.5 anim-fade">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <GroupAvatarTile
+                      memberNames={activeRoom.memberNames}
+                      category={activeRoom.category}
+                      coverImageUrl={activeRoom.coverImageUrl}
+                      myName={myName}
+                      myDoodleIdx={myDoodleIdx}
+                      myAvatarUrl={myAvatarUrl}
+                      compact
+                      showBadge={false}
+                    />
+                    <span className="text-[11px] text-[#52525B] truncate">
+                      {activeRoom.coverImageUrl ? '代表画像を設定中' : 'デフォルト（参加者アバター）'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <label className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold cursor-pointer smooth-tap">
+                      {roomCoverUploading ? '保存中...' : activeRoom.coverImageUrl ? '変更' : 'アップロード'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={roomCoverUploading || saving}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] ?? null;
+                          e.target.value = '';
+                          if (f) void handleUpdateRoomCover(activeRoom, f);
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                    {activeRoom.coverImageUrl && (
+                      <button
+                        type="button"
+                        disabled={roomCoverUploading || saving}
+                        onClick={() => void handleUpdateRoomCover(activeRoom, null)}
+                        className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B] hover:text-[#111111]"
+                      >
+                        解除
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
               {showMannerPicker && !activeRoom.ratedByMe && (
                 <div className="pt-1.5 border-t border-[#E4E4E7] flex flex-wrap gap-1.5 anim-fade">
                   {MANNER_FEEDBACK_OPTIONS.map((opt) => (
@@ -1020,7 +1776,7 @@ export function CampusGroupsAndOpenChat({
                       key={opt.id}
                       type="button"
                       onClick={() => handleRateManner(activeRoom.id, opt.id)}
-                      className={`px-2.5 py-1 rounded-full text-[9.5px] font-semibold border ${
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
                         opt.positive
                           ? 'bg-[#FFFFFF] border-[#111111] text-[#111111]'
                           : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B]'
@@ -1033,41 +1789,91 @@ export function CampusGroupsAndOpenChat({
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5 bg-[#FFFFFF]">
-              {activeRoom.messages.map((msg) => (
-                <div key={msg.id} className={`flex flex-col ${msg.isMe ? 'items-end' : 'items-start'}`}>
-                  {!msg.isMe && (
-                    <span className="text-[9.5px] text-[#71717A] mb-0.5 px-1">
-                      {msg.senderName} · {msg.senderMeta}
-                    </span>
-                  )}
-                  <div
-                    className={`max-w-[82%] px-3.5 py-2 rounded-2xl text-[12px] leading-relaxed ${
-                      msg.isMe
-                        ? 'bg-[#111111] text-[#FFFFFF] rounded-br-sm'
-                        : 'bg-[#F4F4F5] text-[#111111] rounded-bl-sm'
-                    }`}
-                  >
-                    {msg.text}
+            {/* KakaoTalk-style Message Canvas with Real User Avatars */}
+            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5 bg-[#EFF1F5]">
+              <div className="flex justify-center">
+                <span className="px-3 py-1 rounded-full bg-[#111111]/[0.07] text-[10.5px] font-semibold text-[#52525B]">
+                  グループチャット · {activeRoom.scheduleLabel}
+                </span>
+              </div>
+              {activeRoom.messages.map((msg) => {
+                const isSystemNotice = msg.senderName === 'システム' || msg.senderName === '安全チェックイン';
+                if (isSystemNotice) {
+                  return (
+                    <div key={msg.id} className="flex justify-center">
+                      <div className="max-w-[90%] px-3.5 py-1.5 rounded-full bg-[#111111]/[0.08] text-[11px] font-medium text-[#3F3F46] text-center">
+                        {msg.text}
+                      </div>
+                    </div>
+                  );
+                }
+                const msgAv = resolveCampusMemberAvatar(
+                  msg.senderName,
+                  myName,
+                  myDoodleIdx,
+                  msg.isMe ? myAvatarUrl : null
+                );
+                if (msg.isMe) {
+                  return (
+                    <div key={msg.id} className="flex flex-col items-end">
+                      <div className="flex items-end gap-1.5 max-w-[82%] flex-row-reverse">
+                        <div className="px-3.5 py-2.5 rounded-2xl rounded-tr-[4px] bg-[#111111] text-[#FFFFFF] text-[13px] leading-relaxed shadow-sm">
+                          {msg.text}
+                        </div>
+                        <span className="font-num text-[10px] text-[#71717A] shrink-0 pb-0.5">{msg.time}</span>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={msg.id} className="flex items-start gap-2.5">
+                    <UserAvatar
+                      doodleIdx={msgAv.doodleIdx}
+                      customPhotoUrl={msgAv.photoUrl}
+                      sizeClass="w-8 h-8 mt-0.5"
+                    />
+                    <div className="flex-1 min-w-0 flex flex-col items-start">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <span className="text-[11.5px] font-bold text-[#111111]">{msg.senderName}</span>
+                        {msg.senderMeta && (
+                          <span className="text-[10.5px] text-[#71717A]">{msg.senderMeta}</span>
+                        )}
+                      </div>
+                      <div className="flex items-end gap-1.5 max-w-[88%]">
+                        <div className="px-3.5 py-2.5 rounded-2xl rounded-tl-[4px] bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[13px] leading-relaxed shadow-sm">
+                          {msg.text}
+                        </div>
+                        <span className="font-num text-[10px] text-[#71717A] shrink-0 pb-0.5">{msg.time}</span>
+                      </div>
+                    </div>
                   </div>
-                  <span className="font-num text-[9px] text-[#A1A1AA] mt-0.5 px-1">{msg.time}</span>
-                </div>
-              ))}
+                );
+              })}
+              <div ref={chatEndRef} />
             </div>
 
-            <div className="p-3 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
-              {(actionError || chatError) && currentRemoteRoomId && <p role="status" className="text-[10px] text-[#52525B]">{actionError || chatError}</p>}
+            <div className="p-3 border-t border-[#E4E4E7] bg-[#FFFFFF] space-y-2 shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+              {(actionError || chatError) && currentRemoteRoomId && (
+                <p role="status" className="text-[11px] font-medium text-[#52525B] px-1">
+                  {actionError || chatError}
+                </p>
+              )}
               {isGroupAutoArchived(activeRoom) ? (
-                <div className="w-full py-2 text-center text-[11px] font-semibold text-[#71717A] bg-[#FAFAFA] rounded-full border border-[#E4E4E7]">
+                <div className="w-full py-2 text-center text-xs font-semibold text-[#71717A] bg-[#FAFAFA] rounded-full border border-[#E4E4E7]">
                   {currentRemoteRoomId ? 'アーカイブ済み（閲覧専用）' : 'この端末に保存されたチャット（閲覧専用）'}
                 </div>
               ) : !activeRoom.joined ? (
                 <button type="button" disabled={saving} onClick={() => handleJoinAndOpen(activeRoom)}
-                  className="w-full py-2 rounded-full bg-[#111111] text-white text-xs font-bold">
+                  className="w-full py-2.5 rounded-full bg-[#111111] text-white text-xs font-bold shadow-sm">
                   参加してチャットを開く
                 </button>
               ) : (
-                <>
+                <div className="flex items-center gap-2">
+                  <UserAvatar
+                    doodleIdx={myDoodleIdx}
+                    customPhotoUrl={myAvatarUrl}
+                    sizeClass="w-8 h-8"
+                  />
                   <input
                     type="text"
                     value={chatDraft}
@@ -1078,18 +1884,18 @@ export function CampusGroupsAndOpenChat({
                         handleSendOpenChat();
                       }
                     }}
-                    placeholder="オープンチャットにメッセージ..."
-                    className="flex-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] px-3.5 py-2 text-[12px] focus:bg-[#FFFFFF] focus:border-[#111111] outline-none"
+                    placeholder="メッセージを入力..."
+                    className="flex-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] px-4 py-2 text-xs text-[#111111] focus:bg-[#FFFFFF] focus:border-[#111111] outline-none"
                   />
                   <button
                     type="button"
                     onClick={handleSendOpenChat}
                     disabled={saving || !chatDraft.trim()}
-                    className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
+                    className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-xs font-bold shrink-0 disabled:opacity-40 smooth-tap"
                   >
                     送信
                   </button>
-                </>
+                </div>
               )}
             </div>
           </div>

@@ -1075,7 +1075,7 @@ function VisualEditorOverlay() {
             pointerEvents: 'auto',
             zIndex: 2147483010,
           }}
-          className="bg-[#18181B]/96 text-[#F4F4F5] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          className="bg-[#18181B]/95 text-[#F4F4F5] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Panel Header */}
           <div className="px-3.5 py-2.5 border-b border-[#27272A] bg-[#09090B]/70 flex items-center justify-between gap-2 shrink-0">

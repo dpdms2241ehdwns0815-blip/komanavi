@@ -2,13 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import {
   summarizeCourseReviewsFiveAxes,
   type ReviewFiveCriteriaSummaryItem,
 } from '@/lib/reviewGuard';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet, useSwipeToClose } from '@/lib/useSwipeToClose';
 import type { ByokAiProvider, CourseUserReview } from '@/types/komanavi';
 
 interface StarRatingPickerModalProps {
@@ -136,7 +136,7 @@ export function AllCourseReviewsModal({
   onClose,
 }: AllCourseReviewsModalProps) {
   useOverlayLock(open, onClose);
-  const swipe = useSwipeToClose({ onClose });
+  const swipe = useExpandableSheet({ onClose });
   const [summaryItems, setSummaryItems] = useState<ReviewFiveCriteriaSummaryItem[]>([]);
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -165,15 +165,19 @@ export function AllCourseReviewsModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-[65] flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className="absolute inset-0 z-[65] flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] h-[90dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
+          {...swipe.bodyHandlers}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh] sm:h-[780px]')}
         >
-          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+          <div
+            ref={swipe.headerDragZoneRef}
+            {...swipe.headerHandlers}
+            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[15px] font-bold text-[#111111] truncate">

@@ -3,8 +3,8 @@
 import React from 'react';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { FootprintSvg, StarConnectSvg } from '@/components/koma/komaShared';
-import { ModalPortal } from '@/components/ModalPortal';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import type { KomaProfile } from '@/types/komanavi';
 
 interface KomaAsiatoModalProps {
@@ -30,22 +30,23 @@ export function KomaAsiatoModal({
   onRequestLike,
   onClose,
 }: KomaAsiatoModalProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const sheet = useExpandableSheet({ onClose });
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div ref={sheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
-          ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] h-[82dvh] sm:h-[700px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up overflow-hidden"
+          ref={sheet.sheetRef}
+          {...sheet.bodyHandlers}
+          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[82dvh] sm:h-[700px]')}
         >
           <div
-            {...swipe.handleHandlers}
-            className="pt-2.5 pb-3 px-4 border-b border-[#FDE68A] bg-[#FEFCE8] komanavi-pastel-yellow shrink-0 cursor-grab"
+            ref={sheet.headerDragZoneRef}
+            {...sheet.headerHandlers}
+            className="pt-2.5 pb-3 px-4 border-b border-[#FDE68A] bg-[#FEFCE8] komanavi-pastel-yellow shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
-            <div className="w-9 h-1 bg-[#FDE047] rounded-full mx-auto mb-2.5" />
+            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <FootprintSvg className="w-4 h-4 text-[#A16207]" />
@@ -111,7 +112,7 @@ export function KomaAsiatoModal({
             </div>
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-2.5">
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-2.5">
             {profiles.length === 0 ? (
               <div className="py-12 text-center text-[12px] text-[#71717A]">まだ閲覧履歴はありません</div>
             ) : (
@@ -177,7 +178,7 @@ export function KomaReceivedLikesModal({
   onDeclineLike,
   onClose,
 }: KomaReceivedLikesModalProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const sheet = useExpandableSheet({ onClose });
   const receivedSuper = profiles.filter(
     (p) => p.receivedLike === 'super' || (p.receivedMessage && p.receivedMessage.trim().length > 0)
   );
@@ -195,27 +196,34 @@ export function KomaReceivedLikesModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div ref={sheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
-          ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] h-[80dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
+          ref={sheet.sheetRef}
+          {...sheet.bodyHandlers}
+          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[80dvh] sm:h-[700px]')}
         >
-          <div {...swipe.handleHandlers} className="pt-2.5 pb-3 px-4 border-b border-[#E4E4E7] flex items-center justify-between shrink-0 cursor-grab">
-            <div>
-              <h3 className="text-[15px] font-bold text-[#111111]">届いたつながりリクエスト</h3>
-              <p className="text-[10.5px] text-[#71717A]">メッセージ付き優先リクエストを最上部に表示</p>
+          <div
+            ref={sheet.headerDragZoneRef}
+            {...sheet.headerHandlers}
+            className="pt-2.5 pb-3 px-4 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[15px] font-bold text-[#111111]">届いたつながりリクエスト</h3>
+                <p className="text-[10.5px] text-[#71717A]">メッセージ付き優先リクエストを最上部に表示</p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+              >
+                ✕
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
-            >
-              ✕
-            </button>
           </div>
-          <div ref={swipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+          <div ref={sheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
             <div className="space-y-2">
               <div className="text-[11px] font-bold text-[#111111] flex items-center gap-1.5">
                 <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px]">優先リクエスト</span>

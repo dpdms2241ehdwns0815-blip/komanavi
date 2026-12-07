@@ -73,6 +73,7 @@ interface RichChatThreadViewProps {
   onOpenPartnerProfile?: () => void;
   onSendMessage: (msg: Omit<UnifiedChatMessage, 'id' | 'time'>) => void;
   onUpdateMessage?: (msgId: string, patch: Partial<UnifiedChatMessage>) => void;
+  onApplyNoticeToTimetable?: (noticeText: string) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -1067,6 +1068,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       </div>
                     );
                   }
+                  const isScheduleNotice =
+                    Boolean(props.onApplyNoticeToTimetable) &&
+                    !isMe &&
+                    (m.text.includes('休講') || m.text.includes('補講') || m.text.includes('教室変更'));
                   return (
                     <div
                       className={`px-3.5 py-2.5 rounded-2xl text-[12.5px] leading-relaxed whitespace-pre-wrap ${
@@ -1075,7 +1080,20 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           : 'rounded-bl-sm bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]'
                       }`}
                     >
-                      {m.text}
+                      <div>{m.text}</div>
+                      {isScheduleNotice && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            props.onApplyNoticeToTimetable?.(m.text);
+                          }}
+                          className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold hover:opacity-90 smooth-tap"
+                        >
+                          <AppIcon name="calendar" className="w-3 h-3" />
+                          <span>時間割に反映 ›</span>
+                        </button>
+                      )}
                     </div>
                   );
                 })()}
@@ -1421,7 +1439,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               <div className="w-8" />
             </div>
             <div className="flex-1 my-3 rounded-3xl overflow-hidden flex items-center justify-center bg-[#F4F4F5] border border-[#E4E4E7] p-2">
-              <img src={pendingPhoto.previewUrl} alt="プレビュー" className="max-h-full max-w-full object-contain rounded-2xl" />
+              <img src={pendingPhoto.previewUrl} alt="送信写真" className="max-h-full max-w-full object-contain rounded-2xl" />
             </div>
             <div className="space-y-2.5">
               {/* 2-Tier WebP Quality Selector (Standard vs HD — Light Card / Black Active) */}

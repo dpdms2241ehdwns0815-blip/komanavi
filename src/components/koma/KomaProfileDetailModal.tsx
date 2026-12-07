@@ -4,10 +4,10 @@ import React, { useRef } from 'react';
 import { KONOMI_CARD_CATALOG } from '@/data/constants';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { StarConnectSvg } from '@/components/koma/komaShared';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import { ExpandableBioText } from '@/components/koma/ExpandableBioText';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import type { KomaProfile } from '@/types/komanavi';
 
 const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
@@ -51,7 +51,7 @@ export function KomaProfileDetailModal({
   onRequireVerifyToast,
   onClose,
 }: KomaProfileDetailModalProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const sheet = useExpandableSheet({ onClose });
   const detailPhotoSwipeRef = useRef<{ active: boolean; sx: number; sy: number; swiped: boolean }>({
     active: false,
     sx: 0,
@@ -64,15 +64,19 @@ export function KomaProfileDetailModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
+      <div ref={sheet.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
-          ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
+          ref={sheet.sheetRef}
+          {...sheet.bodyHandlers}
+          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[88dvh] sm:h-[780px]')}
         >
-          <div {...swipe.handleHandlers} className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] bg-[#FFFFFF] shrink-0 cursor-grab">
-            <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2" />
+          <div
+            ref={sheet.headerDragZoneRef}
+            {...sheet.headerHandlers}
+            className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] bg-[#FFFFFF] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <KomaPhotoAvatar photo={profile.photos[0]} sizeClass="w-8 h-8" />
@@ -113,7 +117,7 @@ export function KomaProfileDetailModal({
             </div>
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-4 space-y-4">
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-4 space-y-4">
             <div
               data-no-chapter-swipe={total > 1 ? 'strict' : undefined}
               onPointerDown={(e) => {

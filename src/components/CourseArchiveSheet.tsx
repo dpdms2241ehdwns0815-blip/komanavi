@@ -5,8 +5,8 @@ import { DAYS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { splitAiTipHeading } from '@/lib/aiClient';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
-import { ModalPortal } from '@/components/ModalPortal';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import type { UniversityName } from '@/types/komanavi';
 
 const ITEMS_PER_PAGE = 10;
@@ -24,7 +24,7 @@ export function CourseArchiveSheet({
   onSelectCourse,
   onClose,
 }: CourseArchiveSheetProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const swipe = useExpandableSheet({ onClose });
   useOverlayLock(true, onClose);
 
   const [page, setPage] = useState(1);
@@ -43,15 +43,19 @@ export function CourseArchiveSheet({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-[55] flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className="absolute inset-0 z-[55] flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] h-[90dvh] sm:h-[800px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
+          {...swipe.bodyHandlers}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh] sm:h-[800px]')}
         >
-          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+          <div
+            ref={swipe.headerDragZoneRef}
+            {...swipe.headerHandlers}
+            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[15.5px] font-bold text-[#111111] truncate">

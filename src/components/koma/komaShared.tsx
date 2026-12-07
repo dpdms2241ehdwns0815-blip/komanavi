@@ -167,3 +167,43 @@ export function KomaCardPhotoOverlay({
     </>
   );
 }
+
+const KNOWN_KOMA_DOODLE_MAP: Record<string, number> = {
+  れん: 11,
+  はるか: 26,
+  みお: 18,
+  たいち: 4,
+  けんた: 7,
+  けんと: 7,
+  だいき: 14,
+  あおい: 22,
+  りく: 2,
+  ゆい: 30,
+  さくら: 19,
+  そうた: 8,
+  ゆうな: 24,
+  ひかり: 29,
+  たくみ: 15,
+};
+
+/** Resolve a consistent doodle index and optional custom photo URL for a KomaTomo member name. */
+export function resolveKomaMemberAvatar(
+  rawName: string,
+  myName: string,
+  myDoodleIdx: number,
+  myAvatarUrl?: string | null
+): { baseName: string; doodleIdx: number; photoUrl: string | null } {
+  const baseName = (rawName ?? '').split('（')[0].trim() || 'メンバー';
+  const cleanMyName = (myName ?? '').trim();
+  if (baseName === 'あなた' || (cleanMyName && baseName === cleanMyName)) {
+    return { baseName, doodleIdx: myDoodleIdx, photoUrl: myAvatarUrl ?? null };
+  }
+  if (Object.prototype.hasOwnProperty.call(KNOWN_KOMA_DOODLE_MAP, baseName)) {
+    return { baseName, doodleIdx: KNOWN_KOMA_DOODLE_MAP[baseName], photoUrl: null };
+  }
+  let hash = 0;
+  for (let i = 0; i < baseName.length; i += 1) {
+    hash = (hash * 31 + baseName.charCodeAt(i)) % 35;
+  }
+  return { baseName, doodleIdx: (hash + 35) % 35, photoUrl: null };
+}

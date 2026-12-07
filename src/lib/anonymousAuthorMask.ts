@@ -1,0 +1,182 @@
+import { getRankForExp } from '@/data/constants';
+import type { PostComment, PostItem } from '@/types/komanavi';
+
+export interface MaskedPostRowInput {
+  id: string;
+  board_id: string;
+  author_id?: string | null;
+  is_mine?: boolean | null;
+  is_anonymous: boolean;
+  author_nickname?: string | null;
+  author_exp_points?: number | null;
+  title: string;
+  body: string;
+  like_count?: number | null;
+  report_count?: number | null;
+  is_blinded?: boolean | null;
+  created_at: string;
+}
+
+export interface MaskedCommentRowInput {
+  id: string;
+  post_id: string;
+  author_id?: string | null;
+  is_mine?: boolean | null;
+  is_op?: boolean | null;
+  is_anonymous: boolean;
+  anon_label?: string | null;
+  author_nickname?: string | null;
+  author_exp_points?: number | null;
+  body: string;
+  upvotes?: number | null;
+  downvotes?: number | null;
+  created_at: string;
+}
+
+export interface AuthorProfileLookup {
+  nickname: string;
+  exp: number;
+}
+
+/**
+ * Collects unique `author_id` values ONLY from non-anonymous rows.
+ * Anonymous posts/comments must never trigger secondary `users` lookups.
+ */
+export function collectNonAnonymousAuthorIds(
+  rows: ReadonlyArray<{ is_anonymous: boolean; author_id?: string | null; author_nickname?: string | null }>
+): string[] {
+  const ids = new Set<string>();
+  for (const r of rows) {
+    if (r.is_anonymous) continue;
+    if (r.author_nickname) continue;
+    if (typeof r.author_id === 'string' && r.author_id.trim()) {
+      ids.add(r.author_id);
+    }
+  }
+  return Array.from(ids);
+}
+
+export function sanitizePostRowForClient<T extends { is_anonymous: boolean; author_id?: string | null; author_nickname?: string | null }>(
+  row: T
+): T {
+  if (!row.is_anonymous) return row;
+  return {
+    ...row,
+    author_id: null,
+    author_nickname: null,
+  };
+}
+
+export function mapMaskedCommentRow(params: {
+  row: MaskedCommentRowInput;
+  currentUserId: string | null;
+  authorMap?: ReadonlyMap<string, AuthorProfileLookup>;
+  formatTime: (iso: string) => string;
+  includeRankInAnonAuthor?: boolean;
+}): PostComment {
+  const { row, currentUserId, authorMap, formatTime, includeRankInAnonAuthor } = params;
+  const isAnon = Boolean(row.is_anonymous);
+  const safeAuthorId = isAnon ? null : row.author_id ?? null;
+  const lookup = safeAuthorId ? authorMap?.get(safeAuthorId) : undefined;
+  const exp = row.author_exp_points ?? lookup?.exp ?? 0;
+  const rank = getRankForExp(exp);
+  const rankBadge = `Lv.${rank.lv} ${rank.label}`;
+
+  const isMine =
+    typeof row.is_mine === 'boolean'
+      ? row.is_mine
+      : Boolean(currentUserId && row.author_id && row.author_id === currentUserId);
+  const isOp = typeof row.is_op === 'boolean' ? row.is_op : row.anon_label === '主';
+
+  const cleanAnonLabel = (row.anon_label || '匿名').trim() || '匿名';
+  const anonNumMatch = /^匿名(\d+)$/.exec(cleanAnonLabel);
+  const safeNickname = isAnon ? null : row.author_nickname ?? lookup?.nickname ?? '在学生';
+
+  const author = isAnon
+    ? includeRankInAnonAuthor
+      ? `${cleanAnonLabel} · ${rankBadge}`
+      : cleanAnonLabel
+    : includeRankInAnonAuthor
+      ? `${safeNickname} · Lv.${rank.lv}`
+      : safeNickname || '在学生';
+
+  return {
+    id: row.id,
+    author,
+    authorRankBadge: rankBadge,
+    ...(isOp ? { isOp: true } : {}),
+    isMine,
+    ...(anonNumMatch ? { anonNum: Number(anonNumMatch[1]) } : {}),
+    text: row.body,
+    time: formatTime(row.created_at),
+    ...(typeof row.upvotes === 'number' ? { upvotes: row.upvotes } : {}),
+    ...(typeof row.downvotes === 'number' ? { downvotes: row.downvotes } : {}),
+  };
+}
+
+export function mapMaskedPostRow(params: {
+  row: MaskedPostRowInput;
+  boardName: string;
+  currentUserId: string | null;
+  authorMap?: ReadonlyMap<string, AuthorProfileLookup>;
+  liked: boolean;
+  reportedByMe: boolean;
+  comments: PostComment[];
+  formatTime: (iso: string) => string;
+  includeRankInAnonAuthor?: boolean;
+}): PostItem {
+  const {
+    row,
+    boardName,
+    currentUserId,
+    authorMap,
+    liked,
+    reportedByMe,
+    comments,
+    formatTime,
+    includeRankInAnonAuthor,
+  } = params;
+
+  const isAnon = Boolean(row.is_anonymous);
+  const safeAuthorId = isAnon ? null : row.author_id ?? null;
+  const lookup = safeAuthorId ? authorMap?.get(safeAuthorId) : undefined;
+  const exp = row.author_exp_points ?? lookup?.exp ?? 0;
+  const rank = getRankForExp(exp);
+  const rankBadge = `Lv.${rank.lv} ${rank.label}`;
+
+  const isMine =
+    typeof row.is_mine === 'boolean'
+      ? row.is_mine
+      : Boolean(currentUserId && row.author_id && row.author_id === currentUserId);
+  const safeNickname = isAnon ? null : row.author_nickname ?? lookup?.nickname ?? '在学生';
+
+  const author = isAnon
+    ? includeRankInAnonAuthor
+      ? `匿名 · ${rankBadge}`
+      : '匿名'
+    : includeRankInAnonAuthor
+      ? `${safeNickname} · Lv.${rank.lv}`
+      : safeNickname || '在学生';
+
+  const minutesAgo = Math.max(0, Math.floor((Date.now() - new Date(row.created_at).getTime()) / 60_000));
+
+  return {
+    id: row.id,
+    board: boardName,
+    author,
+    authorRankBadge: rankBadge,
+    anon: isAnon,
+    isMine,
+    time: formatTime(row.created_at),
+    createdMinutesAgo: minutesAgo,
+    title: row.title,
+    body: row.body,
+    likes: row.like_count ?? 0,
+    liked,
+    reports: row.report_count ?? 0,
+    reportedByMe,
+    blinded: Boolean(row.is_blinded),
+    hidden: false,
+    comments,
+  };
+}

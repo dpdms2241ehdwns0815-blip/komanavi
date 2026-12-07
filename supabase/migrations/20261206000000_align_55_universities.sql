@@ -73,10 +73,41 @@ insert into launch_universities values
   ('toyo', '東洋大学', '東洋', 'toyo.jp', '東', '関東', 'large', '4.0', 'https://g-sys.toyo.ac.jp/syllabus/'),
   ('kumamoto', '熊本大学', '熊大', 'st.kumamoto-u.ac.jp', '熊', '九州・沖縄', 'top', '4.0', 'https://syllabus.kumamoto-u.ac.jp/');
 
--- The legacy schema stores email_domains; the Japanese v5 schema stores domain.
+-- The legacy schema stores email_domains/monogram; the Japanese v5 schema stores domain/short_name;
+-- upgraded production instances carry both sets of columns.
 do $$
 begin
   if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'universities' and column_name = 'short_name'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'universities' and column_name = 'monogram'
+  ) then
+    insert into public.universities (
+      id, name, short_name, domain, mono, monogram, email_domains, region, tier, scale_tier, gpa_scale,
+      campus_radius_mode, syllabus_public_url, gpa_formula_note, reverify_cycle, is_active
+    )
+    select id, name, short_name, '@' || student_domain, monogram, monogram, array[student_domain],
+      region, scale_tier, scale_tier, gpa_scale,
+      case when id in ('tsukuba', 'kyushu', 'hokudai', 'tohoku', 'hiroshima', 'okayama', 'niigata', 'chuo')
+        then 'suburban' else 'urban' end,
+      syllabus_url, '大学の成績評価基準を参照', '年度ごと', true
+    from launch_universities
+    on conflict (id) do update set
+      name = excluded.name,
+      short_name = excluded.short_name,
+      domain = excluded.domain,
+      mono = excluded.mono,
+      monogram = excluded.monogram,
+      email_domains = excluded.email_domains,
+      region = excluded.region,
+      tier = excluded.tier,
+      scale_tier = excluded.scale_tier,
+      gpa_scale = excluded.gpa_scale,
+      syllabus_public_url = excluded.syllabus_public_url,
+      is_active = true;
+  elsif exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'universities' and column_name = 'short_name'
   ) then

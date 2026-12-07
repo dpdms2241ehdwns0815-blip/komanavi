@@ -2,6 +2,7 @@
 
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import {
   FONT_PRESETS,
   formatCommunityRankLabel,
@@ -55,6 +56,7 @@ import {
 import { isAdsEnabled, isIapEnabled } from '@/config/appMode';
 import { getClassHours } from '@/data/classHours';
 import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
+import { syncSystemBarsTheme } from '@/lib/nativePermissions';
 import { saveKomaVerificationRecord } from '@/lib/komaVerification';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import {
@@ -67,9 +69,14 @@ import {
 import { getSupportedUniversity, getUniversityMeta } from '@/data/universities';
 import { normalizeFacultyForUniversity } from '@/data/universityFaculties';
 import {
+  composeEffectiveNotices,
+  findMatchingEnrolledCourse,
+} from '@/lib/noticeEngine';
+import {
   ensureMandatoryUniversityNoticeThread,
   isMandatoryUniversityNoticeThread,
   subscribeUniversityAcademicNotices,
+  type LiveUniversityNoticeRow,
 } from '@/lib/universityNoticeService';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import {
@@ -84,12 +91,16 @@ import {
   deleteRemoteTimetableCourse,
   replaceRemoteTimetablePlanAtomic,
   deleteRemoteUserAccount,
+  fetchInAppNotifications,
   fetchLiveV6CoursesByUniversity,
   fetchRemoteWorkspace,
   getActiveSession,
   getUniversityId,
+  insertInAppNotification,
   loadPersistedState,
   mapLiveCoursesToCatalogItems,
+  markAllInAppNotificationsReadRemote,
+  markInAppNotificationReadRemote,
   savePersistedState,
   sendRemoteDmMessage,
   setRemoteBoardFavorite,
@@ -97,6 +108,7 @@ import {
   signOutSupabase,
   submitRemotePostReport,
   subscribeAuthState,
+  subscribeInAppNotifications,
   subscribeRemoteUpdates,
   toggleRemoteKomaLike,
   updateRemoteTimetableCourse,
@@ -111,15 +123,23 @@ import {
   INITIAL_GRADUATION_SETTINGS,
   INITIAL_KOMA_PROFILES,
   INITIAL_KOMA_THREADS,
-  INITIAL_NOTICES,
   INITIAL_PLANS,
   INITIAL_POSTS,
+  IS_DEMO_SEED_ENABLED,
+  filterOutDemoDmThreads,
+  filterOutDemoFriendNotes,
+  filterOutDemoKomaProfiles,
+  filterOutDemoKomaThreads,
+  filterOutDemoPosts,
+  getInitialDemoCampusData,
   getInitialDemoDmThreads,
   getInitialDemoFriendNotes,
   getInitialDemoKomaProfiles,
   getInitialDemoKomaThreads,
   getInitialDemoPlans,
   getInitialDemoPosts,
+  shouldUseDemoSeeds,
+  stripDemoPinsFromCampusData,
 } from '@/data/seed';
 import { CourseSearchSheet } from '@/components/CourseSearchSheet';
 import { TimetableImportModal } from '@/components/TimetableImportModal';
@@ -185,6 +205,7 @@ import type {
   KomaPhotoItem,
   KomaPurposeBadge,
   KomaSpecs,
+  NoticeItem,
   PlanCode,
   SemesterArchiveRecord,
   ThemeMode,
@@ -200,8 +221,11 @@ const TUTORIAL_SCOPED_STORAGE_KEYS = [
   'komanavi_professor_axis_ratings_v1',
 ] as const;
 
-function buildCampusDataForUniversity(uniName: UniversityName): Record<CampusName, CampusMapData> {
-  if (uniName === '立命館大学') return INITIAL_CAMPUS_DATA;
+function buildCampusDataForUniversity(
+  uniName: UniversityName,
+  includeDemoPins = false
+): Record<CampusName, CampusMapData> {
+  if (uniName === '立命館大学') return getInitialDemoCampusData(includeDemoPins);
   const meta = getUniversityMeta(uniName);
   const entries: Record<string, CampusMapData> = {};
   meta.campuses.forEach((c) => {
@@ -213,28 +237,30 @@ function buildCampusDataForUniversity(uniName: UniversityName): Record<CampusNam
       riverName: c.riverName,
       center: c.center,
       boundary: c.boundary,
-      pins: [
-        {
-          id: `mp_${c.code}_1`,
-          threadId: 'dm1',
-          name: 'はるか',
-          sub: '3回生',
-          doodleIdx: 26,
-          lat: c.center[0] + 0.0018,
-          lng: c.center[1] - 0.0022,
-          zoneLabel: 'キャンパス外周 500m圏内',
-        },
-        {
-          id: `mp_${c.code}_2`,
-          threadId: 'dm2',
-          name: 'けんじ',
-          sub: '3回生',
-          doodleIdx: 27,
-          lat: c.center[0] - 0.0021,
-          lng: c.center[1] + 0.0024,
-          zoneLabel: 'キャンパス外周 500m圏内',
-        },
-      ],
+      pins: includeDemoPins
+        ? [
+            {
+              id: `mp_${c.code}_1`,
+              threadId: 'dm1',
+              name: 'はるか',
+              sub: '3回生',
+              doodleIdx: 26,
+              lat: c.center[0] + 0.0018,
+              lng: c.center[1] - 0.0022,
+              zoneLabel: 'キャンパス外周 500m圏内',
+            },
+            {
+              id: `mp_${c.code}_2`,
+              threadId: 'dm2',
+              name: 'けんじ',
+              sub: '3回生',
+              doodleIdx: 27,
+              lat: c.center[0] - 0.0021,
+              lng: c.center[1] + 0.0024,
+              zoneLabel: 'キャンパス外周 500m圏内',
+            },
+          ]
+        : [],
     };
   });
   return entries;
@@ -251,8 +277,10 @@ function KomaNaviAppPageInner() {
   const [year, setYear] = useState('');
   const [permPush, setPermPush] = useState(false);
   const [permLocation, setPermLocation] = useState(false);
+  const [permStorage, setPermStorage] = useState(false);
   const [permClipboard, setPermClipboard] = useState(false);
   const [permCamera, setPermCamera] = useState(false);
+  const [permMicrophone, setPermMicrophone] = useState(false);
   const [permCalendar, setPermCalendar] = useState(false);
   const [firstPeriodReminder, setFirstPeriodReminder] = useState(false);
   const [mapRadiusMeters, setMapRadiusMeters] = useState<MapRadiusMeters>(500);
@@ -278,26 +306,17 @@ function KomaNaviAppPageInner() {
     {
       id: 'notif_welcome_1',
       kind: 'system',
-      title: 'お知らせ・利用ガイド',
-      body: '大学別CAP基準とシラバス欠席ルール・マップ検索が有効になっています。',
+      title: '初期設定が完了しました',
+      body: '時間割・掲示板・マップの準備が整いました。',
       time: 'たった今',
       read: false,
       targetTab: 1,
     },
     {
-      id: 'notif_reply_demo_1',
-      kind: 'reply',
-      title: '掲示板スレッドに返信がつきました',
-      body: '「学食・空きコマ情報板」の投稿に新しいコメントが届いています。',
-      time: '15分前',
-      read: false,
-      targetTab: 0,
-    },
-    {
       id: 'notif_cancel_demo_1',
       kind: 'cancel',
-      title: '休講・教室変更リマインダー',
-      body: '登録中の時間割・欠席上限カウンターは「時間割」タブからワンタップで更新できます。',
+      title: '休講・欠席リマインダー',
+      body: '授業カードをタップすると欠席回数や休講メモを記録できます。',
       time: '今日',
       read: true,
       targetTab: 1,
@@ -311,7 +330,8 @@ function KomaNaviAppPageInner() {
   } | null>(null);
 
   const [boardDirectory, setBoardDirectory] = useState(INITIAL_BOARD_DIRECTORY);
-  const [notices, setNotices] = useState(INITIAL_NOTICES);
+  const [remoteNotices, setRemoteNotices] = useState<NoticeItem[]>([]);
+  const [liveCancelNoticeRows, setLiveCancelNoticeRows] = useState<LiveUniversityNoticeRow[]>([]);
   const [posts, setPosts] = useState(getInitialDemoPosts);
   const [blockedAuthors, setBlockedAuthors] = useState<string[]>([]);
   const [officialAccountVerified, setOfficialAccountVerified] = useState(false);
@@ -339,6 +359,17 @@ function KomaNaviAppPageInner() {
   const [remotePlanIds, setRemotePlanIds] = useState<Partial<Record<PlanCode, string>>>({});
   const [graduationSettings, setGraduationSettings] = useState<GraduationSettings>(INITIAL_GRADUATION_SETTINGS);
 
+  const notices = useMemo(
+    () =>
+      composeEffectiveNotices({
+        uni,
+        remoteNotices,
+        cancelNotices: liveCancelNoticeRows,
+        enrolledCourses: plans[activePlan] ?? [],
+      }),
+    [uni, remoteNotices, liveCancelNoticeRows, plans, activePlan]
+  );
+
   const [myNote, setMyNote] = useState('3限空きコマ');
   const [myNoteRemaining, setMyNoteRemaining] = useState(54);
   const [friendNotes, setFriendNotes] = useState(getInitialDemoFriendNotes);
@@ -347,7 +378,7 @@ function KomaNaviAppPageInner() {
   const [activeDmId, setActiveDmId] = useState<string | null>(null);
 
   const [selectedCampus, setSelectedCampus] = useState<CampusName>('衣笠');
-  const [campusData, setCampusData] = useState(INITIAL_CAMPUS_DATA);
+  const [campusData, setCampusData] = useState(() => getInitialDemoCampusData());
 
   const [komaProfiles, setKomaProfiles] = useState(getInitialDemoKomaProfiles);
   const [komaThreads, setKomaThreads] = useState(getInitialDemoKomaThreads);
@@ -382,8 +413,27 @@ function KomaNaviAppPageInner() {
   const [komaShortcutSeq, setKomaShortcutSeq] = useState(0);
 
   const [hydrated, setHydrated] = useState(false);
+  const [authBootSettled, setAuthBootSettled] = useState(() => !isSupabaseConfigured);
+  const [minSplashElapsed, setMinSplashElapsed] = useState(false);
+  const [splashPhase, setSplashPhase] = useState<'showing' | 'exiting' | 'done'>('showing');
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [remoteSynced, setRemoteSynced] = useState(false);
+
+  useEffect(() => {
+    const minTimer = window.setTimeout(() => setMinSplashElapsed(true), 680);
+    const maxTimer = window.setTimeout(() => setAuthBootSettled(true), 1600);
+    return () => {
+      window.clearTimeout(minTimer);
+      window.clearTimeout(maxTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !authBootSettled || !minSplashElapsed || splashPhase !== 'showing') return;
+    setSplashPhase('exiting');
+    const doneTimer = window.setTimeout(() => setSplashPhase('done'), 240);
+    return () => window.clearTimeout(doneTimer);
+  }, [hydrated, authBootSettled, minSplashElapsed, splashPhase]);
 
   const unreadUserScope = (sessionUserId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
   const dmWmStorageKey = `komanavi_dm_watermarks_v1_${unreadUserScope}`;
@@ -500,7 +550,7 @@ function KomaNaviAppPageInner() {
     const meta = getUniversityMeta(nextUni);
     const capSpec = getSemesterCapForStudent(nextUni, normFaculty, normYear);
     lastCapContextRef.current = `${nextUni}|${normFaculty}|${normYear}`;
-    const nextCampuses = buildCampusDataForUniversity(nextUni);
+    const nextCampuses = buildCampusDataForUniversity(nextUni, shouldUseDemoSeeds(sessionUserId));
     setCampusData(nextCampuses);
     setSelectedCampus(Object.keys(nextCampuses)[0] ?? '衣笠');
     setGraduationSettings((prev) => ({
@@ -508,7 +558,7 @@ function KomaNaviAppPageInner() {
       gpaScale: meta.gpaScale,
       capLimit: capSpec.capLimit,
     }));
-  }, [faculty, year]);
+  }, [faculty, year, sessionUserId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -555,15 +605,34 @@ function KomaNaviAppPageInner() {
       setPermLocation(remote.profile.permLocation);
       setPermPush(remote.profile.permPush);
       setOnboarded(true);
-      const nextCampuses = buildCampusDataForUniversity(remote.profile.uni);
+      const nextCampuses = buildCampusDataForUniversity(remote.profile.uni, false);
       setCampusData(nextCampuses);
       setSelectedCampus(Object.keys(nextCampuses)[0] ?? '衣笠');
     }
 
     if (remote.boardDirectory.length > 0) setBoardDirectory(remote.boardDirectory);
-    if (remote.notices.length > 0) setNotices(remote.notices);
-    if (remote.profile) setPosts(remote.posts);
+    setRemoteNotices(remote.notices);
+    if (remote.profile) {
+      setPosts(remote.posts);
+    } else {
+      setPosts((prev) => filterOutDemoPosts(prev));
+    }
     if (remote.syllabusCourses.length > 0) setSyllabusCourses(remote.syllabusCourses);
+
+    const remoteInAppNotifs = await fetchInAppNotifications(uid);
+    if (remoteInAppNotifs.length > 0) {
+      setNotifications((prev) => {
+        const remoteTitles = new Set(remoteInAppNotifs.map((r) => r.title));
+        const pendingLocal = prev.filter(
+          (p) =>
+            (p.id.startsWith('cancel_notice_') || p.id.startsWith('transit_notice_')) &&
+            !remoteTitles.has(p.title)
+        );
+        return [...pendingLocal, ...remoteInAppNotifs].slice(0, 30);
+      });
+    } else if (remote.profile) {
+      setNotifications((prev) => prev.filter((n) => n.id !== 'notif_cancel_demo_1'));
+    }
 
     if (Object.keys(remote.planIds).length > 0) {
       setRemotePlanIds(remote.planIds);
@@ -586,19 +655,46 @@ function KomaNaviAppPageInner() {
           protectedIds: merged.filter((t) => t.category === '公式・通知').map((t) => t.id),
         })
       );
+    } else if (remote.profile) {
+      setDmThreads((prev) =>
+        ensureMandatoryUniversityNoticeThread(
+          filterOutDemoDmThreads(prev),
+          remote.profile?.uni ?? fallbackUni,
+          officialAccountVerified
+        )
+      );
     }
-    if (remote.komaProfiles.length > 0) setKomaProfiles(remote.komaProfiles);
+    if (remote.profile) {
+      setKomaProfiles(remote.komaProfiles);
+    } else if (remote.komaProfiles.length > 0) {
+      setKomaProfiles(remote.komaProfiles);
+    }
 
     setRemoteSynced(true);
   }, [officialAccountVerified]);
 
   // Guarantee mandatory University Academic/Registrar Notice subscription for every student
   // and continuously receive live crawled/official notices via Supabase Realtime
+  const prevUniForNoticesRef = useRef<UniversityName>(uni);
   useEffect(() => {
+    if (prevUniForNoticesRef.current !== uni) {
+      prevUniForNoticesRef.current = uni;
+      setRemoteNotices([]);
+    }
+    setLiveCancelNoticeRows([]);
     setDmThreads((prev) => ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerified));
 
     return subscribeUniversityAcademicNotices({
       uni,
+      onCancelRowsLoaded: (incomingRows) => {
+        if (incomingRows.length === 0) return;
+        setLiveCancelNoticeRows((prev) => {
+          const byId = new Map<string, LiveUniversityNoticeRow>();
+          for (const r of incomingRows) byId.set(r.id, r);
+          for (const r of prev) if (!byId.has(r.id)) byId.set(r.id, r);
+          return Array.from(byId.values()).slice(0, 30);
+        });
+      },
       onNoticesBatch: (incomingMsgs) => {
         if (incomingMsgs.length === 0) return;
         setDmThreads((prev) => {
@@ -649,9 +745,86 @@ function KomaNaviAppPageInner() {
     });
   }, [uni, officialAccountVerified]);
 
+  // Realtime subscription to user's personal in_app_notifications table
+  useEffect(() => {
+    if (!sessionUserId || !isSupabaseConfigured) return;
+    return subscribeInAppNotifications(sessionUserId, (incoming) => {
+      setNotifications((prev) => {
+        if (prev.some((n) => n.id === incoming.id)) return prev;
+        return [incoming, ...prev].slice(0, 30);
+      });
+    });
+  }, [sessionUserId]);
+
+  // Generate real in-app notifications when enrolled courses match live cancel notices or transit disruptions occur
+  const localAlertedRefsRef = useRef<Set<string>>(new Set());
+  const persistedAlertRefsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!hydrated) return;
+    const enrolledCourses = plans[activePlan] ?? [];
+
+    for (const row of liveCancelNoticeRows) {
+      if (row.notice_type === 'academic') continue;
+      const matched = findMatchingEnrolledCourse(enrolledCourses, row.course_title, row.detail);
+      if (!matched) continue;
+      const sourceRef = `cancel_notice_${row.id}`;
+      const actionLabel =
+        row.notice_type === 'cancelled' ? '休講' : row.notice_type === 'makeup' ? '補講' : '教室変更';
+      const title = `【履修中・${actionLabel}】${matched.name}`;
+      const body = row.detail?.trim() || `${row.target_date} ${row.course_title}`;
+
+      if (!localAlertedRefsRef.current.has(sourceRef)) {
+        localAlertedRefsRef.current.add(sourceRef);
+        setNotifications((prev) => {
+          if (prev.some((n) => n.id === sourceRef || n.title === title)) return prev;
+          const item: AppNotificationItem = { id: sourceRef, kind: 'cancel', title, body, time: '最新', read: false, targetTab: 1 };
+          return [item, ...prev].slice(0, 30);
+        });
+      }
+      if (sessionUserId && !persistedAlertRefsRef.current.has(`${sessionUserId}:${sourceRef}`)) {
+        persistedAlertRefsRef.current.add(`${sessionUserId}:${sourceRef}`);
+        void insertInAppNotification({
+          userId: sessionUserId,
+          kind: 'cancel',
+          title,
+          body,
+          targetTab: 1,
+          sourceRef,
+        });
+      }
+    }
+
+    for (const n of remoteNotices) {
+      if (n.category !== 'transit' || !n.important) continue;
+      const sourceRef = `transit_notice_${n.id}`;
+      const title = `【交通遅延】${n.title}`;
+
+      if (!localAlertedRefsRef.current.has(sourceRef)) {
+        localAlertedRefsRef.current.add(sourceRef);
+        setNotifications((prev) => {
+          if (prev.some((x) => x.id === sourceRef || x.title === title)) return prev;
+          const item: AppNotificationItem = { id: sourceRef, kind: 'system', title, body: n.detail, time: n.time, read: false, targetTab: 0 };
+          return [item, ...prev].slice(0, 30);
+        });
+      }
+      if (sessionUserId && !persistedAlertRefsRef.current.has(`${sessionUserId}:${sourceRef}`)) {
+        persistedAlertRefsRef.current.add(`${sessionUserId}:${sourceRef}`);
+        void insertInAppNotification({
+          userId: sessionUserId,
+          kind: 'system',
+          title,
+          body: n.detail,
+          targetTab: 0,
+          sourceRef,
+        });
+      }
+    }
+  }, [hydrated, liveCancelNoticeRows, remoteNotices, plans, activePlan, sessionUserId]);
+
   useEffect(() => {
     const saved = loadPersistedState();
     if (saved) {
+      try {
       if (typeof saved.onboarded === 'boolean') setOnboarded(saved.onboarded);
       if (saved.uni) setUni(getSupportedUniversity(saved.uni)?.name ?? saved.uni);
       if (typeof saved.email === 'string') setEmail(saved.email);
@@ -663,8 +836,10 @@ function KomaNaviAppPageInner() {
       if (saved.onboarded && saved.year) setYear(normalizeGradeForUni(saved.year, saved.uni ?? '立命館大学'));
       if (typeof saved.permPush === 'boolean') setPermPush(saved.permPush);
       if (typeof saved.permLocation === 'boolean') setPermLocation(saved.permLocation);
+      if (typeof saved.permStorage === 'boolean') setPermStorage(saved.permStorage);
       if (typeof saved.permClipboard === 'boolean') setPermClipboard(saved.permClipboard);
       if (typeof saved.permCamera === 'boolean') setPermCamera(saved.permCamera);
+      if (typeof saved.permMicrophone === 'boolean') setPermMicrophone(saved.permMicrophone);
       if (typeof saved.permCalendar === 'boolean') setPermCalendar(saved.permCalendar);
       if (typeof saved.firstPeriodReminder === 'boolean') setFirstPeriodReminder(saved.firstPeriodReminder);
       if (saved.mapRadiusMeters === 500 || saved.mapRadiusMeters === 1000 || saved.mapRadiusMeters === 1500) {
@@ -677,8 +852,8 @@ function KomaNaviAppPageInner() {
       if (saved.byokAiProvider === 'gemini' || saved.byokAiProvider === 'openai') {
         setByokAiProvider(saved.byokAiProvider);
       }
-      if (Array.isArray(saved.dismissedTips)) setDismissedTips(saved.dismissedTips);
-      if (Array.isArray(saved.blockedAuthors)) setBlockedAuthors(saved.blockedAuthors);
+      if (Array.isArray(saved.dismissedTips)) setDismissedTips(saved.dismissedTips.filter((x): x is string => typeof x === 'string'));
+      if (Array.isArray(saved.blockedAuthors)) setBlockedAuthors(saved.blockedAuthors.filter((x): x is string => typeof x === 'string'));
       if (typeof saved.officialAccountVerified === 'boolean') setOfficialAccountVerified(saved.officialAccountVerified);
       if (saved.fontId && saved.fontId !== 'custom') setFontId(saved.fontId);
       if (typeof saved.exp === 'number') setExp(saved.exp);
@@ -687,26 +862,29 @@ function KomaNaviAppPageInner() {
       if (localBal.paidIineStock > (saved.purchasedLikes ?? 0)) {
         setPurchasedLikes(localBal.paidIineStock);
       }
-      if (saved.boardDirectory) setBoardDirectory(saved.boardDirectory);
-      if (saved.posts) {
+      if (Array.isArray(saved.boardDirectory)) setBoardDirectory(saved.boardDirectory);
+      const allowLocalDemo = shouldUseDemoSeeds(null);
+      if (Array.isArray(saved.posts)) {
         const cleanCommunityBadge = (b?: string) =>
           b ? b.replace(/\s*·?\s*学内上位\s*[\d.]+%/g, '').replace(/\s*·?\s*上位\s*[\d.]+%/g, '').trim() : b;
         const seedById = new Map(INITIAL_POSTS.map((sp) => [sp.id, sp]));
-        const savedIds = new Set(saved.posts.map((p) => p.id));
-        const upgraded = saved.posts.map((p) => {
-          const seedMatch = seedById.get(p.id);
+        const validSavedPosts = saved.posts.filter((p): p is NonNullable<typeof p> => Boolean(p && typeof p === 'object' && typeof p.id === 'string'));
+        const savedIds = new Set(validSavedPosts.map((p) => p.id));
+        const upgraded = validSavedPosts.map((p) => {
+          const safeComments = Array.isArray(p.comments) ? p.comments.filter((c) => Boolean(c && typeof c === 'object')) : [];
+          const seedMatch = allowLocalDemo ? seedById.get(p.id) : undefined;
           if (!seedMatch) {
             return {
               ...p,
               authorRankBadge: cleanCommunityBadge(p.authorRankBadge),
-              comments: p.comments.map((c) => ({
+              comments: safeComments.map((c) => ({
                 ...c,
                 authorRankBadge: cleanCommunityBadge(c.authorRankBadge),
               })),
             };
           }
           const seedCommentIds = new Set(seedMatch.comments.map((c) => c.id));
-          const extraComments = p.comments
+          const extraComments = safeComments
             .filter((c) => !seedCommentIds.has(c.id))
             .map((c) => ({
               ...c,
@@ -722,43 +900,65 @@ function KomaNaviAppPageInner() {
             comments: [...seedMatch.comments, ...extraComments],
           };
         });
-        const missingSeeds = INITIAL_POSTS.filter((sp) => !savedIds.has(sp.id));
-        setPosts([...upgraded, ...missingSeeds]);
+        if (allowLocalDemo) {
+          const missingSeeds = INITIAL_POSTS.filter((sp) => !savedIds.has(sp.id));
+          setPosts([...upgraded, ...missingSeeds]);
+        } else {
+          setPosts(filterOutDemoPosts(upgraded));
+        }
       }
-      if (saved.activePlan) setActivePlan(saved.activePlan);
-      if (saved.plans) setPlans(saved.plans);
-      if (saved.graduationSettings) setGraduationSettings(saved.graduationSettings);
+      if (saved.activePlan === 'A' || saved.activePlan === 'B' || saved.activePlan === 'C') setActivePlan(saved.activePlan);
+      if (saved.plans && typeof saved.plans === 'object') {
+        setPlans((prev) => ({
+          A: Array.isArray(saved.plans?.A) ? saved.plans.A : prev.A,
+          B: Array.isArray(saved.plans?.B) ? saved.plans.B : prev.B,
+          C: Array.isArray(saved.plans?.C) ? saved.plans.C : prev.C,
+        }));
+      }
+      if (saved.graduationSettings && typeof saved.graduationSettings === 'object') setGraduationSettings(saved.graduationSettings);
       if (typeof saved.myNote === 'string') setMyNote(saved.myNote);
       if (typeof saved.myNoteRemaining === 'number') setMyNoteRemaining(saved.myNoteRemaining);
       if (Array.isArray(saved.readNoteIds)) {
-        const readSet = new Set(saved.readNoteIds);
-        setReadNoteIds(saved.readNoteIds);
-        setFriendNotes(INITIAL_FRIEND_NOTES.map((n) => (readSet.has(n.id) ? { ...n, unread: false } : n)));
-      }
-      if (saved.dmThreads) {
-        const seedDmMap = new Map(INITIAL_DM_THREADS.map((d) => [d.id, d]));
-        setDmThreads(
-          saved.dmThreads.map((t) => {
-            const sd = seedDmMap.get(t.id);
-            return sd ? { ...sd, ...t, officialTier: t.officialTier ?? sd.officialTier, officialRole: t.officialRole ?? sd.officialRole } : t;
-          })
+        const cleanReadIds = saved.readNoteIds.filter((id): id is string => typeof id === 'string');
+        const readSet = new Set(cleanReadIds);
+        setReadNoteIds(cleanReadIds);
+        setFriendNotes(
+          allowLocalDemo
+            ? INITIAL_FRIEND_NOTES.map((n) => (readSet.has(n.id) ? { ...n, unread: false } : n))
+            : []
         );
       }
+      if (Array.isArray(saved.dmThreads)) {
+        const seedDmMap = new Map(INITIAL_DM_THREADS.map((d) => [d.id, d]));
+        const validDms = saved.dmThreads.filter((t): t is NonNullable<typeof t> => Boolean(t && typeof t === 'object' && typeof t.id === 'string'));
+        const hydratedDms = validDms.map((t) => {
+          const sd = allowLocalDemo ? seedDmMap.get(t.id) : undefined;
+          const safeMsgs = Array.isArray(t.messages) ? t.messages : sd?.messages ?? [];
+          return sd
+            ? { ...sd, ...t, messages: safeMsgs, officialTier: t.officialTier ?? sd.officialTier, officialRole: t.officialRole ?? sd.officialRole }
+            : { ...t, messages: safeMsgs };
+        });
+        setDmThreads(allowLocalDemo ? hydratedDms : filterOutDemoDmThreads(hydratedDms));
+      }
       if (saved.selectedCampus) setSelectedCampus(saved.selectedCampus);
-      if (saved.campusData) {
+      if (saved.campusData && typeof saved.campusData === 'object') {
         // Ensure persisted campusData has modern polygon boundaries
         const firstKey = Object.keys(saved.campusData)[0];
         if (firstKey && Array.isArray(saved.campusData[firstKey]?.boundary)) {
-          setCampusData(saved.campusData);
+          setCampusData(allowLocalDemo ? saved.campusData : stripDemoPinsFromCampusData(saved.campusData));
         } else if (saved.uni) {
-          setCampusData(buildCampusDataForUniversity(saved.uni));
+          setCampusData(buildCampusDataForUniversity(saved.uni, allowLocalDemo));
         }
       }
-      if (saved.komaProfiles) {
-        const hasSpecs = saved.komaProfiles.every((p) => Boolean(p.specs && p.konomiCards));
-        if (hasSpecs) setKomaProfiles(saved.komaProfiles);
+      if (Array.isArray(saved.komaProfiles)) {
+        const validKoma = saved.komaProfiles.filter((p): p is NonNullable<typeof p> => Boolean(p && typeof p === 'object' && p.specs && p.konomiCards));
+        if (validKoma.length === saved.komaProfiles.length && validKoma.length > 0) {
+          setKomaProfiles(allowLocalDemo ? validKoma : filterOutDemoKomaProfiles(validKoma));
+        }
       }
-      if (saved.komaThreads) setKomaThreads(saved.komaThreads);
+      if (Array.isArray(saved.komaThreads)) {
+        setKomaThreads(allowLocalDemo ? saved.komaThreads : filterOutDemoKomaThreads(saved.komaThreads));
+      }
       if (saved.themeMode === 'dark' || saved.themeMode === 'light') {
         setThemeMode(saved.themeMode);
       }
@@ -774,10 +974,13 @@ function KomaNaviAppPageInner() {
       if (typeof saved.komaShowGender === 'boolean') setKomaShowGender(saved.komaShowGender);
       if (typeof saved.komaShowFaculty === 'boolean') setKomaShowFaculty(saved.komaShowFaculty);
       if (typeof saved.komaShowGrade === 'boolean') setKomaShowGrade(saved.komaShowGrade);
-      if (saved.myKonomiCards) setMyKonomiCards(saved.myKonomiCards);
-      if (saved.mySpecs) setMySpecs(saved.mySpecs);
-      if (saved.myPhotos) setMyPhotos(saved.myPhotos);
+      if (Array.isArray(saved.myKonomiCards)) setMyKonomiCards(saved.myKonomiCards);
+      if (saved.mySpecs && typeof saved.mySpecs === 'object') setMySpecs(saved.mySpecs);
+      if (Array.isArray(saved.myPhotos)) setMyPhotos(saved.myPhotos);
       if (typeof saved.tutorialSeen === 'boolean') setTutorialSeen(saved.tutorialSeen);
+      } catch {
+        clearPersistedState();
+      }
     } else {
       setDoodleIdx(Math.floor(Math.random() * 35));
     }
@@ -1123,6 +1326,7 @@ function KomaNaviAppPageInner() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = themeMode;
+    syncSystemBarsTheme(themeMode === 'dark');
   }, [themeMode]);
 
   useEffect(() => {
@@ -1138,16 +1342,26 @@ function KomaNaviAppPageInner() {
   }, [uni]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured) {
+      setAuthBootSettled(true);
+      return;
+    }
     let active = true;
-    void getActiveSession().then((session) => {
-      if (!active) return;
-      if (session?.user) {
-        setSessionUserId(session.user.id);
-        if (session.user.email) setEmail(session.user.email);
-        void syncFromSupabase(session.user.id, uniRef.current);
-      }
-    });
+    void getActiveSession()
+      .then(async (session) => {
+        if (!active) return;
+        if (session?.user) {
+          setSessionUserId(session.user.id);
+          if (session.user.email) setEmail(session.user.email);
+          await syncFromSupabase(session.user.id, uniRef.current);
+        }
+      })
+      .catch(() => {
+        // Boot completes gracefully with cached local state on offline/network error
+      })
+      .finally(() => {
+        if (active) setAuthBootSettled(true);
+      });
     const unsub = subscribeAuthState((session) => {
       if (!active) return;
       if (session?.user) {
@@ -1194,8 +1408,10 @@ function KomaNaviAppPageInner() {
       year,
       permPush,
       permLocation,
+      permStorage,
       permClipboard,
       permCamera,
+      permMicrophone,
       permCalendar,
       firstPeriodReminder,
       mapRadiusMeters,
@@ -1248,8 +1464,10 @@ function KomaNaviAppPageInner() {
     year,
     permPush,
     permLocation,
+    permStorage,
     permClipboard,
     permCamera,
+    permMicrophone,
     permCalendar,
     firstPeriodReminder,
     mapRadiusMeters,
@@ -1318,6 +1536,17 @@ function KomaNaviAppPageInner() {
   });
 
   const showToast = useCallback((_message: string) => {}, []);
+
+  const handleRefreshHomeBoards = useCallback(async () => {
+    if (sessionUserId) {
+      await syncFromSupabase(sessionUserId, uni);
+    } else {
+      const livePosts = await fetchLiveBoardPosts(getUniversityId(uni));
+      if (livePosts.length > 0) {
+        setPosts(livePosts);
+      }
+    }
+  }, [sessionUserId, syncFromSupabase, uni]);
 
   const snapTrack = useCallback((idx: number, animate = true) => {
     const track = trackRef.current;
@@ -1866,8 +2095,10 @@ function KomaNaviAppPageInner() {
             onChangeAccountRoleMode={setAccountRoleMode}
             permPush={permPush}
             permLocation={permLocation}
+            permStorage={permStorage}
             permClipboard={permClipboard}
             permCamera={permCamera}
+            permMicrophone={permMicrophone}
             permCalendar={permCalendar}
             onChangeUni={applyUniversityContext}
             onChangeEmail={setEmail}
@@ -1880,11 +2111,22 @@ function KomaNaviAppPageInner() {
             onChangeNickname={setNickname}
             onChangeFaculty={setFaculty}
             onChangeYear={setYear}
-            onTogglePush={() => setPermPush(!permPush)}
-            onToggleLocation={() => setPermLocation(!permLocation)}
-            onToggleClipboard={() => setPermClipboard(!permClipboard)}
-            onToggleCamera={() => setPermCamera(!permCamera)}
-            onToggleCalendar={() => setPermCalendar(!permCalendar)}
+            onTogglePush={() => setPermPush((v) => !v)}
+            onToggleLocation={() => setPermLocation((v) => !v)}
+            onToggleStorage={() => setPermStorage((v) => !v)}
+            onToggleClipboard={() => setPermClipboard((v) => !v)}
+            onToggleCamera={() => setPermCamera((v) => !v)}
+            onToggleMicrophone={() => setPermMicrophone((v) => !v)}
+            onToggleCalendar={() => setPermCalendar((v) => !v)}
+            onSetPermission={(key, allow) => {
+              if (key === 'push') setPermPush(allow);
+              else if (key === 'location') setPermLocation(allow);
+              else if (key === 'storage') setPermStorage(allow);
+              else if (key === 'camera') setPermCamera(allow);
+              else if (key === 'microphone') setPermMicrophone(allow);
+              else if (key === 'clipboard') setPermClipboard(allow);
+              else if (key === 'calendar') setPermCalendar(allow);
+            }}
             onComplete={() => {
               setOnboarded(true);
               requestTutorialIntro('signup');
@@ -2192,6 +2434,35 @@ function KomaNaviAppPageInner() {
                   onOpenMyPage={() => setShowMyPage(true)}
                   unreadNotificationsCount={unreadSummary.unreadAppNotificationCount}
                   onOpenNotifications={() => setShowNotificationInbox(true)}
+                  onApplyNoticeCourseStatus={(notice) => {
+                    if (!notice.matchedCourseId || !notice.noticeAction) return;
+                    const currentCourses = plans[activePlan] ?? [];
+                    const matched = currentCourses.find((c) => c.id === notice.matchedCourseId);
+                    if (!matched) {
+                      showToast('該当講義が現在のPlanに見つかりませんでした');
+                      return;
+                    }
+                    if (notice.noticeAction === 'cancelled' || notice.noticeAction === 'makeup') {
+                      const nextStatus = notice.noticeAction;
+                      setPlans((prev) => ({
+                        ...prev,
+                        [activePlan]: (prev[activePlan] ?? []).map((c) =>
+                          c.id === matched.id ? { ...c, status: nextStatus } : c
+                        ),
+                      }));
+                      if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(matched.id)) {
+                        void updateRemoteTimetableCourse(matched.id, { status: nextStatus });
+                      }
+                      switchChapter(1);
+                      showToast(
+                        `「${matched.name}」に${nextStatus === 'cancelled' ? '休講' : '補講'}ステータスを反映しました`
+                      );
+                    } else {
+                      switchChapter(1);
+                      showToast(`「${matched.name}」の教室・時間割を確認してください`);
+                    }
+                  }}
+                  onRefresh={handleRefreshHomeBoards}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
                   onBlockAuthor={(authorLabel) => {
                     setBlockedAuthors((prev) => (prev.includes(authorLabel) ? prev : [...prev, authorLabel]));
@@ -2511,6 +2782,7 @@ function KomaNaviAppPageInner() {
                   byokAiProvider={byokAiProvider}
                   byokGeminiKey={byokGeminiKey}
                   userId={sessionUserId}
+                  userEmail={email}
                   authorLabel={`匿名 · ${formatCommunityRankLabel(exp, uni, peerDriftPts)}`}
                   onAddCourseReview={handleAddCourseReview}
                   onDeleteCourseReview={handleDeleteCourseReview}
@@ -2688,12 +2960,7 @@ function KomaNaviAppPageInner() {
                     const isCancel = noticeText.includes('休講');
                     const nextStatus = isCancel ? 'cancelled' : 'makeup';
                     const currentCourses = plans[activePlan] ?? [];
-                    const normalizeCore = (s: string) => s.replace(/[ⅠⅡⅢⅣⅤ1-5A-Za-z\s]/g, '');
-                    const matched = currentCourses.find((c) => {
-                      const full = c.name.trim();
-                      const core = normalizeCore(full);
-                      return noticeText.includes(full) || (core.length >= 2 && noticeText.includes(core));
-                    });
+                    const matched = findMatchingEnrolledCourse(currentCourses, noticeText);
                     if (matched) {
                       setPlans((prev) => ({
                         ...prev,
@@ -2701,6 +2968,9 @@ function KomaNaviAppPageInner() {
                           c.id === matched.id ? { ...c, status: nextStatus } : c
                         ),
                       }));
+                      if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(matched.id)) {
+                        void updateRemoteTimetableCourse(matched.id, { status: nextStatus });
+                      }
                       setActiveDmId(null);
                       switchChapter(1);
                       showToast(
@@ -3303,14 +3573,14 @@ function KomaNaviAppPageInner() {
                     }
                   }}
                   aria-label={nav.unreadCount > 0 ? `${nav.label}（未読${nav.unreadCount}件）` : nav.label}
-                  className={`relative p-2.5 rounded-2xl transition-transform duration-100 active:scale-[0.97] ${
-                    active ? 'text-[#111111] bg-[#F4F4F5]' : 'text-[#71717A] hover:text-[#111111]'
+                  className={`relative p-2.5 rounded-xl transition-colors duration-150 active:scale-[0.95] ${
+                    active ? 'text-[#111111]' : 'text-[#8E8E93] hover:text-[#111111]'
                   }`}
                 >
                   {nav.svg(active)}
                   {nav.unreadCount > 0 && (
                     <span
-                      className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#EF4444]"
+                      className="absolute top-2 right-2 w-[7px] h-[7px] rounded-full bg-[#EF4444] ring-[1.5px] ring-[#FFFFFF]"
                       aria-label={`未読${nav.unreadCount}件`}
                     />
                   )}
@@ -3337,6 +3607,7 @@ function KomaNaviAppPageInner() {
           byokAiProvider={byokAiProvider}
           byokApiKey={byokGeminiKey}
           currentUserId={sessionUserId}
+          userEmail={email}
           onToast={showToast}
           onClose={() => {
             setCourseSearchOpen(false);
@@ -3407,8 +3678,10 @@ function KomaNaviAppPageInner() {
           }}
           permLocation={permLocation}
           permPush={permPush}
+          permStorage={permStorage}
           permClipboard={permClipboard}
           permCamera={permCamera}
+          permMicrophone={permMicrophone}
           permCalendar={permCalendar}
           firstPeriodReminder={firstPeriodReminder}
           syncStatusLabel={syncStatusLabel}
@@ -3502,6 +3775,17 @@ function KomaNaviAppPageInner() {
               if (!res.granted && res.message) showToast(res.message);
             });
           }}
+          onToggleStorage={() => {
+            const next = !permStorage;
+            if (!next) {
+              setPermStorage(false);
+              return;
+            }
+            void requestRealOsPermission('storage').then((res) => {
+              setPermStorage(res.granted);
+              if (!res.granted && res.message) showToast(res.message);
+            });
+          }}
           onToggleClipboard={() => {
             const next = !permClipboard;
             if (!next) {
@@ -3521,6 +3805,17 @@ function KomaNaviAppPageInner() {
             }
             void requestRealOsPermission('camera').then((res) => {
               setPermCamera(res.granted);
+              if (!res.granted && res.message) showToast(res.message);
+            });
+          }}
+          onToggleMicrophone={() => {
+            const next = !permMicrophone;
+            if (!next) {
+              setPermMicrophone(false);
+              return;
+            }
+            void requestRealOsPermission('microphone').then((res) => {
+              setPermMicrophone(res.granted);
               if (!res.granted && res.message) showToast(res.message);
             });
           }}
@@ -3630,8 +3925,10 @@ function KomaNaviAppPageInner() {
             setPermCalendar(false);
             setPermLocation(false);
             setPermPush(false);
+            setPermStorage(false);
             setPermClipboard(false);
             setPermCamera(false);
+            setPermMicrophone(false);
             setFirstPeriodReminder(false);
             setAsiatoNotifEnabled(false);
             setKomaGenderSelf('男性');
@@ -3681,7 +3978,7 @@ function KomaNaviAppPageInner() {
             }
             showToast(
               isMasterUniversityEmail(email)
-                ? 'マスター管理用テストリセット：全データを初期状態に戻しました'
+                ? 'マスター管理初期化：全データを初期状態に戻しました'
                 : 'アカウントデータを即時削除しました（30日間は再登録できません）'
             );
           }}
@@ -3784,9 +4081,15 @@ function KomaNaviAppPageInner() {
             setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
             setReadNoteIds((prev) => Array.from(new Set([...prev, ...friendNotes.map((n) => n.id)])));
             setFriendNotes((prev) => prev.map((n) => (n.unread ? { ...n, unread: false } : n)));
+            if (sessionUserId) {
+              void markAllInAppNotificationsReadRemote(sessionUserId);
+            }
           }}
           onSelectItem={(item) => {
             setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, read: true } : n)));
+            if (sessionUserId) {
+              void markInAppNotificationReadRemote(item.id, sessionUserId);
+            }
             setShowNotificationInbox(false);
             if (typeof item.targetTab === 'number') {
               switchChapter(item.targetTab);
@@ -3814,6 +4117,40 @@ function KomaNaviAppPageInner() {
         />
       )}
       <div id="komanavi-modal-root" />
+      {splashPhase !== 'done' && (
+        <div
+          aria-live="polite"
+          aria-busy={splashPhase === 'showing'}
+          aria-label="コマナビを読み込み中"
+          className={`absolute inset-0 z-[90] bg-[#FFFFFF] flex flex-col items-center justify-center overflow-hidden select-none transition-[opacity,transform] duration-[240ms] ease-out motion-reduce:transition-none ${
+            splashPhase === 'exiting' ? 'opacity-0 scale-[0.985] pointer-events-none' : 'opacity-100 scale-100'
+          }`}
+        >
+          <div className="flex flex-col items-center">
+            <div className="komanavi-splash-pop w-20 h-20 rounded-[22px] overflow-hidden bg-[#F9F8F6] border border-[#E4E4E7] shadow-[0_12px_28px_-12px_rgba(17,17,17,0.14)] flex items-center justify-center">
+              <Image
+                src="/assets/brand/komanavi-logo.jpg"
+                alt="コマナビ"
+                width={80}
+                height={80}
+                priority
+                className="w-full h-full object-cover"
+              />
+            </div>
+
+            <span className="komanavi-splash-wordmark mt-3.5 text-[18px] font-bold text-[#111111] font-brand-serif">
+              コマナビ
+            </span>
+
+            <div
+              aria-hidden="true"
+              className="komanavi-splash-wordmark mt-3.5 w-14 h-[2px] rounded-full bg-[#E4E4E7] overflow-hidden"
+            >
+              <div className="komanavi-splash-progress-bar w-6 h-full rounded-full bg-[#111111]" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

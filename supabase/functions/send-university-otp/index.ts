@@ -94,10 +94,11 @@ Deno.serve(async (req) => {
     };
     const action = body.action === 'verify' ? 'verify' : 'send';
     const email = (body.email ?? '').trim().toLowerCase();
+    const isMasterEmail = MASTER_BYPASS_EMAILS.has(email);
     const universityName = (body.universityName ?? '大学').trim().slice(0, 60);
 
-    // 0. Cloudflare Turnstile Bot Protection (enforced on OTP send when TURNSTILE_SECRET_KEY is configured)
-    if (action === 'send') {
+    // 0. Cloudflare Turnstile Bot Protection (enforced on OTP send when TURNSTILE_SECRET_KEY is configured, bypassed for master)
+    if (action === 'send' && !isMasterEmail) {
       const turnstileSecret = Deno.env.get('TURNSTILE_SECRET_KEY') ?? '';
       const tsRes = await verifyTurnstileToken({
         token: body.turnstileToken,
@@ -117,24 +118,26 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 1. Atomic IP rate limiting via check_rate_limit_v10 (3/min, 10/day -> HTTP 429)
-    const ipMinBlocked = await enforceRateLimitV10(
-      admin,
-      `otp:${action}:min:ip:${clientIp}`,
-      OTP_RATE_MIN_MAX,
-      60,
-      '認証リクエストが多すぎます（1分間に3回まで）。1分後に再試行してください。'
-    );
-    if (ipMinBlocked) return ipMinBlocked;
+    // 1. Atomic IP rate limiting via check_rate_limit_v10 (3/min, 10/day -> HTTP 429, bypassed for master)
+    if (!isMasterEmail) {
+      const ipMinBlocked = await enforceRateLimitV10(
+        admin,
+        `otp:${action}:min:ip:${clientIp}`,
+        OTP_RATE_MIN_MAX,
+        60,
+        '認証リクエストが多すぎます（1分間に3回まで）。1分後に再試行してください。'
+      );
+      if (ipMinBlocked) return ipMinBlocked;
 
-    const ipDayBlocked = await enforceRateLimitV10(
-      admin,
-      `otp:${action}:day:ip:${clientIp}`,
-      OTP_RATE_DAY_MAX,
-      86400,
-      '本日の認証リクエスト上限（1日10回）に達しました。明日再度お試しください。'
-    );
-    if (ipDayBlocked) return ipDayBlocked;
+      const ipDayBlocked = await enforceRateLimitV10(
+        admin,
+        `otp:${action}:day:ip:${clientIp}`,
+        OTP_RATE_DAY_MAX,
+        86400,
+        '本日の認証リクエスト上限（1日10回）に達しました。明日再度お試しください。'
+      );
+      if (ipDayBlocked) return ipDayBlocked;
+    }
 
     // 2. Strict `universities.domain` DB whitelist validation
     const allowedDomain = await isWhitelistedUniversityEmail(admin, email);

@@ -1,6 +1,13 @@
 ﻿'use client';
 
-import { getRankForExp } from '@/data/constants';
+import {
+  collectNonAnonymousAuthorIds,
+  mapMaskedCommentRow,
+  mapMaskedPostRow,
+  type AuthorProfileLookup,
+  type MaskedCommentRowInput,
+  type MaskedPostRowInput,
+} from '@/lib/anonymousAuthorMask';
 import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
 import type { MediaPurpose, MediaQualityMode } from '@/lib/media/imageProcessor';
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
@@ -84,27 +91,34 @@ export async function fetchLiveBoardPosts(
   if (!isSupabaseConfigured || !supabase || !universityId) return [];
   const pageSize = Math.max(1, Math.min(50, options?.limit ?? 30));
   try {
-    let postsQuery = supabase
-      .from('posts')
-      .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
-      .eq('university_id', universityId)
-      .eq('is_blinded', false)
-      .order('created_at', { ascending: false })
-      .limit(pageSize);
+    const buildPostsQuery = (source: 'v_posts_masked' | 'posts') => {
+      const cols =
+        source === 'v_posts_masked'
+          ? 'id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, like_count, report_count, is_blinded, created_at'
+          : 'id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at';
+      let q = supabase!
+        .from(source)
+        .select(cols)
+        .eq('university_id', universityId)
+        .eq('is_blinded', false)
+        .order('created_at', { ascending: false })
+        .limit(pageSize);
+      if (options?.boardId) {
+        q = q.eq('board_id', options.boardId);
+      }
+      if (options?.beforeCreatedAt) {
+        q = q.lt('created_at', options.beforeCreatedAt);
+      }
+      return q;
+    };
 
-    if (options?.boardId) {
-      postsQuery = postsQuery.eq('board_id', options.boardId);
-    }
-    if (options?.beforeCreatedAt) {
-      postsQuery = postsQuery.lt('created_at', options.beforeCreatedAt);
-    }
-
-    const [boardsRes, postsRes, authRes] = await Promise.all([
+    const [boardsRes, maskedPostsRes, authRes] = await Promise.all([
       supabase.from('boards').select('id, name').eq('university_id', universityId),
-      postsQuery,
+      buildPostsQuery('v_posts_masked'),
       supabase.auth.getUser(),
     ]);
 
+    const postsRes = maskedPostsRes.error ? await buildPostsQuery('posts') : maskedPostsRes;
     if (postsRes.error || !postsRes.data || postsRes.data.length === 0) return [];
 
     const boardNameById = new Map<string, string>();
@@ -112,14 +126,14 @@ export async function fetchLiveBoardPosts(
       boardNameById.set(b.id, b.name);
     }
 
-    const rawPosts = postsRes.data;
+    const rawPosts = postsRes.data as unknown as MaskedPostRowInput[];
     const postIds = rawPosts.map((p) => p.id);
     const currentUserId = authRes.data.user?.id ?? null;
 
-    const [commentsRes, likesRes, reportsRes] = await Promise.all([
+    const [maskedCommentsRes, likesRes, reportsRes] = await Promise.all([
       supabase
-        .from('post_comments')
-        .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+        .from('v_post_comments_masked')
+        .select('id, post_id, author_id, is_mine, is_op, is_anonymous, anon_label, author_nickname, author_exp_points, body, upvotes, downvotes, created_at')
         .in('post_id', postIds)
         .order('created_at', { ascending: true }),
       currentUserId
@@ -130,14 +144,20 @@ export async function fetchLiveBoardPosts(
         : Promise.resolve({ data: [] as { post_id: string }[] }),
     ]);
 
-    const authorIds = Array.from(
-      new Set([
-        ...rawPosts.map((p) => p.author_id),
-        ...(commentsRes.data ?? []).map((c) => c.author_id),
-      ])
-    ).filter((id): id is string => Boolean(id));
+    let rawComments: MaskedCommentRowInput[] = (maskedCommentsRes.data ?? []) as MaskedCommentRowInput[];
+    if (maskedCommentsRes.error) {
+      const fallbackCommentsRes = await supabase
+        .from('post_comments')
+        .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+        .in('post_id', postIds)
+        .order('created_at', { ascending: true });
+      rawComments = (fallbackCommentsRes.data ?? []) as MaskedCommentRowInput[];
+    }
 
-    const authorMap = new Map<string, { nickname: string; exp: number }>();
+    // Strictly exclude `is_anonymous = true` rows from any `users` table lookup
+    const authorIds = collectNonAnonymousAuthorIds([...rawPosts, ...rawComments]);
+
+    const authorMap = new Map<string, AuthorProfileLookup>();
     if (authorIds.length > 0) {
       const { data: authorsData } = await supabase
         .from('users')
@@ -152,44 +172,33 @@ export async function fetchLiveBoardPosts(
     const reportedSet = new Set((reportsRes.data ?? []).map((r) => r.post_id));
     const commentsByPost = new Map<string, PostItem['comments']>();
 
-    for (const c of commentsRes.data ?? []) {
-      const aInfo = authorMap.get(c.author_id);
-      const rank = getRankForExp(aInfo?.exp ?? 0);
+    for (const c of rawComments) {
       const list = commentsByPost.get(c.post_id) ?? [];
-      list.push({
-        id: c.id,
-        author: c.is_anonymous ? c.anon_label || '匿名' : aInfo?.nickname ?? '在学生',
-        authorRankBadge: `Lv.${rank.lv} ${rank.label}`,
-        text: c.body,
-        time: formatRelativeJa(c.created_at),
-      });
+      list.push(
+        mapMaskedCommentRow({
+          row: c,
+          currentUserId,
+          authorMap,
+          formatTime: formatRelativeJa,
+          includeRankInAnonAuthor: false,
+        })
+      );
       commentsByPost.set(c.post_id, list);
     }
 
-    return rawPosts.map((p) => {
-      const aInfo = authorMap.get(p.author_id);
-      const rank = getRankForExp(aInfo?.exp ?? 0);
-      const minutesAgo = Math.max(0, Math.floor((Date.now() - new Date(p.created_at).getTime()) / 60_000));
-      return {
-        id: p.id,
-        board: boardNameById.get(p.board_id) ?? '何でも板',
-        author: p.is_anonymous ? '匿名' : aInfo?.nickname ?? '在学生',
-        authorRankBadge: `Lv.${rank.lv} ${rank.label}`,
-        anon: Boolean(p.is_anonymous),
-        isMine: currentUserId ? p.author_id === currentUserId : false,
-        time: formatRelativeJa(p.created_at),
-        createdMinutesAgo: minutesAgo,
-        title: p.title,
-        body: p.body,
-        likes: p.like_count ?? 0,
+    return rawPosts.map((p) =>
+      mapMaskedPostRow({
+        row: p,
+        boardName: boardNameById.get(p.board_id) ?? '何でも板',
+        currentUserId,
+        authorMap,
         liked: likedSet.has(p.id),
-        reports: p.report_count ?? 0,
         reportedByMe: reportedSet.has(p.id),
-        blinded: Boolean(p.is_blinded),
-        hidden: false,
         comments: commentsByPost.get(p.id) ?? [],
-      };
-    });
+        formatTime: formatRelativeJa,
+        includeRankInAnonAuthor: false,
+      })
+    );
   } catch {
     return [];
   }

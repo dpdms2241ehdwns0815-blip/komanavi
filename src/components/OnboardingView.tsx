@@ -1,14 +1,17 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DOODLE_LIST, getGradeLabelsForUni } from '@/data/constants';
 import { ONBOARDING_FEATURED_UNIVERSITIES, getOnboardingUniversities, getSupportedUniversity } from '@/data/universities';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import {
   checkRealOsPermissions,
+  openNativeAppSettings,
   readClipboardOtp,
+  requestAllSignupPermissions,
   requestRealOsPermission,
+  subscribeForegroundResume,
   type OsPermissionKey,
   type OsPermissionState,
 } from '@/lib/native';
@@ -44,8 +47,10 @@ interface OnboardingViewProps {
   onChangeAccountRoleMode?: (mode: AccountRoleMode) => void;
   permPush: boolean;
   permLocation: boolean;
+  permStorage?: boolean;
   permClipboard: boolean;
   permCamera: boolean;
+  permMicrophone?: boolean;
   permCalendar: boolean;
   onChangeUni: (u: UniversityName) => void;
   onChangeEmail: (e: string) => void;
@@ -57,9 +62,12 @@ interface OnboardingViewProps {
   onChangeYear: (v: string) => void;
   onTogglePush: () => void;
   onToggleLocation: () => void;
+  onToggleStorage?: () => void;
   onToggleClipboard: () => void;
   onToggleCamera: () => void;
+  onToggleMicrophone?: () => void;
   onToggleCalendar: () => void;
+  onSetPermission?: (key: OsPermissionKey, allow: boolean) => void;
   onComplete: () => void;
   onToast: (msg: string) => void;
 }
@@ -92,11 +100,14 @@ export function OnboardingView(props: OnboardingViewProps) {
   const [osPermStates, setOsPermStates] = useState<Record<OsPermissionKey, OsPermissionState>>({
     location: 'prompt',
     push: 'prompt',
+    storage: 'prompt',
     camera: 'prompt',
+    microphone: 'prompt',
     clipboard: 'prompt',
     calendar: 'granted',
   });
-  const [requestingPerm, setRequestingPerm] = useState<OsPermissionKey | null>(null);
+  const [requestingPerm, setRequestingPerm] = useState<OsPermissionKey | 'all' | null>(null);
+  const autoRequestedStep4Ref = useRef(false);
 
   useOverlayLock(step > 1, () => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : 1)), { blockSwipe: false });
   useOverlayLock(pickerOpen, () => setPickerOpen(false));
@@ -104,19 +115,29 @@ export function OnboardingView(props: OnboardingViewProps) {
 
   const setAppPermValue = useCallback(
     (k: OsPermissionKey, allow: boolean) => {
+      if (props.onSetPermission) {
+        props.onSetPermission(k, allow);
+        return;
+      }
       const current =
         k === 'location'
           ? props.permLocation
           : k === 'push'
             ? props.permPush
-            : k === 'calendar'
-              ? props.permCalendar
-              : k === 'clipboard'
-                ? props.permClipboard
-                : props.permCamera;
+            : k === 'storage'
+              ? Boolean(props.permStorage)
+              : k === 'microphone'
+                ? Boolean(props.permMicrophone)
+                : k === 'calendar'
+                  ? props.permCalendar
+                  : k === 'clipboard'
+                    ? props.permClipboard
+                    : props.permCamera;
       if (current === allow) return;
       if (k === 'location') props.onToggleLocation();
       else if (k === 'push') props.onTogglePush();
+      else if (k === 'storage') props.onToggleStorage?.();
+      else if (k === 'microphone') props.onToggleMicrophone?.();
       else if (k === 'calendar') props.onToggleCalendar();
       else if (k === 'clipboard') props.onToggleClipboard();
       else props.onToggleCamera();
@@ -124,17 +145,67 @@ export function OnboardingView(props: OnboardingViewProps) {
     [props]
   );
 
-  useEffect(() => {
-    if (step !== 4) return;
-    let cancelled = false;
-    void checkRealOsPermissions().then((states) => {
-      if (cancelled) return;
+  const syncOsStatesToApp = useCallback(
+    (states: Record<OsPermissionKey, OsPermissionState>) => {
+      for (const key of ['push', 'storage', 'location', 'camera', 'microphone'] as const) {
+        if (states[key] === 'granted') {
+          setAppPermValue(key, true);
+        } else if (states[key] === 'denied') {
+          setAppPermValue(key, false);
+        }
+      }
+    },
+    [setAppPermValue]
+  );
+
+  const runBatchPermissionRequest = useCallback(async () => {
+    setRequestingPerm('all');
+    try {
+      const states = await requestAllSignupPermissions();
       setOsPermStates(states);
-      if (states.location === 'denied' && props.permLocation) props.onToggleLocation();
-      if (states.push === 'denied' && props.permPush) props.onTogglePush();
+      syncOsStatesToApp(states);
+    } finally {
+      setRequestingPerm(null);
+    }
+  }, [syncOsStatesToApp]);
+
+  useEffect(() => {
+    if (step !== 4) {
+      autoRequestedStep4Ref.current = false;
+      return;
+    }
+    let cancelled = false;
+    if (!autoRequestedStep4Ref.current) {
+      autoRequestedStep4Ref.current = true;
+      setRequestingPerm('all');
+      void requestAllSignupPermissions()
+        .then((states) => {
+          if (cancelled) return;
+          setOsPermStates(states);
+          syncOsStatesToApp(states);
+        })
+        .finally(() => {
+          if (!cancelled) setRequestingPerm(null);
+        });
+    } else {
+      void checkRealOsPermissions().then((states) => {
+        if (cancelled) return;
+        setOsPermStates(states);
+        syncOsStatesToApp(states);
+      });
+    }
+
+    const unsubResume = subscribeForegroundResume(() => {
+      void checkRealOsPermissions().then((states) => {
+        if (cancelled) return;
+        setOsPermStates(states);
+        syncOsStatesToApp(states);
+      });
     });
+
     return () => {
       cancelled = true;
+      unsubResume();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
@@ -281,6 +352,8 @@ export function OnboardingView(props: OnboardingViewProps) {
   const getPermGranted = (k: OsPermissionKey): boolean => {
     if (k === 'location') return props.permLocation;
     if (k === 'push') return props.permPush;
+    if (k === 'storage') return Boolean(props.permStorage);
+    if (k === 'microphone') return Boolean(props.permMicrophone);
     if (k === 'calendar') return props.permCalendar;
     if (k === 'clipboard') return props.permClipboard;
     return props.permCamera;
@@ -302,6 +375,14 @@ export function OnboardingView(props: OnboardingViewProps) {
       return;
     }
 
+    if (osState === 'denied') {
+      const opened = await openNativeAppSettings();
+      if (opened) {
+        props.onToast('端末の設定画面から権限をオンにしてお戻りください');
+        return;
+      }
+    }
+
     // Otherwise invoke the real OS/browser dialog directly in 1 tap (no double popup!)
     setRequestingPerm(k);
     const res = await requestRealOsPermission(k).finally(() => setRequestingPerm(null));
@@ -315,34 +396,36 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   return (
-    <div className="h-full flex flex-col justify-between px-4 py-3 bg-[#FFFFFF] anim-fade">
+    <div className="h-full flex flex-col justify-between px-4 py-3.5 bg-surface-card anim-fade">
       {/* Top Bar & Progress */}
       <div className="shrink-0">
         <div className="flex items-center justify-between">
-          <div className="flex items-baseline gap-2">
-            <span className="text-[18.5px] font-bold tracking-tight text-[#111111]">コマナビ</span>
-            <span className="font-num text-[10px] font-bold text-[#71717A] komanavi-step-label">STEP {step} / 4</span>
+          <div className="flex items-center gap-2">
+            <span className="font-brand-serif text-lg font-bold tracking-tight text-ink-primary">コマナビ</span>
+            <span className="font-num text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-soft text-brand-ink komanavi-step-label">
+              {step} / 4
+            </span>
           </div>
           <div className="flex items-center gap-1.5">
             {step > 1 && (
               <button
                 type="button"
                 onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : 1))}
-                className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] smooth-tap"
+                className="px-2.5 py-1 rounded-full bg-surface-subtle border border-line-subtle text-xs font-semibold text-ink-primary inline-flex items-center gap-0.5 smooth-tap"
               >
-                ‹ 戻る
+                <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
+                <span>戻る</span>
               </button>
             )}
-            
           </div>
         </div>
 
-        <div className="mt-2 flex items-center gap-1.5">
+        <div className="mt-2.5 flex items-center gap-1.5">
           {[1, 2, 3, 4].map((s) => (
             <div
               key={s}
-              className={`h-1 flex-1 rounded-full transition-[transform,background-color] duration-300 ${
-                s <= step ? 'bg-[#111111] komanavi-step-active' : 'bg-[#E4E4E7] komanavi-step-idle'
+              className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
+                s <= step ? 'bg-brand komanavi-step-active' : 'bg-line-subtle komanavi-step-idle'
               }`}
             />
           ))}
@@ -351,38 +434,40 @@ export function OnboardingView(props: OnboardingViewProps) {
 
       {/* STEP 1: University selection */}
       {step === 1 && (
-        <div className="flex-1 min-h-0 flex flex-col justify-between py-2.5 anim-fade">
-          <div className="shrink-0 space-y-2">
+        <div className="flex-1 min-h-0 flex flex-col justify-between py-3 anim-fade">
+          <div className="shrink-0 space-y-2.5">
             <div className="flex items-baseline justify-between gap-2">
-              <h1 className="text-[17.5px] font-bold tracking-tight text-[#111111]">大学を選択</h1>
-              <span className="font-num text-[10.5px] font-semibold text-[#71717A]">主要 {ONBOARDING_FEATURED_UNIVERSITIES.length}校</span>
+              <h1 className="text-lg font-bold tracking-tight text-ink-primary">大学を選択</h1>
+              <span className="font-num text-xs font-medium text-ink-secondary">主要 {ONBOARDING_FEATURED_UNIVERSITIES.length}校</span>
             </div>
             <div className="relative">
+              <AppIcon name="search" className="w-4 h-4 text-ink-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={uniQuery}
                 onChange={(e) => setUniQuery(e.target.value)}
-                placeholder="大学名・エリアで絞り込み 例: 東京 / 早稲田 / 関西"
-                className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] text-[#111111] placeholder:text-[#71717A]/70 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
+                placeholder="大学名・エリアで絞り込み（例: 早稲田 / 関西）"
+                className="w-full bg-surface-subtle border border-line-subtle rounded-2xl pl-9 pr-9 py-2.5 text-sm text-ink-primary placeholder:text-ink-secondary/75 focus:outline-none focus:bg-surface-card focus:border-brand transition-colors"
               />
               {uniQuery && (
                 <button
                   type="button"
+                  aria-label="検索をクリア"
                   onClick={() => setUniQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[#71717A]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-ink-primary"
                 >
-                  ✕
+                  <AppIcon name="close" className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
 
           {visibleUnis.length === 0 ? (
-            <p className="my-2 flex-1 px-4 py-6 text-center text-[12px] text-[#71717A]">
-              該当する対応大学が見つかりませんでした。
+            <p className="my-2 flex-1 px-4 py-6 text-center text-xs text-ink-secondary">
+              該当する大学が見つかりませんでした
             </p>
           ) : (
-            <div className="my-2 grid min-h-0 flex-1 grid-cols-3 content-start gap-1.5 overflow-y-auto">
+            <div className="my-2.5 grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto no-scrollbar">
               {visibleUnis.map((uMeta) => {
                 const u = uMeta.name;
                 const isSel = selectedUniversity?.id === uMeta.id;
@@ -400,29 +485,29 @@ export function OnboardingView(props: OnboardingViewProps) {
                       setOtpError(null);
                     }}
                     title={u}
-                    className={`px-2 py-1.5 rounded-2xl text-left flex items-center gap-2 min-h-[42px] smooth-tap ${
+                    className={`px-2 py-2 rounded-2xl text-left flex items-center gap-2 min-h-[44px] transition-colors smooth-tap ${
                       isSel
-                        ? 'border-[1.5px] border-[#111111] bg-[#FFFFFF] font-bold text-[#111111] shadow-[0_3px_10px_-3px_rgba(17,17,17,0.16)] komanavi-uni-selected'
-                        : 'border border-[#E4E4E7] bg-[#F4F4F5]/75 font-semibold text-[#111111]/90 hover:bg-[#FFFFFF]'
+                        ? 'border-[1.5px] border-brand bg-brand-soft font-bold text-ink-primary shadow-sm komanavi-uni-selected'
+                        : 'border border-line-subtle bg-surface-subtle/60 font-semibold text-ink-primary hover:bg-surface-card'
                     }`}
                   >
                     <UniversityLogo uni={u} sizeClass="w-6 h-6 sm:w-7 sm:h-7 rounded-lg" />
-                    <span className="text-[11px] sm:text-[11.5px] leading-tight truncate">{uMeta.shortName}</span>
+                    <span className="text-[11px] sm:text-xs leading-tight truncate">{uMeta.shortName}</span>
                   </button>
                 );
               })}
             </div>
           )}
 
-          <div className="shrink-0 px-3 py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
+          <div className="shrink-0 px-3 py-2.5 rounded-2xl bg-surface-subtle border border-line-subtle flex items-center justify-between gap-2">
             <label className="flex items-center gap-2 min-w-0 cursor-pointer">
               <input
                 type="checkbox"
                 checked={legalAgreed}
                 onChange={(e) => setLegalAgreed(e.target.checked)}
-                className="w-3.5 h-3.5 accent-[#111111] shrink-0 rounded"
+                className="w-4 h-4 accent-[#111111] shrink-0 rounded"
               />
-              <span className="text-[10px] text-[#111111] truncate">利用規約・プライバシー・著作権に同意</span>
+              <span className="text-xs text-ink-primary truncate">利用規約・プライバシーに同意</span>
             </label>
             <button
               type="button"
@@ -512,7 +597,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             )}
           </div>
 
-          {isTurnstileConfigured() && !otpSent && (
+          {isTurnstileConfigured() && !otpSent && !isMasterUniversityEmail(props.email) && (
             <TurnstileWidget
               action="auth_otp"
               theme="light"
@@ -739,57 +824,60 @@ export function OnboardingView(props: OnboardingViewProps) {
             </div>
 
             {props.onChangeAccountRoleMode && (
-              <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+              <div className="p-3 rounded-2xl bg-surface-subtle border border-line-subtle space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#111111]">利用区分（登録後の変更は再認証が必要です）</span>
+                  <span className="text-xs font-bold text-ink-primary">利用区分</span>
+                  <span className="text-[11px] text-ink-secondary">後から変更するには再認証が必要です</span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'student' as const, label: '在学生（キャンパス・コマ友）' },
-                    { id: 'obog' as const, label: 'OB・OG（卒業生キャリア）' },
+                    { id: 'student' as const, label: '在学生' },
+                    { id: 'obog' as const, label: 'OB・OG（卒業生）' },
                   ].map((r) => (
                     <button
                       key={r.id}
                       type="button"
                       onClick={() => props.onChangeAccountRoleMode?.(r.id)}
-                      className={`py-2 px-2.5 rounded-xl border text-[10.5px] font-bold transition ${
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors ${
                         (props.accountRoleMode ?? 'student') === r.id
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#52525B]'
+                          ? 'bg-brand border-brand text-white'
+                          : 'bg-surface-card border-line-subtle text-ink-secondary'
                       }`}
                     >
                       {r.label}
                     </button>
                   ))}
                 </div>
-                <p className="text-[10px] text-[#71717A] leading-snug">
-                  安全保護のため、在学生とOB・OGの学内コミュニティ・募集区分は完全に分離されます。
-                </p>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* STEP 4: Direct 1-Tap Native/OS Permission Setup (No redundant app pre-popup) */}
+      {/* STEP 4: Direct Native/OS Permission Setup (Auto-requests required permissions on entry) */}
       {step === 4 && (
-        <div className="flex-1 pt-5 anim-fade overflow-y-auto no-scrollbar">
-          <div>
-            <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">アプリ権限設定</h1>
-            <p className="text-[11.5px] text-[#71717A] mt-0.5 leading-snug">
-              使いたい機能をオンにできます。
-            </p>
+        <div className="flex-1 pt-4 anim-fade overflow-y-auto no-scrollbar">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-ink-primary">アプリ権限設定</h1>
+              <p className="text-xs text-ink-secondary mt-0.5 leading-snug">
+                {requestingPerm === 'all'
+                  ? '端末権限を確認しています...'
+                  : '休講通知や写真保存に使う権限を許可してください'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={Boolean(requestingPerm)}
+              onClick={() => void runBatchPermissionRequest()}
+              className="px-3 py-1.5 rounded-full bg-brand hover:bg-brand-hover text-white text-xs font-bold shrink-0 disabled:opacity-50 smooth-tap"
+            >
+              {requestingPerm === 'all' ? '確認中...' : 'まとめて許可'}
+            </button>
           </div>
 
-          <div className="mt-4 space-y-2">
+          <div className="mt-3.5 space-y-2">
             {[
-              {
-                key: 'location' as const,
-                title: '位置情報',
-                desc: '利用中のみ学内エリア・現在地を判定',
-                granted: props.permLocation && osPermStates.location === 'granted',
-                osState: osPermStates.location,
-              },
               {
                 key: 'push' as const,
                 title: '通知',
@@ -798,28 +886,42 @@ export function OnboardingView(props: OnboardingViewProps) {
                 osState: osPermStates.push,
               },
               {
+                key: 'storage' as const,
+                title: 'ストレージ・写真',
+                desc: '時間割画像・ノート・プロフィール写真の読込と保存',
+                granted: Boolean(props.permStorage ?? osPermStates.storage === 'granted') && osPermStates.storage === 'granted',
+                osState: osPermStates.storage,
+              },
+              {
+                key: 'location' as const,
+                title: '位置情報',
+                desc: '利用中のみ学内エリア・現在地を判定',
+                granted: props.permLocation && osPermStates.location === 'granted',
+                osState: osPermStates.location,
+              },
+              {
+                key: 'camera' as const,
+                title: 'カメラ',
+                desc: 'QR友だち読取・時間割の撮影',
+                granted: props.permCamera && osPermStates.camera === 'granted',
+                osState: osPermStates.camera,
+              },
+              {
+                key: 'microphone' as const,
+                title: 'マイク',
+                desc: 'コマ友のボイス自己紹介録音',
+                granted: Boolean(props.permMicrophone ?? osPermStates.microphone === 'granted') && osPermStates.microphone === 'granted',
+                osState: osPermStates.microphone,
+              },
+              {
                 key: 'calendar' as const,
                 title: 'カレンダー連携',
                 desc: '時間割をカレンダーに出力',
                 granted: props.permCalendar,
                 osState: 'granted' as OsPermissionState,
               },
-              {
-                key: 'clipboard' as const,
-                title: 'クリップボード読取',
-                desc: '認証コード自動貼付時にのみ利用',
-                granted: props.permClipboard && osPermStates.clipboard === 'granted',
-                osState: osPermStates.clipboard,
-              },
-              {
-                key: 'camera' as const,
-                title: 'カメラ・写真選択',
-                desc: '時間割・プロフィール用の写真',
-                granted: props.permCamera && osPermStates.camera === 'granted',
-                osState: osPermStates.camera,
-              },
             ].map((item) => {
-              const isBusy = requestingPerm === item.key;
+              const isBusy = requestingPerm === item.key || requestingPerm === 'all';
               const isDenied = item.osState === 'denied';
               return (
                 <button
@@ -827,28 +929,28 @@ export function OnboardingView(props: OnboardingViewProps) {
                   type="button"
                   disabled={isBusy}
                   onClick={() => void handleDirectPermissionToggle(item.key)}
-                  className="w-full text-left p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-3 hover:border-[#111111] disabled:opacity-60 smooth-tap"
+                  className="w-full text-left p-3 rounded-2xl bg-surface-subtle border border-line-subtle flex items-center justify-between gap-3 hover:border-line-strong disabled:opacity-60 smooth-tap"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[12.5px] font-bold text-[#111111] truncate">{item.title}</span>
+                      <span className="text-sm font-bold text-ink-primary truncate">{item.title}</span>
                       {item.granted && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />}
                     </div>
-                    <div className="text-[10.5px] text-[#71717A] mt-0.5">{item.desc}</div>
+                    <div className="text-[11px] text-ink-secondary mt-0.5">{item.desc}</div>
                   </div>
                   <span
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors ${
                       isDenied
                         ? 'bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#EF4444]'
                         : item.granted
-                          ? 'bg-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]'
+                          ? 'bg-brand text-white'
+                          : 'bg-surface-card border border-line-subtle text-ink-primary'
                     }`}
                   >
                     {isBusy
                       ? '確認中...'
                       : isDenied
-                        ? '端末設定で拒否'
+                        ? '設定で許可'
                         : item.granted
                           ? '許可済'
                           : '許可する'}
@@ -858,13 +960,30 @@ export function OnboardingView(props: OnboardingViewProps) {
             })}
           </div>
 
-          <div className="mt-3 flex justify-end">
+          <div className="mt-3 flex items-center justify-between gap-2">
+            {(['push', 'storage', 'location', 'camera', 'microphone'] as const).some((k) => osPermStates[k] === 'denied') ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void openNativeAppSettings().then((opened) => {
+                    if (!opened) props.onToast('端末またはブラウザの設定から権限を許可してください');
+                  });
+                }}
+                className="text-xs font-bold text-ink-primary underline underline-offset-4 inline-flex items-center gap-0.5"
+              >
+                <span>端末の設定を開く</span>
+                <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <span />
+            )}
             <button
               type="button"
               onClick={() => setLegalModalTab('privacy')}
-              className="text-[11px] font-semibold text-[#71717A] hover:text-[#111111] underline underline-offset-4"
+              className="text-xs font-semibold text-ink-secondary hover:text-ink-primary underline underline-offset-4 inline-flex items-center gap-0.5"
             >
-              個人情報保護方針・詳細 ›
+              <span>プライバシー方針</span>
+              <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -876,9 +995,10 @@ export function OnboardingView(props: OnboardingViewProps) {
           <button
             type="button"
             onClick={handleNextFromStep1}
-            className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold smooth-tap"
+            className="w-full py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold inline-flex items-center justify-center gap-1 smooth-tap"
           >
-            {props.uni} で次へ進む ›
+            <span>{props.uni} で次へ</span>
+            <AppIcon name="chevronRight" className="w-4 h-4" />
           </button>
         )}
         {step === 2 && (
@@ -886,9 +1006,9 @@ export function OnboardingView(props: OnboardingViewProps) {
             type="button"
             disabled={otpVerifying}
             onClick={handleVerifyStep2}
-            className="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold disabled:opacity-50 smooth-tap"
+            className="w-full py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold disabled:opacity-50 inline-flex items-center justify-center gap-1 smooth-tap"
           >
-            {!otpSent ? '認証コードを送信' : otpVerified ? '次へ ›' : otpVerifying ? '認証中...' : '認証'}
+            <span>{!otpSent ? '認証コードを送信' : otpVerified ? '次へ' : otpVerifying ? '認証中...' : '認証する'}</span>
           </button>
         )}
         {step === 3 && (
@@ -910,16 +1030,17 @@ export function OnboardingView(props: OnboardingViewProps) {
               setNicknameError(null);
               setStep(4);
             }}
-            className="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold smooth-tap"
+            className="w-full py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold inline-flex items-center justify-center gap-1 smooth-tap"
           >
-            次へ · 権限設定 ›
+            <span>次へ（権限設定）</span>
+            <AppIcon name="chevronRight" className="w-4 h-4" />
           </button>
         )}
         {step === 4 && (
           <button
             type="button"
             onClick={props.onComplete}
-            className="w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold smooth-tap"
+            className="w-full py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold smooth-tap"
           >
             コマナビをはじめる
           </button>

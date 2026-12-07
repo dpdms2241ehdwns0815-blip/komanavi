@@ -73,6 +73,15 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
     }
   };
 
+  const modalTitle =
+    spec.loopId === 'campus_group_card'
+      ? '募集カードを共有'
+      : spec.loopId === 'course_review_card'
+        ? '講義カードを保存'
+        : spec.loopId === 'timetable_card'
+          ? '時間割カードを保存'
+          : 'サマリーカードを保存';
+
   return (
     <ModalPortal>
       <div
@@ -81,34 +90,35 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[420px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl p-4 space-y-3 border border-[#E4E4E7] max-h-[90%] overflow-y-auto no-scrollbar"
+          className="w-full max-w-[420px] bg-surface-card rounded-t-3xl sm:rounded-3xl p-4 space-y-3 border border-line-subtle max-h-[90%] overflow-y-auto no-scrollbar"
         >
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-[10px] font-bold tracking-wider uppercase text-[#71717A]">{spec.badgeText}</div>
-              <h3 className="text-[14.5px] font-bold text-[#111111]">成績・GPAカードを保存 (.PNG)</h3>
+              <div className="text-[11px] font-semibold text-ink-secondary">{spec.badgeText}</div>
+              <h3 className="text-base font-bold text-ink-primary">{modalTitle}</h3>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] text-[12px] font-bold"
+              aria-label="閉じる"
+              className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center smooth-tap"
             >
-              ✕
+              <AppIcon name="close" className="w-4 h-4" />
             </button>
           </div>
 
           {previewUrl ? (
-            <div className="rounded-2xl overflow-hidden border border-[#E4E4E7] bg-[#FAFAFA]">
+            <div className="rounded-2xl overflow-hidden border border-line-subtle bg-surface-subtle">
               <Image src={previewUrl} alt={spec.headline} {...VIRAL_CARD_IMAGE_SIZE} className="w-full h-auto block select-none" />
             </div>
           ) : (
-            <div className="h-56 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11px] text-[#71717A]">
-              高画質プレビューを生成中...
+            <div className="h-56 rounded-2xl border border-line-subtle bg-surface-subtle flex items-center justify-center text-xs text-ink-secondary">
+              シェア画像を生成中...
             </div>
           )}
 
-          <p className="text-[10px] text-[#71717A] text-center leading-tight">
-            ※ iPhone/iPadでは画像を長押しして「写真に追加」もできます
+          <p className="text-[11px] text-ink-secondary text-center leading-snug">
+            iPhone・iPadでは画像を長押しして写真に保存できます
           </p>
 
           <div className="space-y-2">
@@ -116,16 +126,16 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
               type="button"
               disabled={!previewUrl}
               onClick={handleSavePng}
-              className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap disabled:opacity-50"
+              className="w-full py-2.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 smooth-tap disabled:opacity-50"
             >
               <AppIcon name="image" className="w-4 h-4" />
-              <span>画像として保存 (.PNG)</span>
+              <span>画像として保存</span>
             </button>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => void handleCopyLink()}
-                className="py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[11.5px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                className="py-2 rounded-2xl bg-surface-subtle border border-line-subtle text-ink-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
               >
                 <AppIcon name="link" className="w-3.5 h-3.5" />
                 <span>リンクをコピー</span>
@@ -134,7 +144,7 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
                 type="button"
                 disabled={!previewUrl}
                 onClick={handleShareSheet}
-                className="py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[11.5px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap disabled:opacity-50"
+                className="py-2 rounded-2xl bg-surface-subtle border border-line-subtle text-ink-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 smooth-tap disabled:opacity-50"
               >
                 <AppIcon name="share" className="w-3.5 h-3.5" />
                 <span>他アプリへ共有</span>

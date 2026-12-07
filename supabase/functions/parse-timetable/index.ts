@@ -1,5 +1,5 @@
 // Supabase Edge Function: Universal University Timetable Image Vision Parser
-// Enforces 5 calls/day per user rate limit via public.consume_ai_daily_quota
+// Enforces 10 calls/day per user rate limit via public.consume_ai_daily_quota
 // Deploy: npx supabase functions deploy parse-timetable
 // Secrets: npx supabase secrets set GEMINI_API_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...
 
@@ -7,7 +7,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 import { fetchGeminiGenerateContent } from '../_shared/gemini.ts';
 import { BASE_CORS_HEADERS, jsonResponse, verifySupabaseUserJwt } from '../_shared/security.ts';
 
-const DAILY_LIMIT = 5;
+const DAILY_LIMIT = 10;
 const MAX_IMAGE_BASE64_LENGTH = 8_000_000;
 
 Deno.serve(async (req) => {
@@ -41,23 +41,26 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, courses: [], error: 'JPEG・PNG・WebPの画像を選んでください。' }, 400);
     }
 
-    const { data: quota, error: quotaError } = await admin.rpc('consume_ai_daily_quota', {
-      p_user_key: auth.userId,
-      p_feature: 'parse-timetable',
-      p_daily_limit: DAILY_LIMIT,
-    });
-    if (quotaError || typeof quota?.allowed !== 'boolean') {
-      console.error('parse-timetable: quota unavailable', quotaError?.code ?? 'INVALID_QUOTA_RESPONSE');
-      return jsonResponse({ ok: false, courses: [], error: 'AIの利用状況を確認できませんでした。時間をおいて再度お試しください。' }, 503);
-    }
-    if (!quota.allowed) {
-      return jsonResponse({
-        ok: false,
-        code: 'DAILY_LIMIT_EXCEEDED',
-        courses: [],
-        remaining: 0,
-        error: `本日のAI利用上限（1日${DAILY_LIMIT}回）に達しました。明日再試行するか、ご自身のAIキーをご利用ください。`,
-      }, 429);
+    const isPrivileged = Boolean(auth.isInternalAdmin || auth.isMaster);
+    if (!isPrivileged) {
+      const { data: quota, error: quotaError } = await admin.rpc('consume_ai_daily_quota', {
+        p_user_key: auth.userId,
+        p_feature: 'parse-timetable',
+        p_daily_limit: DAILY_LIMIT,
+      });
+      if (quotaError || typeof quota?.allowed !== 'boolean') {
+        console.error('parse-timetable: quota unavailable', quotaError?.code ?? 'INVALID_QUOTA_RESPONSE');
+        return jsonResponse({ ok: false, courses: [], error: 'AIの利用状況を確認できませんでした。時間をおいて再度お試しください。' }, 503);
+      }
+      if (!quota.allowed) {
+        return jsonResponse({
+          ok: false,
+          code: 'DAILY_LIMIT_EXCEEDED',
+          courses: [],
+          remaining: 0,
+          error: `本日のAI利用上限（1日${DAILY_LIMIT}回）に達しました。明日再試行するか、ご自身のAIキーをご利用ください。`,
+        }, 429);
+      }
     }
 
     const [, mimeType, base64Data] = match;

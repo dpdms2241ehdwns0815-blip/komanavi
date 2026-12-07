@@ -88,13 +88,13 @@ const FRIENDLY_FRAMES = [
     intro: '',
     mid: `基本は「${c.stylePart}」タイプで、最近は${c.focusPart}を意識して取り組んでいます。${c.hobbies}にもハマっていて、おすすめのお店や作品を教え合えたら嬉しいです。`,
     qaStr: `${c.qaSentence}、というのが日常ルーティンです！`,
-    outro: `空き時間は${c.freeSlotTxt}によく動けるので、学食ランチや3名以上のオープンチャット、授業ノート共有など気軽に声をかけてください。これからよろしくお願いします！`,
+    outro: `空き時間は${c.freeSlotTxt}によく動けるので、学食ランチや3名以上のグループチャット、授業ノート共有など気軽に声をかけてください。これからよろしくお願いします！`,
   }),
   (c: ReturnType<typeof buildContextBits>): BioFragments => ({
     intro: '',
     mid: `普段から「${c.stylePart}」な過ごし方が合っていて、学業面では${c.focusPart}がマイテーマです。オフの時間は${c.hobbies}を楽しむのがリフレッシュになっています！`,
     qaStr: `ちなみに${c.qaSentence}。`,
-    outro: `${c.freeSlotTxt}にゆとりがある日が多いので、同じ興味タグの人や近い時間帯に空きコマがある人と気軽に話せたら嬉しいです！オープンチャットでもぜひ絡んでください。`,
+    outro: `${c.freeSlotTxt}にゆとりがある日が多いので、同じ興味タグの人や近い時間帯に空きコマがある人と気軽に話せたら嬉しいです！グループチャットでもぜひ絡んでください。`,
   }),
   (c: ReturnType<typeof buildContextBits>): BioFragments => ({
     intro: '',
@@ -146,7 +146,7 @@ const POLITE_FRAMES = [
     intro: '',
     mid: `生活リズムとしては「${c.stylePart}」が合っており、最近は${c.focusPart}の学習を進めております。余暇の時間には${c.hobbies}などを楽しんでおります。`,
     qaStr: `学内での様子としては、${c.qaSentence}。`,
-    outro: `${c.freeSlotTxt}あたりでお時間が重なる方がいらっしゃいましたら、無理のない範囲でメッセージやオープンチャットにて交流させていただけますと幸いです。よろしくお願いいたします。`,
+    outro: `${c.freeSlotTxt}あたりでお時間が重なる方がいらっしゃいましたら、無理のない範囲でメッセージやグループチャットにて交流させていただけますと幸いです。よろしくお願いいたします。`,
   }),
   (c: ReturnType<typeof buildContextBits>): BioFragments => ({
     intro: '',
@@ -204,7 +204,7 @@ const SIMPLE_FRAMES = [
     intro: '',
     mid: `「${c.stylePart}」派で、今期は${c.focusPart}を計画的に進めています。趣味は${c.hobbies}など。`,
     qaStr: `ちなみに、${c.qaSentence}。`,
-    outro: `${c.freeSlotTxt}の時間にオープンチャットや複数人の集まりに顔を出しています。同じ学部・同じ趣味・同じ資格を目指す方、気軽にトークリクエストをお待ちしています。`,
+    outro: `${c.freeSlotTxt}の時間にグループチャットや複数人の集まりに顔を出しています。同じ学部・同じ趣味・同じ資格を目指す方、気軽にトークリクエストをお待ちしています。`,
   }),
   (c: ReturnType<typeof buildContextBits>): BioFragments => ({
     intro: '',

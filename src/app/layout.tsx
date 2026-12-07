@@ -11,12 +11,16 @@ export const metadata: Metadata = {
   description: '在学生専用キャンパススーパーアプリ',
   manifest: '/manifest.webmanifest',
   icons: {
-    icon: '/assets/brand/komanavi-logo.jpg',
-    apple: '/assets/brand/komanavi-logo.jpg',
+    icon: [
+      { url: '/assets/icons/icon-192.webp', sizes: '192x192', type: 'image/webp' },
+      { url: '/assets/icons/icon-512.webp', sizes: '512x512', type: 'image/webp' },
+      { url: '/assets/brand/komanavi-logo.jpg', type: 'image/jpeg' },
+    ],
+    apple: '/assets/icons/icon-192.webp',
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'default',
+    statusBarStyle: 'black-translucent',
     title: 'コマナビ',
   },
 };
@@ -27,6 +31,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: 'cover',
+  themeColor: '#FFFFFF',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

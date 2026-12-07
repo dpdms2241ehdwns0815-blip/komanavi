@@ -170,7 +170,7 @@ export function TimetableOcrUploader({
         </div>
         {quotaRemaining !== null && (
           <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] shrink-0">
-            本日残 {quotaRemaining}/5
+            本日残 {quotaRemaining}/10
           </span>
         )}
       </div>

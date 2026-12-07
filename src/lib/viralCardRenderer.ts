@@ -46,7 +46,7 @@ const LOOP_META: Record<ViralLoopId, { badge: string; prefix: string; utm: strin
   timetable_card: { badge: '時間割プラン', prefix: 'timetable', utm: 'viral_timetable' },
   free_slot_card: { badge: 'キャンパスタイム', prefix: 'freeslots', utm: 'viral_freeslot' },
   course_review_card: { badge: '講義レビュー', prefix: 'course', utm: 'viral_review' },
-  campus_group_card: { badge: '募集・オープンチャット', prefix: 'group', utm: 'viral_group' },
+  campus_group_card: { badge: '募集・グループチャット', prefix: 'group', utm: 'viral_group' },
   gpa_milestone_card: { badge: '成績・単位サマリー', prefix: 'gpa', utm: 'viral_gpa' },
   campus_rank_card: { badge: 'キャンパス記録', prefix: 'rank', utm: 'viral_rank' },
 };
@@ -69,6 +69,9 @@ const SHOWCASE_ACCENTS = [
 ];
 
 export const KOMANAVI_UI_FONT_STACK =
+  '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif';
+
+export const KOMANAVI_BRAND_SERIF_STACK =
   '"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Sans JP", serif';
 
 export function getLiveUiFontFamily(): string {
@@ -92,7 +95,7 @@ export async function ensureUiFontsReady(): Promise<void> {
       document.fonts.load('700 28px "Noto Serif JP"'),
     ]);
   } catch {
-    // Fallback gracefully to system serif/UI font
+    // Fallback gracefully to system UI font
   }
 }
 
@@ -133,22 +136,59 @@ function drawTopRoundedRectPath(
 function drawEditorialPaperGrain(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   if (!cachedPaperGrain) {
     const grain = document.createElement('canvas');
-    grain.width = 480;
-    grain.height = 600;
+    grain.width = 1080;
+    grain.height = 1350;
     const grainCtx = grain.getContext('2d');
     if (!grainCtx) return;
     const pixels = grainCtx.createImageData(grain.width, grain.height);
     let state = 72;
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      const fleck = state >>> 24;
-      const shade = fleck < 128 ? 49 : 255;
-      pixels.data[i] = shade;
-      pixels.data[i + 1] = shade;
-      pixels.data[i + 2] = shade;
-      pixels.data[i + 3] = Math.round(Math.abs(fleck - 128) / 7);
+    for (let y = 0; y < grain.height; y += 1) {
+      const laidWave = Math.sin(y * 0.48) * 3.5;
+      for (let x = 0; x < grain.width; x += 1) {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        const fleck = state >>> 24;
+        const coarse = ((x >> 1) * 37 + (y >> 1) * 53) & 31;
+        const isDark = fleck < 126;
+        const idx = (y * grain.width + x) * 4;
+        if (isDark) {
+          pixels.data[idx] = 88;
+          pixels.data[idx + 1] = 79;
+          pixels.data[idx + 2] = 68;
+          pixels.data[idx + 3] = Math.min(34, Math.round((126 - fleck) / 5.2 + (coarse < 4 ? 5 : 0)));
+        } else {
+          pixels.data[idx] = 255;
+          pixels.data[idx + 1] = 253;
+          pixels.data[idx + 2] = 246;
+          pixels.data[idx + 3] = Math.min(38, Math.round((fleck - 126) / 4.8 + Math.max(0, laidWave)));
+        }
+      }
     }
     grainCtx.putImageData(pixels, 0, 0);
+
+    // Subtle organic cellulose paper fibers for tactile cotton-paper realism
+    grainCtx.save();
+    grainCtx.lineCap = 'round';
+    for (let i = 0; i < 420; i += 1) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const fx = ((state >>> 16) / 65535) * grain.width;
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const fy = ((state >>> 16) / 65535) * grain.height;
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const angle = ((state >>> 16) / 65535) * Math.PI * 2;
+      const len = 4 + ((state >>> 8) & 7);
+      grainCtx.strokeStyle = i % 3 === 0 ? 'rgba(255, 252, 244, 0.24)' : 'rgba(116, 103, 86, 0.08)';
+      grainCtx.lineWidth = i % 4 === 0 ? 1.15 : 0.75;
+      grainCtx.beginPath();
+      grainCtx.moveTo(fx, fy);
+      grainCtx.quadraticCurveTo(
+        fx + Math.cos(angle + 0.45) * (len * 0.5),
+        fy + Math.sin(angle + 0.45) * (len * 0.5),
+        fx + Math.cos(angle) * len,
+        fy + Math.sin(angle) * len
+      );
+      grainCtx.stroke();
+    }
+    grainCtx.restore();
     cachedPaperGrain = grain;
   }
   ctx.drawImage(cachedPaperGrain, 0, 0, width, height);
@@ -290,7 +330,7 @@ export function drawBrandLogoTile(
     ctx.fillStyle = '#111111';
     ctx.fillRect(x, y, size, size);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `700 ${Math.round(size * 0.48)}px ${getLiveUiFontFamily()}`;
+    ctx.font = `700 ${Math.round(size * 0.48)}px ${KOMANAVI_BRAND_SERIF_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('K', x + size / 2, y + size / 2 + 1);
@@ -494,14 +534,14 @@ export interface EditorialPhoneScreenGeometry {
 
 export function drawEditorialScreenGrain(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   ctx.save();
-  const wash = ctx.createLinearGradient(width * 0.1, height * 0.15, width * 0.74, height * 0.90);
-  wash.addColorStop(0, '#FBFAF7');
-  wash.addColorStop(0.48, '#FFFFFF');
-  wash.addColorStop(0.83, '#FBFBFD');
-  wash.addColorStop(1, '#F8F8F6');
+  const wash = ctx.createLinearGradient(width * 0.08, height * 0.12, width * 0.85, height * 0.92);
+  wash.addColorStop(0, '#FFFFFF');
+  wash.addColorStop(0.5, '#FEFEFD');
+  wash.addColorStop(0.86, '#FCFBF8');
+  wash.addColorStop(1, '#FAF8F3');
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, width, height);
-  ctx.globalAlpha = 0.23;
+  ctx.globalAlpha = 0.72;
   drawEditorialPaperGrain(ctx, width, height);
   ctx.restore();
 }
@@ -812,7 +852,7 @@ function drawEditorialHeader(
 
   drawBrandLogoTile(ctx, hdrPadX, hdrTop, hdrH, logoImg);
   ctx.fillStyle = '#111111';
-  ctx.font = `700 40px ${uiFont}`;
+  ctx.font = `700 40px ${KOMANAVI_BRAND_SERIF_STACK}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('コマナビ', hdrPadX + hdrH + 18, hdrMidY + 1);
@@ -1143,36 +1183,86 @@ function drawFadedFrameLayer(
   releaseCanvasBuffer(out);
 }
 
+function drawSpacedCenteredText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  centerY: number,
+  letterSpacingPx: number,
+  maxWidth: number
+): void {
+  const chars = Array.from(text);
+  if (chars.length <= 1 || letterSpacingPx <= 0) {
+    ctx.textAlign = 'center';
+    ctx.fillText(text, centerX, centerY, maxWidth);
+    return;
+  }
+  const widths = chars.map((ch) => ctx.measureText(ch).width);
+  const rawTotal = widths.reduce((sum, w) => sum + w, 0) + letterSpacingPx * (chars.length - 1);
+  if (rawTotal > maxWidth) {
+    ctx.textAlign = 'center';
+    ctx.fillText(text, centerX, centerY, maxWidth);
+    return;
+  }
+  let cursorX = centerX - rawTotal / 2;
+  ctx.textAlign = 'left';
+  for (let i = 0; i < chars.length; i += 1) {
+    ctx.fillText(chars[i], cursorX, centerY);
+    cursorX += widths[i] + letterSpacingPx;
+  }
+}
+
 function drawEditorialFooterBanner(
   ctx: CanvasRenderingContext2D,
   W: number,
   H: number,
-  uiFont: string
+  _uiFont: string
 ): void {
-  const dockW = Math.round(W * 0.89);
-  const dockX = Math.round(W * 0.055);
-  const dockY = Math.round(H * 0.899);
-  const dockH = Math.round(H * 0.062);
+  const topLine = 'コマナビで履修・過去問・キャンパスをスマートに管理';
+  const bottomLine = 'KomaNavi';
+  const topFont = `500 22.5px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  const bottomFont = `700 37px ${KOMANAVI_BRAND_SERIF_STACK}`;
 
   ctx.save();
-  ctx.shadowColor = 'rgba(17, 17, 17, 0.22)';
-  ctx.shadowBlur = 28;
-  ctx.shadowOffsetY = 10;
-  ctx.fillStyle = '#111111';
-  drawRoundedRect(ctx, dockX, dockY, dockW, dockH, 24);
+  ctx.textBaseline = 'middle';
+
+  const badgeW = Math.round(W * 0.89);
+  const badgeH = 104;
+  const badgeX = Math.round((W - badgeW) / 2);
+  const badgeY = Math.round(H * 0.882);
+  const radius = Math.round(badgeH * 0.175);
+
+  ctx.shadowColor = 'rgba(17, 17, 17, 0.16)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = '#000000';
+  drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, radius);
   ctx.fill();
-  ctx.restore();
+
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = '#A6A6A6';
+  ctx.lineWidth = 2.4;
+  drawRoundedRect(ctx, badgeX + 1.2, badgeY + 1.2, badgeW - 2.4, badgeH - 2.4, Math.max(2, radius - 1.2));
+  ctx.stroke();
+
+  const innerMaxW = badgeW - 56;
+  const topCenterY = badgeY + 32;
+  const bottomCenterY = badgeY + badgeH - 32;
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `700 34px ${uiFont}`;
+  ctx.font = topFont;
+  drawSpacedCenteredText(ctx, topLine, W / 2, topCenterY, 0.6, innerMaxW);
+
+  ctx.font = bottomFont;
+  drawSpacedCenteredText(ctx, bottomLine, W / 2, bottomCenterY, 0.8, innerMaxW);
+
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('コマナビで履修・過去問・キャンパスをスマートに管理', W / 2, dockY + dockH / 2, dockW - 56);
-  ctx.fillStyle = '#3F3F46';
-  ctx.font = `500 16.5px ${uiFont}`;
-  ctx.fillText('広告なしの非営利アプリケーション · KomaNavi', W / 2, (dockY + dockH + H) / 2);
+  ctx.fillStyle = '#52525B';
+  ctx.font = `500 16.5px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  ctx.fillText('広告なしの非営利アプリケーション', W / 2, badgeY + badgeH + 29);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
+  ctx.restore();
 }
 
 /**
@@ -1280,7 +1370,7 @@ export function renderEditorialIphoneScene(opts: {
     fCtx.imageSmoothingEnabled = true;
     fCtx.imageSmoothingQuality = 'high';
 
-    // 2) Fill the ENTIRE interior (top rounded corners down to bottom) with pure #FFFFFF
+    // 2) Fill the ENTIRE interior (top rounded corners down to bottom) with crisp bright textured paper
     const whiteX = mx(0.087);
     const whiteW = mx(0.919) - whiteX;
     pCtx.fillStyle = '#FFFFFF';
@@ -1331,6 +1421,11 @@ export function renderEditorialIphoneScene(opts: {
       contentH,
       uiFont,
     });
+    pCtx.save();
+    pCtx.globalCompositeOperation = 'multiply';
+    pCtx.globalAlpha = 0.32;
+    drawEditorialPaperGrain(pCtx, W, H);
+    pCtx.restore();
     pCtx.restore();
 
     // 4) Frame layer: the reference paper and hand-drawn bezel
@@ -1361,7 +1456,7 @@ export function renderEditorialIphoneScene(opts: {
 
   // Fallback vector sketchbook compositor if the reference has not decoded.
   // 2) Safe-Zone-Filtered Playful Outer Sketchbook Margin Doodles
-  ctx.font = `700 40px ${uiFont}`;
+  ctx.font = `700 40px ${KOMANAVI_BRAND_SERIF_STACK}`;
   const fallbackTitleWidth = ctx.measureText('コマナビ').width;
   ctx.font = `700 20px ${uiFont}`;
   const vectorSafeZone = computeHeaderSafeZone({
@@ -1447,6 +1542,11 @@ export function renderEditorialIphoneScene(opts: {
       contentH: Math.round(H * 0.50),
       uiFont,
     });
+    pCtx.save();
+    pCtx.globalCompositeOperation = 'multiply';
+    pCtx.globalAlpha = 0.32;
+    drawEditorialPaperGrain(pCtx, W, H);
+    pCtx.restore();
     pCtx.restore();
 
     // Textured Black Charcoal Crayon Bezel Frame + Colorful Pastel Crayon Highlights

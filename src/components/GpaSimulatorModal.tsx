@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { COURSE_CATEGORIES, GPA_SCALES, getEffectiveCourseGrade, getGradePoints } from '@/data/constants';
-import { ModalPortal } from '@/components/ModalPortal';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import type { CourseCategory, GpaScaleId, GraduationSettings, PlanCode, TimetableCourse } from '@/types/komanavi';
 
 interface GpaSimulatorModalProps {
@@ -27,7 +27,7 @@ export function GpaSimulatorModal({
   onUpdateSettings,
   onClose,
 }: GpaSimulatorModalProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const swipe = useExpandableSheet({ onClose });
   const scaleSpec = GPA_SCALES[settings.gpaScale];
 
   let gpaCredits = 0;
@@ -75,11 +75,19 @@ export function GpaSimulatorModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-        <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up">
-          <div className="p-5 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
+        <div
+          ref={swipe.sheetRef}
+          {...swipe.bodyHandlers}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[88dvh] h-[88dvh] sm:h-[780px]')}
+        >
+          <div
+            ref={swipe.headerDragZoneRef}
+            {...swipe.headerHandlers}
+            className="p-5 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-[15.5px] font-bold text-[#111111]">単位・GPA詳細シミュレーター</h3>

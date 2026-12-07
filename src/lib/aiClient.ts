@@ -168,11 +168,81 @@ async function postGeminiWithFallback(
   return { ok: false, error: lastError };
 }
 
+export interface ByokMediaAttachment {
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+  mediaType: 'image' | 'audio' | 'video' | 'file';
+  durationSec?: number;
+}
+
+function parseDataUrlParts(dataUrl: string): { mimeType: string; base64: string } | null {
+  const m = dataUrl.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return null;
+  return { mimeType: m[1].toLowerCase(), base64: m[2] };
+}
+
+function decodeBase64Utf8Preview(base64: string, maxChars = 12000): string | null {
+  try {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const decoded = new TextDecoder('utf-8', { fatal: false }).decode(bytes).trim();
+    if (!decoded) return null;
+    return decoded.length > maxChars ? `${decoded.slice(0, maxChars)}\n...(以下省略)` : decoded;
+  } catch {
+    return null;
+  }
+}
+
+function isPlainTextAttachment(mimeType: string, name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    mimeType.startsWith('text/') ||
+    mimeType === 'application/json' ||
+    /\.(txt|md|csv|json)$/.test(lower)
+  );
+}
+
+async function transcribeOpenAiAudio(
+  apiKey: string,
+  att: ByokMediaAttachment,
+  timeoutMs: number
+): Promise<string | null> {
+  const parsed = parseDataUrlParts(att.dataUrl);
+  if (!parsed) return null;
+  try {
+    const bin = atob(parsed.base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: parsed.mimeType });
+    const form = new FormData();
+    form.append('file', blob, att.name || 'voice.webm');
+    form.append('model', 'whisper-1');
+    form.append('language', 'ja');
+    const resp = await fetchWithTimeout(
+      'https://api.openai.com/v1/audio/transcriptions',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}` },
+        body: form,
+      },
+      timeoutMs
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { text?: string };
+    return json.text?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function callUserByokAi(params: {
   provider: ByokAiProvider;
   apiKey: string;
   systemPrompt: string;
   userPrompt: string;
+  attachments?: ByokMediaAttachment[];
   jsonMode?: boolean;
   fastTier?: boolean;
   maxOutputTokens?: number;
@@ -182,8 +252,50 @@ export async function callUserByokAi(params: {
     return { ok: false, error: 'APIキーが未設定です。マイページ → AI API連携から設定できます。' };
   }
 
+  const attachments = params.attachments ?? [];
+  const hasAttachments = attachments.length > 0;
+  const timeoutMs = hasAttachments ? 26000 : params.fastTier ? 8000 : 12000;
+
   try {
     if (params.provider === 'openai') {
+      const promptExtras: string[] = [];
+      const imageParts: Array<{ type: 'image_url'; image_url: { url: string } }> = [];
+
+      for (const att of attachments) {
+        const parsed = parseDataUrlParts(att.dataUrl);
+        if (att.mediaType === 'image' && parsed?.mimeType.startsWith('image/')) {
+          imageParts.push({ type: 'image_url', image_url: { url: att.dataUrl } });
+        } else if (att.mediaType === 'audio') {
+          const transcript = await transcribeOpenAiAudio(key, att, timeoutMs);
+          if (transcript) {
+            promptExtras.push(`【録音音声文字起こし (${att.name})】\n${transcript}`);
+          } else {
+            promptExtras.push(`【音声添付: ${att.name}（音声認識を取得できなかったため、質問文の範囲で回答してください）】`);
+          }
+        } else if (parsed && isPlainTextAttachment(parsed.mimeType, att.name)) {
+          const textBody = decodeBase64Utf8Preview(parsed.base64);
+          promptExtras.push(
+            textBody
+              ? `【添付テキスト (${att.name})】\n${textBody}`
+              : `【添付ファイル: ${att.name}】`
+          );
+        } else {
+          promptExtras.push(
+            `【添付ファイル: ${att.name} (${att.mimeType}) ※OpenAI APIではPDF/動画の直接読取非対応のため、必要な箇所はテキスト入力または画像化してお試しください】`
+          );
+        }
+      }
+
+      const combinedPrompt =
+        promptExtras.length > 0
+          ? `${params.userPrompt}\n\n${promptExtras.join('\n\n')}`
+          : params.userPrompt;
+
+      const userContent =
+        imageParts.length > 0
+          ? [{ type: 'text', text: combinedPrompt }, ...imageParts]
+          : combinedPrompt;
+
       const resp = await fetchWithTimeout(
         'https://api.openai.com/v1/chat/completions',
         {
@@ -198,12 +310,12 @@ export async function callUserByokAi(params: {
             ...(params.maxOutputTokens ? { max_tokens: params.maxOutputTokens } : {}),
             messages: [
               { role: 'system', content: params.systemPrompt },
-              { role: 'user', content: params.userPrompt },
+              { role: 'user', content: userContent },
             ],
             temperature: 0.35,
           }),
         },
-        params.fastTier ? 8000 : 12000
+        timeoutMs
       );
       const json = (await resp.json()) as {
         choices?: { message?: { content?: string } }[];
@@ -214,18 +326,49 @@ export async function callUserByokAi(params: {
       return { ok: false, error: json.error?.message ?? 'OpenAI APIから有効な応答を取得できませんでした' };
     }
 
+    const geminiInlineParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
+    const textNotes: string[] = [];
+
+    for (const att of attachments) {
+      const parsed = parseDataUrlParts(att.dataUrl);
+      if (!parsed) continue;
+      if (
+        parsed.mimeType.startsWith('image/') ||
+        parsed.mimeType.startsWith('audio/') ||
+        parsed.mimeType.startsWith('video/') ||
+        parsed.mimeType === 'application/pdf'
+      ) {
+        geminiInlineParts.push({
+          inlineData: { mimeType: parsed.mimeType, data: parsed.base64 },
+        });
+      } else if (isPlainTextAttachment(parsed.mimeType, att.name)) {
+        const textBody = decodeBase64Utf8Preview(parsed.base64);
+        if (textBody) textNotes.push(`【添付ファイル (${att.name})】\n${textBody}`);
+      } else {
+        textNotes.push(`【添付ファイル: ${att.name} (${parsed.mimeType})】`);
+      }
+    }
+
+    const combinedGeminiPrompt =
+      textNotes.length > 0 ? `${params.userPrompt}\n\n${textNotes.join('\n\n')}` : params.userPrompt;
+
     const res = await postGeminiWithFallback(
       key,
       {
         systemInstruction: { parts: [{ text: params.systemPrompt }] },
-        contents: [{ parts: [{ text: params.userPrompt }] }],
+        contents: [
+          {
+            parts: [{ text: combinedGeminiPrompt }, ...geminiInlineParts],
+          },
+        ],
         generationConfig: {
           temperature: 0.35,
           ...(params.maxOutputTokens ? { maxOutputTokens: params.maxOutputTokens } : {}),
           ...(params.jsonMode ? { responseMimeType: 'application/json' } : {}),
         },
       },
-      Boolean(params.fastTier)
+      Boolean(params.fastTier),
+      hasAttachments ? timeoutMs : undefined
     );
     const text = (res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined)
       ?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
@@ -334,6 +477,42 @@ export async function generateWithPreferredAi(params: {
     attributionLabel: '講義データ要約',
     error: byokError,
   };
+}
+
+/**
+ * Dedicated server tutor invocation ONLY for verified master email accounts when
+ * no personal BYOK API key is registered. Never used for regular users.
+ */
+export async function callMasterTutorServerFallback(params: {
+  systemPrompt: string;
+  userPrompt: string;
+  fastTier?: boolean;
+  maxOutputTokens?: number;
+}): Promise<{ ok: boolean; text?: string }> {
+  if (!isSupabaseConfigured || !supabase) return { ok: false };
+  try {
+    const { data: sess } = await supabase.auth.getSession();
+    const email = (sess.session?.user?.email ?? '').trim().toLowerCase();
+    if (!sess.session?.access_token || email !== 'wootama0@protonmail.ch') {
+      return { ok: false };
+    }
+    const { data, error } = await supabase.functions.invoke('course-ai-tips', {
+      body: {
+        mode: 'tutor_prompt',
+        systemPrompt: params.systemPrompt,
+        userPrompt: params.userPrompt,
+        fastTier: Boolean(params.fastTier),
+        maxOutputTokens: params.maxOutputTokens,
+      },
+    });
+    const payload = data as { ok?: boolean; text?: string } | null;
+    if (!error && payload?.ok && payload.text) {
+      return { ok: true, text: payload.text };
+    }
+  } catch {
+    // caller falls back locally
+  }
+  return { ok: false };
 }
 
 export interface LiveCourseAiTipsResponse {

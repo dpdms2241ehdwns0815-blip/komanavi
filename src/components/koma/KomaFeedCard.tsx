@@ -3,7 +3,7 @@
 import React from 'react';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
-import { FootprintSvg, StarConnectSvg, KomaCardPhotoOverlay, formatKomaProfileMetaLine } from '@/components/koma/komaShared';
+import { StarConnectSvg, KomaCardPhotoOverlay, formatKomaProfileMetaLine } from '@/components/koma/komaShared';
 import type { KomaProfile, UniversityName } from '@/types/komanavi';
 
 interface KomaFeedCardProps {
@@ -39,43 +39,30 @@ export function KomaFeedCard({
           <KomaPhotoAvatar photo={prof.photos[0]} sizeClass="w-8 h-8" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[13.5px] font-bold text-[#111111] truncate">{prof.name}</span>
+              <span className="text-sm font-bold text-ink-primary truncate">{prof.name}</span>
               {prof.isObOg && (
-                <span className="px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[8.5px] font-bold shrink-0 inline-flex items-center gap-0.5">
-                  <AppIcon name="gradCap" className="w-2.5 h-2.5" />
+                <span className="px-2 py-0.5 rounded-full bg-brand text-white text-[11px] font-bold shrink-0 inline-flex items-center gap-0.5">
+                  <AppIcon name="gradCap" className="w-3 h-3" />
                   <span>OB/OG</span>
                 </span>
               )}
               {prof.matched && (
-                <span className="px-1.5 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-[8.5px] font-bold shrink-0">
-                  ✓ つながり中
-                </span>
-              )}
-              {prof.footprintAt && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF9C3] border border-[#FDE047] font-num text-[9.5px] font-bold text-[#854D0E] shrink-0 komanavi-pastel-yellow">
-                  <FootprintSvg className="w-3 h-3 text-[#A16207]" />
-                  <span>閲覧 {prof.footprintAt}</span>
+                <span className="px-2 py-0.5 rounded-full bg-brand-soft text-brand-ink text-[11px] font-semibold shrink-0">
+                  つながり中
                 </span>
               )}
             </div>
-            <div className="text-[10.5px] text-[#71717A] truncate mt-0.5">
+            <div className="text-[11px] text-ink-secondary truncate mt-0.5">
               {formatKomaProfileMetaLine(prof, uni)}
             </div>
           </div>
         </div>
-        <div className="flex items-start gap-1.5 shrink-0">
-          <div className="flex flex-col items-end gap-1">
-            {sharedCards.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] font-num text-[9.5px] font-bold">
-                共通好み {sharedCards.length}個
-              </span>
-            )}
-            {freeMatches.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] font-num text-[9.5px] font-semibold text-[#111111]">
-                空き合致: {freeMatches[0]}
-              </span>
-            )}
-          </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {(freeMatches.length > 0 || sharedCards.length > 0) && (
+            <span className="px-2.5 py-0.5 rounded-full bg-brand-soft text-brand-ink font-num text-[11px] font-semibold">
+              {freeMatches.length > 0 ? `空き ${freeMatches[0]}` : `共通 ${sharedCards.length}`}
+            </span>
+          )}
           <button
             type="button"
             aria-label="スキップ"
@@ -83,9 +70,9 @@ export function KomaFeedCard({
               e.stopPropagation();
               onSkip();
             }}
-            className="w-6 h-6 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#71717A] text-[10px] hover:border-[#111111] shrink-0 smooth-tap"
+            className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-ink-secondary hover:text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
           >
-            ✕
+            <AppIcon name="close" className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

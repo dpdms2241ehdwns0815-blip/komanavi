@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { isReviewBoostEnabled } from '@/config/appMode';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { StarRatingPickerModal } from '@/components/CourseReviewsSheet';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
   loadLocalIineBalance,
   saveLocalIineBalance,
@@ -14,7 +14,7 @@ import {
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { EVENT_REVIEW_MIN_CHARS, moderateCourseReview } from '@/lib/reviewGuard';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import type { ByokAiProvider } from '@/types/komanavi';
 
 const ATTENDANCE_CHIPS = ['毎回確認', '時々確認', '課題で代替', '確認なし'] as const;
@@ -56,7 +56,7 @@ export function ReviewWriteModal({
   onSuccess,
   onClose,
 }: ReviewWriteModalProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const swipe = useExpandableSheet({ onClose });
   useOverlayLock(true, onClose);
 
   const [overall, setOverall] = useState(5);
@@ -185,15 +185,19 @@ export function ReviewWriteModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-[60] flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className="absolute inset-0 z-[60] flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] max-h-[88dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
+          {...swipe.bodyHandlers}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[88dvh] h-[88dvh] sm:h-[780px]')}
         >
-          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+          <div
+            ref={swipe.headerDragZoneRef}
+            {...swipe.headerHandlers}
+            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[15px] font-bold text-[#111111] truncate">
@@ -203,8 +207,8 @@ export function ReviewWriteModal({
                   {celebrationStock !== null
                     ? '初回3件のレビュー投稿を達成しました'
                     : isFirstEventActive
-                      ? '50文字以上の実体験レビュー（初回特典イベント対象）'
-                      : '30文字以上の実体験レビュー・星評価を選んで投稿'}
+                      ? '50文字以上のレビュー（初回特典イベント対象）'
+                      : '30文字以上のレビュー・星評価を選んで投稿'}
                 </p>
               </div>
               <button
@@ -364,7 +368,7 @@ export function ReviewWriteModal({
       <ConfirmDialog
         open={confirmOpen}
         title="授業レビューを投稿しますか？"
-        message={`「${courseTitle}」に実体験レビュー・過去問メモを投稿します。`}
+        message={`「${courseTitle}」に講義レビュー・過去問メモを投稿します。`}
         confirmLabel="投稿する"
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => void handleConfirmedSubmit()}

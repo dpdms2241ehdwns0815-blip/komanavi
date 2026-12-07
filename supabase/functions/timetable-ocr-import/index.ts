@@ -3,7 +3,7 @@
 // Security Upgrades:
 //   - Strict Supabase Auth JWT verification (401 on missing/anon/invalid JWT; no testMode bypass)
 //   - Atomic per-user rate limit via `check_rate_limit_v10` (10 req/min -> 429)
-//   - Per-user 5 calls/day quota + maxOutputTokens cap + image SSRF & size guard
+//   - Per-user 10 calls/day quota + maxOutputTokens cap + image SSRF & size guard
 // Deploy: npx supabase functions deploy timetable-ocr-import --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
@@ -14,7 +14,7 @@ import {
   verifySupabaseUserJwt,
 } from '../_shared/security.ts';
 
-const DAILY_AI_LIMIT = 5;
+const DAILY_AI_LIMIT = 10;
 const RATE_LIMIT_PER_MIN = 10;
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024; // 6 MB
 
@@ -116,20 +116,23 @@ Deno.serve(async (req) => {
     // 1. Strict Supabase Auth JWT verification (401 on missing/anon/invalid token)
     const authRes = await verifySupabaseUserJwt(req, admin);
     if (!authRes.ok) return authRes.response;
+    const isPrivileged = Boolean(authRes.isInternalAdmin || authRes.isMaster);
 
-    // 2. Atomic per-user rate limit: 10 requests / minute -> 429
-    const rlBlocked = await enforceRateLimitV10(
-      admin,
-      `rl:timetable-ocr:${authRes.userId}`,
-      RATE_LIMIT_PER_MIN,
-      60,
-      'OCRリクエストが集中しています（1分あたり10回まで）。少し待ってから再試行してください。'
-    );
-    if (rlBlocked) return rlBlocked;
+    // 2. Atomic per-user rate limit: 10 requests / minute -> 429 (bypassed for master/internal admin)
+    if (!isPrivileged) {
+      const rlBlocked = await enforceRateLimitV10(
+        admin,
+        `rl:timetable-ocr:${authRes.userId}`,
+        RATE_LIMIT_PER_MIN,
+        60,
+        'OCRリクエストが集中しています（1分あたり10回まで）。少し待ってから再試行してください。'
+      );
+      if (rlBlocked) return rlBlocked;
+    }
 
-    // 3. Verify student role for non-internal users
+    // 3. Verify student role for non-privileged users
     let verifiedUniversity = '';
-    if (!authRes.isInternalAdmin) {
+    if (!isPrivileged) {
       const { data: profile, error: profileError } = await admin
         .from('student_profiles')
         .select('account_role, university_id')
@@ -171,9 +174,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, error: '有効な universityId が指定されていません。' }, 400);
     }
 
-    // 4. Enforce strict 5 calls/day per user daily quota
+    // 4. Enforce strict 10 calls/day per user daily quota (bypassed for master/internal admin)
     let quotaRemaining = DAILY_AI_LIMIT;
-    if (!authRes.isInternalAdmin) {
+    if (!isPrivileged) {
       const { data: quotaData, error: quotaError } = await admin.rpc('consume_ai_daily_quota', {
         p_user_key: authRes.userId,
         p_feature: 'timetable-ocr-import',

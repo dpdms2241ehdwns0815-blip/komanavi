@@ -89,8 +89,12 @@ export async function fetchLiveCampusPings(
   }
 }
 
+let inFlightPushRegistration: Promise<void> | null = null;
+let registeredPushSignature: string | null = null;
+
 /**
  * Registers native iOS (APNs) or Android (FCM) push token into `public.push_tokens`.
+ * Deduplicates concurrent/repeat registrations and guards missing Firebase/session state.
  */
 export async function registerNativePushToken(params: {
   userId: string;
@@ -99,31 +103,78 @@ export async function registerNativePushToken(params: {
   firstPeriodEnabled: boolean;
 }): Promise<void> {
   if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;
-  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
-  try {
-    const perm = await PushNotifications.checkPermissions().catch(() => null);
-    if (!perm || perm.receive !== 'granted') return;
-    const listener = await PushNotifications.addListener('registration', async (tokenObj) => {
-      await supabase?.from('push_tokens').upsert({
-        user_id: params.userId,
-        platform,
-        token: tokenObj.value,
-        university_id: params.universityId,
-        asiato_enabled: params.asiatoEnabled,
-        first_period_enabled: params.firstPeriodEnabled,
-        dm_enabled: true,
-        updated_at: new Date().toISOString(),
-      });
-    });
-    try {
-      await PushNotifications.register();
-      setTimeout(() => void listener.remove().catch(() => undefined), 30_000);
-    } catch {
-      await listener.remove();
-    }
-  } catch {
-    // Ignore if push capabilities not yet signed in Xcode/Android
+  if (!UUID_RE.test(params.userId)) return;
+
+  const signature = `${params.userId}:${params.universityId}:${params.asiatoEnabled}:${params.firstPeriodEnabled}`;
+  if (registeredPushSignature === signature) return;
+  if (inFlightPushRegistration) {
+    await inFlightPushRegistration;
+    return;
   }
+
+  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
+  inFlightPushRegistration = (async () => {
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      if (!sess.session || sess.session.user.id !== params.userId) return;
+
+      const perm = await PushNotifications.checkPermissions().catch(() => null);
+      if (!perm || perm.receive !== 'granted') return;
+
+      let regListener: { remove: () => Promise<void> } | null = null;
+      let errListener: { remove: () => Promise<void> } | null = null;
+      let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+      const cleanup = () => {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        const r = regListener;
+        const e = errListener;
+        regListener = null;
+        errListener = null;
+        if (r) void r.remove().catch(() => undefined);
+        if (e) void e.remove().catch(() => undefined);
+      };
+
+      regListener = await PushNotifications.addListener('registration', async (tokenObj) => {
+        try {
+          if (!tokenObj?.value) return;
+          const { error } = await supabase!.from('push_tokens').upsert({
+            user_id: params.userId,
+            platform,
+            token: tokenObj.value,
+            university_id: params.universityId,
+            asiato_enabled: params.asiatoEnabled,
+            first_period_enabled: params.firstPeriodEnabled,
+            dm_enabled: true,
+            updated_at: new Date().toISOString(),
+          });
+          if (!error) {
+            registeredPushSignature = signature;
+          }
+        } catch {
+          // Ignore network/storage failures during push upsert
+        } finally {
+          cleanup();
+        }
+      });
+
+      errListener = await PushNotifications.addListener('registrationError', () => {
+        cleanup();
+      });
+
+      timeoutId = setTimeout(cleanup, 30_000);
+      await PushNotifications.register();
+    } catch {
+      // Ignore if push capabilities or google-services.json are not configured
+    } finally {
+      inFlightPushRegistration = null;
+    }
+  })();
+
+  await inFlightPushRegistration;
 }
 
 export async function syncPushPreferences(params: {

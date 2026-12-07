@@ -1,0 +1,196 @@
+'use client';
+
+import React, { useCallback, useRef, useState } from 'react';
+import { hapticLight } from '@/lib/haptics';
+
+const PULL_THRESHOLD_PX = 56;
+const PULL_MAX_PX = 84;
+const PULL_HOLD_PX = 46;
+const MIN_REFRESH_VISUAL_MS = 320;
+
+export interface UsePullToRefreshOptions {
+  getScrollTop: () => number;
+  onRefresh: () => Promise<void>;
+  disabled?: boolean;
+}
+
+export function usePullToRefresh({
+  getScrollTop,
+  onRefresh,
+  disabled = false,
+}: UsePullToRefreshOptions) {
+  const [pullPx, setPullPx] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    armed: boolean;
+    pointerId: number | null;
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    armed: false,
+    pointerId: null,
+  });
+
+  const refreshingRef = useRef(false);
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
+  const getScrollTopRef = useRef(getScrollTop);
+  getScrollTopRef.current = getScrollTop;
+
+  const finishPull = useCallback(async () => {
+    const st = dragRef.current;
+    if (!st.active) return;
+    const shouldRefresh = st.armed && !refreshingRef.current && !disabled;
+    st.active = false;
+    st.armed = false;
+    st.pointerId = null;
+    setDragging(false);
+
+    if (shouldRefresh) {
+      refreshingRef.current = true;
+      setRefreshing(true);
+      setPullPx(PULL_HOLD_PX);
+      const started = Date.now();
+      try {
+        await onRefreshRef.current();
+      } finally {
+        const remain = MIN_REFRESH_VISUAL_MS - (Date.now() - started);
+        if (remain > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, remain));
+        }
+        refreshingRef.current = false;
+        setRefreshing(false);
+        setPullPx(0);
+      }
+    } else {
+      setPullPx(0);
+    }
+  }, [disabled]);
+
+  const begin = useCallback(
+    (x: number, y: number, target: EventTarget | null, pointerId: number | null) => {
+      if (disabled || refreshingRef.current || getScrollTopRef.current() > 2) return;
+      const el = target as HTMLElement | null;
+      if (el?.closest('[data-no-chapter-swipe="strict"], input, textarea, select, button')) return;
+      dragRef.current = { active: true, startX: x, startY: y, armed: false, pointerId };
+    },
+    [disabled]
+  );
+
+  const move = useCallback((x: number, y: number, pointerId: number | null) => {
+    const st = dragRef.current;
+    if (!st.active || (pointerId !== null && st.pointerId !== pointerId)) return;
+    const dx = x - st.startX;
+    const dy = y - st.startY;
+    if (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(dx) > 10) {
+      st.active = false;
+      st.armed = false;
+      setDragging(false);
+      setPullPx(0);
+      return;
+    }
+    if (dy <= 0 || getScrollTopRef.current() > 2) {
+      st.armed = false;
+      setDragging(false);
+      setPullPx(0);
+      return;
+    }
+    setDragging(true);
+    const damped = Math.min(PULL_MAX_PX, Math.round(dy * 0.46));
+    if (damped >= PULL_THRESHOLD_PX && !st.armed) {
+      st.armed = true;
+      void hapticLight();
+    } else if (damped < PULL_THRESHOLD_PX) {
+      st.armed = false;
+    }
+    setPullPx(damped);
+  }, []);
+
+  return {
+    pullPx,
+    refreshing,
+    dragging,
+    armed: pullPx >= PULL_THRESHOLD_PX,
+    contentStyle: (pullPx > 0 || refreshing
+      ? {
+          transform: `translate3d(0, ${pullPx}px, 0)`,
+          willChange: 'transform',
+        }
+      : undefined) as React.CSSProperties | undefined,
+    contentClassName: dragging
+      ? ''
+      : 'transition-transform duration-200 ease-out motion-reduce:transition-none',
+    handlers: {
+      onTouchStart: (e: React.TouchEvent) => {
+        if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.target, null);
+      },
+      onTouchMove: (e: React.TouchEvent) => {
+        if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY, null);
+      },
+      onTouchEnd: () => {
+        void finishPull();
+      },
+      onTouchCancel: () => {
+        void finishPull();
+      },
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === 'touch' || e.button !== 0) return;
+        begin(e.clientX, e.clientY, e.target, e.pointerId);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        if (e.pointerType === 'touch') return;
+        move(e.clientX, e.clientY, e.pointerId);
+      },
+      onPointerUp: () => {
+        void finishPull();
+      },
+      onPointerCancel: () => {
+        void finishPull();
+      },
+    },
+  };
+}
+
+export function PullToRefreshIndicator({
+  pullPx,
+  refreshing,
+  armed,
+}: {
+  pullPx: number;
+  refreshing: boolean;
+  armed: boolean;
+}) {
+  const visible = refreshing || pullPx > 6;
+  const progress = Math.min(1, pullPx / PULL_THRESHOLD_PX);
+  const translateY = refreshing ? 10 : Math.max(-28, Math.round(pullPx * 0.55) - 22);
+
+  return (
+    <div
+      aria-live="polite"
+      aria-hidden={!visible}
+      style={{
+        transform: `translate3d(0, ${translateY}px, 0)`,
+        opacity: visible ? Math.min(1, refreshing ? 1 : progress * 1.15) : 0,
+      }}
+      className="pointer-events-none absolute top-0 inset-x-0 z-20 flex items-center justify-center transition-opacity duration-150 select-none will-change-transform"
+    >
+      <div className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-sm inline-flex items-center gap-2 text-[11px] font-semibold text-[#52525B]">
+        <span
+          className={`w-3.5 h-3.5 rounded-full border-2 border-[#E4E4E7] border-t-[#111111] ${
+            refreshing ? 'animate-spin' : ''
+          }`}
+          style={refreshing ? undefined : { transform: `rotate(${Math.round(progress * 270)}deg)` }}
+        />
+        <span className="text-[#52525B]">
+          {refreshing ? '更新中...' : armed ? '離して更新' : '引いて更新'}
+        </span>
+      </div>
+    </div>
+  );
+}

@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import type { AppNotificationItem } from '@/types/komanavi';
 
 interface NotificationInboxModalProps {
@@ -17,7 +17,7 @@ interface NotificationInboxModalProps {
 
 const KIND_BADGE: Record<AppNotificationItem['kind'], { label: string; cls: string }> = {
   reply: { label: 'コメント', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  match: { label: 'オープンチャット', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
+  match: { label: 'グループチャット', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
   like: { label: 'リクエスト', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
   footprint: { label: 'フィード', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
   koma_msg: { label: 'メッセージ', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
@@ -34,21 +34,25 @@ export function NotificationInboxModal({
   onSelectItem,
   onClose,
 }: NotificationInboxModalProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const swipe = useExpandableSheet({ onClose });
   useOverlayLock(true, onClose);
   const unreadCount = items.filter((i) => !i.read).length;
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-[58] flex items-end justify-center sm:p-4">
+      <div ref={swipe.overlayRef} className="absolute inset-0 z-[58] flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
         <div
           ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-[430px] max-h-[82dvh] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col overflow-hidden anim-up"
+          {...swipe.bodyHandlers}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[82dvh] h-[82dvh] sm:h-[740px]')}
         >
-          <div className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0">
-            <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5 cursor-grab" />
+          <div
+            ref={swipe.headerDragZoneRef}
+            {...swipe.headerHandlers}
+            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-[15px] font-bold text-[#111111]">{title}</h3>

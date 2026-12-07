@@ -33,29 +33,29 @@ export const INITIAL_NOTICES: NoticeItem[] = [
   {
     id: 'n1',
     important: true,
-    tag: '重要 · 交通',
-    title: '通学路線 ダイヤ乱れ · 遅延証明発行中',
+    tag: '交通情報',
+    title: '通学路線のダイヤ乱れ（約15分遅れ）',
     time: '08:25',
     detail:
-      '路線内の信号確認により約15分の遅れが発生しています。1限遅刻時は遅延証明書を学内ポータルから提出してください。',
+      '信号確認の影響で約15分の遅れが出ています。1限に間に合わない場合は遅延証明書を学内ポータルから提出してください。',
   },
   {
     id: 'n2',
     important: false,
     tag: '大学公式',
-    title: '春学期 履修登録確認・取消期間 · 締切案内',
+    title: '春学期 履修登録の確認・修正期間について',
     time: '本日',
     detail:
-      'Web履修システムにて登録科目の最終確認および履修取消申請が可能です。CAP上限を超過していないか必ず確認してください。',
+      'Web履修システムで登録科目の確認・修正ができます。CAP上限を超えていないかあわせて確認してください。',
   },
   {
     id: 'n3',
     important: false,
     tag: '履修中',
-    title: '憲法Ⅰ 第4回レジュメPDF公開のお知らせ',
+    title: '憲法Ⅰ 第4回レジュメが公開されました',
     time: '昨日',
     detail:
-      '来週火曜2限「憲法Ⅰ · 1号館101」の配布レジュメが学内ポータルにアップロードされました。',
+      '来週火曜2限「憲法Ⅰ」（1号館101）の配布資料がポータルにアップロードされています。',
   },
 ];
 
@@ -68,8 +68,8 @@ export const INITIAL_POSTS: PostItem[] = [
     anon: true,
     time: '12分前',
     createdMinutesAgo: 12,
-    title: '憲法Ⅰのレジュメ、第3回だけ印刷し忘れた人いる？',
-    body: '1号館のコピー機が10:35時点で長蛇の列で間に合わなかった…。\n第3回の重要判例3つだけ要点教えてくれると本当に助かります！',
+    title: '憲法Ⅰ、第3回のレジュメ印刷し忘れた…',
+    body: '1号館のコピー機めっちゃ並んでて間に合わなかった。\n第3回って判例どれメインでした？',
     likes: 38,
     liked: false,
     reports: 0,
@@ -77,9 +77,9 @@ export const INITIAL_POSTS: PostItem[] = [
     blinded: false,
     hidden: false,
     comments: [
-      { id: 'c1', author: '匿名1', authorRankBadge: 'Lv.10 留年', anonNum: 1, text: 'マクリーン事件と薬事法違憲判決の2つがメインでしたよ！', time: '8分前', upvotes: 6, downvotes: 0 },
-      { id: 'c2', author: '匿名2', authorRankBadge: 'Lv.8 3回生', anonNum: 2, text: '学内ポータルのコンテンツ欄にまだPDF残ってるから昼休みに刷れるはず。', time: '3分前', upvotes: 4, downvotes: 0 },
-      { id: 'c2b', author: '主', authorRankBadge: 'Lv.13 助教', isOp: true, text: 'お二人とも本当にありがとうございます！昼休みに確認します。', time: '2分前', upvotes: 2, downvotes: 0 },
+      { id: 'c1', author: '匿名1', authorRankBadge: 'Lv.10 留年', anonNum: 1, text: 'マクリーン事件と薬事法違憲判決の2つだったはず', time: '8分前', upvotes: 6, downvotes: 0 },
+      { id: 'c2', author: '匿名2', authorRankBadge: 'Lv.8 3回生', anonNum: 2, text: 'ポータルにPDFまだ上がってるから昼休みに刷れるよ', time: '3分前', upvotes: 4, downvotes: 0 },
+      { id: 'c2b', author: '主', authorRankBadge: 'Lv.13 助教', isOp: true, text: '助かる！昼休みに確認する', time: '2分前', upvotes: 2, downvotes: 0 },
     ],
   },
   {
@@ -90,8 +90,8 @@ export const INITIAL_POSTS: PostItem[] = [
     anon: true,
     time: '34分前',
     createdMinutesAgo: 34,
-    title: '昼休み、12:15に並ばず入れる穴場どこ？',
-    body: '中央食堂が毎日激混みで3限にギリギリになります。\n正門や西門周辺で回転早いお店があれば教えてください。',
+    title: '昼休み12:15に並ばず入れるところある？',
+    body: '食堂が混みすぎてて3限ギリギリになることが多い…。\n正門・西門あたりで回転早い店あったら教えてほしいです。',
     likes: 54,
     liked: true,
     reports: 1,
@@ -99,27 +99,27 @@ export const INITIAL_POSTS: PostItem[] = [
     blinded: false,
     hidden: false,
     comments: [
-      { id: 'c3', author: '匿名1', authorRankBadge: 'Lv.9 4回生', anonNum: 1, text: '西門出てすぐの定食屋は12:20過ぎると一気に空きます！', time: '19分前' },
+      { id: 'c3', author: '匿名1', authorRankBadge: 'Lv.9 4回生', anonNum: 1, text: '西門出てすぐの定食屋、12:20過ぎると割とすぐ入れる', time: '19分前' },
     ],
   },
   {
     id: 'p3',
     board: 'サークル・部活',
-    author: '新歓実行委員 · 非公式任意団体',
-    authorRankBadge: 'Lv.4 高校生',
-    anon: false,
+    author: '匿名',
+    authorRankBadge: 'Lv.7 2回生',
+    anon: true,
     time: '51分前',
     createdMinutesAgo: 51,
-    title: '非公式・任意団体 今夜20時から学外交流パーティー参加者募集！',
-    body: 'インカレ団体主催の交流イベントです。外部SNSアカウントから詳細を送るのでDMください。',
-    likes: 3,
+    title: '新歓のあとでも入れるゆるめの軽音・バンドサークル知りたい',
+    body: '5月に入ってからでも見学行けるところありますか？楽器はベース少しだけ触ってました。',
+    likes: 16,
     liked: false,
-    reports: 29,
+    reports: 0,
     reportedByMe: false,
     blinded: false,
     hidden: false,
     comments: [
-      { id: 'c4', author: '匿名1', authorRankBadge: 'Lv.15 総長', anonNum: 1, text: '大学非公認の外部勧誘っぽいので注意。通報29件まで来てる。', time: '14分前' },
+      { id: 'c4', author: '匿名1', authorRankBadge: 'Lv.8 3回生', anonNum: 1, text: '学生会館B1のブースはいつでも見学OKのとこ多いですよ', time: '14分前' },
     ],
   },
   {
@@ -130,8 +130,8 @@ export const INITIAL_POSTS: PostItem[] = [
     anon: true,
     time: '2時間前',
     createdMinutesAgo: 120,
-    title: '民法総則 中間レポートの出題傾向と参考文献まとめ',
-    body: '例年通り、意思表示の瑕疵・民法93条〜96条の事例問題が1問出ます。\n判例百選Ⅰの該当箇所と教科書第4章を押さえておけばA評価は堅いです。',
+    title: '民法総則 中間レポートの出題傾向メモ',
+    body: '毎年だいたい意思表示（93〜96条）の事例が1問出る。\n百選の該当判例とレジュメの定義を押さえておけば大崩れしないはず。',
     likes: 91,
     liked: false,
     reports: 0,
@@ -139,7 +139,7 @@ export const INITIAL_POSTS: PostItem[] = [
     blinded: false,
     hidden: false,
     comments: [
-      { id: 'c5', author: '匿名1', authorRankBadge: 'Lv.7 2回生', anonNum: 1, text: '神すぎる…保存しました！ありがとうございます！', time: '1時間前' },
+      { id: 'c5', author: '匿名1', authorRankBadge: 'Lv.7 2回生', anonNum: 1, text: 'ちょうど範囲迷ってたから助かります', time: '1時間前' },
     ],
   },
   {
@@ -150,8 +150,8 @@ export const INITIAL_POSTS: PostItem[] = [
     anon: true,
     time: '3時間前',
     createdMinutesAgo: 180,
-    title: '北区役所での国民健康保険・減免申請の持ち物チェックリスト',
-    body: '4月入学の留学生向けに学生証・在留カード・パスポートの3点セットと窓口の混雑時間帯をまとめました。日本語・English要約に対応しています。',
+    title: '区役所の国保・減免手続きで必要なものメモ',
+    body: '学生証・在留カード・パスポートの3点があればOK。午前中は結構待つので14時台が空いてました。',
     likes: 47,
     liked: false,
     reports: 0,
@@ -378,10 +378,10 @@ export const INITIAL_DM_THREADS: DmThread[] = [
     ],
   },
   {
-    id: 'dm5', category: '公式・通知', name: '大学 教務・学事通知', sub: '学事公開情報の自動要約 · 大学公式認証待機中', doodleIdx: 9, unread: false, time: '昨日', officialTier: 'unverified_summary', officialRole: '教務課 / 学生部',
+    id: 'dm5', category: '公式・通知', name: '学事・休講お知らせ', sub: '公開シラバス・学事情報のまとめ', doodleIdx: 9, unread: false, time: '昨日', officialTier: 'unverified_summary', officialRole: '学事情報まとめ',
     messages: [
-      { from: 'them', text: '【重要】春学期 履修登録確認・取消期間のお知らせ。詳細は公式ポータルをご確認ください', time: '昨日' },
-      { from: 'them', text: '【休講連絡】来週の「憲法Ⅰ」火曜2限・1号館101 は学会出張のため休講となります。補講日は後日掲示', time: '本日 08:15' },
+      { from: 'them', text: '春学期の履修登録確認・修正期間が始まっています。詳細は大学ポータルをご確認ください。', time: '昨日' },
+      { from: 'them', text: '来週火曜2限「憲法Ⅰ」（1号館101）は休講予定です。補講日は後日お知らせします。', time: '本日 08:15' },
     ],
   },
 ];
@@ -472,20 +472,17 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
       holiday: '土日休み',
       replyPace: '1日に数回しっかり',
       meetPref: 'まずはカフェでお茶したい',
-      bio: '文学部で日本近代文学を専攻しています。フィルムカメラと喫茶店が好きで、火曜2限・木曜3限の空きコマによく京都のカフェを巡っています。同世代の落ち着いた方とお話しできたら嬉しいです！',
+      bio: '文学部3回生。火曜2限と木曜3限がよく空いてるので、近くの喫茶店とかで話せたら嬉しいです。',
     },
     photos: [
-      { scene: 'matcha_film', caption: '白梅町の静かな喫茶店' },
-      { scene: 'kyoto_walk', caption: '夕方17時の鴨川さんぽ' },
-      { scene: 'library_desk', caption: '3限空きコマの読書時間' },
-      { scene: 'campus_coffee', caption: 'お気に入りのドリップ珈琲' },
+      { scene: 'matcha_film', caption: '白梅町の喫茶店' },
+      { scene: 'kyoto_walk', caption: '夕方の鴨川' },
+      { scene: 'library_desk', caption: '3限前の図書館' },
+      { scene: 'campus_coffee', caption: 'ドリップ珈琲' },
     ],
     qa: [
-      { q: '空きコマの過ごし方', a: 'キャンパス近くの喫茶店でアイス抹茶ラテを飲みながら課題を片付けるのが好きです。' },
-      { q: '最近ハマっていること', a: 'フィルム写真の現像と古着のロングスカート探しにハマっています。' },
-      { q: '一緒にやってみたいこと', a: 'フィルムカメラを持って嵐山や北野天満宮周辺をゆっくり歩いてみたいです！' },
-      { q: 'キャンパスでよくいる場所', a: '1号館のラウンジか図書館2階の静かな窓側席によくいます。' },
-      { q: '休日の理想の過ごし方', a: '朝ゆっくり起きて、純喫茶でモーニングを食べてから古書店巡りをすること。' },
+      { q: '空きコマの過ごし方', a: '近くのカフェか図書館2階の静かな席で課題片付けてます。' },
+      { q: '最近ハマっていること', a: 'フィルム現像と古本屋めぐり。' },
     ],
   },
   {
@@ -522,19 +519,16 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
       holiday: '不定期',
       replyPace: '早めに返信する派',
       meetPref: '仲良くなったらご飯へ',
-      bio: '映像学部で自主映画と音楽MVを作っています。休日は下北や河原町でレコードや古着を探しています。空きコマに軽くコーヒー飲みながら話せる友だち・ご縁を探しています！',
+      bio: '映像2回生。水曜3限空き。邦ロックとレコード、たまにミニシアター行きます。気軽に話しましょ〜',
     },
     photos: [
-      { scene: 'vinyl_corner', caption: '週末のレコード整理' },
-      { scene: 'evening_sky', caption: '授業終わりのキャンパス西側' },
-      { scene: 'matcha_film', caption: '撮影帰りのカフェ休憩' },
+      { scene: 'vinyl_corner', caption: 'レコード整理' },
+      { scene: 'evening_sky', caption: '授業終わり' },
+      { scene: 'matcha_film', caption: '撮影帰り' },
     ],
     qa: [
-      { q: '空きコマの過ごし方', a: 'ヘッドホンで新譜を聴きながら絵コンテやアイデアをノートにまとめています。' },
-      { q: '最近ハマっていること', a: 'シティポップとジャズのレコード集め。おすすめの喫茶店も開拓中です。' },
-      { q: '一緒にやってみたいこと', a: 'お互いのおすすめの映画を観て、帰り道に感想を語り合ってみたいです。' },
-      { q: 'キャンパスでよくいる場所', a: '図書館の窓際席やスタジオ周辺にいることが多いです。' },
-      { q: '休日の理想の過ごし方', a: '午後はレコードショップを巡って、夜はミニシアターでレイトショーを観ること。' },
+      { q: '空きコマの過ごし方', a: '音楽聴きながら絵コンテ描いたり、適当に寝てます。' },
+      { q: '一緒にやってみたいこと', a: 'おすすめ映画の感想戦とかしたいです。' },
     ],
   },
   {
@@ -568,19 +562,16 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
       holiday: '土日休み',
       replyPace: 'マイペースにやりとり',
       meetPref: 'まずはメッセージで仲良くなりたい',
-      bio: '来年秋からの交換留学に向けて英語と韓国語を勉強中です！同じ法学部の方とも他学部の友だちとも情報交換しながら楽しく過ごしたくて登録しました。パン屋巡りと美術館が好きです。',
+      bio: '来年秋の留学に向けて英語勉強中。法学部の人とも他学部の人とも情報交換したいです！パン屋めぐり好き。',
     },
     photos: [
-      { scene: 'campus_coffee', caption: 'ハンドドリップ練習中' },
-      { scene: 'library_desk', caption: 'ゼミ発表の資料まとめ' },
-      { scene: 'kyoto_walk', caption: '晴れた日の鴨川沿い' },
+      { scene: 'campus_coffee', caption: 'ハンドドリップ研究中です' },
+      { scene: 'library_desk', caption: 'ゼミ資料まとめ' },
+      { scene: 'kyoto_walk', caption: '鴨川沿い' },
     ],
     qa: [
-      { q: '空きコマの過ごし方', a: '語学アプリの単語復習か、図書館のグループ学習室で課題を進めています。' },
-      { q: '最近ハマっていること', a: '京都の美味しいベーグルと塩パンのお店をマップにまとめること。' },
-      { q: '一緒にやってみたいこと', a: '京都国立近代美術館やカフェ巡り、英語の勉強会などもご一緒したいです！' },
-      { q: 'キャンパスでよくいる場所', a: '中央食堂のテラス席や、西側のベンチによく座っています。' },
-      { q: '休日の理想の過ごし方', a: '午前中にパンを買って、公園や川沿いでゆっくり読書する休日。' },
+      { q: '最近ハマっていること', a: 'おいしいベーグル屋さんの開拓。' },
+      { q: 'キャンパスでよくいる場所', a: '中央食堂のテラスか図書館のグループ学習室。' },
     ],
   },
   {
@@ -612,18 +603,14 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
       holiday: 'シフト制',
       replyPace: '即レス派',
       meetPref: '学食やラーメン開拓から気軽に！',
-      bio: '理工学部で研究室通いをしながら、週末はジムと美味しいラーメン屋巡りをしています。同性の飯友だちも、気軽に話せるご縁もどちらも大歓迎です！よろしくお願いします。',
+      bio: '理工4回生、研究室の合間にジムと一乗寺ラーメン開拓してます。飯友でもボドゲでも気軽にぜひ。',
     },
     photos: [
-      { scene: 'campus_coffee', caption: '実験合間の珈琲タイム' },
-      { scene: 'evening_sky', caption: '夕方のランニングコース' },
+      { scene: 'campus_coffee', caption: '実験合間のコーヒー' },
+      { scene: 'evening_sky', caption: '夕方ランニング' },
     ],
     qa: [
-      { q: '空きコマの過ごし方', a: '研究室でブラックコーヒーを淹れて論文読みつつ、たまに学食で早飯しています。' },
-      { q: '最近ハマっていること', a: '京都一乗寺のラーメン全制覇と、週3の筋トレルーティン。' },
-      { q: '一緒にやってみたいこと', a: 'おすすめのラーメン屋を開拓したり、気軽にボドゲカフェで遊んでみたいです。' },
-      { q: 'キャンパスでよくいる場所', a: '理工系棟のラウンジか、生協コンビニ周辺によくいます。' },
-      { q: '休日の理想の過ごし方', a: '朝ジムに行って、昼にがっつり食べて夕方から映画やゲームでのんびり過ごすこと。' },
+      { q: '最近ハマっていること', a: '一乗寺のラーメン制覇と週3ジム。' },
     ],
   },
   {
@@ -654,19 +641,16 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
       smoking: '吸わない',
       holiday: '授業・ゼミ次第',
       replyPace: '早めに返信する派',
-      meetPref: '休日に抹茶カフェ巡りできたら嬉しいです',
-      bio: '福岡から進学してきました！カフェバイトをしながら経済の勉強と映画鑑賞を楽しんでいます。気の合う友だちとゆっくりお茶できる関係になれたら嬉しいです。',
+      meetPref: '空きコマにお茶できる人だと嬉しいです',
+      bio: '福岡出身、経済2回生です。カフェバイトしながらTOEIC勉強中。抹茶スイーツと映画好きです。',
     },
     photos: [
-      { scene: 'matcha_film', caption: 'お気に入りの抹茶プリン' },
-      { scene: 'library_desk', caption: '英語課題の勉強中' },
+      { scene: 'matcha_film', caption: '抹茶プリン' },
+      { scene: 'library_desk', caption: 'TOEIC勉強中' },
     ],
     qa: [
-      { q: '空きコマの過ごし方', a: '生協カフェで抹茶ラテを買って、お友達と話したりTOEICの勉強をしています。' },
-      { q: '最近ハマっていること', a: '宇治や河原町の新しい抹茶スイーツ専門店を巡ること。' },
-      { q: '一緒にやってみたいこと', a: '季節限定のパフェを食べに行ったり、鴨川沿いでピクニックしてみたいです！' },
-      { q: 'キャンパスでよくいる場所', a: '明学館周辺や芝生エリアによくいます。' },
-      { q: '休日の理想の過ごし方', a: 'お天気の良い日に京都や大阪へお出かけして、美味しいスイーツを食べること。' },
+      { q: '空きコマの過ごし方', a: '生協カフェで抹茶ラテ飲みながら課題してます。' },
+      { q: 'キャンパスでよくいる場所', a: '明学館あたりか芝生ベンチにいます。' },
     ],
   },
 ];
@@ -694,7 +678,7 @@ export const INITIAL_MINI_GATHERS: MiniGatherCard[] = [
     authorName: 'はるか',
     doodleIdx: 26,
     spot: '生協・購買前カフェ',
-    title: '今日3限空きコマ · 珈琲飲みながら課題しよ · あと45分',
+    title: '3限空きコマで課題しつつお茶しませんか',
     remainingMin: 45,
     spotsLeft: 2,
     joined: false,
@@ -707,24 +691,81 @@ export const IS_DEMO_SEED_ENABLED: boolean =
   process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true' ||
   (process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED !== 'false');
 
-export function getInitialDemoPosts(): PostItem[] {
-  return IS_DEMO_SEED_ENABLED ? INITIAL_POSTS : [];
+const DEMO_POST_IDS = new Set(INITIAL_POSTS.map((p) => p.id));
+const DEMO_FRIEND_NOTE_IDS = new Set(INITIAL_FRIEND_NOTES.map((n) => n.id));
+const DEMO_DM_THREAD_IDS = new Set(INITIAL_DM_THREADS.map((t) => t.id));
+const DEMO_KOMA_PROFILE_IDS = new Set(INITIAL_KOMA_PROFILES.map((p) => p.id));
+const DEMO_KOMA_THREAD_IDS = new Set(INITIAL_KOMA_THREADS.map((t) => t.id));
+const DEMO_MAP_PIN_IDS = new Set(
+  Object.values(INITIAL_CAMPUS_DATA).flatMap((c) => c.pins.map((p) => p.id))
+);
+
+export function shouldUseDemoSeeds(sessionUserId?: string | null): boolean {
+  if (typeof sessionUserId === 'string' && sessionUserId.trim().length > 0) {
+    return false;
+  }
+  return IS_DEMO_SEED_ENABLED;
 }
 
-export function getInitialDemoFriendNotes(): FriendNote[] {
-  return IS_DEMO_SEED_ENABLED ? INITIAL_FRIEND_NOTES : [];
+export function isDemoMapPinId(pinId: string): boolean {
+  return DEMO_MAP_PIN_IDS.has(pinId) || (/^mp_[a-z0-9]+_[12]$/i.test(pinId) && !pinId.startsWith('mp_promoted_'));
 }
 
-export function getInitialDemoDmThreads(): DmThread[] {
-  return IS_DEMO_SEED_ENABLED ? INITIAL_DM_THREADS : [];
+export function stripDemoPinsFromCampusData(
+  campusData: Record<CampusName, CampusMapData>
+): Record<CampusName, CampusMapData> {
+  const next: Record<CampusName, CampusMapData> = {};
+  for (const [key, val] of Object.entries(campusData)) {
+    next[key] = {
+      ...val,
+      pins: (val.pins ?? []).filter((pin) => !isDemoMapPinId(pin.id)),
+    };
+  }
+  return next;
 }
 
-export function getInitialDemoKomaProfiles(): KomaProfile[] {
-  return IS_DEMO_SEED_ENABLED ? INITIAL_KOMA_PROFILES : [];
+export function getInitialDemoCampusData(allowDemo = IS_DEMO_SEED_ENABLED): Record<CampusName, CampusMapData> {
+  return allowDemo ? INITIAL_CAMPUS_DATA : stripDemoPinsFromCampusData(INITIAL_CAMPUS_DATA);
 }
 
-export function getInitialDemoKomaThreads(): KomaThread[] {
-  return IS_DEMO_SEED_ENABLED ? INITIAL_KOMA_THREADS : [];
+export function filterOutDemoPosts(posts: PostItem[]): PostItem[] {
+  return posts.filter((p) => !DEMO_POST_IDS.has(p.id));
+}
+
+export function filterOutDemoFriendNotes(notes: FriendNote[]): FriendNote[] {
+  return notes.filter((n) => !DEMO_FRIEND_NOTE_IDS.has(n.id));
+}
+
+export function filterOutDemoDmThreads(threads: DmThread[]): DmThread[] {
+  return threads.filter((t) => !DEMO_DM_THREAD_IDS.has(t.id));
+}
+
+export function filterOutDemoKomaProfiles(profiles: KomaProfile[]): KomaProfile[] {
+  return profiles.filter((p) => !DEMO_KOMA_PROFILE_IDS.has(p.id));
+}
+
+export function filterOutDemoKomaThreads(threads: KomaThread[]): KomaThread[] {
+  return threads.filter((t) => !DEMO_KOMA_THREAD_IDS.has(t.id));
+}
+
+export function getInitialDemoPosts(allowDemo = IS_DEMO_SEED_ENABLED): PostItem[] {
+  return allowDemo ? INITIAL_POSTS : [];
+}
+
+export function getInitialDemoFriendNotes(allowDemo = IS_DEMO_SEED_ENABLED): FriendNote[] {
+  return allowDemo ? INITIAL_FRIEND_NOTES : [];
+}
+
+export function getInitialDemoDmThreads(allowDemo = IS_DEMO_SEED_ENABLED): DmThread[] {
+  return allowDemo ? INITIAL_DM_THREADS : [];
+}
+
+export function getInitialDemoKomaProfiles(allowDemo = IS_DEMO_SEED_ENABLED): KomaProfile[] {
+  return allowDemo ? INITIAL_KOMA_PROFILES : [];
+}
+
+export function getInitialDemoKomaThreads(allowDemo = IS_DEMO_SEED_ENABLED): KomaThread[] {
+  return allowDemo ? INITIAL_KOMA_THREADS : [];
 }
 
 export function getInitialDemoPlans(): Record<PlanCode, TimetableCourse[]> {

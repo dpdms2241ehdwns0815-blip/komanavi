@@ -4,18 +4,18 @@ import type { CourseCategory, DoodleAsset, GpaScaleId, GradeLabel, RankTier } fr
 export const FONT_PRESETS = [
   {
     id: 'standard' as const,
-    label: 'Noto Serif JP',
-    stack: '"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Sans JP", serif',
+    label: 'ゴシック（標準）',
+    stack: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif',
   },
   {
     id: 'gothic' as const,
-    label: 'ゴシック',
-    stack: '"Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif',
+    label: '游ゴシック',
+    stack: '"Yu Gothic UI", "Yu Gothic", "Meiryo", "Noto Sans JP", sans-serif',
   },
   {
     id: 'maru' as const,
     label: '丸ゴシック',
-    stack: '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif',
+    stack: '"Hiragino Maru Gothic ProN", "Zen Maru Gothic", "Noto Sans JP", sans-serif',
   },
 ];
 
@@ -204,7 +204,7 @@ export const KONOMI_CARD_CATALOG = [
   'スイーツ・抹茶・純喫茶',
   'ピアノ・楽器・軽音',
   '美術館・建築・ギャラリー',
-  'プログラミング・AI・ガジェット',
+  'プログラミング・ガジェット',
   '自然・キャンプ・ドライブ',
   '資格勉強・TOEIC・公務員',
   'ペット好き・動物カフェ',

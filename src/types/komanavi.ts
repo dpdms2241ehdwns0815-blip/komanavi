@@ -110,6 +110,12 @@ export interface NoticeItem {
   title: string;
   time: string;
   detail: string;
+  category?: 'transit' | 'university' | 'course' | 'circle';
+  courseTitle?: string | null;
+  courseId?: string | null;
+  sourceUrl?: string | null;
+  matchedCourseId?: string | null;
+  noticeAction?: 'cancelled' | 'makeup' | 'room_change' | null;
 }
 
 export interface PostComment {

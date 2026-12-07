@@ -105,6 +105,7 @@ function formatNoticeRowToMessage(row: LiveUniversityNoticeRow): ChatMessage {
 export function subscribeUniversityAcademicNotices(params: {
   uni: UniversityName;
   onNoticesBatch: (messages: ChatMessage[]) => void;
+  onCancelRowsLoaded?: (rows: LiveUniversityNoticeRow[]) => void;
   onOfficialVerifiedDetected?: (orgName: string, deptRole: string) => void;
 }): () => void {
   if (!isSupabaseConfigured || !supabase) return () => {};
@@ -120,10 +121,13 @@ export function subscribeUniversityAcademicNotices(params: {
         .select('id,university_id,course_title,notice_type,target_date,period,detail,source_url,created_at')
         .eq('university_id', uniId)
         .order('created_at', { ascending: false })
-        .limit(12);
+        .limit(20);
 
       if (!cancelled && Array.isArray(data) && data.length > 0) {
-        const msgs = (data as LiveUniversityNoticeRow[])
+        const rows = data as LiveUniversityNoticeRow[];
+        params.onCancelRowsLoaded?.(rows);
+        const msgs = rows
+          .slice(0, 12)
           .reverse()
           .map(formatNoticeRowToMessage);
         params.onNoticesBatch(msgs);
@@ -135,9 +139,10 @@ export function subscribeUniversityAcademicNotices(params: {
     // 2. Check if university has directly joined as an official verified account (seamless upgrade)
     try {
       const { data: official } = await client
-        .from('official_accounts')
-        .select('organization_name,department_role,badge_tier')
+        .from('university_official_accounts')
+        .select('organization_name,department_role,badge_tier,verification_status')
         .eq('university_id', uniId)
+        .eq('verification_status', 'verified')
         .eq('badge_tier', 'official_verified')
         .limit(1)
         .maybeSingle();
@@ -168,6 +173,7 @@ export function subscribeUniversityAcademicNotices(params: {
         if (cancelled) return;
         const row = payload.new as LiveUniversityNoticeRow | undefined;
         if (row?.id) {
+          params.onCancelRowsLoaded?.([row]);
           params.onNoticesBatch([formatNoticeRowToMessage(row)]);
         }
       }

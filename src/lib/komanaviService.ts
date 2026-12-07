@@ -1,14 +1,23 @@
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import type { Session } from '@supabase/supabase-js';
-import { getRankForExp } from '@/data/constants';
+import {
+  collectNonAnonymousAuthorIds,
+  mapMaskedCommentRow,
+  mapMaskedPostRow,
+  type AuthorProfileLookup,
+  type MaskedCommentRowInput,
+  type MaskedPostRowInput,
+} from '@/lib/anonymousAuthorMask';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { getSupportedUniversity, getUniversityCatalogAliasIds, matchesUniversityEmail, normalizeUniversityCatalogId, UNIVERSITIES } from '@/data/universities';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
+import { getCurrentSemester } from '@/config/appMode';
 import type {
   AccountRoleMode,
+  AppNotificationItem,
   BoardDirectoryItem,
   ByokAiProvider,
   CampusMapData,
@@ -35,7 +44,8 @@ import type {
 } from '@/types/komanavi';
 
 const STORAGE_KEY = 'komanavi_state_v1';
-const SEMESTER_CURRENT = '2027-spring';
+export const SEMESTER_CURRENT = getCurrentSemester();
+export { getCurrentSemester };
 
 export function scopedStateKey(userId?: string | null): string {
   const clean = (userId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
@@ -53,8 +63,10 @@ export interface PersistedAppState {
   year: string;
   permPush: boolean;
   permLocation: boolean;
+  permStorage?: boolean;
   permClipboard?: boolean;
   permCamera?: boolean;
+  permMicrophone?: boolean;
   permCalendar?: boolean;
   firstPeriodReminder?: boolean;
   mapRadiusMeters?: MapRadiusMeters;
@@ -455,13 +467,13 @@ export async function fetchRemoteWorkspace(
     supabase.from('board_favorites').select('board_id, is_favorite, last_visited_at').eq('user_id', userId),
     supabase
       .from('university_notices')
-      .select('id, category, is_important, title, body, published_at')
+      .select('id, category, is_important, title, body, published_at, course_id, course_title, source_url')
       .eq('university_id', uniId)
       .order('published_at', { ascending: false })
-      .limit(10),
+      .limit(20),
     supabase
-      .from('posts')
-      .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+      .from('v_posts_masked')
+      .select('id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, like_count, report_count, is_blinded, created_at')
       .eq('university_id', uniId)
       .eq('is_blinded', false)
       .order('created_at', { ascending: false })
@@ -474,12 +486,12 @@ export async function fetchRemoteWorkspace(
         'id, course_code, title, professor, campus_code, room, day_of_week, period, credits, eval_breakdown, ai_summary_ko, ai_summary_en, ai_tags, exam_info'
       )
       .eq('university_id', uniId)
-      .eq('semester', SEMESTER_CURRENT) : Promise.resolve({ data: null }),
+      .eq('semester', getCurrentSemester()) : Promise.resolve({ data: null }),
     supabase
       .from('timetable_plans')
       .select('id, plan_code')
       .eq('user_id', userId)
-      .eq('semester', SEMESTER_CURRENT),
+      .eq('semester', getCurrentSemester()),
     supabase
       .from('chat_rooms')
       .select('id, room_type, title, circle_badge, created_at')
@@ -507,35 +519,62 @@ export async function fetchRemoteWorkspace(
     };
   });
 
-  const notices: NoticeItem[] = (noticesRes.data ?? []).map((n) => ({
-    id: n.id,
-    important: Boolean(n.is_important),
-    tag: mapNoticeCategory(n.category, Boolean(n.is_important)),
-    title: n.title,
-    time: formatClockJa(n.published_at),
-    detail: n.body,
-  }));
+  const notices: NoticeItem[] = (noticesRes.data ?? []).map((n) => {
+    const rawCat = String(n.category ?? 'university');
+    const category: NoticeItem['category'] =
+      rawCat === 'transit' || rawCat === 'university' || rawCat === 'course' || rawCat === 'circle'
+        ? rawCat
+        : 'university';
+    return {
+      id: n.id,
+      important: Boolean(n.is_important),
+      tag: mapNoticeCategory(category, Boolean(n.is_important)),
+      title: n.title,
+      time: formatClockJa(n.published_at),
+      detail: n.body,
+      category,
+      courseId: (n as { course_id?: string | null }).course_id ?? null,
+      courseTitle: (n as { course_title?: string | null }).course_title ?? null,
+      sourceUrl: (n as { source_url?: string | null }).source_url ?? null,
+    };
+  });
 
-  const rawPosts = postsRes.data ?? [];
+  let rawPosts: MaskedPostRowInput[] = (postsRes.data ?? []) as MaskedPostRowInput[];
+  if (postsRes.error) {
+    const fallbackPostsRes = await supabase
+      .from('posts')
+      .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+      .eq('university_id', uniId)
+      .eq('is_blinded', false)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    rawPosts = (fallbackPostsRes.data ?? []) as MaskedPostRowInput[];
+  }
   const postIds = rawPosts.map((p) => p.id);
 
-  const commentsRes =
-    postIds.length > 0
-      ? await supabase
-          .from('post_comments')
-          .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
-          .in('post_id', postIds)
-          .order('created_at', { ascending: true })
-      : { data: [] as { id: string; post_id: string; author_id: string; is_anonymous: boolean; anon_label: string; body: string; created_at: string }[] };
+  let rawComments: MaskedCommentRowInput[] = [];
+  if (postIds.length > 0) {
+    const maskedCommentsRes = await supabase
+      .from('v_post_comments_masked')
+      .select('id, post_id, author_id, is_mine, is_op, is_anonymous, anon_label, author_nickname, author_exp_points, body, upvotes, downvotes, created_at')
+      .in('post_id', postIds)
+      .order('created_at', { ascending: true });
+    if (maskedCommentsRes.error) {
+      const fallbackCommentsRes = await supabase
+        .from('post_comments')
+        .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
+        .in('post_id', postIds)
+        .order('created_at', { ascending: true });
+      rawComments = (fallbackCommentsRes.data ?? []) as MaskedCommentRowInput[];
+    } else {
+      rawComments = (maskedCommentsRes.data ?? []) as MaskedCommentRowInput[];
+    }
+  }
 
-  const authorIds = Array.from(
-    new Set([
-      ...rawPosts.map((p) => p.author_id),
-      ...(commentsRes.data ?? []).map((c) => c.author_id),
-    ])
-  );
+  // Strictly exclude `is_anonymous = true` rows from any `users` table lookup
+  const authorIds = collectNonAnonymousAuthorIds([...rawPosts, ...rawComments]);
 
-  const authorMap = new Map<string, { nickname: string; exp: number }>();
+  const authorMap = new Map<string, AuthorProfileLookup>();
   if (authorIds.length > 0) {
     const { data: authorsData } = await supabase
       .from('users')
@@ -550,45 +589,33 @@ export async function fetchRemoteWorkspace(
   const reportedPostSet = new Set((reportsRes.data ?? []).map((r) => r.post_id));
   const commentsByPost = new Map<string, PostItem['comments']>();
 
-  for (const c of commentsRes.data ?? []) {
-    const aInfo = authorMap.get(c.author_id);
-    const rank = getRankForExp(aInfo?.exp ?? 0);
-    const authorLabel = c.is_anonymous
-      ? `${c.anon_label || '匿名'} · Lv.${rank.lv} ${rank.label}`
-      : `${aInfo?.nickname ?? '在学生'} · Lv.${rank.lv}`;
+  for (const c of rawComments) {
     const list = commentsByPost.get(c.post_id) ?? [];
-    list.push({
-      id: c.id,
-      author: authorLabel,
-      text: c.body,
-      time: formatRelativeJa(c.created_at),
-    });
+    list.push(
+      mapMaskedCommentRow({
+        row: c,
+        currentUserId: userId,
+        authorMap,
+        formatTime: formatRelativeJa,
+        includeRankInAnonAuthor: true,
+      })
+    );
     commentsByPost.set(c.post_id, list);
   }
 
-  const posts: PostItem[] = rawPosts.map((p) => {
-    const aInfo = authorMap.get(p.author_id);
-    const rank = getRankForExp(aInfo?.exp ?? 0);
-    const authorLabel = p.is_anonymous
-      ? `匿名 · Lv.${rank.lv} ${rank.label}`
-      : `${aInfo?.nickname ?? '在学生'} · Lv.${rank.lv}`;
-    return {
-      id: p.id,
-      board: boardNameById.get(p.board_id) ?? '何でも板',
-      author: authorLabel,
-      anon: Boolean(p.is_anonymous),
-      time: formatRelativeJa(p.created_at),
-      title: p.title,
-      body: p.body,
-      likes: p.like_count ?? 0,
+  const posts: PostItem[] = rawPosts.map((p) =>
+    mapMaskedPostRow({
+      row: p,
+      boardName: boardNameById.get(p.board_id) ?? '何でも板',
+      currentUserId: userId,
+      authorMap,
       liked: likedPostSet.has(p.id),
-      reports: p.report_count ?? 0,
       reportedByMe: reportedPostSet.has(p.id),
-      blinded: Boolean(p.is_blinded),
-      hidden: false,
       comments: commentsByPost.get(p.id) ?? [],
-    };
-  });
+      formatTime: formatRelativeJa,
+      includeRankInAnonAuthor: true,
+    })
+  );
 
   const syllabusCourses: SyllabusCourseEntry[] =
     (coursesRes.data ?? []).length > 0
@@ -632,7 +659,7 @@ export async function fetchRemoteWorkspace(
   if (remotePlanUuidList.length > 0) {
     const primaryRes = await supabase
       .from('timetable_items')
-      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, actual_grade, absences')
+      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, actual_grade, absences, course_status')
       .in('plan_id', remotePlanUuidList);
 
     const itemsData =
@@ -648,6 +675,9 @@ export async function fetchRemoteWorkspace(
     for (const item of (itemsData ?? []) as Array<Record<string, unknown>>) {
       const code = planIdToCode.get(String(item.plan_id ?? ''));
       if (!code) continue;
+      const rawStatus = String(item.course_status ?? 'normal');
+      const status: TimetableCourse['status'] =
+        rawStatus === 'cancelled' || rawStatus === 'makeup' ? rawStatus : 'normal';
       plans[code].push({
         id: String(item.id),
         day: Number(item.day_of_week ?? 0),
@@ -660,6 +690,7 @@ export async function fetchRemoteWorkspace(
         grade: (item.target_grade as GradeLabel) ?? 'A+',
         ...(item.actual_grade ? { actualGrade: item.actual_grade as GradeLabel } : {}),
         absences: Number(item.absences ?? 0),
+        status,
         examInfo: '期末試験・レポート',
         reviews: [],
       });
@@ -958,10 +989,12 @@ export async function updateRemoteTimetableCourse(
   if (patch.grade !== undefined) dbPatch.target_grade = patch.grade;
   if ('actualGrade' in patch) dbPatch.actual_grade = patch.actualGrade ?? null;
   if (patch.absences !== undefined) dbPatch.absences = patch.absences;
+  if (patch.status !== undefined) dbPatch.course_status = patch.status;
   if (Object.keys(dbPatch).length === 0) return;
   const { error } = await supabase.from('timetable_items').update(dbPatch).eq('id', itemId);
-  if (error && 'actual_grade' in dbPatch) {
+  if (error && ('actual_grade' in dbPatch || 'course_status' in dbPatch)) {
     delete dbPatch.actual_grade;
+    delete dbPatch.course_status;
     if (Object.keys(dbPatch).length > 0) {
       await supabase.from('timetable_items').update(dbPatch).eq('id', itemId);
     }
@@ -1289,6 +1322,11 @@ export function subscribeRemoteUpdates(
       { event: 'INSERT', schema: 'public', table: 'posts', filter: `university_id=eq.${uniId}` },
       () => onRefreshNeeded()
     )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'university_notices', filter: `university_id=eq.${uniId}` },
+      () => onRefreshNeeded()
+    )
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'post_comments' }, () => onRefreshNeeded())
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => onRefreshNeeded())
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'course_reviews' }, () => onRefreshNeeded())
@@ -1297,6 +1335,144 @@ export function subscribeRemoteUpdates(
 
   return () => {
     void client.removeChannel(channel);
+  };
+}
+
+function mapInAppNotificationRow(row: Record<string, unknown>): AppNotificationItem {
+  const rawKind = String(row.kind ?? 'system');
+  const allowedKinds: AppNotificationItem['kind'][] = [
+    'reply',
+    'match',
+    'cancel',
+    'verify',
+    'system',
+    'like',
+    'footprint',
+    'koma_msg',
+  ];
+  const kind = allowedKinds.includes(rawKind as AppNotificationItem['kind'])
+    ? (rawKind as AppNotificationItem['kind'])
+    : 'system';
+  return {
+    id: String(row.id),
+    kind,
+    title: String(row.title ?? ''),
+    body: String(row.body ?? ''),
+    time: formatRelativeJa(row.created_at ? String(row.created_at) : null),
+    read: Boolean(row.is_read),
+    targetTab: typeof row.target_tab === 'number' ? row.target_tab : undefined,
+  };
+}
+
+export async function fetchInAppNotifications(userId: string): Promise<AppNotificationItem[]> {
+  if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(userId)) return [];
+  try {
+    const { data, error } = await supabase
+      .from('in_app_notifications')
+      .select('id, kind, title, body, is_read, target_tab, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (error || !Array.isArray(data)) return [];
+    return data.map((r) => mapInAppNotificationRow(r as Record<string, unknown>));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertInAppNotification(params: {
+  userId: string;
+  kind: AppNotificationItem['kind'];
+  title: string;
+  body: string;
+  targetTab?: number;
+  sourceRef?: string;
+}): Promise<AppNotificationItem | null> {
+  if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(params.userId)) return null;
+  try {
+    if (params.sourceRef) {
+      const { data: existing } = await supabase
+        .from('in_app_notifications')
+        .select('id')
+        .eq('user_id', params.userId)
+        .eq('source_ref', params.sourceRef)
+        .limit(1)
+        .maybeSingle();
+      if (existing?.id) return null;
+    }
+    const { data, error } = await supabase
+      .from('in_app_notifications')
+      .insert({
+        user_id: params.userId,
+        kind: params.kind,
+        title: params.title,
+        body: params.body,
+        target_tab: params.targetTab ?? null,
+        source_ref: params.sourceRef ?? null,
+        is_read: false,
+      })
+      .select('id, kind, title, body, is_read, target_tab, created_at')
+      .single();
+    if (error || !data) return null;
+    return mapInAppNotificationRow(data as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function markInAppNotificationReadRemote(notificationId: string, userId: string): Promise<void> {
+  if (
+    !isSupabaseConfigured ||
+    !supabase ||
+    !/^[0-9a-f-]{36}$/i.test(userId) ||
+    !/^[0-9a-f-]{36}$/i.test(notificationId)
+  ) {
+    return;
+  }
+  try {
+    await supabase
+      .from('in_app_notifications')
+      .update({ is_read: true })
+      .eq('id', notificationId)
+      .eq('user_id', userId);
+  } catch {
+    // ignore
+  }
+}
+
+export async function markAllInAppNotificationsReadRemote(userId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(userId)) return;
+  try {
+    await supabase
+      .from('in_app_notifications')
+      .update({ is_read: true })
+      .eq('user_id', userId)
+      .eq('is_read', false);
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeInAppNotifications(
+  userId: string,
+  onNewNotification: (item: AppNotificationItem) => void
+): () => void {
+  if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(userId)) return () => {};
+  const client = supabase;
+  const ch = client
+    .channel(`komanavi-inapp-notif-${userId}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'in_app_notifications', filter: `user_id=eq.${userId}` },
+      (payload) => {
+        if (payload.new && typeof payload.new === 'object') {
+          onNewNotification(mapInAppNotificationRow(payload.new as Record<string, unknown>));
+        }
+      }
+    )
+    .subscribe();
+  return () => {
+    void client.removeChannel(ch);
   };
 }
 

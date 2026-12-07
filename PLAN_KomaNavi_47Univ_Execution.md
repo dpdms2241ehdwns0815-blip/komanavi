@@ -22,7 +22,7 @@ Expand-Archive -Path "$env:USERPROFILE\Downloads\komanavi_v65_all47_execution_ki
 
 # 환경변수 설정 (이 창에서 유지)
 $env:SUPABASE_URL = "https://wijigceqrzsejltcdifg.supabase.co"
-$env:SUPABASE_SERVICE_ROLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndpamlnY2VxcnpzZWpsdGNkaWZnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NTg5MzcxNywiZXhwIjoyMTExNDY5NzE3fQ.WyUS1nXZ4J5C2NF6l2zeD0Or-H1Ea3g2Y6Jzvgq7yFI"
+$env:SUPABASE_SERVICE_ROLE_KEY = "<REDACTED_SERVICE_ROLE_KEY>"
 ```
 
 ## 1단계: 리츠메이칸 41개 전 학부 전수 수집 (가장 먼저 실행)

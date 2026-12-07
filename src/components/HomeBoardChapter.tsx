@@ -1,16 +1,17 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet, useSwipeToClose } from '@/lib/useSwipeToClose';
 import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge, getHotThresholdForUni } from '@/data/constants';
 import { hapticLight } from '@/lib/haptics';
 import { triggerLightHaptic } from '@/lib/native';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { ContextualTipBanner } from '@/components/ContextualTipBanner';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
 import type { AccountRoleMode, BoardDirectoryItem, NoticeItem, PostComment, PostItem, ThemeMode, UniversityName } from '@/types/komanavi';
@@ -52,11 +53,139 @@ interface HomeBoardChapterProps {
   onOpenLegalReport?: (target: string) => void;
   unreadNotificationsCount?: number;
   onOpenNotifications?: () => void;
+  onApplyNoticeCourseStatus?: (notice: NoticeItem) => void;
+  onRefresh?: () => Promise<void> | void;
   onToast: (msg: string) => void;
 }
 
 const HOT_PAGE_SIZE = 4;
 const COMMENTS_PER_PAGE = 30;
+const PULL_REFRESH_THRESHOLD = 56;
+const PULL_REFRESH_MAX = 84;
+
+function usePullToRefresh(opts: {
+  getScrollTop: () => number;
+  onRefresh: () => Promise<void>;
+}) {
+  const [pullPx, setPullPx] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    armed: boolean;
+    pointerId: number | null;
+  }>({ active: false, startX: 0, startY: 0, armed: false, pointerId: null });
+
+  const finishPull = async () => {
+    const st = dragRef.current;
+    if (!st.active) return;
+    const shouldRefresh = st.armed && !refreshing;
+    st.active = false;
+    st.armed = false;
+    st.pointerId = null;
+    if (shouldRefresh) {
+      setRefreshing(true);
+      setPullPx(44);
+      try {
+        await opts.onRefresh();
+      } finally {
+        setRefreshing(false);
+        setPullPx(0);
+      }
+    } else {
+      setPullPx(0);
+    }
+  };
+
+  const begin = (x: number, y: number, target: EventTarget | null, pointerId: number | null) => {
+    if (refreshing || opts.getScrollTop() > 2) return;
+    const el = target as HTMLElement | null;
+    if (el?.closest('[data-no-chapter-swipe="strict"], input, textarea, select, button')) return;
+    dragRef.current = { active: true, startX: x, startY: y, armed: false, pointerId };
+  };
+
+  const move = (x: number, y: number, pointerId: number | null) => {
+    const st = dragRef.current;
+    if (!st.active || (pointerId !== null && st.pointerId !== pointerId)) return;
+    const dx = x - st.startX;
+    const dy = y - st.startY;
+    if (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(dx) > 10) {
+      st.active = false;
+      st.armed = false;
+      setPullPx(0);
+      return;
+    }
+    if (dy <= 0 || opts.getScrollTop() > 2) {
+      if (pullPx > 0) setPullPx(0);
+      st.armed = false;
+      return;
+    }
+    const damped = Math.min(PULL_REFRESH_MAX, Math.round(dy * 0.48));
+    if (damped >= PULL_REFRESH_THRESHOLD && !st.armed) {
+      st.armed = true;
+      void triggerLightHaptic();
+    } else if (damped < PULL_REFRESH_THRESHOLD) {
+      st.armed = false;
+    }
+    setPullPx(damped);
+  };
+
+  return {
+    pullPx,
+    refreshing,
+    armed: pullPx >= PULL_REFRESH_THRESHOLD,
+    handlers: {
+      onTouchStart: (e: React.TouchEvent) => {
+        if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.target, null);
+      },
+      onTouchMove: (e: React.TouchEvent) => {
+        if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY, null);
+      },
+      onTouchEnd: () => {
+        void finishPull();
+      },
+      onTouchCancel: () => {
+        void finishPull();
+      },
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === 'touch' || e.button !== 0) return;
+        begin(e.clientX, e.clientY, e.target, e.pointerId);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        if (e.pointerType === 'touch') return;
+        move(e.clientX, e.clientY, e.pointerId);
+      },
+      onPointerUp: () => {
+        void finishPull();
+      },
+      onPointerCancel: () => {
+        void finishPull();
+      },
+    },
+  };
+}
+
+function PullToRefreshIndicator({ pullPx, refreshing, armed }: { pullPx: number; refreshing: boolean; armed: boolean }) {
+  if (!refreshing && pullPx <= 6) return null;
+  const height = refreshing ? 44 : pullPx;
+  const progress = Math.min(1, pullPx / PULL_REFRESH_THRESHOLD);
+  return (
+    <div
+      aria-live="polite"
+      style={{ height: `${height}px` }}
+      className="w-full flex items-center justify-center overflow-hidden text-[10.5px] font-semibold text-[#71717A] select-none"
+    >
+      <div className="inline-flex items-center gap-2">
+        <span
+          className={`w-4 h-4 rounded-full border-2 border-[#D4D4D8] border-t-[#111111] ${refreshing ? 'animate-spin' : ''}`}
+          style={refreshing ? undefined : { transform: `rotate(${Math.round(progress * 270)}deg)` }}
+        />
+        <span>{refreshing ? '更新中...' : armed ? '離して更新' : '引いて更新'}</span>
+      </div>
+    </div>
+  );
+}
 
 export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -163,7 +292,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
 
   const miniSwipe = useSwipeToClose({ onClose: () => setShowMiniModal(false) });
   const noticeSwipe = useSwipeToClose({ onClose: () => setActiveNotice(null) });
-  const composeSwipe = useSwipeToClose({ onClose: () => setShowCompose(false) });
+  const composeSheet = useExpandableSheet({ onClose: () => setShowCompose(false) });
+  const postSheet = useExpandableSheet({ onClose: () => setDetailPostId(null) });
 
   useOverlayLock(Boolean(activeBoardRoom), () => setActiveBoardRoom(null));
   useOverlayLock(showMiniModal, () => setShowMiniModal(false));
@@ -183,6 +313,32 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
     return () => window.removeEventListener('komanavi-tutorial-recover', onRecover);
   }, []);
 
+  const homeRootRef = useRef<HTMLDivElement | null>(null);
+  const boardRoomScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const runBoardRefresh = async () => {
+    const started = Date.now();
+    try {
+      await props.onRefresh?.();
+    } finally {
+      const elapsed = Date.now() - started;
+      if (elapsed < 320) {
+        await new Promise((r) => setTimeout(r, 320 - elapsed));
+      }
+      props.onToast('最新の情報に更新しました');
+    }
+  };
+
+  const homePull = usePullToRefresh({
+    getScrollTop: () => homeRootRef.current?.parentElement?.scrollTop ?? 0,
+    onRefresh: runBoardRefresh,
+  });
+
+  const roomPull = usePullToRefresh({
+    getScrollTop: () => boardRoomScrollRef.current?.scrollTop ?? 0,
+    onRefresh: runBoardRefresh,
+  });
+
   const hotSectionTopRef = useRef<HTMLDivElement | null>(null);
   const boardChipScrollRef = useRef<HTMLDivElement | null>(null);
   const noticeScrollRef = useRef<HTMLDivElement | null>(null);
@@ -198,24 +354,6 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const longPressFiredRef = useRef(false);
-
-  const sheetRef = useRef<HTMLDivElement | null>(null);
-  const sheetScrollRef = useRef<HTMLDivElement | null>(null);
-  const sheetDrag = useRef<{
-    mode: 'pulldown' | 'edgeswipe' | null;
-    locked: boolean;
-    sx: number;
-    sy: number;
-    dx: number;
-    dy: number;
-  }>({
-    mode: null,
-    locked: false,
-    sx: 0,
-    sy: 0,
-    dx: 0,
-    dy: 0,
-  });
 
   const startHScrollDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch' || e.button !== 0) return;
@@ -321,77 +459,6 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
     setActiveBoardRoom(boardName);
   };
 
-  const handleSheetStart = (x: number, y: number, fromHandle: boolean) => {
-    const el = sheetRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const relX = x - rect.left;
-    const atTop = (sheetScrollRef.current?.scrollTop ?? 0) <= 2;
-    if (fromHandle) {
-      sheetDrag.current = { mode: 'pulldown', locked: true, sx: x, sy: y, dx: 0, dy: 0 };
-      el.style.animation = 'none';
-      el.style.transition = 'none';
-    } else if (atTop) {
-      sheetDrag.current = { mode: 'pulldown', locked: false, sx: x, sy: y, dx: 0, dy: 0 };
-    } else if (relX >= 0 && relX < 40) {
-      sheetDrag.current = { mode: 'edgeswipe', locked: false, sx: x, sy: y, dx: 0, dy: 0 };
-    } else {
-      sheetDrag.current.mode = null;
-      sheetDrag.current.locked = false;
-    }
-  };
-
-  const handleSheetMove = (x: number, y: number) => {
-    const el = sheetRef.current;
-    const d = sheetDrag.current;
-    if (!el || !d.mode) return;
-    const rawDx = x - d.sx;
-    const rawDy = y - d.sy;
-    if (!d.locked) {
-      if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
-      const atTop = (sheetScrollRef.current?.scrollTop ?? 0) <= 2;
-      if (atTop && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15) {
-        d.mode = 'pulldown';
-        d.locked = true;
-        el.style.animation = 'none';
-        el.style.transition = 'none';
-      } else if (rawDx > Math.abs(rawDy) * 1.25 && rawDx > 0 && d.sx - el.getBoundingClientRect().left < 40) {
-        d.mode = 'edgeswipe';
-        d.locked = true;
-        el.style.animation = 'none';
-        el.style.transition = 'none';
-      } else {
-        d.mode = null;
-        return;
-      }
-    }
-    if (d.mode === 'pulldown') {
-      d.dy = Math.max(0, rawDy);
-      el.style.transform = `translate3d(0, ${d.dy}px, 0)`;
-    } else {
-      d.dx = Math.max(0, rawDx);
-      el.style.transform = `translate3d(${d.dx}px, 0, 0)`;
-    }
-  };
-
-  const handleSheetEnd = () => {
-    const el = sheetRef.current;
-    const d = sheetDrag.current;
-    if (!el || !d.mode) return;
-    const mode = d.mode;
-    const wasLocked = d.locked;
-    d.mode = null;
-    d.locked = false;
-    if (wasLocked && ((mode === 'pulldown' && d.dy > 90) || (mode === 'edgeswipe' && d.dx > 90))) {
-      el.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
-      el.style.transform = mode === 'pulldown' ? 'translate3d(0, 100%, 0)' : 'translate3d(100%, 0, 0)';
-      setTimeout(() => setDetailPostId(null), 190);
-    } else {
-      el.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
-      el.style.transform = 'translate3d(0, 0, 0)';
-    }
-  };
-
   const renderPostCard = (p: PostItem, idx: number, isHotFeed: boolean) => (
     <React.Fragment key={p.id}>
       {p.blinded ? (
@@ -454,18 +521,13 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-              {isHotFeed && (
-                <span className="px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] font-num text-[9px] font-bold shrink-0">
-                  HOT
-                </span>
-              )}
               <span
                 onClick={(e) => {
                   if (!isHotFeed) return;
                   e.stopPropagation();
                   openBoardRoom(p.board);
                 }}
-                className="px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#111111] text-[10px] font-semibold truncate hover:underline"
+                className="px-2.5 py-0.5 rounded-full bg-surface-subtle text-ink-primary text-[11px] font-semibold truncate hover:underline"
               >
                 {p.board}
               </span>
@@ -477,34 +539,26 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     props.onCycleFleaStatus?.(p.id);
                   }}
                   title="手渡しステータスを切替"
-                  className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0 smooth-tap ${
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 smooth-tap ${
                     p.fleaStatus === '手渡し完了'
-                      ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'
-                      : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                      ? 'bg-surface-subtle border-line-subtle text-ink-secondary'
+                      : 'bg-brand-soft border-brand/30 text-brand-ink'
                   }`}
                 >
-                  {p.fleaStatus ?? '募集中'} · {p.fleaSpot ?? '正門前'}
+                  {p.fleaStatus ?? '募集中'}（{p.fleaSpot ?? '正門前'}）
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-1 font-num text-[10px] text-[#71717A] shrink-0">
+            <div className="flex items-center gap-1 font-num text-[11px] text-ink-secondary shrink-0">
               <span className="truncate max-w-[78px]">{p.anon ? '匿名' : p.author}</span>
               {p.isObOg && (
-                <span className="px-1.5 py-0.2 rounded-full bg-[#111111] text-[#FFFFFF] text-[8.5px] font-bold shrink-0">
+                <span className="px-1.5 py-0.5 rounded-full bg-brand text-white text-[11px] font-bold shrink-0">
                   OB/OG
                 </span>
               )}
               {p.isMine && (
-                <span className="px-1 py-0.2 rounded bg-[#111111] text-[#FFFFFF] text-[8.5px] font-bold">
-                  主
-                </span>
-              )}
-              {(p.authorRankBadge || p.isMine) && (
-                <span className="px-1.5 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[9px] font-bold shrink-0">
-                  {(p.isMine ? rankBadge.communityLabel : (p.authorRankBadge ?? ''))
-                    .replace(/\s*·?\s*学内上位\s*[\d.]+%/g, '')
-                    .replace(/\s*·?\s*上位\s*[\d.]+%/g, '')
-                    .trim()}
+                <span className="px-1.5 py-0.5 rounded-full bg-brand-soft text-brand-ink text-[11px] font-bold shrink-0">
+                  自分
                 </span>
               )}
               <span>· {p.time}</span>
@@ -516,7 +570,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   e.stopPropagation();
                   setCardActionMenuId((cur) => (cur === p.id ? null : p.id));
                 }}
-                className="ml-0.5 w-6 h-6 rounded-full hover:bg-[#F4F4F5] flex items-center justify-center text-[13px] font-bold text-[#111111] shrink-0"
+                className="ml-0.5 w-6 h-6 rounded-full hover:bg-surface-subtle flex items-center justify-center text-xs font-bold text-ink-secondary shrink-0"
               >
                 ⋮
               </button>
@@ -648,68 +702,62 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
   );
 
   return (
-    <div className="pb-16 relative">
+    <div ref={homeRootRef} {...homePull.handlers} className="pb-16 relative">
       {/* Home Header */}
-      <header className="sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <UniversityLogo uni={props.uni} sizeClass="w-7 h-7" />
-          <span className="text-[14.5px] font-bold tracking-tight text-[#111111] truncate">{props.uni}</span>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={props.onOpenRank}
-            className="font-num text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] smooth-tap inline-flex items-center gap-1"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
-            <span>{rankBadge.communityLabel}</span>
-          </button>
-          {props.onOpenNotifications && (
+      <AppHeader
+        left={
+          <>
+            <UniversityLogo uni={props.uni} sizeClass="w-7 h-7" />
+            <span className="text-base font-bold tracking-tight text-ink-primary truncate">{props.uni}</span>
+          </>
+        }
+        right={
+          <>
             <button
-              type="button"
-              onClick={props.onOpenNotifications}
-              aria-label="通知ボックス"
-              className="relative w-8 h-8 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-center text-[#111111] hover:border-[#111111] smooth-tap"
+              onClick={props.onOpenRank}
+              className="font-num text-[11px] font-semibold px-2.5 py-1 rounded-full bg-surface-subtle border border-line-subtle text-ink-primary hover:border-line-strong smooth-tap inline-flex items-center gap-1"
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-              </svg>
-              {(props.unreadNotificationsCount ?? 0) > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#111111] text-[#FFFFFF] font-num text-[9px] font-bold flex items-center justify-center">
-                  {props.unreadNotificationsCount}
-                </span>
-              )}
+              <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
+              <span>{rankBadge.communityLabel}</span>
             </button>
-          )}
-          <button onClick={props.onOpenMyPage} aria-label="マイページ" className="rounded-full smooth-tap">
-            <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-8 h-8" />
-          </button>
-        </div>
-      </header>
+            {props.onOpenNotifications && (
+              <button
+                type="button"
+                onClick={props.onOpenNotifications}
+                aria-label="通知ボックス"
+                className="relative w-8 h-8 rounded-full bg-surface-subtle border border-line-subtle flex items-center justify-center text-ink-primary hover:border-line-strong smooth-tap"
+              >
+                <AppIcon name="bell" className="w-4 h-4" />
+                {(props.unreadNotificationsCount ?? 0) > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-brand text-white font-num text-[10px] font-bold flex items-center justify-center">
+                    {props.unreadNotificationsCount}
+                  </span>
+                )}
+              </button>
+            )}
+            <button onClick={props.onOpenMyPage} aria-label="マイページ" className="rounded-full smooth-tap">
+              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-8 h-8" />
+            </button>
+          </>
+        }
+      />
 
-      {props.showDelayedTip && props.onDismissTip && (
-        <ContextualTipBanner
-          doodleIdx={props.doodleIdx}
-          customPhotoUrl={props.customPhotoUrl}
-          badge="掲示板ガイド"
-          text="話題の投稿や各掲示板を閲覧できます。投稿は長押し・⋮から管理できます。"
-          onDismiss={props.onDismissTip}
-        />
-      )}
+      <PullToRefreshIndicator pullPx={homePull.pullPx} refreshing={homePull.refreshing} armed={homePull.armed} />
 
       {props.accountRoleMode === 'obog' && (
-        <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[10.5px]">
-          <span className="font-bold text-[#111111] inline-flex items-center gap-1.5">
-            <AppIcon name="gradCap" className="w-3.5 h-3.5" />
-            <span>OB・OG キャリア相談モード中</span>
+        <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-surface-card border border-line-subtle flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-bold text-ink-primary inline-flex items-center gap-1.5">
+            <AppIcon name="gradCap" className="w-3.5 h-3.5 text-brand" />
+            <span>OB・OG モード</span>
           </span>
-          <span className="text-[#71717A] truncate">在学生板の一般書き込みは保護分離中</span>
+          <span className="text-ink-secondary truncate">キャリア相談専用</span>
         </div>
       )}
 
       {/* Unified Search Bar + Course/Professor Search Entry */}
-      <div className="px-4 pt-3 pb-2.5 space-y-1.5">
+      <div className="px-4 pt-3 pb-2.5 space-y-2">
         <div className="relative">
+          <AppIcon name="search" className="w-3.5 h-3.5 text-ink-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
@@ -718,17 +766,18 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               setHotPage(1);
             }}
             placeholder="掲示板・投稿を検索"
-            className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl pl-3.5 pr-8 py-2 text-[12.5px] text-[#111111] placeholder:text-[#71717A] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
+            className="w-full bg-surface-subtle border border-line-subtle rounded-2xl pl-9 pr-9 py-2 text-sm text-ink-primary placeholder:text-ink-secondary focus:outline-none focus:bg-surface-card focus:border-brand transition-colors"
           />
           {searchQuery && (
             <button
+              aria-label="検索をクリア"
               onClick={() => {
                 setSearchQuery('');
                 setHotPage(1);
               }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-[#71717A]"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-ink-secondary hover:text-ink-primary flex items-center justify-center"
             >
-              ✕
+              <AppIcon name="close" className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -737,12 +786,13 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             type="button"
             data-tutorial-target="tutorial-course-search"
             onClick={() => props.onOpenCourseSearch?.('')}
-            className="w-full px-3 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between text-[11px] hover:border-[#111111] smooth-tap"
+            className="w-full px-3.5 py-2 rounded-2xl bg-surface-card border border-line-subtle flex items-center justify-between text-xs hover:border-line-strong smooth-tap"
           >
-            <span className="font-semibold text-[#111111] truncate">
-              講義・教授・試験対策・授業評価を検索
+            <span className="font-semibold text-ink-primary truncate inline-flex items-center gap-1.5">
+              <AppIcon name="book" className="w-3.5 h-3.5 text-brand" />
+              <span>講義・先生・授業評価を探す</span>
             </span>
-            <span className="font-num text-[10px] font-bold text-[#71717A] shrink-0">開く ›</span>
+            <AppIcon name="chevronRight" className="w-4 h-4 text-ink-secondary shrink-0" />
           </button>
         )}
       </div>
@@ -764,38 +814,38 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         }}
         className="px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing"
       >
-        <span className="px-3 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 bg-[#111111] text-[#FFFFFF]">
-          HOT · 話題
+        <span className="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 bg-brand text-white">
+          話題
         </span>
         {OFFICIAL_BOARDS.map((boardName) => (
           <button
             key={boardName}
             data-tutorial-target={boardName === '履修・過去問' ? 'tutorial-board-chip' : undefined}
             onClick={() => openBoardRoom(boardName)}
-            className="px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] smooth-tap"
+            className="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 bg-surface-subtle border border-line-subtle text-ink-primary hover:border-line-strong smooth-tap"
           >
             {boardName}
           </button>
         ))}
         <button
           onClick={() => setShowMiniModal(true)}
-          className="px-3 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 bg-[#FFFFFF] border border-dashed border-[#E4E4E7] text-[#111111] hover:border-[#111111] smooth-tap"
+          className="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 bg-surface-card border border-dashed border-line-strong text-ink-primary hover:border-brand smooth-tap"
         >
-          + ミニ板作成
+          + ミニ板
         </button>
       </div>
 
       {/* Collapsible Recent / Favorite 10-Slot 2-Column Grid */}
-      <div className="mx-4 mb-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
-        <div className="px-3 py-2 flex items-center justify-between border-b border-[#E4E4E7]">
+      <div className="mx-4 mb-2.5 rounded-2xl bg-surface-card border border-line-subtle overflow-hidden">
+        <div className="px-3 py-2 flex items-center justify-between border-b border-line-subtle">
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => {
                 setDrawerTab('recent');
                 setDrawerOpen(true);
               }}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold smooth-tap ${
-                drawerTab === 'recent' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
+              className={`px-2.5 py-1 rounded-full text-xs font-bold smooth-tap ${
+                drawerTab === 'recent' ? 'bg-brand text-white' : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               最近訪問
@@ -805,8 +855,8 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 setDrawerTab('favorite');
                 setDrawerOpen(true);
               }}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold smooth-tap ${
-                drawerTab === 'favorite' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
+              className={`px-2.5 py-1 rounded-full text-xs font-bold smooth-tap ${
+                drawerTab === 'favorite' ? 'bg-brand text-white' : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
               お気に入り
@@ -814,16 +864,17 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
           </div>
           <button
             onClick={() => setDrawerOpen(!drawerOpen)}
-            className="w-7 h-7 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-bold text-[#71717A] smooth-tap"
+            aria-label={drawerOpen ? '閉じる' : '開く'}
+            className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-ink-secondary flex items-center justify-center smooth-tap"
           >
-            {drawerOpen ? '∧' : '∨'}
+            <AppIcon name="chevronDown" className={`w-3.5 h-3.5 transition-transform ${drawerOpen ? 'rotate-180' : ''}`} />
           </button>
         </div>
 
         {drawerOpen && (
-          <div className="grid grid-cols-2 gap-[1px] bg-[#E4E4E7] anim-fade">
+          <div className="grid grid-cols-2 gap-[1px] bg-line-subtle anim-fade">
             {drawerItems.length === 0 ? (
-              <div className="col-span-2 py-4 text-center text-[11px] text-[#71717A] bg-[#FFFFFF]">
+              <div className="col-span-2 py-4 text-center text-xs text-ink-secondary bg-surface-card">
                 お気に入り登録された掲示板はありません
               </div>
             ) : (
@@ -832,12 +883,12 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   <div
                     key={b.id}
                     onClick={() => openBoardRoom(b.name)}
-                    className="px-3 py-2 flex items-center justify-between gap-1 cursor-pointer bg-[#FFFFFF] hover:bg-[#FAFAFA] transition"
+                    className="px-3 py-2 flex items-center justify-between gap-1 cursor-pointer bg-surface-card hover:bg-surface-subtle/60 transition-colors"
                   >
                     <div className="min-w-0 flex items-center gap-1">
-                      <span className="text-[11.5px] font-medium text-[#111111] truncate">{b.name}</span>
+                      <span className="text-xs font-medium text-ink-primary truncate">{b.name}</span>
                       {b.minor && (
-                        <span className="font-num text-[9px] px-1 py-0.5 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] font-semibold inline-flex items-center shrink-0">
+                        <span className="font-num text-[11px] px-1 py-0.5 rounded bg-surface-subtle border border-line-subtle text-ink-secondary font-semibold inline-flex items-center shrink-0">
                           <AppIcon name="boardM" className="w-2.5 h-2.5" />
                         </span>
                       )}
@@ -878,22 +929,37 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         }}
         className="px-4 pb-3 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing"
       >
-        {props.notices.map((n) => (
-          <div
-            key={n.id}
-            onClick={() => setActiveNotice(n)}
-            className="w-[264px] shrink-0 p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA] smooth-tap"
-          >
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#EF4444]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444]" />
-                お知らせ · {n.tag}
-              </span>
-              <span className="font-num text-[9.5px] text-[#71717A]">{n.time}</span>
+        {props.notices.map((n) => {
+          const isNormalTransit = n.category === 'transit' && !n.important;
+          const dotColor = n.important
+            ? 'bg-[#EF4444]'
+            : isNormalTransit
+              ? 'bg-[#10B981]'
+              : 'bg-[#111111]';
+          const tagColor = n.important
+            ? 'text-[#EF4444]'
+            : isNormalTransit
+              ? 'text-[#059669]'
+              : 'text-[#52525B]';
+          return (
+            <div
+              key={n.id}
+              onClick={() => setActiveNotice(n)}
+              className={`w-[264px] shrink-0 p-3 rounded-2xl bg-[#FFFFFF] border cursor-pointer hover:bg-[#FAFAFA] smooth-tap ${
+                n.important ? 'border-[#FECACA]' : 'border-[#E4E4E7]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold truncate ${tagColor}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
+                  {n.tag}
+                </span>
+                <span className="font-num text-[9.5px] text-[#71717A] shrink-0">{n.time}</span>
+              </div>
+              <div className="text-[12px] font-bold text-[#111111] mt-1.5 truncate">{n.title}</div>
             </div>
-            <div className="text-[12px] font-bold text-[#111111] mt-1.5 truncate">{n.title}</div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* FMKorea Poten-Style HOT Board Header: Categories ('話題' / '最新') + Auto Scroll Anchor */}
@@ -948,9 +1014,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {/* HOT Feed List + FMKorea-style Pagination */}
       <div className="px-4 space-y-2.5">
         {pagedHotPosts.length === 0 ? (
-          <div className="py-10 text-center rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] text-[#71717A]">
-            該当するHOT投稿がありません
-          </div>
+          <EmptyStateCard icon="note" title="該当する投稿がありません" />
         ) : (
           pagedHotPosts.map((p, idx) => renderPostCard(p, idx, true))
         )}
@@ -962,19 +1026,20 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               type="button"
               disabled={clampedHotPage <= 1}
               onClick={() => goToHotPage(Math.max(1, clampedHotPage - 1))}
-              className="px-2.5 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-semibold text-[#111111] disabled:opacity-40 smooth-tap"
+              className="px-2.5 py-1.5 rounded-xl bg-surface-card border border-line-subtle text-[11px] font-semibold text-ink-primary disabled:opacity-40 inline-flex items-center gap-0.5 smooth-tap"
             >
-              ‹ 前へ
+              <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
+              <span>前へ</span>
             </button>
             {Array.from({ length: hotTotalPages }, (_, i) => i + 1).map((pg) => (
               <button
                 key={pg}
                 type="button"
                 onClick={() => goToHotPage(pg)}
-                className={`w-8 h-8 rounded-xl font-num text-[11.5px] font-bold border smooth-tap ${
+                className={`w-8 h-8 rounded-xl font-num text-xs font-bold border smooth-tap ${
                   clampedHotPage === pg
-                    ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                    : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A] hover:text-[#111111]'
+                    ? 'bg-brand border-brand text-white'
+                    : 'bg-surface-card border-line-subtle text-ink-secondary hover:text-ink-primary'
                 }`}
               >
                 {pg}
@@ -984,9 +1049,10 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               type="button"
               disabled={clampedHotPage >= hotTotalPages}
               onClick={() => goToHotPage(Math.min(hotTotalPages, clampedHotPage + 1))}
-              className="px-2.5 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-semibold text-[#111111] disabled:opacity-40 smooth-tap"
+              className="px-2.5 py-1.5 rounded-xl bg-surface-card border border-line-subtle text-[11px] font-semibold text-ink-primary disabled:opacity-40 inline-flex items-center gap-0.5 smooth-tap"
             >
-              次へ ›
+              <span>次へ</span>
+              <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
@@ -1082,9 +1148,12 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
             </div>
 
             <div
+              ref={boardRoomScrollRef}
+              {...roomPull.handlers}
               onScroll={(e) => setShowScrollTop(e.currentTarget.scrollTop > 220)}
               className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5"
             >
+              <PullToRefreshIndicator pullPx={roomPull.pullPx} refreshing={roomPull.refreshing} armed={roomPull.armed} />
               {roomPosts.length === 0 ? (
                 <div className="py-12 px-4 text-center rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
                   <div className="text-[12.5px] text-[#71717A]">
@@ -1191,7 +1260,38 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 </button>
               </div>
               <h3 className="text-[15.5px] font-bold text-[#111111] leading-snug">{activeNotice.title}</h3>
-              <p className="text-[12.5px] text-[#71717A] mt-2.5 leading-relaxed">{activeNotice.detail}</p>
+              <p className="text-[12.5px] text-[#71717A] mt-2.5 leading-relaxed whitespace-pre-line">{activeNotice.detail}</p>
+              {(activeNotice.sourceUrl || (activeNotice.matchedCourseId && activeNotice.noticeAction && props.onApplyNoticeCourseStatus)) && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {activeNotice.matchedCourseId && activeNotice.noticeAction && props.onApplyNoticeCourseStatus && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = activeNotice;
+                        setActiveNotice(null);
+                        props.onApplyNoticeCourseStatus?.(target);
+                      }}
+                      className="flex-1 min-w-[160px] py-2.5 px-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
+                    >
+                      {activeNotice.noticeAction === 'cancelled'
+                        ? '時間割に休講を反映'
+                        : activeNotice.noticeAction === 'makeup'
+                          ? '時間割に補講を反映'
+                          : '時間割で確認'}
+                    </button>
+                  )}
+                  {activeNotice.sourceUrl && /^https?:\/\//i.test(activeNotice.sourceUrl) && (
+                    <a
+                      href={activeNotice.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-w-[140px] py-2.5 px-3.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[12px] font-bold text-center hover:border-[#111111] smooth-tap"
+                    >
+                      出典・運行詳細を見る ↗
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </ModalPortal>
@@ -1200,19 +1300,30 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {/* Compose Post Modal (Locked to Board Room — Everytime Style Anonymity) */}
       {showCompose && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={composeSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setShowCompose(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-            <div ref={composeSwipe.sheetRef} {...composeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div {...composeSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-[15px] font-bold text-[#111111]">新規投稿</h3>
-                  <p className="text-[10.5px] text-[#71717A]">投稿先: {composeBoard}</p>
+            <div
+              ref={composeSheet.sheetRef}
+              {...composeSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(composeSheet.isFullscreen, composeSheet.hasSheetInteracted, 'max-h-[86dvh]')}
+            >
+              <div
+                ref={composeSheet.headerDragZoneRef}
+                {...composeSheet.headerHandlers}
+                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={composeSheet.grabberProps} isFullscreen={composeSheet.isFullscreen} />
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-[15px] font-bold text-[#111111]">新規投稿</h3>
+                    <p className="text-[10.5px] text-[#71717A]">投稿先: {composeBoard}</p>
+                  </div>
+                  <button onClick={() => setShowCompose(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
+                    ✕
+                  </button>
                 </div>
-                <button onClick={() => setShowCompose(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
-                  ✕
-                </button>
               </div>
+              <div ref={composeSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-3">
               <div className="space-y-3">
                 <div>
                   <label className="block text-[10.5px] font-semibold text-[#71717A] mb-1">投稿者表示</label>
@@ -1281,6 +1392,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   投稿する
                 </button>
               </div>
+              </div>
             </div>
           </div>
         </ModalPortal>
@@ -1289,49 +1401,19 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
       {/* Everytime-Style Post Detail Sheet (主 / 匿名1, 匿名2 Consistent Thread IDs + Legal Block) */}
       {activePost && !activePost.blinded && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={postSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setDetailPostId(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
             <div
-              ref={sheetRef}
-              onTouchStart={(e) => {
-                if (e.touches.length === 1 && !sheetDrag.current.mode) {
-                  handleSheetStart(e.touches[0].clientX, e.touches[0].clientY, false);
-                }
-              }}
-              onTouchMove={(e) => {
-                if (e.touches.length === 1) handleSheetMove(e.touches[0].clientX, e.touches[0].clientY);
-              }}
-              onTouchEnd={handleSheetEnd}
-              onMouseDown={(e) => {
-                if (e.button !== 0) return;
-                const t = e.target as HTMLElement;
-                if (t.closest('button, input, textarea, select, a')) return;
-                if (!sheetDrag.current.mode) handleSheetStart(e.clientX, e.clientY, false);
-              }}
-              onMouseMove={(e) => {
-                if (sheetDrag.current.mode) handleSheetMove(e.clientX, e.clientY);
-              }}
-              onMouseUp={handleSheetEnd}
-              onMouseLeave={handleSheetEnd}
-              className="relative w-full max-w-[430px] h-[88dvh] sm:h-[780px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] flex flex-col anim-up"
+              ref={postSheet.sheetRef}
+              {...postSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[88dvh] sm:h-[780px]')}
             >
               <div
-                onTouchStart={(e) => {
-                  if (e.touches.length === 1) {
-                    e.stopPropagation();
-                    handleSheetStart(e.touches[0].clientX, e.touches[0].clientY, true);
-                  }
-                }}
-                onMouseDown={(e) => {
-                  if (e.button !== 0) return;
-                  const t = e.target as HTMLElement;
-                  if (t.closest('button, input, textarea, select, a')) return;
-                  e.stopPropagation();
-                  handleSheetStart(e.clientX, e.clientY, true);
-                }}
-                className="pt-2.5 pb-2 px-4 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing"
+                ref={postSheet.headerDragZoneRef}
+                {...postSheet.headerHandlers}
+                className="pt-2.5 pb-2 px-4 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
-                <div className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-2.5" />
+                <SheetGrabberBar grabberProps={postSheet.grabberProps} isFullscreen={postSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
@@ -1361,7 +1443,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                 </div>
               </div>
 
-              <div ref={sheetScrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
+              <div ref={postSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
                 <div>
                   <h2 className="text-[16.5px] font-bold text-[#111111] leading-snug">{activePost.title}</h2>
                   <p className="text-[13px] text-[#111111]/85 mt-2.5 leading-relaxed whitespace-pre-line">{activePost.body}</p>
