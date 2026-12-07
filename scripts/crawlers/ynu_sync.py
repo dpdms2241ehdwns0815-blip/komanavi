@@ -23,7 +23,7 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, SessionHttpEngine, is_allowed_academic_url, resolve_page_limit  # noqa: E402
 
 UNIV_ID = "ynu"
 ENGINE_NAME = "aspnet_webforms"
@@ -159,22 +159,21 @@ def crawl_courses(
                     if not base.next_classic_results_page(page, pg):
                         break
 
-                for c in fac_courses:
-                    if c["course_code"] in existing:
-                        continue
-                    if eff_details > 0 and details_done >= eff_details:
-                        break
-                    try:
-                        dresp = detail_page.goto(c["syllabus_url"], wait_until="domcontentloaded", timeout=25000)
-                        detail_page.wait_for_timeout(500)
-                        txt = detail_page.locator("body").inner_text()
-                        base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
-                        if dresp and dresp.status == 200:
-                            details_done += 1
-                    except Exception:
-                        pass
-                    if delay > 0:
-                        time.sleep(delay)
+                if fac_courses and (eff_details == 0 or details_done < eff_details):
+                    http_engine = SessionHttpEngine(delay_sec=delay)
+                    if http_engine.session is not None:
+                        for ck in context.cookies():
+                            if "ynu.ac.jp" in str(ck.get("domain") or ""):
+                                http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
+                    remaining = max(0, eff_details - details_done) if eff_details > 0 else 0
+                    details_done += base.enrich_courses_http(
+                        http_engine,
+                        fac_courses,
+                        delay_sec=delay,
+                        existing_codes=existing,
+                        max_details=remaining,
+                        univ_id=UNIV_ID,
+                    )
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:

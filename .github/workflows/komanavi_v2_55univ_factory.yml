@@ -136,11 +136,26 @@ jobs:
           SHARD: ${{ matrix.shard }}
           TARGETS: ${{ needs.prepare.outputs.target_univs }}
         run: python scripts/komanavi_v2_factory.py shard-check --shard "$SHARD" --shard-total 10 --targets "$TARGETS"
+      - name: Cache pip and Playwright Chromium
+        if: steps.shard_check.outputs.has_targets == 'true'
+        id: pw_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-py311-pw-v1
+          restore-keys: |
+            ${{ runner.os }}-py311-pw-
       - name: Install crawler dependencies
         if: steps.shard_check.outputs.has_targets == 'true'
         run: |
           python -m pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
-          playwright install --with-deps chromium
+          if [[ "${{ steps.pw_cache.outputs.cache-hit }}" == "true" ]]; then
+            playwright install-deps chromium
+          else
+            playwright install --with-deps chromium
+          fi
       - name: Crawl Track A into R2
         if: steps.shard_check.outputs.has_targets == 'true'
         env:
@@ -240,10 +255,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Cache pip and Playwright Chromium
+        id: pw_cache_b
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-py311-pw-v1
+          restore-keys: |
+            ${{ runner.os }}-py311-pw-
       - name: Install crawler dependencies
         run: |
           python -m pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
-          playwright install --with-deps chromium
+          if [[ "${{ steps.pw_cache_b.outputs.cache-hit }}" == "true" ]]; then
+            playwright install-deps chromium
+          else
+            playwright install --with-deps chromium
+          fi
       - name: Crawl Track B into R2
         env:
           YEAR: ${{ needs.prepare.outputs.academic_year }}

@@ -6,13 +6,14 @@ Target: https://syllabus.gs.chiba-u.jp/
 Strategy:
   - Opens syllabus SPA in Playwright to hold valid WAF/session cookies
   - Queries JSON endpoint `/api/result?NENDO=<year>&COUNT=200&SEKININBUKYOKUCD=<fac>&PAGE=<pg>&MODE=false`
-  - Visits individual detail URL `/<NENDO>/<KOGI_SHOZOKUCD>/<KOGICD>/ja_JP` (fallback `/en_US`)
-    for 100%-full Japanese syllabus text
+  - Fetches structured detail JSON in 4-way concurrent in-page `fetch('/api/<NENDO>/<KOGI_SHOZOKUCD>/<KOGICD>/<lang>')`
+    batches (zero extra page navigations) for 100%-full Japanese syllabus text
 """
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -22,17 +23,164 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, CrawlTimeoutError, PaginationGuard, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.failure_guard import CircuitBreakerTripped, FailureGuard  # noqa: E402
 
 UNIV_ID = "chiba"
 ENGINE_NAME = "custom_js_form"
 GRADE = "B"
 ENTRY_URL = "https://syllabus.gs.chiba-u.jp/"
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_SKIP_KEY_SUFFIXES = ("CD", "ID", "FLG", "KBN", "NO", "SEQ", "IDX", "CODE", "KEY")
 
 
 def build_chiba_detail_url(nendo: str, shozoku: str, kogicd: str, has_jp: bool = True) -> str:
     lang = "ja_JP" if has_jp else "en_US"
     return f"{ENTRY_URL}{nendo}/{shozoku}/{kogicd}/{lang}"
+
+
+def build_chiba_detail_api_path(detail_url: str) -> str:
+    if detail_url.startswith(ENTRY_URL):
+        return "/api/" + detail_url[len(ENTRY_URL):].lstrip("/")
+    return "/api/" + detail_url.lstrip("/")
+
+
+def _clean_json_val(val: Any) -> str:
+    if val is None or isinstance(val, bool):
+        return ""
+    s = str(val).strip()
+    if not s or s.lower() in ("null", "none", "false", "true"):
+        return ""
+    if "<" in s and ">" in s:
+        s = _HTML_TAG_RE.sub(" ", s)
+    s = re.sub(r"[ \t\r\f\v]+", " ", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s.strip()
+
+
+def flatten_chiba_detail_json(payload: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    """Flatten Chiba's `/api/{nendo}/{shozoku}/{kogicd}/{lang}` JSON into readable syllabus text + metadata."""
+    data = payload.get("Data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict):
+        data = payload if isinstance(payload, dict) else {}
+
+    lines: List[str] = []
+    seen: Set[str] = set()
+    meta: Dict[str, Any] = {}
+
+    def add_line(text: str) -> None:
+        cleaned = _clean_json_val(text)
+        if not cleaned or cleaned in seen:
+            return
+        seen.add(cleaned)
+        lines.append(cleaned)
+
+    def walk_dict(d: Dict[str, Any], allow_short: bool = False) -> None:
+        for k, v in d.items():
+            ku = str(k).upper()
+            if ku in ("NENDO", "HAS_JP", "HAS_EN", "UPD_DATE", "INS_DATE") or ku.endswith(_SKIP_KEY_SUFFIXES):
+                continue
+            if isinstance(v, dict):
+                walk_dict(v, allow_short=allow_short)
+            elif isinstance(v, list):
+                for item in v:
+                    if isinstance(item, dict):
+                        walk_dict(item, allow_short=True)
+                    else:
+                        s = _clean_json_val(item)
+                        if s and (allow_short or len(s) >= 2):
+                            add_line(s)
+            else:
+                s = _clean_json_val(v)
+                if not s:
+                    continue
+                if ku in ("TANISU", "TANI", "CREDITS") and "credits" not in meta:
+                    m = re.search(r"(\d+(?:\.\d+)?)", s)
+                    if m:
+                        try:
+                            val_f = float(m.group(1))
+                            if 0.5 <= val_f <= 20.0:
+                                meta["credits"] = val_f
+                        except ValueError:
+                            pass
+                if allow_short or len(s) >= 2:
+                    add_line(s)
+
+    syl = data.get("syllabus")
+    if isinstance(syl, dict):
+        walk_dict(syl)
+
+    teachers = data.get("teacherList")
+    if isinstance(teachers, list) and teachers:
+        names: List[str] = []
+        for t in teachers:
+            if isinstance(t, dict):
+                for tk in ("KYOSHOKUINNM", "SHIMEI", "NAME", "TEACHER_NAME"):
+                    nm = _clean_json_val(t.get(tk))
+                    if nm and nm not in names:
+                        names.append(nm)
+                        break
+                else:
+                    walk_dict(t, allow_short=True)
+            else:
+                nm = _clean_json_val(t)
+                if nm and nm not in names:
+                    names.append(nm)
+        if names:
+            meta["professor_name"] = " / ".join(names)[:80]
+            add_line("担当教員: " + ", ".join(names))
+
+    rooms = data.get("classRoomList")
+    if isinstance(rooms, list) and rooms:
+        rnames: List[str] = []
+        for rm in rooms:
+            if isinstance(rm, dict):
+                for rk in ("KYOSHITSUNM", "ROOM_NAME", "NAME"):
+                    rn = _clean_json_val(rm.get(rk))
+                    if rn and rn not in rnames:
+                        rnames.append(rn)
+                        break
+                else:
+                    walk_dict(rm, allow_short=True)
+            else:
+                rn = _clean_json_val(rm)
+                if rn and rn not in rnames:
+                    rnames.append(rn)
+        if rnames:
+            meta["room"] = " / ".join(rnames)[:80]
+            add_line("教室: " + ", ".join(rnames))
+
+    plans = data.get("classPlanDetail")
+    if isinstance(plans, list) and plans:
+        add_line("【授業計画】")
+        for idx, pl in enumerate(plans, 1):
+            if isinstance(pl, dict):
+                parts: List[str] = []
+                for pk, pv in pl.items():
+                    pku = str(pk).upper()
+                    if pku.endswith(_SKIP_KEY_SUFFIXES):
+                        continue
+                    ps = _clean_json_val(pv)
+                    if ps and ps not in parts:
+                        parts.append(ps)
+                if parts:
+                    add_line(f"第{idx}回: " + " / ".join(parts))
+            else:
+                ps = _clean_json_val(pl)
+                if ps:
+                    add_line(f"第{idx}回: {ps}")
+
+    media = data.get("mediaList")
+    if isinstance(media, list) and media:
+        for md in media:
+            if isinstance(md, dict):
+                walk_dict(md, allow_short=True)
+            else:
+                ms = _clean_json_val(md)
+                if ms:
+                    add_line(ms)
+
+    return "\n".join(lines), meta
 
 
 def crawl_courses(
@@ -79,7 +227,8 @@ def crawl_courses(
             if not facs:
                 facs = [("", "全学")]
             fac_targets = facs[:max_faculties] if max_faculties > 0 else facs
-            detail_page = context.new_page()
+            active_guard = base.get_active_failure_guard() or FailureGuard(target_id=UNIV_ID, step="DETAIL")
+            batch_size = min(6, max(1, base.resolve_detail_workers(None, univ_id=UNIV_ID)))
 
             for fac_val, fac_lbl in fac_targets:
                 guard = PaginationGuard(max_pages=page_limit)
@@ -147,23 +296,63 @@ def crawl_courses(
                     if delay > 0:
                         time.sleep(delay)
 
-                for c in fac_courses:
-                    if c["course_code"] in existing:
-                        continue
-                    if eff_details > 0 and details_done >= eff_details:
-                        break
-                    try:
-                        dresp = detail_page.goto(c["syllabus_url"], wait_until="networkidle", timeout=25000)
-                        detail_page.wait_for_timeout(400)
-                        txt = detail_page.locator("body").inner_text()
-                        if len(txt) > 200:
-                            base.enrich_course_with_detail_text(c, txt, detail_url=detail_page.url)
-                            if dresp and dresp.status == 200:
-                                details_done += 1
-                    except Exception:
-                        pass
-                    if delay > 0:
-                        time.sleep(delay)
+                pending_details = [c for c in fac_courses if c["course_code"] not in existing]
+                if eff_details > 0:
+                    remaining = max(0, eff_details - details_done)
+                    pending_details = pending_details[:remaining]
+                if pending_details:
+                    started_details = time.monotonic()
+                    for b_start in range(0, len(pending_details), batch_size):
+                        batch = pending_details[b_start : b_start + batch_size]
+                        if hasattr(active_guard, "wait_cooldown"):
+                            active_guard.wait_cooldown()
+                        paths = [build_chiba_detail_api_path(str(c["syllabus_url"])) for c in batch]
+                        t_batch = time.monotonic()
+                        try:
+                            results = page.evaluate(
+                                """async (paths) => Promise.all(paths.map(async (u) => {
+                                    try {
+                                        const r = await fetch(u, {headers: {'Accept': 'application/json'}});
+                                        const t = await r.text();
+                                        try { return {ok: r.ok, status: r.status, data: JSON.parse(t)}; }
+                                        catch (e) { return {ok: false, status: r.status, raw: t.slice(0, 300)}; }
+                                    } catch (e) {
+                                        return {ok: false, status: 0, error: String(e)};
+                                    }
+                                }))""",
+                                paths,
+                            )
+                        except (CircuitBreakerTripped, CrawlTimeoutError):
+                            raise
+                        except Exception as exc:
+                            active_guard.record_failure(url=ENTRY_URL, exception=exc, elapsed_ms=(time.monotonic() - t_batch) * 1000.0)
+                            continue
+                        elapsed_ms = (time.monotonic() - t_batch) * 1000.0
+                        for c, r_item in zip(batch, results or []):
+                            durl = str(c["syllabus_url"])
+                            if r_item and r_item.get("ok") and isinstance(r_item.get("data"), dict):
+                                txt, meta = flatten_chiba_detail_json(r_item["data"])
+                                if len(txt) > 120:
+                                    if meta.get("room") and (not c.get("room") or "準拠" in str(c.get("room"))):
+                                        c["room"] = meta["room"]
+                                    if meta.get("professor_name") and not c.get("professor_name"):
+                                        c["professor_name"] = meta["professor_name"]
+                                    if meta.get("credits"):
+                                        c["credits"] = meta["credits"]
+                                    base.enrich_course_with_detail_text(c, txt, detail_url=durl, guard=active_guard)
+                                    active_guard.record_success()
+                                    details_done += 1
+                                    continue
+                            active_guard.record_failure(
+                                url=durl,
+                                http_status=int((r_item or {}).get("status") or 0) or None,
+                                final_url=durl,
+                                body_excerpt=str((r_item or {}).get("raw") or (r_item or {}).get("error") or ""),
+                                elapsed_ms=elapsed_ms,
+                            )
+                        if delay > 0 and (b_start + batch_size) < len(pending_details):
+                            time.sleep(delay)
+                    base.record_detail_elapsed(started_details)
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:
@@ -180,6 +369,19 @@ def crawl_courses(
 def run_self_test() -> None:
     u = build_chiba_detail_url("2026", "401001000000000", "G181701001", has_jp=True)
     assert u == "https://syllabus.gs.chiba-u.jp/2026/401001000000000/G181701001/ja_JP"
+    assert build_chiba_detail_api_path(u) == "/api/2026/401001000000000/G181701001/ja_JP"
+    txt, meta = flatten_chiba_detail_json(
+        {
+            "Data": {
+                "syllabus": {"KAIKO_KAMOKUWEBNM": "データサイエンス入門", "TANISU": "2", "GAIYO": "基礎講義と演習を行います。"},
+                "teacherList": [{"KYOSHOKUINNM": "千葉 太郎"}],
+                "classRoomList": [{"KYOSHITSUNM": "総合校舎A101"}],
+                "classPlanDetail": [{"NAIYO": "イントロダクション"}],
+            }
+        }
+    )
+    assert "データサイエンス入門" in txt and "第1回: イントロダクション" in txt
+    assert meta.get("credits") == 2.0 and meta.get("room") == "総合校舎A101" and meta.get("professor_name") == "千葉 太郎"
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 
