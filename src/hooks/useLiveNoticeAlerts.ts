@@ -295,6 +295,51 @@ export function useLiveNoticeAlerts({
   }, [sessionUserId, setNotifications]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onAttendanceRisk = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        sourceRef?: string;
+        title?: string;
+        body?: string;
+      }>).detail;
+      const sourceRef = detail?.sourceRef?.trim();
+      const title = detail?.title?.trim();
+      const body = detail?.body?.trim();
+      if (!sourceRef || !title || !body) return;
+
+      if (!localAlertedRefsRef.current.has(sourceRef)) {
+        localAlertedRefsRef.current.add(sourceRef);
+        setNotifications((prev) => {
+          if (prev.some((n) => n.id === sourceRef || (n.title === title && n.body === body))) return prev;
+          const item: AppNotificationItem = {
+            id: sourceRef,
+            kind: 'cancel',
+            title,
+            body,
+            time: 'たった今',
+            read: false,
+            targetTab: 1,
+          };
+          return [item, ...prev].slice(0, 30);
+        });
+      }
+      if (sessionUserId && !persistedAlertRefsRef.current.has(`${sessionUserId}:${sourceRef}`)) {
+        persistedAlertRefsRef.current.add(`${sessionUserId}:${sourceRef}`);
+        void insertInAppNotification({
+          userId: sessionUserId,
+          kind: 'cancel',
+          title,
+          body,
+          targetTab: 1,
+          sourceRef,
+        });
+      }
+    };
+    window.addEventListener('komanavi-attendance-risk', onAttendanceRisk);
+    return () => window.removeEventListener('komanavi-attendance-risk', onAttendanceRisk);
+  }, [sessionUserId, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
+
+  useEffect(() => {
     if (!hydrated) return;
     const enrolledCourses = plans[activePlan] ?? [];
 

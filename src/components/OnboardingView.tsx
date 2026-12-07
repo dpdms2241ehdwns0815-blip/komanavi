@@ -526,30 +526,33 @@ export function OnboardingView(props: OnboardingViewProps) {
 
       {/* STEP 2: University Email Verification (Real OTP Dispatch + autoComplete one-time-code + Clipboard Auto-Paste) */}
       {step === 2 && (
-        <div className="flex-1 pt-5 anim-fade space-y-4 overflow-y-auto no-scrollbar">
+        <div className="flex-1 pt-5 anim-fade space-y-5 overflow-y-auto no-scrollbar">
           <div>
-            <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">大学メール認証</h1>
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[#111111]">大学メール認証</h1>
+            <p className="text-[12.5px] text-[#71717A] mt-0.5">
+              在籍大学を確認し、学生メールで本人認証します
+            </p>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <UniversityLogo uni={props.uni} sizeClass="w-9 h-9" />
+          <div className="p-3.5 rounded-[20px] bg-[#FAF9F6] flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <UniversityLogo uni={props.uni} sizeClass="w-10 h-10" />
               <div className="min-w-0">
-                <div className="text-[13px] font-bold text-[#111111] truncate">{props.uni}</div>
-                <div className="font-num text-[10.5px] text-[#71717A] truncate">{universityDomain}</div>
+                <div className="text-[13.5px] font-bold text-[#111111] truncate">{props.uni}</div>
+                <div className="font-num text-[11px] text-[#71717A] truncate">{universityDomain}</div>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111] shrink-0"
+              className="px-3 py-1.5 rounded-full bg-[#FFFFFF] shadow-xs text-[11px] font-semibold text-[#111111] shrink-0 smooth-tap"
             >
               変更
             </button>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold text-[#71717A] mb-1.5">
+          <div className="space-y-1.5">
+            <label className="block text-[11.5px] font-semibold text-[#71717A]">
               大学メールアドレス · {universityDomain}
             </label>
             <input
@@ -571,17 +574,17 @@ export function OnboardingView(props: OnboardingViewProps) {
                 }
               }}
               placeholder={`example${universityDomain}`}
-              className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-num text-[#111111] placeholder:text-[#71717A]/60 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] transition"
+              className="w-full bg-[#F4F4F5] rounded-[16px] px-4 py-3 text-[13.5px] font-num text-[#111111] placeholder:text-[#71717A]/60 focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] transition"
             />
             {props.email.includes('@') &&
               !isValidAcademicEmail(props.email, props.uni) && (
-                <div className="mt-1.5 text-[10.5px] text-[#92400E] bg-[#FEF9C3]/70 border border-[#FDE047] rounded-xl px-2.5 py-1.5">
+                <div className="mt-1.5 text-[11px] font-medium text-[#92400E] bg-[#FEF9C3]/75 rounded-[12px] px-3 py-2">
                   大学の学生メールアドレス（末尾 <span className="font-num font-bold">{universityDomain}</span>）をご入力ください。
                 </div>
               )}
             {isMasterUniversityEmail(props.email) && (
-              <div className="mt-2 p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 anim-fade">
-                <span className="text-[10.5px] font-bold text-[#111111]">
+              <div className="mt-2 p-3 rounded-[16px] bg-[#FAF9F6] flex items-center justify-between gap-2 anim-fade">
+                <span className="text-[11px] font-bold text-[#111111]">
                   マスターメール認識（対応大学共通）
                 </span>
                 <button
@@ -593,21 +596,21 @@ export function OnboardingView(props: OnboardingViewProps) {
                     setOtpVerified(true);
                     props.onToast('マスターメール認証が完了しました。「次へ」で進めます');
                   }}
-                  className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0 smooth-tap"
+                  className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
                 >
                   マスターキーで認証 ›
                 </button>
               </div>
             )}
             {IS_DEMO_SEED_ENABLED && !otpVerified && (
-              <div className="mt-2 p-2.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-between gap-2 anim-fade">
-                <span className="text-[10.5px] font-bold text-[#065F46]">
+              <div className="mt-2 p-3 rounded-[16px] bg-[#ECFDF5] flex items-center justify-between gap-2 anim-fade">
+                <span className="text-[11px] font-bold text-[#065F46]">
                   QA検証ビルド · メール認証をスキップ可
                 </span>
                 <button
                   type="button"
                   onClick={handleAutofillDemo}
-                  className="px-2.5 py-1 rounded-full bg-[#059669] text-[#FFFFFF] text-[10px] font-bold shrink-0 smooth-tap"
+                  className="px-3 py-1.5 rounded-full bg-[#059669] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
                 >
                   QA即認証 ›
                 </button>
@@ -624,7 +627,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           )}
 
           {otpDeliveryHint && (
-            <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#111111]">
+            <div className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] text-[11px] text-[#3F3F46]">
               {otpDeliveryHint}
             </div>
           )}
@@ -632,11 +635,11 @@ export function OnboardingView(props: OnboardingViewProps) {
           {otpSent && (
             <div className="space-y-2 anim-pop">
               <div className="flex items-center justify-between">
-                <label className="block text-[11px] font-semibold text-[#111111]">認証コード · {OTP_LENGTH}桁</label>
+                <label className="block text-[11.5px] font-semibold text-[#111111]">認証コード · {OTP_LENGTH}桁</label>
                 <button
                   type="button"
                   onClick={() => void tryClipboardAutoPaste()}
-                  className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] inline-flex items-center gap-1 smooth-tap"
+                  className="px-3 py-1 rounded-full bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[10.5px] font-semibold text-[#111111] inline-flex items-center gap-1 smooth-tap"
                 >
                   <AppIcon name="clipboard" className="w-3 h-3" />
                   <span>貼り付け</span>
@@ -656,17 +659,21 @@ export function OnboardingView(props: OnboardingViewProps) {
                   if (otpError) setOtpError(null);
                 }}
                 placeholder={`${OTP_LENGTH}桁コードを入力`}
-                className={`w-full bg-[#F4F4F5] border rounded-2xl px-3.5 py-2.5 text-[15px] font-num font-bold tracking-widest focus:outline-none focus:bg-[#FFFFFF] transition ${
-                  otpError ? 'border-[#EF4444]' : otpVerified ? 'border-[#10B981]' : 'border-[#111111]'
+                className={`w-full bg-[#F4F4F5] rounded-[16px] px-4 py-3 text-[16px] font-num font-bold tracking-[0.2em] focus:outline-none focus:bg-[#FFFFFF] transition ${
+                  otpError
+                    ? 'ring-[1.5px] ring-[#EF4444]'
+                    : otpVerified
+                      ? 'ring-[1.5px] ring-[#10B981] bg-[#ECFDF5]/40'
+                      : 'focus:ring-[1.5px] focus:ring-[#111111]'
                 }`}
               />
               <div className="flex items-center justify-between gap-2">
                 {otpVerifying ? (
                   <span className="text-[11px] font-semibold text-[#10B981]">認証コードを確認中...</span>
                 ) : otpVerified ? (
-                  <span className="text-[11px] font-bold text-[#10B981]">✓ 認証完了（「次へ」を押してください）</span>
+                  <span className="text-[11px] font-bold text-[#059669]">✓ 認証完了（「次へ」を押してください）</span>
                 ) : (
-                  <span className="text-[10.5px] text-[#71717A]">コード入力後に下の「認証」を押してください</span>
+                  <span className="text-[11px] text-[#71717A]">コード入力後に下の「認証」を押してください</span>
                 )}
                 {!otpVerified && (
                   <button
@@ -685,7 +692,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           {otpError && (
             <div
               role="alert"
-              className="px-3 py-2.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/40 text-[11.5px] font-bold text-[#EF4444] space-y-2 anim-pop"
+              className="px-3.5 py-2.5 rounded-[14px] bg-[#FEF2F2] text-[11.5px] font-bold text-[#DC2626] space-y-2 anim-pop"
             >
               <div>{otpError}</div>
               {cooldownDaysLeft !== null && (
@@ -697,7 +704,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     setOtpError(null);
                     props.onToast('アカウントを復旧しました。認証コードを送信してください');
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
+                  className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
                 >
                   アカウントを復旧して続ける
                 </button>
@@ -707,17 +714,17 @@ export function OnboardingView(props: OnboardingViewProps) {
         </div>
       )}
 
-      {/* STEP 3: Profile Setup (No Placeholder Sample Nickname + Region-Aware 年生/回生) */}
+      {/* STEP 3: Profile Setup (Apple Profile Setup Style) */}
       {step === 3 && (
         <div className="flex-1 pt-4 anim-fade overflow-y-auto no-scrollbar">
-          <h1 className="text-[19px] font-bold tracking-tight text-[#111111]">プロフィール設定</h1>
-          <p className="text-[12px] text-[#71717A] mt-1">
-            お名前や普段お使いのニックネームを設定してください。
+          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[#111111]">プロフィール設定</h1>
+          <p className="text-[12.5px] text-[#71717A] mt-0.5">
+            お名前や普段お使いのニックネームを設定してください
           </p>
 
-          <div className="mt-3.5 p-4 rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-col items-center">
-            <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-20 h-20" />
-            <div className="mt-2 font-num text-[11px] font-medium text-[#71717A]">
+          <div className="mt-4 p-5 rounded-[24px] bg-[#FAF9F6] flex flex-col items-center">
+            <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-[84px] h-[84px]" />
+            <div className="mt-2.5 font-num text-[11.5px] font-semibold text-[#71717A]">
               {props.customPhotoUrl ? 'アップロード写真 · 案内はNo.01雲が担当' : `No.${curDoodle.no} ${curDoodle.name}`}
             </div>
 
@@ -725,27 +732,27 @@ export function OnboardingView(props: OnboardingViewProps) {
               <button
                 type="button"
                 onClick={props.onRollRandomDoodle}
-                className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[11px] font-semibold smooth-tap"
+                className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF] shadow-xs text-[#111111] text-[11.5px] font-semibold smooth-tap"
               >
                 ランダム
               </button>
               <button
                 type="button"
                 onClick={() => setPickerOpen(!pickerOpen)}
-                className={`px-3 py-1.5 rounded-full border text-[11px] font-semibold smooth-tap ${
-                  pickerOpen ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold smooth-tap transition ${
+                  pickerOpen ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] shadow-xs text-[#111111]'
                 }`}
               >
                 アバター一覧 {pickerOpen ? '∧' : '∨'}
               </button>
-              <label className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[11px] font-semibold cursor-pointer smooth-tap">
-                写真アップロード
+              <label className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF] shadow-xs text-[#111111] text-[11.5px] font-semibold cursor-pointer smooth-tap">
+                写真を選択
                 <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
               </label>
             </div>
 
             {pickerOpen && (
-              <div className="mt-3 pt-3 border-t border-[#E4E4E7] w-full max-h-[180px] overflow-y-auto no-scrollbar pr-0.5 anim-pop">
+              <div className="mt-3.5 pt-3.5 border-t border-black/[0.06] w-full max-h-[180px] overflow-y-auto no-scrollbar pr-0.5 anim-pop">
                 <div className="grid grid-cols-5 gap-1.5">
                   {DOODLE_LIST.map((d, idx) => {
                     const isSel = !props.customPhotoUrl && props.doodleIdx === idx;
@@ -754,8 +761,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                         key={d.no}
                         type="button"
                         onClick={() => props.onSelectDoodle(idx)}
-                        className={`p-1 rounded-xl border flex flex-col items-center smooth-tap ${
-                          isSel ? 'border-[#111111] border-[1.5px] bg-[#FFFFFF]' : 'border-[#E4E4E7] bg-[#FAFAFA] hover:bg-[#FFFFFF]'
+                        className={`p-1.5 rounded-[14px] flex flex-col items-center smooth-tap transition ${
+                          isSel ? 'bg-[#FFFFFF] ring-[1.5px] ring-[#111111] shadow-xs' : 'bg-[#FFFFFF]/70 hover:bg-[#FFFFFF]'
                         }`}
                       >
                         <UserAvatar doodleIdx={idx} sizeClass="w-9 h-9" />
@@ -770,9 +777,9 @@ export function OnboardingView(props: OnboardingViewProps) {
             )}
           </div>
 
-          <div className="mt-3.5 space-y-3">
+          <div className="mt-4 space-y-3.5">
             <div>
-              <label className="block text-[11px] font-semibold text-[#71717A] mb-1">ニックネーム</label>
+              <label className="block text-[11.5px] font-semibold text-[#71717A] mb-1">ニックネーム</label>
               <input
                 type="text"
                 maxLength={12}
@@ -782,8 +789,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                   if (nicknameError) setNicknameError(null);
                 }}
                 placeholder="お名前または普段のニックネームを入力"
-                className={`w-full bg-[#F4F4F5] border rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold placeholder:text-[#71717A]/70 focus:outline-none focus:bg-[#FFFFFF] ${
-                  nicknameError ? 'border-[#EF4444]' : 'border-[#E4E4E7] focus:border-[#111111]'
+                className={`w-full bg-[#F4F4F5] rounded-[16px] px-4 py-3 text-[13.5px] font-semibold text-[#111111] placeholder:text-[#71717A]/70 focus:outline-none focus:bg-[#FFFFFF] transition ${
+                  nicknameError ? 'ring-[1.5px] ring-[#EF4444]' : 'focus:ring-[1.5px] focus:ring-[#111111]'
                 }`}
               />
               {nicknameError && (
@@ -792,17 +799,17 @@ export function OnboardingView(props: OnboardingViewProps) {
                 </p>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-semibold text-[#71717A] mb-1">学部</label>
+                <label className="block text-[11.5px] font-semibold text-[#71717A] mb-1">学部</label>
                 <select
                   value={props.faculty}
                   onChange={(e) => {
                     props.onChangeFaculty(e.target.value);
                     if (nicknameError) setNicknameError(null);
                   }}
-                  className={`w-full bg-[#F4F4F5] border rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF] ${
-                    !props.faculty && nicknameError ? 'border-[#EF4444]' : 'border-[#E4E4E7]'
+                  className={`w-full bg-[#F4F4F5] rounded-[16px] px-3.5 py-3 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] transition ${
+                    !props.faculty && nicknameError ? 'ring-[1.5px] ring-[#EF4444]' : 'focus:ring-[1.5px] focus:ring-[#111111]'
                   } ${!props.faculty ? 'text-[#71717A]' : 'text-[#111111]'}`}
                 >
                   <option value="" disabled hidden>
@@ -816,7 +823,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-[#71717A] mb-1">
+                <label className="block text-[11.5px] font-semibold text-[#71717A] mb-1">
                   {selectedUniversity?.region === '関西' ? '回生' : '学年'}
                 </label>
                 <select
@@ -825,8 +832,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                     props.onChangeYear(e.target.value);
                     if (nicknameError) setNicknameError(null);
                   }}
-                  className={`w-full bg-[#F4F4F5] border rounded-2xl px-3 py-2.5 text-[12.5px] font-semibold focus:outline-none focus:bg-[#FFFFFF] ${
-                    !props.year && nicknameError ? 'border-[#EF4444]' : 'border-[#E4E4E7]'
+                  className={`w-full bg-[#F4F4F5] rounded-[16px] px-3.5 py-3 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] transition ${
+                    !props.year && nicknameError ? 'ring-[1.5px] ring-[#EF4444]' : 'focus:ring-[1.5px] focus:ring-[#111111]'
                   } ${!props.year ? 'text-[#71717A]' : 'text-[#111111]'}`}
                 >
                   <option value="" disabled hidden>
@@ -842,29 +849,32 @@ export function OnboardingView(props: OnboardingViewProps) {
             </div>
 
             {props.onChangeAccountRoleMode && (
-              <div className="p-3 rounded-2xl bg-surface-subtle border border-line-subtle space-y-2">
+              <div className="space-y-1.5 pt-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-ink-primary">利用区分</span>
-                  <span className="text-[11px] text-ink-secondary">後から変更するには再認証が必要です</span>
+                  <span className="text-[11.5px] font-semibold text-[#71717A]">利用区分</span>
+                  <span className="text-[10.5px] text-[#A1A1AA]">後から変更するには再認証が必要です</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-[16px] bg-[#F4F4F5]">
                   {[
                     { id: 'student' as const, label: '在学生' },
                     { id: 'obog' as const, label: 'OB・OG（卒業生）' },
-                  ].map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => props.onChangeAccountRoleMode?.(r.id)}
-                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors ${
-                        (props.accountRoleMode ?? 'student') === r.id
-                          ? 'bg-brand border-brand text-white'
-                          : 'bg-surface-card border-line-subtle text-ink-secondary'
-                      }`}
-                    >
-                      {r.label}
-                    </button>
-                  ))}
+                  ].map((r) => {
+                    const active = (props.accountRoleMode ?? 'student') === r.id;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => props.onChangeAccountRoleMode?.(r.id)}
+                        className={`py-2.5 px-3 rounded-[12px] text-[12px] font-bold transition ${
+                          active
+                            ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                            : 'text-[#71717A] hover:text-[#111111]'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -872,13 +882,13 @@ export function OnboardingView(props: OnboardingViewProps) {
         </div>
       )}
 
-      {/* STEP 4: Direct Native/OS Permission Setup (Auto-requests required permissions on entry) */}
+      {/* STEP 4: Direct Native/OS Permission Setup (Apple Settings Grouped Inset List) */}
       {step === 4 && (
         <div className="flex-1 pt-4 anim-fade overflow-y-auto no-scrollbar">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-ink-primary">アプリ権限設定</h1>
-              <p className="text-xs text-ink-secondary mt-0.5 leading-snug">
+              <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[#111111]">アプリ権限設定</h1>
+              <p className="text-[12.5px] text-[#71717A] mt-0.5 leading-snug">
                 {requestingPerm === 'all'
                   ? '端末権限を確認しています...'
                   : '休講通知や写真保存に使う権限を許可してください'}
@@ -888,16 +898,17 @@ export function OnboardingView(props: OnboardingViewProps) {
               type="button"
               disabled={Boolean(requestingPerm)}
               onClick={() => void runBatchPermissionRequest()}
-              className="px-3 py-1.5 rounded-full bg-brand hover:bg-brand-hover text-white text-xs font-bold shrink-0 disabled:opacity-50 smooth-tap"
+              className="px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
             >
               {requestingPerm === 'all' ? '確認中...' : 'まとめて許可'}
             </button>
           </div>
 
-          <div className="mt-3.5 space-y-2">
+          <div className="mt-4 rounded-[22px] bg-[#FAF9F6] divide-y divide-black/[0.06] overflow-hidden">
             {[
               {
                 key: 'push' as const,
+                icon: 'bell' as const,
                 title: '通知',
                 desc: '休講・DM・1限開始前通知',
                 granted: props.permPush && osPermStates.push === 'granted',
@@ -905,6 +916,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               },
               {
                 key: 'storage' as const,
+                icon: 'image' as const,
                 title: 'ストレージ・写真',
                 desc: '時間割画像・ノート・プロフィール写真の読込と保存',
                 granted: Boolean(props.permStorage ?? osPermStates.storage === 'granted') && osPermStates.storage === 'granted',
@@ -912,6 +924,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               },
               {
                 key: 'location' as const,
+                icon: 'pin' as const,
                 title: '位置情報',
                 desc: '利用中のみ学内エリア・現在地を判定',
                 granted: props.permLocation && osPermStates.location === 'granted',
@@ -919,6 +932,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               },
               {
                 key: 'camera' as const,
+                icon: 'camera' as const,
                 title: 'カメラ',
                 desc: 'QR友だち読取・時間割の撮影',
                 granted: props.permCamera && osPermStates.camera === 'granted',
@@ -926,6 +940,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               },
               {
                 key: 'microphone' as const,
+                icon: 'mic' as const,
                 title: 'マイク',
                 desc: 'コマ友のボイス自己紹介録音',
                 granted: Boolean(props.permMicrophone ?? osPermStates.microphone === 'granted') && osPermStates.microphone === 'granted',
@@ -933,6 +948,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               },
               {
                 key: 'calendar' as const,
+                icon: 'calendar' as const,
                 title: 'カレンダー連携',
                 desc: '時間割をカレンダーに出力',
                 granted: props.permCalendar,
@@ -945,34 +961,38 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <button
                   key={item.key}
                   type="button"
+                  role="switch"
+                  aria-checked={item.granted}
                   disabled={isBusy}
                   onClick={() => void handleDirectPermissionToggle(item.key)}
-                  className="w-full text-left p-3 rounded-2xl bg-surface-subtle border border-line-subtle flex items-center justify-between gap-3 hover:border-line-strong disabled:opacity-60 smooth-tap"
+                  className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F4F4F5]/70 disabled:opacity-60 transition smooth-tap"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-bold text-ink-primary truncate">{item.title}</span>
-                      {item.granted && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-[10px] bg-[#FFFFFF] shadow-xs flex items-center justify-center shrink-0 text-[#111111]">
+                      <AppIcon name={item.icon} className="w-4 h-4" />
                     </div>
-                    <div className="text-[11px] text-ink-secondary mt-0.5">{item.desc}</div>
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-bold text-[#111111] truncate">{item.title}</div>
+                      <div className="text-[11px] text-[#71717A] mt-0.5 truncate">{item.desc}</div>
+                    </div>
                   </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors ${
-                      isDenied
-                        ? 'bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#EF4444]'
-                        : item.granted
-                          ? 'bg-brand text-white'
-                          : 'bg-surface-card border border-line-subtle text-ink-primary'
-                    }`}
-                  >
-                    {isBusy
-                      ? '確認中...'
-                      : isDenied
-                        ? '設定で許可'
-                        : item.granted
-                          ? '許可済'
-                          : '許可する'}
-                  </span>
+                  {isDenied ? (
+                    <span className="px-2.5 py-1 rounded-full bg-[#FEF2F2] text-[#DC2626] text-[10.5px] font-bold shrink-0">
+                      設定で許可
+                    </span>
+                  ) : (
+                    <span
+                      className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${
+                        item.granted ? 'bg-[#10B981]' : 'bg-[#E4E4E7]'
+                      }`}
+                    >
+                      <span
+                        className={`w-[22px] h-[22px] rounded-full bg-[#FFFFFF] shadow-[0_1px_3px_rgba(0,0,0,0.18)] transition-transform ${
+                          item.granted ? 'translate-x-[18px]' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                  )}
                 </button>
               );
             })}

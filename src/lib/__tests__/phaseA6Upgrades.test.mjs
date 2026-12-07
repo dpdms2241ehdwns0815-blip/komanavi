@@ -4,9 +4,24 @@ import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getUniversityCatalogAliasIds } from '../../data/universities.ts';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
 
-import {
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    const base = path.join(repoRoot, 'src', specifier.slice(2));
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return nextResolve(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { getUniversityCatalogAliasIds } = await import('../../data/universities.ts');
+const {
   MonotonicRoomReadGuard,
   aggregateUnreadState,
   computeSafeReadTimestampMs,
@@ -14,13 +29,13 @@ import {
   derivePendingKomaRequests,
   isMessageUnreadForUser,
   reconcileThreadReadState,
-} from '../unreadState.ts';
-import {
+} = await import('../unreadState.ts');
+const {
   computeHeaderSafeZone,
   isInHeaderSafeZone,
   resolveViralCardScale,
-} from '../viralCardRenderer.ts';
-import {
+} = await import('../viralCardRenderer.ts');
+const {
   atomicReplaceTimetablePlan,
   expandSpanPeriods,
   extractCoursesArrayFromJsonText,
@@ -28,18 +43,15 @@ import {
   normalizeJapaneseTimetableTitle,
   normalizeProfessorName,
   prepareCatalogIndex,
-} from '../timetableMatcherCore.ts';
-import {
+} = await import('../timetableMatcherCore.ts');
+const {
   TUTORIAL_PHASE_TIMINGS_MS,
   advanceToFadeInPhase,
   advanceToRepositionPhase,
   beginTutorialTransition,
   createInitialTutorialTransitionState,
   settleTutorialTransition,
-} from '../tutorialTransitionMachine.ts';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '..', '..', '..');
+} = await import('../tutorialTransitionMachine.ts');
 
 function walkSourceFiles(dir) {
   const results = [];
@@ -695,11 +707,28 @@ test('Android timetable home widget, verified social push Edge Function, and aud
     'utf8'
   );
   assert.ok(socialPushFn.includes('verifySupabaseUserJwt'));
-  assert.ok(socialPushFn.includes("eventType === 'dm'") && socialPushFn.includes("eventType === 'group_chat'"));
-  assert.ok(socialPushFn.includes("eventType === 'asiato'") && socialPushFn.includes('koma_match'));
+  assert.ok(socialPushFn.includes("eventType === 'dm'") && socialPushFn.includes('group_chat'));
+  assert.ok(
+    socialPushFn.includes("eventType === 'post_comment'") &&
+      socialPushFn.includes("eventType === 'feed_comment'") &&
+      socialPushFn.includes("eventType === 'post_like'") &&
+      socialPushFn.includes("eventType === 'koma_id_result'") &&
+      socialPushFn.includes("eventType === 'support_reply'") &&
+      socialPushFn.includes("eventType === 'group_join'") &&
+      socialPushFn.includes("eventType === 'group_event'") &&
+      socialPushFn.includes('koma_match')
+  );
+  assert.equal(socialPushFn.includes("'asiato'"), false, 'Deprecated asiato push must be removed');
+
+  const sendPushFn = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/send-push-notification/index.ts'),
+    'utf8'
+  );
+  assert.equal(sendPushFn.includes("'asiato'"), false, 'Deprecated asiato kind must be removed');
+  assert.ok(sendPushFn.includes("'academic_notice'") && sendPushFn.includes("'post_comment'"));
 
   const liveSocial = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
-  assert.ok(liveSocial.includes("from('koma_footprints')"));
+  assert.equal(liveSocial.includes('koma_footprints'), false, 'Deprecated koma_footprints query must be removed');
 
   const profModal = fs.readFileSync(path.join(repoRoot, 'src/components/ProfessorProfileModal.tsx'), 'utf8');
   assert.ok(profModal.includes("from('professor_style_votes')"));

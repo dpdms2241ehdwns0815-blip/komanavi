@@ -227,7 +227,7 @@ export function ReviewWriteModal({
 
           <div
             ref={swipe.scrollRef}
-            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3"
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] flex flex-col gap-3"
           >
             {celebrationStock !== null ? (
               <div className="p-5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-3 anim-pop">
@@ -313,8 +313,8 @@ export function ReviewWriteModal({
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px]">
+                <div className={`flex flex-col gap-1 ${swipe.isFullscreen ? 'flex-1 min-h-[180px]' : ''}`}>
+                  <div className="flex items-center justify-between text-[10px] shrink-0">
                     <span className="font-bold text-[#71717A]">
                       受講コメント（{requiredChars}文字以上 · AI審査対応）
                     </span>
@@ -323,19 +323,21 @@ export function ReviewWriteModal({
                     </span>
                   </div>
                   <textarea
-                    rows={4}
+                    rows={swipe.isFullscreen ? 10 : 4}
                     value={comment}
                     onChange={(e) => {
                       setComment(e.target.value);
                       if (errorMsg) setErrorMsg(null);
                     }}
                     placeholder="試験の傾向、出席の厳しさ、課題のボリュームや対策のポイントなどを具体的に記入..."
-                    className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-2.5 text-[11.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] resize-none"
+                    className={`w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-3 focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] resize-none ${
+                      swipe.isFullscreen ? 'flex-1 min-h-[160px] text-[14px] leading-relaxed' : 'text-[11.5px]'
+                    }`}
                   />
                 </div>
 
                 {errorMsg && (
-                  <div role="alert" className="p-2.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 text-[11px] font-bold text-[#EF4444]">
+                  <div role="alert" className="p-2.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 text-[11px] font-bold text-[#EF4444] shrink-0">
                     {errorMsg}
                   </div>
                 )}
@@ -344,7 +346,7 @@ export function ReviewWriteModal({
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleRequestSubmit()}
-                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold disabled:opacity-50 smooth-tap"
+                  className="mt-auto shrink-0 w-full py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold disabled:opacity-50 smooth-tap"
                 >
                   {submitting ? 'AI内容確認中...' : 'レビューを投稿する'}
                 </button>

@@ -17,6 +17,7 @@ import {
   prepareCatalogIndex,
   type PreparedCatalogIndex,
 } from './timetableMatcherCore';
+import { cleanRoomLabel } from './cleanRoomLabel';
 
 export * from './timetableMatcherCore';
 
@@ -30,7 +31,7 @@ function coerceCompactCachedRecordToCatalogItem(
   if (!title) return null;
   const code = String(raw.c ?? raw.courseCode ?? raw.course_code ?? raw.code ?? `${universityId.toUpperCase()}-${idx + 1}`).trim();
   const prof = String(raw.p ?? raw.professor ?? raw.professor_name ?? '担当教員').trim();
-  const room = String(raw.r ?? raw.room ?? '未定').trim();
+  const room = cleanRoomLabel(String(raw.r ?? raw.room ?? '')) || '未定';
   const credits = Number(raw.cr ?? raw.credits ?? 2);
   const day = Number(raw.d ?? raw.day ?? -1);
   const period = Number(raw.pe ?? raw.period ?? 0);
@@ -44,13 +45,20 @@ function coerceCompactCachedRecordToCatalogItem(
       ? catRaw
       : '専門選択';
 
+  const campusRaw = String(raw.ca ?? raw.campus ?? raw.campusName ?? raw.campus_name ?? '').trim();
+  const campusNameRaw =
+    typeof (raw.campusName ?? raw.campus_name) === 'string'
+      ? String(raw.campusName ?? raw.campus_name).trim()
+      : undefined;
+
   return {
     universityId,
     universityName,
     courseCode: code,
     day,
     period,
-    campus: String(raw.ca ?? raw.campus ?? 'メイン'),
+    campus: campusRaw,
+    ...(campusNameRaw ? { campusName: campusNameRaw } : {}),
     title,
     room,
     professor: prof,

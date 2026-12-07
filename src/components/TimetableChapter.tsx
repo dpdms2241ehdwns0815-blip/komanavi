@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
   COURSE_CATEGORIES,
@@ -16,6 +17,7 @@ import {
 import { findCatalogEntryForCourse, type CourseCatalogItem } from '@/data/courseCatalog';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { getDefaultCapForUniversity, getSemesterCapForStudent, getUniversityMeta } from '@/data/universities';
+import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { courseMatchesSearchQuery, inferCourseMaxAbsences } from '@/lib/textNormalize';
 import {
   USER_BYOK_EXCLUSIVE_TOOLS,
@@ -50,26 +52,59 @@ import {
 } from '@/lib/useSwipeToClose';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { CourseArchiveSheet } from '@/components/CourseArchiveSheet';
-import { AllCourseReviewsModal, StarRatingPickerModal } from '@/components/CourseReviewsSheet';
-import { GpaSimulatorModal } from '@/components/GpaSimulatorModal';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppHeader } from '@/components/ui/AppHeader';
-import { MyAiTutorPanel } from '@/components/MyAiTutorPanel';
-import { ProfessorProfileModal } from '@/components/ProfessorProfileModal';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { CourseRoutinePanel } from '@/components/timetable/CourseRoutinePanel';
-import { TaskOverviewSheet } from '@/components/timetable/TaskOverviewSheet';
 import { useCourseRoutine } from '@/hooks/useCourseRoutine';
+import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import {
   buildCourseRoutineKey,
   countUpcomingTasksWithin7Days,
   evaluateAttendanceState,
 } from '@/lib/courseRoutine';
-import { ReviewWriteModal } from '@/components/ReviewWriteModal';
 import { SyllabusFactCard } from '@/components/SyllabusFactCard';
-import { TimetableImportModal } from '@/components/TimetableImportModal';
-import { ViralShareModal } from '@/components/ViralShareModal';
+
+const CourseArchiveSheet = dynamic(
+  () => import('@/components/CourseArchiveSheet').then((m) => m.CourseArchiveSheet),
+  { ssr: false }
+);
+const AllCourseReviewsModal = dynamic(
+  () => import('@/components/CourseReviewsSheet').then((m) => m.AllCourseReviewsModal),
+  { ssr: false }
+);
+const StarRatingPickerModal = dynamic(
+  () => import('@/components/CourseReviewsSheet').then((m) => m.StarRatingPickerModal),
+  { ssr: false }
+);
+const GpaSimulatorModal = dynamic(
+  () => import('@/components/GpaSimulatorModal').then((m) => m.GpaSimulatorModal),
+  { ssr: false }
+);
+const MyAiTutorPanel = dynamic(
+  () => import('@/components/MyAiTutorPanel').then((m) => m.MyAiTutorPanel),
+  { ssr: false }
+);
+const ProfessorProfileModal = dynamic(
+  () => import('@/components/ProfessorProfileModal').then((m) => m.ProfessorProfileModal),
+  { ssr: false }
+);
+const TaskOverviewSheet = dynamic(
+  () => import('@/components/timetable/TaskOverviewSheet').then((m) => m.TaskOverviewSheet),
+  { ssr: false }
+);
+const ReviewWriteModal = dynamic(
+  () => import('@/components/ReviewWriteModal').then((m) => m.ReviewWriteModal),
+  { ssr: false }
+);
+const TimetableImportModal = dynamic(
+  () => import('@/components/TimetableImportModal').then((m) => m.TimetableImportModal),
+  { ssr: false }
+);
+const ViralShareModal = dynamic(
+  () => import('@/components/ViralShareModal').then((m) => m.ViralShareModal),
+  { ssr: false }
+);
 import {
   buildViralCardSpec,
   VIRAL_CARD_IMAGE_SIZE,
@@ -190,7 +225,7 @@ interface TimetableChapterProps {
 
 const EMPTY_TIMETABLE: readonly TimetableCourse[] = [];
 
-export function TimetableChapter(props: TimetableChapterProps) {
+function TimetableChapterInner(props: TimetableChapterProps) {
   const isMasterUser = isMasterUniversityEmail(props.userEmail ?? '');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [autoRecordSignal, setAutoRecordSignal] = useState(0);
@@ -647,7 +682,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
         period: c.period,
         campus: c.campus,
         title: c.title,
-        room: c.room,
+        room: cleanRoomLabel(c.room) || '未定',
         professor: c.professor,
         credits: c.credits,
         evalBreakdown: c.evalBreakdown,
@@ -937,7 +972,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
       day: addSlot.day,
       period: addSlot.period,
       name: entry.title,
-      room: entry.room,
+      room: cleanRoomLabel(entry.room) || '未定',
       prof: entry.professor,
       credits: entry.credits,
       colorIdx: distinctColor,
@@ -1403,13 +1438,13 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
       {/* Next-Class Live HUD Bar */}
       <div className="px-4 pt-2.5">
-        <div className="px-3.5 py-2 rounded-2xl bg-surface-card border border-line-subtle flex items-center gap-2">
-          <span className="text-[11px] font-bold text-brand shrink-0">
+        <div className="px-3.5 py-2 rounded-[16px] bg-[#FAF9F6] flex items-center gap-2">
+          <span className="text-[11px] font-bold text-[#111111] shrink-0">
             次の授業
           </span>
-          <span className="text-xs font-semibold text-ink-primary truncate">
+          <span className="text-[12px] font-semibold text-[#111111] truncate">
             {nextHudCourse
-              ? `${DAYS[nextHudCourse.day]}${nextHudCourse.period}${displayPeriods[nextHudCourse.period - 1]?.time ? ` (${displayPeriods[nextHudCourse.period - 1].time})` : ''} ${nextHudCourse.name}${nextHudCourse.room ? ` / ${nextHudCourse.room}` : ''}`
+              ? `${DAYS[nextHudCourse.day]}${nextHudCourse.period}${displayPeriods[nextHudCourse.period - 1]?.time ? ` (${displayPeriods[nextHudCourse.period - 1].time})` : ''} ${nextHudCourse.name}${cleanRoomLabel(nextHudCourse.room) ? ` / ${cleanRoomLabel(nextHudCourse.room)}` : ''}`
               : '登録なし（+ から講義を追加）'}
           </span>
         </div>
@@ -1417,13 +1452,13 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
       {/* 2-Row Split: Row 1 = Plan A/B (+Plan C up to 3), Row 2 = GPA & CAP */}
       <div className="px-4 pt-2.5 pb-2.5 flex flex-col gap-2">
-        <div className="flex items-center gap-1 bg-surface-subtle p-1 rounded-2xl border border-line-subtle">
+        <div className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-[16px]">
           {enabledPlans.map((p) => (
             <button
               key={p}
               onClick={() => props.onSelectPlan(p)}
-              className={`flex-1 py-1.5 px-2 rounded-xl font-num text-xs font-bold whitespace-nowrap shrink-0 text-center transition-colors ${
-                props.activePlan === p ? 'bg-surface-card text-ink-primary shadow-sm' : 'text-ink-secondary hover:text-ink-primary'
+              className={`flex-1 py-1.5 px-2 rounded-[12px] font-num text-xs font-bold whitespace-nowrap shrink-0 text-center transition-colors ${
+                props.activePlan === p ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]' : 'text-[#71717A] hover:text-[#111111]'
               }`}
             >
               Plan {p}
@@ -1437,7 +1472,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 props.onSelectPlan('C');
                 props.onToast?.('Plan C を追加しました（最大3プラン）');
               }}
-              className="py-1.5 px-2.5 rounded-xl font-num text-[11px] font-bold text-ink-primary bg-surface-card border border-line-subtle hover:border-line-strong whitespace-nowrap shrink-0 transition-colors"
+              className="py-1.5 px-2.5 rounded-[12px] font-num text-[11px] font-bold text-[#111111] bg-[#FFFFFF]/80 hover:bg-[#FFFFFF] whitespace-nowrap shrink-0 transition-colors"
             >
               + プラン追加
             </button>
@@ -1449,21 +1484,21 @@ export function TimetableChapter(props: TimetableChapterProps) {
             onClick={() => setGpaModalOpen(true)}
             className="flex-1 min-w-0 flex items-center gap-2 hover:opacity-80 transition-opacity"
           >
-            <div className="flex-1 px-3 py-1.5 rounded-xl bg-surface-card border border-line-subtle flex items-center justify-center whitespace-nowrap shrink-0">
-              <span className="text-ink-secondary">GPA</span>
-              <span className="font-bold text-ink-primary ml-1.5">{gpa}</span>
-              <span className="text-ink-secondary text-[11px]">/{scaleSpec.max.toFixed(1)}</span>
+            <div className="flex-1 px-3 py-1.5 rounded-[14px] bg-[#FAF9F6] flex items-center justify-center whitespace-nowrap shrink-0">
+              <span className="text-[#71717A]">GPA</span>
+              <span className="font-bold text-[#111111] ml-1.5">{gpa}</span>
+              <span className="text-[#71717A] text-[11px]">/{scaleSpec.max.toFixed(1)}</span>
             </div>
-            <div className="flex-1 px-3 py-1.5 rounded-xl bg-surface-card border border-line-subtle flex items-center justify-center whitespace-nowrap shrink-0">
-              <span className="text-ink-secondary">CAP</span>
+            <div className="flex-1 px-3 py-1.5 rounded-[14px] bg-[#FAF9F6] flex items-center justify-center whitespace-nowrap shrink-0">
+              <span className="text-[#71717A]">CAP</span>
               <span
                 className={`font-bold ml-1.5 ${
-                  totalCredits > effectiveCapLimit ? 'text-[#EF4444]' : 'text-ink-primary'
+                  totalCredits > effectiveCapLimit ? 'text-[#EF4444]' : 'text-[#111111]'
                 }`}
               >
                 {totalCredits}
               </span>
-              <span className="text-ink-secondary text-[11px]">/{effectiveCapLimit}</span>
+              <span className="text-[#71717A] text-[11px]">/{effectiveCapLimit}</span>
             </div>
           </button>
         </div>
@@ -1602,8 +1637,8 @@ export function TimetableChapter(props: TimetableChapterProps) {
                           </span>
                         ) : (
                           <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5">
-                            {c.room?.trim() && (
-                              <span className="w-full truncate text-center text-[9.5px] tracking-tight font-medium opacity-85 leading-tight">{c.room}</span>
+                            {cleanRoomLabel(c.room) && (
+                              <span className="w-full truncate text-center text-[9.5px] tracking-tight font-medium opacity-85 leading-tight">{cleanRoomLabel(c.room)}</span>
                             )}
                             {c.actualGrade && (
                               <span className="font-num text-[8px] font-bold px-1 rounded bg-[#111111]/15 shrink-0">
@@ -1700,7 +1735,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                       ? '離して削除'
                       : ttDragState.hoverDay !== null && ttDragState.hoverPeriod !== null
                         ? `${DAYS[ttDragState.hoverDay]}${ttDragState.hoverPeriod}限`
-                        : ttDragState.course.room}
+                        : cleanRoomLabel(ttDragState.course.room)}
                   </div>
                 </div>
               );
@@ -1760,40 +1795,51 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   </button>
                 </div>
               </div>
-              <div ref={shareSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
+              <div
+                ref={shareSheet.scrollRef}
+                className={`flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col ${
+                  shareSheet.isFullscreen ? 'gap-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'gap-3'
+                }`}
+              >
                 <canvas ref={setShareCanvasEl} className="hidden" />
-                {sharePreviewUrl ? (
-                  <Image
-                    src={sharePreviewUrl}
-                    alt="時間割シェア画像"
-                    {...VIRAL_CARD_IMAGE_SIZE}
-                    className="w-full h-auto max-h-[56dvh] object-contain mx-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] select-none"
-                  />
-                ) : (
-                  <div className="h-64 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11.5px] text-[#71717A]">
-                    高画質画像を生成中...
+                <div className={`${shareSheet.isFullscreen ? 'flex-1 min-h-0 flex items-center justify-center' : ''}`}>
+                  {sharePreviewUrl ? (
+                    <Image
+                      src={sharePreviewUrl}
+                      alt="時間割シェア画像"
+                      {...VIRAL_CARD_IMAGE_SIZE}
+                      className={`w-full h-auto object-contain mx-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] select-none ${
+                        shareSheet.isFullscreen ? 'max-h-[70dvh]' : 'max-h-[56dvh]'
+                      }`}
+                    />
+                  ) : (
+                    <div className="w-full h-64 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11.5px] text-[#71717A]">
+                      高画質画像を生成中...
+                    </div>
+                  )}
+                </div>
+                <div className="mt-auto shrink-0 space-y-2.5">
+                  <p className="text-[10.5px] text-[#71717A] text-center">
+                    ※ iPhone/iPadでは画像を長押しして「写真に追加」もできます
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={!sharePreviewUrl}
+                      onClick={handleDownloadShareImage}
+                      className="h-[48px] rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap disabled:opacity-50"
+                    >
+                      PNGとして保存
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!sharePreviewUrl}
+                      onClick={handleShareTimetableSheet}
+                      className="h-[48px] rounded-2xl bg-[#F4F4F5] text-[#111111] text-[13px] font-bold smooth-tap disabled:opacity-50"
+                    >
+                      アプリへ共有
+                    </button>
                   </div>
-                )}
-                <p className="mt-2 text-[10px] text-[#71717A] text-center">
-                  ※ iPhone/iPadでは画像を長押しして「写真に追加」もできます
-                </p>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={!sharePreviewUrl}
-                    onClick={handleDownloadShareImage}
-                    className="py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap disabled:opacity-50"
-                  >
-                    PNGとして保存
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!sharePreviewUrl}
-                    onClick={handleShareTimetableSheet}
-                    className="py-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[12.5px] font-bold smooth-tap disabled:opacity-50"
-                  >
-                    アプリへ共有
-                  </button>
                 </div>
               </div>
             </div>
@@ -1839,12 +1885,12 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     {DAYS[activeCourse.day]}曜 {activeCourse.period}限 · {activeCourse.credits}単位
                   </span>
                   <h3 className="text-[16.5px] font-bold text-[#111111] mt-1.5 leading-snug">{activeCourse.name}</h3>
-                  <div className="text-[11.5px] text-[#71717A] mt-0.5 flex items-center gap-2 flex-wrap">
-                    <span>{activeCourse.room} ·</span>
+                  <div className="text-[11.5px] text-[#71717A] mt-1 flex items-center gap-1.5 flex-wrap">
+                    <span>{cleanRoomLabel(activeCourse.room) || '教室未定'} ·</span>
                     <button
                       type="button"
                       onClick={() => setProfProfileName(activeCourse.prof)}
-                      className="font-semibold text-[#111111] underline underline-offset-2 hover:opacity-75 smooth-tap"
+                      className="font-semibold text-[#111111] hover:opacity-75 smooth-tap"
                     >
                       {activeCourse.prof} ›
                     </button>
@@ -1855,10 +1901,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
                           status: activeCourse.status === 'cancelled' ? 'normal' : 'cancelled',
                         })
                       }
-                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold whitespace-nowrap shrink-0 ${
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap shrink-0 transition ${
                         activeCourse.status === 'cancelled'
                           ? 'crayon-pink-badge'
-                          : 'crayon-neutral-badge'
+                          : 'bg-[#F4F4F5] text-[#52525B] hover:bg-[#EAEAEF]'
                       }`}
                     >
                       {activeCourse.status === 'cancelled' ? '休講中 · 解除' : '休講マーク'}
@@ -1871,10 +1917,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
                         window.open(url, '_blank', 'noopener,noreferrer');
                         props.onToast?.('Googleカレンダーの予定作成画面を開きました');
                       }}
-                      className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                      className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#F4F4F5] text-[#111111] hover:bg-[#EAEAEF] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition"
                     >
                       <AppIcon name="calendar" className="w-3 h-3" />
-                      <span>Googleカレンダーに追加 ↗</span>
+                      <span>カレンダー追加 ↗</span>
                     </button>
                     {(activeCourse.syllabusUrl || linkedCatalog?.syllabusUrl) && (
                       <a
@@ -1882,10 +1928,10 @@ export function TimetableChapter(props: TimetableChapterProps) {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                        className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#F4F4F5] text-[#111111] hover:bg-[#EAEAEF] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition"
                       >
                         <AppIcon name="book" className="w-3 h-3" />
-                        <span>公式シラバスを開く ↗</span>
+                        <span>公式シラバス ↗</span>
                       </a>
                     )}
                   </div>
@@ -1894,15 +1940,16 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   <button
                     type="button"
                     onClick={() => setArchiveOpen(true)}
-                    className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] whitespace-nowrap shrink-0 smooth-tap"
+                    className="px-3 py-1 rounded-full bg-[#F4F4F5] text-[10.5px] font-bold text-[#111111] hover:bg-[#EAEAEF] whitespace-nowrap shrink-0 smooth-tap"
                   >
                     まとめ
                   </button>
                   <button
                     onClick={() => setDetailCourseId(null)}
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] whitespace-nowrap shrink-0"
+                    aria-label="閉じる"
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center whitespace-nowrap shrink-0 smooth-tap"
                   >
-                    ✕
+                    <AppIcon name="close" className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -2520,7 +2567,12 @@ export function TimetableChapter(props: TimetableChapterProps) {
             >
               <SheetGrabberBar grabberProps={addSlotSheet.grabberProps} isFullscreen={addSlotSheet.isFullscreen} />
             </div>
-            <div ref={addSlotSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-5">
+            <div
+              ref={addSlotSheet.scrollRef}
+              className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-5 flex flex-col ${
+                addSlotSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : ''
+              }`}
+            >
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="text-[15px] font-bold text-[#111111]">講義を追加 · Plan {props.activePlan}</h3>
@@ -2534,19 +2586,19 @@ export function TimetableChapter(props: TimetableChapterProps) {
             </div>
 
             <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
+              <div className="grid grid-cols-2 gap-1 bg-[#F4F4F5] p-1 rounded-[15px]">
                 <button
                   onClick={() => setAddMode('syllabus')}
-                  className={`px-3 py-1 rounded-xl text-[11px] font-bold transition ${
-                    addMode === 'syllabus' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
+                  className={`px-3 py-1.5 rounded-[11px] text-[11.5px] font-bold transition ${
+                    addMode === 'syllabus' ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]' : 'text-[#71717A] hover:text-[#111111]'
                   }`}
                 >
                   シラバス検索
                 </button>
                 <button
                   onClick={() => setAddMode('manual')}
-                  className={`px-3 py-1 rounded-xl text-[11px] font-bold transition ${
-                    addMode === 'manual' ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
+                  className={`px-3 py-1.5 rounded-[11px] text-[11.5px] font-bold transition ${
+                    addMode === 'manual' ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]' : 'text-[#71717A] hover:text-[#111111]'
                   }`}
                 >
                   手入力
@@ -2554,13 +2606,13 @@ export function TimetableChapter(props: TimetableChapterProps) {
               </div>
 
               {addMode === 'syllabus' && (
-                <div className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-2xl border border-[#E4E4E7]">
+                <div className="grid grid-cols-2 gap-0.5 bg-[#F4F4F5] p-1 rounded-[13px]">
                   {(['jp', 'en'] as const).map((lang) => (
                     <button
                       key={lang}
                       onClick={() => setSummaryLang(lang)}
-                      className={`px-2 py-0.5 rounded-xl font-num text-[10px] font-bold uppercase ${
-                        summaryLang === lang ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
+                      className={`px-2.5 py-1 rounded-[9px] font-num text-[10.5px] font-bold uppercase transition ${
+                        summaryLang === lang ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]' : 'text-[#71717A]'
                       }`}
                     >
                       {lang}
@@ -2572,19 +2624,21 @@ export function TimetableChapter(props: TimetableChapterProps) {
 
             {addMode === 'syllabus' ? (
               <div className="space-y-2.5">
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 bg-[#F4F4F5] focus-within:bg-[#FFFFFF] focus-within:ring-[1.5px] focus-within:ring-[#111111] rounded-[15px] px-3.5 py-2 transition">
+                  <AppIcon name="search" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
                   <input
                     type="text"
                     value={addSlotQuery}
                     onChange={(e) => setAddSlotQuery(e.target.value)}
                     placeholder="講義名・教授名・コードで検索..."
-                    className="flex-1 min-w-0 bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                    className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[#111111] placeholder:text-[#71717A] focus:outline-none"
                   />
                   {addSlotQuery.trim() && (
                     <button
                       type="button"
                       onClick={() => setAddSlotQuery('')}
-                      className="px-2.5 py-2 rounded-2xl bg-[#F4F4F5] text-[#52525B] text-[11px] font-bold shrink-0"
+                      aria-label="クリア"
+                      className="w-5 h-5 rounded-full bg-black/[0.08] text-[#52525B] text-[10px] font-bold flex items-center justify-center shrink-0"
                     >
                       ✕
                     </button>
@@ -2592,12 +2646,15 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 </div>
 
                 {addSlotCandidates.length === 0 ? (
-                  <div className="py-8 px-4 text-center rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11.5px] text-[#71717A]">
+                  <div className="py-10 px-4 text-center rounded-[20px] bg-[#FAF9F6] text-[12px] text-[#71717A]">
                     一致する講義が見つかりませんでした
                   </div>
                 ) : (
                   addSlotCandidates.map((item) => {
                     const isExactSlot = item.day === addSlot.day && item.period === addSlot.period;
+                    const roomOnly = cleanRoomLabel(item.room);
+                    const evalText = item.evalBreakdown && item.evalBreakdown !== '公開シラバス準拠' ? item.evalBreakdown : '';
+                    const cleanMeta = [roomOnly, item.professor, evalText].filter(Boolean).join(' · ');
                     return (
                       <div
                         key={item.courseCode}
@@ -2605,25 +2662,27 @@ export function TimetableChapter(props: TimetableChapterProps) {
                           setAddSlot(null);
                           props.onOpenCourseSearch(item.title, item.courseCode);
                         }}
-                        className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] cursor-pointer transition space-y-2"
+                        className="p-4 rounded-[20px] bg-[#FAF9F6] hover:bg-[#F4F4F5] cursor-pointer transition space-y-2"
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2.5">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className={`${isExactSlot ? 'crayon-blue-badge' : 'crayon-neutral-badge'} font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full`}>
-                                {item.campus} · {isExactSlot ? '同時限開講' : `${DAYS[item.day] ?? '月'}${item.period}候補`}
+                                {item.campus ? `${item.campus} · ` : ''}{isExactSlot ? '同時限開講' : `${DAYS[item.day] ?? '月'}${item.period}候補`}
                               </span>
-                              <span className="font-num text-[10px] font-bold text-[#111111]">
+                              <span className="font-num text-[10.5px] font-bold text-[#111111]">
                                 ★ {item.overallRating.toFixed(1)}
                               </span>
-                              <span className="font-num text-[9.5px] text-[#71717A]">
-                                楽単 ★{item.easinessRating.toFixed(1)}
+                              <span className="font-num text-[10px] text-[#71717A]">
+                                楽単 {item.easinessRating.toFixed(1)}
                               </span>
                             </div>
-                            <div className="text-[13.5px] font-bold text-[#111111] mt-1">{item.title}</div>
-                            <div className="text-[11px] text-[#71717A]">
-                              {item.room} · {item.professor} · {item.evalBreakdown}
-                            </div>
+                            <div className="text-[14px] font-bold text-[#111111] mt-1.5 leading-snug">{item.title}</div>
+                            {cleanMeta && (
+                              <div className="text-[11.5px] text-[#71717A] mt-0.5 truncate">
+                                {cleanMeta}
+                              </div>
+                            )}
                           </div>
                           <button
                             type="button"
@@ -2631,27 +2690,27 @@ export function TimetableChapter(props: TimetableChapterProps) {
                               e.stopPropagation();
                               handlePickSyllabus(item);
                             }}
-                            className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
+                            className="px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
                           >
                             追加
                           </button>
                         </div>
-                        <p className="text-[11.5px] text-[#111111]/85 leading-relaxed line-clamp-2">{item.summary[summaryLang]}</p>
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <p className="text-[11.5px] text-[#52525B] leading-relaxed line-clamp-2">{item.summary[summaryLang]}</p>
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
                             {item.tags.slice(0, 3).map((tg) => (
                               tg.startsWith('#') ? (
-                                <span key={tg} className="text-[10.5px] font-semibold text-[#2563EB]">
+                                <span key={tg} className="text-[11px] font-medium text-[#2563EB] truncate max-w-[180px]">
                                   {tg}
                                 </span>
                               ) : (
-                                <span key={tg} className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[10px] font-semibold">
+                                <span key={tg} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] text-[#52525B] text-[10px] font-semibold">
                                   {tg}
                                 </span>
                               )
                             ))}
                           </div>
-                          <span className="text-[10px] font-semibold text-[#52525B] shrink-0">詳細を見る ›</span>
+                          <span className="text-[11px] font-semibold text-[#71717A] shrink-0">詳細 ›</span>
                         </div>
                       </div>
                     );
@@ -2659,13 +2718,15 @@ export function TimetableChapter(props: TimetableChapterProps) {
                 )}
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className={`flex flex-col ${addSlotSheet.isFullscreen ? 'flex-1 gap-4 pt-2' : 'gap-3'}`}>
                 <input
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="講義名 例: 商法総則"
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-bold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                  className={`w-full bg-[#FAF9F6] rounded-[18px] px-4 font-bold focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] transition ${
+                    addSlotSheet.isFullscreen ? 'py-4 text-[16px]' : 'py-3 text-[13.5px]'
+                  }`}
                 />
                 <div className="grid grid-cols-3 gap-2">
                   <input
@@ -2673,19 +2734,25 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     value={newRoom}
                     onChange={(e) => setNewRoom(e.target.value)}
                     placeholder="教室"
-                    className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold focus:outline-none focus:bg-[#FFFFFF]"
+                    className={`bg-[#FAF9F6] rounded-[16px] px-3.5 font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] ${
+                      addSlotSheet.isFullscreen ? 'py-3.5 text-[14px]' : 'py-2.5 text-[12px]'
+                    }`}
                   />
                   <input
                     type="text"
                     value={newProf}
                     onChange={(e) => setNewProf(e.target.value)}
                     placeholder="担当教員"
-                    className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold focus:outline-none focus:bg-[#FFFFFF]"
+                    className={`bg-[#FAF9F6] rounded-[16px] px-3.5 font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] ${
+                      addSlotSheet.isFullscreen ? 'py-3.5 text-[14px]' : 'py-2.5 text-[12px]'
+                    }`}
                   />
                   <select
                     value={newCredits}
                     onChange={(e) => setNewCredits(Number(e.target.value))}
-                    className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-num font-semibold"
+                    className={`bg-[#FAF9F6] rounded-[16px] px-3 font-num font-semibold focus:outline-none ${
+                      addSlotSheet.isFullscreen ? 'py-3.5 text-[14px]' : 'py-2.5 text-[12px]'
+                    }`}
                   >
                     <option value={2}>2単位</option>
                     <option value={1}>1単位</option>
@@ -2693,15 +2760,15 @@ export function TimetableChapter(props: TimetableChapterProps) {
                   </select>
                 </div>
                 <div>
-                  <div className="text-[11px] font-semibold text-[#71717A] mb-1.5">ブロックカラー</div>
-                  <div className="grid grid-cols-8 gap-1.5">
+                  <div className="text-[11px] font-semibold text-[#71717A] mb-2">ブロックカラー</div>
+                  <div className="grid grid-cols-8 gap-2">
                     {TT_COLORS.map((sw) => (
                       <button
                         key={sw.id}
                         type="button"
                         onClick={() => setNewColorIdx(sw.id)}
-                        className={`h-7 rounded-full border ${
-                          newColorIdx === sw.id ? 'border-[#111111] border-[2px]' : 'border-[#E4E4E7]'
+                        className={`${addSlotSheet.isFullscreen ? 'h-9' : 'h-7'} rounded-full border transition ${
+                          newColorIdx === sw.id ? 'border-[#111111] border-[2px] scale-105' : 'border-[#E4E4E7]'
                         }`}
                         style={{ background: sw.bg }}
                       />
@@ -2736,7 +2803,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     setNewProf('');
                     setAddSlot(null);
                   }}
-                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold"
+                  className="mt-auto shrink-0 w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(17,17,17,0.12)] smooth-tap"
                 >
                   時間割に登録
                 </button>
@@ -2888,6 +2955,8 @@ export function TimetableChapter(props: TimetableChapterProps) {
       {importOpen && (
         <TimetableImportModal
           uni={props.uni}
+          faculty={props.faculty}
+          year={props.year}
           userEmail={props.userEmail}
           activePlan={props.activePlan}
           byokAiProvider={props.byokAiProvider}
@@ -3170,3 +3239,5 @@ export function TimetableChapter(props: TimetableChapterProps) {
     </div>
   );
 }
+
+export const TimetableChapter = memoWithStableCallbacks(TimetableChapterInner);

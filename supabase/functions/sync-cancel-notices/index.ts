@@ -502,9 +502,11 @@ Deno.serve(async (req: Request) => {
         .limit(30);
       const existingHomeTitles = new Set((existingHomeRows ?? []).map((x: { title: string }) => x.title));
 
-      // Preload university's enrolled timetable items once if any cancel/makeup/room_change notices exist
+      // Preload university's enrolled timetable items (for course notices) and university user IDs (for important academic notices)
       const hasCourseScheduleNotice = matches.some((m) => m.noticeType !== 'academic');
+      const hasAcademicHighlight = matches.some((m) => m.isOfficialHighlight);
       let uniTimetableItems: Array<{ userId: string; courseName: string }> = [];
+      let uniEnrolledUserIds: string[] = [];
       if (hasCourseScheduleNotice) {
         const { data: planRows } = await admin
           .from('timetable_plans')
@@ -529,6 +531,14 @@ Deno.serve(async (req: Request) => {
             }))
             .filter((x) => Boolean(x.userId && x.courseName));
         }
+      }
+      if (hasAcademicHighlight) {
+        const { data: uniUsers } = await admin
+          .from('users')
+          .select('id')
+          .eq('university_id', feed.universityId)
+          .limit(500);
+        uniEnrolledUserIds = (uniUsers ?? []).map((u: { id: string }) => String(u.id)).filter(Boolean);
       }
 
       let enrichBudget = 2;
@@ -650,6 +660,28 @@ Deno.serve(async (req: Request) => {
           if (!homeErr) {
             existingHomeTitles.add(item.title);
             insertedHomeNotices += 1;
+            if (isImportant && uniEnrolledUserIds.length > 0) {
+              const cleanRefKey = item.title.replace(/\s+/g, '').slice(0, 40);
+              const academicRows = uniEnrolledUserIds.map((uid) => ({
+                user_id: uid,
+                kind: 'system',
+                title: `【重要・大学お知らせ】${item.title.slice(0, 80)}`,
+                body: item.detail || item.title,
+                target_tab: 0,
+                source_ref: `academic_${today}_${feed.universityId}_${cleanRefKey}`,
+              }));
+              const dispatchResult = await insertFreshInAppNotificationsAndDispatchPush({
+                admin,
+                supabaseUrl,
+                serviceRoleKey,
+                internalCronSecret,
+                rows: academicRows,
+                pushKind: 'academic_notice',
+              });
+              fannedOutNotifications += dispatchResult.insertedCount;
+              pushNotificationsAttempted += dispatchResult.pushAttempted;
+              pushNotificationsSent += dispatchResult.pushSent;
+            }
           }
         }
       }

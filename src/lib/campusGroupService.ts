@@ -123,6 +123,11 @@ export async function updateCampusGroup(action: GroupAction, groupId: string, in
       groupId,
       previewText: typeof input.body === 'string' ? input.body : undefined,
     });
+  } else if (action === 'join') {
+    void dispatchSocialPushEvent({
+      eventType: 'group_join',
+      groupId,
+    });
   }
 }
 

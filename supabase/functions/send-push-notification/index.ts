@@ -100,20 +100,37 @@ async function getFcmV1AccessToken(sa: FirebaseServiceAccount): Promise<string> 
 }
 
 type PushKind =
-  | 'asiato'
   | 'dm'
   | 'koma_dm'
   | 'group_chat'
+  | 'group_join'
+  | 'group_event'
   | 'talk_request'
   | 'koma_match'
+  | 'post_comment'
+  | 'feed_comment'
+  | 'post_like'
   | 'first_period'
   | 'cancel_notice'
-  | 'transit_notice';
+  | 'transit_notice'
+  | 'academic_notice'
+  | 'koma_id_result'
+  | 'support_reply';
 
 function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = { kind };
   if (!raw || typeof raw !== 'object') return out;
-  const allowedKeys = new Set(['type', 'targetTab', 'roomId', 'threadId', 'groupId', 'profileId']);
+  const allowedKeys = new Set([
+    'type',
+    'targetTab',
+    'roomId',
+    'threadId',
+    'groupId',
+    'postId',
+    'ticketId',
+    'status',
+    'profileId',
+  ]);
   for (const [k, v] of Object.entries(raw)) {
     if (!allowedKeys.has(k) || v === null || v === undefined) continue;
     const str = String(v).trim().slice(0, 120);
@@ -169,14 +186,18 @@ Deno.serve(async (req) => {
     }
 
     const eligible = (tokens ?? []).filter((row) => {
-      if (kind === 'asiato') return Boolean(row.asiato_enabled);
       if (kind === 'first_period') return Boolean(row.first_period_enabled);
       if (
         kind === 'dm' ||
         kind === 'koma_dm' ||
         kind === 'group_chat' ||
+        kind === 'group_join' ||
+        kind === 'group_event' ||
         kind === 'talk_request' ||
-        kind === 'koma_match'
+        kind === 'koma_match' ||
+        kind === 'post_comment' ||
+        kind === 'feed_comment' ||
+        kind === 'post_like'
       ) {
         return row.dm_enabled !== false;
       }

@@ -4,6 +4,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { getClassHours } from '@/data/classHours';
 import { hapticLight } from '@/lib/haptics';
+import { saveTextOrBlobFile } from '@/lib/nativeFileSaver';
 import type { TimetableCourse } from '@/types/komanavi';
 
 interface TimetableWidgetPlugin {
@@ -320,13 +321,12 @@ export function exportTimetableIcs(uniName: string, courses: TimetableCourse[], 
   });
 
   lines.push('END:VCALENDAR');
-  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'komanavi-timetable.ics';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveTextOrBlobFile({
+    content: lines.join('\r\n'),
+    filename: 'komanavi-timetable.ics',
+    mimeType: 'text/calendar;charset=utf-8',
+    showNativeToast: true,
+  });
 }
 
 /**

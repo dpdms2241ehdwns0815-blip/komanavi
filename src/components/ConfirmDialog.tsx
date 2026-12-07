@@ -32,27 +32,27 @@ export function ConfirmDialog({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[80] flex items-center justify-center p-5">
-        <div onClick={onCancel} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
+        <div onClick={onCancel} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           role="dialog"
           aria-modal="true"
           aria-label={title}
-          className="relative w-full max-w-[340px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 shadow-2xl anim-pop space-y-3.5"
+          className="relative w-full max-w-[330px] bg-[#FFFFFF] rounded-[26px] p-5 shadow-[0_20px_50px_rgba(17,17,17,0.16)] anim-pop space-y-3"
         >
-          <h3 className="text-[15px] font-bold text-[#111111] leading-snug">{title}</h3>
-          <p className="text-[12px] text-[#71717A] leading-relaxed whitespace-pre-line">{message}</p>
-          <div className="grid grid-cols-2 gap-2 pt-1">
+          <h3 className="text-[16px] font-bold tracking-[-0.015em] text-[#111111] leading-snug">{title}</h3>
+          <p className="text-[12.5px] text-[#71717A] leading-relaxed whitespace-pre-line">{message}</p>
+          <div className="grid grid-cols-2 gap-2 pt-1.5">
             <button
               type="button"
               onClick={onCancel}
-              className="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] smooth-tap"
+              className="py-2.5 rounded-[14px] bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[13px] font-semibold text-[#3F3F46] smooth-tap"
             >
               {cancelLabel}
             </button>
             <button
               type="button"
               onClick={onConfirm}
-              className={`py-2.5 rounded-2xl text-[12px] font-bold smooth-tap ${
+              className={`py-2.5 rounded-[14px] text-[13px] font-bold smooth-tap ${
                 danger ? 'bg-[#EF4444] text-[#FFFFFF]' : 'bg-[#111111] text-[#FFFFFF]'
               }`}
             >

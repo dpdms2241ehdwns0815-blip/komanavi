@@ -10,7 +10,10 @@ import {
 import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS, computeHotScore, formatRankTopBadge, getHotThresholdForUni, selectPopularComments } from '@/data/constants';
 import { getUniversityMeta } from '@/data/universities';
 import { hapticLight } from '@/lib/haptics';
+import { useProgressiveList } from '@/hooks/useProgressiveList';
+import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import { triggerLightHaptic } from '@/lib/native';
+import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -76,140 +79,8 @@ interface HomeBoardChapterProps {
 
 const HOT_PAGE_SIZE = 4;
 const COMMENTS_PER_PAGE = 30;
-const PULL_REFRESH_THRESHOLD = 56;
-const PULL_REFRESH_MAX = 84;
 
-function usePullToRefresh(opts: {
-  getScrollTop: () => number;
-  onRefresh: () => Promise<void>;
-}) {
-  const [pullPx, setPullPx] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
-  const dragRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    armed: boolean;
-    pointerId: number | null;
-  }>({ active: false, startX: 0, startY: 0, armed: false, pointerId: null });
-
-  const finishPull = async () => {
-    const st = dragRef.current;
-    if (!st.active) return;
-    const shouldRefresh = st.armed && !refreshing;
-    st.active = false;
-    st.armed = false;
-    st.pointerId = null;
-    if (shouldRefresh) {
-      setRefreshing(true);
-      setPullPx(44);
-      try {
-        await opts.onRefresh();
-      } finally {
-        setRefreshing(false);
-        setPullPx(0);
-      }
-    } else {
-      setPullPx(0);
-    }
-  };
-
-  const begin = (x: number, y: number, target: EventTarget | null, pointerId: number | null) => {
-    if (refreshing || opts.getScrollTop() > 2) return;
-    const el = target as HTMLElement | null;
-    if (el?.closest('input, textarea, select, .leaflet-container, [data-no-pull-refresh="true"]')) return;
-    dragRef.current = { active: true, startX: x, startY: y, armed: false, pointerId };
-  };
-
-  const move = (x: number, y: number, pointerId: number | null) => {
-    const st = dragRef.current;
-    if (!st.active || (pointerId !== null && st.pointerId !== pointerId)) return;
-    const dx = x - st.startX;
-    const dy = y - st.startY;
-    if (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(dx) > 10) {
-      st.active = false;
-      st.armed = false;
-      setPullPx(0);
-      return;
-    }
-    if (dy <= 0 || opts.getScrollTop() > 2) {
-      if (pullPx > 0) setPullPx(0);
-      st.armed = false;
-      return;
-    }
-    const damped = Math.min(PULL_REFRESH_MAX, Math.round(dy * 0.48));
-    if (damped >= PULL_REFRESH_THRESHOLD && !st.armed) {
-      st.armed = true;
-      void triggerLightHaptic();
-    } else if (damped < PULL_REFRESH_THRESHOLD) {
-      st.armed = false;
-    }
-    setPullPx(damped);
-  };
-
-  return {
-    pullPx,
-    refreshing,
-    armed: pullPx >= PULL_REFRESH_THRESHOLD,
-    handlers: {
-      onTouchStart: (e: React.TouchEvent) => {
-        if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.target, null);
-      },
-      onTouchMove: (e: React.TouchEvent) => {
-        if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY, null);
-      },
-      onTouchEnd: () => {
-        void finishPull();
-      },
-      onTouchCancel: () => {
-        void finishPull();
-      },
-      onPointerDown: (e: React.PointerEvent) => {
-        if (e.pointerType === 'touch' || e.button !== 0) return;
-        begin(e.clientX, e.clientY, e.target, e.pointerId);
-      },
-      onPointerMove: (e: React.PointerEvent) => {
-        if (e.pointerType === 'touch') return;
-        move(e.clientX, e.clientY, e.pointerId);
-      },
-      onPointerUp: () => {
-        void finishPull();
-      },
-      onPointerCancel: () => {
-        void finishPull();
-      },
-      onPointerLeave: () => {
-        void finishPull();
-      },
-    },
-  };
-}
-
-function PullToRefreshIndicator({ pullPx, refreshing, armed }: { pullPx: number; refreshing: boolean; armed: boolean }) {
-  if (!refreshing && pullPx <= 6) return null;
-  const height = refreshing ? 44 : pullPx;
-  const progress = Math.min(1, pullPx / PULL_REFRESH_THRESHOLD);
-  return (
-    <div
-      aria-live="polite"
-      style={{
-        height: `${height}px`,
-        transition: refreshing || pullPx === 0 ? 'height 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
-      }}
-      className="w-full flex items-center justify-center overflow-hidden text-[10.5px] font-semibold text-[#71717A] select-none"
-    >
-      <div className="inline-flex items-center gap-2">
-        <span
-          className={`w-4 h-4 rounded-full border-2 border-[#D4D4D8] border-t-[#111111] ${refreshing ? 'animate-spin' : ''}`}
-          style={refreshing ? undefined : { transform: `rotate(${Math.round(progress * 270)}deg)` }}
-        />
-        <span>{refreshing ? '更新中...' : armed ? '離して更新' : '引いて更新'}</span>
-      </div>
-    </div>
-  );
-}
-
-export function HomeBoardChapter(props: HomeBoardChapterProps) {
+function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [obogFilterOnly, setObogFilterOnly] = useState(false);
@@ -546,6 +417,16 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
     : [];
   const roomPosts =
     boardSort === 'popular' ? [...roomPostsRaw].sort((a, b) => b.likes - a.likes) : roomPostsRaw;
+  const {
+    visibleItems: renderedRoomPosts,
+    hasMore: hasMoreRoomPosts,
+    sentinelRef: roomPostsSentinelRef,
+  } = useProgressiveList(roomPosts, {
+    initialCount: 25,
+    step: 25,
+    direction: 'forward',
+    resetKey: `${activeBoardRoom ?? ''}::${boardSort}::${bq}`,
+  });
 
   const activeBoardMeta = activeBoardRoom
     ? props.boardDirectory.find((b) => b.name === activeBoardRoom)
@@ -845,7 +726,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
         }
       />
 
-      <PullToRefreshIndicator pullPx={homePull.pullPx} refreshing={homePull.refreshing} armed={homePull.armed} />
+      <PullToRefreshIndicator inline pullPx={homePull.pullPx} refreshing={homePull.refreshing} armed={homePull.armed} />
 
       {props.accountRoleMode === 'obog' && (
         <div className="mx-4 mt-2.5 px-3 py-1.5 rounded-2xl bg-surface-card border border-line-subtle flex items-center justify-between gap-2 text-[11px]">
@@ -1241,7 +1122,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               onScroll={(e) => setShowScrollTop(e.currentTarget.scrollTop > 220)}
               className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5"
             >
-              <PullToRefreshIndicator pullPx={roomPull.pullPx} refreshing={roomPull.refreshing} armed={roomPull.armed} />
+              <PullToRefreshIndicator inline pullPx={roomPull.pullPx} refreshing={roomPull.refreshing} armed={roomPull.armed} />
               {roomPosts.length === 0 ? (
                 <div className="py-12 px-4 text-center rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
                   <div className="text-[12.5px] text-[#71717A]">
@@ -1269,7 +1150,10 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   </div>
                 </div>
               ) : (
-                roomPosts.map((p, idx) => renderPostCard(p, idx, false))
+                <>
+                  {renderedRoomPosts.map((p, idx) => renderPostCard(p, idx, false))}
+                  {hasMoreRoomPosts && <div ref={roomPostsSentinelRef} className="h-6" aria-hidden="true" />}
+                </>
               )}
               {showScrollTop && (
                 <button
@@ -1311,16 +1195,27 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                   </button>
                 </div>
               </div>
-              <div ref={miniSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
-                <p className="text-[11.5px] text-[#71717A] mb-3">学部・ゼミ・趣味などのサブ掲示板を作成してそのまま専用ページへ入ります。</p>
-                <input
-                  type="text"
-                  maxLength={16}
-                  value={miniName}
-                  onChange={(e) => setMiniName(e.target.value)}
-                  placeholder="例: 経営学部2年 / カフェ巡り部"
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                />
+              <div
+                ref={miniSheet.scrollRef}
+                className={`flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col ${
+                  miniSheet.isFullscreen ? 'gap-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'gap-3.5'
+                }`}
+              >
+                <div className={miniSheet.isFullscreen ? 'space-y-4 pt-2' : 'space-y-3'}>
+                  <p className={`${miniSheet.isFullscreen ? 'text-[13.5px]' : 'text-[11.5px]'} text-[#71717A] leading-relaxed`}>
+                    学部・ゼミ・趣味などのサブ掲示板を作成してそのまま専用ページへ入ります。
+                  </p>
+                  <input
+                    type="text"
+                    maxLength={16}
+                    value={miniName}
+                    onChange={(e) => setMiniName(e.target.value)}
+                    placeholder="例: 経営学部2年 / カフェ巡り部"
+                    className={`w-full bg-[#FAF9F6] rounded-[18px] px-4 font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] transition ${
+                      miniSheet.isFullscreen ? 'py-4 text-[16px]' : 'py-3 text-[13.5px]'
+                    }`}
+                  />
+                </div>
                 <button
                   onClick={() => {
                     const name = miniName.trim();
@@ -1333,7 +1228,7 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
                     setShowMiniModal(false);
                     openBoardRoom(name);
                   }}
-                  className="mt-3.5 w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+                  className="mt-auto w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(17,17,17,0.12)] shrink-0 smooth-tap"
                 >
                   作成して掲示板へ入る
                 </button>
@@ -1582,88 +1477,124 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
               <div
                 ref={composeSheet.headerDragZoneRef}
                 {...composeSheet.headerHandlers}
-                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-5 pt-3 pb-3 border-b border-black/[0.06] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={composeSheet.grabberProps} isFullscreen={composeSheet.isFullscreen} />
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-[15px] font-bold text-[#111111]">新規投稿</h3>
-                    <p className="text-[10.5px] text-[#71717A]">投稿先: {composeBoard}</p>
+                    <h3 className="text-[16px] font-bold tracking-tight text-[#111111]">新規投稿</h3>
+                    <p className="text-[11px] font-medium text-[#71717A]">投稿先: {composeBoard}</p>
                   </div>
-                  <button onClick={() => setShowCompose(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
-                    ✕
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={() => setShowCompose(false)}
+                    className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-              <div ref={composeSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-3">
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[10.5px] font-semibold text-[#71717A] mb-1">投稿者表示</label>
-                  <select
-                    value={composeAnon ? 'anon' : 'nick'}
-                    onChange={(e) => setComposeAnon(e.target.value === 'anon')}
-                    className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold"
-                  >
-                    <option value="anon">匿名 · エタ式コメント時は主</option>
-                    <option value="nick">{props.nickname || 'ゲスト'}</option>
-                  </select>
-                </div>
-                {composeBoard === 'フリマ・譲ります' && (
-                  <div>
-                    <label className="block text-[10.5px] font-semibold text-[#71717A] mb-1">
-                      キャンパス内手渡し指定スポット
-                    </label>
-                    <select
-                      value={composeFleaSpot}
-                      onChange={(e) => setComposeFleaSpot(e.target.value)}
-                      className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[12px] font-semibold"
-                    >
-                      {FLEA_MEETUP_SPOTS.map((spot) => (
-                        <option key={spot} value={spot}>
-                          場所: {spot}
-                        </option>
-                      ))}
-                    </select>
+              <div
+                ref={composeSheet.scrollRef}
+                className={`flex-1 min-h-0 overflow-y-auto no-scrollbar p-5 flex flex-col gap-4 ${
+                  composeSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : ''
+                }`}
+              >
+                <div className="flex-1 min-h-0 flex flex-col gap-4">
+                  <div className="space-y-1.5 shrink-0">
+                    <span className="block text-[11px] font-semibold text-[#71717A]">投稿者名</span>
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-[15px] bg-[#F4F4F5]">
+                      <button
+                        type="button"
+                        onClick={() => setComposeAnon(true)}
+                        className={`py-2 px-2.5 rounded-[11px] text-[12px] font-bold transition smooth-tap ${
+                          composeAnon
+                            ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                            : 'text-[#71717A] hover:text-[#111111]'
+                        }`}
+                      >
+                        匿名で投稿（主）
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setComposeAnon(false)}
+                        className={`py-2 px-2.5 rounded-[11px] text-[12px] font-bold truncate transition smooth-tap ${
+                          !composeAnon
+                            ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                            : 'text-[#71717A] hover:text-[#111111]'
+                        }`}
+                      >
+                        {props.nickname || 'ゲスト'}
+                      </button>
+                    </div>
                   </div>
-                )}
-                <input
-                  type="text"
-                  maxLength={48}
-                  value={composeTitle}
-                  onChange={(e) => setComposeTitle(e.target.value)}
-                  placeholder="タイトル"
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-bold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                />
-                <textarea
-                  rows={4}
-                  value={composeBody}
-                  onChange={(e) => setComposeBody(e.target.value)}
-                  placeholder={`${composeBoard}への質問・情報・募集を共有...`}
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] resize-none"
-                />
-                <button
-                  onClick={() => {
-                    if (!composeTitle.trim() || !composeBody.trim()) {
-                      props.onToast('タイトルと本文を入力してください');
-                      return;
-                    }
-                    props.onCreatePost(
-                      composeBoard,
-                      composeAnon,
-                      composeTitle.trim(),
-                      composeBody.trim(),
-                      composeBoard === 'フリマ・譲ります' ? composeFleaSpot : undefined
-                    );
-                    setComposeTitle('');
-                    setComposeBody('');
-                    if (typeof window !== 'undefined') window.localStorage.removeItem(draftKey);
-                    setShowCompose(false);
-                  }}
-                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
-                >
-                  投稿する
-                </button>
-              </div>
+                  {composeBoard === 'フリマ・譲ります' && (
+                    <div className="space-y-1.5 shrink-0">
+                      <span className="block text-[11px] font-semibold text-[#71717A]">
+                        手渡しスポット
+                      </span>
+                      <select
+                        value={composeFleaSpot}
+                        onChange={(e) => setComposeFleaSpot(e.target.value)}
+                        className="w-full bg-[#FAF9F6] rounded-[16px] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#111111] outline-none focus:ring-[1.5px] focus:ring-[#111111]"
+                      >
+                        {FLEA_MEETUP_SPOTS.map((spot) => (
+                          <option key={spot} value={spot}>
+                            {spot}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div
+                    className={`rounded-[22px] bg-[#FAF9F6] overflow-hidden divide-y divide-black/[0.05] focus-within:ring-[1.5px] focus-within:ring-[#111111] transition flex flex-col ${
+                      composeSheet.isFullscreen ? 'flex-1 min-h-[300px]' : ''
+                    }`}
+                  >
+                    <input
+                      type="text"
+                      maxLength={48}
+                      value={composeTitle}
+                      onChange={(e) => setComposeTitle(e.target.value)}
+                      placeholder="タイトルを入力..."
+                      className={`w-full bg-transparent font-bold text-[#111111] placeholder:text-[#A1A1AA] focus:outline-none shrink-0 ${
+                        composeSheet.isFullscreen ? 'px-5 py-4 text-[17px]' : 'px-4 py-3.5 text-[15px]'
+                      }`}
+                    />
+                    <textarea
+                      rows={composeSheet.isFullscreen ? 12 : 5}
+                      value={composeBody}
+                      onChange={(e) => setComposeBody(e.target.value)}
+                      placeholder={`${composeBoard}への質問・落とし物・募集内容を入力...`}
+                      className={`w-full bg-transparent text-[#111111] placeholder:text-[#A1A1AA] leading-[1.75] focus:outline-none resize-none ${
+                        composeSheet.isFullscreen ? 'flex-1 min-h-[240px] px-5 py-4 text-[15px]' : 'px-4 py-3.5 text-[13.5px]'
+                      }`}
+                    />
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (!composeTitle.trim() || !composeBody.trim()) {
+                        props.onToast('タイトルと本文を入力してください');
+                        return;
+                      }
+                      props.onCreatePost(
+                        composeBoard,
+                        composeAnon,
+                        composeTitle.trim(),
+                        composeBody.trim(),
+                        composeBoard === 'フリマ・譲ります' ? composeFleaSpot : undefined
+                      );
+                      setComposeTitle('');
+                      setComposeBody('');
+                      if (typeof window !== 'undefined') window.localStorage.removeItem(draftKey);
+                      setShowCompose(false);
+                    }}
+                    className="mt-auto shrink-0 w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(17,17,17,0.12)] smooth-tap"
+                  >
+                    投稿する
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -2072,3 +2003,5 @@ export function HomeBoardChapter(props: HomeBoardChapterProps) {
     </div>
   );
 }
+
+export const HomeBoardChapter = memoWithStableCallbacks(HomeBoardChapterInner);

@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import Image from 'next/image';
 import { COURSE_CATEGORIES, pickDistinctDayColor } from '@/data/constants';
 import { INITIAL_COURSE_CATALOG, type CourseCatalogItem } from '@/data/courseCatalog';
+import { getSupportedUniversity } from '@/data/universities';
+import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import {
   buildSampleTimetableImageDataUrl,
   SAMPLE_TIMETABLE_IMAGE_SIZE,
@@ -17,6 +19,7 @@ import {
   type TimetableVisionPerf,
 } from '@/lib/timetableParser';
 import {
+  filterCatalogByCampus,
   loadPrioritizedCatalogForUniversity,
   matchExtractedSlotsToCatalog,
   type ExtractedTimetableSlot,
@@ -25,6 +28,7 @@ import {
   type TimetableMatchPerf,
 } from '@/lib/timetableMatcher';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
+import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { ModalPortal } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import type {
@@ -57,6 +61,9 @@ function getCurrentTranslateY(el: HTMLElement): number {
 
 interface TimetableImportModalProps {
   uni?: UniversityName;
+  faculty?: string;
+  year?: string;
+  preferredCampus?: string;
   userEmail?: string;
   activePlan: PlanCode;
   byokAiProvider?: ByokAiProvider;
@@ -96,6 +103,9 @@ function draftsToExtractedSlots(drafts: ParsedCourseDraft[]): ExtractedTimetable
 
 export function TimetableImportModal({
   uni = '立命館大学',
+  faculty,
+  year,
+  preferredCampus,
   userEmail,
   activePlan,
   byokAiProvider = 'gemini',
@@ -176,6 +186,16 @@ export function TimetableImportModal({
   const [applyError, setApplyError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dotFrameIdx, setDotFrameIdx] = useState(0);
+
+  const uniMeta = useMemo(() => getSupportedUniversity(uni), [uni]);
+  const hasMultipleCampuses = (uniMeta?.campuses.length ?? 0) > 1;
+  const resolvedCampus = useMemo(() => {
+    const raw = (preferredCampus || resolveCampusForFaculty(uni, faculty, undefined, year)).trim();
+    return raw && raw !== 'メイン' ? raw : '';
+  }, [preferredCampus, uni, faculty, year]);
+  const [campusFilterOnly, setCampusFilterOnly] = useState(true);
+  const activeCampusFilter = campusFilterOnly && resolvedCampus ? resolvedCampus : null;
+  const lastDraftsRef = useRef<{ drafts: ParsedCourseDraft[]; note: string } | null>(null);
 
   useEffect(() => {
     if (!busy) {
@@ -669,6 +689,29 @@ export function TimetableImportModal({
     return p;
   };
 
+  const handleToggleCampusFilter = () => {
+    void hapticLight();
+    const nextEnabled = !campusFilterOnly;
+    setCampusFilterOnly(nextEnabled);
+    const nextPreferredCampus = nextEnabled && resolvedCampus ? resolvedCampus : null;
+    if (lastDraftsRef.current && lastDraftsRef.current.drafts.length > 0) {
+      const cat = activeCatalogIndexRef.current ?? activeUniCatalog;
+      const rematched = matchExtractedSlotsToCatalog(
+        draftsToExtractedSlots(lastDraftsRef.current.drafts),
+        cat,
+        undefined,
+        { preferredCampus: nextPreferredCampus }
+      );
+      setReviewItems(rematched);
+      setCandidateReviewOpen(
+        rematched.some((item) => item.status === 'needs_confirmation' && item.candidates.length > 0)
+      );
+      setExpandedAltId(null);
+      setEditingItemId(null);
+      setSearchingItemId(null);
+    }
+  };
+
   const runMatchingPipeline = async (
     drafts: ParsedCourseDraft[],
     sourceNote: string,
@@ -678,6 +721,7 @@ export function TimetableImportModal({
       preloadedCatalog?: Awaited<ReturnType<typeof loadPrioritizedCatalogForUniversity>>;
     }
   ) => {
+    lastDraftsRef.current = { drafts, note: sourceNote };
     if (drafts.length === 0) {
       setReviewItems([]);
       setStatusNote(sourceNote);
@@ -714,7 +758,12 @@ export function TimetableImportModal({
     );
 
     const matchPerf: TimetableMatchPerf = { prep_ms: 0, match_ms: 0, catalog_count: catalog.length, slot_count: drafts.length };
-    const matched = matchExtractedSlotsToCatalog(draftsToExtractedSlots(drafts), catIndex, matchPerf);
+    const matched = matchExtractedSlotsToCatalog(
+      draftsToExtractedSlots(drafts),
+      catIndex,
+      matchPerf,
+      { preferredCampus: activeCampusFilter }
+    );
     const uiRenderStart = performance.now();
     setReviewItems(matched);
     setCandidateReviewOpen(matched.some((item) => item.status === 'needs_confirmation' && item.candidates.length > 0));
@@ -902,7 +951,8 @@ export function TimetableImportModal({
   const inlineSearchResults = useMemo(() => {
     const q = inlineSearchQuery.trim().toLowerCase();
     if (!searchingItemId) return [];
-    const pool = activeUniCatalog.length > 0 ? activeUniCatalog : courseCatalog;
+    const rawPool = activeUniCatalog.length > 0 ? activeUniCatalog : courseCatalog;
+    const pool = filterCatalogByCampus(rawPool, activeCampusFilter);
     if (!q) return pool.slice(0, 6);
     return pool
       .filter(
@@ -912,7 +962,7 @@ export function TimetableImportModal({
           c.courseCode.toLowerCase().includes(q)
       )
       .slice(0, 6);
-  }, [searchingItemId, inlineSearchQuery, activeUniCatalog, courseCatalog]);
+  }, [searchingItemId, inlineSearchQuery, activeUniCatalog, courseCatalog, activeCampusFilter]);
 
   const handleConfirmReplaceTimetable = async () => {
     const active = reviewItems.filter((it) => it.included && it.editedName.trim());
@@ -1019,34 +1069,56 @@ export function TimetableImportModal({
                   <span className="w-10 h-1 bg-[#D4D4D8] rounded-full block" />
                 </button>
               </div>
-              <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#E4E4E7]">
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-black/[0.06]">
                 <div>
-                  <h3 className="text-[15.5px] font-bold text-[#111111]">
+                  <h3 className="text-[16.5px] font-bold tracking-tight text-[#111111]">
                     時間割 自動取り込み（Plan {activePlan}）
                   </h3>
-                  <p className="text-[11px] text-[#71717A] mt-0.5">
-                    {uni} · スクショ・PDFから一括解析して公式シラバスと連携します
+                  <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                    {uni} · スクショ・PDFを一括解析しシラバス連携
                   </p>
+                  {resolvedCampus && (
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          campusFilterOnly
+                            ? 'bg-[#111111] text-[#FFFFFF]'
+                            : 'bg-[#F4F4F5] text-[#52525B]'
+                        }`}
+                      >
+                        <span>{campusFilterOnly ? `${resolvedCampus}キャンパス限定` : '全キャンパス表示中'}</span>
+                      </span>
+                      {hasMultipleCampuses && (
+                        <button
+                          type="button"
+                          onClick={handleToggleCampusFilter}
+                          className="text-[10.5px] font-semibold text-[#52525B] underline hover:text-[#111111]"
+                        >
+                          {campusFilterOnly ? '他キャンパスも含める' : `${resolvedCampus}のみに戻す`}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+                  className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center shrink-0 smooth-tap"
                   aria-label="閉じる"
                 >
-                  ✕
+                  <AppIcon name="close" className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            <div className={tutorialActive ? "hidden" : "flex gap-1.5 mt-3 shrink-0"}>
+            <div className={tutorialActive ? "hidden" : "grid grid-cols-2 gap-1 p-1 rounded-[15px] bg-[#F4F4F5] mt-3 shrink-0"}>
               <button
                 type="button"
                 onClick={() => setTab('file')}
-                className={`flex-1 py-2 rounded-2xl text-[11.5px] font-bold border smooth-tap inline-flex items-center justify-center gap-1.5 ${
+                className={`py-2 px-2 rounded-[11px] text-[12px] font-bold smooth-tap inline-flex items-center justify-center gap-1.5 transition ${
                   tab === 'file'
-                    ? 'bg-[#111111] text-[#FFFFFF] border-[#111111]'
-                    : 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7]'
+                    ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-[#71717A] hover:text-[#111111]'
                 }`}
               >
                 <AppIcon name="camera" className="w-3.5 h-3.5" />
@@ -1055,10 +1127,10 @@ export function TimetableImportModal({
               <button
                 type="button"
                 onClick={() => setTab('text')}
-                className={`flex-1 py-2 rounded-2xl text-[11.5px] font-bold border smooth-tap inline-flex items-center justify-center gap-1.5 ${
+                className={`py-2 px-2 rounded-[11px] text-[12px] font-bold smooth-tap inline-flex items-center justify-center gap-1.5 transition ${
                   tab === 'text'
-                    ? 'bg-[#111111] text-[#FFFFFF] border-[#111111]'
-                    : 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7]'
+                    ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-[#71717A] hover:text-[#111111]'
                 }`}
               >
                 <AppIcon name="note" className="w-3.5 h-3.5" />
@@ -1072,19 +1144,27 @@ export function TimetableImportModal({
             >
               {tab === 'file' ? (
                 <div className="space-y-2.5">
-                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "block"} p-4 rounded-2xl border border-dashed border-[#18181B]/30 bg-[#FAFAFA] hover:border-[#111111] cursor-pointer text-center space-y-1.5 ${busy ? 'pointer-events-none opacity-85' : ''}`}>
-                    <div className="text-[12.5px] font-bold text-[#111111]">
+                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "flex flex-col items-center"} p-5 rounded-[22px] bg-[#FAF9F6] ring-1 ring-black/[0.06] hover:bg-[#F4F4F5] cursor-pointer text-center gap-2 transition ${busy ? 'pointer-events-none opacity-85' : ''}`}>
+                    <div className="w-9 h-9 rounded-full bg-[#FFFFFF] shadow-xs flex items-center justify-center text-[#111111]">
+                      <AppIcon name="camera" className="w-4 h-4" />
+                    </div>
+                    <div className="text-[13px] font-bold text-[#111111]">
                       {busy ? (
-                        <span className="inline-flex items-center justify-center">
-                          <span>AI解析・シラバス照合中</span>
-                          <span aria-hidden="true" className="inline-block w-[1.2em] text-left font-mono">{busyDots}</span>
+                        <span className="inline-flex items-center justify-center whitespace-nowrap max-w-full">
+                          <span className="whitespace-nowrap">AI解析・シラバス照合中</span>
+                          <span
+                            aria-hidden="true"
+                            className="inline-block w-[3ch] shrink-0 whitespace-nowrap text-left font-mono"
+                          >
+                            {busyDots}
+                          </span>
                         </span>
                       ) : (
                         '時間割スクショ・登録画面PDFを選択'
                       )}
                     </div>
                     <div className="text-[10.5px] text-[#71717A]">
-                      JPG / PNG / PDF対応 · EXIF自動補正・最大1600px最適化 · 端末外に公開保存されません
+                      JPG / PNG / PDF対応 · EXIF自動補正・端末外に公開保存されません
                     </div>
                     <input
                       type="file"
@@ -1130,11 +1210,16 @@ export function TimetableImportModal({
                       {statusNote && <p role="status" className="text-sm">{statusNote}</p>}
                       <div className="flex items-center justify-end gap-3">
                         <button type="button" data-tutorial-sample-back disabled={busy} onClick={() => setSamplePreviewOpen(false)} className="min-h-11 px-3 text-sm">閉じる</button>
-                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-h-11 rounded-full bg-[#111111] px-5 text-sm font-bold text-white inline-flex items-center justify-center">
+                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-h-11 rounded-full bg-[#111111] px-5 text-sm font-bold text-white inline-flex items-center justify-center whitespace-nowrap">
                           {busy ? (
                             <>
-                              <span>読み取り中</span>
-                              <span aria-hidden="true" className="inline-block w-[1.2em] text-left font-mono">{busyDots}</span>
+                              <span className="whitespace-nowrap">読み取り中</span>
+                              <span
+                                aria-hidden="true"
+                                className="inline-block w-[3ch] shrink-0 whitespace-nowrap text-left font-mono"
+                              >
+                                {busyDots}
+                              </span>
                             </>
                           ) : (
                             '読み取る'
@@ -1376,7 +1461,7 @@ export function TimetableImportModal({
                                           picked ? 'text-[#E4E4E7]' : 'text-[#71717A]'
                                         }`}
                                       >
-                                        担当: {cand.course.professor} · {cand.course.campus} · {cand.course.room} · {cand.course.credits}単位 ({cand.course.courseCode})
+                                        担当: {cand.course.professor} · {cand.course.campus} · {cleanRoomLabel(cand.course.room) || '未定'} · {cand.course.credits}単位 ({cand.course.courseCode})
                                       </div>
                                     </div>
                                     <span
@@ -1442,7 +1527,7 @@ export function TimetableImportModal({
                                       {cand.title}
                                     </div>
                                     <div className="text-[9.5px] text-[#71717A] truncate">
-                                      {cand.professor} · {DAY_LABELS_WITH_SAT[cand.day] ?? '月'}{cand.period}限 · {cand.room} · {cand.credits}単位 ({cand.courseCode})
+                                      {cand.professor} · {DAY_LABELS_WITH_SAT[cand.day] ?? '月'}{cand.period}限 · {cleanRoomLabel(cand.room) || '未定'} · {cand.credits}単位 ({cand.courseCode})
                                     </div>
                                   </button>
                                 ))}

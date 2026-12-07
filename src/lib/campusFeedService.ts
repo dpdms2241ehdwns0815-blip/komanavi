@@ -193,6 +193,11 @@ export async function addLiveCampusFeedComment(postId: string, body: string): Pr
   );
   if (error) throw error;
   if (!data) throw new Error('FEED_COMMENT_FAILED');
+  void dispatchSocialPushEvent({
+    eventType: 'feed_comment',
+    postId,
+    previewText: body.trim(),
+  });
   return mapRemoteFeedComment(data as FeedCommentRow);
 }
 

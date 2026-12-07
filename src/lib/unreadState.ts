@@ -3,6 +3,7 @@
  * monotonic read watermarks, clock-skew tolerance, and REST/Realtime race reconciliation.
  */
 
+import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import type { AppNotificationItem, DmThread, FriendNote, KomaProfile, KomaThread } from '@/types/komanavi';
 
 export interface RoomReadWatermark {
@@ -24,7 +25,7 @@ export interface DmThreadPrefs {
 
 export interface ThreadLikeMessage {
   id?: string;
-  from: 'me' | 'them';
+  from: 'me' | 'them' | 'system';
   text?: string;
   time?: string;
   createdAtIso?: string;
@@ -171,7 +172,7 @@ export function parseMessageCreatedAtMs(msg?: { createdAtIso?: string; time?: st
 export function buildLastMsgSignature(messages: ThreadLikeMessage[]): {
   count: number;
   lastKey: string;
-  lastFrom: 'me' | 'them' | null;
+  lastFrom: 'me' | 'them' | 'system' | null;
   latestIncomingMs: number | null;
   latestAnyMs: number | null;
 } {
@@ -206,13 +207,13 @@ export function buildLastMsgSignature(messages: ThreadLikeMessage[]): {
  * Evaluates a single message's unread state given sender ownership, server creation timestamp, and room read watermark.
  */
 export function isMessageUnreadForUser(params: {
-  from: 'me' | 'them';
+  from: 'me' | 'them' | 'system';
   senderId?: string | null;
   currentUserId?: string | null;
   createdAtMs: number;
   lastReadAtMs: number;
 }): boolean {
-  if (params.from === 'me') return false;
+  if (params.from === 'me' || params.from === 'system') return false;
   if (params.senderId && params.currentUserId && params.senderId === params.currentUserId) return false;
   return params.createdAtMs > params.lastReadAtMs;
 }
@@ -276,8 +277,8 @@ export function reconcileThreadReadState<T extends ThreadLike & { profileId?: st
     }
 
     const sig = buildLastMsgSignature(t.messages);
-    // Latest message sent by self can NEVER resurrect an unread badge
-    if (sig.lastFrom === 'me') {
+    // Latest message sent by self or system notice can NEVER resurrect an unread badge
+    if (sig.lastFrom === 'me' || sig.lastFrom === 'system') {
       result.push(t.unread ? { ...t, unread: false } : t);
       continue;
     }
@@ -331,51 +332,35 @@ export function loadDmThreadPrefs(userId?: string | null): DmThreadPrefs {
   if (typeof window === 'undefined') return { pinned: [], muted: [], deleted: [] };
   const scope = (userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
   const key = `komanavi_dm_prefs_v1_${scope}`;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return { pinned: [], muted: [], deleted: [] };
-    const parsed = JSON.parse(raw) as Partial<DmThreadPrefs>;
-    return {
-      pinned: Array.isArray(parsed.pinned) ? parsed.pinned : [],
-      muted: Array.isArray(parsed.muted) ? parsed.muted : [],
-      deleted: Array.isArray(parsed.deleted) ? parsed.deleted : [],
-    };
-  } catch {
-    return { pinned: [], muted: [], deleted: [] };
-  }
+  const parsed = readCachedJson<Partial<DmThreadPrefs>>(key, {});
+  return {
+    pinned: Array.isArray(parsed?.pinned) ? parsed.pinned : [],
+    muted: Array.isArray(parsed?.muted) ? parsed.muted : [],
+    deleted: Array.isArray(parsed?.deleted) ? parsed.deleted : [],
+  };
 }
 
 export function saveDmThreadPrefs(userId: string | null | undefined, prefs: DmThreadPrefs): void {
   if (typeof window === 'undefined') return;
   const scope = (userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
   const key = `komanavi_dm_prefs_v1_${scope}`;
+  writeCachedJson(key, prefs);
   try {
-    window.localStorage.setItem(key, JSON.stringify(prefs));
     window.dispatchEvent(new CustomEvent('komanavi-dm-prefs-changed', { detail: { scope, prefs } }));
   } catch {
-    // ignore storage quota errors
+    // ignore event dispatch errors
   }
 }
 
 export function loadRoomReadWatermarks(storageKey: string): Record<string, RoomReadWatermark> {
   if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, RoomReadWatermark>) : {};
-  } catch {
-    return {};
-  }
+  const parsed = readCachedJson<unknown>(storageKey, {});
+  return parsed && typeof parsed === 'object' ? (parsed as Record<string, RoomReadWatermark>) : {};
 }
 
 export function saveRoomReadWatermarks(storageKey: string, map: Record<string, RoomReadWatermark>): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(storageKey, JSON.stringify(map));
-  } catch {
-    // ignore storage quota errors
-  }
+  writeCachedJson(storageKey, map, { debounceMs: 250 });
 }
 
 /**

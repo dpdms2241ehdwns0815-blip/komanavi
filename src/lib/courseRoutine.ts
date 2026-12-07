@@ -1,4 +1,5 @@
 import { getCurrentSemester } from '@/config/appMode';
+import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import type { PlanCode, TimetableCourse } from '@/types/komanavi';
 
 export type AttendanceStatus = 'safe' | 'warning' | 'danger';
@@ -134,6 +135,43 @@ export function evaluateAttendanceState(
     status,
     badgeText,
     progressRatio,
+  };
+}
+
+export interface AttendanceRiskTransition {
+  shouldAlert: boolean;
+  severity: 'warning' | 'danger' | null;
+  sourceRef: string;
+}
+
+function attendanceStatusRank(status: AttendanceStatus): number {
+  if (status === 'danger') return 2;
+  if (status === 'warning') return 1;
+  return 0;
+}
+
+/**
+ * Checks whether an attendance update entered or worsened a warning/danger threshold.
+ * Fires once per threshold crossing or added absence in warning/danger state; ignores improvements.
+ */
+export function shouldTriggerAttendanceRiskAlert(
+  courseKey: string,
+  prevEval: AttendanceEvaluation,
+  nextEval: AttendanceEvaluation
+): AttendanceRiskTransition {
+  if (nextEval.status === 'safe') {
+    return { shouldAlert: false, severity: null, sourceRef: '' };
+  }
+  const worsened =
+    attendanceStatusRank(nextEval.status) > attendanceStatusRank(prevEval.status) ||
+    nextEval.effectiveAbsences > prevEval.effectiveAbsences;
+  if (!worsened) {
+    return { shouldAlert: false, severity: null, sourceRef: '' };
+  }
+  return {
+    shouldAlert: true,
+    severity: nextEval.status,
+    sourceRef: `attendance_risk_${courseKey}_${nextEval.status}_${nextEval.effectiveAbsences}`,
   };
 }
 
@@ -340,7 +378,9 @@ export function loadCourseRoutineStore(userId?: string | null, semester = getCur
   if (typeof window === 'undefined') return createEmptyCourseRoutineStore();
   try {
     const key = buildCourseRoutineStorageKey(userId, semester);
-    return parseCourseRoutineStore(window.localStorage.getItem(key));
+    const cached = readCachedJson<CourseRoutineStore | null>(key, null);
+    if (!cached) return createEmptyCourseRoutineStore();
+    return parseCourseRoutineStore(JSON.stringify(cached));
   } catch {
     return createEmptyCourseRoutineStore();
   }
@@ -352,10 +392,6 @@ export function saveCourseRoutineStore(
   semester = getCurrentSemester()
 ): void {
   if (typeof window === 'undefined') return;
-  try {
-    const key = buildCourseRoutineStorageKey(userId, semester);
-    window.localStorage.setItem(key, serializeCourseRoutineStore(store));
-  } catch {
-    // Ignore storage quota errors
-  }
+  const key = buildCourseRoutineStorageKey(userId, semester);
+  writeCachedJson(key, store, { debounceMs: 250 });
 }

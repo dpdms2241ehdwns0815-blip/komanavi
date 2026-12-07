@@ -1,12 +1,18 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { UNIVERSAL_STATUS_NOTE_PRESETS } from '@/data/constants';
 import { AppIcon } from '@/components/AppIcon';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
-import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichChatThreadView';
+import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
+
+const RichChatThreadView = dynamic(
+  () => import('@/components/RichChatThreadView').then((m) => m.RichChatThreadView),
+  { ssr: false }
+);
 import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -22,10 +28,13 @@ import {
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { getCircleBadgeClass } from '@/lib/campusGroups';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
+import { useProgressiveList } from '@/hooks/useProgressiveList';
+import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import type {
   ChatMessage,
   CircleBadgeConfig,
   DmThread,
+  DmThreadMember,
   FriendNote,
   KomaProfile,
   MsgFilter,
@@ -58,14 +67,18 @@ interface MessagesChapterProps {
   onOpenThread: (id: string | null) => void;
   onMarkThreadRead?: (id: string) => void;
   onDeleteThread?: (id: string) => void;
+  onLeaveThread?: (id: string) => void;
   onRenameThread?: (id: string, nextName: string) => void;
   onInviteToThread?: (id: string, members: Array<{ id: string; name: string; sub: string; doodleIdx: number }>) => void;
+  onToggleThreadMemberManager?: (id: string, memberId: string) => void;
+  onKickThreadMember?: (id: string, memberId: string) => void;
   onCreateThread?: (payload: {
     category: '友だち' | 'サークル';
     name: string;
     sub?: string;
     doodleIdx?: number;
     circleBadge?: CircleBadgeConfig | null;
+    members?: DmThreadMember[];
     initialMessage?: string;
     initialExtra?: Partial<ChatMessage>;
   }) => void;
@@ -198,7 +211,7 @@ function AvatarWithCountdownRing({
   );
 }
 
-export function MessagesChapter(props: MessagesChapterProps) {
+function MessagesChapterInner(props: MessagesChapterProps) {
   const [filter, setFilter] = useState<MsgFilter>('すべて');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [threadPrefs, setThreadPrefs] = useState<DmThreadPrefs>(() => loadDmThreadPrefs(props.userId));
@@ -249,6 +262,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
     name: string;
     sub: string;
     doodleIdx: number;
+    members?: DmThreadMember[];
   } | null>(null);
 
   const editNoteSheet = useExpandableSheet({ onClose: () => setEditingNote(false) });
@@ -315,6 +329,16 @@ export function MessagesChapter(props: MessagesChapterProps) {
     ),
     threadPrefs.pinned
   );
+  const {
+    visibleItems: renderedThreads,
+    hasMore: hasMoreThreads,
+    sentinelRef: threadsSentinelRef,
+  } = useProgressiveList(filtered, {
+    initialCount: 30,
+    step: 25,
+    direction: 'forward',
+    resetKey: `${filter}::${unreadOnly ? '1' : '0'}`,
+  });
   const unreadCount = props.dmThreads.filter(
     (t) => t.unread && !threadPrefs.muted.includes(t.id) && (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id))
   ).length;
@@ -518,7 +542,8 @@ export function MessagesChapter(props: MessagesChapterProps) {
             />
           </div>
         ) : (
-        filtered.map((th, idx) => {
+        <>
+        {renderedThreads.map((th, idx) => {
           const lastMsg = th.messages[th.messages.length - 1];
           const isUniOfficial = th.category === '公式・通知';
           const verified = isThreadVerified(th);
@@ -636,7 +661,9 @@ export function MessagesChapter(props: MessagesChapterProps) {
               </div>
             </div>
           );
-        })
+        })}
+        {hasMoreThreads && <div ref={threadsSentinelRef} className="h-6" aria-hidden="true" />}
+        </>
         )}
       </div>
       </div>
@@ -664,35 +691,46 @@ export function MessagesChapter(props: MessagesChapterProps) {
                   </button>
                 </div>
               </div>
-              <div ref={editNoteSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
-                <input
-                  type="text"
-                  maxLength={20}
-                  value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                  placeholder="今の気分や居場所をひとこと · 20文字以内"
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                />
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {UNIVERSAL_STATUS_NOTE_PRESETS.map((pr) => (
-                    <button
-                      key={pr}
-                      type="button"
-                      onClick={() => setNoteDraft(pr)}
-                      className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-medium text-[#111111] hover:border-[#111111] smooth-tap"
-                    >
-                      {pr}
-                    </button>
-                  ))}
+              <div
+                ref={editNoteSheet.scrollRef}
+                className={`flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col gap-4 ${
+                  editNoteSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : ''
+                }`}
+              >
+                <div className={editNoteSheet.isFullscreen ? 'space-y-4 pt-2' : 'space-y-3'}>
+                  <input
+                    type="text"
+                    maxLength={20}
+                    value={noteDraft}
+                    onChange={(e) => setNoteDraft(e.target.value)}
+                    placeholder="今の気分や居場所をひとこと · 20文字以内"
+                    className={`w-full bg-[#FAF9F6] rounded-[18px] px-4 font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] transition ${
+                      editNoteSheet.isFullscreen ? 'py-4 text-[16px]' : 'py-3 text-[13.5px]'
+                    }`}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {UNIVERSAL_STATUS_NOTE_PRESETS.map((pr) => (
+                      <button
+                        key={pr}
+                        type="button"
+                        onClick={() => setNoteDraft(pr)}
+                        className={`rounded-full bg-[#FAF9F6] text-[#111111] font-medium hover:bg-[#F4F4F5] smooth-tap ${
+                          editNoteSheet.isFullscreen ? 'px-3.5 py-2 text-[13px]' : 'px-3 py-1.5 text-[11.5px]'
+                        }`}
+                      >
+                        {pr}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="mt-4 flex items-center gap-2">
+                <div className="mt-auto pt-2 flex items-center gap-2 shrink-0">
                   {props.myNote && (
                     <button
                       onClick={() => {
                         props.onUpdateMyNote('');
                         setEditingNote(false);
                       }}
-                      className="px-4 py-3 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#71717A] smooth-tap"
+                      className="px-4 h-[50px] rounded-[16px] bg-[#F4F4F5] text-[13px] font-semibold text-[#71717A] smooth-tap"
                     >
                       削除
                     </button>
@@ -702,7 +740,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                       props.onUpdateMyNote(noteDraft.trim());
                       setEditingNote(false);
                     }}
-                    className="flex-1 py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+                    className="flex-1 h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(17,17,17,0.12)] smooth-tap"
                   >
                     メモをシェアする
                   </button>
@@ -716,6 +754,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
       {/* Fullscreen DM Thread Modal (Real Thread OR Unsaved Draft Thread) */}
       {(activeThread || draftThread) && (() => {
         const isDraft = !activeThread && Boolean(draftThread);
+        const myNick = (props.myName || 'あなた').trim();
         const currentView = activeThread
           ? {
               id: activeThread.id,
@@ -724,6 +763,8 @@ export function MessagesChapter(props: MessagesChapterProps) {
               sub: activeThread.sub,
               doodleIdx: activeThread.doodleIdx,
               officialVerified: isThreadVerified(activeThread),
+              members: activeThread.members,
+              managerNames: activeThread.managerNames,
               messages: activeThread.messages,
             }
           : {
@@ -733,8 +774,54 @@ export function MessagesChapter(props: MessagesChapterProps) {
               sub: draftThread!.sub,
               doodleIdx: draftThread!.doodleIdx,
               officialVerified: false,
+              members: draftThread!.members,
+              managerNames: draftThread!.category === 'サークル' ? [myNick] : undefined,
               messages: [] as ChatMessage[],
             };
+
+        const isGroupRoom = currentView.category === 'サークル';
+        const resolvedMembers: DmThreadMember[] = (() => {
+          if (!isGroupRoom) return [];
+          if (currentView.members && currentView.members.length > 0) return currentView.members;
+          if (currentView.id === 'dm8') {
+            return [
+              { id: 'dm8_host', name: 'サークル代表', sub: 'マネージャー', doodleIdx: 12, role: 'manager' },
+              {
+                id: 'self',
+                name: myNick,
+                sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '在学生',
+                doodleIdx: props.myDoodleIdx,
+                role: 'member',
+              },
+            ];
+          }
+          const rawNames = currentView.sub.startsWith('メンバー:')
+            ? currentView.sub.replace(/^メンバー:\s*/, '').split('・').map((s) => s.trim()).filter(Boolean)
+            : [];
+          const mgrSet = new Set(currentView.managerNames ?? []);
+          const baseList: DmThreadMember[] = rawNames.map((nm, idx) => ({
+            id: `mem_${idx}_${nm}`,
+            name: nm,
+            sub: mgrSet.has(nm) ? 'マネージャー' : 'メンバー',
+            doodleIdx: (nm.length * 5 + idx) % 35,
+            role: mgrSet.has(nm) ? 'manager' : 'member',
+          }));
+          if (!baseList.some((m) => m.name === myNick)) {
+            baseList.unshift({
+              id: 'self',
+              name: myNick,
+              sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '在学生',
+              doodleIdx: props.myDoodleIdx,
+              role: mgrSet.has(myNick) ? 'manager' : 'member',
+            });
+          }
+          return baseList;
+        })();
+
+        const isRoomManager = isGroupRoom
+          ? resolvedMembers.some((m) => m.role === 'manager' && m.name === myNick) ||
+            Boolean(currentView.managerNames?.includes(myNick))
+          : true;
 
         return (
           <ModalPortal>
@@ -777,7 +864,11 @@ export function MessagesChapter(props: MessagesChapterProps) {
                       ? () => setPartnerProfileOpen(true)
                       : undefined
                   }
-                  canRename={currentView.category !== '公式・通知'}
+                  isGroupRoom={isGroupRoom}
+                  isRoomManager={isRoomManager}
+                  myMemberName={myNick}
+                  members={resolvedMembers}
+                  canRename={currentView.category !== '公式・通知' && (!isGroupRoom || isRoomManager)}
                   onRenameThread={(nextName) => {
                     if (isDraft && draftThread) {
                       setDraftThread({ ...draftThread, category: 'サークル', name: nextName });
@@ -791,9 +882,12 @@ export function MessagesChapter(props: MessagesChapterProps) {
                   isPinned={activeThread ? threadPrefs.pinned.includes(activeThread.id) : false}
                   onTogglePin={activeThread ? () => togglePinThread(activeThread.id) : undefined}
                   inviteCandidates={
-                    currentView.category !== '公式・通知'
+                    currentView.category !== '公式・通知' && (!isGroupRoom || isRoomManager)
                       ? allInviteCandidates.filter(
-                          (c) => !currentView.name.includes(c.name) && !currentView.sub.includes(c.name)
+                          (c) =>
+                            !currentView.name.includes(c.name) &&
+                            !currentView.sub.includes(c.name) &&
+                            !resolvedMembers.some((m) => m.name === c.name)
                         )
                       : []
                   }
@@ -801,15 +895,63 @@ export function MessagesChapter(props: MessagesChapterProps) {
                     if (friends.length === 0) return;
                     const names = friends.map((f) => f.name).join('・');
                     if (isDraft && draftThread) {
+                      const baseMembers: DmThreadMember[] =
+                        draftThread.members && draftThread.members.length > 0
+                          ? draftThread.members
+                          : [
+                              {
+                                id: 'self',
+                                name: myNick,
+                                sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '管理者',
+                                doodleIdx: props.myDoodleIdx,
+                                role: 'manager',
+                              },
+                              {
+                                id: 'draft_partner',
+                                name: draftThread.name,
+                                sub: draftThread.sub || '友だち',
+                                doodleIdx: draftThread.doodleIdx,
+                                role: 'member',
+                              },
+                            ];
+                      const nextMembers: DmThreadMember[] = [
+                        ...baseMembers,
+                        ...friends.map((f) => ({ ...f, role: 'member' as const })),
+                      ];
                       setDraftThread({
                         ...draftThread,
                         category: 'サークル',
                         name: draftThread.category === '友だち' ? `${draftThread.name}・${names}` : draftThread.name,
-                        sub: `メンバー: ${names}`,
+                        sub: `メンバー: ${nextMembers.map((m) => m.name).join('・')}`,
+                        members: nextMembers,
                       });
                       props.onToast?.(`${friends.length}名をトークに追加しました`);
                     } else if (activeThread) {
                       props.onInviteToThread?.(activeThread.id, friends);
+                    }
+                  }}
+                  onToggleMemberManager={(memberId) => {
+                    if (isDraft && draftThread?.members) {
+                      const nextMembers: DmThreadMember[] = draftThread.members.map((m) =>
+                        m.id === memberId
+                          ? { ...m, role: m.role === 'manager' ? 'member' : 'manager' }
+                          : m
+                      );
+                      setDraftThread({ ...draftThread, members: nextMembers });
+                    } else if (activeThread) {
+                      props.onToggleThreadMemberManager?.(activeThread.id, memberId);
+                    }
+                  }}
+                  onKickMember={(memberId) => {
+                    if (isDraft && draftThread?.members) {
+                      const nextMembers = draftThread.members.filter((m) => m.id !== memberId);
+                      setDraftThread({
+                        ...draftThread,
+                        members: nextMembers,
+                        sub: `メンバー: ${nextMembers.map((m) => m.name).join('・')}`,
+                      });
+                    } else if (activeThread) {
+                      props.onKickThreadMember?.(activeThread.id, memberId);
                     }
                   }}
                   onJumpToMap={() => {
@@ -817,6 +959,22 @@ export function MessagesChapter(props: MessagesChapterProps) {
                     props.onOpenThread(null);
                     props.onJumpToMap();
                   }}
+                  onLeaveThread={
+                    isDraft
+                      ? () => {
+                          setDraftThread(null);
+                          props.onToast?.('トークから退出しました');
+                        }
+                      : activeThread && activeThread.category !== '公式・通知'
+                        ? () => {
+                            if (props.onLeaveThread) {
+                              props.onLeaveThread(activeThread.id);
+                            } else {
+                              props.onDeleteThread?.(activeThread.id);
+                            }
+                          }
+                        : undefined
+                  }
                   onDeleteThread={
                     activeThread && activeThread.category !== '公式・通知'
                       ? () => props.onDeleteThread?.(activeThread.id)
@@ -888,6 +1046,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
                         name: draftThread.name,
                         sub: draftThread.sub,
                         doodleIdx: draftThread.doodleIdx,
+                        members: draftThread.members,
                         initialMessage: sendText,
                         initialExtra: extraPayload,
                       });
@@ -1129,11 +1288,20 @@ export function MessagesChapter(props: MessagesChapterProps) {
                   </button>
                 </div>
               </div>
-              <div ref={viewNoteSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
-                <div className="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[13.5px] font-semibold text-[#111111] text-center">
+              <div
+                ref={viewNoteSheet.scrollRef}
+                className={`flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col gap-4 ${
+                  viewNoteSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : ''
+                }`}
+              >
+                <div
+                  className={`rounded-2xl bg-[#FAF9F6] font-semibold text-[#111111] text-center flex items-center justify-center ${
+                    viewNoteSheet.isFullscreen ? 'flex-1 p-6 text-[18px] leading-relaxed' : 'p-4 text-[13.5px]'
+                  }`}
+                >
                   “{viewingNote.text}”
                 </div>
-                <div className="mt-3.5 flex items-center gap-2">
+                <div className="mt-auto flex items-center gap-2 shrink-0">
                   <input
                     type="text"
                     value={noteReply}
@@ -1147,7 +1315,9 @@ export function MessagesChapter(props: MessagesChapterProps) {
                       }
                     }}
                     placeholder={`${viewingNote.name}にメモへ返信...`}
-                    className="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                    className={`flex-1 bg-[#F4F4F5] rounded-full px-4 focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] ${
+                      viewNoteSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[12.5px]'
+                    }`}
                   />
                   <button
                     onClick={() => {
@@ -1158,7 +1328,9 @@ export function MessagesChapter(props: MessagesChapterProps) {
                       setViewingNote(null);
                       props.onOpenThread(tid);
                     }}
-                    className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
+                    className={`px-4 rounded-full bg-[#111111] text-[#FFFFFF] font-bold shrink-0 smooth-tap ${
+                      viewNoteSheet.isFullscreen ? 'py-3 text-[13px]' : 'py-2.5 text-[11.5px]'
+                    }`}
                   >
                     {noteReply.trim() ? '返信' : 'DM開く'}
                   </button>
@@ -1288,7 +1460,18 @@ export function MessagesChapter(props: MessagesChapterProps) {
           const cleanTitle =
             circleTitle.trim() ||
             `${selectedCandidates.slice(0, 3).map((s) => s.name).join('・')} (${selectedCandidates.length + 1}名)`;
-          const invitedSub = `メンバー: ${selectedCandidates.map((s) => s.name).join('・')}`;
+          const myNick = (props.myName || 'あなた').trim();
+          const groupMembers: DmThreadMember[] = [
+            {
+              id: 'self',
+              name: myNick,
+              sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '管理者',
+              doodleIdx: props.myDoodleIdx,
+              role: 'manager',
+            },
+            ...selectedCandidates.map((s) => ({ ...s, role: 'member' as const })),
+          ];
+          const invitedSub = `メンバー: ${groupMembers.map((m) => m.name).join('・')}`;
           setComposeOpen(false);
           setCircleTitle('');
           setSelectedInviteIds([]);
@@ -1298,6 +1481,7 @@ export function MessagesChapter(props: MessagesChapterProps) {
             name: cleanTitle,
             sub: invitedSub,
             doodleIdx: (cleanTitle.length * 5) % 35,
+            members: groupMembers,
           });
         };
 
@@ -1317,40 +1501,35 @@ export function MessagesChapter(props: MessagesChapterProps) {
                 <div
                   ref={composeSheet.headerDragZoneRef}
                   {...composeSheet.headerHandlers}
-                  className="px-4 pt-2.5 pb-2.5 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                  className="px-5 pt-2.5 pb-3 shrink-0 cursor-grab active:cursor-grabbing select-none"
                 >
                   <SheetGrabberBar grabberProps={composeSheet.grabberProps} isFullscreen={composeSheet.isFullscreen} />
                   <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-[15px] font-bold text-[#111111] truncate">新しいトーク</h3>
-                      <p className="text-[10.5px] text-[#71717A] truncate">
-                        相手を選んでメッセージを送るとトークが始まります
-                      </p>
-                    </div>
+                    <h3 className="text-[17px] font-bold text-[#111111] tracking-tight truncate">新しいトーク</h3>
                     <button
                       type="button"
                       onClick={() => setComposeOpen(false)}
-                      className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+                      className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#52525B] text-[13px] shrink-0 flex items-center justify-center"
                     >
                       ✕
                     </button>
                   </div>
 
-                  {/* Search Input */}
-                  <div className="mt-2.5 relative flex items-center">
-                    <AppIcon name="search" className="w-3.5 h-3.5 text-[#71717A] absolute left-3 pointer-events-none" />
+                  {/* Apple x IG Search Input */}
+                  <div className="mt-3 relative flex items-center">
+                    <AppIcon name="search" className="w-4 h-4 text-[#8E8E93] absolute left-3.5 pointer-events-none" />
                     <input
                       type="text"
                       value={inviteSearchQuery}
                       onChange={(e) => setInviteSearchQuery(e.target.value)}
-                      placeholder="名前・学部で検索"
-                      className="w-full rounded-full bg-[#F4F4F5] border border-transparent focus:bg-[#FFFFFF] focus:border-[#111111] pl-8 pr-8 py-2 text-[12px] outline-none"
+                      placeholder="名前 · 学部で検索"
+                      className="w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] pl-10 pr-8 py-2.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
                     />
                     {inviteSearchQuery && (
                       <button
                         type="button"
                         onClick={() => setInviteSearchQuery('')}
-                        className="absolute right-2.5 text-[11px] font-bold text-[#71717A]"
+                        className="absolute right-3 text-[12px] font-bold text-[#8E8E93]"
                       >
                         ✕
                       </button>
@@ -1359,13 +1538,13 @@ export function MessagesChapter(props: MessagesChapterProps) {
 
                   {/* Selected Chips */}
                   {selectedCandidates.length > 0 && (
-                    <div className="mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                       {selectedCandidates.map((sel) => (
                         <button
                           key={sel.id}
                           type="button"
                           onClick={() => toggleInviteId(sel.id)}
-                          className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-semibold shrink-0 smooth-tap"
+                          className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[12px] font-semibold shrink-0 smooth-tap"
                         >
                           <UserAvatar doodleIdx={sel.doodleIdx} sizeClass="w-5 h-5" />
                           <span className="max-w-[84px] truncate">{sel.name}</span>
@@ -1383,21 +1562,21 @@ export function MessagesChapter(props: MessagesChapterProps) {
                       value={circleTitle}
                       onChange={(e) => setCircleTitle(e.target.value)}
                       placeholder={`グループ名（任意 · 例: ${selectedCandidates.slice(0, 2).map((s) => s.name).join('・')}）`}
-                      className="mt-2 w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-3 py-1.5 text-[12px] placeholder:text-[#A1A1AA] focus:bg-[#FFFFFF] focus:border-[#111111] outline-none"
+                      className="mt-2.5 w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3.5 py-2.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
                     />
                   )}
                 </div>
 
-                <div className="flex-1 min-h-0 flex flex-col p-4 pb-3 gap-2 overflow-hidden">
-                  <div className="flex items-center justify-between px-0.5 shrink-0">
-                    <span className="text-[11px] font-bold text-[#71717A]">
+                <div className="flex-1 min-h-0 flex flex-col px-5 pb-3 gap-2 overflow-hidden">
+                  <div className="flex items-center justify-between shrink-0">
+                    <span className="text-[12px] font-semibold text-[#71717A]">
                       {q ? `検索結果 (${filteredCandidates.length})` : `友だち・キャンパスメンバー (${filteredCandidates.length})`}
                     </span>
                     {selectedCandidates.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setSelectedInviteIds([])}
-                        className="text-[10.5px] font-semibold text-[#71717A] hover:text-[#111111]"
+                        className="text-[12px] font-semibold text-[#111111] underline"
                       >
                         選択解除 ({selectedCandidates.length})
                       </button>
@@ -1405,13 +1584,13 @@ export function MessagesChapter(props: MessagesChapterProps) {
                   </div>
 
                   {filteredCandidates.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
+                    <div className="flex-1 flex items-center justify-center text-[13px] text-[#71717A] bg-[#FAF9F6] rounded-[20px]">
                       一致する友だちが見つかりません
                     </div>
                   ) : (
                     <div
                       ref={composeSheet.scrollRef}
-                      className="flex-1 min-h-0 divide-y divide-[#F4F4F5] rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] overflow-y-auto no-scrollbar"
+                      className="flex-1 min-h-0 divide-y divide-[#F1F1F3] bg-[#FFFFFF] overflow-y-auto no-scrollbar"
                     >
                       {filteredCandidates.slice(0, 60).map((prof) => {
                         const checked = selectedInviteIds.includes(prof.id);
@@ -1420,20 +1599,20 @@ export function MessagesChapter(props: MessagesChapterProps) {
                             key={prof.id}
                             type="button"
                             onClick={() => toggleInviteId(prof.id)}
-                            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-[#FAFAFA] text-left transition-colors"
+                            className="w-full py-3 flex items-center justify-between gap-3 hover:bg-[#FAF9F6] text-left transition-colors"
                           >
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
                               <UserAvatar doodleIdx={prof.doodleIdx} sizeClass="w-10 h-10" />
                               <div className="min-w-0">
-                                <div className="text-[13px] font-bold text-[#111111] truncate">{prof.name}</div>
-                                <div className="text-[10.5px] text-[#71717A] truncate">{prof.sub}</div>
+                                <div className="text-[14px] font-bold text-[#111111] truncate">{prof.name}</div>
+                                <div className="text-[11.5px] text-[#71717A] truncate">{prof.sub}</div>
                               </div>
                             </div>
                             <span
-                              className={`w-5 h-5 rounded-full border flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
+                              className={`w-6 h-6 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0 transition-colors ${
                                 checked
-                                  ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                                  : 'bg-[#FFFFFF] border-[#D4D4D8] text-transparent'
+                                  ? 'bg-[#111111] text-[#FFFFFF]'
+                                  : 'bg-[#F4F4F5] text-transparent'
                               }`}
                             >
                               ✓
@@ -1445,12 +1624,12 @@ export function MessagesChapter(props: MessagesChapterProps) {
                   )}
                 </div>
 
-                <div className="px-4 py-3 border-t border-[#E4E4E7] bg-[#FFFFFF] shrink-0">
+                <div className="px-5 py-3 bg-[#FFFFFF] shrink-0">
                   <button
                     type="button"
                     disabled={selectedCandidates.length === 0}
                     onClick={handleStartChat}
-                    className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold disabled:opacity-35 smooth-tap"
+                    className="w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold disabled:bg-[#F4F4F5] disabled:text-[#A1A1AA] smooth-tap"
                   >
                     {selectedCandidates.length === 0
                       ? 'トーク相手を選択してください'
@@ -1467,3 +1646,5 @@ export function MessagesChapter(props: MessagesChapterProps) {
     </div>
   );
 }
+
+export const MessagesChapter = memoWithStableCallbacks(MessagesChapterInner);

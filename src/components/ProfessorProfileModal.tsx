@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { DAYS, PROFESSOR_STYLE_TAGS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { getUniversityId } from '@/lib/komanaviService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { coerceCourseTextField, normalizeCourseSearchText } from '@/lib/textNormalize';
@@ -622,7 +623,7 @@ export function ProfessorProfileModal({
                       </div>
                       <div className="text-[13px] font-bold text-[#111111]">{course.title}</div>
                       <div className="text-[10.5px] text-[#71717A] truncate">
-                        {course.room} · {course.evalBreakdown}
+                        {cleanRoomLabel(course.room) || '教室未定'} · {course.evalBreakdown}
                       </div>
                     </button>
                   ))}

@@ -94,11 +94,27 @@ export function CourseRoutinePanel({
         ? 'bg-[#F59E0B]'
         : 'bg-[#10B981]';
 
+  const lateConversionOn = attendance.latePerAbsence > 0;
+  const convertedFromLate = lateConversionOn
+    ? Math.floor(Math.max(0, attendance.late) / attendance.latePerAbsence)
+    : 0;
+
   const handleAttendanceDelta = (field: 'present' | 'late' | 'absent', delta: -1 | 1) => {
+    if (field === 'absent' && delta < 0 && attendance.absent <= 0 && convertedFromLate > 0) {
+      onToast?.('遅刻3回分の換算欠席です。遅刻を減らすと欠席も下がります');
+      return;
+    }
+    const prevConverted = convertedFromLate;
     const nextEval = onUpdateAttendance(course, (prev) => ({
       ...prev,
       [field]: Math.max(0, prev[field] + delta),
     }));
+    if (field === 'late' && delta > 0 && lateConversionOn) {
+      const nextConverted = Math.floor((attendance.late + 1) / attendance.latePerAbsence);
+      if (nextConverted > prevConverted) {
+        onToast?.('遅刻3回に達したため欠席カウントが+1されました');
+      }
+    }
     if (delta > 0 && (nextEval.status === 'warning' || nextEval.status === 'danger')) {
       void hapticWarning();
     } else {
@@ -129,10 +145,8 @@ export function CourseRoutinePanel({
     onToast?.('課題を追加しました');
   };
 
-  const lateConversionOn = attendance.latePerAbsence > 0;
-
   return (
-    <div className="mt-3 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
+    <div className="mt-3 p-3.5 rounded-[18px] bg-[#FAF9F6] space-y-3">
       {/* Attendance Header */}
       <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0">
@@ -214,19 +228,20 @@ export function CourseRoutinePanel({
       <div className="grid grid-cols-3 gap-1.5">
         {(
           [
-            { key: 'present' as const, label: '出席', value: attendance.present, accent: 'text-[#111111]' },
-            { key: 'late' as const, label: '遅刻', value: attendance.late, accent: 'text-[#D97706]' },
+            { key: 'present' as const, label: '出席', value: attendance.present, sub: '', accent: 'text-[#111111]' },
+            { key: 'late' as const, label: '遅刻', value: attendance.late, sub: '', accent: 'text-[#D97706]' },
             {
               key: 'absent' as const,
               label: '欠席',
-              value: attendance.absent,
+              value: evalState.effectiveAbsences,
+              sub: convertedFromLate > 0 ? `遅刻換算+${convertedFromLate}` : '',
               accent: evalState.status !== 'safe' ? 'text-[#EF4444]' : 'text-[#111111]',
             },
           ]
         ).map((col) => (
           <div
             key={col.key}
-            className="rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] px-1.5 py-2 flex flex-col items-center gap-1.5 min-w-0"
+            className="rounded-[14px] bg-[#FFFFFF] px-1.5 py-2 flex flex-col items-center gap-1 min-w-0"
           >
             <span className="text-[10px] font-bold text-[#71717A]">{col.label}</span>
             <div className="flex items-center justify-center gap-1 w-full">
@@ -234,7 +249,7 @@ export function CourseRoutinePanel({
                 type="button"
                 aria-label={`${col.label}を減らす`}
                 onClick={() => handleAttendanceDelta(col.key, -1)}
-                className="w-6 h-6 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] flex items-center justify-center shrink-0 smooth-tap"
+                className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[12px] font-bold text-[#111111] flex items-center justify-center shrink-0 smooth-tap"
               >
                 −
               </button>
@@ -249,12 +264,17 @@ export function CourseRoutinePanel({
                 className={`w-6 h-6 rounded-full text-[12px] font-bold flex items-center justify-center shrink-0 smooth-tap ${
                   col.key === 'absent'
                     ? 'bg-[#111111] text-[#FFFFFF]'
-                    : 'bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]'
+                    : 'bg-[#F4F4F5] text-[#111111]'
                 }`}
               >
                 ＋
               </button>
             </div>
+            {col.sub && (
+              <span className="font-num text-[8.5px] font-semibold text-[#D97706] leading-none">
+                {col.sub}
+              </span>
+            )}
           </div>
         ))}
       </div>

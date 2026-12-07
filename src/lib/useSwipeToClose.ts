@@ -2,7 +2,6 @@
 
 import type React from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { hapticLight } from '@/lib/haptics';
 
 interface SwipeToCloseOptions {
   onClose: () => void;
@@ -374,9 +373,6 @@ export function useExpandableSheet({
         snapBackToRest();
         return;
       }
-      if (nextState === 'fullscreen') {
-        void hapticLight();
-      }
       prevSheetHeightRef.current = sheetRef.current?.getBoundingClientRect().height ?? null;
       pendingFlipOffsetRef.current = currentDragDy;
       sheetStateRef.current = nextState;
@@ -446,6 +442,14 @@ export function useExpandableSheet({
     scrollRef.current = node;
     if (!node) return;
     const onNativeTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 1) {
+        if (dragRef.current.active && dragRef.current.source === 'body') {
+          dragRef.current.active = false;
+          dragRef.current.locked = false;
+          dragRef.current.source = null;
+        }
+        return;
+      }
       if (dragRef.current.active && dragRef.current.source === 'body' && dragRef.current.locked) {
         if (e.cancelable) e.preventDefault();
       }
@@ -635,6 +639,7 @@ export function useExpandableSheet({
   const beginBodyDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
     if (isClosingRef.current || dragRef.current.active) return;
     if (headerDragZoneRef.current?.contains(target as Node)) return;
+    if (target instanceof Element && target.closest('[data-no-sheet-drag], .leaflet-container')) return;
     if (!isNestedScrollAtTop(target)) return;
 
     dragRef.current = {
@@ -787,11 +792,18 @@ export function useExpandableSheet({
       onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => {
         if (e.touches.length !== 1) return;
         const t = e.target as HTMLElement;
-        if (t.closest('input, textarea, select')) return;
+        if (t.closest('input, textarea, select, [data-no-sheet-drag], .leaflet-container')) return;
         beginBodyDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
       },
       onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => {
-        if (e.touches.length !== 1) return;
+        if (e.touches.length !== 1) {
+          if (dragRef.current.active && dragRef.current.source === 'body') {
+            dragRef.current.active = false;
+            dragRef.current.locked = false;
+            dragRef.current.source = null;
+          }
+          return;
+        }
         moveBodyDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
       },
       onTouchEnd: finishBodyDrag,
@@ -799,7 +811,7 @@ export function useExpandableSheet({
       onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;
         const t = e.target as HTMLElement;
-        if (t.closest('button, input, textarea, select, a, label, [data-no-sheet-drag]')) return;
+        if (t.closest('button, input, textarea, select, a, label, [data-no-sheet-drag], .leaflet-container')) return;
         beginBodyDrag(e.clientX, e.clientY, e.target);
       },
       onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => {

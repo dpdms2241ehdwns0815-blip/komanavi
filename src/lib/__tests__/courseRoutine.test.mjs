@@ -32,12 +32,16 @@ const {
   parseCourseRoutineStore,
   pruneOrphanRoutineEntries,
   serializeCourseRoutineStore,
+  shouldTriggerAttendanceRiskAlert,
   sortCourseTasks,
 } = await import('../courseRoutine.ts');
 
 const {
+  buildAttendanceRiskMessage,
+  computeAttendanceAlertNotificationId,
   computeTaskNotificationId,
   computeTaskReminderTriggerAt,
+  notifyAttendanceRiskWarning,
   syncTaskReminderNotification,
 } = await import('../taskNotifications.ts');
 
@@ -186,4 +190,46 @@ test('4. Local notification bridge avoids reserved ID 101, skips past reminders,
     updatedAt: now.toISOString(),
   });
   assert.equal(ok, false);
+});
+
+test('5. Absence risk warning fires strictly when crossing into or worsening warning/danger state', async () => {
+  const courseKey = 'ritsumei::code::LAW101';
+  const safe0 = evaluateAttendanceState({ absent: 0, late: 0, maxAbsences: 4, latePerAbsence: 3 });
+  const safe1 = evaluateAttendanceState({ absent: 1, late: 0, maxAbsences: 4, latePerAbsence: 3 });
+  const safe2Late2 = evaluateAttendanceState({ absent: 2, late: 2, maxAbsences: 4, latePerAbsence: 3 });
+  const warnFromLate = evaluateAttendanceState({ absent: 2, late: 3, maxAbsences: 4, latePerAbsence: 3 });
+  const danger4 = evaluateAttendanceState({ absent: 4, late: 0, maxAbsences: 4, latePerAbsence: 3 });
+  const danger5 = evaluateAttendanceState({ absent: 5, late: 0, maxAbsences: 4, latePerAbsence: 3 });
+
+  assert.equal(shouldTriggerAttendanceRiskAlert(courseKey, safe0, safe1).shouldAlert, false);
+  const lateCross = shouldTriggerAttendanceRiskAlert(courseKey, safe2Late2, warnFromLate);
+  assert.equal(lateCross.shouldAlert, true);
+  assert.equal(lateCross.severity, 'warning');
+  assert.equal(lateCross.sourceRef, `attendance_risk_${courseKey}_warning_3`);
+
+  const dangerCross = shouldTriggerAttendanceRiskAlert(courseKey, warnFromLate, danger4);
+  assert.equal(dangerCross.shouldAlert, true);
+  assert.equal(dangerCross.severity, 'danger');
+  assert.equal(dangerCross.sourceRef, `attendance_risk_${courseKey}_danger_4`);
+
+  const dangerDeepen = shouldTriggerAttendanceRiskAlert(courseKey, danger4, danger5);
+  assert.equal(dangerDeepen.shouldAlert, true);
+  assert.equal(dangerDeepen.severity, 'danger');
+
+  // Improving (decrementing) attendance must NOT re-trigger alerts
+  assert.equal(shouldTriggerAttendanceRiskAlert(courseKey, danger4, warnFromLate).shouldAlert, false);
+
+  const aid = computeAttendanceAlertNotificationId(courseKey);
+  assert.ok(aid >= 50_000 && aid < 99_000 && aid !== 101);
+
+  const warnMsg = buildAttendanceRiskMessage('憲法学I', warnFromLate);
+  assert.ok(warnMsg.title.includes('欠席警戒') && warnMsg.body.includes('3/4回'));
+
+  const dangerMsg = buildAttendanceRiskMessage('憲法学I', danger4);
+  assert.ok(dangerMsg.title.includes('落単危険') && dangerMsg.body.includes('4/4回'));
+
+  assert.equal(
+    await notifyAttendanceRiskWarning({ courseKey, courseName: '憲法学I', evaluation: warnFromLate }),
+    false
+  );
 });

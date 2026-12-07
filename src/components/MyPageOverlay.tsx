@@ -11,7 +11,7 @@ import {
 } from '@/lib/useSwipeToClose';
 import { SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
+import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { GEMINI_FREE_KEY_URL, USER_BYOK_AI_CAPABILITIES } from '@/lib/aiClient';
 import { loadLocalReviewRewardStatus } from '@/lib/iapService';
@@ -21,7 +21,7 @@ import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AppIcon } from '@/components/AppIcon';
-import type { AccountRoleMode, ByokAiProvider, FontPresetId, ThemeMode, UniversityName } from '@/types/komanavi';
+import type { AccountRoleMode, ByokAiProvider, ThemeMode, UniversityName } from '@/types/komanavi';
 
 interface RankSheetProps {
   uni: UniversityName;
@@ -148,8 +148,6 @@ interface MyPageOverlayProps {
   customPhotoUrl: string | null;
   exp: number;
   peerDriftPts?: number;
-  fontId: FontPresetId;
-  customFontName: string | null;
   themeMode: ThemeMode;
   accountRoleMode: AccountRoleMode;
   byokAiProvider?: ByokAiProvider;
@@ -180,8 +178,6 @@ interface MyPageOverlayProps {
   onChangeYear?: (year: string) => void;
   focusSection?: 'byok' | null;
   onClearFocusSection?: () => void;
-  onSelectFontPreset: (id: Exclude<FontPresetId, 'custom'>) => void;
-  onLoadCustomFont: (file: File) => void;
   onToggleLocation: () => void;
   onTogglePush: () => void;
   onToggleStorage?: () => void;
@@ -662,50 +658,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               })}
             </div>
           </div>
-        </div>
-
-        <div className="p-3.5 rounded-3xl bg-surface-card border border-line-subtle">
-          <div className="flex items-center justify-between">
-            <div className="text-xs font-bold text-ink-primary">フォント設定</div>
-            {props.fontId === 'custom' && props.customFontName && (
-              <span className="px-2 py-0.5 rounded-full bg-surface-subtle border border-line-subtle text-ink-primary text-[11px] font-semibold truncate max-w-[160px]">
-                {props.customFontName}
-              </span>
-            )}
-          </div>
-          <div className="mt-2 grid grid-cols-3 gap-1.5">
-            {FONT_PRESETS.map((f) => {
-              const active = props.fontId === f.id;
-              return (
-                <button
-                  key={f.id}
-                  onClick={() => props.onSelectFontPreset(f.id)}
-                  style={{ fontFamily: f.stack }}
-                  className={`py-2 px-2 rounded-2xl border text-center transition-colors ${
-                    active ? 'bg-brand border-brand text-white' : 'bg-surface-subtle border-line-subtle text-ink-primary'
-                  }`}
-                >
-                  <div className="text-[11px] font-bold truncate">{f.label}</div>
-                </button>
-              );
-            })}
-          </div>
-          <label
-            className={`mt-2 w-full py-2.5 px-3 rounded-2xl border border-dashed text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:border-brand transition-colors ${
-              props.fontId === 'custom' ? 'bg-brand border-brand text-white' : 'bg-surface-subtle border-line-subtle text-ink-primary'
-            }`}
-          >
-            <span>マイフォントを読み込む（.ttf / .otf / .woff2）</span>
-            <input
-              type="file"
-              accept=".ttf,.otf,.woff,.woff2"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) props.onLoadCustomFont(file);
-              }}
-            />
-          </label>
         </div>
 
         <button

@@ -4,18 +4,8 @@ import type { CourseCategory, DoodleAsset, GpaScaleId, GradeLabel, PostComment, 
 export const FONT_PRESETS = [
   {
     id: 'standard' as const,
-    label: 'ゴシック（標準）',
-    stack: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif',
-  },
-  {
-    id: 'gothic' as const,
-    label: '游ゴシック',
-    stack: '"Yu Gothic UI", "Yu Gothic", "Meiryo", "Noto Sans JP", sans-serif',
-  },
-  {
-    id: 'maru' as const,
-    label: '丸ゴシック',
-    stack: '"Hiragino Maru Gothic ProN", "Zen Maru Gothic", "Noto Sans JP", sans-serif',
+    label: 'ゴシック（端末フォント準拠）',
+    stack: 'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif',
   },
 ];
 

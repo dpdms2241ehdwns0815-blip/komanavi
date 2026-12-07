@@ -339,7 +339,7 @@ test('8. All 55 universities expose multi-campus coordinates, student commuter s
 });
 
 test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit alerts & group/UI contracts', () => {
-  // Faculty mapping
+  // Faculty & grade-by-campus transition mapping
   assert.equal(resolveCampusForFaculty('立命館大学', '情報理工学部'), 'OIC');
   assert.equal(resolveCampusForFaculty('立命館大学', '経済学部'), 'BKC');
   assert.equal(resolveCampusForFaculty('立命館大学', '法学部'), '衣笠');
@@ -347,6 +347,40 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   assert.equal(resolveCampusForFaculty('早稲田大学', '先進理工学部'), '西早稲田');
   assert.equal(resolveCampusForFaculty('明治大学', '情報コミュニケーション学部', undefined, '1年'), '和泉');
   assert.equal(resolveCampusForFaculty('明治大学', '情報コミュニケーション学部', undefined, '3年'), '駿河台');
+  assert.equal(resolveCampusForFaculty('東京大学', '医学部', undefined, '1年生'), '駒場');
+  assert.equal(resolveCampusForFaculty('東京大学', '医学部', undefined, '2年生'), '駒場');
+  assert.equal(resolveCampusForFaculty('東京大学', '医学部', undefined, '3年生'), '本郷');
+  assert.equal(resolveCampusForFaculty('東京大学', '法学部', undefined, '1年生'), '駒場');
+  assert.equal(resolveCampusForFaculty('東京大学', '法学部', undefined, '4年生'), '本郷');
+  assert.equal(resolveCampusForFaculty('京都大学', '工学部', undefined, '2回生'), '吉田');
+  assert.equal(resolveCampusForFaculty('京都大学', '工学部', undefined, '4回生'), '桂');
+  assert.equal(resolveCampusForFaculty('大阪大学', '外国語学部', undefined, '1回生'), '豊中');
+  assert.equal(resolveCampusForFaculty('大阪大学', '外国語学部', undefined, '2回生'), '箕面');
+  assert.equal(resolveCampusForFaculty('大阪大学', '医学部', undefined, '1回生'), '豊中');
+  assert.equal(resolveCampusForFaculty('大阪大学', '医学部', undefined, '2回生'), '吹田');
+  assert.equal(resolveCampusForFaculty('北海道大学', '水産学部', undefined, '2年生'), '札幌');
+  assert.equal(resolveCampusForFaculty('北海道大学', '水産学部', undefined, '3年生'), '函館');
+  assert.equal(resolveCampusForFaculty('東北大学', '工学部', undefined, '1年生'), '川内');
+  assert.equal(resolveCampusForFaculty('東北大学', '工学部', undefined, '3年生'), '青葉山');
+  assert.equal(resolveCampusForFaculty('千葉大学', '園芸学部', undefined, '1年生'), '西千葉');
+  assert.equal(resolveCampusForFaculty('千葉大学', '園芸学部', undefined, '2年生'), '松戸');
+  assert.equal(resolveCampusForFaculty('芝浦工業大学', '工学部', undefined, '2年生'), '大宮');
+  assert.equal(resolveCampusForFaculty('芝浦工業大学', '工学部', undefined, '3年生'), '豊洲');
+  assert.equal(resolveCampusForFaculty('千葉工業大学', '工学部', undefined, '1年生'), '新習志野');
+  assert.equal(resolveCampusForFaculty('千葉工業大学', '工学部', undefined, '3年生'), '津田沼');
+  assert.equal(resolveCampusForFaculty('龍谷大学', '文学部', undefined, '2回生'), '深草');
+  assert.equal(resolveCampusForFaculty('龍谷大学', '文学部', undefined, '3回生'), '大宮');
+  assert.equal(resolveCampusForFaculty('信州大学', '工学部', undefined, '1年生'), '松本');
+  assert.equal(resolveCampusForFaculty('信州大学', '工学部', undefined, '2年生'), '長野（工学・教育）');
+  assert.equal(resolveCampusForFaculty('九州大学', '医学部', undefined, '1年生'), '伊都');
+  assert.equal(resolveCampusForFaculty('九州大学', '医学部', undefined, '2年生'), '病院');
+  assert.equal(resolveCampusForFaculty('岡山大学', '薬学部', undefined, '2年生'), '津島');
+  assert.equal(resolveCampusForFaculty('岡山大学', '医学部', undefined, '1年生'), '津島');
+  assert.equal(resolveCampusForFaculty('岡山大学', '医学部', undefined, '2年生'), '鹿田');
+  assert.equal(resolveCampusForFaculty('東京都立大学', 'システムデザイン学部', undefined, '2年生'), '南大沢');
+  assert.equal(resolveCampusForFaculty('東京都立大学', 'システムデザイン学部', undefined, '3年生'), '日野');
+  assert.equal(resolveCampusForFaculty('東京都立大学', '健康福祉学部', undefined, '1年生'), '南大沢');
+  assert.equal(resolveCampusForFaculty('東京都立大学', '健康福祉学部', undefined, '2年生'), '荒川');
 
   // Popular comment algorithm: 1-vote comment must NOT qualify easily
   const lowPost = {

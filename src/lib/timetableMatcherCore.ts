@@ -249,7 +249,115 @@ export function prepareCatalogIndex(catalog: CourseCatalogItem[]): PreparedCatal
   return { courses, bySlot };
 }
 
-function scorePreppedCandidate(q: PreppedSlotQuery, c: PreppedCourse): SyllabusMatchCandidate {
+const CAMPUS_SYNONYM_MAP: Record<string, string> = {
+  bkc: 'bkc',
+  びわこくさつ: 'bkc',
+  biwakokusatsu: 'bkc',
+  oic: 'oic',
+  大阪いばらき: 'oic',
+  大阪茨木: 'oic',
+  osakaibaraki: 'oic',
+  衣笠: '衣笠',
+  kinugasa: '衣笠',
+  朱雀: '朱雀',
+  suzaku: '朱雀',
+  ksc: '神戸三田',
+  神戸三田: '神戸三田',
+  西宮上ケ原: '西宮上ケ原',
+  西宮上ヶ原: '西宮上ケ原',
+  上ケ原: '西宮上ケ原',
+  上ヶ原: '西宮上ケ原',
+  西宮聖和: '西宮聖和',
+  聖和: '西宮聖和',
+  市ヶ谷田町: '市ヶ谷田町',
+  市ケ谷田町: '市ヶ谷田町',
+  ポートアイランド: 'ポートアイランド',
+  pi: 'ポートアイランド',
+  宝町鶴間: '宝町鶴間',
+  宝町: '宝町鶴間',
+  鶴間: '宝町鶴間',
+};
+
+/**
+ * Normalizes campus labels (e.g. "衣笠キャンパス" -> "衣笠", "びわこ・くさつキャンパス" -> "bkc").
+ */
+export function canonicalizeCampusName(raw?: string | null): string {
+  if (!raw) return '';
+  const cleaned = raw
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/キャンパス|campus/gi, '')
+    .replace(/[\s・―—─ー\-_/|()（）\[\]]/g, '')
+    .trim();
+  if (!cleaned) return '';
+  return CAMPUS_SYNONYM_MAP[cleaned] ?? cleaned;
+}
+
+/**
+ * Returns true when a course's campus label indicates cross-campus/online availability or missing metadata.
+ */
+export function isSharedOrGenericCampus(raw?: string | null): boolean {
+  const clean = (raw ?? '').normalize('NFKC').trim();
+  if (!clean) return true;
+  if (clean === '*' || clean === '-' || clean === '―') return true;
+  const canon = canonicalizeCampusName(clean);
+  if (!canon) return true;
+  if (['メイン', '未定', '未設定', '指定なし', '全学', '全キャンパス', '共通', 'オンライン', 'オンデマンド', '遠隔', 'all'].includes(canon)) {
+    return true;
+  }
+  return /(全学|全キャンパス|オンライン|オンデマンド|遠隔|共通)/.test(clean);
+}
+
+function extractCampusTokens(raw: string): string[] {
+  const full = canonicalizeCampusName(raw);
+  const tokens = new Set<string>();
+  if (full) tokens.add(full);
+  for (const part of raw.normalize('NFKC').split(/[,、/・|\s()（）]+/)) {
+    const t = canonicalizeCampusName(part);
+    if (t.length >= 2) tokens.add(t);
+  }
+  return Array.from(tokens);
+}
+
+/**
+ * Checks whether a syllabus catalog course belongs to `preferredCampus` (including explicit aliases and shared `*`/online courses).
+ */
+export function isCourseMatchingCampus(
+  course: Pick<CourseCatalogItem, 'campus' | 'campusName'>,
+  preferredCampus?: string | null
+): boolean {
+  const target = (preferredCampus ?? '').trim();
+  if (!target) return true;
+  const rawCampus = (course.campusName || course.campus || '').trim();
+  if (isSharedOrGenericCampus(rawCampus)) return true;
+
+  const targetTokens = extractCampusTokens(target);
+  if (targetTokens.length === 0) return true;
+  const courseTokens = extractCampusTokens(rawCampus);
+  return courseTokens.some((ct) => targetTokens.includes(ct));
+}
+
+/**
+ * Filters a catalog array to courses offered at `preferredCampus` (plus shared/online/unlabelled entries).
+ */
+export function filterCatalogByCampus<T extends Pick<CourseCatalogItem, 'campus' | 'campusName'>>(
+  catalog: T[],
+  preferredCampus?: string | null
+): T[] {
+  const target = (preferredCampus ?? '').trim();
+  if (!target) return catalog;
+  return catalog.filter((course) => isCourseMatchingCampus(course, target));
+}
+
+export interface TimetableMatchOptions {
+  preferredCampus?: string | null;
+}
+
+function scorePreppedCandidate(
+  q: PreppedSlotQuery,
+  c: PreppedCourse,
+  preferredCampus?: string | null
+): SyllabusMatchCandidate {
   const reasons: string[] = [];
   let score = 0;
 
@@ -302,6 +410,14 @@ function scorePreppedCandidate(q: PreppedSlotQuery, c: PreppedCourse): SyllabusM
     reasons.push('教室一致');
   }
 
+  if (preferredCampus) {
+    const rawCampus = (c.item.campusName || c.item.campus || '').trim();
+    if (!isSharedOrGenericCampus(rawCampus) && isCourseMatchingCampus(c.item, preferredCampus)) {
+      score += 0.02;
+      reasons.push('キャンパス一致');
+    }
+  }
+
   return {
     course: c.item,
     score: Number(Math.min(1, score).toFixed(3)),
@@ -342,10 +458,12 @@ export interface TimetableMatchPerf {
 export function matchExtractedSlotsToCatalog(
   rawSlots: ExtractedTimetableSlot[],
   catalogOrIndex: CourseCatalogItem[] | PreparedCatalogIndex,
-  perfOut?: TimetableMatchPerf
+  perfOut?: TimetableMatchPerf,
+  options?: TimetableMatchOptions
 ): MatchedTimetableReviewItem[] {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const expanded = expandSpanPeriods(rawSlots);
+  const preferredCampus = options?.preferredCampus?.trim() || null;
 
   const index: PreparedCatalogIndex = Array.isArray(catalogOrIndex)
     ? prepareCatalogIndex(catalogOrIndex)
@@ -357,12 +475,13 @@ export function matchExtractedSlotsToCatalog(
     const scoredPairs: Array<{ cand: SyllabusMatchCandidate; prepped: PreppedCourse }> = [];
     const seenPrepped = new Set<PreppedCourse>();
 
-    // Step 1: O(1) slot bucket check
+    // Step 1: O(1) slot bucket check (strictly scoped to active campus when specified)
     const slotBucket = index.bySlot.get(`${slot.day}-${slot.period}`) ?? [];
     let bestBucketScore = 0;
     for (const p of slotBucket) {
+      if (preferredCampus && !isCourseMatchingCampus(p.item, preferredCampus)) continue;
       seenPrepped.add(p);
-      const cand = scorePreppedCandidate(q, p);
+      const cand = scorePreppedCandidate(q, p, preferredCampus);
       if (cand.score >= 0.24) {
         scoredPairs.push({ cand, prepped: p });
         if (cand.score > bestBucketScore) bestBucketScore = cand.score;
@@ -374,6 +493,7 @@ export function matchExtractedSlotsToCatalog(
       const largeCatalog = index.courses.length > 150;
       for (const p of index.courses) {
         if (seenPrepped.has(p)) continue;
+        if (preferredCampus && !isCourseMatchingCampus(p.item, preferredCampus)) continue;
         if (largeCatalog && q.qTitle) {
           const quickTitleHit =
             p.normTitle === q.qTitle ||
@@ -391,7 +511,7 @@ export function matchExtractedSlotsToCatalog(
             if (!hasBigram) continue;
           }
         }
-        const cand = scorePreppedCandidate(q, p);
+        const cand = scorePreppedCandidate(q, p, preferredCampus);
         if (cand.score >= 0.24) scoredPairs.push({ cand, prepped: p });
       }
     }

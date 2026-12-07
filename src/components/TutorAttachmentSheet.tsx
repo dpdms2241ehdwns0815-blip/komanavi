@@ -395,115 +395,115 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
             )}
 
             {activeTab === 'gallery' && (
-              <div className="grid grid-cols-3 gap-1.5 auto-rows-[106px]">
-                {/* Top-Left Live Auto-Started Camera Tile (2 Rows Tall Like Telegram) */}
-                <button
-                  type="button"
-                  onClick={handleCaptureCameraFrame}
-                  className="col-span-1 row-span-2 relative rounded-xl overflow-hidden bg-[#18181B] border border-[#E4E4E7] flex flex-col items-center justify-center text-left group smooth-tap"
-                >
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className={`absolute inset-0 w-full h-full object-cover transition-opacity ${
-                      cameraReady ? 'opacity-100' : 'opacity-0'
-                    }`}
-                  />
-                  {!cameraReady && (
-                    <div className="relative z-10 px-2 text-center space-y-1.5">
-                      <div className="w-9 h-9 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] mx-auto flex items-center justify-center">
-                        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                          <circle cx="12" cy="13" r="4" />
-                        </svg>
-                      </div>
-                      <div className="text-[10px] font-bold text-[#FFFFFF] leading-tight">
-                        {cameraError ? 'タップして撮影' : 'カメラ起動中...'}
-                      </div>
-                    </div>
-                  )}
-                  {cameraReady && (
-                    <>
-                      <span className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[#FFFFFF] text-[#111111] shadow flex items-center justify-center">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                          <circle cx="12" cy="13" r="4" />
-                        </svg>
-                      </span>
-                      <span className="absolute bottom-1.5 inset-x-1.5 py-1 rounded-lg bg-[#111111]/65 text-[#FFFFFF] text-[9.5px] font-bold text-center">
-                        タップして撮影
-                      </span>
-                    </>
-                  )}
-                </button>
-
-                {/* Album / Gallery Photo-Video Picker Tile */}
-                <button
-                  type="button"
-                  onClick={() => galleryInputRef.current?.click()}
-                  className="col-span-1 row-span-1 rounded-xl bg-[#F4F4F5] hover:bg-[#EAEAEF] border border-dashed border-[#D4D4D8] flex flex-col items-center justify-center p-2 text-center gap-1 smooth-tap"
-                >
-                  <svg className="w-5 h-5 text-[#111111]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="3" />
-                    <circle cx="8.5" cy="8.5" r="1.5" />
-                    <path d="m21 15-5-5L5 21" />
-                  </svg>
-                  <span className="text-[10px] font-bold text-[#111111] leading-tight">写真・動画を選択</span>
-                </button>
-
-                {/* Recent/Staged Gallery Items with Telegram Top-Right Selection Circle */}
-                {galleryPool.map((item) => {
-                  const selected = selectedIds.includes(item.id);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => togglePoolSelect(item.id)}
-                      className={`col-span-1 row-span-1 relative rounded-xl overflow-hidden border transition smooth-tap ${
-                        selected ? 'border-[#111111] ring-2 ring-[#111111]' : 'border-[#E4E4E7]'
+              <div className="space-y-2.5">
+                {/* Compact Balanced Media Capture & Picker Deck */}
+                <div className="grid grid-cols-3 gap-2">
+                  {/* Live Auto-Started Camera Preview Tile */}
+                  <button
+                    type="button"
+                    onClick={handleCaptureCameraFrame}
+                    className="aspect-[4/5] relative rounded-[18px] overflow-hidden bg-[#18181B] flex flex-col items-center justify-center text-left group smooth-tap"
+                  >
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className={`absolute inset-0 w-full h-full object-cover transition-opacity ${
+                        cameraReady ? 'opacity-100' : 'opacity-0'
                       }`}
-                    >
-                      {item.mediaType === 'image' ? (
-                        <Image
-                          src={item.dataUrl}
-                          alt={item.name}
-                          fill
-                          unoptimized
-                          sizes="120px"
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-[#FAFAFA] flex flex-col items-center justify-center p-2 text-center">
-                          <AppIcon name="camera" className="w-5 h-5 text-[#111111]" />
-                          <span className="text-[9.5px] font-semibold text-[#52525B] truncate w-full mt-1">
-                            {item.name}
-                          </span>
+                    />
+                    {!cameraReady && (
+                      <div className="relative z-10 px-2 text-center space-y-1.5">
+                        <div className="w-9 h-9 rounded-full bg-[#FFFFFF]/12 ring-1 ring-[#FFFFFF]/20 text-[#FFFFFF] mx-auto flex items-center justify-center">
+                          <AppIcon name="camera" className="w-4 h-4" />
                         </div>
-                      )}
-                      <span
-                        className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full border text-[10px] font-bold flex items-center justify-center ${
-                          selected
-                            ? 'bg-[#111111] border-[#FFFFFF] text-[#FFFFFF]'
-                            : 'bg-[#111111]/35 border-[#FFFFFF] text-transparent'
-                        }`}
-                      >
-                        ✓
-                      </span>
-                    </button>
-                  );
-                })}
+                        <div className="text-[10px] font-semibold text-[#FFFFFF]/85 leading-tight">
+                          {cameraError ? 'タップして撮影' : 'カメラ起動中'}
+                        </div>
+                      </div>
+                    )}
+                    {cameraReady && (
+                      <>
+                        <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#FFFFFF] text-[#111111] shadow-sm flex items-center justify-center">
+                          <AppIcon name="camera" className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="absolute bottom-1.5 inset-x-1.5 py-1 rounded-full bg-[#111111]/70 text-[#FFFFFF] text-[9.5px] font-semibold text-center">
+                          タップして撮影
+                        </span>
+                      </>
+                    )}
+                  </button>
 
-                {galleryPool.length === 0 && (
+                  {/* Photo / Video Library Picker */}
+                  <button
+                    type="button"
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="aspect-[4/5] rounded-[18px] bg-[#FAF9F6] hover:bg-[#F4F4F5] flex flex-col items-center justify-center p-2.5 text-center gap-2 transition smooth-tap"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#FFFFFF] shadow-xs flex items-center justify-center text-[#111111]">
+                      <AppIcon name="image" className="w-4 h-4" />
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#111111] leading-snug">写真・動画を<br />選択</span>
+                  </button>
+
+                  {/* Native Camera Launcher */}
                   <button
                     type="button"
                     onClick={() => nativeCamInputRef.current?.click()}
-                    className="col-span-1 row-span-1 rounded-xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] flex flex-col items-center justify-center p-2 text-center gap-1 smooth-tap"
+                    className="aspect-[4/5] rounded-[18px] bg-[#FAF9F6] hover:bg-[#F4F4F5] flex flex-col items-center justify-center p-2.5 text-center gap-2 transition smooth-tap"
                   >
-                    <AppIcon name="camera" className="w-5 h-5 text-[#71717A]" />
-                    <span className="text-[10px] font-semibold text-[#52525B] leading-tight">端末カメラ起動</span>
+                    <div className="w-9 h-9 rounded-full bg-[#FFFFFF] shadow-xs flex items-center justify-center text-[#52525B]">
+                      <AppIcon name="camera" className="w-4 h-4" />
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#52525B] leading-snug">端末カメラ<br />起動</span>
                   </button>
+                </div>
+
+                {/* Staged Gallery Thumbnails */}
+                {galleryPool.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {galleryPool.map((item) => {
+                      const selected = selectedIds.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => togglePoolSelect(item.id)}
+                          className={`aspect-square relative rounded-[16px] overflow-hidden transition smooth-tap ${
+                            selected ? 'ring-2 ring-[#111111]' : 'ring-1 ring-black/[0.06]'
+                          }`}
+                        >
+                          {item.mediaType === 'image' ? (
+                            <Image
+                              src={item.dataUrl}
+                              alt={item.name}
+                              fill
+                              unoptimized
+                              sizes="120px"
+                              className="object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-[#FAF9F6] flex flex-col items-center justify-center p-2 text-center">
+                              <AppIcon name="camera" className="w-5 h-5 text-[#111111]" />
+                              <span className="text-[9.5px] font-semibold text-[#52525B] truncate w-full mt-1">
+                                {item.name}
+                              </span>
+                            </div>
+                          )}
+                          <span
+                            className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                              selected
+                                ? 'bg-[#111111] text-[#FFFFFF] ring-1 ring-[#FFFFFF]'
+                                : 'bg-[#111111]/30 ring-1 ring-[#FFFFFF]/80 text-transparent'
+                            }`}
+                          >
+                            ✓
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             )}

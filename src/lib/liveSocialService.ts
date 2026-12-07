@@ -31,7 +31,6 @@ const KOMA_PHOTO_BUCKET = 'komatomo-photos';
 export interface UniversityRealtimeParams {
   universityId: string;
   myUserId: string;
-  onNewFootprint?: (viewerNickname: string) => void;
   onBoardChanged?: () => void;
   onNoteChanged?: () => void;
   onKomaThreadChanged?: () => void;
@@ -52,7 +51,6 @@ export interface UpsertLiveKomaProfileInput {
   specs: KomaSpecs;
   photos: KomaPhotoItem[];
   freeSlots: string[];
-  asiatoNotifEnabled: boolean;
 }
 
 function formatRelativeJa(iso?: string | null): string {
@@ -299,17 +297,11 @@ export async function fetchLiveKomaProfiles(
       query = query.neq('user_id', myUserId);
     }
 
-    const [discRes, likesRes, footprintsRes, v10FootprintsRes] = await Promise.all([
+    const [discRes, likesRes] = await Promise.all([
       query,
       UUID_RE.test(myUserId)
         ? supabase.from('komatomo_likes').select('to_user_id, like_message').eq('from_user_id', myUserId)
         : Promise.resolve({ data: [] as { to_user_id: string; like_message: string | null }[] }),
-      UUID_RE.test(myUserId)
-        ? supabase.from('komatomo_footprints').select('visitor_id, visited_at').eq('target_id', myUserId)
-        : Promise.resolve({ data: [] as { visitor_id: string; visited_at: string }[] }),
-      UUID_RE.test(myUserId)
-        ? supabase.from('koma_footprints').select('viewer_user_id, viewed_at').eq('target_user_id', myUserId)
-        : Promise.resolve({ data: [] as { viewer_user_id: string; viewed_at: string }[] }),
     ]);
 
     if (discRes.error || !discRes.data || discRes.data.length === 0) return [];
@@ -317,24 +309,6 @@ export async function fetchLiveKomaProfiles(
     const likeMap = new Map<string, string | undefined>();
     for (const l of likesRes.data ?? []) {
       likeMap.set(l.to_user_id, l.like_message ?? undefined);
-    }
-
-    const footprintTimeMap = new Map<string, number>();
-    const footprintMap = new Map<string, string>();
-    const recordFp = (visitorId: string, iso: string) => {
-      if (!visitorId || !iso) return;
-      const ms = new Date(iso).getTime();
-      const prevMs = footprintTimeMap.get(visitorId) ?? -1;
-      if (ms >= prevMs) {
-        footprintTimeMap.set(visitorId, ms);
-        footprintMap.set(visitorId, formatRelativeJa(iso));
-      }
-    };
-    for (const fp of footprintsRes.data ?? []) {
-      recordFp(fp.visitor_id, fp.visited_at);
-    }
-    for (const fp of v10FootprintsRes.data ?? []) {
-      recordFp(fp.viewer_user_id, fp.viewed_at);
     }
 
     return discRes.data.map((kp, idx) => {
@@ -363,7 +337,6 @@ export async function fetchLiveKomaProfiles(
         liked: likeMap.has(kp.user_id),
         likeMessage: likeMap.get(kp.user_id),
         promotedToMap: false,
-        footprintAt: footprintMap.get(kp.user_id),
         createdOrder: idx + 1,
         freeMatch: [],
         konomiCards: tags,
@@ -446,7 +419,6 @@ export async function upsertLiveKomaProfile(
         showGrade: profile.showGrade,
         purposeBadge: profile.purposeBadge,
         freeSlots: profile.freeSlots,
-        asiatoNotifEnabled: profile.asiatoNotifEnabled,
         yearNum: profile.yearNum,
       },
       updated_at: new Date().toISOString(),
@@ -485,48 +457,6 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
 
     if (UUID_RE.test(params.myUserId)) {
       channel = channel
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'komatomo_footprints',
-            filter: `target_id=eq.${params.myUserId}`,
-          },
-          (payload) => {
-            const visitorId = (payload.new as { visitor_id?: string } | null)?.visitor_id;
-            if (!visitorId || !params.onNewFootprint) return;
-            void client
-              .from('users')
-              .select('nickname')
-              .eq('id', visitorId)
-              .maybeSingle()
-              .then(({ data }) => {
-                params.onNewFootprint?.(data?.nickname || 'キャンパスメンバー');
-              });
-          }
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'koma_footprints',
-            filter: `target_user_id=eq.${params.myUserId}`,
-          },
-          (payload) => {
-            const visitorId = (payload.new as { viewer_user_id?: string } | null)?.viewer_user_id;
-            if (!visitorId || !params.onNewFootprint) return;
-            void client
-              .from('users')
-              .select('nickname')
-              .eq('id', visitorId)
-              .maybeSingle()
-              .then(({ data }) => {
-                params.onNewFootprint?.(data?.nickname || 'キャンパスメンバー');
-              });
-          }
-        )
         .on(
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'komatomo_messages' },

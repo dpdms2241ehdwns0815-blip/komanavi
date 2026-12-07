@@ -1,4 +1,5 @@
 import { withRequestTimeout } from '@/lib/requestTimeout';
+import { invalidateCachedStoragePrefix } from '@/lib/localJsonCache';
 import type { Session } from '@supabase/supabase-js';
 import {
   collectNonAnonymousAuthorIds,
@@ -11,6 +12,7 @@ import {
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { getSupportedUniversity, getUniversityCatalogAliasIds, matchesUniversityEmail, normalizeUniversityCatalogId, UNIVERSITIES } from '@/data/universities';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
+import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
@@ -178,6 +180,7 @@ export function savePersistedState(snapshot: PersistedAppState, userId?: string 
 
 export function clearPersistedState(): void {
   lastRecordedScopeKey = null;
+  invalidateCachedStoragePrefix('komanavi_');
   if (typeof window === 'undefined') return;
   try {
     const keysToRemove = [
@@ -917,7 +920,13 @@ export async function createRemotePost(params: {
 export async function setRemotePostLike(postId: string, userId: string, liked: boolean): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
   if (liked) {
-    await supabase.from('post_likes').upsert({ post_id: postId, user_id: userId });
+    const { error } = await supabase.from('post_likes').upsert({ post_id: postId, user_id: userId });
+    if (!error) {
+      void dispatchSocialPushEvent({
+        eventType: 'post_like',
+        postId,
+      });
+    }
   } else {
     await supabase.from('post_likes').delete().eq('post_id', postId).eq('user_id', userId);
   }
@@ -942,7 +951,13 @@ export async function addRemotePostComment(params: {
     })
     .select('id')
     .single();
-  return error || !data ? null : { id: data.id };
+  if (error || !data) return null;
+  void dispatchSocialPushEvent({
+    eventType: 'post_comment',
+    postId: params.postId,
+    previewText: params.body,
+  });
+  return { id: data.id };
 }
 
 export async function submitRemotePostReport(
@@ -1284,6 +1299,11 @@ export async function finalizeAdminKomaIdWithPurge(params: {
           .update({ storage_path: null, storage_expires_at: new Date().toISOString() })
           .eq('id', params.verificationId);
       }
+      void dispatchSocialPushEvent({
+        eventType: 'koma_id_result',
+        verificationId: params.verificationId,
+        status: params.decision,
+      });
       return { ok: true, purgedStorage };
     } catch {
       return { ok: false, purgedStorage };
@@ -1415,7 +1435,7 @@ export async function updateSupportTicketStatus(params: {
 
   if (isSupabaseConfigured && supabase && /^[0-9a-f-]{36}$/i.test(params.ticketId)) {
     try {
-      await supabase
+      const { error } = await supabase
         .from('user_support_tickets')
         .update({
           status: params.status,
@@ -1423,6 +1443,14 @@ export async function updateSupportTicketStatus(params: {
           updated_at: new Date().toISOString(),
         })
         .eq('id', params.ticketId);
+      if (!error) {
+        void dispatchSocialPushEvent({
+          eventType: 'support_reply',
+          ticketId: params.ticketId,
+          status: params.status,
+          previewText: params.adminNote,
+        });
+      }
     } catch {
       // ignore
     }
@@ -1475,9 +1503,9 @@ function mapInAppNotificationRow(row: Record<string, unknown>): AppNotificationI
     ? (rawKind as AppNotificationItem['kind'])
     : 'system';
   const sourceRef = typeof row.source_ref === 'string' ? row.source_ref.trim() : '';
-  const targetPostId = sourceRef.startsWith('post:') ? sourceRef.slice(5) : undefined;
-  const targetThreadId = sourceRef.startsWith('dm:') ? sourceRef.slice(3) : undefined;
-  const targetGroupId = sourceRef.startsWith('group:') ? sourceRef.slice(6) : undefined;
+  const targetPostId = sourceRef.match(/^post:([0-9a-f-]{36}|[^:]+)/i)?.[1];
+  const targetThreadId = sourceRef.match(/^dm:([0-9a-f-]{36}|[^:]+)/i)?.[1];
+  const targetGroupId = sourceRef.match(/^group:([0-9a-f-]{36}|[^:]+)/i)?.[1];
   return {
     id: String(row.id),
     kind,
@@ -1841,7 +1869,7 @@ export function mapLiveCoursesToCatalogItems(
       : '専門選択';
     const dayNum = typeof c.day === 'number' && c.day >= 0 && c.day <= 5 ? c.day : 0;
     const periodNum = typeof c.period === 'number' && c.period >= 1 && c.period <= 6 ? c.period : 1;
-    const shortCampus = (c.campus_name ?? '本郷キャンパス').replace(/キャンパス$/, '');
+    const shortCampus = c.campus_name ? c.campus_name.replace(/キャンパス$/, '').trim() : '';
 
     return {
       id: c.id,
@@ -1855,7 +1883,7 @@ export function mapLiveCoursesToCatalogItems(
       period: periodNum,
       campus: shortCampus,
       title: c.title,
-      room: c.room ?? '公開シラバス準拠',
+      room: cleanRoomLabel(c.room) || '公開シラバス準拠',
       professor: c.professor_name ?? '公開シラバス準拠',
       credits: Number(c.credits) || 2,
       category,

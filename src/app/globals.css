@@ -6,8 +6,8 @@
 @tailwind utilities;
 
 :root {
-  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
-  --font-serif-brand: "Hiragino Mincho ProN", "YuMincho", "Yu Mincho", "Noto Serif CJK JP", "Hiragino Serif", Georgia, serif;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --font-serif-brand: var(--font-sans);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -35,9 +35,9 @@
   --brand-soft: #F4F4F5;
   --brand-ink: #111111;
   --bg-pure: var(--surface-card);
-  --bg-paper: #FAFAFA;
+  --bg-paper: #FAF9F6;
   --bg-zinc: var(--surface-subtle);
-  --border-hairline: var(--border-subtle);
+  --border-hairline: rgba(17, 17, 17, 0.06);
   --ink-obsidian: var(--ink-primary);
   --ink-muted: var(--ink-secondary);
   --accent-crimson: #EF4444;
@@ -135,7 +135,7 @@ li {
 }
 
 .font-brand-serif {
-  font-family: var(--font-serif-brand);
+  font-family: var(--font-sans);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -148,7 +148,7 @@ li {
 }
 
 .glass-bar {
-  background-color: rgba(255, 255, 255, 0.96);
+  background-color: rgba(255, 255, 255, 0.97);
 }
 
 html[data-theme="dark"] .glass-bar {
@@ -476,290 +476,220 @@ html[data-theme="dark"] .glass-bar {
   }
 }
 
-/* Luminous pastel sky-periwinkle crayon-textured badge preserving crisp #111111 ink */
+/* Clean milky pastel sky-periwinkle crayon badge: zero dot noise, wide brush sheen & soft wax rim */
 .crayon-blue-badge {
-  background-color: #cde6ff;
+  background-color: #d6ebff;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.25 0 0 0 0 0.52 0 0 0 0 0.92 0 0 0 0.18 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      114deg,
-      rgba(96, 165, 250, 0.28) 0px,
-      rgba(96, 165, 250, 0.28) 1.5px,
-      rgba(255, 255, 255, 0.34) 1.5px,
-      rgba(255, 255, 255, 0.34) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 56%),
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.42) 25%,
+      rgba(255, 255, 255, 0.12) 34%,
+      transparent 44%
     ),
-    repeating-linear-gradient(
-      -22deg,
-      rgba(125, 194, 255, 0.24) 0px,
-      rgba(125, 194, 255, 0.24) 2px,
-      transparent 2px,
-      transparent 4.5px
-    ),
-    radial-gradient(ellipse at 18% 30%, rgba(255, 255, 255, 0.58) 0%, transparent 52%),
-    radial-gradient(ellipse at 82% 78%, rgba(147, 197, 253, 0.48) 0%, transparent 56%),
-    linear-gradient(128deg, #e0f0ff 0%, #bfdfff 46%, #d4e8ff 82%, #cae3ff 100%);
-  background-size: 64px 64px, auto, auto, auto, auto, auto;
-  border: 1px solid rgba(114, 176, 246, 0.78);
+    linear-gradient(134deg, #eaf4ff 0%, #cce5ff 54%, #dceeff 100%);
+  border: 1.5px solid rgba(105, 168, 242, 0.72);
   box-shadow:
-    0 1px 2px rgba(96, 165, 250, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.78),
-    inset 0 -1.5px 2px rgba(96, 165, 250, 0.24);
+    0 1.5px 0 rgba(105, 168, 242, 0.22),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.86),
+    inset 0 -2px 0 rgba(96, 165, 250, 0.24);
   color: #111111;
 }
 
-/* Luminous pastel butter-lemon yellow crayon-textured badge preserving crisp #111111 ink */
+/* Clean milky pastel lemon crayon badge preserving crisp #111111 ink */
 .crayon-yellow-badge {
-  background-color: #fef08a;
+  background-color: #fef3a1;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.85 0 0 0 0 0.62 0 0 0 0 0.08 0 0 0 0.19 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      115deg,
-      rgba(250, 204, 21, 0.26) 0px,
-      rgba(250, 204, 21, 0.26) 1.5px,
-      rgba(255, 255, 255, 0.42) 1.5px,
-      rgba(255, 255, 255, 0.42) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.76) 0%, transparent 56%),
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.48) 25%,
+      rgba(255, 255, 255, 0.14) 34%,
+      transparent 44%
     ),
-    repeating-linear-gradient(
-      -20deg,
-      rgba(253, 224, 71, 0.28) 0px,
-      rgba(253, 224, 71, 0.28) 2px,
-      transparent 2px,
-      transparent 4.5px
-    ),
-    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.68) 0%, transparent 52%),
-    radial-gradient(ellipse at 82% 76%, rgba(250, 204, 21, 0.36) 0%, transparent 56%),
-    linear-gradient(128deg, #fffbe0 0%, #ffe885 46%, #fff3a8 82%, #ffe36e 100%);
-  background-size: 64px 64px, auto, auto, auto, auto, auto;
-  border: 1px solid rgba(234, 179, 8, 0.58);
+    linear-gradient(134deg, #fffce6 0%, #ffed96 54%, #fff6bd 100%);
+  border: 1.5px solid rgba(230, 178, 28, 0.56);
   box-shadow:
-    0 1px 2px rgba(234, 179, 8, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    inset 0 -1.5px 2px rgba(217, 119, 6, 0.18);
+    0 1.5px 0 rgba(230, 178, 28, 0.2),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -2px 0 rgba(217, 155, 20, 0.2);
   color: #111111;
 }
 
-/* Luminous pastel mint-sage green crayon-textured badge preserving crisp #111111 ink */
+/* Clean milky pastel mint crayon badge preserving crisp #111111 ink */
 .crayon-green-badge {
-  background-color: #d3f6de;
+  background-color: #d7f7e2;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.12 0 0 0 0 0.68 0 0 0 0 0.36 0 0 0 0.17 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      115deg,
-      rgba(52, 211, 153, 0.22) 0px,
-      rgba(52, 211, 153, 0.22) 1.5px,
-      rgba(255, 255, 255, 0.38) 1.5px,
-      rgba(255, 255, 255, 0.38) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 56%),
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.44) 25%,
+      rgba(255, 255, 255, 0.14) 34%,
+      transparent 44%
     ),
-    repeating-linear-gradient(
-      -21deg,
-      rgba(110, 231, 183, 0.22) 0px,
-      rgba(110, 231, 183, 0.22) 2px,
-      transparent 2px,
-      transparent 4.5px
-    ),
-    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.62) 0%, transparent 52%),
-    radial-gradient(ellipse at 82% 78%, rgba(74, 222, 128, 0.32) 0%, transparent 56%),
-    linear-gradient(128deg, #e7fbf0 0%, #c4f3d6 48%, #dcf8e6 82%, #ccf5dc 100%);
-  background-size: 64px 64px, auto, auto, auto, auto, auto;
-  border: 1px solid rgba(52, 211, 153, 0.62);
+    linear-gradient(134deg, #ecfcf2 0%, #ccf4da 54%, #e0faea 100%);
+  border: 1.5px solid rgba(64, 196, 132, 0.58);
   box-shadow:
-    0 1px 2px rgba(16, 185, 129, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82),
-    inset 0 -1.5px 2px rgba(16, 185, 129, 0.16);
+    0 1.5px 0 rgba(34, 170, 108, 0.18),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -2px 0 rgba(34, 170, 108, 0.18);
   color: #111111;
 }
 
-/* Luminous pastel rose-blush pink crayon-textured badge preserving crisp #111111 ink */
+/* Clean milky pastel blush pink crayon badge preserving crisp #111111 ink */
 .crayon-pink-badge {
-  background-color: #ffdce3;
+  background-color: #ffe0e7;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.88 0 0 0 0 0.28 0 0 0 0 0.42 0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      114deg,
-      rgba(251, 113, 133, 0.2) 0px,
-      rgba(251, 113, 133, 0.2) 1.5px,
-      rgba(255, 255, 255, 0.38) 1.5px,
-      rgba(255, 255, 255, 0.38) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.74) 0%, transparent 56%),
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.44) 25%,
+      rgba(255, 255, 255, 0.14) 34%,
+      transparent 44%
     ),
-    repeating-linear-gradient(
-      -20deg,
-      rgba(253, 164, 175, 0.22) 0px,
-      rgba(253, 164, 175, 0.22) 2px,
-      transparent 2px,
-      transparent 4.5px
-    ),
-    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.64) 0%, transparent 52%),
-    radial-gradient(ellipse at 82% 78%, rgba(251, 113, 133, 0.28) 0%, transparent 56%),
-    linear-gradient(128deg, #fff0f3 0%, #ffd2dc 48%, #ffe5eb 82%, #ffd8e1 100%);
-  background-size: 64px 64px, auto, auto, auto, auto, auto;
-  border: 1px solid rgba(244, 114, 138, 0.56);
+    linear-gradient(134deg, #fff2f5 0%, #ffd8e2 54%, #ffe8ee 100%);
+  border: 1.5px solid rgba(238, 122, 146, 0.54);
   box-shadow:
-    0 1px 2px rgba(244, 63, 94, 0.11),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82),
-    inset 0 -1.5px 2px rgba(244, 63, 94, 0.14);
+    0 1.5px 0 rgba(232, 95, 124, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -2px 0 rgba(232, 95, 124, 0.16);
   color: #111111;
 }
 
-/* Luminous pastel lavender-lilac crayon-textured badge preserving crisp #111111 ink */
+/* Clean milky pastel lavender crayon badge preserving crisp #111111 ink */
 .crayon-purple-badge {
-  background-color: #e9e2ff;
+  background-color: #ece6ff;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.48 0 0 0 0 0.34 0 0 0 0 0.88 0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      115deg,
-      rgba(167, 139, 250, 0.2) 0px,
-      rgba(167, 139, 250, 0.2) 1.5px,
-      rgba(255, 255, 255, 0.38) 1.5px,
-      rgba(255, 255, 255, 0.38) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.74) 0%, transparent 56%),
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.44) 25%,
+      rgba(255, 255, 255, 0.14) 34%,
+      transparent 44%
     ),
-    repeating-linear-gradient(
-      -20deg,
-      rgba(196, 181, 253, 0.24) 0px,
-      rgba(196, 181, 253, 0.24) 2px,
-      transparent 2px,
-      transparent 4.5px
-    ),
-    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.64) 0%, transparent 52%),
-    radial-gradient(ellipse at 82% 78%, rgba(167, 139, 250, 0.28) 0%, transparent 56%),
-    linear-gradient(128deg, #f5f2ff 0%, #e1d8ff 48%, #ede8ff 82%, #e4dcff 100%);
-  background-size: 64px 64px, auto, auto, auto, auto, auto;
-  border: 1px solid rgba(167, 139, 250, 0.56);
+    linear-gradient(134deg, #f6f3ff 0%, #e5ddff 54%, #efeaff 100%);
+  border: 1.5px solid rgba(158, 132, 240, 0.54);
   box-shadow:
-    0 1px 2px rgba(139, 92, 246, 0.11),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82),
-    inset 0 -1.5px 2px rgba(139, 92, 246, 0.14);
+    0 1.5px 0 rgba(139, 92, 246, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -2px 0 rgba(139, 92, 246, 0.16);
   color: #111111;
 }
 
-/* Luminous pastel warm cream-apricot crayon-textured badge preserving crisp #111111 ink */
+/* Clean milky pastel apricot crayon badge preserving crisp #111111 ink */
 .crayon-amber-badge {
-  background-color: #fde8d2;
+  background-color: #feebd6;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.86 0 0 0 0 0.5 0 0 0 0 0.18 0 0 0 0.17 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      115deg,
-      rgba(251, 146, 60, 0.2) 0px,
-      rgba(251, 146, 60, 0.2) 1.5px,
-      rgba(255, 255, 255, 0.4) 1.5px,
-      rgba(255, 255, 255, 0.4) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.74) 0%, transparent 56%),
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.44) 25%,
+      rgba(255, 255, 255, 0.14) 34%,
+      transparent 44%
     ),
-    repeating-linear-gradient(
-      -20deg,
-      rgba(253, 186, 116, 0.24) 0px,
-      rgba(253, 186, 116, 0.24) 2px,
-      transparent 2px,
-      transparent 4.5px
-    ),
-    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.65) 0%, transparent 52%),
-    radial-gradient(ellipse at 82% 78%, rgba(251, 146, 60, 0.26) 0%, transparent 56%),
-    linear-gradient(128deg, #fff5eb 0%, #fcdfc2 48%, #ffeedc 82%, #fce2c8 100%);
-  background-size: 64px 64px, auto, auto, auto, auto, auto;
-  border: 1px solid rgba(245, 158, 86, 0.56);
+    linear-gradient(134deg, #fff7ee 0%, #fde3c8 54%, #ffefe0 100%);
+  border: 1.5px solid rgba(238, 156, 86, 0.54);
   box-shadow:
-    0 1px 2px rgba(234, 88, 12, 0.11),
-    inset 0 1px 0 rgba(255, 255, 255, 0.84),
-    inset 0 -1.5px 2px rgba(234, 88, 12, 0.14);
+    0 1.5px 0 rgba(234, 118, 42, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -2px 0 rgba(234, 118, 42, 0.16);
   color: #111111;
 }
 
-/* Soft pastel paper-stone crayon-textured neutral badge preserving crisp #111111 ink */
+/* Clean warm paper-cream neutral crayon badge preserving crisp #111111 ink */
 .crayon-neutral-badge {
-  background-color: #f1efe9;
+  background-color: #f3f1eb;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.45 0 0 0 0 0.43 0 0 0 0 0.39 0 0 0 0.14 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      115deg,
-      rgba(161, 161, 170, 0.14) 0px,
-      rgba(161, 161, 170, 0.14) 1.5px,
-      rgba(255, 255, 255, 0.45) 1.5px,
-      rgba(255, 255, 255, 0.45) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.78) 0%, transparent 56%),
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.44) 25%,
+      rgba(255, 255, 255, 0.14) 34%,
+      transparent 44%
     ),
-    radial-gradient(ellipse at 20% 28%, rgba(255, 255, 255, 0.72) 0%, transparent 54%),
-    linear-gradient(128deg, #faf9f6 0%, #eae7df 52%, #f4f2ec 86%, #ece9e1 100%);
-  background-size: 64px 64px, auto, auto, auto;
-  border: 1px solid rgba(161, 161, 170, 0.48);
+    linear-gradient(134deg, #fbfaf7 0%, #ece9e0 54%, #f5f3ed 100%);
+  border: 1.5px solid rgba(161, 161, 170, 0.46);
   box-shadow:
-    0 1px 2px rgba(24, 24, 27, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    inset 0 -1px 1.5px rgba(113, 113, 122, 0.12);
+    0 1.5px 0 rgba(24, 24, 27, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1.5px 0 rgba(113, 113, 122, 0.14);
   color: #111111;
 }
 
-/* Rich pastel deep-indigo/cobalt crayon-textured badge for hashtags preserving crisp ink */
+/* Clean milky pastel periwinkle-indigo crayon badge for hashtags */
 .crayon-deepblue-badge {
-  background-color: #bccfff;
+  background-color: #c6d6ff;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.14 0 0 0 0 0.25 0 0 0 0 0.72 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      114deg,
-      rgba(59, 91, 219, 0.22) 0px,
-      rgba(59, 91, 219, 0.22) 1.5px,
-      rgba(255, 255, 255, 0.3) 1.5px,
-      rgba(255, 255, 255, 0.3) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.64) 0%, transparent 56%),
+    linear-gradient(
+      124deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.36) 25%,
+      rgba(255, 255, 255, 0.1) 34%,
+      transparent 44%
     ),
-    repeating-linear-gradient(
-      -21deg,
-      rgba(79, 115, 240, 0.2) 0px,
-      rgba(79, 115, 240, 0.2) 2px,
-      transparent 2px,
-      transparent 4.5px
-    ),
-    radial-gradient(ellipse at 18% 30%, rgba(255, 255, 255, 0.52) 0%, transparent 52%),
-    radial-gradient(ellipse at 82% 78%, rgba(67, 97, 238, 0.32) 0%, transparent 56%),
-    linear-gradient(128deg, #d8e3ff 0%, #b4c8ff 46%, #cad9ff 82%, #b8ccff 100%);
-  background-size: 64px 64px, auto, auto, auto, auto, auto;
-  border: 1px solid rgba(67, 97, 238, 0.62);
+    linear-gradient(134deg, #dde7ff 0%, #bed0ff 54%, #cfddff 100%);
+  border: 1.5px solid rgba(79, 108, 228, 0.58);
   box-shadow:
-    0 1px 2px rgba(37, 56, 172, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    inset 0 -1.5px 2px rgba(49, 75, 198, 0.24);
+    0 1.5px 0 rgba(49, 75, 198, 0.18),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -2px 0 rgba(49, 75, 198, 0.22);
   color: #0f2357;
 }
 
-/* Pastel crayon paper grain overlay for timetable grid course cells (layered over dynamic backgroundColor) */
+/* Clean pastel crayon brush & hand-drawn rim for timetable cells (no dot noise or cross-grid) */
 .crayon-timetable-cell {
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.22 0 0 0 0 0.22 0 0 0 0 0.25 0 0 0 0.10 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(
-      115deg,
-      rgba(255, 255, 255, 0.34) 0px,
-      rgba(255, 255, 255, 0.34) 1.5px,
-      rgba(17, 17, 17, 0.03) 1.5px,
-      rgba(17, 17, 17, 0.03) 2.5px,
-      transparent 2.5px,
-      transparent 5px
+    radial-gradient(ellipse at 20% 22%, rgba(255, 255, 255, 0.62) 0%, transparent 56%),
+    linear-gradient(
+      126deg,
+      transparent 14%,
+      rgba(255, 255, 255, 0.34) 24%,
+      rgba(255, 255, 255, 0.1) 34%,
+      transparent 46%
     ),
-    repeating-linear-gradient(
-      -20deg,
-      rgba(255, 255, 255, 0.22) 0px,
-      rgba(255, 255, 255, 0.22) 2px,
-      transparent 2px,
-      transparent 4.5px
-    ),
-    radial-gradient(ellipse at 20% 24%, rgba(255, 255, 255, 0.56) 0%, transparent 56%),
-    radial-gradient(ellipse at 82% 84%, rgba(17, 17, 17, 0.045) 0%, transparent 58%);
-  background-size: 64px 64px, auto, auto, auto, auto;
-  border: 1px solid rgba(24, 24, 27, 0.12);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, transparent 45%, rgba(24, 24, 27, 0.03) 100%);
+  border: 1.5px solid rgba(24, 24, 27, 0.14);
+  border-radius: 13px 10px 14px 11px / 11px 14px 10px 13px;
   box-shadow:
-    0 1px 2px rgba(24, 24, 27, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    inset 0 -1.5px 2px rgba(24, 24, 27, 0.08);
+    0 1.5px 0 rgba(24, 24, 27, 0.07),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -2px 0 rgba(24, 24, 27, 0.07);
+}
+
+/* Soft pastel blue crayon paper background for chat rooms (smooth wide chalk strokes, zero dots) */
+.crayon-chat-blue-bg {
+  background-color: #eaf3fc;
+  background-image:
+    radial-gradient(ellipse at 16% 14%, rgba(255, 255, 255, 0.72) 0%, transparent 55%),
+    radial-gradient(ellipse at 86% 84%, rgba(173, 212, 248, 0.42) 0%, transparent 58%),
+    linear-gradient(
+      122deg,
+      transparent 10%,
+      rgba(255, 255, 255, 0.44) 22%,
+      rgba(255, 255, 255, 0.08) 36%,
+      transparent 48%
+    ),
+    linear-gradient(
+      148deg,
+      rgba(220, 237, 252, 0.65) 0%,
+      rgba(235, 245, 255, 0.92) 52%,
+      rgba(213, 233, 252, 0.78) 100%
+    );
+}
+html[data-theme="dark"] .crayon-chat-blue-bg {
+  background-color: #192231;
+  background-image:
+    radial-gradient(ellipse at 18% 16%, rgba(147, 197, 253, 0.12) 0%, transparent 54%),
+    radial-gradient(ellipse at 82% 86%, rgba(96, 165, 250, 0.1) 0%, transparent 56%),
+    linear-gradient(148deg, rgba(25, 34, 49, 0.96) 0%, rgba(21, 28, 41, 0.98) 100%);
 }
 
 /* Editorial monochrome styling for Leaflet map panes */
@@ -1378,6 +1308,14 @@ html[data-theme="dark"] .komanavi-app-frame {
 #komanavi-modal-root > [data-komanavi-overlay="true"] > .absolute.inset-0 > div > header,
 #komanavi-modal-root > [data-komanavi-overlay="true"] > .absolute.inset-0 > header {
   padding-top: max(0.75rem, var(--sat));
+}
+
+.native-emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  font-variant-emoji: emoji;
 }
 
 @media (max-height: 720px) {

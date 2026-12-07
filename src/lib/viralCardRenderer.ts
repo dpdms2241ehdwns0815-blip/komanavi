@@ -6,6 +6,35 @@
  * - Zero async delays inside click handlers so Samsung Internet (Android) & iOS Safari preserve user-gesture downloads.
  */
 
+interface AndroidFileSaverBridge {
+  saveFile?: (options: {
+    filename: string;
+    mimeType?: string;
+    dataUrlOrBase64?: string;
+    showNativeToast?: boolean;
+  }) => Promise<{ saved?: boolean }>;
+  shareFile?: (options: {
+    filename: string;
+    mimeType?: string;
+    dataUrlOrBase64?: string;
+    title?: string;
+    text?: string;
+  }) => Promise<{ shared?: boolean }>;
+}
+
+function getAndroidFileSaverBridge(): AndroidFileSaverBridge | null {
+  if (typeof window === 'undefined') return null;
+  const cap = (window as unknown as {
+    Capacitor?: {
+      isNativePlatform?: () => boolean;
+      getPlatform?: () => string;
+      Plugins?: { FileSaver?: AndroidFileSaverBridge };
+    };
+  }).Capacitor;
+  if (!cap?.isNativePlatform?.() || cap.getPlatform?.() !== 'android') return null;
+  return cap.Plugins?.FileSaver ?? null;
+}
+
 export const VIRAL_CARD_IMAGE_SIZE = { width: 1080, height: 1350 } as const;
 
 export type ViralLoopId =
@@ -69,10 +98,9 @@ const SHOWCASE_ACCENTS = [
 ];
 
 export const KOMANAVI_UI_FONT_STACK =
-  '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif';
+  'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif';
 
-export const KOMANAVI_BRAND_SERIF_STACK =
-  '"Hiragino Mincho ProN", "YuMincho", "Yu Mincho", "Noto Serif CJK JP", "Hiragino Serif", Georgia, serif';
+export const KOMANAVI_BRAND_SERIF_STACK = KOMANAVI_UI_FONT_STACK;
 
 export function getLiveUiFontFamily(): string {
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -453,7 +481,7 @@ export function drawRoundedRect(
   ctx.closePath();
 }
 
-/** Paints a pastel + crayon paper grain & hatching texture inside a rounded canvas cell. */
+/** Paints a clean milky pastel cell with wide chalk brush strokes and a soft hand-drawn crayon rim. */
 export function drawCanvasPastelCrayonCell(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -463,53 +491,49 @@ export function drawCanvasPastelCrayonCell(
   radius: number,
   baseColor: string
 ): void {
+  const wobble = Math.max(0.8, Math.min(1.6, w * 0.014));
+
   ctx.save();
   ctx.fillStyle = baseColor;
-  drawRoundedRect(ctx, x, y, w, h, radius);
+  drawSketchyRoundedRect(ctx, x, y, w, h, radius, wobble);
   ctx.fill();
 
   ctx.clip();
 
-  // Soft pastel highlight & bottom depth
+  // Clean milky pastel depth (bright top highlight, gentle lower wax tint)
   const grad = ctx.createLinearGradient(x, y, x + w, y + h);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
-  grad.addColorStop(1, 'rgba(24, 24, 27, 0.055)');
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.44)');
+  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.08)');
+  grad.addColorStop(1, 'rgba(24, 24, 27, 0.035)');
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, w, h);
 
-  // Diagonal crayon stroke hatching (white highlights + subtle ink grain)
+  // Soft wide single-direction white chalk sheen strokes (no cross-hatches or speckles)
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-  ctx.lineWidth = Math.max(1.4, w * 0.014);
-  for (let d = -h; d < w + h; d += 11) {
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(8, Math.min(26, w * 0.16));
+  const strokeOffsets = [0.22, 0.62];
+  for (const ratio of strokeOffsets) {
+    const startX = x + w * ratio;
     ctx.beginPath();
-    ctx.moveTo(x + d, y);
-    ctx.lineTo(x + d - h * 0.45, y + h);
+    ctx.moveTo(startX, y - h * 0.15);
+    ctx.lineTo(startX - w * 0.24, y + h * 1.15);
     ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(17, 17, 17, 0.032)';
-  ctx.lineWidth = Math.max(1, w * 0.01);
-  for (let d = -h; d < w + h; d += 15) {
-    ctx.beginPath();
-    ctx.moveTo(x + d, y + h);
-    ctx.lineTo(x + d - h * 0.35, y);
-    ctx.stroke();
-  }
-
-  // Deterministic tactile paper speckles inside cell
-  ctx.fillStyle = 'rgba(24, 24, 27, 0.045)';
-  const count = Math.min(28, Math.max(10, Math.round((w * h) / 650)));
-  for (let i = 0; i < count; i++) {
-    const px = x + ((i * 37 + Math.round(x)) % Math.max(1, Math.floor(w)));
-    const py = y + ((i * 53 + Math.round(y)) % Math.max(1, Math.floor(h)));
-    ctx.fillRect(px, py, 1.4, 1.4);
   }
   ctx.restore();
 
+  // Cute hand-drawn double crayon contour (soft cream inner highlight + warm pencil outline)
   ctx.save();
-  ctx.strokeStyle = 'rgba(24, 24, 27, 0.12)';
-  ctx.lineWidth = 1.6;
-  drawRoundedRect(ctx, x + 0.8, y + 0.8, w - 1.6, h - 1.6, Math.max(1, radius - 0.8));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.56)';
+  ctx.lineWidth = 2.2;
+  drawSketchyRoundedRect(ctx, x + 1.4, y + 1.4, Math.max(4, w - 2.8), Math.max(4, h - 2.8), Math.max(1, radius - 1.2), -wobble * 0.7);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(24, 24, 27, 0.16)';
+  ctx.lineWidth = 1.7;
+  drawSketchyRoundedRect(ctx, x + 0.8, y + 0.8, Math.max(4, w - 1.6), Math.max(4, h - 1.6), Math.max(1, radius - 0.8), wobble);
   ctx.stroke();
   ctx.restore();
 }
@@ -1722,6 +1746,13 @@ export function isIosDevice(): boolean {
  */
 export function saveDataUrlPngSync(dataUrl: string, filename: string): boolean {
   if (typeof document === 'undefined' || !dataUrl) return false;
+  const androidSaver = getAndroidFileSaverBridge();
+  if (androidSaver?.saveFile) {
+    void androidSaver
+      .saveFile({ filename, mimeType: 'image/png', dataUrlOrBase64: dataUrl, showNativeToast: true })
+      .catch(() => {});
+    return true;
+  }
   try {
     const a = document.createElement('a');
     a.href = dataUrl;
@@ -1967,6 +1998,20 @@ export function saveOrShareViralCardSync(
   mode: 'download' | 'share'
 ): 'shared' | 'downloaded' | 'copied' | 'failed' {
   if (!dataUrl) return 'failed';
+
+  const androidSaver = getAndroidFileSaverBridge();
+  if (mode === 'share' && androidSaver?.shareFile) {
+    void androidSaver
+      .shareFile({
+        filename: spec.filename,
+        mimeType: 'image/png',
+        dataUrlOrBase64: dataUrl,
+        title: spec.headline,
+        text: spec.shareText,
+      })
+      .catch(() => {});
+    return 'shared';
+  }
 
   if (mode === 'share' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     const file = dataUrlToFileSync(dataUrl, spec.filename);

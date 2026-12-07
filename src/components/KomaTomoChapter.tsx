@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import {
   ALCOHOL_OPTIONS,
   BLOOD_TYPE_OPTIONS,
@@ -18,12 +20,11 @@ import {
 } from '@/data/constants';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { getDefaultHomeLocationForUniversity } from '@/data/universities';
-import { applyPrivacyCaptureProtection, triggerLightHaptic } from '@/lib/native';
+import { triggerLightHaptic } from '@/lib/native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { fetchKomaRequestStatuses, upsertKomaRequestStatus } from '@/lib/liveSocialService';
 import { isMasterUniversityEmail } from '@/lib/komanaviService';
-import { NotificationInboxModal } from '@/components/NotificationInboxModal';
 import {
   calcAgeFromIsoDate,
   isDuplicateKomaPhoto,
@@ -35,14 +36,11 @@ import {
 } from '@/lib/komaVerification';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
-import { CampusGroupsAndOpenChat } from '@/components/koma/CampusGroupsAndOpenChat';
-import { CampusInstagramFeed } from '@/components/koma/CampusInstagramFeed';
-import { ViralShareModal } from '@/components/ViralShareModal';
 import type { ViralCardInput } from '@/lib/viralCardRenderer';
 import { formatLastConversationLabel, type CampusGroupRoom } from '@/lib/campusGroups';
 import { KomaFeedCard } from '@/components/koma/KomaFeedCard';
 import { KomaFilterDrawer } from '@/components/koma/KomaFilterDrawer';
-import { KomaInboxModal, type KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
+import type { KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
 import {
   DEFAULT_CAMPUS_FOCUS_AREAS,
   FOCUS_AREA_DELIMITER,
@@ -51,23 +49,52 @@ import {
   parseFocusAreaList,
   type KomaWizardStepNum,
 } from '@/components/koma/KomaOnboardingWizard';
-import { KomaProfileDetailModal } from '@/components/koma/KomaProfileDetailModal';
-import { KomaAsiatoModal, KomaReceivedLikesModal } from '@/components/koma/KomaSecondaryModals';
 import {
-  FootprintSvg,
   StarConnectSvg,
   KOMA_AGE_OPTIONS,
   KOMA_QA_LEGACY_KEY,
   formatKomaProfileMetaLine,
   getScopedKomaQaStorageKey,
-  parseFootprintMinutes,
   parseHeightCm,
 } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
-import { RichChatThreadView, type UnifiedChatMessage } from '@/components/RichChatThreadView';
+import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
+
+const NotificationInboxModal = dynamic(
+  () => import('@/components/NotificationInboxModal').then((m) => m.NotificationInboxModal),
+  { ssr: false }
+);
+const CampusGroupsAndOpenChat = dynamic(
+  () => import('@/components/koma/CampusGroupsAndOpenChat').then((m) => m.CampusGroupsAndOpenChat),
+  { ssr: false }
+);
+const CampusInstagramFeed = dynamic(
+  () => import('@/components/koma/CampusInstagramFeed').then((m) => m.CampusInstagramFeed),
+  { ssr: false }
+);
+const ViralShareModal = dynamic(
+  () => import('@/components/ViralShareModal').then((m) => m.ViralShareModal),
+  { ssr: false }
+);
+const KomaInboxModal = dynamic(
+  () => import('@/components/koma/KomaInboxModal').then((m) => m.KomaInboxModal),
+  { ssr: false }
+);
+const KomaProfileDetailModal = dynamic(
+  () => import('@/components/koma/KomaProfileDetailModal').then((m) => m.KomaProfileDetailModal),
+  { ssr: false }
+);
+const KomaReceivedLikesModal = dynamic(
+  () => import('@/components/koma/KomaSecondaryModals').then((m) => m.KomaReceivedLikesModal),
+  { ssr: false }
+);
+const RichChatThreadView = dynamic(
+  () => import('@/components/RichChatThreadView').then((m) => m.RichChatThreadView),
+  { ssr: false }
+);
 import { LIKE_PACK_CATALOG, SUPER_IINE_COST, getActiveDailyFreeLikeLimit, getJstResetCountdownLabel } from '@/lib/iapService';
 import { isIapEnabled } from '@/config/appMode';
 import {
@@ -136,8 +163,6 @@ interface KomaTomoChapterProps {
   myKonomiCards: string[];
   mySpecs: KomaSpecs;
   myPhotos: KomaPhotoItem[];
-  asiatoNotifEnabled?: boolean;
-  onToggleAsiatoNotif?: () => void;
   doodleIdx?: number;
   customPhotoUrl?: string | null;
   quickActionSignal?: number;
@@ -151,8 +176,8 @@ interface KomaTomoChapterProps {
     peerFallback?: { name: string; sub?: string; doodleIdx?: number; initialMessage?: string }
   ) => string;
   onSendText: (kthId: string, text: string, extra?: Partial<KomaMessage>) => void;
-  onSendOneTimePhoto: (kthId: string, mediaUrl?: string) => void;
-  onMarkOneTimeOpened: (kthId: string, msgId: string) => void;
+  onSendOneTimePhoto?: (kthId: string, mediaUrl?: string) => void;
+  onMarkOneTimeOpened?: (kthId: string, msgId: string) => void;
   onMarkThreadRead: (kthId: string) => void;
   onPromoteToMap: (kthId: string) => void;
   onCreatePrivateKonomiCard: (label: string) => void;
@@ -175,7 +200,7 @@ type KomaSortMode = 'recommended' | 'active' | 'shared_konomi' | 'newest';
 
 const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
 
-export function KomaTomoChapter(props: KomaTomoChapterProps) {
+function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const iapEnabled = isIapEnabled();
   const dailyLimit = props.dailyLikeLimit ?? getActiveDailyFreeLikeLimit();
   const freeLeft = Math.max(0, dailyLimit - props.dailyLikesUsed);
@@ -230,8 +255,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   };
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [likeShopOpen, setLikeShopOpen] = useState(false);
-  const [asiatoOpen, setAsiatoOpen] = useState(false);
-  const [stealthAsiato, setStealthAsiato] = useState(false);
   const [receivedLikesOpen, setReceivedLikesOpen] = useState(false);
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [matchCelebrateProf, setMatchCelebrateProf] = useState<KomaProfile | null>(null);
@@ -263,6 +286,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [openComposerSeq, setOpenComposerSeq] = useState(0);
   const [openCreateGroupSeq, setOpenCreateGroupSeq] = useState(0);
   const [openLinkedGroupId, setOpenLinkedGroupId] = useState<string | null>(null);
+  const [pendingShareFeedGroup, setPendingShareFeedGroup] = useState<{ id: string; title: string; category: string } | null>(null);
   const [quickActionOpen, setQuickActionOpen] = useState(false);
   const [viralShareInput, setViralShareInput] = useState<ViralCardInput | null>(null);
 
@@ -506,7 +530,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     });
   };
   const [activeKthId, setActiveKthId] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<{ kthId: string; scene: KomaPhotoItem['scene']; secLeft: number } | null>(null);
+  const [viewer, setViewer] = useState<{ kthId: string; scene: KomaPhotoItem['scene'] } | null>(null);
 
   const myEditSheet = useExpandableSheet({ onClose: closeMyEdit });
   const msgLikeSheet = useExpandableSheet({ onClose: () => setMsgLikeTarget(null) });
@@ -530,29 +554,11 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   useOverlayLock(Boolean(activeKthId), () => setActiveKthId(null));
   useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
   useOverlayLock(myEditOpen, closeMyEdit);
-  useOverlayLock(asiatoOpen, () => setAsiatoOpen(false));
   useOverlayLock(receivedLikesOpen, () => setReceivedLikesOpen(false));
   useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
   useOverlayLock(likeShopOpen, () => setLikeShopOpen(false));
   useOverlayLock(Boolean(matchCelebrateProf), () => setMatchCelebrateProf(null));
   useOverlayLock(Boolean(viewer), () => setViewer(null));
-  const [viewerPaused, setViewerPaused] = useState(false);
-
-  useEffect(() => {
-    applyPrivacyCaptureProtection(Boolean(viewer));
-    if (!viewer || viewerPaused) return;
-    if (viewer.secLeft <= 0) {
-      setViewer(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setViewer((prev) => (prev ? { ...prev, secLeft: prev.secLeft - 1 } : null));
-    }, 1000);
-    return () => {
-      clearTimeout(timer);
-      applyPrivacyCaptureProtection(false);
-    };
-  }, [viewer, viewerPaused]);
 
   const gradeLabels = getGradeLabelsForUni(props.uni);
   const myYearNum = Number(props.myYear.match(/^(\d)/)?.[1] ?? '3');
@@ -650,7 +656,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   };
 
   // Match strictly on Official Konomi Cards
-  const { myKonomiCards, myCourseNames, asiatoNotifEnabled, onToast } = props;
+  const { myKonomiCards, myCourseNames } = props;
   const myOfficialCards = useMemo(() => new Set(myKonomiCards.filter((card) => OFFICIAL_CARD_SET.has(card))), [myKonomiCards]);
   const getSharedOfficialCards = React.useCallback((prof: KomaProfile) =>
     prof.konomiCards.filter((card) => myOfficialCards.has(card)), [myOfficialCards]);
@@ -671,14 +677,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
 
   const openProfileSheet = (prof: KomaProfile) => {
     setSheetProfileId(prof.id);
-    if (!stealthAsiato && isSupabaseConfigured && supabase && props.userId) {
-      void supabase.rpc('record_koma_footprint_v10', { p_target_user_id: prof.id }).then(({ data }) => {
-        const res = data as { ok?: boolean; stealth?: boolean; skipped?: boolean } | null;
-        if (res?.ok && !res.stealth && !res.skipped && /^[0-9a-f-]{36}$/i.test(prof.id)) {
-          void dispatchSocialPushEvent({ eventType: 'asiato', targetUserId: prof.id });
-        }
-      });
-    }
   };
 
   const uploadedKomaPhotos = useMemo(
@@ -718,22 +716,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     });
     return () => cancelAnimationFrame(id);
   }, [hasRequiredKomaPhotos, komaTourPending, komaTourSeenKey]);
-  const footprintProfiles = useMemo(
-    () =>
-      props.profiles
-        .filter((p) => Boolean(p.footprintAt) && !blockedSet.has(p.id))
-        .sort((a, b) => parseFootprintMinutes(a.footprintAt) - parseFootprintMinutes(b.footprintAt)),
-    [props.profiles, blockedSet]
-  );
-
-  // Notify when new footprints arrive and user explicitly turned ON asiato notifications (default OFF)
-  const prevFootprintCountRef = React.useRef<number>(footprintProfiles.length);
-  useEffect(() => {
-    if (asiatoNotifEnabled && footprintProfiles.length > prevFootprintCountRef.current) {
-      onToast?.('新しいプロフィール閲覧履歴がつきました');
-    }
-    prevFootprintCountRef.current = footprintProfiles.length;
-  }, [footprintProfiles.length, asiatoNotifEnabled, onToast]);
 
   const activeFilterCount =
     (filterFaculty !== 'すべて' ? 1 : 0) +
@@ -830,10 +812,10 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     });
 
     const getSortKey = (profile: KomaProfile) => {
-      if (sortMode === 'active') return parseFootprintMinutes(profile.footprintAt);
+      if (sortMode === 'active') return profile.createdOrder ?? 99;
       if (sortMode === 'shared_konomi') return -getSharedOfficialCards(profile).length;
       if (sortMode === 'newest') return profile.createdOrder ?? 99;
-      return parseFootprintMinutes(profile.footprintAt) / 60 -
+      return (profile.createdOrder ?? 99) / 60 -
         (getCommonCourseMatches(profile).length * 6 + getSharedOfficialCards(profile).length * 3);
     };
     return list.map((profile) => ({ profile, sortKey: getSortKey(profile) }))
@@ -1187,7 +1169,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     try {
       await supabase.rpc('save_koma_profile_extras_v10', {
         p_qa: qaItems.slice(0, 5),
-        p_stealth_asiato: stealthAsiato,
+        p_stealth_asiato: true,
       });
     } catch {
       // ignore offline
@@ -1466,11 +1448,11 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 type="button"
                 onClick={() => setKomaNotifOpen(true)}
                 aria-label="コマ友 通知ボックス"
-                className="relative w-8 h-8 rounded-full hover:bg-surface-subtle flex items-center justify-center shrink-0 transition-colors smooth-tap text-ink-primary"
+                className="relative w-8 h-8 rounded-full hover:bg-[#F2F4F6] flex items-center justify-center shrink-0 transition-colors smooth-tap text-[#191F28]"
               >
                 <AppIcon name="bell" className="w-4 h-4" />
                 {komaUnreadNotifCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-[7px] h-[7px] rounded-full bg-[#EF4444] ring-[1.5px] ring-[#FFFFFF]" />
+                  <span className="absolute top-1.5 right-1.5 w-[7px] h-[7px] rounded-full bg-[#F04452] ring-[1.5px] ring-[#FFFFFF]" />
                 )}
               </button>
               <button
@@ -1479,7 +1461,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   setKomaMainView('feed');
                   setOpenMyIgProfileSeq((s) => s + 1);
                 }}
-                className="px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-surface-subtle hover:bg-surface-muted text-ink-primary whitespace-nowrap shrink-0 transition-colors smooth-tap"
+                className="px-3 py-1.5 rounded-full text-[11.5px] font-semibold bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[#111111] whitespace-nowrap shrink-0 transition-colors smooth-tap"
               >
                 プロフィール
               </button>
@@ -1489,9 +1471,9 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   setInboxTab(incomingRequests.length > 0 && unreadCount === 0 ? 'requests' : 'threads');
                   setInboxOpen(true);
                 }}
-                className="relative px-2.5 py-1.5 rounded-full bg-surface-card border border-line-subtle hover:border-line-strong text-ink-primary text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors smooth-tap"
+                className="relative px-3 py-1.5 rounded-full bg-[#FAF9F6] ring-1 ring-black/[0.08] hover:bg-[#F4F4F5] text-[#111111] text-[11.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors smooth-tap"
               >
-                {!isMessagingApproved && <AppIcon name="lock" className="w-3 h-3 text-ink-secondary" />}
+                {!isMessagingApproved && <AppIcon name="lock" className="w-3 h-3 text-[#71717A]" />}
                 <span>メッセージ</span>
                 {isMessagingApproved && (unreadCount > 0 || incomingRequests.length > 0) && (
                   <span
@@ -1508,7 +1490,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           <button
             type="button"
             onClick={() => setInboxOpen(true)}
-            className="w-full px-4 py-1.5 bg-[#FEFCE8] border-t border-b border-[#FEF08A] text-left flex items-center justify-between gap-2 text-[11px] text-[#854D0E] smooth-tap komanavi-pastel-yellow"
+            className="w-full px-4 py-2 bg-[#FFFBEB] text-left flex items-center justify-between gap-2 text-[11.5px] text-[#854D0E] smooth-tap"
           >
             <span className="font-semibold truncate inline-flex items-center gap-1.5">
               <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />
@@ -1521,13 +1503,13 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           </button>
         )}
 
-        {/* Editorial Underline 2-Track Main Switch: 3+ Campus Groups & Group Chat / Campus Feed */}
-        <div className="grid grid-cols-2 border-b border-[#EFEFEF] bg-[#FFFFFF]">
+        {/* KomaNavi Identity Underline Switch */}
+        <div className="grid grid-cols-2 border-b border-black/[0.06] bg-[#FFFFFF]">
           <button
             type="button"
             data-tutorial-target="tutorial-koma-tab-groups"
             onClick={() => switchKomaMainView('groups')}
-            className={`relative py-2.5 text-[12px] transition-colors smooth-tap ${
+            className={`relative py-2.5 text-[12.5px] transition-colors smooth-tap ${
               komaMainView === 'groups'
                 ? 'font-bold text-[#111111]'
                 : 'font-medium text-[#71717A] hover:text-[#111111]'
@@ -1535,22 +1517,22 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           >
             募集・グループチャット
             {komaMainView === 'groups' && (
-              <span className="absolute bottom-0 inset-x-7 h-[2px] rounded-full bg-[#111111]" />
+              <span className="absolute bottom-0 inset-x-8 h-[2px] rounded-full bg-[#111111]" />
             )}
           </button>
           <button
             type="button"
             data-tutorial-target="tutorial-koma-tab-feed"
             onClick={() => switchKomaMainView('feed')}
-            className={`relative py-2.5 text-[12px] transition-colors smooth-tap ${
+            className={`relative py-2.5 text-[12.5px] transition-colors smooth-tap ${
               komaMainView === 'feed'
                 ? 'font-bold text-[#111111]'
-                : 'font-medium text-[#71717A] hover:text-[#11117A]'
+                : 'font-medium text-[#71717A] hover:text-[#111111]'
             }`}
           >
             キャンパスフィード
             {komaMainView === 'feed' && (
-              <span className="absolute bottom-0 inset-x-7 h-[2px] rounded-full bg-[#111111]" />
+              <span className="absolute bottom-0 inset-x-8 h-[2px] rounded-full bg-[#111111]" />
             )}
           </button>
         </div>
@@ -1656,10 +1638,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           const fastFlick = Math.abs(st.dx) >= 24 && velocity >= 0.32;
           if (komaMainView === 'groups' && (st.dx <= -44 || (st.dx < 0 && fastFlick)) && Math.abs(st.dx) > Math.abs(st.dy) * 1.25) {
             switchKomaMainView('feed');
-            void hapticLight();
           } else if (komaMainView === 'feed' && (st.dx >= 44 || (st.dx > 0 && fastFlick)) && Math.abs(st.dx) > Math.abs(st.dy) * 1.25) {
             switchKomaMainView('groups');
-            void hapticLight();
           } else if (komaSubtabPanelRef.current) {
             const el = komaSubtabPanelRef.current;
             el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
@@ -1763,10 +1743,8 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
           const fastFlick = Math.abs(st.dx) >= 24 && velocity >= 0.32;
           if (komaMainView === 'groups' && (st.dx <= -44 || (st.dx < 0 && fastFlick)) && Math.abs(st.dx) > Math.abs(st.dy) * 1.25) {
             switchKomaMainView('feed');
-            void hapticLight();
           } else if (komaMainView === 'feed' && (st.dx >= 44 || (st.dx > 0 && fastFlick)) && Math.abs(st.dx) > Math.abs(st.dy) * 1.25) {
             switchKomaMainView('groups');
-            void hapticLight();
           } else if (komaSubtabPanelRef.current) {
             const el = komaSubtabPanelRef.current;
             el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
@@ -1841,6 +1819,15 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 shareParams: { group: room.id, cat: room.category },
               });
             }}
+            onShareToFeed={(room: CampusGroupRoom) => {
+              if (!room.joined) return;
+              setPendingShareFeedGroup({
+                id: room.id,
+                title: room.title,
+                category: room.category,
+              });
+              setKomaMainView('feed');
+            }}
             onToast={props.onToast}
           />
         ) : (
@@ -1861,8 +1848,10 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             externalOpenMyProfileSignal={openMyIgProfileSeq}
             externalOpenComposerSignal={openComposerSeq}
             externalCloseModalsSignal={komaTourCloseModalsSeq}
+            externalShareGroup={pendingShareFeedGroup}
             onConsumedExternalProfile={() => setOpenMyIgProfileSeq(0)}
             onConsumedExternalComposer={() => setOpenComposerSeq(0)}
+            onConsumedExternalShareGroup={() => setPendingShareFeedGroup(null)}
             onRegisterRefresh={(fn) => {
               feedRefreshRef.current = fn;
             }}
@@ -1979,30 +1968,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             </div>
           </div>
         </ModalPortal>
-      )}
-
-      {asiatoOpen && (
-        <KomaAsiatoModal
-          profiles={footprintProfiles}
-          asiatoNotifEnabled={props.asiatoNotifEnabled}
-          stealthAsiato={stealthAsiato}
-          formatMetaLine={formatProfileMetaLine}
-          onToggleAsiatoNotif={props.onToggleAsiatoNotif}
-          onToggleStealth={() => {
-            const next = !stealthAsiato;
-            setStealthAsiato(next);
-            if (isSupabaseConfigured && supabase && props.userId) {
-              void supabase.rpc('save_koma_profile_extras_v10', {
-                p_qa: draftQa.slice(0, 5),
-                p_stealth_asiato: next,
-              });
-            }
-            props.onToast?.(next ? 'ステルス閲覧をONにしました' : 'ステルス閲覧をOFFにしました');
-          }}
-          onOpenProfile={openProfileSheet}
-          onRequestLike={(prof) => requestLikeWithConfirm(prof)}
-          onClose={() => setAsiatoOpen(false)}
-        />
       )}
 
       {myEditOpen && (
@@ -2589,9 +2554,9 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   mimeType: m.mimeType,
                   voiceDurationSec: m.voiceDurationSec,
                   scene: m.scene,
-                  viewMode: m.viewMode ?? (m.type === 'onetime' ? 'once' : undefined),
-                  maxViews: m.maxViews ?? (m.type === 'onetime' ? 1 : undefined),
-                  viewCount: m.viewCount ?? (m.opened ? 1 : 0),
+                  viewMode: 'keep',
+                  maxViews: undefined,
+                  viewCount: 0,
                   replyToId: m.replyToId,
                   replyPreview: m.replyPreview,
                 }));
@@ -2640,28 +2605,19 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     }
                     messages={unifiedMsgs}
                     onSendMessage={(msg) => {
-                      if (msg.mediaType === 'image' && msg.viewMode === 'once') {
-                        props.onSendOneTimePhoto(activeThread.id, msg.mediaUrl);
-                      } else {
-                        props.onSendText(activeThread.id, msg.text || 'メディアを送信しました', {
-                          mediaType: msg.mediaType,
-                          mediaUrl: msg.mediaUrl,
-                          fileName: msg.fileName,
-                          fileSize: msg.fileSize,
-                          mimeType: msg.mimeType,
-                          voiceDurationSec: msg.voiceDurationSec,
-                          viewMode: msg.viewMode,
-                          maxViews: msg.maxViews,
-                          viewCount: msg.viewCount,
-                          replyToId: msg.replyToId,
-                          replyPreview: msg.replyPreview,
-                        });
-                      }
-                    }}
-                    onUpdateMessage={(msgId, patch) => {
-                      if ((patch.viewCount ?? 0) > 0) {
-                        props.onMarkOneTimeOpened(activeThread.id, msgId);
-                      }
+                      props.onSendText(activeThread.id, msg.text || 'メディアを送信しました', {
+                        mediaType: msg.mediaType,
+                        mediaUrl: msg.mediaUrl,
+                        fileName: msg.fileName,
+                        fileSize: msg.fileSize,
+                        mimeType: msg.mimeType,
+                        voiceDurationSec: msg.voiceDurationSec,
+                        viewMode: 'keep',
+                        maxViews: undefined,
+                        viewCount: 0,
+                        replyToId: msg.replyToId,
+                        replyPreview: msg.replyPreview,
+                      });
                     }}
                     onToast={props.onToast}
                   />
@@ -2672,36 +2628,23 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
         </ModalPortal>
       )}
 
-      {/* Pure White Minimalist Media Viewer */}
+      {/* Clean Minimalist Photo Viewer */}
       {viewer && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-center justify-center">
             <div
-              onPointerDown={() => setViewerPaused(true)}
-              onPointerUp={() => setViewerPaused(false)}
-              onPointerLeave={() => setViewerPaused(false)}
-              onPointerCancel={() => setViewerPaused(false)}
               className="relative w-full h-full bg-[#09090B] text-[#FFFFFF] flex flex-col justify-between p-4 select-none"
             >
-              <div className="space-y-2 pt-1">
-                <div className="w-full h-[2px] rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(255,255,255,0.28)' }}>
-                  <div
-                    className="h-full w-full origin-left bg-[#FFFFFF] transition-transform duration-1000 ease-linear"
-                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, (viewer.secLeft * 10) / 100))})` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-num text-[11px] font-semibold text-[#FFFFFF]/85">
-                    1回表示{viewerPaused ? ' · 一時停止中' : ''}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setViewer(null)}
-                    className="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center"
-                  >
-                    ✕
-                  </button>
-                </div>
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[12px] font-semibold text-[#FFFFFF]/80">写真</span>
+                <button
+                  type="button"
+                  onClick={() => setViewer(null)}
+                  aria-label="閉じる"
+                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] flex items-center justify-center smooth-tap"
+                >
+                  <AppIcon name="close" className="w-4 h-4" />
+                </button>
               </div>
               <div className="flex-1 my-3 rounded-3xl overflow-hidden">
                 <EditorialPhoto scene={viewer.scene} caption="" />
@@ -2950,3 +2893,5 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     </div>
   );
 }
+
+export const KomaTomoChapter = memoWithStableCallbacks(KomaTomoChapterInner);

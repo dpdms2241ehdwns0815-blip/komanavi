@@ -1,14 +1,22 @@
 package jp.komanavi.app;
 
+import android.app.DownloadManager;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.URLUtil;
+import android.webkit.WebView;
+import android.widget.Toast;
 import androidx.core.content.pm.PackageInfoCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -31,7 +39,10 @@ public class MainActivity extends BridgeActivity {
         // Queue custom Android plugins in initialPlugins before super.onCreate.
         this.initialPlugins.add(AppPermissionsPlugin.class);
         this.initialPlugins.add(TimetableWidgetPlugin.class);
+        this.initialPlugins.add(FileSaverPlugin.class);
         super.onCreate(savedInstanceState);
+
+        configureWebViewDownloadListener();
 
         Window window = getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
@@ -89,6 +100,46 @@ public class MainActivity extends BridgeActivity {
         controller.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
         controller.setAppearanceLightStatusBars(!isDark);
         controller.setAppearanceLightNavigationBars(!isDark);
+    }
+
+    private void configureWebViewDownloadListener() {
+        if (getBridge() == null) return;
+        WebView webView = getBridge().getWebView();
+        if (webView == null) return;
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+            if (url == null || url.isEmpty()) return;
+            String guessedName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+            if (url.startsWith("data:")) {
+                FileSaverPlugin.saveDataUrlFromWebView(this, getApplicationContext(), url, guessedName, mimetype);
+                return;
+            }
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                try {
+                    DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                    if (mimetype != null && !mimetype.isEmpty()) {
+                        req.setMimeType(mimetype);
+                    }
+                    String cookie = CookieManager.getInstance().getCookie(url);
+                    if (cookie != null && !cookie.isEmpty()) {
+                        req.addRequestHeader("Cookie", cookie);
+                    }
+                    if (userAgent != null && !userAgent.isEmpty()) {
+                        req.addRequestHeader("User-Agent", userAgent);
+                    }
+                    req.setTitle(guessedName);
+                    req.setDescription("コマナビからダウンロード");
+                    req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "KomaNavi/" + guessedName);
+                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                    if (dm != null) {
+                        dm.enqueue(req);
+                        Toast.makeText(getApplicationContext(), "ダウンロードを開始しました: " + guessedName, Toast.LENGTH_SHORT).show();
+                    }
+                } catch (Exception ignored) {
+                    Toast.makeText(getApplicationContext(), "ダウンロードを開始できませんでした", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
     }
 
     private void clearStaleCacheOnApkUpdate() {

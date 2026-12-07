@@ -8,6 +8,9 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+      },
       colors: {
         surface: {
           canvas: 'rgb(var(--surface-canvas-rgb) / <alpha-value>)',

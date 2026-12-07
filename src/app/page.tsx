@@ -115,7 +115,6 @@ import {
   INITIAL_GRADUATION_SETTINGS,
   INITIAL_KOMA_PROFILES,
   INITIAL_KOMA_THREADS,
-  INITIAL_PLANS,
   INITIAL_POSTS,
   IS_DEMO_SEED_ENABLED,
   filterOutDemoDmThreads,
@@ -129,7 +128,6 @@ import {
   getInitialDemoKomaProfiles,
   getInitialDemoKomaThreads,
   getInitialDemoNotifications,
-  getInitialDemoPlans,
   getInitialDemoPosts,
   shouldUseDemoSeeds,
   stripDemoPinsFromCampusData,
@@ -145,6 +143,7 @@ import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { OfflineStatusBanner } from '@/components/OfflineStatusBanner';
 import { registerKomaNaviServiceWorker } from '@/lib/pwaRegister';
 import { subscribeForegroundResume, syncTimetableWidgetSnapshot } from '@/lib/native';
+import { saveTextOrBlobFile } from '@/lib/nativeFileSaver';
 import {
   MonotonicRoomReadGuard,
   aggregateUnreadState,
@@ -176,7 +175,6 @@ import {
   syncPushPreferences,
 } from '@/lib/liveLocationAndPush';
 import { initRevenueCat, purchaseLikePackNative } from '@/lib/iapService';
-import { hapticLight } from '@/lib/haptics';
 import type { MapRadiusMeters } from '@/components/MapChapter';
 import {
   INTERACTIVE_TUTORIAL_STEPS,
@@ -241,6 +239,7 @@ import type {
   CampusName,
   ChatMessage,
   CircleBadgeConfig,
+  DmThreadMember,
   FontPresetId,
   GraduationSettings,
   KomaPhotoItem,
@@ -339,8 +338,7 @@ function KomaNaviAppPageInner() {
   const [mapRadiusMeters, setMapRadiusMeters] = useState<MapRadiusMeters>(500);
 
   const [activeChapter, setActiveChapter] = useState(0);
-  const [fontId, setFontId] = useState<FontPresetId>('standard');
-  const [customFontName, setCustomFontName] = useState<string | null>(null);
+  const fontId: FontPresetId = 'standard';
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const [accountRoleMode, setAccountRoleMode] = useState<AccountRoleMode>('student');
   const [byokAiProvider, setByokAiProvider] = useState<'gemini' | 'openai'>('gemini');
@@ -388,7 +386,7 @@ function KomaNaviAppPageInner() {
   const [dismissedTips, setDismissedTips] = useState<string[]>([]);
 
   const [activePlan, setActivePlan] = useState<PlanCode>('A');
-  const [plans, setPlans] = useState(getInitialDemoPlans);
+  const [plans, setPlans] = useState<Record<PlanCode, TimetableCourse[]>>({ A: [], B: [], C: [] });
   const [remotePlanIds, setRemotePlanIds] = useState<Partial<Record<PlanCode, string>>>({});
   const [graduationSettings, setGraduationSettings] = useState<GraduationSettings>(INITIAL_GRADUATION_SETTINGS);
 
@@ -439,7 +437,6 @@ function KomaNaviAppPageInner() {
     bio: '空きコマにカフェで作業したり散歩するのが好きです！よろしくお願いします。',
   });
   const [myPhotos, setMyPhotos] = useState<KomaPhotoItem[]>([]);
-  const [asiatoNotifEnabled, setAsiatoNotifEnabled] = useState<boolean>(false);
   const [showAttModal, setShowAttModal] = useState<boolean>(false);
   const [focusMyPageSection, setFocusMyPageSection] = useState<'byok' | null>(null);
   const [komaShortcutSeq, setKomaShortcutSeq] = useState(0);
@@ -810,7 +807,6 @@ function KomaNaviAppPageInner() {
       if (Array.isArray(saved.dismissedTips)) setDismissedTips(saved.dismissedTips.filter((x): x is string => typeof x === 'string'));
       if (Array.isArray(saved.blockedAuthors)) setBlockedAuthors(saved.blockedAuthors.filter((x): x is string => typeof x === 'string'));
       if (typeof saved.officialAccountVerified === 'boolean') setOfficialAccountVerified(saved.officialAccountVerified);
-      if (saved.fontId && saved.fontId !== 'custom') setFontId(saved.fontId);
       if (typeof saved.exp === 'number') setExp(saved.exp);
       const localBal = loadLocalIineBalance();
       if (localBal.welcomePackPurchased) setWelcomePackPurchased(true);
@@ -1211,23 +1207,21 @@ function KomaNaviAppPageInner() {
     if (permPush) void registerNativePushToken({
       userId: activeUid,
       universityId: getUniversityId(uni),
-      asiatoEnabled: asiatoNotifEnabled,
       firstPeriodEnabled: firstPeriodReminder,
     });
     return () => {
       window.removeEventListener('komanavi-iine-balance-changed', onBalChange);
     };
-  }, [onboarded, sessionUserId, email, uni, permPush, tutorialIntroPending, showTutorial, tutorialLiveActive, asiatoNotifEnabled, firstPeriodReminder]);
+  }, [onboarded, sessionUserId, email, uni, permPush, tutorialIntroPending, showTutorial, tutorialLiveActive, firstPeriodReminder]);
 
   useEffect(() => {
     const activeUid = sessionUserId || email || '';
     if (!activeUid) return;
     void syncPushPreferences({
       userId: activeUid,
-      asiatoEnabled: asiatoNotifEnabled,
       firstPeriodEnabled: firstPeriodReminder,
     });
-  }, [asiatoNotifEnabled, firstPeriodReminder, sessionUserId, email]);
+  }, [firstPeriodReminder, sessionUserId, email]);
 
   useEffect(() => {
     if (!onboarded) return;
@@ -1269,11 +1263,10 @@ function KomaNaviAppPageInner() {
   }, [themeMode]);
 
   useEffect(() => {
-    if (fontId === 'custom') return;
-    const preset = FONT_PRESETS.find((x) => x.id === fontId) ?? FONT_PRESETS[0];
-    document.documentElement.style.setProperty('--font-sans', preset.stack);
-    document.body.style.fontFamily = preset.stack;
-  }, [fontId]);
+    const gothicPreset = FONT_PRESETS[0];
+    document.documentElement.style.setProperty('--font-sans', gothicPreset.stack);
+    document.body.style.fontFamily = gothicPreset.stack;
+  }, []);
 
   const uniRef = useRef(uni);
   useSupabaseSessionSync({
@@ -1505,28 +1498,57 @@ function KomaNaviAppPageInner() {
       const detail = (ev as CustomEvent<{
         kind?: string;
         type?: string;
-        targetTab?: number;
+        targetTab?: number | string;
         roomId?: string;
         threadId?: string;
         groupId?: string;
+        postId?: string;
+        ticketId?: string;
         profileId?: string;
       }>).detail ?? {};
       const eventKind = detail.type ?? detail.kind;
-      if (typeof detail.targetTab === 'number' && Number.isFinite(detail.targetTab)) {
-        const clamped = Math.max(0, Math.min(4, Math.round(detail.targetTab)));
+      const parsedTab =
+        typeof detail.targetTab === 'number'
+          ? detail.targetTab
+          : typeof detail.targetTab === 'string' && detail.targetTab.trim() !== ''
+            ? Number(detail.targetTab)
+            : NaN;
+      if (Number.isFinite(parsedTab)) {
+        const clamped = Math.max(0, Math.min(4, Math.round(parsedTab)));
         switchChapter(clamped);
       } else if (eventKind === 'dm') {
-        switchChapter(4);
+        switchChapter(2);
       } else if (
         eventKind === 'koma_dm' ||
         eventKind === 'group_chat' ||
-        eventKind === 'asiato' ||
+        eventKind === 'group_join' ||
+        eventKind === 'group_event' ||
+        eventKind === 'feed_comment' ||
         eventKind === 'talk_request' ||
-        eventKind === 'koma_match'
+        eventKind === 'koma_match' ||
+        eventKind === 'koma_id_result'
       ) {
-        switchChapter(3);
-      } else if (eventKind === 'cancel_notice' || eventKind === 'transit_notice' || eventKind === 'first_period') {
-        switchChapter(eventKind === 'cancel_notice' || eventKind === 'first_period' ? 1 : 0);
+        switchChapter(4);
+      } else if (
+        eventKind === 'cancel_notice' ||
+        eventKind === 'first_period' ||
+        eventKind === 'attendance_warning'
+      ) {
+        switchChapter(1);
+      } else if (
+        eventKind === 'transit_notice' ||
+        eventKind === 'academic_notice' ||
+        eventKind === 'post_comment' ||
+        eventKind === 'post_like' ||
+        eventKind === 'support_reply'
+      ) {
+        switchChapter(0);
+      }
+      if (detail.postId && (eventKind === 'post_comment' || eventKind === 'post_like')) {
+        setPendingBoardPostId(detail.postId);
+      }
+      if (detail.groupId && (eventKind === 'group_chat' || eventKind === 'group_join' || eventKind === 'group_event')) {
+        setPendingGroupInviteId(detail.groupId);
       }
       const targetRoomId = detail.roomId || detail.threadId;
       if (targetRoomId && (!eventKind || eventKind === 'dm')) {
@@ -1751,31 +1773,6 @@ function KomaNaviAppPageInner() {
       return next;
     });
     setCustomPhotoUrl(null);
-  };
-
-  const handleSelectFontPreset = (id: Exclude<FontPresetId, 'custom'>) => {
-    const f = FONT_PRESETS.find((x) => x.id === id) ?? FONT_PRESETS[0];
-    setFontId(f.id);
-    document.documentElement.style.setProperty('--font-sans', f.stack);
-    document.body.style.fontFamily = f.stack;
-  };
-
-  const handleLoadCustomFont = async (file: File) => {
-    try {
-      const buffer = await file.arrayBuffer();
-      const familyName = 'KomaNaviUserCustomFont';
-      const fontFace = new FontFace(familyName, buffer);
-      const loaded = await fontFace.load();
-      document.fonts.add(loaded);
-      const stack = `"${familyName}", "Hiragino Mincho ProN", "YuMincho", "Yu Mincho", "Noto Serif CJK JP", "Noto Sans JP", serif`;
-      setFontId('custom');
-      setCustomFontName(file.name.replace(/\.(ttf|otf|woff2?)$/i, ''));
-      document.documentElement.style.setProperty('--font-sans', stack);
-      document.body.style.fontFamily = stack;
-      showToast(`フォント「${file.name}」を適用しました`);
-    } catch {
-      showToast('フォントの読み込みに失敗しました');
-    }
   };
 
   const handleAddSingleCourse = (course: Omit<TimetableCourse, 'id'>) => {
@@ -2149,7 +2146,6 @@ function KomaNaviAppPageInner() {
                 setDmThreads((prev) => (prev.length > 0 ? prev : getInitialDemoDmThreads(true)));
                 setKomaProfiles((prev) => (prev.length > 0 ? prev : getInitialDemoKomaProfiles(true)));
                 setKomaThreads((prev) => (prev.length > 0 ? prev : getInitialDemoKomaThreads(true)));
-                setPlans((prev) => (prev.A.length > 0 ? prev : getInitialDemoPlans(true)));
                 setCampusData((prev) => {
                   const totalPins = Object.values(prev).reduce((sum, entry) => sum + (entry.pins?.length ?? 0), 0);
                   return totalPins > 0 ? prev : buildCampusDataForUniversity(uni, true);
@@ -2192,7 +2188,7 @@ function KomaNaviAppPageInner() {
                 transform: `translate3d(${-activeChapter * 20}%, 0, 0)`,
               }}
             >
-              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar">
+              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
                 <HomeBoardChapter
                   uni={uni}
                   userId={offlineQueueScope}
@@ -2631,7 +2627,7 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar">
+              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
                 <TimetableChapter
                   uni={uni}
                   faculty={faculty}
@@ -2724,7 +2720,7 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar">
+              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
                 <MessagesChapter
                   uni={uni}
                   userId={sessionUserId}
@@ -2749,6 +2745,7 @@ function KomaNaviAppPageInner() {
                     sub?: string;
                     doodleIdx?: number;
                     circleBadge?: CircleBadgeConfig | null;
+                    members?: DmThreadMember[];
                     initialMessage?: string;
                     initialExtra?: Partial<ChatMessage>;
                   }) => {
@@ -2767,6 +2764,23 @@ function KomaNaviAppPageInner() {
                     const stamp = Date.now();
                     const tempId = `dm_custom_${stamp}`;
                     const nowIso = new Date().toISOString();
+                    const myNick = (nickname || 'あなた').trim();
+                    const sysMsg: ChatMessage =
+                      payload.category === 'サークル'
+                        ? {
+                            id: `dm_sys_${stamp}`,
+                            from: 'system',
+                            text: `${myNick}さんが「${cleanName}」を作成しました。`,
+                            time: 'たった今',
+                            createdAtIso: nowIso,
+                          }
+                        : {
+                            id: `dm_sys_${stamp}`,
+                            from: 'system',
+                            text: `${cleanName}さんとのトークに参加しました。`,
+                            time: 'たった今',
+                            createdAtIso: nowIso,
+                          };
                     setDmThreads((prev) => [
                       {
                         id: tempId,
@@ -2780,7 +2794,10 @@ function KomaNaviAppPageInner() {
                         unread: false,
                         time: 'たった今',
                         circleBadge: payload.circleBadge ?? null,
+                        members: payload.members,
+                        managerNames: payload.category === 'サークル' ? [myNick] : undefined,
                         messages: [
+                          sysMsg,
                           {
                             id: `dm_init_${stamp}`,
                             from: 'me',
@@ -2834,13 +2851,63 @@ function KomaNaviAppPageInner() {
                     if (activeDmId === threadId) setActiveDmId(null);
                     showToast('トークを削除しました');
                   }}
+                  onLeaveThread={(threadId) => {
+                    const target = dmThreads.find((t) => t.id === threadId);
+                    if (!target) return;
+                    if (isMandatoryUniversityNoticeThread(target)) {
+                      showToast('大学の教務・学事通知からは退出できません');
+                      return;
+                    }
+                    const myNick = (nickname || 'あなた').trim();
+                    const nowIso = new Date().toISOString();
+                    markDmThreadRead(threadId);
+                    setDmThreads((prev) =>
+                      prev
+                        .map((t) =>
+                          t.id === threadId
+                            ? {
+                                ...t,
+                                members: (t.members ?? []).filter((m) => m.name !== myNick),
+                                messages: [
+                                  ...t.messages,
+                                  {
+                                    id: `dm_leave_${Date.now()}`,
+                                    from: 'system' as const,
+                                    text: `${myNick}さんがトークから退出しました。`,
+                                    time: 'たった今',
+                                    createdAtIso: nowIso,
+                                  },
+                                ],
+                              }
+                            : t
+                        )
+                        .filter((t) => t.id !== threadId)
+                    );
+                    if (activeDmId === threadId) setActiveDmId(null);
+                    showToast('トークから退出しました');
+                  }}
                   onRenameThread={(threadId, nextName) => {
                     const clean = nextName.trim();
                     if (!clean) return;
+                    const myNick = (nickname || 'あなた').trim();
                     setDmThreads((prev) =>
                       prev.map((t) =>
                         t.id === threadId
-                          ? { ...t, name: clean, category: t.category === '公式・通知' ? '公式・通知' : 'サークル' }
+                          ? {
+                              ...t,
+                              name: clean,
+                              category: t.category === '公式・通知' ? '公式・通知' : 'サークル',
+                              messages: [
+                                ...t.messages,
+                                {
+                                  id: `dm_ren_${Date.now()}`,
+                                  from: 'system' as const,
+                                  text: `${myNick}さんがトーク名を「${clean}」に変更しました。`,
+                                  time: 'たった今',
+                                  createdAtIso: new Date().toISOString(),
+                                },
+                              ],
+                            }
                           : t
                       )
                     );
@@ -2850,26 +2917,55 @@ function KomaNaviAppPageInner() {
                     if (members.length === 0) return;
                     const names = members.map((m) => m.name).join('・');
                     const nowIso = new Date().toISOString();
+                    const myNick = (nickname || 'あなた').trim();
                     setDmThreads((prev) =>
                       prev.map((t) => {
                         if (t.id !== threadId) return t;
                         const isExistingGroup = t.category === 'サークル';
+                        const existingMembers: DmThreadMember[] =
+                          t.members && t.members.length > 0
+                            ? t.members
+                            : isExistingGroup
+                              ? []
+                              : [
+                                  {
+                                    id: 'self',
+                                    name: myNick,
+                                    sub: [faculty, year].filter(Boolean).join(' ') || '管理者',
+                                    doodleIdx,
+                                    role: 'manager',
+                                  },
+                                  {
+                                    id: `partner_${t.id}`,
+                                    name: t.name,
+                                    sub: t.sub || '友だち',
+                                    doodleIdx: t.doodleIdx,
+                                    role: 'member',
+                                  },
+                                ];
+                        const existingNames = new Set(existingMembers.map((m) => m.name));
+                        const addedMembers: DmThreadMember[] = members
+                          .filter((m) => !existingNames.has(m.name))
+                          .map((m) => ({ ...m, role: 'member' }));
+                        const nextMembers = [...existingMembers, ...addedMembers];
                         const nextName = isExistingGroup ? t.name : `${t.name}・${names}`;
-                        const nextSub = t.sub.startsWith('メンバー:')
-                          ? `${t.sub}・${names}`
-                          : `メンバー: ${t.name}・${names}`;
+                        const nextSub = `メンバー: ${nextMembers.map((m) => m.name).join('・')}`;
                         return {
                           ...t,
                           category: t.category === '公式・通知' ? '公式・通知' : 'サークル',
                           name: nextName,
                           sub: nextSub,
                           time: 'たった今',
+                          members: nextMembers,
+                          managerNames: Array.from(
+                            new Set([...(t.managerNames ?? []), myNick])
+                          ),
                           messages: [
                             ...t.messages,
                             {
                               id: `dm_inv_${Date.now()}`,
-                              from: 'me',
-                              text: `${names}さんをトークに招待しました`,
+                              from: 'system' as const,
+                              text: `${names}さんがトークに参加しました。`,
                               time: 'たった今',
                               createdAtIso: nowIso,
                             },
@@ -2878,6 +2974,78 @@ function KomaNaviAppPageInner() {
                       })
                     );
                     showToast(`${members.length}名をトークに招待しました`);
+                  }}
+                  onToggleThreadMemberManager={(threadId, memberId) => {
+                    setDmThreads((prev) =>
+                      prev.map((t) => {
+                        if (t.id !== threadId || !t.members) return t;
+                        const target = t.members.find((m) => m.id === memberId);
+                        if (!target) return t;
+                        const managerCount = t.members.filter((m) => m.role === 'manager').length;
+                        if (target.role === 'manager' && managerCount <= 1) {
+                          showToast('最後のマネージャー権限は解除できません');
+                          return t;
+                        }
+                        const nextRole: 'manager' | 'member' =
+                          target.role === 'manager' ? 'member' : 'manager';
+                        const nextMembers = t.members.map((m) =>
+                          m.id === memberId ? { ...m, role: nextRole } : m
+                        );
+                        showToast(
+                          nextRole === 'manager'
+                            ? `${target.name}さんをマネージャーに任命しました`
+                            : `${target.name}さんのマネージャー権限を解除しました`
+                        );
+                        return {
+                          ...t,
+                          members: nextMembers,
+                          managerNames: nextMembers
+                            .filter((m) => m.role === 'manager')
+                            .map((m) => m.name),
+                          messages: [
+                            ...t.messages,
+                            {
+                              id: `dm_role_${Date.now()}`,
+                              from: 'system' as const,
+                              text:
+                                nextRole === 'manager'
+                                  ? `${target.name}さんがマネージャーに任命されました。`
+                                  : `${target.name}さんの管理者権限が解除されました。`,
+                              time: 'たった今',
+                              createdAtIso: new Date().toISOString(),
+                            },
+                          ],
+                        };
+                      })
+                    );
+                  }}
+                  onKickThreadMember={(threadId, memberId) => {
+                    setDmThreads((prev) =>
+                      prev.map((t) => {
+                        if (t.id !== threadId || !t.members) return t;
+                        const target = t.members.find((m) => m.id === memberId);
+                        if (!target) return t;
+                        const managerCount = t.members.filter((m) => m.role === 'manager').length;
+                        if (target.role === 'manager' && managerCount <= 1) return t;
+                        const nextMembers = t.members.filter((m) => m.id !== memberId);
+                        showToast(`${target.name}さんをトークから退出させました`);
+                        return {
+                          ...t,
+                          members: nextMembers,
+                          sub: `メンバー: ${nextMembers.map((m) => m.name).join('・')}`,
+                          messages: [
+                            ...t.messages,
+                            {
+                              id: `dm_kick_${Date.now()}`,
+                              from: 'system' as const,
+                              text: `${target.name}さんがマネージャーにより退出しました。`,
+                              time: 'たった今',
+                              createdAtIso: new Date().toISOString(),
+                            },
+                          ],
+                        };
+                      })
+                    );
                   }}
                   officialAccountVerified={officialAccountVerified}
                   showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 2 && !dismissedTips.includes('messages_modal_v1')}
@@ -3057,7 +3225,7 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar flex flex-col">
+              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar flex flex-col">
                 <MapChapter
                   uni={uni}
                   userId={sessionUserId || email || 'local-student'}
@@ -3128,7 +3296,7 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden no-scrollbar flex flex-col">
+              <section className="w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar flex flex-col">
                 <KomaTomoChapter
                   uni={uni}
                   userId={sessionUserId}
@@ -3202,10 +3370,6 @@ function KomaNaviAppPageInner() {
                   myKonomiCards={myKonomiCards}
                   mySpecs={mySpecs}
                   myPhotos={myPhotos}
-                  asiatoNotifEnabled={false}
-                  onToggleAsiatoNotif={() => {
-                    setAsiatoNotifEnabled(false);
-                  }}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
                   quickActionSignal={komaShortcutSeq}
@@ -3313,7 +3477,6 @@ function KomaNaviAppPageInner() {
                         specs: next.specs,
                         photos: uploadedPhotos,
                         freeSlots: [],
-                        asiatoNotifEnabled,
                       });
                     });
                   }}
@@ -3816,7 +3979,6 @@ function KomaNaviAppPageInner() {
                   key={nav.idx}
                   data-tutorial-target={nav.idx === 4 ? 'tutorial-komatomo-entry' : undefined}
                   onClick={() => {
-                    void hapticLight();
                     if (nav.idx === 4 && activeChapter === 4) {
                       setKomaShortcutSeq((s) => s + 1);
                     } else {
@@ -3885,6 +4047,9 @@ function KomaNaviAppPageInner() {
       {searchTriggeredImportOpen && (
         <TimetableImportModal
           uni={uni}
+          faculty={faculty}
+          year={year}
+          preferredCampus={assignedCampus}
           activePlan={activePlan}
           byokAiProvider={byokAiProvider}
           byokApiKey={byokGeminiKey}
@@ -3917,8 +4082,6 @@ function KomaNaviAppPageInner() {
           customPhotoUrl={customPhotoUrl}
           exp={exp}
           peerDriftPts={peerDriftPts}
-          fontId={fontId}
-          customFontName={customFontName}
           themeMode={themeMode}
           accountRoleMode={accountRoleMode}
           byokAiProvider={byokAiProvider}
@@ -4006,8 +4169,6 @@ function KomaNaviAppPageInner() {
               void updateRemoteUserSettings(sessionUserId, { grade: y });
             }
           }}
-          onSelectFontPreset={handleSelectFontPreset}
-          onLoadCustomFont={handleLoadCustomFont}
           onToggleLocation={() => {
             const next = !permLocation;
             if (!next) {
@@ -4106,13 +4267,12 @@ function KomaNaviAppPageInner() {
               accountRoleMode,
               tutorialCompletedSteps,
             };
-            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `komanavi-backup-${new Date().toISOString().slice(0, 10)}.json`;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            void saveTextOrBlobFile({
+              content: JSON.stringify(payload, null, 2),
+              filename: `komanavi-backup-${new Date().toISOString().slice(0, 10)}.json`,
+              mimeType: 'application/json',
+              showNativeToast: true,
+            });
             showToast('バックアップJSONを書き出しました');
           }}
           onImportBackup={(jsonText) => {
@@ -4189,7 +4349,6 @@ function KomaNaviAppPageInner() {
             setPermCamera(false);
             setPermMicrophone(false);
             setFirstPeriodReminder(false);
-            setAsiatoNotifEnabled(false);
             setKomaGenderSelf('男性');
             setKomaPurposeBadge('友だち探し');
             setMyPrivateCustomCards([]);
@@ -4215,7 +4374,7 @@ function KomaNaviAppPageInner() {
             setKomaThreads(getInitialDemoKomaThreads());
             setBoardDirectory(INITIAL_BOARD_DIRECTORY);
             setPosts(getInitialDemoPosts());
-            setPlans(getInitialDemoPlans());
+            setPlans({ A: [], B: [], C: [] });
             setFriendNotes(getInitialDemoFriendNotes());
             setReadNoteIds([]);
             setDmThreads(getInitialDemoDmThreads());

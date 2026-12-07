@@ -64,3 +64,161 @@ test('admin OCR submission review tab and RLS migration enforce master-only stat
   assert.ok(migrationSql.includes('timetable_ocr_submissions_master_read'));
   assert.ok(migrationSql.includes('timetable_ocr_submissions_master_update'));
 });
+
+test('OCR catalog matching filters out other campuses while keeping matching, alias, wildcard, and unlabelled courses', async () => {
+  const {
+    canonicalizeCampusName,
+    filterCatalogByCampus,
+    isCourseMatchingCampus,
+    matchExtractedSlotsToCatalog,
+  } = await import('../timetableMatcherCore.ts');
+
+  assert.equal(canonicalizeCampusName('衣笠キャンパス'), '衣笠');
+  assert.equal(canonicalizeCampusName('びわこ・くさつキャンパス'), 'bkc');
+  assert.equal(canonicalizeCampusName('大阪いばらきキャンパス'), 'oic');
+  assert.equal(isCourseMatchingCampus({ campus: 'びわこ・くさつ', campusName: 'びわこ・くさつキャンパス' }, 'BKC'), true);
+  assert.equal(isCourseMatchingCampus({ campus: '西早稲田', campusName: '西早稲田' }, '早稲田'), false);
+  assert.equal(isCourseMatchingCampus({ campus: '*', campusName: '*' }, '衣笠'), true);
+  assert.equal(isCourseMatchingCampus({ campus: '', campusName: undefined }, '衣笠'), true);
+
+  const catalog = [
+    {
+      courseCode: 'LAW101',
+      universityName: '立命館大学',
+      day: 1,
+      period: 2,
+      campus: '衣笠',
+      campusName: '衣笠キャンパス',
+      title: '法学入門',
+      room: '以学館101',
+      professor: '佐藤 健一',
+      credits: 2,
+      category: '専門必修',
+      evalBreakdown: '試験100%',
+      examInfo: '筆記',
+      tags: [],
+      summary: { jp: '', en: '' },
+      sampleReview: '',
+      overallRating: 4.2,
+      easinessRating: 4.0,
+      fulfillmentRating: 4.1,
+      workloadRating: 4.0,
+      attendancePolicy: '',
+      aiStudyTips: [],
+      lastAiSyncedAt: '',
+      copyrightSafeNotice: '',
+      userReviews: [],
+    },
+    {
+      courseCode: 'ECO101',
+      universityName: '立命館大学',
+      day: 1,
+      period: 2,
+      campus: 'びわこ・くさつ',
+      campusName: 'びわこ・くさつキャンパス',
+      title: '法学入門',
+      room: 'アクロス302',
+      professor: '鈴木 一郎',
+      credits: 2,
+      category: '専門選択',
+      evalBreakdown: '試験100%',
+      examInfo: '筆記',
+      tags: [],
+      summary: { jp: '', en: '' },
+      sampleReview: '',
+      overallRating: 4.0,
+      easinessRating: 4.0,
+      fulfillmentRating: 4.0,
+      workloadRating: 4.0,
+      attendancePolicy: '',
+      aiStudyTips: [],
+      lastAiSyncedAt: '',
+      copyrightSafeNotice: '',
+      userReviews: [],
+    },
+    {
+      courseCode: 'BUS101',
+      universityName: '立命館大学',
+      day: 2,
+      period: 4,
+      campus: '大阪いばらき',
+      campusName: '大阪いばらきキャンパス',
+      title: 'マーケティング基礎',
+      room: 'A棟101',
+      professor: '田中 花子',
+      credits: 2,
+      category: '専門必修',
+      evalBreakdown: 'レポート',
+      examInfo: 'レポート',
+      tags: [],
+      summary: { jp: '', en: '' },
+      sampleReview: '',
+      overallRating: 4.5,
+      easinessRating: 4.4,
+      fulfillmentRating: 4.3,
+      workloadRating: 4.2,
+      attendancePolicy: '',
+      aiStudyTips: [],
+      lastAiSyncedAt: '',
+      copyrightSafeNotice: '',
+      userReviews: [],
+    },
+    {
+      courseCode: 'ALL101',
+      universityName: '立命館大学',
+      day: 3,
+      period: 1,
+      campus: '*',
+      campusName: '*',
+      title: 'データサイエンス基礎',
+      room: 'オンライン',
+      professor: '佐々木 美咲',
+      credits: 2,
+      category: '教養',
+      evalBreakdown: '小テスト',
+      examInfo: 'なし',
+      tags: [],
+      summary: { jp: '', en: '' },
+      sampleReview: '',
+      overallRating: 4.1,
+      easinessRating: 4.2,
+      fulfillmentRating: 4.0,
+      workloadRating: 4.3,
+      attendancePolicy: '',
+      aiStudyTips: [],
+      lastAiSyncedAt: '',
+      copyrightSafeNotice: '',
+      userReviews: [],
+    },
+  ];
+
+  const kinugasaOnly = filterCatalogByCampus(catalog, '衣笠');
+  assert.deepEqual(
+    kinugasaOnly.map((c) => c.courseCode),
+    ['LAW101', 'ALL101']
+  );
+
+  const matched = matchExtractedSlotsToCatalog(
+    [
+      { day: 1, period: 2, rawTitle: '法学入門', rawProfessor: '', rawRoom: '' },
+      { day: 3, period: 1, rawTitle: 'データサイエンス基礎', rawProfessor: '', rawRoom: '' },
+      { day: 2, period: 4, rawTitle: 'マーケティング基礎', rawProfessor: '', rawRoom: '' },
+    ],
+    catalog,
+    undefined,
+    { preferredCampus: '衣笠' }
+  );
+
+  // Ambiguous BKC duplicate excluded -> LAW101 (衣笠) auto-matched uniquely
+  assert.equal(matched[0].status, 'matched');
+  assert.equal(matched[0].selectedCandidate?.courseCode, 'LAW101');
+  assert.equal(matched[0].candidates.length, 1);
+
+  // Wildcard '*' all-campus course still matches cleanly
+  assert.equal(matched[1].status, 'matched');
+  assert.equal(matched[1].selectedCandidate?.courseCode, 'ALL101');
+
+  // OIC-only course does NOT pollute Kinugasa student's candidates
+  assert.equal(matched[2].candidates.length, 0);
+  assert.equal(matched[2].status, 'unmatched');
+});

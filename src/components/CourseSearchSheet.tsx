@@ -19,6 +19,7 @@ import {
   type BillingSource,
   type QualityTier,
 } from '@/lib/aiModelPolicy';
+import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId, isMasterUniversityEmail } from '@/lib/komanaviService';
 import { getSupportedUniversity } from '@/data/universities';
@@ -285,7 +286,7 @@ export function CourseSearchSheet({
         period: v.period ?? 1,
         campus: ((v.campus_name || 'メイン') as CourseCatalogItem['campus']),
         title: v.title,
-        room: v.room ?? '未定',
+        room: cleanRoomLabel(v.room) || '未定',
         professor: v.professor_name ?? '担当教員',
         credits: Number(v.credits) || 2,
         category: (v.category as CourseCatalogItem['category']) || '専門選択',
@@ -1044,7 +1045,7 @@ export function CourseSearchSheet({
                             >
                               {item.professor}
                             </button>{' '}
-                            · {item.room} · {item.credits}単位
+                            {cleanRoomLabel(item.room) ? `· ${cleanRoomLabel(item.room)} ` : ''}· {item.credits}単位
                           </div>
                         </div>
                         <div className="text-right shrink-0">
@@ -1506,7 +1507,7 @@ export function CourseSearchSheet({
                   if (!hasTimetableSlot) {
                     setManualTitle(activeCourse.title);
                     setManualProf(activeCourse.professor);
-                    setManualRoom(activeCourse.room);
+                    setManualRoom(cleanRoomLabel(activeCourse.room));
                     setManualCredits(activeCourse.credits || 2);
                     setManualOpen(true);
                     setSelectedCode(null);
@@ -1516,7 +1517,7 @@ export function CourseSearchSheet({
                     day: activeCourse.day,
                     period: activeCourse.period,
                     name: activeCourse.title,
-                    room: activeCourse.room,
+                    room: cleanRoomLabel(activeCourse.room) || '未定',
                     prof: activeCourse.professor,
                     credits: activeCourse.credits,
                     colorIdx: 0,

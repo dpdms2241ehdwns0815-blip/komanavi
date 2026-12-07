@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import { computeCampusOuterCircle } from '@/lib/geo';
 import {
   fetchLiveV6DirectoryData,
@@ -77,7 +78,7 @@ function formatRadiusLabel(meters: MapRadiusMeters): string {
   return meters >= 1000 ? `${(meters / 1000).toString().replace(/\.0$/, '')}km` : `${meters}m`;
 }
 
-export function MapChapter(props: MapChapterProps) {
+function MapChapterInner(props: MapChapterProps) {
   const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
   const [livePings, setLivePings] = useState<LiveLocationPingRow[]>([]);
   const [stationModalOpen, setStationModalOpen] = useState(false);
@@ -871,3 +872,5 @@ export function MapChapter(props: MapChapterProps) {
     </div>
   );
 }
+
+export const MapChapter = memoWithStableCallbacks(MapChapterInner);

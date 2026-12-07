@@ -5,7 +5,7 @@ export type CourseCategory = '教養' | '外国語' | '専門必修' | '専門�
 export type GradeLabel = 'A+' | 'S' | 'A' | 'B' | 'C' | 'D' | 'F' | 'P';
 export type MsgFilter = 'すべて' | '友だち' | 'サークル' | '公式・通知';
 export type CampusName = string;
-export type FontPresetId = 'standard' | 'gothic' | 'maru' | 'custom';
+export type FontPresetId = 'standard';
 export type ThemeMode = 'light' | 'dark';
 export type AccountRoleMode = 'student' | 'obog';
 export type ByokAiProvider = 'gemini' | 'openai';
@@ -88,7 +88,7 @@ export interface AppNotificationItem {
   targetPostId?: string;
   targetThreadId?: string;
   targetGroupId?: string;
-  komaAction?: 'likes' | 'asiato' | 'messages' | 'requests' | 'profile';
+  komaAction?: 'likes' | 'messages' | 'requests' | 'profile';
   komaProfileId?: string;
 }
 
@@ -214,7 +214,7 @@ export type ChatViewMode = 'once' | 'replay' | 'keep';
 
 export interface ChatMessage {
   id?: string;
-  from: 'me' | 'them';
+  from: 'me' | 'them' | 'system';
   text: string;
   time: string;
   createdAtIso?: string;
@@ -242,6 +242,14 @@ export interface CircleBadgeConfig {
   tone: CircleBadgeTone;
 }
 
+export interface DmThreadMember {
+  id: string;
+  name: string;
+  sub: string;
+  doodleIdx: number;
+  role: 'manager' | 'member';
+}
+
 export interface DmThread {
   id: string;
   category: Exclude<MsgFilter, 'すべて'>;
@@ -253,6 +261,8 @@ export interface DmThread {
   officialTier?: OfficialVerificationTier;
   officialRole?: string;
   circleBadge?: CircleBadgeConfig | null;
+  members?: DmThreadMember[];
+  managerNames?: string[];
   messages: ChatMessage[];
 }
 

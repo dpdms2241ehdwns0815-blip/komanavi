@@ -51,6 +51,8 @@ export async function fetchGeminiGenerateContent(
     fastTier?: boolean;
     strictModelList?: boolean;
     fallbackOn404?: boolean;
+    fallbackModels?: string[];
+    retryTransient?: boolean;
     timeoutMs?: number;
   }
 ): Promise<{
@@ -64,54 +66,31 @@ export async function fetchGeminiGenerateContent(
 }> {
   const fastTier = Boolean(options?.fastTier);
   const baseList = fastTier ? GEMINI_ULTRAFAST_MODELS : GEMINI_FLASH_MODELS;
-  const candidates = options?.strictModelList
+  const primary = options?.strictModelList
     ? Array.from(new Set((preferredModels && preferredModels.length > 0 ? preferredModels : baseList).filter(Boolean)))
     : Array.from(new Set([...(preferredModels ?? []), ...baseList].filter(Boolean)));
+  const candidates = Array.from(new Set([...primary, ...(options?.fallbackModels ?? [])].filter(Boolean)));
 
   let lastStatus = 500;
   let lastError = 'Gemini request failed';
   let lastModel = candidates[0] ?? baseList[0];
   const timeoutMs = options?.timeoutMs ?? 25000;
+  const maxPasses = options?.retryTransient ? 2 : 1;
 
-  for (let i = 0; i < candidates.length; i++) {
-    const model = candidates[i];
-    lastModel = model;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const requestBody = withFastThinkingConfig(model, payload, fastTier);
-      let resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey,
-          },
-          body: JSON.stringify(requestBody),
-          signal: controller.signal,
-        }
-      );
+  for (let pass = 0; pass < maxPasses; pass++) {
+    if (pass > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 650 * pass));
+    }
+    let sawTransient = false;
 
-      if (resp.ok) {
-        const json = (await resp.json()) as Record<string, unknown>;
-        return { ok: true, status: resp.status, model, json, fallbackUsed: i > 0 };
-      }
-
-      lastStatus = resp.status;
-      lastError = await resp.text();
-      if (isGeminiAuthError(resp.status, lastError)) {
-        return {
-          ok: false,
-          status: resp.status,
-          model,
-          json: {},
-          errorText: lastError.slice(0, 300),
-          isAuthError: true,
-        };
-      }
-      if (resp.status === 400 && fastTier && /thinking/i.test(lastError)) {
-        resp = await fetch(
+    for (let i = 0; i < candidates.length; i++) {
+      const model = candidates[i];
+      lastModel = model;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const requestBody = withFastThinkingConfig(model, payload, fastTier);
+        let resp = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
           {
             method: 'POST',
@@ -119,41 +98,77 @@ export async function fetchGeminiGenerateContent(
               'Content-Type': 'application/json',
               'x-goog-api-key': apiKey,
             },
-            body: JSON.stringify(payload),
+            body: JSON.stringify(requestBody),
             signal: controller.signal,
           }
         );
+
         if (resp.ok) {
           const json = (await resp.json()) as Record<string, unknown>;
-          return { ok: true, status: resp.status, model, json, fallbackUsed: i > 0 };
+          return { ok: true, status: resp.status, model, json, fallbackUsed: i > 0 || pass > 0 };
         }
+
         lastStatus = resp.status;
         lastError = await resp.text();
-      }
-      if (resp.status === 400) {
-        console.warn(`gemini[${model}] HTTP 400:`, lastError.slice(0, 200));
-        continue;
-      }
-      if (resp.status === 404) {
-        if (options?.fallbackOn404) continue;
+        if (isGeminiAuthError(resp.status, lastError)) {
+          return {
+            ok: false,
+            status: resp.status,
+            model,
+            json: {},
+            errorText: lastError.slice(0, 300),
+            isAuthError: true,
+          };
+        }
+        if (resp.status === 400 && fastTier && /thinking/i.test(lastError)) {
+          resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+              },
+              body: JSON.stringify(payload),
+              signal: controller.signal,
+            }
+          );
+          if (resp.ok) {
+            const json = (await resp.json()) as Record<string, unknown>;
+            return { ok: true, status: resp.status, model, json, fallbackUsed: i > 0 || pass > 0 };
+          }
+          lastStatus = resp.status;
+          lastError = await resp.text();
+        }
+        if (resp.status === 400) {
+          console.warn(`gemini[${model}] HTTP 400:`, lastError.slice(0, 200));
+          continue;
+        }
+        if (resp.status === 404) {
+          if (options?.fallbackOn404) continue;
+          break;
+        }
+        if ([429, 500, 502, 503, 504].includes(resp.status)) {
+          sawTransient = true;
+          continue;
+        }
         break;
-      }
-      if ([429, 500, 502, 503, 504].includes(resp.status)) {
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          lastStatus = 504;
+          lastError = 'Gemini request timed out';
+          sawTransient = true;
+        } else {
+          lastError = msg;
+        }
         continue;
+      } finally {
+        clearTimeout(timer);
       }
-      break;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        lastStatus = 504;
-        lastError = 'Gemini request timed out';
-      } else {
-        lastError = msg;
-      }
-      continue;
-    } finally {
-      clearTimeout(timer);
     }
+
+    if (!sawTransient) break;
   }
 
   return {

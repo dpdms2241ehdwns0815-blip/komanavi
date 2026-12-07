@@ -11,6 +11,7 @@ import {
   loadCourseRoutineStore,
   pruneOrphanRoutineEntries,
   saveCourseRoutineStore,
+  shouldTriggerAttendanceRiskAlert,
   sortCourseTasks,
   type CourseAttendanceRecord,
   type CourseRoutineStore,
@@ -19,8 +20,10 @@ import {
   type TaskType,
 } from '@/lib/courseRoutine';
 import {
+  buildAttendanceRiskMessage,
   cancelTaskReminderNotification,
   cancelTaskReminderNotifications,
+  notifyAttendanceRiskWarning,
   syncTaskReminderNotification,
 } from '@/lib/taskNotifications';
 import type { PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
@@ -99,6 +102,7 @@ export function useCourseRoutine({
     ) => {
       const courseKey = buildCourseRoutineKey(course, uni);
       const currentRec = store.attendanceByCourse[courseKey] ?? createDefaultAttendanceRecord(course, uni);
+      const prevEval = evaluateAttendanceState(currentRec);
       const nextRaw = updater(currentRec);
       const nextRec: CourseAttendanceRecord = {
         ...nextRaw,
@@ -122,6 +126,30 @@ export function useCourseRoutine({
         absences: evalNext.effectiveAbsences,
         maxAbsences: evalNext.maxAbsences,
       });
+      if (!tutorialRef.current) {
+        const risk = shouldTriggerAttendanceRiskAlert(courseKey, prevEval, evalNext);
+        if (risk.shouldAlert) {
+          void notifyAttendanceRiskWarning({
+            courseKey,
+            courseName: course.name,
+            evaluation: evalNext,
+          });
+          if (typeof window !== 'undefined') {
+            const { title, body } = buildAttendanceRiskMessage(course.name, evalNext);
+            window.dispatchEvent(
+              new CustomEvent('komanavi-attendance-risk', {
+                detail: {
+                  sourceRef: risk.sourceRef,
+                  title,
+                  body,
+                  courseKey,
+                  status: evalNext.status,
+                },
+              })
+            );
+          }
+        }
+      }
       return evalNext;
     },
     [store.attendanceByCourse, uni, onSyncCourseAbsence]

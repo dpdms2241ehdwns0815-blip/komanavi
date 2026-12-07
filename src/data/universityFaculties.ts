@@ -455,7 +455,6 @@ const FACULTY_TO_CAMPUS_MAP: Record<string, Record<string, string>> = {
   okayama: {
     '医学部': '鹿田',
     '歯学部': '鹿田',
-    '薬学部': '鹿田',
   },
   kyushu: {
     '医学部': '病院',
@@ -474,9 +473,118 @@ const FACULTY_TO_CAMPUS_MAP: Record<string, Record<string, string>> = {
   },
 };
 
+interface GradeCampusRule {
+  /** Matched faculties, or `'__ALL__'` when every undergraduate faculty follows the freshman/upperclassman rule. */
+  faculties: string[] | '__ALL__';
+  /** Maximum undergraduate year (inclusive) stationed at the freshman/lower-division campus (e.g. `1` or `2` or `3`). */
+  maxYear: number;
+  /** Campus used during `1..maxYear` (e.g. `'駒場'` for UTokyo 1-2yr, `'和泉'` for Meiji 1-2yr, `'川内'` for Tohoku 1yr). */
+  lowerCampus: string;
+}
+
+/**
+ * Grade-sensitive campus overrides across Japanese universities where freshmen/lower-division
+ * students attend a general-education campus before moving to their faculty's specialist campus.
+ */
+const GRADE_SENSITIVE_CAMPUS_RULES: Record<string, GradeCampusRule[]> = {
+  utokyo: [
+    // All UTokyo undergraduates spend 1st–2nd year (前期課程) at Komaba regardless of intended major
+    { faculties: '__ALL__', maxYear: 2, lowerCampus: '駒場' },
+  ],
+  isct: [
+    // Science Tokyo Medicine/Dentistry 1st year attends liberal arts / Ookayama Day before Yushima
+    { faculties: ['医学部', '歯学部'], maxYear: 1, lowerCampus: '大岡山' },
+  ],
+  kyoto: [
+    // Kyoto Engineering spends years 1–3 primarily at Yoshida before 4th-year labs move to Katsura
+    { faculties: ['工学部'], maxYear: 3, lowerCampus: '吉田' },
+  ],
+  osaka: [
+    // Osaka Univ 1st-year common education gathers at Toyonaka before moving to Suita / Minoh
+    {
+      faculties: ['人間科学部', '医学部', '歯学部', '薬学部', '工学部', '外国語学部'],
+      maxYear: 1,
+      lowerCampus: '豊中',
+    },
+  ],
+  kobe: [
+    // Kobe Medicine 1st-year liberal arts classes are based at Rokkodai (Tsurukabuto)
+    { faculties: ['医学部'], maxYear: 1, lowerCampus: '六甲台' },
+  ],
+  ryukoku: [
+    // Ryukoku Faculty of Letters studies at Fukakusa for 1st–2nd year, then Omiya for 3rd–4th year
+    { faculties: ['文学部'], maxYear: 2, lowerCampus: '深草' },
+  ],
+  meiji: [
+    {
+      faculties: ['法学部', '商学部', '政治経済学部', '文学部', '経営学部', '情報コミュニケーション学部'],
+      maxYear: 2,
+      lowerCampus: '和泉',
+    },
+  ],
+  shibaura: [
+    { faculties: ['工学部', 'デザイン工学部'], maxYear: 2, lowerCampus: '大宮' },
+  ],
+  chibatech: [
+    // Chiba Institute of Technology: 1st–2nd year at Shin-Narashino, 3rd–4th year at Tsudanuma
+    { faculties: '__ALL__', maxYear: 2, lowerCampus: '新習志野' },
+  ],
+  chiba: [
+    // Chiba Horticulture 1st year general education at Nishi-Chiba before Matsudo in years 2–4
+    { faculties: ['園芸学部'], maxYear: 1, lowerCampus: '西千葉' },
+  ],
+  hokudai: [
+    // Hokkaido Fisheries spends 1st–2nd year in Sapporo before moving to Hakodate in 3rd–4th year
+    { faculties: ['水産学部'], maxYear: 2, lowerCampus: '札幌' },
+  ],
+  tohoku: [
+    // Tohoku 1st year gathers at Kawauchi for general education before Aobayama / Seiryo
+    {
+      faculties: ['理学部', '薬学部', '工学部', '農学部', '医学部', '歯学部'],
+      maxYear: 1,
+      lowerCampus: '川内',
+    },
+  ],
+  kanazawa: [
+    { faculties: ['医薬保健学域'], maxYear: 1, lowerCampus: '角間' },
+  ],
+  niigata: [
+    { faculties: ['医学部', '歯学部'], maxYear: 1, lowerCampus: '五十嵐' },
+  ],
+  shinshu: [
+    // All Shinshu freshmen attend 1st-year general education at Matsumoto
+    { faculties: ['教育学部', '工学部', '繊維学部', '農学部'], maxYear: 1, lowerCampus: '松本' },
+  ],
+  okayama: [
+    { faculties: ['医学部', '歯学部'], maxYear: 1, lowerCampus: '津島' },
+  ],
+  kyushu: [
+    { faculties: ['医学部', '歯学部', '薬学部'], maxYear: 1, lowerCampus: '伊都' },
+  ],
+  kumamoto: [
+    { faculties: ['医学部', '薬学部'], maxYear: 1, lowerCampus: '黒髪' },
+  ],
+  kagoshima: [
+    { faculties: ['医学部', '歯学部'], maxYear: 1, lowerCampus: '郡元' },
+  ],
+  tmu: [
+    // TMU 1st-2nd year Systems Design & 1st-year Health Sciences start at Minami-Osawa
+    { faculties: ['システムデザイン学部'], maxYear: 2, lowerCampus: '南大沢' },
+    { faculties: ['健康福祉学部'], maxYear: 1, lowerCampus: '南大沢' },
+  ],
+};
+
+function parseStudentYearNumber(grade?: string | null): number | null {
+  const clean = (grade ?? '').normalize('NFKC').trim();
+  if (!clean) return null;
+  if (/^(院生|修士|博士|M\d|D\d)/i.test(clean)) return 7;
+  const match = clean.match(/^([1-6])/);
+  return match ? Number(match[1]) : null;
+}
+
 /**
  * Maps a student's university + faculty (+ optional grade) to their primary campus name
- * so Map, station/rail lines, and transit notices lock cleanly to their actual campus.
+ * so OCR matching, Map, station/rail lines, and transit notices lock cleanly to their actual campus.
  */
 export function resolveCampusForFaculty(
   uniNameOrId: string,
@@ -490,18 +598,24 @@ export function resolveCampusForFaculty(
       ? availableCampusNames
       : meta?.campuses.map((c) => c.name) ?? [];
   const defaultCampus = candidates[0] ?? 'メイン';
-  const f = (faculty ?? '').trim();
-  if (!meta || !f) return defaultCampus;
+  if (!meta) return defaultCampus;
 
-  // Grade-sensitive freshman campus exceptions (Meiji 1-2yr Izumi for humanities/commerce/law)
-  if (meta.id === 'meiji') {
-    const mappedDirect = FACULTY_TO_CAMPUS_MAP.meiji[f];
-    if (mappedDirect && candidates.includes(mappedDirect)) return mappedDirect;
-    if (grade && /^[12１２]/.test(grade.trim()) && candidates.includes('和泉')) {
-      return '和泉';
+  const f = (faculty ?? '').trim();
+  const yearNum = parseStudentYearNumber(grade);
+
+  if (yearNum !== null) {
+    const gradeRules = GRADE_SENSITIVE_CAMPUS_RULES[meta.id];
+    if (gradeRules) {
+      for (const rule of gradeRules) {
+        const matchesFaculty = rule.faculties === '__ALL__' || (f && rule.faculties.includes(f));
+        if (matchesFaculty && yearNum <= rule.maxYear && candidates.includes(rule.lowerCampus)) {
+          return rule.lowerCampus;
+        }
+      }
     }
   }
 
+  if (!f) return defaultCampus;
   const uniMap = FACULTY_TO_CAMPUS_MAP[meta.id];
   const mapped = uniMap?.[f];
   if (mapped && candidates.includes(mapped)) {

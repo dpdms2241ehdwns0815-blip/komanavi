@@ -48,6 +48,8 @@ export interface CampusFeedComment {
   authorMeta: string;
   text: string;
   time: string;
+  parentCommentId?: string;
+  replyToAuthorName?: string;
 }
 
 export interface CampusFeedPost {

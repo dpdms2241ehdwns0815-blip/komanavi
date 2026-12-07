@@ -388,7 +388,10 @@ export function ClubManagerModal({
                 <div className="divide-y divide-[#F4F4F5] rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF]">
                   {members.map((m) => {
                     const av = resolveKomaMemberAvatar(m.name, myName, myDoodleIdx, myAvatarUrl);
-                    const isOwner = m.role === 'manager';
+                    const isSelf = m.name === (myName.trim() || 'あなた');
+                    const managerCount = members.filter((mem) => mem.role === 'manager').length;
+                    const canDemoteManager = m.role === 'manager' && managerCount > 1 && !isSelf;
+                    const canModerate = !isSelf && (m.role !== 'manager' || managerCount > 1);
                     return (
                       <div key={m.id} className="p-3 space-y-2">
                         <div className="flex items-start justify-between gap-2">
@@ -415,20 +418,41 @@ export function ClubManagerModal({
                           </div>
                         </div>
 
-                        {!isOwner && (
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onChangeMemberRole(
-                                  m.id,
-                                  m.role === 'sub_manager' ? 'member' : 'sub_manager'
-                                )
-                              }
-                              className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111]"
-                            >
-                              {m.role === 'sub_manager' ? 'メンバーに戻す' : '副マネージャー任命'}
-                            </button>
+                        {canModerate && (
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                            {m.role !== 'manager' ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onChangeMemberRole(m.id, 'manager')}
+                                  className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold"
+                                >
+                                  マネージャー任命
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeMemberRole(
+                                      m.id,
+                                      m.role === 'sub_manager' ? 'member' : 'sub_manager'
+                                    )
+                                  }
+                                  className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111]"
+                                >
+                                  {m.role === 'sub_manager' ? '権限を解除' : '副マネージャー任命'}
+                                </button>
+                              </>
+                            ) : (
+                              canDemoteManager && (
+                                <button
+                                  type="button"
+                                  onClick={() => onChangeMemberRole(m.id, 'member')}
+                                  className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111]"
+                                >
+                                  マネージャー解除
+                                </button>
+                              )
+                            )}
                             <button
                               type="button"
                               onClick={() => onRemoveMember(m.id)}

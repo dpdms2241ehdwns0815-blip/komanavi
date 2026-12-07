@@ -10,6 +10,7 @@ import {
   enforceRateLimitV10,
   extractBearerToken,
   getClientIp,
+  isMasterUniversityEmail,
   jsonResponse,
   sha256Hex,
   timingSafeEqualStr,
@@ -42,7 +43,8 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => null);
     let quotaUserKey = '';
     const effectiveDailyLimit = DAILY_LIMIT;
-    const isInternalAdmin = auth.ok && Boolean(auth.isInternalAdmin);
+    const rawHintEmail = typeof body?.userEmail === 'string' ? body.userEmail.trim().toLowerCase() : '';
+    let isUnlimitedCaller = Boolean(auth.ok && (auth.isInternalAdmin || auth.isMaster));
 
     if (auth.ok) {
       quotaUserKey = auth.userId;
@@ -56,19 +58,22 @@ Deno.serve(async (req) => {
             (apiKeyHeader && (await timingSafeEqualStr(apiKeyHeader, anonKey))))
       );
       if (!matchesAnon) return auth.response;
-      const ipHash = (await sha256Hex(getClientIp(req))).slice(0, 24);
-      const rateBlocked = await enforceRateLimitV10(
-        admin,
-        `parse_tt_anon:${ipHash}`,
-        6,
-        60,
-        '時間割AI解析の連続リクエスト上限に達しました。1分ほど待ってから再試行してください。'
-      );
-      if (rateBlocked) return rateBlocked;
-      const rawHintEmail = typeof body?.userEmail === 'string' ? body.userEmail.trim().toLowerCase() : '';
-      quotaUserKey = rawHintEmail.includes('@')
-        ? `email:${(await sha256Hex(rawHintEmail)).slice(0, 24)}`
-        : `anon_ip:${ipHash}`;
+      if (isMasterUniversityEmail(rawHintEmail)) {
+        isUnlimitedCaller = true;
+      } else {
+        const ipHash = (await sha256Hex(getClientIp(req))).slice(0, 24);
+        const rateBlocked = await enforceRateLimitV10(
+          admin,
+          `parse_tt_anon:${ipHash}`,
+          6,
+          60,
+          '時間割AI解析の連続リクエスト上限に達しました。1分ほど待ってから再試行してください。'
+        );
+        if (rateBlocked) return rateBlocked;
+        quotaUserKey = rawHintEmail.includes('@')
+          ? `email:${(await sha256Hex(rawHintEmail)).slice(0, 24)}`
+          : `anon_ip:${ipHash}`;
+      }
     }
 
     const imageDataUrl = body?.imageDataUrl;
@@ -82,7 +87,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, courses: [], error: 'JPEG・PNG・WebPの画像を選んでください。' }, 400);
     }
 
-    if (!isInternalAdmin) {
+    if (!isUnlimitedCaller) {
       const { data: quota, error: quotaError } = await admin.rpc('consume_ai_daily_quota', {
         p_user_key: quotaUserKey,
         p_feature: 'parse-timetable',
@@ -157,7 +162,14 @@ Deno.serve(async (req) => {
         },
       },
       ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
-      { fastTier: true, strictModelList: true, fallbackOn404: true, timeoutMs: 15000 }
+      {
+        fastTier: true,
+        strictModelList: true,
+        fallbackOn404: true,
+        fallbackModels: ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'],
+        retryTransient: true,
+        timeoutMs: 9000,
+      }
     );
 
     if (!aiResult.ok && aiResult.status === 400) {
@@ -173,7 +185,14 @@ Deno.serve(async (req) => {
           },
         },
         ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
-        { fastTier: true, strictModelList: true, fallbackOn404: true, timeoutMs: 15000 }
+        {
+          fastTier: true,
+          strictModelList: true,
+          fallbackOn404: true,
+          fallbackModels: ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'],
+          retryTransient: true,
+          timeoutMs: 9000,
+        }
       );
     }
 
@@ -184,12 +203,25 @@ Deno.serve(async (req) => {
           ok: false,
           code: 'GEMINI_RATE_LIMIT',
           courses: [],
+          model: aiResult.model,
           error: 'AI解析リクエストが集中しています（Gemini API制限）。30秒ほど待ってから再試行してください。',
         }, 429);
+      }
+      if (aiResult.status === 503) {
+        return jsonResponse({
+          ok: false,
+          code: 'GEMINI_UNAVAILABLE',
+          courses: [],
+          model: aiResult.model,
+          detail: (aiResult.errorText ?? '').slice(0, 180),
+          error: '現在Gemini AIサーバーが一時的に混雑しています（HTTP 503）。数秒おいて再試行してください。',
+        }, 503);
       }
       return jsonResponse({
           ok: false,
           courses: [],
+          model: aiResult.model,
+          detail: (aiResult.errorText ?? '').slice(0, 180),
           error: `時間割AI解析エラー (HTTP ${aiResult.status}): しばらくしてから再試行してください。`,
         }, 502);
     }

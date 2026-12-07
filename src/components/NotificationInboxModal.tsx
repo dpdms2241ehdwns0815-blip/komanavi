@@ -54,13 +54,13 @@ export function NotificationInboxModal({
           <div
             ref={swipe.headerDragZoneRef}
             {...swipe.headerHandlers}
-            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="px-5 pt-2.5 pb-3 border-b border-black/[0.06] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-[15px] font-bold text-[#111111]">{title}</h3>
-                <p className="text-[10.5px] text-[#71717A] mt-0.5">
+                <h3 className="text-[16px] font-bold tracking-[-0.015em] text-[#111111]">{title}</h3>
+                <p className="text-[11px] text-[#71717A] mt-0.5">
                   未読 {unreadCount}件 · {subtitle ?? '返信・休講・お知らせ'}
                 </p>
               </div>
@@ -69,7 +69,7 @@ export function NotificationInboxModal({
                   <button
                     type="button"
                     onClick={onMarkAllRead}
-                    className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold"
+                    className="px-3 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold smooth-tap"
                   >
                     すべて既読
                   </button>
@@ -77,7 +77,7 @@ export function NotificationInboxModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                  className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#52525B] text-[12px] flex items-center justify-center"
                 >
                   ✕
                 </button>
@@ -85,48 +85,48 @@ export function NotificationInboxModal({
             </div>
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-2">
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
             {items.length === 0 ? (
-              <div className="py-12 text-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
+              <div className="m-5 py-14 text-center text-[12.5px] text-[#71717A] bg-[#FAF9F6] rounded-[20px]">
                 新しい通知はありません
               </div>
             ) : (
-              items.map((item) => {
-                const badge = KIND_BADGE[item.kind] ?? KIND_BADGE.system;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectItem(item)}
-                    className={`w-full text-left p-3 rounded-2xl border transition space-y-1 ${
-                      item.read
-                        ? 'bg-[#FFFFFF] border-[#E4E4E7]'
-                        : 'bg-[#FAFAFA] border-[#111111]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                      <span className="text-[10px] text-[#71717A] flex items-center gap-1.5">
-                        {!item.read && <span className="w-1.5 h-1.5 rounded-full bg-[#111111]" />}
-                        {item.time}
-                      </span>
-                    </div>
-                    <div className="text-[12.5px] font-bold text-[#111111] flex items-center justify-between gap-2">
-                      <span className="truncate">{item.title}</span>
-                      {(item.targetPostId ||
-                        item.targetThreadId ||
-                        item.targetGroupId ||
-                        typeof item.targetTab === 'number' ||
-                        item.komaAction) && (
-                        <span className="text-[10.5px] font-semibold text-[#71717A] shrink-0">›</span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-[#52525B] leading-relaxed">{item.body}</p>
-                  </button>
-                );
-              })
+              <div className="divide-y divide-[#F1F1F3]">
+                {items.map((item) => {
+                  const badge = KIND_BADGE[item.kind] ?? KIND_BADGE.system;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectItem(item)}
+                      className={`w-full text-left px-5 py-3.5 transition space-y-1 ${
+                        item.read ? 'bg-[#FFFFFF] hover:bg-[#FAFAFA]' : 'bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                        <span className="font-num text-[10.5px] text-[#71717A] flex items-center gap-1.5">
+                          {!item.read && <span className="w-1.5 h-1.5 rounded-full bg-[#111111]" />}
+                          {item.time}
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-bold text-[#111111] flex items-center justify-between gap-2">
+                        <span className="truncate">{item.title}</span>
+                        {(item.targetPostId ||
+                          item.targetThreadId ||
+                          item.targetGroupId ||
+                          typeof item.targetTab === 'number' ||
+                          item.komaAction) && (
+                          <span className="text-[12px] font-semibold text-[#A1A1AA] shrink-0">›</span>
+                        )}
+                      </div>
+                      <p className="text-[11.5px] text-[#52525B] leading-relaxed line-clamp-2">{item.body}</p>
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>

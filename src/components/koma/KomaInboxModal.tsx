@@ -322,49 +322,49 @@ export function KomaInboxModal({
           aria-label="コマ友メッセージ"
           className="relative w-full max-w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide"
         >
-          <header className="glass-bar px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between shrink-0">
+          <header className="glass-bar px-4 py-3 border-b border-black/[0.06] flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
-              <button onClick={onCloseInbox} className="p-1.5 rounded-full hover:bg-[#F4F4F5]">
+              <button onClick={onCloseInbox} className="w-8 h-8 -ml-1 rounded-full hover:bg-[#F4F4F5] flex items-center justify-center text-[#111111]">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="15 18 9 12 15 6" />
                 </svg>
               </button>
-              <h2 className="text-[15.5px] font-bold text-[#111111]">コマ友メッセージ</h2>
+              <h2 className="text-[16.5px] font-bold text-[#111111] tracking-tight">コマ友メッセージ</h2>
             </div>
             {isMessagingApproved && activeTab === 'threads' && sortedThreads.length > 0 && (
-              <span className="text-[10px] text-[#71717A]">長押しで固定・通知設定</span>
+              <span className="text-[11px] text-[#71717A]">長押しで設定</span>
             )}
           </header>
 
           {isMessagingApproved && (
-            <div className="px-4 py-2 border-b border-[#E4E4E7] bg-[#FFFFFF] shrink-0">
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7]">
+            <div className="px-4 py-2.5 bg-[#FFFFFF] shrink-0">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[#F4F4F5]">
                 <button
                   type="button"
                   onClick={() => switchInboxTab('threads')}
-                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold transition inline-flex items-center justify-center gap-1.5 smooth-tap ${
+                  className={`py-2 px-2 rounded-[11px] text-[12px] font-bold transition inline-flex items-center justify-center gap-1.5 smooth-tap ${
                     activeTab === 'threads'
-                      ? 'bg-[#111111] text-[#FFFFFF] shadow-sm'
-                      : 'text-[#52525B] hover:text-[#111111]'
+                      ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                      : 'text-[#71717A] hover:text-[#111111]'
                   }`}
                 >
                   <span>トーク ({sortedThreads.length})</span>
                   {hasUnreadThreads && (
-                    <span className="size-2 rounded-full bg-[#EF4444]" aria-label="未読トークあり" />
+                    <span className="w-2 h-2 rounded-full bg-[#EF4444]" aria-label="未読トークあり" />
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={() => switchInboxTab('requests')}
-                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold transition inline-flex items-center justify-center gap-1.5 smooth-tap ${
+                  className={`py-2 px-2 rounded-[11px] text-[12px] font-bold transition inline-flex items-center justify-center gap-1.5 smooth-tap ${
                     activeTab === 'requests'
-                      ? 'bg-[#111111] text-[#FFFFFF] shadow-sm'
-                      : 'text-[#52525B] hover:text-[#111111]'
+                      ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                      : 'text-[#71717A] hover:text-[#111111]'
                   }`}
                 >
                   <span>メッセージリクエスト</span>
                   {incomingRequests.length > 0 && (
-                    <span className="size-2 rounded-full bg-[#EF4444]" aria-label="受信リクエストあり" />
+                    <span className="w-2 h-2 rounded-full bg-[#EF4444]" aria-label="受信リクエストあり" />
                   )}
                 </button>
               </div>
@@ -372,25 +372,25 @@ export function KomaInboxModal({
           )}
 
           {!isMessagingApproved ? (
-            <div className="flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col justify-center">
-              <div className="p-5 rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-4 text-center">
-                <div className="w-12 h-12 rounded-2xl bg-[#FEF9C3] border border-[#FDE047] mx-auto flex items-center justify-center text-[#854D0E] komanavi-pastel-yellow">
+            <div className="flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col justify-center bg-[#FFFFFF]">
+              <div className="p-6 rounded-[26px] bg-[#FAF9F6] space-y-5 text-center">
+                <div className="w-12 h-12 rounded-2xl bg-[#FEF9C3] mx-auto flex items-center justify-center text-[#854D0E]">
                   <AppIcon name="lock" className="w-5 h-5" />
                 </div>
                 <div className="space-y-1.5">
-                  <h3 className="text-[15.5px] font-bold text-[#111111]">
+                  <h3 className="text-[17px] font-bold text-[#111111]">
                     {adminVerifyStatus === 'rejected'
                       ? '本人確認書類の再提出が必要です'
-                      : '事務局の本人確認承認をお待ちください'}
+                      : '本人確認を確認しています'}
                   </h3>
-                  <p className="text-[11.5px] text-[#71717A] leading-relaxed">
-                    AI一次審査に続いて運営事務局が提出書類の最終確認を行います。承認完了までメッセージの閲覧・送信は利用できません。
+                  <p className="text-[12.5px] text-[#71717A] leading-relaxed">
+                    確認が完了するとメッセージの閲覧・送信ができるようになります
                   </p>
                 </div>
 
-                <div className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] text-left space-y-2 text-[11px]">
+                <div className="p-4 rounded-[18px] bg-[#FFFFFF] text-left space-y-2.5 text-[12px]">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#71717A] font-medium">① AI一次審査</span>
+                    <span className="text-[#71717A] font-medium">AI一次審査</span>
                     <span
                       className={`font-bold ${
                         aiVerifyStatus === 'ai_passed'
@@ -412,7 +412,7 @@ export function KomaInboxModal({
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#71717A] font-medium">② 事務局最終承認</span>
+                    <span className="text-[#71717A] font-medium">事務局確認</span>
                     <span
                       className={`font-bold ${
                         adminVerifyStatus === 'rejected' ? 'text-[#EF4444]' : 'text-[#A16207]'
@@ -426,22 +426,22 @@ export function KomaInboxModal({
                     </span>
                   </div>
                   {aiVerifyReason && (
-                    <div className="pt-1.5 border-t border-[#E4E4E7] text-[10.5px] text-[#3F3F46] leading-snug">
+                    <div className="pt-2 border-t border-[#F1F1F3] text-[11.5px] text-[#52525B] leading-snug">
                       {aiVerifyReason}
                     </div>
                   )}
                 </div>
 
-                <div className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] text-left space-y-2">
-                  <div className="text-[10.5px] font-bold text-[#111111]">書類の再提出・更新</div>
+                <div className="p-4 rounded-[18px] bg-[#FFFFFF] text-left space-y-2.5">
+                  <div className="text-[12px] font-bold text-[#111111]">書類の再提出 · 更新</div>
                   <input
                     type="date"
                     value={idBirthDate}
                     onChange={(e) => onChangeBirthDate(e.target.value)}
-                    className="w-full bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] text-[#111111]"
+                    className="w-full bg-[#F4F4F5] rounded-[12px] px-3.5 py-2 text-[12.5px] text-[#111111] outline-none"
                   />
-                  <label className="block w-full py-2.5 rounded-xl bg-[#F4F4F5] border border-dashed border-[#D4D4D8] hover:border-[#111111] text-center text-[11px] font-bold text-[#111111] cursor-pointer">
-                    {aiVerifyStatus === 'ai_reviewing' ? 'AI審査を実行中...' : '学生証・公的証明書を選択して再提出'}
+                  <label className="block w-full py-3 rounded-[14px] bg-[#F4F4F5] hover:bg-[#EAEAEF] text-center text-[12.5px] font-bold text-[#111111] cursor-pointer transition">
+                    {aiVerifyStatus === 'ai_reviewing' ? 'AI審査を実行中...' : '学生証・公的証明書を選択'}
                     <input
                       type="file"
                       accept="image/*"
@@ -472,9 +472,9 @@ export function KomaInboxModal({
                   type="button"
                   disabled={checkingAdminStatus}
                   onClick={onRefreshVerificationStatus}
-                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold disabled:opacity-60 smooth-tap"
+                  className="w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold disabled:opacity-60 smooth-tap"
                 >
-                  {checkingAdminStatus ? '確認中...' : '最新の承認状況を確認する'}
+                  {checkingAdminStatus ? '確認中...' : '承認状況を更新'}
                 </button>
               </div>
             </div>
@@ -485,7 +485,7 @@ export function KomaInboxModal({
               onClick={() => {
                 if (openMenuReqId) setOpenMenuReqId(null);
               }}
-              className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[#FAFAFA] overscroll-y-contain"
+              className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[#F5F5F7] overscroll-y-contain"
             >
               <PullToRefreshIndicator
                 pullPx={inboxPull.pullPx}
@@ -496,63 +496,62 @@ export function KomaInboxModal({
                 ref={inboxTabPanelRef}
                 key={`inbox-tab-${activeTab}`}
                 style={inboxPull.contentStyle}
-                className={`p-3.5 space-y-3 min-h-full ${tabAnimClass} ${inboxPull.contentClassName}`}
+                className={`p-4 space-y-3 min-h-full ${tabAnimClass} ${inboxPull.contentClassName}`}
               >
-              <div className="px-3.5 py-2.5 rounded-xl bg-[#F4F4F5] text-[#52525B] text-[11px] font-medium leading-snug flex items-center gap-2">
-                <AppIcon name="shield" className="w-4 h-4 text-[#52525B] shrink-0" />
-                <span>承認するまで返信できず、辞退しても相手には通知されません。</span>
+              <div className="px-1 py-0.5 text-[#71717A] text-[12px] font-medium flex items-center gap-1.5">
+                <AppIcon name="shield" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                <span>承認するまで返信できず、辞退しても通知されません</span>
               </div>
 
               {incomingRequests.length === 0 ? (
-                <div className="py-14 px-6 text-center rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
-                  <div className="text-[13px] font-bold text-[#111111]">新しいメッセージリクエストはありません</div>
-                  <p className="text-[11px] text-[#71717A]">
-                    届いたリクエストはここに表示され、承認・辞退を選択できます。
+                <div className="py-16 px-6 text-center rounded-[24px] bg-[#FFFFFF] space-y-1.5">
+                  <div className="text-[14px] font-bold text-[#111111]">新しいリクエストはありません</div>
+                  <p className="text-[12px] text-[#71717A]">
+                    届いたリクエストはここに表示されます
                   </p>
                 </div>
               ) : (
                 incomingRequests.map((req) => (
                   <div
                     key={req.id}
-                    className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2.5 shadow-[0_2px_10px_rgba(17,17,17,0.03)]"
+                    className="py-4 px-1 border-b border-black/[0.06] last:border-b-0 space-y-2.5"
                   >
-                    <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="flex items-start justify-between gap-2.5 min-w-0">
                       <button
                         type="button"
                         onClick={() => {
                           setOpenMenuReqId(null);
                           onInspectProfile?.(req.profile);
                         }}
-                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left smooth-tap"
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left smooth-tap"
                       >
                         <KomaPhotoAvatar
                           photo={req.profile.photos.find((p) => Boolean(p?.customUrl)) ?? req.profile.photos[0]}
                           doodleIdx={req.profile.doodleIdx}
                           name={req.profile.name}
-                          sizeClass="w-11 h-11 shrink-0"
+                          sizeClass="w-12 h-12 shrink-0"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-[13px] font-bold text-[#111111] truncate">{req.profile.name}</span>
-                            <span className="text-[10px] font-semibold text-[#52525B] shrink-0">
-                              · {req.purposeTag}
+                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span className="text-[15.5px] font-bold text-[#111111] tracking-tight truncate">{req.profile.name}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[10.5px] font-semibold text-[#52525B] shrink-0">
+                              {req.purposeTag}
                             </span>
                           </div>
-                          <div className="text-[10.5px] text-[#71717A] truncate mt-0.5">
-                            {req.profile.faculty || req.profile.sub} {req.profile.ageOrYear}
+                          <div className="text-[12px] text-[#71717A] truncate mt-0.5">
+                            {req.profile.faculty || req.profile.sub} · {req.profile.ageOrYear}
                           </div>
                         </div>
                       </button>
 
-                      <div className="flex items-center gap-1 shrink-0 relative">
+                      <div className="flex items-center gap-1 shrink-0 relative pt-0.5">
                         {reportedRequestIds.includes(req.id) && (
-                          <span className="crayon-pink-badge px-2 py-0.5 rounded-full text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#DC2626] text-[10px] font-semibold">
                             通報済
                           </span>
                         )}
-                        <span className="crayon-amber-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold">
-                          <AppIcon name="clock" className="w-3 h-3" />
-                          <span>{req.receivedAt}</span>
+                        <span className="font-num px-2 py-0.5 rounded-full bg-[#FFF7ED] text-[#C2410C] text-[10.5px] font-semibold">
+                          {req.receivedAt}
                         </span>
                         <button
                           type="button"
@@ -561,14 +560,14 @@ export function KomaInboxModal({
                             e.stopPropagation();
                             setOpenMenuReqId((prev) => (prev === req.id ? null : req.id));
                           }}
-                          className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] flex items-center justify-center text-[#71717A] text-xs font-bold smooth-tap"
+                          className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] flex items-center justify-center text-[#8E8E93] text-xs font-bold smooth-tap"
                         >
                           •••
                         </button>
                         {openMenuReqId === req.id && (
                           <div
                             onClick={(e) => e.stopPropagation()}
-                            className="absolute right-0 top-8 z-20 w-28 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] shadow-lg py-1 overflow-hidden"
+                            className="absolute right-0 top-8 z-20 w-28 rounded-[16px] bg-[#FFFFFF] shadow-[0_10px_28px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.06] py-1 overflow-hidden"
                           >
                             {onBlockRequest && (
                               <button
@@ -578,7 +577,7 @@ export function KomaInboxModal({
                                   void hapticLight();
                                   onBlockRequest(req);
                                 }}
-                                className="w-full px-3 py-2 text-left text-[11.5px] font-semibold text-[#EF4444] hover:bg-[#FAFAFA]"
+                                className="w-full px-3.5 py-2.5 text-left text-[12px] font-semibold text-[#DC2626] hover:bg-[#FAF9F6]"
                               >
                                 ブロック
                               </button>
@@ -592,7 +591,7 @@ export function KomaInboxModal({
                                 onReportRequest?.(req);
                                 onToast?.(`${req.profile.name}さんのリクエストを通報しました`);
                               }}
-                              className="w-full px-3 py-2 text-left text-[11.5px] font-semibold text-[#52525B] hover:bg-[#FAFAFA]"
+                              className="w-full px-3.5 py-2.5 text-left text-[12px] font-semibold text-[#52525B] hover:bg-[#FAF9F6]"
                             >
                               通報
                             </button>
@@ -601,41 +600,33 @@ export function KomaInboxModal({
                       </div>
                     </div>
 
-                    <div className="bg-[#F4F4F5] rounded-xl px-3.5 py-2.5 text-[12px] text-[#111111] leading-relaxed break-words">
-                      「{req.message}」
-                    </div>
+                    <div className="pl-[60px] space-y-2.5">
+                      <p className="border-l-2 border-[#111111]/15 pl-3 text-[13.5px] text-[#18181B] leading-[1.6] break-words">
+                        {req.message}
+                      </p>
 
-                    <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-1.5 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void hapticLight();
-                          onInspectProfile?.(req.profile);
-                        }}
-                        className="px-2.5 py-2 rounded-xl bg-[#F4F4F5] text-[11px] font-bold text-[#111111] whitespace-nowrap smooth-tap"
-                      >
-                        プロフィール
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void hapticLight();
-                          onDeclineRequest?.(req);
-                        }}
-                        className="py-2 px-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[11.5px] font-bold text-[#52525B] hover:border-[#111111] whitespace-nowrap smooth-tap"
-                      >
-                        辞退する
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void hapticLight();
-                          onAcceptRequest?.(req);
-                        }}
-                        className="py-2 px-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold whitespace-nowrap smooth-tap"
-                      >
-                        承認してトーク
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void hapticLight();
+                            onDeclineRequest?.(req);
+                          }}
+                          className="px-4 py-2 rounded-full bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[12.5px] font-semibold text-[#52525B] whitespace-nowrap smooth-tap"
+                        >
+                          辞退
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void hapticLight();
+                            onAcceptRequest?.(req);
+                          }}
+                          className="flex-1 py-2 px-4 rounded-full bg-[#111111] hover:bg-[#27272A] text-[#FFFFFF] text-[12.5px] font-bold whitespace-nowrap shadow-[0_2px_8px_rgba(17,17,17,0.12)] smooth-tap"
+                        >
+                          承認してトーク
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))
@@ -653,15 +644,15 @@ export function KomaInboxModal({
                 refreshing={inboxPull.refreshing}
                 armed={inboxPull.armed}
               />
-              <div style={inboxPull.contentStyle} className={`min-h-full flex flex-col items-center justify-center p-6 text-center space-y-2 text-[12px] text-[#71717A] ${inboxPull.contentClassName}`}>
+              <div style={inboxPull.contentStyle} className={`min-h-full flex flex-col items-center justify-center p-6 text-center space-y-3 text-[13px] text-[#71717A] ${inboxPull.contentClassName}`}>
                 <span>まだ進行中のトークはありません</span>
                 {incomingRequests.length > 0 && (
                   <button
                     type="button"
                     onClick={() => switchInboxTab('requests')}
-                    className="px-4 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
+                    className="px-4 py-2.5 rounded-[14px] bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
                   >
-                    受信リクエストを確認する
+                    受信リクエストを確認
                   </button>
                 )}
               </div>
@@ -690,11 +681,9 @@ export function KomaInboxModal({
                 const isMuted = mutedThreadIds.includes(kth.id);
                 const isUnread = Boolean(kth.unread && !isMuted);
                 const mediaBadge = last
-                  ? last.type === 'onetime'
-                    ? { icon: 'camera' as const, label: last.opened ? '開封済み' : '未確認', text: '1回表示の写真' }
-                    : last.mediaType === 'image'
-                      ? { icon: 'camera' as const, label: '写真', text: '写真を送信しました' }
-                      : last.mediaType === 'video'
+                  ? last.type === 'onetime' || last.mediaType === 'image'
+                    ? { icon: 'camera' as const, label: '写真', text: '写真を送信しました' }
+                    : last.mediaType === 'video'
                         ? { icon: 'video' as const, label: '動画', text: '動画を送信しました' }
                         : last.mediaType === 'audio'
                           ? { icon: 'mic' as const, label: '音声', text: '音声メッセージ' }

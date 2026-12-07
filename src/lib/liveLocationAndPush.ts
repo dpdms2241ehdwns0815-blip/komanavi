@@ -145,9 +145,15 @@ export type SocialPushEventType =
   | 'dm'
   | 'koma_dm'
   | 'group_chat'
-  | 'asiato'
   | 'talk_request'
-  | 'koma_match';
+  | 'koma_match'
+  | 'post_comment'
+  | 'feed_comment'
+  | 'group_join'
+  | 'group_event'
+  | 'post_like'
+  | 'koma_id_result'
+  | 'support_reply';
 
 /**
  * Triggers verified social push delivery via `dispatch-social-push` Edge Function.
@@ -158,6 +164,10 @@ export async function dispatchSocialPushEvent(params: {
   roomId?: string;
   threadId?: string;
   groupId?: string;
+  postId?: string;
+  ticketId?: string;
+  verificationId?: string;
+  status?: string;
   targetUserId?: string;
   previewText?: string;
 }): Promise<void> {
@@ -191,14 +201,13 @@ export async function dispatchSocialPushEvent(params: {
 export async function registerNativePushToken(params: {
   userId: string;
   universityId: string;
-  asiatoEnabled: boolean;
   firstPeriodEnabled: boolean;
 }): Promise<void> {
   if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;
   if (!Capacitor.isPluginAvailable('PushNotifications')) return;
   if (!UUID_RE.test(params.userId)) return;
 
-  const signature = `${params.userId}:${params.universityId}:${params.asiatoEnabled}:${params.firstPeriodEnabled}`;
+  const signature = `${params.userId}:${params.universityId}:${params.firstPeriodEnabled}`;
   if (registeredPushSignature === signature) return;
   if (inFlightPushRegistration) {
     await inFlightPushRegistration;
@@ -242,7 +251,7 @@ export async function registerNativePushToken(params: {
               platform,
               token: tokenObj.value,
               university_id: params.universityId,
-              asiato_enabled: params.asiatoEnabled,
+              asiato_enabled: false,
               first_period_enabled: params.firstPeriodEnabled,
               dm_enabled: true,
               updated_at: new Date().toISOString(),
@@ -277,7 +286,6 @@ export async function registerNativePushToken(params: {
 
 export async function syncPushPreferences(params: {
   userId: string;
-  asiatoEnabled: boolean;
   firstPeriodEnabled: boolean;
 }): Promise<void> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
@@ -287,7 +295,7 @@ export async function syncPushPreferences(params: {
     await supabase
       .from('push_tokens')
       .update({
-        asiato_enabled: params.asiatoEnabled,
+        asiato_enabled: false,
         first_period_enabled: params.firstPeriodEnabled,
         updated_at: new Date().toISOString(),
       })
