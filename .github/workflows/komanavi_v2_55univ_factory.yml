@@ -130,11 +130,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Check shard workload
+        id: shard_check
+        env:
+          SHARD: ${{ matrix.shard }}
+          TARGETS: ${{ needs.prepare.outputs.target_univs }}
+        run: python scripts/komanavi_v2_factory.py shard-check --shard "$SHARD" --shard-total 10 --targets "$TARGETS"
       - name: Install crawler dependencies
+        if: steps.shard_check.outputs.has_targets == 'true'
         run: |
           python -m pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
           playwright install --with-deps chromium
       - name: Crawl Track A into R2
+        if: steps.shard_check.outputs.has_targets == 'true'
         env:
           YEAR: ${{ needs.prepare.outputs.academic_year }}
           MODE: ${{ needs.prepare.outputs.crawl_mode }}
@@ -153,7 +161,7 @@ jobs:
             --max-univ-seconds "$MAX_SECONDS" --shard-output "data/v2_shard_a_$SHARD.json" \
             --fail-on-crawl-error "${args[@]}"
       - name: Upload shard summary and diagnostics
-        if: always()
+        if: ${{ always() && steps.shard_check.outputs.has_targets == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: v2-crawl-a-${{ matrix.shard }}

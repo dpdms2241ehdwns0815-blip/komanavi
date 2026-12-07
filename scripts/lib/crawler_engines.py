@@ -38,6 +38,7 @@ import os
 import random
 import re
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -55,8 +56,10 @@ except ImportError:  # pragma: no cover
 
 try:
     import requests
+    from requests.adapters import HTTPAdapter as _RequestsHTTPAdapter
 except ImportError:  # pragma: no cover
     requests = None  # type: ignore
+    _RequestsHTTPAdapter = None  # type: ignore
 
 SCRIPT_LIB_DIR = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS_DIR = os.path.dirname(SCRIPT_LIB_DIR)
@@ -1848,6 +1851,25 @@ def install_playwright_route_guard(context: Any, *, proxy_active: Optional[bool]
 # ---------------------------------------------------------------------------
 # 8. Pattern 1: SessionHttpEngine (Session-Preserving HTTP + SSRF Guard)
 # ---------------------------------------------------------------------------
+def _build_academic_tls_adapter() -> Any:
+    """Build a verified HTTPSAdapter supporting SECLEVEL=1 + legacy renegotiation + Keep-Alive pool."""
+    if _RequestsHTTPAdapter is None:
+        return None
+
+    class _AcademicTlsAdapter(_RequestsHTTPAdapter):
+        def init_poolmanager(self, *args: Any, **kwargs: Any) -> Any:
+            ctx = ssl.create_default_context()
+            try:
+                ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+            except ssl.SSLError:
+                pass
+            ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
+            kwargs["ssl_context"] = ctx
+            return super().init_poolmanager(*args, **kwargs)
+
+    return _AcademicTlsAdapter(pool_connections=12, pool_maxsize=12)
+
+
 class SessionHttpEngine:
     """
     Pattern 1: Cookie/session-preserving HTTP engine with:
@@ -1873,6 +1895,9 @@ class SessionHttpEngine:
         self.max_redirects = max_redirects
         self.session = requests.Session() if requests is not None else None
         if self.session is not None:
+            tls_adapter = _build_academic_tls_adapter()
+            if tls_adapter is not None:
+                self.session.mount("https://", tls_adapter)
             self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "ja,en;q=0.5"})
             jp_px = resolve_jp_proxy_url()
             if jp_px:

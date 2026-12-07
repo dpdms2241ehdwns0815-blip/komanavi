@@ -713,7 +713,7 @@ class R2DirectChunkFlusher:
         bkt_raw = r2.config.bucket_raw
         pending_index = dict(self.index_map)
         persisted = {}
-        up_workers = 1 if len(to_upload) <= 1 else min(6, len(to_upload))
+        up_workers = 1 if len(to_upload) <= 1 else min(12, len(to_upload))
         with ThreadPoolExecutor(max_workers=up_workers) as pool:
             futs = {
                 pool.submit(

@@ -25,7 +25,7 @@ import threading
 import time
 import unicodedata
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import nullcontext
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -398,21 +398,47 @@ def enrich_courses_http(
     enriched = 0
     failed = 0
     width = min(6, max(1, eff_workers))
-    pool_context = ThreadPoolExecutor(max_workers=width) if width > 1 else nullcontext()
     started_details = time.monotonic()
-    with pool_context as pool:
-        for start in range(0, len(targets), width):
-            batch = targets[start:start + width]
-            responses = pool.map(fetch_detail, batch) if pool else map(fetch_detail, batch)
-            for idx, (course, result) in enumerate(zip(batch, responses), start + 1):
-                if apply_detail(course, result):
-                    enriched += 1
-                else:
-                    failed += 1
-                if idx % 25 == 0 or idx == len(targets):
-                    print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched} failed={failed}", flush=True)
-                if width == 1 and delay_sec > 0 and idx < len(targets):
-                    time.sleep(delay_sec)
+    if width <= 1:
+        for idx, course in enumerate(targets, 1):
+            if apply_detail(course, fetch_detail(course)):
+                enriched += 1
+            else:
+                failed += 1
+            if idx % 25 == 0 or idx == len(targets):
+                print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched} failed={failed}", flush=True)
+            if delay_sec > 0 and idx < len(targets):
+                time.sleep(delay_sec)
+    else:
+        # Continuous sliding-window pool: eliminates batch-barrier straggler stalls
+        idx = 0
+        target_iter = iter(targets)
+        in_flight: Dict[Any, Dict[str, Any]] = {}
+        with ThreadPoolExecutor(max_workers=width) as pool:
+            try:
+                for _ in range(min(width, len(targets))):
+                    nxt_c = next(target_iter, None)
+                    if nxt_c is not None:
+                        in_flight[pool.submit(fetch_detail, nxt_c)] = nxt_c
+                while in_flight:
+                    done_futs, _ = wait(in_flight.keys(), return_when=FIRST_COMPLETED)
+                    for fut in done_futs:
+                        course = in_flight.pop(fut)
+                        result = fut.result()
+                        idx += 1
+                        if apply_detail(course, result):
+                            enriched += 1
+                        else:
+                            failed += 1
+                        if idx % 25 == 0 or idx == len(targets):
+                            print(f"    [DETAIL {idx}/{len(targets)}] enriched={enriched} failed={failed}", flush=True)
+                        nxt_c = next(target_iter, None)
+                        if nxt_c is not None:
+                            in_flight[pool.submit(fetch_detail, nxt_c)] = nxt_c
+            except (CircuitBreakerTripped, CrawlTimeoutError):
+                for pending in in_flight:
+                    pending.cancel()
+                raise
     if targets:
         record_detail_elapsed(started_details)
     return enriched

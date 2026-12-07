@@ -98,37 +98,60 @@ DB_SIZE_GUARD_MB = 420.0
 LOCK_TTL_SEC = 1800
 HEARTBEAT_INTERVAL_SEC = 600
 
-# Estimated relative crawl runtime weights (seconds) for LPT 4/8-Shard balancing
+# Estimated relative crawl runtime weights (seconds) for LPT 4/8/10-Shard balancing
+# Calibrated from real 2026 full-crawl course volumes & engine tiers so heavy Playwright/large HTTP schools never collide.
 HEAVY_UNIV_WEIGHTS: Dict[str, int] = {
-    "ritsumeikan": 420,
-    "utokyo": 420,
-    "kyoto": 400,
-    "shinshu": 390,
-    "tsukuba": 390,
-    "hosei": 380,
-    "chuo": 380,
-    "waseda": 380,
-    "nagoya": 360,
-    "kobe": 360,
-    "nihon": 360,
-    "kansai": 350,
-    "hiroshima": 350,
-    "sophia": 340,
-    "osaka": 340,
-    "chiba": 320,
-    "tohoku": 320,
-    "rikkyo": 310,
-    "isct": 300,
-    "tmu": 300,
-    "kindai": 300,
-    "hitotsubashi": 280,
-    "komazawa": 270,
-    "meiji": 270,
-    "doshisha": 260,
-    "kwansei": 250,
-    "senshu": 240,
-    "niigata": 240,
-    "hokudai": 230,
+    "fukuoka": 600,
+    "kindai": 520,
+    "osaka": 500,
+    "meijo": 480,
+    "ritsumeikan": 460,
+    "gakushuin": 440,
+    "ryukoku": 430,
+    "chiba": 420,
+    "utokyo": 380,
+    "chuo": 370,
+    "hosei": 360,
+    "kobe": 350,
+    "rikkyo": 340,
+    "hiroshima": 330,
+    "nagoya": 320,
+    "kyoto": 310,
+    "kansai": 300,
+    "chukyo": 300,
+    "senshu": 290,
+    "waseda": 290,
+    "tohoku": 280,
+    "sophia": 270,
+    "isct": 260,
+    "tmu": 260,
+    "komazawa": 250,
+    "shinshu": 250,
+    "meijigakuin": 250,
+    "ynu": 240,
+    "kwansei": 240,
+    "kagoshima": 240,
+    "doshisha": 240,
+    "aoyama": 240,
+    "niigata": 230,
+    "hitotsubashi": 220,
+    "kyotosangyo": 220,
+    "seikei": 220,
+    "teikyo": 220,
+    "kokugakuin": 210,
+    "tohokugakuin": 210,
+    "konan": 200,
+    "meiji": 190,
+    "hokudai": 190,
+    "nihon": 180,
+    "shibaura": 180,
+    "tufs": 170,
+    "ocha": 150,
+    "chibatech": 140,
+    "icu": 140,
+    "okayama": 130,
+    "kanazawa": 120,
+    "tsukuba": 120,
 }
 
 GUEST_SYLLABUS_FALLBACKS: Dict[str, str] = {
@@ -295,7 +318,12 @@ def run_tier1_preflight_check(
 
     def _default_fetch(target_url: str, t_sec: float) -> Tuple[int, str, str]:
         if requests is not None:
+            from lib.crawler_engines import _build_academic_tls_adapter
+
             with requests.Session() as sess:
+                tls_adapter = _build_academic_tls_adapter()
+                if tls_adapter is not None:
+                    sess.mount("https://", tls_adapter)
                 resp = sess.get(
                     target_url,
                     headers={"User-Agent": USER_AGENT, "Accept-Language": "ja,en;q=0.8"},

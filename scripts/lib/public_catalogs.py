@@ -268,8 +268,7 @@ class _LegacyTlsHttpAdapter(HTTPAdapter):
             ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
         except ssl.SSLError:
             pass
-        if hasattr(ssl, "OP_LEGACY_SERVER_CONNECT"):
-            ctx.options |= ssl.OP_LEGACY_SERVER_CONNECT
+        ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
         kwargs["ssl_context"] = ctx
         return super().init_poolmanager(*args, **kwargs)
 

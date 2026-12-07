@@ -342,10 +342,28 @@ def write_issue() -> None:
     Path("data/v2_escalation.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def shard_check(shard: int, shard_total: int, targets: set[str]) -> list[str]:
+    """Compute Track A universities assigned to `shard` without third-party dependencies."""
+    import komanavi_launcher as kl
+
+    overseas = [row for row in registered_universities() if row["track"] == "track_a_overseas"]
+    if targets:
+        overseas = [row for row in overseas if row["id"] in targets or row["db_id"] in targets]
+    assigned = kl.partition_universities_lpt(overseas, shard_index=shard, shard_total=shard_total)
+    ids = [str(row["id"]) for row in assigned]
+    output("has_targets", bool(ids))
+    output("shard_targets", ",".join(ids))
+    return ids
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("prepare")
+    sc = commands.add_parser("shard-check")
+    sc.add_argument("--shard", type=int, required=True)
+    sc.add_argument("--shard-total", type=int, default=10)
+    sc.add_argument("--targets", default="")
     csv_check = commands.add_parser("tsukuba-check")
     csv_check.add_argument("--year", choices=SUPPORTED_YEARS, required=True)
     csv_check.add_argument("--mode", choices=("incremental", "full"), required=True)
@@ -364,6 +382,8 @@ def main() -> None:
     if args.action == "prepare":
         for key, value in prepare(os.environ).items():
             output(key, value)
+    elif args.action == "shard-check":
+        shard_check(args.shard, args.shard_total, set(filter(None, args.targets.split(","))))
     elif args.action == "tsukuba-check":
         check_tsukuba(args.year, args.mode)
     elif args.action == "consolidate":

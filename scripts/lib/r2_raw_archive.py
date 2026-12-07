@@ -23,6 +23,8 @@ import json
 import os
 import re
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,6 +33,15 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+try:
+    import requests as _requests
+    from requests.adapters import HTTPAdapter as _HTTPAdapter
+except ImportError:  # pragma: no cover
+    _requests = None  # type: ignore
+    _HTTPAdapter = None  # type: ignore
+
+_R2_TLS = threading.local()
 
 SCRIPT_LIB_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = SCRIPT_LIB_DIR.parent
@@ -259,6 +270,20 @@ def sign_s3_v4_request(
 TransportFn = Callable[[str, str, Dict[str, str], bytes, float], Tuple[int, Dict[str, str], bytes]]
 
 
+def _get_keepalive_session() -> Any:
+    if _requests is None:
+        return None
+    sess = getattr(_R2_TLS, "session", None)
+    if sess is None:
+        sess = _requests.Session()
+        if _HTTPAdapter is not None:
+            adapter = _HTTPAdapter(pool_connections=16, pool_maxsize=16)
+            sess.mount("https://", adapter)
+            sess.mount("http://", adapter)
+        _R2_TLS.session = sess
+    return sess
+
+
 def _default_urllib_transport(
     method: str,
     url: str,
@@ -266,6 +291,17 @@ def _default_urllib_transport(
     body: bytes,
     timeout: float,
 ) -> Tuple[int, Dict[str, str], bytes]:
+    sess = _get_keepalive_session()
+    if sess is not None:
+        resp = sess.request(
+            method=method.upper(),
+            url=url,
+            headers=headers,
+            data=body if method.upper() in ("PUT", "POST") else None,
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        return resp.status_code, dict(resp.headers.items()), resp.content
     req = urllib.request.Request(
         url,
         data=body if method.upper() in ("PUT", "POST") else None,
@@ -317,8 +353,18 @@ class R2SigV4Client:
         for mk, mv in (metadata or {}).items():
             extra[f"x-amz-meta-{_sanitize_key_segment(mk).lower()}"] = str(mv)
 
-        url, headers = sign_s3_v4_request(self.config, "PUT", bucket, key, payload=body, extra_headers=extra)
-        status, resp_headers, resp_body = self._transport("PUT", url, headers, body, self.timeout_sec)
+        status, resp_headers, resp_body = 0, {}, b""
+        for attempt in range(2):
+            url, headers = sign_s3_v4_request(self.config, "PUT", bucket, key, payload=body, extra_headers=extra)
+            try:
+                status, resp_headers, resp_body = self._transport("PUT", url, headers, body, self.timeout_sec)
+                if status not in (500, 502, 503, 504):
+                    break
+            except OSError:
+                if attempt == 1:
+                    raise
+            if attempt == 0:
+                time.sleep(0.6)
         if status not in (200, 201, 204):
             detail = mask_r2_secrets(resp_body.decode("utf-8", errors="replace")[:300], [self.config.secret_access_key])
             raise RuntimeError(f"R2 PUT {bucket}/{key} failed (HTTP {status}): {detail}")
@@ -330,8 +376,18 @@ class R2SigV4Client:
         }
 
     def get_object(self, bucket: str, key: str) -> bytes:
-        url, headers = sign_s3_v4_request(self.config, "GET", bucket, key)
-        status, _, resp_body = self._transport("GET", url, headers, b"", self.timeout_sec)
+        status, resp_body = 0, b""
+        for attempt in range(2):
+            url, headers = sign_s3_v4_request(self.config, "GET", bucket, key)
+            try:
+                status, _, resp_body = self._transport("GET", url, headers, b"", self.timeout_sec)
+                if status not in (500, 502, 503, 504):
+                    break
+            except OSError:
+                if attempt == 1:
+                    raise
+            if attempt == 0:
+                time.sleep(0.6)
         if status == 404:
             raise R2ObjectNotFoundError(f"R2 GET {bucket}/{key} failed (HTTP 404)")
         if status != 200:

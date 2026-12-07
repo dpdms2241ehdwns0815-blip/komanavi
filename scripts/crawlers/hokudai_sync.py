@@ -27,6 +27,7 @@ if CRAWLERS_DIR not in sys.path:
 import _base_sync as base  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
     PaginationGuard,
+    SessionHttpEngine,
     install_playwright_route_guard,
     launch_chromium_safe,
     resolve_page_limit,
@@ -226,22 +227,28 @@ def crawl_courses(
                         except Exception:
                             break
 
-                    for c in fac_courses:
-                        if c["course_code"] in existing:
-                            continue
-                        if eff_details > 0 and details_done >= eff_details:
-                            break
-                        try:
-                            dr = context.request.get(c["syllabus_url"], timeout=25000)
-                            if dr.status == 200:
-                                txt = base.clean_html_to_text(dr.text())
-                                if len(txt) > 100:
-                                    base.enrich_course_with_detail_text(c, txt, detail_url=dr.url)
-                                    details_done += 1
-                        except Exception:
-                            pass
-                        if delay > 0:
-                            time.sleep(min(delay, 0.25))
+                    if fac_courses and (eff_details == 0 or details_done < eff_details):
+                        http_engine = SessionHttpEngine(delay_sec=min(delay, 0.25))
+                        if http_engine.session is not None:
+                            try:
+                                ua = page.evaluate("() => navigator.userAgent")
+                                if ua:
+                                    http_engine.session.headers["User-Agent"] = str(ua)
+                            except Exception:
+                                pass
+                            http_engine.session.headers["Referer"] = page.url
+                            for ck in context.cookies():
+                                if "hokudai.ac.jp" in str(ck.get("domain") or ""):
+                                    http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
+                        remaining = max(0, eff_details - details_done) if eff_details > 0 else 0
+                        details_done += base.enrich_courses_http(
+                            http_engine,
+                            fac_courses,
+                            delay_sec=min(delay, 0.25),
+                            existing_codes=existing,
+                            max_details=remaining,
+                            univ_id=UNIV_ID,
+                        )
 
                     # Reset back to search form for next faculty inside this org
                     if max_faculties == 0 or facs_done < max_faculties:

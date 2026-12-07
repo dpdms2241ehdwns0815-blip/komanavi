@@ -351,8 +351,18 @@ def _crawl_faculty_playwright_once(
                 if http_detail_fastpath and fac_courses and (max_details == 0 or details_done < max_details):
                     http_engine = SessionHttpEngine(delay_sec=delay)
                     if http_engine.session is not None:
-                        for ck in context.cookies([url]):
-                            http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
+                        try:
+                            ua = page.evaluate("() => navigator.userAgent")
+                            if ua:
+                                http_engine.session.headers["User-Agent"] = str(ua)
+                        except Exception:
+                            pass
+                        http_engine.session.headers["Referer"] = page.url
+                        base_host = urllib.parse.urlparse(url).hostname or ""
+                        for ck in context.cookies():
+                            dom = str(ck.get("domain") or "").lstrip(".")
+                            if not base_host or base_host.endswith(dom) or dom.endswith(base_host):
+                                http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
                     remaining = max(0, max_details - details_done) if max_details > 0 else 0
                     details_done += base.enrich_courses_http(
                         http_engine,
