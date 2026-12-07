@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from html.parser import HTMLParser
 import json
 import re
 import sys
@@ -10,8 +11,6 @@ import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Mapping
-
-from bs4 import BeautifulSoup
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -37,8 +36,40 @@ _CONTENTS = re.compile(
 )
 
 
+class _PlainTextExtractor(HTMLParser):
+    """Stdlib HTML text extractor used when `bs4` is not installed (e.g., CI prepare step)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() in ("script", "style"):
+            self._skip_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() in ("script", "style") and self._skip_depth > 0:
+            self._skip_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth == 0 and data:
+            self.parts.append(data)
+
+
+def _html_to_text(html: str) -> str:
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError:
+        extractor = _PlainTextExtractor()
+        extractor.feed(html or "")
+        extractor.close()
+        return " ".join(" ".join(extractor.parts).split())
+    return BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+
+
 def parse_site_reported_total(html: str) -> int | None:
-    text = unicodedata.normalize("NFKC", BeautifulSoup(html, "html.parser").get_text(" ", strip=True))
+    text = unicodedata.normalize("NFKC", _html_to_text(html))
     match = _CONTENTS.search(text)
     if match:
         return int(next(value for value in match.groups() if value is not None).replace(",", ""))
