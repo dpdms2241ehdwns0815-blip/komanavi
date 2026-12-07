@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import {
   MIN_MIXED_GENDER_GROUP_MEMBERS,
   buildDefaultCampusGroups,
+  isGroupAutoArchived,
+  mergeClubExtras,
   validateCampusGroupDraft,
 } from '../campusGroups.ts';
 import { RealtimeChannelManager } from '../realtimeManager.ts';
@@ -151,6 +153,9 @@ test('KomaTomo UI has zero HeartSvg/heart symbols, hides connected cards, and PW
     'src/components/koma/KomaProfileDetailModal.tsx',
     'src/components/koma/KomaSecondaryModals.tsx',
     'src/components/koma/CampusGroupsAndOpenChat.tsx',
+    'src/components/koma/ClubDetailView.tsx',
+    'src/components/koma/ClubJoinSetupModal.tsx',
+    'src/components/koma/ClubManagerModal.tsx',
   ];
 
   for (const rel of komaFiles) {
@@ -174,4 +179,68 @@ test('KomaTomo UI has zero HeartSvg/heart symbols, hides connected cards, and PW
   const swRaw = fs.readFileSync(path.join(repoRoot, 'public/sw.js'), 'utf8');
   assert.ok(swRaw.includes('/media/chat/'), 'Service worker must explicitly bypass private chat media');
   assert.ok(swRaw.includes('/auth/'), 'Service worker must explicitly bypass auth routes');
+});
+
+test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules, boards, and manager controls', () => {
+  const groups = buildDefaultCampusGroups('立命館大学');
+  assert.ok(groups.length >= 3);
+  for (const g of groups) {
+    assert.equal(g.isPersistentClub, true);
+    assert.equal(g.autoArchiveHours, 0);
+    assert.equal(isGroupAutoArchived(g), false);
+    assert.ok(Array.isArray(g.members) && g.members.some((m) => m.role === 'manager'));
+  }
+
+  const legacyExpired = {
+    ...groups[0],
+    isPersistentClub: false,
+    autoArchiveHours: 24,
+    archived: false,
+    createdAt: new Date(Date.now() - 30 * 3600 * 1000).toISOString(),
+  };
+  assert.equal(isGroupAutoArchived(legacyExpired), true);
+
+  const base = groups[0];
+  const merged = mergeClubExtras(base, {
+    pinnedAnnouncement: '次回の勉強会は図書館2Fです',
+    recruitmentClosed: true,
+    joinApprovalRequired: true,
+    schedules: [
+      {
+        id: 'sch_test_1',
+        title: '試験直前まとめ会',
+        dateMonth: '12月',
+        dateDay: '18',
+        dateWeekday: '金',
+        timeLabel: '16:30〜18:00',
+        location: '平井嘉一郎図書館',
+        maxParticipants: 6,
+        participants: ['テスト太郎'],
+        creatorName: 'テスト太郎',
+        kind: 'schedule',
+        status: 'open',
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    boardPosts: [
+      {
+        id: 'bp_test_1',
+        category: '参加あいさつ',
+        authorName: 'テスト太郎',
+        authorMeta: '法学部 2回生',
+        timeLabel: 'たった今',
+        questionPrompt: 'Q. 参加のきっかけは？',
+        body: 'よろしくお願いします！',
+        likes: 2,
+        views: 5,
+        comments: [],
+      },
+    ],
+  });
+
+  assert.equal(merged.pinnedAnnouncement, '次回の勉強会は図書館2Fです');
+  assert.equal(merged.recruitmentClosed, true);
+  assert.equal(merged.joinApprovalRequired, true);
+  assert.equal(merged.schedules?.[0]?.title, '試験直前まとめ会');
+  assert.equal(merged.boardPosts?.[0]?.category, '参加あいさつ');
 });

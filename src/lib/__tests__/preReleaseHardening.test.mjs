@@ -236,4 +236,21 @@ test('admin auth hardening, secret redaction, and anonymous SQL masking migratio
   assert.ok(sql.includes('security_invoker = true'));
   assert.ok(sql.includes('case when p.is_anonymous then null else p.author_id end as author_id'));
   assert.ok(sql.includes('as is_mine'));
+
+  const lockdownSql = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261207050000_lockdown_anonymous_posts_rls.sql'),
+    'utf8'
+  );
+  assert.ok(lockdownSql.includes('get_masked_board_posts'));
+  assert.ok(lockdownSql.includes('get_masked_post_comments'));
+  assert.ok(lockdownSql.includes('security definer'));
+  assert.ok(lockdownSql.includes('revoke all on function public.get_masked_board_posts'));
+
+  const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  assert.ok(serviceSrc.includes("rpc('get_masked_board_posts'"));
+  assert.ok(serviceSrc.includes("rpc('get_masked_post_comments'"));
+  assert.ok(serviceSrc.includes("process.env.NODE_ENV !== 'production'"));
+
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  assert.ok(pageSrc.includes("import dynamic from 'next/dynamic'"));
 });
