@@ -1946,6 +1946,11 @@ class SessionHttpEngine:
 
             resp = None
             last_req_exc: Optional[Exception] = None
+            req_timeout = (
+                (min(10.0, float(self.request_timeout)), float(self.request_timeout))
+                if isinstance(self.request_timeout, (int, float))
+                else self.request_timeout
+            )
             for req_try in range(3):
                 try:
                     resp = self.session.request(
@@ -1954,7 +1959,7 @@ class SessionHttpEngine:
                         params=current_params if hop == 0 else None,
                         data=current_data if hop == 0 else None,
                         headers=headers,
-                        timeout=self.request_timeout,
+                        timeout=req_timeout,
                         allow_redirects=False,
                     )
                     break

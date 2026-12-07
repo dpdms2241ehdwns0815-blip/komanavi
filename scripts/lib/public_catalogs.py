@@ -70,8 +70,7 @@ def _campusmate(school, *, year, max_pages, max_details, delay, dry_run, existin
     page_limit, detail_limit = _limits(max_pages, max_details, dry_run)
     collected = {}
     entry = school["url"]
-    diag = {"http_status": None, "final_url": entry, "pages_crawled": 0, "raw_html": "",
-            "verified_tier": 3 if school["id"] == "meijo" else 2}
+    diag = {"http_status": None, "final_url": entry, "pages_crawled": 0, "raw_html": "", "verified_tier": 2}
     pagination = PaginationGuard(max_pages=page_limit, duplicate_limit=1)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -79,13 +78,21 @@ def _campusmate(school, *, year, max_pages, max_details, delay, dry_run, existin
             context = browser.new_context(locale="ja-JP")
             page = context.new_page()
             install_playwright_route_guard(page)
-            response = page.goto(entry, wait_until="domcontentloaded", timeout=30000)
-            diag.update(http_status=response.status if response else None, final_url=page.url, raw_html=page.content())
-            if response and response.status >= 400:
-                return [], diag
-            page.locator("select[name='value(nendo)']:visible").first.select_option(str(year), timeout=12000)
-            with page.expect_navigation(wait_until="domcontentloaded", timeout=20000):
-                page.locator("input[value*='検索']:visible").first.click()
+            response = None
+            for attempt in range(2):
+                response = page.goto(entry, wait_until="domcontentloaded", timeout=45000)
+                diag.update(http_status=response.status if response else None, final_url=page.url, raw_html=page.content())
+                if response and response.status >= 400:
+                    return [], diag
+                try:
+                    page.locator("select[name='value(nendo)']:visible").first.select_option(str(year), timeout=20000)
+                    with page.expect_navigation(wait_until="domcontentloaded", timeout=60000):
+                        page.locator("input[value*='検索']:visible").first.click()
+                    break
+                except Exception:
+                    if attempt == 1:
+                        raise
+                    time.sleep(2.0)
             diag.update(final_url=page.url, raw_html=page.content())
             base.observe_list_page(diag["raw_html"], page.url, method="POST", params={"value(nendo)": year})
             for number in range(1, page_limit + 1):
@@ -100,15 +107,13 @@ def _campusmate(school, *, year, max_pages, max_details, delay, dry_run, existin
                     time.sleep(delay)
                 if not base.next_classic_results_page(page, number):
                     break
-            if school["id"] != "meijo":
-                http = _NativeTlsGetEngine(urlsplit(entry).hostname, delay)
-                for cookie in context.cookies(entry):
-                    http.session.cookies.set(cookie["name"], cookie["value"], domain=cookie["domain"], path=cookie["path"])
-                base.enrich_courses_http(http, list(collected.values()), delay_sec=delay,
-                                         existing_codes=existing_codes, max_details=detail_limit,
-                                         workers=base.resolve_detail_workers(univ_id=school["id"]))
-            else:
-                _chromium_details(context, list(collected.values()), existing_codes, detail_limit, delay)
+            http = _NativeTlsGetEngine(urlsplit(entry).hostname, delay)
+            for cookie in context.cookies(entry):
+                http.session.cookies.set(cookie["name"], cookie["value"], domain=cookie["domain"], path=cookie["path"])
+            eff_workers = 2 if school["id"] == "meijo" else base.resolve_detail_workers(univ_id=school["id"])
+            base.enrich_courses_http(http, list(collected.values()), delay_sec=delay,
+                                     existing_codes=existing_codes, max_details=detail_limit,
+                                     workers=eff_workers)
         finally:
             browser.close()
     return list(collected.values()), diag
@@ -294,35 +299,54 @@ class _NativeTlsGetEngine(SessionHttpEngine):
         if parts.scheme != "https" or parts.netloc != self.hostname:
             raise ValueError("Unexpected public detail URL")
         clean_url = url.replace(parts.path, parts.path.split(";", 1)[0], 1)
-        try:
-            if self.native_tls:
-                return self._curl_get(clean_url)
-            return super().fetch(url, **kwargs)
-        except OSError as exc:
-            from requests.exceptions import SSLError
-
-            if not isinstance(exc, SSLError):
-                raise
-            self.native_tls = True
+        if self.native_tls:
             return self._curl_get(clean_url)
+        last_ssl_exc = None
+        for attempt in range(2):
+            try:
+                return super().fetch(url, **kwargs)
+            except OSError as exc:
+                from requests.exceptions import SSLError
+
+                if not isinstance(exc, SSLError):
+                    raise
+                last_ssl_exc = exc
+                if attempt == 0:
+                    time.sleep(0.5)
+        try:
+            res = self._curl_get(clean_url)
+            # Only switch to native curl persistently if curl succeeds while Python SSL failed
+            self.native_tls = True
+            return res
+        except OSError:
+            raise last_ssl_exc
 
     @staticmethod
     def _curl_get(url):
-        result = subprocess.run(
-            ["curl", "--disable", "--silent", "--show-error", "--max-time", "20",
-             "--proto", "=https", "--ciphers", "DEFAULT@SECLEVEL=1", "--write-out", "\n%{http_code}", url],
-            capture_output=True, timeout=25, check=False,
-        )
-        if result.returncode:
+        ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        flag_sets = [
+            ["--ciphers", "DEFAULT@SECLEVEL=1", "--tlsv1.2"],
+            ["--ciphers", "DEFAULT@SECLEVEL=1"],
+            ["--tlsv1.2"],
+            [],
+        ]
+        last_rc = 1
+        for extra in flag_sets:
             result = subprocess.run(
-                ["curl", "--disable", "--silent", "--show-error", "--max-time", "20",
-                 "--proto", "=https", "--write-out", "\n%{http_code}", url],
-                capture_output=True, timeout=25, check=False,
+                [
+                    "curl", "--disable", "--silent", "--show-error",
+                    "--connect-timeout", "15", "--max-time", "25",
+                    "--retry", "2", "--retry-delay", "1",
+                    "-A", ua, "--proto", "=https", *extra,
+                    "--write-out", "\n%{http_code}", url,
+                ],
+                capture_output=True, timeout=35, check=False,
             )
-        if result.returncode:
-            raise OSError(f"Verified HTTP request failed (curl {result.returncode})")
-        listing, _, status = result.stdout.rpartition(b"\n")
-        return int(status), url, str(BeautifulSoup(listing, "html.parser")), "utf-8"
+            last_rc = result.returncode
+            if last_rc == 0:
+                listing, _, status = result.stdout.rpartition(b"\n")
+                return int(status), url, str(BeautifulSoup(listing, "html.parser")), "utf-8"
+        raise OSError(f"Verified HTTP request failed (curl {last_rc})")
 
 
 def _sit_options(document, selector, year, faculty):

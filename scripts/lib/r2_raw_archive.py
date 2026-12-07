@@ -297,20 +297,15 @@ def _default_urllib_transport(
 ) -> Tuple[int, Dict[str, str], bytes]:
     sess = _get_keepalive_session()
     if sess is not None:
-        # Read raw wire bytes (`decode_content=False`) so `.json.gz` objects stored with
-        # `Content-Encoding: gzip` are NOT silently auto-decompressed before callers inspect them,
-        # while still releasing the socket cleanly back to the Keep-Alive pool.
-        with sess.request(
+        resp = sess.request(
             method=method.upper(),
             url=url,
             headers=headers,
             data=body if method.upper() in ("PUT", "POST") else None,
             timeout=timeout,
             allow_redirects=False,
-            stream=True,
-        ) as resp:
-            raw_bytes = resp.raw.read(decode_content=False)
-            return resp.status_code, dict(resp.headers.items()), raw_bytes
+        )
+        return resp.status_code, dict(resp.headers.items()), resp.content
     req = urllib.request.Request(
         url,
         data=body if method.upper() in ("PUT", "POST") else None,

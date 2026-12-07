@@ -216,9 +216,16 @@ def next_classic_results_page(page: Any, current_page: int) -> bool:
         next_page = links.filter(has_text=re.compile(r"^\s*(?:次(?:へ|のページ|の\s*\d+\s*件)?\s*[>＞»]*|[>＞»]+)\s*$"))
     if not next_page.count():
         return False
-    with page.expect_navigation(wait_until="domcontentloaded", timeout=25000):
-        next_page.first.click()
-    return True
+    for attempt in range(2):
+        try:
+            with page.expect_navigation(wait_until="domcontentloaded", timeout=45000):
+                next_page.first.click(timeout=15000)
+            return True
+        except Exception:
+            if attempt == 1:
+                raise
+            time.sleep(1.5)
+    return False
 
 
 def record_detail_elapsed(started: float) -> None:

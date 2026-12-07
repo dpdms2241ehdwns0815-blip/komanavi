@@ -72,7 +72,7 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+    from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     collected: Dict[str, Dict[str, Any]] = {}
@@ -90,17 +90,25 @@ def crawl_courses(
                 else r.continue_(),
             )
             page = context.new_page()
-            page.set_default_timeout(12000)
-            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
-            diag["http_status"] = resp.status if resp else None
-            diag["final_url"] = page.url
-            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
-            if "maintenance" in page.url.lower():
-                diag["error"] = "site_maintenance_page"
-                return [], diag
+            page.set_default_timeout(25000)
+            resp = None
+            for boot_try in range(2):
+                resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                diag["http_status"] = resp.status if resp else None
+                diag["final_url"] = page.url
+                diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+                if "maintenance" in page.url.lower():
+                    diag["error"] = "site_maintenance_page"
+                    return [], diag
+                try:
+                    page.locator("[id='funcForm:search']").wait_for(timeout=45000)
+                    break
+                except (PlaywrightTimeoutError, PlaywrightError):
+                    if boot_try == 1:
+                        raise
+                    time.sleep(2.0)
 
             weekday_controls = page.locator("input[id^='funcForm:yobiList:']")
-            page.locator("[id='funcForm:search']").wait_for(timeout=25000)
             yobi_indices = [
                 int(value.rsplit(":", 1)[-1]) for control in weekday_controls.all()
                 if (value := control.get_attribute("id") or "").rsplit(":", 1)[-1].isdigit()
@@ -114,7 +122,8 @@ def crawl_courses(
 
                 try:
                     if idx:
-                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=30000)
+                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                        page.locator("[id='funcForm:search']").wait_for(timeout=30000)
                     page.evaluate(
                         f"""(idx) => {{
                             const inp = document.getElementById('funcForm:kaikoNendo_input');
@@ -127,13 +136,13 @@ def crawl_courses(
                         }}""",
                         yi,
                     )
-                    with page.expect_response(is_form_response, timeout=25000):
+                    with page.expect_response(is_form_response, timeout=35000):
                         page.locator("[id='funcForm:search']").click()
-                    page.wait_for_load_state("domcontentloaded")
-                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()")
+                    page.wait_for_load_state("domcontentloaded", timeout=30000)
+                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
                     base.observe_list_page(page.content(), page.url, method="POST",
                                            params={"year": year, "weekday": yi}, global_total=yi is None)
-                except PlaywrightTimeoutError:
+                except (PlaywrightTimeoutError, PlaywrightError):
                     continue
 
                 pg_no = 1
@@ -174,7 +183,7 @@ def crawl_courses(
                                     guard = base.get_active_failure_guard()
                                     if guard:
                                         guard.record_success()
-                            except PlaywrightTimeoutError as exc:
+                            except (PlaywrightTimeoutError, PlaywrightError) as exc:
                                 guard = base.get_active_failure_guard()
                                 if guard:
                                     guard.record_failure(url=page.url, exception=exc)
@@ -193,10 +202,10 @@ def crawl_courses(
                     if next_btn.count() == 0:
                         break
                     try:
-                        with page.expect_response(is_form_response, timeout=25000):
+                        with page.expect_response(is_form_response, timeout=35000):
                             next_btn.click()
-                        page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()")
-                    except PlaywrightTimeoutError:
+                        page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
+                    except (PlaywrightTimeoutError, PlaywrightError):
                         break
                     pg_no += 1
                     if delay > 0:
