@@ -9,11 +9,11 @@ import {
   applyMannerFeedback,
   buildDefaultCampusGroups,
   formatArchiveStatus,
+  formatLastConversationLabel,
   isGroupAutoArchived,
   loadCampusGroups,
   loadClubExtrasMap,
   mergeClubExtras,
-  normalizeActivityScore,
   rankCampusGroupsForStudent,
   saveCampusGroups,
   saveClubExtrasMap,
@@ -50,12 +50,20 @@ import { resolveKomaMemberAvatar as resolveCampusMemberAvatar } from '@/componen
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
+import { generateQaGroupMemberReply } from '@/lib/qaLiveSimulation';
 import type { UniversityName } from '@/types/komanavi';
 
 const GROUP_CATEGORY_SHORT_LABEL: Record<CampusGroupCategory, string> = {
   '勉強・試験': '勉強',
   '就活・ゼミ': '就活',
   'ごはん・カフェ': 'カフェ',
+  '交流': '交流',
+  'スポーツ・運動': '運動',
+  '留学・語学': '語学',
+  'プログラミング・制作': '制作',
+  'ゲーム・エンタメ': 'ゲーム',
+  '音楽・アート': '音楽',
   '趣味・サークル': '趣味',
   '空きコマ': '空き',
 };
@@ -66,7 +74,6 @@ function GroupAvatarTile({
   coverImageUrl,
   myName,
   myDoodleIdx,
-  myAvatarUrl,
   compact = false,
   showBadge = true,
 }: {
@@ -84,10 +91,11 @@ function GroupAvatarTile({
     setCoverFailed(false);
   }, [coverImageUrl]);
 
-  const avatars = (memberNames.length > 0 ? memberNames : ['ホスト'])
+  // Never use a member's uploaded profile photo as a group's default cover thumbnail
+  const avatars = memberNames
     .slice(0, 4)
-    .map((m) => resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl));
-  const badge = GROUP_CATEGORY_SHORT_LABEL[category] ?? '募集';
+    .map((m) => resolveCampusMemberAvatar(m, myName, myDoodleIdx, null));
+  const badge = GROUP_CATEGORY_SHORT_LABEL[category] ?? 'グループ';
   const hasCover = Boolean(coverImageUrl && !coverFailed);
 
   const frameCls = compact
@@ -107,25 +115,23 @@ function GroupAvatarTile({
         />
       ) : (
         <div className={`w-full h-full flex items-center justify-center ${compact ? 'p-0.5' : 'p-1.5'}`}>
-          {avatars.length === 1 ? (
-            <UserAvatar
-              doodleIdx={avatars[0].doodleIdx}
-              customPhotoUrl={avatars[0].photoUrl}
-              sizeClass={compact ? 'w-7 h-7' : 'w-11 h-11'}
-            />
+          {avatars.length <= 1 ? (
+            <div className="w-full h-full flex flex-col items-center justify-center bg-[#FAFAFA] border border-dashed border-[#D4D4D8] rounded-xl text-[#71717A]">
+              <span className={compact ? 'text-[8px] font-bold' : 'text-[9.5px] font-bold leading-tight text-center'}>
+                {compact ? '写真' : '写真\n必須'}
+              </span>
+            </div>
           ) : avatars.length === 2 ? (
             <div className="relative w-full h-full">
               <div className="absolute top-0.5 left-0.5 rounded-full ring-2 ring-[#F4F4F5]">
                 <UserAvatar
                   doodleIdx={avatars[0].doodleIdx}
-                  customPhotoUrl={avatars[0].photoUrl}
                   sizeClass={compact ? 'w-5 h-5' : 'w-8 h-8'}
                 />
               </div>
               <div className="absolute bottom-0.5 right-0.5 rounded-full ring-2 ring-[#F4F4F5]">
                 <UserAvatar
                   doodleIdx={avatars[1].doodleIdx}
-                  customPhotoUrl={avatars[1].photoUrl}
                   sizeClass={compact ? 'w-5 h-5' : 'w-8 h-8'}
                 />
               </div>
@@ -136,7 +142,6 @@ function GroupAvatarTile({
                 <UserAvatar
                   key={idx}
                   doodleIdx={av.doodleIdx}
-                  customPhotoUrl={av.photoUrl}
                   sizeClass={compact ? 'w-3.5 h-3.5' : 'w-6 h-6'}
                 />
               ))}
@@ -240,9 +245,10 @@ export function CampusGroupsAndOpenChat({
   onToast,
 }: CampusGroupsAndOpenChatProps) {
   const remoteUserId = !practice && supabase ? userId : null;
+  const canUseLocalDemoGroups = isMasterUser || (IS_DEMO_SEED_ENABLED && !remoteUserId);
   const [localGroups, setLocalGroups] = useState<CampusGroupRoom[]>(() => {
     if (practice) return buildDefaultCampusGroups(uni);
-    if (isMasterUser) {
+    if (canUseLocalDemoGroups) {
       const stored = loadCampusGroups(uni);
       return stored.length > 0 ? stored : buildDefaultCampusGroups(uni);
     }
@@ -258,7 +264,7 @@ export function CampusGroupsAndOpenChat({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [catFilter, setCatFilter] = useState<'すべて' | CampusGroupCategory>('すべて');
-  const [quickFilter, setQuickFilter] = useState<'all' | 'joined' | 'free_slot' | 'open'>('all');
+  const [quickFilter, setQuickFilter] = useState<'all' | 'joined' | 'open'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const [toolsHidden, setToolsHidden] = useState(false);
@@ -305,14 +311,14 @@ export function CampusGroupsAndOpenChat({
   const [showMannerPicker, setShowMannerPicker] = useState(false);
   const [showCoverSettings, setShowCoverSettings] = useState(false);
   const [newApprovalRequired, setNewApprovalRequired] = useState(false);
-  const [newTargetCondition, setNewTargetCondition] = useState('全学部 · 1〜4回生歓迎');
+  const [newTargetCondition, setNewTargetCondition] = useState('');
 
   // Create form state (default mixed_3plus with capacity >= 3; 2-person mixed forbidden)
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newCat, setNewCat] = useState<CampusGroupCategory>('勉強・試験');
-  const [newSpot, setNewSpot] = useState('中央図書館・ラウンジ');
-  const [newSchedule, setNewSchedule] = useState(myFreeSlotLabels[0] ? `${myFreeSlotLabels[0]} 空きコマ` : '平日 昼休み・空きコマ');
+  const [newSpot, setNewSpot] = useState('');
+  const [newSchedule, setNewSchedule] = useState('');
   const [newPolicy, setNewPolicy] = useState<CampusGroupGenderPolicy>('mixed_3plus');
   const [newMaxMembers, setNewMaxMembers] = useState<number>(6);
   const [newUnlimited, setNewUnlimited] = useState<boolean>(false);
@@ -335,18 +341,18 @@ export function CampusGroupsAndOpenChat({
   useEffect(() => {
     if (practice) return;
     const stored = loadCampusGroups(uni);
-    if (isMasterUser) {
+    if (canUseLocalDemoGroups) {
       setLocalGroups(stored.length > 0 ? stored : buildDefaultCampusGroups(uni));
     } else {
       setLocalGroups(stored.map((group) => ({ ...group, archived: true, joined: false })));
     }
-  }, [isMasterUser, practice, uni]);
+  }, [canUseLocalDemoGroups, practice, uni]);
 
   const manualRefreshGroups = async () => {
     if (!remoteUserId) {
       if (!practice) {
         const stored = loadCampusGroups(uni);
-        if (isMasterUser) {
+        if (canUseLocalDemoGroups) {
           setLocalGroups(stored.length > 0 ? stored : buildDefaultCampusGroups(uni));
         } else {
           setLocalGroups(stored.map((group) => ({ ...group, archived: true, joined: false })));
@@ -493,9 +499,11 @@ export function CampusGroupsAndOpenChat({
       return;
     }
     if (!remoteUserId) {
-      const previewHit = buildDefaultCampusGroups(uni).find((g) => g.id === externalOpenRoomId);
+      const previewHit = IS_DEMO_SEED_ENABLED
+        ? buildDefaultCampusGroups(uni).find((g) => g.id === externalOpenRoomId)
+        : undefined;
       if (previewHit) {
-        if (isMasterUser) {
+        if (canUseLocalDemoGroups) {
           setLocalGroups((prev) => (prev.some((g) => g.id === previewHit.id) ? prev : [previewHit, ...prev]));
           setDetailRoomId(previewHit.id);
         } else {
@@ -526,7 +534,7 @@ export function CampusGroupsAndOpenChat({
       }
     });
     return () => controller.abort();
-  }, [externalOpenRoomId, isMasterUser, localGroups, onClearExternalRoomId, onToast, remoteUserId, uni]);
+  }, [canUseLocalDemoGroups, externalOpenRoomId, localGroups, onClearExternalRoomId, onToast, remoteUserId, uni]);
 
   useOverlayLock(Boolean(managerRoomId), () => setManagerRoomId(null));
   useOverlayLock(Boolean(joinSetupRoomId), () => setJoinSetupRoomId(null));
@@ -1323,25 +1331,59 @@ export function CampusGroupsAndOpenChat({
                 senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
                 text: clean,
                 time: 'たった今',
+                createdAtIso: new Date().toISOString(),
                 isMe: true,
               },
             ],
           }
         : g
     );
+    const targetRoomId = activeRoom.id;
+    const roomMembers = activeRoom.members ?? activeRoom.memberNames.map((n) => ({ name: n.replace(/（.*$/, '').trim(), campusMeta: '在学生' }));
     persistLocalOnly(next);
     setChatDraft('');
+    if (IS_DEMO_SEED_ENABLED && !practice) {
+      window.setTimeout(() => {
+        const sim = generateQaGroupMemberReply(roomMembers, sender, clean);
+        setLocalGroups((prev) => {
+          const updated = prev.map((g) =>
+            g.id === targetRoomId
+              ? {
+                  ...g,
+                  messages: [
+                    ...g.messages,
+                    {
+                      id: `msg_qa_${Date.now()}`,
+                      senderName: sim.senderName || 'はるか',
+                      senderMeta: sim.senderMeta || '在学生',
+                      text: sim.text,
+                      time: 'たった今',
+                      createdAtIso: new Date().toISOString(),
+                    },
+                  ],
+                }
+              : g
+          );
+          if (!practice) saveCampusGroups(uni, updated);
+          return updated;
+        });
+      }, 1500);
+    }
   };
 
   const handleCreateGroup = () => {
     setFormError(null);
+    if (!newCoverImageUrl) {
+      setFormError('グループの代表画像を設定してください（必須）。');
+      return;
+    }
     const effectiveMax = newUnlimited ? 0 : newMaxMembers;
     const check = validateCampusGroupDraft({
       title: newTitle,
       description: newDesc,
       category: newCat,
-      campusSpot: newSpot,
-      scheduleLabel: newSchedule,
+      campusSpot: newSpot.trim() || 'キャンパス内',
+      scheduleLabel: newSchedule.trim() || '随時・空きコマ',
       genderPolicy: newPolicy,
       maxMembers: effectiveMax,
       isUnlimited: newUnlimited,
@@ -1351,7 +1393,7 @@ export function CampusGroupsAndOpenChat({
       return;
     }
 
-    if (!practice && !remoteUserId && !isMasterUser) {
+    if (!practice && !remoteUserId && !canUseLocalDemoGroups) {
       setFormError('グループを作成するには大学アカウントでログインしてください。');
       return;
     }
@@ -1366,11 +1408,14 @@ export function CampusGroupsAndOpenChat({
       setCreateOpen(false);
       setNewTitle('');
       setNewDesc('');
+      setNewSpot('');
+      setNewSchedule('');
+      setNewTargetCondition('');
       setNewUnlimited(false);
       setNewApprovalRequired(false);
       setNewCoverImageUrl(null);
       setDetailRoomId(groupId);
-      onToast?.(newUnlimited ? '定員無制限の常設グループを作成しました' : '常設グループを作成しました');
+      onToast?.(newUnlimited ? '定員無制限のグループを作成しました' : 'グループを作成しました');
     };
     if (remoteUserId) {
       const id = crypto.randomUUID();
@@ -1435,8 +1480,9 @@ export function CampusGroupsAndOpenChat({
           id: `init_${Date.now()}`,
           senderName: hostNick,
           senderMeta: `マネージャー · ${myFaculty || '在学生'} ${myYear || ''}`.trim(),
-          text: `「${newTitle.trim()}」の常設グループを作成しました！日程や掲示板で自由に集合予定を立てましょう。`,
+          text: `「${newTitle.trim()}」のグループを作成しました！日程や掲示板で自由に集合予定を立てましょう。`,
           time: 'たった今',
+          createdAtIso: new Date().toISOString(),
           isMe: true,
         },
       ],
@@ -1446,7 +1492,7 @@ export function CampusGroupsAndOpenChat({
     finishCreate(created.id);
   };
 
-  const isGuestPreview = !practice && !remoteUserId && !isMasterUser;
+  const isGuestPreview = IS_DEMO_SEED_ENABLED && !practice && !remoteUserId && !canUseLocalDemoGroups;
   const previewGroups = isGuestPreview
     ? rankCampusGroupsForStudent(
         buildDefaultCampusGroups(uni).filter((g) => catFilter === 'すべて' || g.category === catFilter),
@@ -1456,9 +1502,8 @@ export function CampusGroupsAndOpenChat({
     : [];
   const baseVisibleGroups = isGuestPreview && rankedGroups.length === 0 ? previewGroups : rankedGroups;
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const visibleGroups = baseVisibleGroups.filter(({ group: room, matchedFreeSlots }) => {
+  const visibleGroups = baseVisibleGroups.filter(({ group: room }) => {
     if (quickFilter === 'joined' && !room.joined) return false;
-    if (quickFilter === 'free_slot' && matchedFreeSlots.length === 0) return false;
     if (quickFilter === 'open') {
       const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
       const isFull = !unlimited && room.memberNames.length >= room.maxMembers && !room.joined;
@@ -1503,7 +1548,7 @@ export function CampusGroupsAndOpenChat({
           <button
             type="button"
             data-tutorial-target="tutorial-koma-create-group"
-            disabled={!practice && !remoteUserId && !isMasterUser}
+            disabled={!practice && !remoteUserId && !canUseLocalDemoGroups}
             onClick={() => {
               setFormError(null);
               setCreateOpen(true);
@@ -1550,7 +1595,6 @@ export function CampusGroupsAndOpenChat({
             [
               { id: 'all', label: 'おすすめ' },
               { id: 'open', label: '募集中のみ' },
-              { id: 'free_slot', label: '空きコマ一致' },
               { id: 'joined', label: `参加中${joinedRooms.length > 0 ? ` (${joinedRooms.length})` : ''}` },
             ] as const
           ).map((item) => {
@@ -1622,14 +1666,14 @@ export function CampusGroupsAndOpenChat({
         <div className="px-4 pt-3.5 pb-2.5 border-b border-[#F4F4F5] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <h2 className="text-[13px] font-bold text-[#111111] tracking-tight truncate">
-              {catFilter === 'すべて' ? 'グループチャット・常設モイム' : catFilter}
+              {catFilter === 'すべて' ? 'グループチャット' : catFilter}
             </h2>
             <span className="font-num text-[11.5px] font-bold text-[#2563EB]">
               {visibleGroups.length}
             </span>
           </div>
           <span className="text-[10.5px] text-[#71717A] truncate">
-            {isGuestPreview ? 'ログイン後に参加可' : '空きコマ・場所順'}
+            {isGuestPreview ? 'ログイン後に参加可' : '最近の会話・おすすめ順'}
           </span>
         </div>
 
@@ -1671,7 +1715,7 @@ export function CampusGroupsAndOpenChat({
           </div>
         ) : (
           <div className="divide-y divide-[#F1F1F3]">
-            {visibleGroups.map(({ group: room, matchedFreeSlots, matchedTags }) => {
+            {visibleGroups.map(({ group: room, matchedTags }) => {
               const isPreviewRow = isGuestPreview && rankedGroups.length === 0;
               const lastMsg = room.messages[room.messages.length - 1];
               const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
@@ -1765,25 +1809,15 @@ export function CampusGroupsAndOpenChat({
                           </>
                         )}
                         <span className="text-[#D4D4D8]">·</span>
-                        <span
-                          className={`font-num text-[10.5px] font-semibold shrink-0 ${getPastelMannerTempBadgeClass(
-                            room.hostTrustTemp
-                          )} border-0 bg-transparent px-0 py-0`}
-                        >
-                          活性度 {normalizeActivityScore(room.hostTrustTemp)}
+                        <span className="font-num px-1.5 py-0.5 rounded-md bg-[#F4F4F5] text-[#52525B] text-[10.5px] font-bold shrink-0">
+                          {formatLastConversationLabel(room)}
                         </span>
                       </div>
 
-                      {(matchedFreeSlots.length > 0 || matchedTags.length > 0 || room.joinApprovalRequired) && (
+                      {(matchedTags.length > 0 || room.joinApprovalRequired) && (
                         <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                          {matchedFreeSlots.length > 0 && (
-                            <span className="text-[#EF4444] text-[11px] font-bold inline-flex items-center gap-1">
-                              <AppIcon name="zap" className="w-3 h-3" />
-                              <span>空き {matchedFreeSlots[0]} 一致</span>
-                            </span>
-                          )}
-                          {matchedFreeSlots.length === 0 && matchedTags.length > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#52525B] text-[10px] font-semibold">
+                          {matchedTags.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#2563EB] text-[10px] font-semibold">
                               #{matchedTags[0]}
                             </span>
                           )}
@@ -1928,7 +1962,7 @@ export function CampusGroupsAndOpenChat({
                 <SheetGrabberBar grabberProps={createSheet.grabberProps} isFullscreen={createSheet.isFullscreen} />
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-[14.5px] font-bold text-[#111111]">常設グループ・モイムを作成</h3>
+                    <h3 className="text-[14.5px] font-bold text-[#111111]">グループを作成</h3>
                     <p className="text-[10px] text-[#71717A]">メンバー同士で日程や集合を自由に立てられるグループを作成します</p>
                   </div>
                   <button
@@ -1941,7 +1975,7 @@ export function CampusGroupsAndOpenChat({
                 </div>
               </div>
               <div ref={createSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
-                {/* Cover Image Picker (Fallback: Participant Avatar Collage) */}
+                {/* Required Representative Cover Image Picker */}
                 <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center gap-3">
                   <GroupAvatarTile
                     memberNames={[myDisplayTag]}
@@ -1952,9 +1986,12 @@ export function CampusGroupsAndOpenChat({
                     myAvatarUrl={myAvatarUrl}
                   />
                   <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="text-[11.5px] font-bold text-[#111111]">グループ代表画像</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11.5px] font-bold text-[#111111]">グループ代表画像</span>
+                      <span className="px-1.5 py-0.2 rounded-full bg-[#111111] text-[#FFFFFF] text-[9px] font-bold">必須</span>
+                    </div>
                     <p className="text-[10.5px] text-[#71717A] leading-snug">
-                      未設定の場合は参加者のプロフィール写真組み合わせが自動表示されます。
+                      ユーザーが必ず設定した代表画像がグループ一覧に表示されます。
                     </p>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <label className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-[11px] font-bold text-[#111111] cursor-pointer inline-flex items-center gap-1 smooth-tap">
@@ -1968,16 +2005,6 @@ export function CampusGroupsAndOpenChat({
                           className="hidden"
                         />
                       </label>
-                      {newCoverImageUrl && (
-                        <button
-                          type="button"
-                          disabled={coverUploading}
-                          onClick={() => setNewCoverImageUrl(null)}
-                          className="px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[11px] font-semibold text-[#52525B] hover:text-[#111111]"
-                        >
-                          削除
-                        </button>
-                      )}
                     </div>
                   </div>
                 </div>
@@ -2033,7 +2060,8 @@ export function CampusGroupsAndOpenChat({
                       type="text"
                       value={newSpot}
                       onChange={(e) => setNewSpot(e.target.value)}
-                      className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px]"
+                      placeholder="例: 中央図書館・ラウンジ"
+                      className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px] focus:bg-[#FFFFFF] focus:border-[#111111] outline-none"
                     />
                   </div>
                   <div className="space-y-1">
@@ -2042,7 +2070,8 @@ export function CampusGroupsAndOpenChat({
                       type="text"
                       value={newSchedule}
                       onChange={(e) => setNewSchedule(e.target.value)}
-                      className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px]"
+                      placeholder={myFreeSlotLabels[0] ? `例: ${myFreeSlotLabels[0]} 空きコマ` : '例: 平日 昼休み・空きコマ'}
+                      className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px] focus:bg-[#FFFFFF] focus:border-[#111111] outline-none"
                     />
                   </div>
                 </div>
@@ -2055,8 +2084,8 @@ export function CampusGroupsAndOpenChat({
                       maxLength={40}
                       value={newTargetCondition}
                       onChange={(e) => setNewTargetCondition(e.target.value)}
-                      placeholder="例：全学部 · 1〜4回生歓迎"
-                      className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px]"
+                      placeholder="例: 全学部 · 1〜4回生歓迎"
+                      className="w-full rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] px-2.5 py-1.5 text-[11.5px] focus:bg-[#FFFFFF] focus:border-[#111111] outline-none"
                     />
                   </div>
                   <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
@@ -2400,7 +2429,7 @@ export function CampusGroupsAndOpenChat({
             <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5 bg-[#EFF1F5]">
               <div className="flex justify-center">
                 <span className="px-3 py-1 rounded-full bg-[#111111]/[0.07] text-[10.5px] font-semibold text-[#52525B]">
-                  常設グループ · メンバー同士で日程や投票を作成できます
+                  グループ · メンバー同士で日程や投票を作成できます
                 </span>
               </div>
               {(() => {
@@ -2759,8 +2788,8 @@ export function CampusGroupsAndOpenChat({
                             className="px-2.5 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] disabled:opacity-45"
                           >
                             {activeRoom.ratedByMe
-                              ? `活性度評価済 (${normalizeActivityScore(activeRoom.hostTrustTemp)})`
-                              : '活性度を評価'}
+                              ? 'マナー評価済'
+                              : 'マナー・雰囲気を評価'}
                           </button>
                         )}
                         {isClubManager(activeRoom) && !isGroupAutoArchived(activeRoom) && (

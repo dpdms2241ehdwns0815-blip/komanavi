@@ -22,6 +22,10 @@ export interface CampusBoundaryDef {
   code: string;
   name: string;
   station: string;
+  /** Additional student-used commuter stations around this campus */
+  nearbyStations?: string[];
+  /** Primary & commuter rail lines serving this campus */
+  railLines?: string[];
   roadMain: string;
   roadSub: string;
   riverName: string;
@@ -149,6 +153,7 @@ export interface PostItem {
   body: string;
   likes: number;
   liked: boolean;
+  views?: number;
   reports: number;
   reportedByMe: boolean;
   blinded: boolean;
@@ -257,6 +262,8 @@ export interface MapPin {
 export interface CampusMapData {
   campusCode: string;
   station: string;
+  nearbyStations?: string[];
+  railLines?: string[];
   roadMain: string;
   roadSub: string;
   riverName: string;

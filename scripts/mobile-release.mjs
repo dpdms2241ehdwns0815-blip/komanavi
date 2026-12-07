@@ -13,9 +13,13 @@ function readText(rel) {
   return exists(rel) ? fs.readFileSync(path.join(ROOT, rel), 'utf8') : '';
 }
 
-function run(cmd) {
+function run(cmd, envOverrides = null) {
   console.log(`\n> ${cmd}`);
-  execSync(cmd, { stdio: 'inherit', cwd: ROOT });
+  execSync(cmd, {
+    stdio: 'inherit',
+    cwd: ROOT,
+    env: envOverrides ? { ...process.env, ...envOverrides } : process.env,
+  });
 }
 
 function checkStoreReadiness() {
@@ -66,12 +70,31 @@ function checkStoreReadiness() {
   return issues.length === 0;
 }
 
-if (mode === 'prepare') {
+function cleanNextDir() {
+  try {
+    fs.rmSync(path.join(ROOT, '.next'), { recursive: true, force: true });
+  } catch {
+    // ignore lock errors
+  }
+}
+
+if (mode === 'prepare-qa' || mode === 'prepare:qa') {
+  cleanNextDir();
+  run('npx next build', { NEXT_PUBLIC_ENABLE_DEMO_SEED: 'true' });
+  run('npx cap sync android');
+  checkStoreReadiness();
+  console.log('\n[QA Build Ready] Build Android QA APK (simultaneous install enabled: jp.komanavi.app.qa):');
+  console.log('  cd android && .\\gradlew.bat assembleQaDebug');
+  console.log('  (or assembleQaRelease for minified QA APK)');
+} else if (mode === 'prepare' || mode === 'prepare-release' || mode === 'prepare:release') {
   run('npx tsc --noEmit');
-  run('npx next build');
+  cleanNextDir();
+  run('npx next build', { NEXT_PUBLIC_ENABLE_DEMO_SEED: 'false' });
   run('npx cap sync android');
   run('npx cap sync ios');
   checkStoreReadiness();
+  console.log('\n[Release Build Ready] Build Android Prod APK/AAB (clean production: jp.komanavi.app):');
+  console.log('  cd android && .\\gradlew.bat assembleProdRelease');
 } else {
   run('npx tsc --noEmit');
   const ok = checkStoreReadiness();

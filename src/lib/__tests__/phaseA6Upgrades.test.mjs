@@ -11,6 +11,7 @@ import {
   aggregateUnreadState,
   computeSafeReadTimestampMs,
   createReadWatermark,
+  derivePendingKomaRequests,
   isMessageUnreadForUser,
   reconcileThreadReadState,
 } from '../unreadState.ts';
@@ -163,6 +164,32 @@ test('Task 1: Unread State Single Source of Truth eliminates clock skew, own mes
   assert.equal(summaryZero.komaTabUnreadCount, 0);
   assert.equal(summaryZero.hasUnreadKoma, false);
   assert.equal(summaryZero.unreadAppNotificationCount, 0);
+
+  const pendingReqs = derivePendingKomaRequests({
+    profiles: [
+      { id: 'kp1', name: 'あおい', receivedLike: 'super', receivedMessage: 'こんにちは' },
+      { id: 'kp2', name: 'ブロック済ユーザー', receivedLike: 'super', receivedMessage: 'spam' },
+    ],
+    threads: [],
+    blockedIds: ['ブロック済ユーザー'],
+    respondedRequestIds: {},
+  });
+  assert.equal(pendingReqs.length, 1);
+  assert.equal(pendingReqs[0].id, 'inreq_kp1');
+  const summaryWithKomaReq = aggregateUnreadState({
+    dmThreads: [],
+    friendNotes: [],
+    readNoteIds: [],
+    dmPrefs: { pinned: [], muted: [], deleted: [] },
+    dmWatermarks: {},
+    activeDmId: null,
+    komaThreads: [],
+    komaWatermarks: {},
+    unseenKomaRequestIds: pendingReqs.map((r) => r.id),
+  });
+  assert.equal(summaryWithKomaReq.unseenKomaRequestCount, 1);
+  assert.equal(summaryWithKomaReq.komaTabUnreadCount, 1);
+  assert.equal(summaryWithKomaReq.hasUnreadKoma, true);
 });
 
 test('Task 2: Share Card Header Safe Exclusion Zone blocks header/badge doodle overlaps without clipping iPhone bezel', () => {

@@ -24,17 +24,16 @@ test('AndroidManifest declares storage/media, notification, camera, microphone, 
   }
 });
 
-test('MainActivity registers SafePushNotificationsPlugin and AppPermissionsPlugin in initialPlugins and clears stale APK cache', () => {
+test('MainActivity registers AppPermissionsPlugin without SafePushNotificationsPlugin guard and clears stale APK cache', () => {
   const mainActivity = fs.readFileSync(
     path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
     'utf8'
   );
   const clearCacheIdx = mainActivity.indexOf('clearStaleCacheOnApkUpdate();');
-  const safePushIdx = mainActivity.indexOf('this.initialPlugins.add(SafePushNotificationsPlugin.class)');
   const appPermIdx = mainActivity.indexOf('this.initialPlugins.add(AppPermissionsPlugin.class)');
   const superCreateIdx = mainActivity.indexOf('super.onCreate(savedInstanceState)');
   assert.ok(clearCacheIdx !== -1 && clearCacheIdx < superCreateIdx, 'clearStaleCacheOnApkUpdate must run before super.onCreate');
-  assert.ok(safePushIdx !== -1 && safePushIdx < superCreateIdx, 'SafePushNotificationsPlugin must be queued in initialPlugins before super.onCreate');
+  assert.equal(mainActivity.includes('SafePushNotificationsPlugin'), false, 'SafePushNotificationsPlugin guard must be removed once google-services.json is configured');
   assert.ok(appPermIdx !== -1 && appPermIdx < superCreateIdx, 'AppPermissionsPlugin must be queued in initialPlugins before super.onCreate');
   assert.match(mainActivity, /PluginPermStates/);
   assert.match(mainActivity, /deleteRecursively/);

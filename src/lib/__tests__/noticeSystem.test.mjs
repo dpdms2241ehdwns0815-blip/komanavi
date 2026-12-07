@@ -22,6 +22,8 @@ const resolveAliasHook = registerHooks({
 });
 
 const { UNIVERSITIES } = await import('../../data/universities.ts');
+const { resolveCampusForFaculty } = await import('../../data/universityFaculties.ts');
+const { selectPopularComments, getPopularCommentThreshold } = await import('../../data/constants.ts');
 const {
   buildUniversityFallbackNotices,
   composeEffectiveNotices,
@@ -177,6 +179,8 @@ test('4. Edge Functions cover all 55 universities with exact Yahoo line names, v
   assert.ok(cancelFn.includes("universityId: 'ritsumei'"));
   assert.ok(cancelFn.includes('isNavOrCategoryNoise'));
   assert.ok(cancelFn.includes('in_app_notifications'));
+  assert.ok(cancelFn.includes('insertFreshInAppNotificationsAndDispatchPush'));
+  assert.ok(cancelFn.includes('send-push-notification'));
 
   const transitFn = fs.readFileSync(
     path.join(repoRoot, 'supabase/functions/sync-transit-notices/index.ts'),
@@ -186,6 +190,15 @@ test('4. Edge Functions cover all 55 universities with exact Yahoo line names, v
   assert.ok(transitFn.includes('中央総武線'));
   assert.ok(transitFn.includes('大阪メトロ'));
   assert.ok(transitFn.includes('in_app_notifications'));
+  assert.ok(transitFn.includes('insertFreshInAppNotificationsAndDispatchPush'));
+  assert.ok(transitFn.includes('send-push-notification'));
+
+  const pushDispatchFn = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/_shared/pushDispatch.ts'),
+    'utf8'
+  );
+  assert.ok(pushDispatchFn.includes('/functions/v1/send-push-notification'));
+  assert.ok(pushDispatchFn.includes("from('push_tokens')"));
   for (const uni of UNIVERSITIES) {
     assert.ok(
       transitFn.includes(`id: '${uni.id}'`),
@@ -295,4 +308,124 @@ test('7. Stale (>18h) transit notices are excluded in favor of live station fall
     nowMs,
   });
   assert.ok(withFresh.some((n) => n.id === 't_fresh'), 'Fresh transit alert within 18h must be preserved');
+});
+
+test('8. All 55 universities expose multi-campus coordinates, student commuter stations, and rail lines', () => {
+  assert.equal(UNIVERSITIES.length, 55);
+  for (const uni of UNIVERSITIES) {
+    assert.ok(uni.campuses.length >= 1, `${uni.id} must have >=1 campus`);
+    for (const c of uni.campuses) {
+      assert.ok(Boolean(c.station), `${uni.id}/${c.code} must have primary station`);
+      assert.ok(Array.isArray(c.nearbyStations) && c.nearbyStations.length >= 1, `${uni.id}/${c.code} must have nearbyStations`);
+      assert.ok(Array.isArray(c.railLines) && c.railLines.length >= 1, `${uni.id}/${c.code} must have railLines`);
+    }
+  }
+
+  const ritsumei = UNIVERSITIES.find((u) => u.id === 'ritsumei');
+  assert.ok(ritsumei && ritsumei.campuses.some((c) => c.name === '衣笠' && c.nearbyStations?.includes('西院駅')));
+  assert.ok(ritsumei && ritsumei.campuses.some((c) => c.name === 'BKC' && c.nearbyStations?.includes('南草津駅')));
+  assert.ok(ritsumei && ritsumei.campuses.some((c) => c.name === 'OIC' && c.nearbyStations?.includes('南茨木駅')));
+  assert.ok(ritsumei && ritsumei.campuses.some((c) => c.name === '朱雀' && c.station === '二条駅'));
+
+  const doshisha = UNIVERSITIES.find((u) => u.id === 'doshisha');
+  assert.ok(doshisha && doshisha.campuses.some((c) => c.name === '今出川') && doshisha.campuses.some((c) => c.name === '京田辺'));
+
+  const utokyo = UNIVERSITIES.find((u) => u.id === 'utokyo');
+  assert.ok(utokyo && utokyo.campuses.some((c) => c.name === '本郷') && utokyo.campuses.some((c) => c.name === '駒場') && utokyo.campuses.some((c) => c.name === '柏'));
+});
+
+test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit alerts & group/UI contracts', () => {
+  // Faculty mapping
+  assert.equal(resolveCampusForFaculty('立命館大学', '情報理工学部'), 'OIC');
+  assert.equal(resolveCampusForFaculty('立命館大学', '経済学部'), 'BKC');
+  assert.equal(resolveCampusForFaculty('立命館大学', '法学部'), '衣笠');
+  assert.equal(resolveCampusForFaculty('同志社大学', '理工学部'), '京田辺');
+  assert.equal(resolveCampusForFaculty('早稲田大学', '先進理工学部'), '西早稲田');
+  assert.equal(resolveCampusForFaculty('明治大学', '情報コミュニケーション学部', undefined, '1年'), '和泉');
+  assert.equal(resolveCampusForFaculty('明治大学', '情報コミュニケーション学部', undefined, '3年'), '駿河台');
+
+  // Popular comment algorithm: 1-vote comment must NOT qualify easily
+  const lowPost = {
+    likes: 2,
+    views: 40,
+    comments: [
+      { id: 'c1', author: '匿名1', text: '参考になります', time: '1分前', upvotes: 1, downvotes: 0 },
+      { id: 'c2', author: '匿名2', text: '了解です', time: '1分前', upvotes: 2, downvotes: 0 },
+    ],
+  };
+  assert.equal(selectPopularComments(lowPost).length, 0);
+
+  // High-engagement post scales up threshold and filters out divisive comments
+  const bigPost = {
+    likes: 40,
+    views: 550,
+    comments: Array.from({ length: 12 }, (_, i) => ({
+      id: `c_${i}`,
+      author: `匿名${i + 1}`,
+      text: `講義の詳細アドバイス ${i}`,
+      time: '10分前',
+      upvotes: i === 0 ? 15 : i === 1 ? 10 : 2,
+      downvotes: i === 1 ? 9 : 0, // c_1 has 10/19 ~ 52% ratio (< 0.65)
+    })),
+  };
+  const thr = getPopularCommentThreshold(bigPost);
+  assert.ok(thr.minNetVotes >= 10, 'Threshold must scale up with views/comments');
+  const winners = selectPopularComments(bigPost);
+  assert.equal(winners.length, 1);
+  assert.equal(winners[0].id, 'c_0');
+
+  // Multi-trouble transit notices + favorite prioritization + single-campus-only 3-station/line cap fallback
+  const fbOic = buildUniversityFallbackNotices('立命館大学', [], { faculty: '情報理工学部' });
+  const transitFb = fbOic.find((n) => n.category === 'transit');
+  assert.ok(transitFb && transitFb.title.includes('OIC') && !transitFb.detail.includes('BKC') && !transitFb.detail.includes('衣笠'));
+  const fbKinugasa = buildUniversityFallbackNotices('立命館大学', [], { faculty: '法学部' }).find((n) => n.category === 'transit');
+  assert.ok(fbKinugasa && fbKinugasa.detail.includes('他4駅') && fbKinugasa.detail.includes('他3路線'));
+
+  const multiTransit = composeEffectiveNotices({
+    uni: '立命館大学',
+    faculty: '情報理工学部',
+    favoriteLines: ['阪急京都線'],
+    liveTransitNotices: [
+      {
+        id: 't1',
+        important: true,
+        category: 'transit',
+        tag: '重要 · 交通',
+        title: 'JR琵琶湖線：列車遅延',
+        time: '08:15更新',
+        detail: '遅れ',
+        publishedAtIso: new Date().toISOString(),
+      },
+      {
+        id: 't2',
+        important: true,
+        category: 'transit',
+        tag: '重要 · 交通',
+        title: '阪急京都線：運転見合わせ',
+        time: '08:15更新',
+        detail: '運転見合わせ',
+        publishedAtIso: new Date().toISOString(),
+      },
+    ],
+    remoteNotices: [],
+    cancelNotices: [],
+    enrolledCourses: [],
+  });
+  const transitItems = multiTransit.filter((n) => n.category === 'transit');
+  assert.equal(transitItems.length, 2, 'Both disrupted lines must appear as separate notices');
+  assert.ok(transitItems[0].title.includes('阪急京都線') && transitItems[0].tag.includes('★'));
+
+  // Static UI & Group contracts
+  const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  assert.ok(msgSrc.includes('note-twinkle-1') && msgSrc.includes('text-[#111111]'), 'Unread sparkle stars must be crisp black');
+  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.ok(homeSrc.includes('crayon-yellow-badge') && homeSrc.includes('name="train"'), 'Board/popular badges must use pastel yellow crayon and train icon');
+  assert.equal(homeSrc.includes('bg-[#FEFCE8]/55'), false, 'Pale yellow popular comment box must be removed');
+  assert.equal(homeSrc.includes('bg-[#DBEAFE]/80'), false, 'Pinned popular comment container must match normal comments');
+  const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  assert.ok(mapSrc.includes('cInfoStations.slice(0, 3)') && mapSrc.includes('komanavi-marquee-active'), 'Map bar must cap to 3 stations + overflow slide');
+  const grpSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  assert.equal(grpSrc.includes('GROUP_CATEGORY_ICON'), false, 'Category SVG icons must be removed');
+  assert.equal(grpSrc.includes('常設グループ'), false, '常設グループ labels must be simplified to グループ');
+  assert.ok(grpSrc.includes('グループの代表画像を設定してください'), 'Group cover image must be required');
 });

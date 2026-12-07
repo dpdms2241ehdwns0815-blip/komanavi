@@ -4,7 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import NextImage from 'next/image';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
+import { SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { DOODLE_LIST, FONT_PRESETS, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
@@ -33,7 +34,7 @@ export function RankSheet({
   lastRankDelta = 'steady',
   onClose,
 }: RankSheetProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const swipe = useExpandableSheet({ onClose });
   const rankData = computeCampusRankProfile(exp, uni, peerDriftPts);
   const curr = rankData.current;
   const next = rankData.next;
@@ -42,21 +43,29 @@ export function RankSheet({
     : 100;
 
   return (
-    <div className="absolute inset-0 z-40">
+    <div ref={swipe.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
       <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-      <div ref={swipe.sheetRef} {...swipe.sheetHandlers} className="absolute bottom-0 left-0 right-0 bg-[#FFFFFF] rounded-t-3xl border-t border-[#E4E4E7] p-5 max-h-[85%] overflow-y-auto no-scrollbar anim-up">
-        <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-[15px] font-bold text-[#111111]">キャンパスランク · {uni}</h3>
-            <p className="text-[11px] text-[#71717A] mt-0.5">
-              
-            </p>
+      <div
+        ref={swipe.sheetRef}
+        {...swipe.bodyHandlers}
+        className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[85dvh]')}
+      >
+        <div
+          ref={swipe.headerDragZoneRef}
+          {...swipe.headerHandlers}
+          className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+        >
+          <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[15px] font-bold text-[#111111]">キャンパスランク · {uni}</h3>
+            </div>
+            <button onClick={onClose} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0">
+              ✕
+            </button>
           </div>
-          <button onClick={onClose} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0">
-            ✕
-          </button>
         </div>
+        <div ref={swipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
 
         <div className="mt-3.5 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
           <div className="flex items-center justify-between">
@@ -118,6 +127,7 @@ export function RankSheet({
               </div>
             );
           })}
+        </div>
         </div>
       </div>
     </div>
@@ -736,7 +746,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             {/* #9 Promotion / Alumni Role Separation Preview */}
           <div className="p-3.5 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[13px] font-semibold text-[#111111]">利用区分（エブリタイム分離基準）</div>
+              <div className="text-[13px] font-semibold text-[#111111]">利用区分（在学生・卒業生）</div>
               <div className="text-[10.5px] text-[#71717A]">
                 現在: <span className="font-bold text-[#111111]">{props.accountRoleMode === 'obog' ? 'OB・OG（卒業生）' : '在学生'}</span>
                 {isMasterUniversityEmail(verifiedEmail) ? ' · マスター即切替対応' : ' · 1タップ変更ロック中'}

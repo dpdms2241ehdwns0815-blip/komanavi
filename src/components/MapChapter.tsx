@@ -18,8 +18,11 @@ import {
 } from '@/lib/liveLocationAndPush';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { isDemoMapPinId, shouldUseDemoSeeds } from '@/data/seed';
+import { AppIcon } from '@/components/AppIcon';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import {
   CampusMapAdapter,
   resolveConfiguredMapProvider,
@@ -43,12 +46,19 @@ interface MapChapterProps {
   nickname?: string;
   myStatusText?: string;
   locationSharing: boolean;
+  faculty?: string;
+  assignedCampus?: CampusName;
   selectedCampus: CampusName;
   campusData: Record<CampusName, CampusMapData>;
   radiusMeters: MapRadiusMeters;
   friendNotes?: FriendNote[];
   doodleIdx?: number;
   customPhotoUrl?: string | null;
+  favoriteStations?: string[];
+  favoriteLines?: string[];
+  onToggleFavoriteStation?: (station: string) => void;
+  onToggleFavoriteLine?: (line: string) => void;
+  onAddCustomTransitFavorite?: (kind: 'station' | 'line', value: string) => void;
   showDelayedTip?: boolean;
   onDismissTip?: () => void;
   onChangeRadius: (r: MapRadiusMeters) => void;
@@ -65,10 +75,23 @@ function formatRadiusLabel(meters: MapRadiusMeters): string {
 export function MapChapter(props: MapChapterProps) {
   const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
   const [livePings, setLivePings] = useState<LiveLocationPingRow[]>([]);
+  const [stationModalOpen, setStationModalOpen] = useState(false);
+  const stationSheet = useExpandableSheet({ onClose: () => setStationModalOpen(false) });
+  const [customLineInput, setCustomLineInput] = useState('');
+  const [allowOtherCampusPreview, setAllowOtherCampusPreview] = useState(false);
+  const stationViewportRef = useRef<HTMLDivElement | null>(null);
+  const stationMeasureRef = useRef<HTMLDivElement | null>(null);
+  const [stationOverflowPx, setStationOverflowPx] = useState(0);
   const campusChipDrag = useHorizontalDragScroll();
   const ownUniId = getUniversityId(props.uni);
 
   useEffect(() => {
+    setAllowOtherCampusPreview(false);
+    setSelectedPinId(null);
+  }, [ownUniId, props.assignedCampus]);
+
+  useEffect(() => {
+    setLiveCampuses([]);
     if (!isSupabaseConfigured) return;
     let cancelled = false;
     void fetchLiveV6DirectoryData(ownUniId).then((snap) => {
@@ -83,35 +106,53 @@ export function MapChapter(props: MapChapterProps) {
   const allowDemoPins = !props.isAuthenticatedUser && shouldUseDemoSeeds();
 
   const mergedCampusData = useMemo<Record<CampusName, CampusMapData>>(() => {
+    const sanitized: Record<CampusName, CampusMapData> = {};
+    for (const [k, v] of Object.entries(props.campusData)) {
+      sanitized[k] = {
+        ...v,
+        pins: allowDemoPins ? (v.pins ?? []) : (v.pins ?? []).filter((p) => !isDemoMapPinId(p.id)),
+      };
+    }
+
     const matchingDbCampuses = liveCampuses.filter((c) => c.university_id === ownUniId);
     if (matchingDbCampuses.length === 0) {
-      if (allowDemoPins) return props.campusData;
-      const sanitized: Record<CampusName, CampusMapData> = {};
-      for (const [k, v] of Object.entries(props.campusData)) {
-        sanitized[k] = { ...v, pins: (v.pins ?? []).filter((p) => !isDemoMapPinId(p.id)) };
-      }
       return sanitized;
     }
 
-    const result: Record<CampusName, CampusMapData> = {};
+    const result: Record<CampusName, CampusMapData> = { ...sanitized };
     matchingDbCampuses.forEach((c) => {
-      const existingFallback =
-        props.campusData[c.name] ??
-        Object.values(props.campusData).find((x) => x.campusCode.toLowerCase() === c.code.toLowerCase());
-      const center: [number, number] = [Number(c.center_lat), Number(c.center_lng)];
+      const existingEntry = Object.entries(sanitized).find(
+        ([k, v]) => k === c.name || v.campusCode.toLowerCase() === c.code.toLowerCase()
+      );
+      const targetKey = existingEntry?.[0] ?? c.name;
+      const existingFallback = existingEntry?.[1];
+      const rawLat = Number(c.center_lat);
+      const rawLng = Number(c.center_lng);
+      const hasValidDbCenter =
+        Number.isFinite(rawLat) &&
+        Number.isFinite(rawLng) &&
+        Math.abs(rawLat) > 1 &&
+        Math.abs(rawLng) > 1;
+      const center: [number, number] = hasValidDbCenter
+        ? [rawLat, rawLng]
+        : existingFallback?.center ?? [35.0324, 135.7243];
       const boundary: [number, number][] =
         Array.isArray(c.boundary) && c.boundary.length >= 3
           ? c.boundary
-          : [
-              [center[0] + 0.0022, center[1] - 0.0028],
-              [center[0] + 0.0022, center[1] + 0.0028],
-              [center[0] - 0.0022, center[1] + 0.0028],
-              [center[0] - 0.0022, center[1] - 0.0028],
-            ];
+          : existingFallback?.boundary && existingFallback.boundary.length >= 3
+            ? existingFallback.boundary
+            : [
+                [center[0] + 0.0022, center[1] - 0.0028],
+                [center[0] + 0.0022, center[1] + 0.0028],
+                [center[0] - 0.0022, center[1] + 0.0028],
+                [center[0] - 0.0022, center[1] - 0.0028],
+              ];
       const fallbackPins = existingFallback?.pins ?? [];
-      result[c.name] = {
-        campusCode: c.code,
+      result[targetKey] = {
+        campusCode: c.code || existingFallback?.campusCode || targetKey,
         station: c.station || existingFallback?.station || '最寄り駅',
+        nearbyStations: existingFallback?.nearbyStations,
+        railLines: existingFallback?.railLines,
         roadMain: c.road_main || existingFallback?.roadMain || 'メイン通り',
         roadSub: c.road_sub || existingFallback?.roadSub || '駅前通り',
         riverName: c.river_name || existingFallback?.riverName || 'キャンパス周辺',
@@ -149,7 +190,12 @@ export function MapChapter(props: MapChapterProps) {
   }, [liveCampuses, ownUniId, props.campusData, allowDemoPins]);
 
   const campusKeys = Object.keys(mergedCampusData);
-  const activeKey = mergedCampusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? 'メイン';
+  const activeKey =
+    !allowOtherCampusPreview && props.assignedCampus && mergedCampusData[props.assignedCampus]
+      ? props.assignedCampus
+      : mergedCampusData[props.selectedCampus]
+        ? props.selectedCampus
+        : campusKeys[0] ?? 'メイン';
   const baseCampusInfo = mergedCampusData[activeKey];
   const cInfo = useMemo(() => {
     if (!baseCampusInfo) return baseCampusInfo;
@@ -215,6 +261,49 @@ export function MapChapter(props: MapChapterProps) {
   };
 
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
+
+  const cInfoStations = useMemo(() => {
+    if (!cInfo) return [] as string[];
+    return Array.from(new Set([cInfo.station, ...(cInfo.nearbyStations ?? [])].filter(Boolean)));
+  }, [cInfo]);
+
+  const cInfoLines = useMemo(() => {
+    if (!cInfo) return [] as string[];
+    return Array.from(new Set((cInfo.railLines ?? []).filter(Boolean)));
+  }, [cInfo]);
+
+  const stationSummaryText = useMemo(() => {
+    if (cInfoStations.length === 0) return '';
+    const headStations = cInfoStations.slice(0, 3).join(' · ');
+    const extraStationCnt = Math.max(0, cInfoStations.length - 3);
+    const stationsPart = extraStationCnt > 0 ? `${headStations} 他${extraStationCnt}駅` : headStations;
+    const headLines = cInfoLines.slice(0, 3).join(' / ');
+    const extraLineCnt = Math.max(0, cInfoLines.length - 3);
+    const linesPart =
+      cInfoLines.length > 0
+        ? `（${headLines}${extraLineCnt > 0 ? ` 他${extraLineCnt}路線` : ''}）`
+        : '';
+    return `${stationsPart}${linesPart}`;
+  }, [cInfoStations, cInfoLines]);
+
+  useEffect(() => {
+    const viewport = stationViewportRef.current;
+    const content = stationMeasureRef.current;
+    if (!viewport || !content) {
+      setStationOverflowPx(0);
+      return;
+    }
+    const recalc = () => {
+      const overflow = Math.max(0, content.scrollWidth - viewport.clientWidth);
+      setStationOverflowPx(overflow > 4 ? overflow : 0);
+    };
+    recalc();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(recalc);
+    ro.observe(viewport);
+    ro.observe(content);
+    return () => ro.disconnect();
+  }, [stationSummaryText, activeKey]);
 
   const outerCircle = useMemo(() => {
     if (!cInfo) return null;
@@ -328,26 +417,66 @@ export function MapChapter(props: MapChapterProps) {
         </div>
       </header>
 
-      {/* Campus Switcher + Perimeter Distance Switcher (500m / 1km / 1.5km) */}
+      {/* Campus Switcher (Faculty-Locked by Default) + Perimeter Distance Switcher (500m / 1km / 1.5km) */}
       <div className="px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
         <div
           {...campusChipDrag.handlers}
           className="flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
         >
-          {campusKeys.map((camp) => (
+          {campusKeys.map((camp) => {
+            const isAssigned = Boolean(props.assignedCampus && camp === props.assignedCampus);
+            const lockedAway = Boolean(props.assignedCampus && !allowOtherCampusPreview && !isAssigned);
+            return (
+              <button
+                key={camp}
+                type="button"
+                disabled={lockedAway}
+                onClick={() => {
+                  if (lockedAway) return;
+                  props.onSelectCampus(camp);
+                  setSelectedPinId(null);
+                }}
+                title={
+                  isAssigned && props.faculty
+                    ? `${props.faculty}の固定キャンパス`
+                    : lockedAway
+                      ? '所属学部のキャンパスに固定されています'
+                      : camp
+                }
+                className={`px-3 py-1 rounded-full text-[11px] font-bold smooth-tap shrink-0 inline-flex items-center gap-1 ${
+                  activeKey === camp
+                    ? 'bg-[#111111] text-[#FFFFFF]'
+                    : lockedAway
+                      ? 'text-[#A1A1AA] opacity-55 cursor-not-allowed'
+                      : 'text-[#71717A] hover:text-[#111111]'
+                }`}
+              >
+                {isAssigned && (
+                  <span className={`w-1.5 h-1.5 rounded-full ${activeKey === camp ? 'bg-[#60A5FA]' : 'bg-[#2563EB]'}`} />
+                )}
+                <span>{camp}</span>
+              </button>
+            );
+          })}
+          {props.assignedCampus && campusKeys.length > 1 && (
             <button
-              key={camp}
+              type="button"
               onClick={() => {
-                props.onSelectCampus(camp);
-                setSelectedPinId(null);
+                if (allowOtherCampusPreview) {
+                  setAllowOtherCampusPreview(false);
+                  if (props.assignedCampus && activeKey !== props.assignedCampus) {
+                    props.onSelectCampus(props.assignedCampus);
+                    setSelectedPinId(null);
+                  }
+                } else {
+                  setAllowOtherCampusPreview(true);
+                }
               }}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold smooth-tap shrink-0 ${
-                activeKey === camp ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
-              }`}
+              className="px-2 py-0.5 rounded-full text-[9.5px] font-bold text-[#2563EB] bg-[#DBEAFE] border border-[#93C5FD] shrink-0 smooth-tap"
             >
-              {camp}
+              {allowOtherCampusPreview ? '固定に戻す' : '他も見る'}
             </button>
-          ))}
+          )}
         </div>
 
         <div
@@ -388,6 +517,52 @@ export function MapChapter(props: MapChapterProps) {
           </button>
         )}
       </div>
+
+      {/* Compact Campus Station (Max 3 + 他N駅) & Commuter Line Bar with Auto Overflow Slide */}
+      {cInfo && (
+        <button
+          type="button"
+          onClick={() => setStationModalOpen(true)}
+          className="w-full px-4 py-1.5 bg-[#FAFAFA] hover:bg-[#F4F4F5] border-b border-[#E4E4E7] flex items-center gap-2 text-left shrink-0 smooth-tap"
+          title="タップして利用駅・お気に入り路線を管理"
+        >
+          <span className="text-[10px] font-bold text-[#111111] shrink-0">
+            利用駅・路線
+          </span>
+          <div ref={stationViewportRef} className="flex-1 min-w-0 overflow-hidden relative">
+            <div
+              ref={stationMeasureRef}
+              style={
+                stationOverflowPx > 0
+                  ? ({ '--marquee-shift': `-${stationOverflowPx + 20}px` } as React.CSSProperties)
+                  : undefined
+              }
+              className={`inline-block whitespace-nowrap text-[10.5px] text-[#52525B] ${
+                stationOverflowPx > 0 ? 'komanavi-marquee-active' : ''
+              }`}
+            >
+              <span>{cInfoStations.slice(0, 3).join(' · ')}</span>
+              {cInfoStations.length > 3 && (
+                <span className="ml-1 font-bold text-[#111111]">他{cInfoStations.length - 3}駅</span>
+              )}
+              {cInfoLines.length > 0 && (
+                <span className="text-[#71717A] ml-1">
+                  （{cInfoLines.slice(0, 3).join(' / ')}
+                  {cInfoLines.length > 3 && (
+                    <span className="ml-1 font-bold text-[#111111]">他{cInfoLines.length - 3}路線</span>
+                  )}
+                  ）
+                </span>
+              )}
+            </div>
+          </div>
+          {((props.favoriteStations?.length ?? 0) + (props.favoriteLines?.length ?? 0)) > 0 && (
+            <span className="crayon-yellow-badge px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0">
+              ★ {(props.favoriteStations?.length ?? 0) + (props.favoriteLines?.length ?? 0)}
+            </span>
+          )}
+        </button>
+      )}
 
       {/* Interactive Map Canvas */}
       <div
@@ -541,6 +716,130 @@ export function MapChapter(props: MapChapterProps) {
           </div>
         ) : null}
       </div>
+
+      {/* Campus Stations & Favorite Lines Expandable Sheet */}
+      {stationModalOpen && cInfo && (
+        <ModalPortal>
+          <div ref={stationSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+            <div onClick={() => setStationModalOpen(false)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+            <div
+              ref={stationSheet.sheetRef}
+              {...stationSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(stationSheet.isFullscreen, stationSheet.hasSheetInteracted, 'max-h-[82dvh]')}
+            >
+              <div
+                ref={stationSheet.headerDragZoneRef}
+                {...stationSheet.headerHandlers}
+                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={stationSheet.grabberProps} isFullscreen={stationSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-[15px] font-bold text-[#111111]">
+                      {activeKey}キャンパスの利用駅・路線
+                    </h3>
+                    <p className="text-[10.5px] text-[#71717A] mt-0.5">
+                      よく使う駅や路線を★登録すると遅延・運行異常時に優先通知されます
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStationModalOpen(false)}
+                    aria-label="閉じる"
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div ref={stationSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-[#111111] flex items-center gap-1">
+                    <AppIcon name="pin" className="w-3.5 h-3.5 text-[#111111]" />
+                    <span>利用駅（全{cInfoStations.length}駅）</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {cInfoStations.map((st) => {
+                      const isFav = props.favoriteStations?.includes(st) ?? false;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => props.onToggleFavoriteStation?.(st)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
+                            isFav
+                              ? 'crayon-yellow-badge'
+                              : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#3F3F46] hover:border-[#111111]'
+                          }`}
+                        >
+                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-[#D97706]' : 'text-[#D4D4D8]'}`} />
+                          <span>{st}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-[#111111] flex items-center gap-1">
+                    <AppIcon name="train" className="w-3.5 h-3.5 text-[#111111]" />
+                    <span>対象路線</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {cInfoLines.map((line) => {
+                      const isFav = props.favoriteLines?.includes(line) ?? false;
+                      return (
+                        <button
+                          key={line}
+                          type="button"
+                          onClick={() => props.onToggleFavoriteLine?.(line)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
+                            isFav
+                              ? 'crayon-yellow-badge'
+                              : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#3F3F46] hover:border-[#111111]'
+                          }`}
+                        >
+                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-[#D97706]' : 'text-[#D4D4D8]'}`} />
+                          <span>{line}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {props.onAddCustomTransitFavorite && (
+                  <div className="pt-2 border-t border-[#E4E4E7] space-y-1.5">
+                    <div className="text-[11px] font-bold text-[#111111]">お気に入りの駅・路線を追加</div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={customLineInput}
+                        onChange={(e) => setCustomLineInput(e.target.value)}
+                        placeholder="お気に入りの駅・路線を追加（例: 阪急京都線）"
+                        className="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[11.5px] focus:bg-[#FFFFFF] focus:border-[#111111] outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = customLineInput.trim();
+                          if (!clean) return;
+                          const isStation = clean.endsWith('駅');
+                          props.onAddCustomTransitFavorite?.(isStation ? 'station' : 'line', clean);
+                          setCustomLineInput('');
+                        }}
+                        className="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
+                      >
+                        追加
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
     </div>
   );
 }

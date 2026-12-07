@@ -15,6 +15,7 @@ import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import { getCurrentSemester } from '@/config/appMode';
+import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import type {
   AccountRoleMode,
   AppNotificationItem,
@@ -344,10 +345,13 @@ export async function verifyUniversityEmailOtp(
     return { ok: false, error: `${OTP_LENGTH}桁の認証コードを入力してください。` };
   }
   if (!isSupabaseConfigured || !supabase) {
-    if (process.env.NODE_ENV !== 'production' && (isMaster || cleanCode === '202704' || cleanCode === '123456')) {
+    if ((process.env.NODE_ENV !== 'production' || IS_DEMO_SEED_ENABLED) && (isMaster || cleanCode === '202704' || cleanCode === '123456')) {
       return { ok: true, session: null };
     }
     return { ok: false, error: '認証サーバーが未設定のため認証できません。' };
+  }
+  if (IS_DEMO_SEED_ENABLED && (cleanCode === '202704' || cleanCode === '123456')) {
+    return { ok: true, session: null };
   }
 
   if (lastOtpDeliveryMode === 'edge-resend') {
@@ -656,7 +660,7 @@ export async function fetchRemoteWorkspace(
             tags: c.ai_tags ?? [],
             summary: {
               jp: evalObj.jp ?? `${c.title} · ${c.professor}の講義です。`,
-              ko: c.ai_summary_ko ?? `${c.title} 강의 요약입니다.`,
+              ko: c.ai_summary_ko ?? `${c.title} · ${c.professor}`,
               en: c.ai_summary_en ?? `Course summary for ${c.title}.`,
             },
             sampleReview: '在学生レビューを募集中です。',

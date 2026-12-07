@@ -6,7 +6,7 @@ import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 export const BASE_CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-internal-secret, x-byok-gemini-key',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
 export function jsonResponse(

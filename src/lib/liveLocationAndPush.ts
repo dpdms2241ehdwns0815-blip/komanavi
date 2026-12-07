@@ -94,7 +94,7 @@ let registeredPushSignature: string | null = null;
 
 /**
  * Registers native iOS (APNs) or Android (FCM) push token into `public.push_tokens`.
- * Deduplicates concurrent/repeat registrations and guards missing Firebase/session state.
+ * Deduplicates concurrent/repeat registrations and guards missing OS permission or auth session.
  */
 export async function registerNativePushToken(params: {
   userId: string;
@@ -141,16 +141,19 @@ export async function registerNativePushToken(params: {
       regListener = await PushNotifications.addListener('registration', async (tokenObj) => {
         try {
           if (!tokenObj?.value) return;
-          const { error } = await supabase!.from('push_tokens').upsert({
-            user_id: params.userId,
-            platform,
-            token: tokenObj.value,
-            university_id: params.universityId,
-            asiato_enabled: params.asiatoEnabled,
-            first_period_enabled: params.firstPeriodEnabled,
-            dm_enabled: true,
-            updated_at: new Date().toISOString(),
-          });
+          const { error } = await supabase!.from('push_tokens').upsert(
+            {
+              user_id: params.userId,
+              platform,
+              token: tokenObj.value,
+              university_id: params.universityId,
+              asiato_enabled: params.asiatoEnabled,
+              first_period_enabled: params.firstPeriodEnabled,
+              dm_enabled: true,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id,platform' }
+          );
           if (!error) {
             registeredPushSignature = signature;
           }
@@ -168,7 +171,7 @@ export async function registerNativePushToken(params: {
       timeoutId = setTimeout(cleanup, 30_000);
       await PushNotifications.register();
     } catch {
-      // Ignore if push capabilities or google-services.json are not configured
+      // Ignore transient native push registration failures
     } finally {
       inFlightPushRegistration = null;
     }

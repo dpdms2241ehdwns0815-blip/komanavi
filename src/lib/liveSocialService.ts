@@ -31,6 +31,7 @@ export interface UniversityRealtimeParams {
   onNewFootprint?: (viewerNickname: string) => void;
   onBoardChanged?: () => void;
   onNoteChanged?: () => void;
+  onKomaThreadChanged?: () => void;
 }
 
 export interface UpsertLiveKomaProfileInput {
@@ -464,27 +465,42 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
       );
 
     if (UUID_RE.test(params.myUserId)) {
-      channel = channel.on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'komatomo_footprints',
-          filter: `target_id=eq.${params.myUserId}`,
-        },
-        (payload) => {
-          const visitorId = (payload.new as { visitor_id?: string } | null)?.visitor_id;
-          if (!visitorId || !params.onNewFootprint) return;
-          void client
-            .from('users')
-            .select('nickname')
-            .eq('id', visitorId)
-            .maybeSingle()
-            .then(({ data }) => {
-              params.onNewFootprint?.(data?.nickname || 'キャンパスメンバー');
-            });
-        }
-      );
+      channel = channel
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'komatomo_footprints',
+            filter: `target_id=eq.${params.myUserId}`,
+          },
+          (payload) => {
+            const visitorId = (payload.new as { visitor_id?: string } | null)?.visitor_id;
+            if (!visitorId || !params.onNewFootprint) return;
+            void client
+              .from('users')
+              .select('nickname')
+              .eq('id', visitorId)
+              .maybeSingle()
+              .then(({ data }) => {
+                params.onNewFootprint?.(data?.nickname || 'キャンパスメンバー');
+              });
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'komatomo_messages' },
+          () => {
+            params.onKomaThreadChanged?.();
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'komatomo_threads', filter: `university_id=eq.${params.universityId}` },
+          () => {
+            params.onKomaThreadChanged?.();
+          }
+        );
     }
 
     channel.subscribe();
@@ -798,15 +814,17 @@ export async function fetchLiveKomaThreads(
     return threads.map((t) => {
       const peerId = t.user_a === myUserId ? t.user_b : t.user_a;
       const peer = peerMap.get(peerId);
+      const threadMsgs = msgsByThread.get(t.id) ?? [];
+      const lastMsg = threadMsgs[threadMsgs.length - 1];
       return {
         id: t.id,
         profileId: peerId,
         name: peer?.name ?? '学生',
         sub: peer?.sub ?? '',
         doodleIdx: peer?.doodleIdx ?? 0,
-        unread: false,
+        unread: Boolean(lastMsg && lastMsg.from === 'them'),
         time: formatRelativeJa(t.updated_at),
-        messages: msgsByThread.get(t.id) ?? [],
+        messages: threadMsgs,
       };
     });
   } catch {

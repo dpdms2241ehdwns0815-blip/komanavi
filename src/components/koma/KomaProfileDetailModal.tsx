@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { KONOMI_CARD_CATALOG } from '@/data/constants';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
+import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
 import { StarConnectSvg } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
@@ -52,6 +53,7 @@ export function KomaProfileDetailModal({
   onClose,
 }: KomaProfileDetailModalProps) {
   const sheet = useExpandableSheet({ onClose });
+  const [avatarLightboxMode, setAvatarLightboxMode] = useState<'avatar' | 'gallery' | null>(null);
   const detailPhotoSwipeRef = useRef<{ active: boolean; sx: number; sy: number; swiped: boolean }>({
     active: false,
     sx: 0,
@@ -61,6 +63,7 @@ export function KomaProfileDetailModal({
   const total = profile.photos.length;
   const idx = ((photoIndex % Math.max(1, total)) + Math.max(1, total)) % Math.max(1, total);
   const curPhoto = profile.photos[idx] ?? profile.photos[0];
+  const avatarPhoto = profile.photos.find((p) => Boolean(p?.customUrl)) ?? profile.photos[0];
 
   return (
     <ModalPortal>
@@ -79,7 +82,19 @@ export function KomaProfileDetailModal({
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <KomaPhotoAvatar photo={profile.photos[0]} sizeClass="w-8 h-8" />
+                <button
+                  type="button"
+                  aria-label={`${profile.name}のプロフィール写真を見る`}
+                  onClick={() => setAvatarLightboxMode('avatar')}
+                  className="rounded-full shrink-0 cursor-pointer smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                >
+                  <KomaPhotoAvatar
+                    photo={avatarPhoto}
+                    doodleIdx={profile.doodleIdx}
+                    name={profile.name}
+                    sizeClass="w-8 h-8"
+                  />
+                </button>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                     <span className="text-[13.5px] font-bold text-[#111111] truncate">{profile.name}</span>
@@ -150,7 +165,10 @@ export function KomaProfileDetailModal({
                   detailPhotoSwipeRef.current.swiped = false;
                   return;
                 }
-                if (total <= 1) return;
+                if (total <= 1) {
+                  setAvatarLightboxMode('gallery');
+                  return;
+                }
                 const rect = e.currentTarget.getBoundingClientRect();
                 const relX = (e.clientX - rect.left) / rect.width;
                 onChangePhotoIndex(relX < 0.45 ? (idx - 1 + total) % total : (idx + 1) % total);
@@ -158,6 +176,17 @@ export function KomaProfileDetailModal({
               className="relative aspect-[4/5] w-full rounded-3xl overflow-hidden border border-[#E4E4E7] cursor-pointer select-none touch-pan-y"
             >
               <EditorialPhoto scene={curPhoto.scene} caption={curPhoto.caption} customUrl={curPhoto.customUrl} />
+              <button
+                type="button"
+                aria-label="写真を拡大表示"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAvatarLightboxMode('gallery');
+                }}
+                className="absolute bottom-3 right-3 z-10 w-8 h-8 rounded-full bg-[#111111]/55 hover:bg-[#111111]/75 text-[#FFFFFF] flex items-center justify-center smooth-tap"
+              >
+                <AppIcon name="search" className="w-3.5 h-3.5" />
+              </button>
               {total > 1 && (
                 <>
                   <div className="absolute top-3 inset-x-3 flex gap-1.5 z-10 pointer-events-none">
@@ -218,7 +247,7 @@ export function KomaProfileDetailModal({
 
             <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7]">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-bold text-[#71717A]">公式好みカード</span>
+                <span className="text-[11px] font-bold text-[#71717A]">興味・趣味タグ</span>
                 <span className="font-num text-[10px] font-bold text-[#111111]">共通 {sharedOfficialCards.length}枚</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -351,6 +380,23 @@ export function KomaProfileDetailModal({
           </div>
         </div>
       </div>
+      <KomaAvatarLightbox
+        open={avatarLightboxMode !== null}
+        name={profile.name}
+        subtitle={metaLine}
+        customPhotoUrl={avatarLightboxMode === 'avatar' ? avatarPhoto?.customUrl : undefined}
+        doodleIdx={avatarLightboxMode === 'avatar' && !avatarPhoto?.customUrl ? profile.doodleIdx : undefined}
+        scene={
+          avatarLightboxMode === 'avatar' && !avatarPhoto?.customUrl && typeof profile.doodleIdx !== 'number'
+            ? avatarPhoto?.scene
+            : undefined
+        }
+        caption={avatarLightboxMode === 'avatar' ? avatarPhoto?.caption : undefined}
+        photos={avatarLightboxMode === 'gallery' ? profile.photos : undefined}
+        photoIndex={idx}
+        onChangePhotoIndex={onChangePhotoIndex}
+        onClose={() => setAvatarLightboxMode(null)}
+      />
     </ModalPortal>
   );
 }

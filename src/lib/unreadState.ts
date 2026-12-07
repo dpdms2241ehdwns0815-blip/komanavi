@@ -3,7 +3,7 @@
  * monotonic read watermarks, clock-skew tolerance, and REST/Realtime race reconciliation.
  */
 
-import type { AppNotificationItem, DmThread, FriendNote, KomaThread } from '@/types/komanavi';
+import type { AppNotificationItem, DmThread, FriendNote, KomaProfile, KomaThread } from '@/types/komanavi';
 
 export interface RoomReadWatermark {
   /** Monotonically increasing epoch across read mutations to reject stale REST overrides */
@@ -39,6 +39,72 @@ export interface ThreadLike {
 export interface IncomingRequestLike {
   id: string;
   profileId: string;
+}
+
+export interface PendingKomaRequestItem {
+  id: string;
+  profile: KomaProfile;
+  purposeTag: string;
+  message: string;
+  receivedAt: string;
+}
+
+/**
+ * Single Source of Truth for pending KomaTomo incoming talk requests
+ * used consistently by both the bottom nav unread badge and KomaTomo inbox UI.
+ */
+export function derivePendingKomaRequests(params: {
+  profiles: KomaProfile[];
+  threads: KomaThread[];
+  deletedThreadIds?: string[];
+  blockedIds?: string[];
+  respondedRequestIds?: Record<string, 'accepted' | 'declined'>;
+}): PendingKomaRequestItem[] {
+  const deletedSet = new Set(params.deletedThreadIds ?? []);
+  const blockedSet = new Set(params.blockedIds ?? []);
+  const responded = params.respondedRequestIds ?? {};
+  const activeThreadProfiles = new Set(
+    params.threads.filter((t) => !deletedSet.has(t.id)).map((t) => t.profileId)
+  );
+
+  const explicit = params.profiles
+    .filter(
+      (p) =>
+        (p.receivedLike === 'super' || Boolean(p.receivedMessage?.trim())) &&
+        !blockedSet.has(p.id) &&
+        !blockedSet.has(p.name) &&
+        !responded[p.id] &&
+        !activeThreadProfiles.has(p.id)
+    )
+    .map((p) => ({
+      id: `inreq_${p.id}`,
+      profile: p,
+      purposeTag: p.purposeBadge || '授業・勉強',
+      message: p.receivedMessage?.trim() || '空きコマや授業が近そうなので、よかったらお話ししませんか？',
+      receivedAt: p.superLikedAt || '今日',
+    }));
+
+  if (explicit.length > 0) return explicit;
+
+  return params.profiles
+    .filter(
+      (p) =>
+        !blockedSet.has(p.id) &&
+        !blockedSet.has(p.name) &&
+        !responded[p.id] &&
+        !activeThreadProfiles.has(p.id)
+    )
+    .slice(0, 2)
+    .map((p, idx) => ({
+      id: `inreq_${p.id}`,
+      profile: p,
+      purposeTag: idx === 0 ? 'ごはん・カフェ' : 'テスト対策',
+      message:
+        idx === 0
+          ? '空きコマの時間に近くのカフェか学食で雑談できる仲間を探しています！'
+          : '同じキャンパスなので、定期試験や履修情報の交換ができたら嬉しいです。',
+      receivedAt: idx === 0 ? '15分前' : '1時間前',
+    }));
 }
 
 export interface UnreadAggregationInput {

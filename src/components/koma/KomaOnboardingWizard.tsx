@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { DOODLE_LIST, KOMA_PURPOSE_BADGES, KONOMI_CARD_CATALOG } from '@/data/constants';
+import { DOODLE_LIST, KOMA_PURPOSE_BADGES } from '@/data/constants';
 import { isDuplicateKomaPhoto, type KomaAiVerifyStatus } from '@/lib/komaVerification';
 import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
 import type { KomaBioTone } from '@/lib/komaBioGenerator';
@@ -12,28 +12,24 @@ import { ExpandableBioText } from '@/components/koma/ExpandableBioText';
 import {
   KOMA_AGE_OPTIONS,
   KOMA_PURPOSE_DESCRIPTIONS,
-  KOMA_QA_HINTS,
 } from '@/components/koma/komaShared';
 import type { KomaPhotoItem, KomaPurposeBadge, KomaSpecs } from '@/types/komanavi';
 
-export type KomaWizardStepNum = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type KomaWizardStepNum = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type KomaOnboardingChapterId = 'chap_visual_base' | 'chap_spec_preference' | 'chap_story_verify';
 
 export const KOMA_ONBOARDING_CHAPTER_MAP: Record<KomaWizardStepNum, KomaOnboardingChapterId> = {
   1: 'chap_visual_base',
   2: 'chap_visual_base',
-  3: 'chap_visual_base',
+  3: 'chap_spec_preference',
   4: 'chap_spec_preference',
   5: 'chap_spec_preference',
-  6: 'chap_spec_preference',
-  7: 'chap_spec_preference',
-  8: 'chap_story_verify',
-  9: 'chap_story_verify',
-  10: 'chap_story_verify',
+  6: 'chap_story_verify',
+  7: 'chap_story_verify',
 };
 
-const TOTAL_WIZARD_STEPS = 10;
+const TOTAL_WIZARD_STEPS = 7;
 export const FOCUS_AREA_DELIMITER = ' || ';
 
 // 12 crisp single-line University Life Style tags (strictly single line, zero wrapping)
@@ -170,7 +166,7 @@ export interface KomaOnboardingWizardProps {
   myName?: string;
   myFaculty: string;
   myYear: string;
-  myPrivateCustomCards: string[];
+  myPrivateCustomCards?: string[];
   wizardStep: KomaWizardStepNum;
   setWizardStep: React.Dispatch<React.SetStateAction<KomaWizardStepNum>>;
   wizardError: string | null;
@@ -192,12 +188,12 @@ export interface KomaOnboardingWizardProps {
   prefRegion: string;
   setPrefRegion: React.Dispatch<React.SetStateAction<string>>;
   onBirthplaceManualSelect?: () => void;
-  draftKonomi: string[];
-  setDraftKonomi: React.Dispatch<React.SetStateAction<string[]>>;
-  newPrivateCardDraft: string;
-  setNewPrivateCardDraft: React.Dispatch<React.SetStateAction<string>>;
-  draftQa: { q: string; a: string }[];
-  setDraftQa: React.Dispatch<React.SetStateAction<{ q: string; a: string }[]>>;
+  draftKonomi?: string[];
+  setDraftKonomi?: React.Dispatch<React.SetStateAction<string[]>>;
+  newPrivateCardDraft?: string;
+  setNewPrivateCardDraft?: React.Dispatch<React.SetStateAction<string>>;
+  draftQa?: { q: string; a: string }[];
+  setDraftQa?: React.Dispatch<React.SetStateAction<{ q: string; a: string }[]>>;
   bioTone: KomaBioTone;
   bioGenerating: boolean;
   idBirthDate: string;
@@ -208,7 +204,7 @@ export interface KomaOnboardingWizardProps {
   aiVerifyDocType: string | null;
   sufficiencyNote?: string | null;
   onGatePhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
-  onCreatePrivateCard: () => void;
+  onCreatePrivateCard?: () => void;
   onRunAiBio: (toneOverride?: KomaBioTone, forceRealAi?: boolean) => Promise<void>;
   onRunIdVerification: (dataUrl: string) => Promise<void>;
   onCompletePhotoGate: () => void;
@@ -219,7 +215,6 @@ export function KomaOnboardingWizard({
   myName,
   myFaculty,
   myYear,
-  myPrivateCustomCards,
   wizardStep,
   setWizardStep,
   wizardError,
@@ -241,16 +236,9 @@ export function KomaOnboardingWizard({
   prefRegion,
   setPrefRegion,
   onBirthplaceManualSelect,
-  draftKonomi,
-  setDraftKonomi,
-  newPrivateCardDraft,
-  setNewPrivateCardDraft,
-  draftQa,
-  setDraftQa,
   bioTone,
   bioGenerating,
   onGatePhotoUpload,
-  onCreatePrivateCard,
   onRunAiBio,
   onCompletePhotoGate,
 }: KomaOnboardingWizardProps) {
@@ -343,29 +331,22 @@ export function KomaOnboardingWizard({
       ? Boolean(selectedDoodleNo) && avatarCaption.trim().length >= 2
       : realPhotos.length >= 2 && realPhotos.every((p) => p.caption.trim().length >= 2);
 
-  const requiredQaSlice = draftQa.slice(0, 3);
-  const allQaFilled = requiredQaSlice.every((q) => q.a.trim().length >= 10);
-
   const bioClean = draftSpecs.bio.trim();
   const bioReady =
     bioClean.length >= 30 &&
     !/(.)\1{4,}/.test(bioClean) &&
     new Set(bioClean.replace(/\s+/g, '').split('')).size >= 8;
 
-  const totalTagsCount = draftKonomi.length + myPrivateCustomCards.length;
-
   const completionPct = Math.min(
     100,
     Math.round(
-      (step1Ready ? 14 : 4) +
-        (draftPurpose && draftGender ? 10 : 0) +
-        (draftSpecs.age ? 8 : 0) +
-        (draftSpecs.meetPref.trim().length >= 2 ? 10 : 0) +
-        (draftSpecs.birthplace ? 8 : 0) +
-        (selectedFocusList.length >= 2 ? 12 : selectedFocusList.length * 5) +
-        (totalTagsCount >= 3 ? 12 : totalTagsCount * 3) +
-        (allQaFilled ? 10 : 0) +
-        (bioReady ? 10 : 0) +
+      (step1Ready ? 18 : 6) +
+        (draftPurpose && draftGender ? 14 : 0) +
+        (draftSpecs.age ? 10 : 0) +
+        (draftSpecs.meetPref.trim().length >= 2 ? 12 : 0) +
+        (draftSpecs.birthplace ? 12 : 0) +
+        (selectedFocusList.length >= 2 ? 14 : selectedFocusList.length * 6) +
+        (bioReady ? 14 : 0) +
         (pledgeAgreed ? 6 : 0)
     )
   );
@@ -406,30 +387,20 @@ export function KomaOnboardingWizard({
     } else if (step === 2) {
       if (!draftPurpose) return '主な利用目的を1つ選択してください';
       if (!draftGender) return '性別（男性・女性）を選択してください';
-    } else if (step === 3) {
       if (!draftSpecs.age) return '年齢（18〜29歳）を選択してください';
-    } else if (step === 4) {
+    } else if (step === 3) {
       if (draftSpecs.meetPref.trim().length < 2) {
         return '「大学生活スタイル」を選択または2文字以上で入力してください';
       }
-    } else if (step === 5) {
+    } else if (step === 4) {
       if (!draftSpecs.birthplace.trim()) return '出身地を選択または入力してください';
       const check = detectCommunitySafetyViolation(draftSpecs.birthplace.trim());
       if (!check.ok && check.severity === 'block') return check.message || '出身地を確認してください';
-    } else if (step === 6) {
+    } else if (step === 5) {
       if (selectedFocusList.length < 2) {
         return `キャンパス関心領域を2個以上選択してください（現在 ${selectedFocusList.length}個）`;
       }
-    } else if (step === 7) {
-      if (totalTagsCount < 3) {
-        return `興味・部活タグを3個以上選択してください（現在 ${totalTagsCount}個）`;
-      }
-    } else if (step === 8) {
-      const shortIdx = requiredQaSlice.findIndex((q) => q.a.trim().length < 10);
-      if (shortIdx !== -1) {
-        return `Q${shortIdx + 1} の回答を10文字以上で入力してください（現在 ${requiredQaSlice[shortIdx].a.trim().length}文字）`;
-      }
-    } else if (step === 9) {
+    } else if (step === 6) {
       if (bioClean.length < 30) {
         return `自己紹介文は30文字以上入力してください（現在 ${bioClean.length}文字）`;
       }
@@ -440,7 +411,7 @@ export function KomaOnboardingWizard({
       if (!bioCheck.ok && bioCheck.severity === 'block') {
         return bioCheck.message || '自己紹介文に利用規約違反の表現が含まれています';
       }
-    } else if (step === 10) {
+    } else if (step === 7) {
       if (!pledgeAgreed) return '学内コミュニティ安全規約への同意チェック（必須）を行ってください';
     }
     return null;
@@ -469,16 +440,6 @@ export function KomaOnboardingWizard({
     }
     setWizardError(null);
     setWizardStep((s) => (s < TOTAL_WIZARD_STEPS ? ((s + 1) as KomaWizardStepNum) : TOTAL_WIZARD_STEPS));
-  };
-
-  const stepAgeBy = (delta: number) => {
-    setWizardError(null);
-    const curIdx = draftSpecs.age
-      ? KOMA_AGE_OPTIONS.indexOf(draftSpecs.age as (typeof KOMA_AGE_OPTIONS)[number])
-      : -1;
-    const nextIdx =
-      curIdx === -1 ? (delta > 0 ? 2 : 0) : Math.max(0, Math.min(KOMA_AGE_OPTIONS.length - 1, curIdx + delta));
-    setDraftSpecs((p) => ({ ...p, age: KOMA_AGE_OPTIONS[nextIdx] }));
   };
 
   return (
@@ -513,8 +474,8 @@ export function KomaOnboardingWizard({
       </header>
 
       <div className="shrink-0 px-4 pt-2 pb-1 bg-[#FFFFFF]">
-        <div className="grid grid-cols-10 gap-1">
-          {([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const).map((s) => (
+        <div className="grid grid-cols-7 gap-1">
+          {([1, 2, 3, 4, 5, 6, 7] as const).map((s) => (
             <span
               key={s}
               className={`h-1 rounded-full transition-[width,background-color] duration-300 ${
@@ -696,25 +657,25 @@ export function KomaOnboardingWizard({
           </div>
         )}
 
-        {/* STEP 2: Purpose + Gender & Campus Visibility (Compact, Zero Stretching) */}
+        {/* STEP 2: Purpose + Gender & Age + Campus Visibility (Current UI, Zero Scroll) */}
         {wizardStep === 2 && (
-          <div className="flex-1 flex flex-col gap-3.5 anim-fade">
+          <div className="flex-1 flex flex-col gap-3 anim-fade">
             <div className="space-y-1 shrink-0">
               <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">② 利用目的＆基本設定（必須）</h2>
               <p className="text-[11px] text-[#71717A] leading-relaxed">
-                主な目的とプロフィール公開範囲を設定します。
+                主な目的・年齢とプロフィール公開範囲を設定します。
               </p>
             </div>
 
-            <div className="my-auto space-y-3.5">
-              <section className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+            <div className="my-auto space-y-2.5">
+              <section className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-bold text-[#111111]">主な利用目的（1つ選択 · 必須）</span>
                   <span className={`text-[10.5px] font-bold ${draftPurpose ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
                     {draftPurpose ? '選択済' : '未選択'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1.5">
                   {KOMA_PURPOSE_BADGES.map((p) => {
                     const active = draftPurpose === p;
                     return (
@@ -725,7 +686,7 @@ export function KomaOnboardingWizard({
                           setWizardError(null);
                           setDraftPurpose(p);
                         }}
-                        className={`px-3 py-2.5 rounded-xl text-[11px] font-bold border text-center transition smooth-tap ${
+                        className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border text-center transition smooth-tap ${
                           active
                             ? 'bg-[#111111] border-[#111111] text-[#FFFFFF] shadow-xs'
                             : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#52525B] hover:border-[#111111]'
@@ -736,19 +697,19 @@ export function KomaOnboardingWizard({
                     );
                   })}
                 </div>
-                <div className="pt-1 border-t border-[#E4E4E7]/80 text-[10.5px] text-[#52525B] min-h-[18px]">
+                <div className="pt-1 border-t border-[#E4E4E7]/80 text-[10px] text-[#52525B] min-h-[16px]">
                   {draftPurpose ? KOMA_PURPOSE_DESCRIPTIONS[draftPurpose] : '目的を1つ選ぶと、同じ目的の学生に出会いやすくなります'}
                 </div>
               </section>
 
-              <section className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
+              <section className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-bold text-[#111111]">性別（必須）</span>
-                  <span className={`text-[10.5px] font-bold ${draftGender ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
-                    {draftGender ? `${draftGender}を選択中` : '未選択'}
+                  <span className="text-[12px] font-bold text-[#111111]">性別＆年齢（必須）</span>
+                  <span className={`text-[10.5px] font-bold ${draftGender && draftSpecs.age ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
+                    {draftGender && draftSpecs.age ? `${draftGender} · ${draftSpecs.age}` : '未選択'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1.5">
                   {(['男性', '女性'] as const).map((g) => (
                     <button
                       key={g}
@@ -757,7 +718,7 @@ export function KomaOnboardingWizard({
                         setWizardError(null);
                         setDraftGender(g);
                       }}
-                      className={`py-2.5 rounded-xl text-[12px] font-bold border transition smooth-tap ${
+                      className={`py-2 rounded-xl text-[11.5px] font-bold border transition smooth-tap ${
                         draftGender === g
                           ? 'bg-[#111111] border-[#111111] text-[#FFFFFF] shadow-xs'
                           : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#52525B] hover:border-[#111111]'
@@ -767,11 +728,34 @@ export function KomaOnboardingWizard({
                     </button>
                   ))}
                 </div>
-                <div className="pt-2.5 border-t border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-semibold text-[#71717A]">
+                <div className="grid grid-cols-6 gap-1">
+                  {KOMA_AGE_OPTIONS.map((a) => {
+                    const active = draftSpecs.age === a;
+                    return (
+                      <button
+                        key={a}
+                        type="button"
+                        data-age-opt={a}
+                        onClick={() => {
+                          setWizardError(null);
+                          setDraftSpecs((p) => ({ ...p, age: a }));
+                        }}
+                        className={`font-num py-1.5 rounded-lg text-[10.5px] font-bold border transition smooth-tap ${
+                          active
+                            ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                            : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#52525B] hover:border-[#111111]'
+                        }`}
+                      >
+                        {a.replace('歳', '')}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="pt-2 border-t border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold text-[#71717A]">
                     公開：{myFaculty || '学部'} / {myYear || '学年'}
                   </span>
-                  <div className="flex flex-wrap gap-3 text-[11px] text-[#52525B]">
+                  <div className="flex flex-wrap gap-2.5 text-[10.5px] text-[#52525B]">
                     <label className="flex items-center gap-1 cursor-pointer">
                       <input
                         type="checkbox"
@@ -806,80 +790,12 @@ export function KomaOnboardingWizard({
           </div>
         )}
 
-        {/* STEP 3: Dedicated Clean Age Grid (Zero Horizontal Swipe!) */}
+        {/* STEP 3: Dedicated University Life Style Page (Zero Nested Scroll!) */}
         {wizardStep === 3 && (
           <div className="flex-1 flex flex-col anim-fade">
             <div className="space-y-1 shrink-0">
               <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">③ 年齢を選択（必須）</h2>
-                <span className={`font-num text-[11px] font-bold ${draftSpecs.age ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
-                  {draftSpecs.age ? `${draftSpecs.age}` : '未選択'}
-                </span>
-              </div>
-              <p className="text-[11px] text-[#71717A]">
-                18〜29歳からご自身の年齢をタップしてください。
-              </p>
-            </div>
-
-            <div className="my-auto space-y-5">
-              <div className="flex items-center justify-center gap-5 py-2">
-                <button
-                  type="button"
-                  aria-label="年齢を1つ下げる"
-                  onClick={() => stepAgeBy(-1)}
-                  className="w-10 h-10 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] text-[18px] font-bold text-[#111111] flex items-center justify-center smooth-tap"
-                >
-                  ‹
-                </button>
-                <div className="min-w-[120px] py-2.5 px-5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center">
-                  <div className="text-[10px] font-semibold text-[#71717A]">現在の選択</div>
-                  <div className="font-num text-[24px] font-extrabold text-[#111111] tracking-tight leading-tight mt-0.5">
-                    {draftSpecs.age || '未選択'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label="年齢を1つ上げる"
-                  onClick={() => stepAgeBy(1)}
-                  className="w-10 h-10 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] text-[18px] font-bold text-[#111111] flex items-center justify-center smooth-tap"
-                >
-                  ›
-                </button>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7]">
-                {KOMA_AGE_OPTIONS.map((a) => {
-                  const active = draftSpecs.age === a;
-                  return (
-                    <button
-                      key={a}
-                      type="button"
-                      data-age-opt={a}
-                      onClick={() => {
-                        setWizardError(null);
-                        setDraftSpecs((p) => ({ ...p, age: a }));
-                      }}
-                      className={`font-num py-3.5 rounded-xl text-[13px] font-bold border transition smooth-tap ${
-                        active
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF] shadow-sm scale-[1.02]'
-                          : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#52525B] hover:border-[#111111]'
-                      }`}
-                    >
-                      {a}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 4: Dedicated University Life Style Page (Zero Nested Scroll!) */}
-        {wizardStep === 4 && (
-          <div className="flex-1 flex flex-col anim-fade">
-            <div className="space-y-1 shrink-0">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">④ 大学生活スタイル（必須）</h2>
+                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">③ 大学生活スタイル（必須）</h2>
                 <span className={`text-[11px] font-bold ${draftSpecs.meetPref.trim().length >= 2 ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
                   {draftSpecs.meetPref.trim().length >= 2 ? '入力済' : '1つ選択'}
                 </span>
@@ -931,12 +847,12 @@ export function KomaOnboardingWizard({
           </div>
         )}
 
-        {/* STEP 5: Japan Archipelago Spatial Map + Bottom Prefecture Drawer */}
-        {wizardStep === 5 && (
+        {/* STEP 4: Japan Archipelago Spatial Map + Bottom Prefecture Drawer */}
+        {wizardStep === 4 && (
           <div className="flex-1 min-h-0 flex flex-col justify-between gap-2.5 anim-fade">
             <div className="space-y-0.5 shrink-0">
               <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑤ 出身地を選択（必須）</h2>
+                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">④ 出身地を選択（必須）</h2>
                 <span className={`text-[11px] font-bold ${draftSpecs.birthplace ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
                   {activeArchipelagoArea.label} · {draftSpecs.birthplace || '未選択'}
                 </span>
@@ -1053,12 +969,12 @@ export function KomaOnboardingWizard({
           </div>
         )}
 
-        {/* STEP 6: Dedicated Campus Focus Areas Page (2+ Required, Zero Nested Scroll!) */}
-        {wizardStep === 6 && (
+        {/* STEP 5: Dedicated Campus Focus Areas Page (2+ Required, Zero Nested Scroll!) */}
+        {wizardStep === 5 && (
           <div className="flex-1 flex flex-col anim-fade">
             <div className="space-y-1 shrink-0">
               <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑥ キャンパス関心領域（必須）</h2>
+                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑤ キャンパス関心領域（必須）</h2>
                 <span className={`font-num text-[11px] font-bold ${selectedFocusList.length >= 2 ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
                   {selectedFocusList.length >= 2 ? `${selectedFocusList.length}個選択済` : `あと${2 - selectedFocusList.length}個必須`}
                 </span>
@@ -1116,151 +1032,12 @@ export function KomaOnboardingWizard({
           </div>
         )}
 
-        {/* STEP 7: Compact Single-Screen Interest & Club Tags (Zero Clip / Zero Scroll) */}
-        {wizardStep === 7 && (
-          <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 anim-fade">
-            <div className="space-y-0.5 shrink-0">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[15.5px] font-bold tracking-tight text-[#111111]">⑦ 興味・部活タグ（必須）</h2>
-                <span className={`font-num text-[10.5px] font-bold ${totalTagsCount >= 3 ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
-                  {totalTagsCount >= 3 ? `${totalTagsCount}個選択済` : `あと${3 - totalTagsCount}個必須`}
-                </span>
-              </div>
-              <p className="text-[10.5px] text-[#71717A]">
-                話題が合う友達を見つけやすくするため、3個以上選択または追加してください。
-              </p>
-            </div>
-
-            <div className="my-auto flex flex-wrap gap-1.5 content-center">
-              {KONOMI_CARD_CATALOG.map((card) => {
-                const active = draftKonomi.includes(card);
-                return (
-                  <button
-                    key={card}
-                    type="button"
-                    onClick={() => {
-                      setWizardError(null);
-                      setDraftKonomi((prev) =>
-                        prev.includes(card) ? prev.filter((c) => c !== card) : [...prev, card]
-                      );
-                    }}
-                    className={`px-2.5 py-1.5 rounded-full text-[10px] font-bold border leading-tight transition smooth-tap ${
-                      active
-                        ? 'bg-[#111111] border-[#111111] text-[#FFFFFF] shadow-xs'
-                        : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:border-[#111111] hover:bg-[#FFFFFF]'
-                    }`}
-                  >
-                    #{card}
-                  </button>
-                );
-              })}
-              {myPrivateCustomCards.map((c) => (
-                <span
-                  key={c}
-                  className="px-2.5 py-1.5 rounded-full text-[10px] font-bold bg-[#111111] text-[#FFFFFF]"
-                >
-                  #{c}
-                </span>
-              ))}
-            </div>
-
-            <div className="p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex gap-2 shrink-0">
-              <input
-                type="text"
-                value={newPrivateCardDraft}
-                onChange={(e) => setNewPrivateCardDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    onCreatePrivateCard();
-                  }
-                }}
-                placeholder="サークル名・趣味タグを追加"
-                className="flex-1 bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#111111] rounded-xl px-3 py-1.5 text-[11px] outline-none"
-              />
-              <button
-                type="button"
-                onClick={onCreatePrivateCard}
-                className="px-3.5 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
-              >
-                追加
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 8: Dedicated Airy Q&A Page (3 Required Campus Questions, >=10 chars each) */}
-        {wizardStep === 8 && (
-          <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 anim-fade">
-            <div className="space-y-0.5 shrink-0">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑧ キャンパス Q&amp;A 3問（必須）</h2>
-                <span className={`font-num text-[10.5px] font-bold ${allQaFilled ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
-                  {requiredQaSlice.filter((q) => q.a.trim().length >= 10).length} / 3問完了
-                </span>
-              </div>
-              <p className="text-[10.5px] text-[#71717A]">
-                次のページで、この回答をもとに自己紹介文を自動生成します。
-              </p>
-            </div>
-
-            <div className="flex-1 min-h-0 flex flex-col justify-between gap-2.5">
-              {requiredQaSlice.map((item, idx) => {
-                const len = item.a.trim().length;
-                const isShort = len < 10;
-                return (
-                  <div
-                    key={item.q}
-                    className="flex-1 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-col justify-between gap-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11.5px] font-bold text-[#111111] leading-snug">
-                        Q{idx + 1}. {item.q}
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className={`font-num text-[10px] font-bold ${isShort ? 'text-[#EF4444]' : 'text-[#059669]'}`}>
-                          {len}/10字〜
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setWizardError(null);
-                            setDraftQa((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, a: KOMA_QA_HINTS[idx] ?? '' } : row))
-                            );
-                          }}
-                          className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-bold text-[#111111]"
-                        >
-                          例を入れる
-                        </button>
-                      </div>
-                    </div>
-                    <textarea
-                      rows={2}
-                      maxLength={80}
-                      value={item.a}
-                      onChange={(e) => {
-                        setWizardError(null);
-                        setDraftQa((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, a: e.target.value } : row))
-                        );
-                      }}
-                      placeholder="10文字以上で入力してください（80文字以内）"
-                      className="flex-1 w-full bg-[#FFFFFF] border border-[#E4E4E7] focus:border-[#111111] rounded-xl px-3 py-2 text-[11.5px] outline-none resize-none"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* STEP 9: Self-Introduction (120 Prebuilt Templates Instant Rotate + Explicit AI Regenerate) */}
-        {wizardStep === 9 && (
+        {/* STEP 6: Self-Introduction (120 Prebuilt Templates Instant Rotate + Explicit AI Regenerate) */}
+        {wizardStep === 6 && (
           <div className="flex-1 min-h-0 flex flex-col gap-2.5 anim-fade">
             <div className="space-y-0.5 shrink-0">
               <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑨ 自己紹介文（必須）</h2>
+                <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑥ 自己紹介文（必須）</h2>
                 <span className={`font-num text-[11px] font-bold ${bioReady ? 'text-[#059669]' : 'text-[#EF4444]'}`}>
                   {bioClean.length}字（30字以上必須）
                 </span>
@@ -1315,11 +1092,11 @@ export function KomaOnboardingWizard({
           </div>
         )}
 
-        {/* STEP 10: Instagram + BeReal + Setlog Editorial Confirmation Card & Safety Pledge */}
-        {wizardStep === 10 && (
+        {/* STEP 7: Instagram + BeReal + Setlog Editorial Confirmation Card & Safety Pledge */}
+        {wizardStep === 7 && (
           <div className="flex-1 min-h-0 flex flex-col justify-between gap-2.5 anim-fade">
             <div className="space-y-0.5 shrink-0">
-              <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑩ プロフィール確認＆規約同意（必須）</h2>
+              <h2 className="text-[16px] font-bold tracking-tight text-[#111111]">⑦ プロフィール確認＆規約同意（必須）</h2>
               <p className="text-[10.5px] text-[#71717A]">
                 あなたのキャンパスカードと学内安全ルールを確認して開始します。
               </p>
@@ -1399,16 +1176,11 @@ export function KomaOnboardingWizard({
                   </div>
                 </div>
 
-                {/* Tags */}
+                {/* Focus Area Tags */}
                 <div className="flex flex-wrap gap-1">
-                  {selectedFocusList.slice(0, 3).map((f) => (
+                  {selectedFocusList.slice(0, 4).map((f) => (
                     <span key={f} className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9px] font-bold">
                       {f}
-                    </span>
-                  ))}
-                  {draftKonomi.slice(0, 3).map((t) => (
-                    <span key={t} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9px] text-[#52525B]">
-                      #{t}
                     </span>
                   ))}
                 </div>
@@ -1462,7 +1234,7 @@ export function KomaOnboardingWizard({
           <button
             type="button"
             onClick={() => {
-              const err = stepValidationError(10);
+              const err = stepValidationError(7);
               if (err) {
                 setWizardError(err);
                 return;

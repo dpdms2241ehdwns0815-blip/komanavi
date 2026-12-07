@@ -7,6 +7,7 @@ import {
   ICEBREAKER_PURPOSE_TAGS,
   MAX_DAILY_ICEBREAKERS,
   checkCampusFeedSafety,
+  isDemoFeedEnabled,
   loadCampusFeedPosts,
   loadIcebreakerRequests,
   saveCampusFeedPosts,
@@ -19,6 +20,7 @@ import {
   type IcebreakerPurposeTag,
   type PhotoFilterPreset,
 } from '@/lib/campusFeed';
+import { generateQaFeedComment } from '@/lib/qaLiveSimulation';
 import { loadCampusGroups, type CampusGroupRoom } from '@/lib/campusGroups';
 import { fetchCampusGroups, uploadGroupCoverImage } from '@/lib/campusGroupService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -27,6 +29,7 @@ import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { AppIcon, KOMA_PURPOSE_ICON_MAP, type AppIconName } from '@/components/AppIcon';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar } from '@/components/UserAvatar';
+import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
 import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -289,6 +292,7 @@ export function CampusInstagramFeed({
 
   // KomaTomo Editorial Profile Sheet
   const [profileTarget, setProfileTarget] = useState<KomaProfileTarget | null>(null);
+  const [profileAvatarPreviewOpen, setProfileAvatarPreviewOpen] = useState(false);
   const [profileTab, setProfileTab] = useState<'grid' | 'saved'>('grid');
   const [focusedGridPost, setFocusedGridPost] = useState<CampusFeedPost | null>(null);
 
@@ -349,11 +353,18 @@ export function CampusInstagramFeed({
       setFullscreenMedia(null);
       setCommentSheetPostId(null);
       setProfileTarget(null);
+      setProfileAvatarPreviewOpen(false);
       setFocusedGridPost(null);
       setIcebreakerTarget(null);
       setPendingConfirm(null);
     }
   }, [externalCloseModalsSignal]);
+
+  useEffect(() => {
+    if (!profileTarget) {
+      setProfileAvatarPreviewOpen(false);
+    }
+  }, [profileTarget]);
 
   useOverlayLock(composerOpen, () => setComposerOpen(false));
   useOverlayLock(Boolean(detailPostId), () => setDetailPostId(null));
@@ -605,6 +616,34 @@ export function CampusInstagramFeed({
     setNewFilter('none');
     setComposerError(null);
     onToast?.('キャンパスフィードに投稿しました');
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
+    if (isDemoFeedEnabled() && !isUuid) {
+      window.setTimeout(() => {
+        const sim = generateQaFeedComment(created.caption, true, created.authorName);
+        setPosts((prev) => {
+          const updated = prev.map((p) =>
+            p.id === created.id
+              ? {
+                  ...p,
+                  comments: [
+                    ...p.comments,
+                    {
+                      id: `fc_qa_${Date.now()}`,
+                      authorName: sim.authorName,
+                      authorMeta: sim.authorMeta,
+                      text: sim.text,
+                      time: 'たった今',
+                    },
+                  ],
+                }
+              : p
+          );
+          saveCampusFeedPosts(uni, updated);
+          return updated;
+        });
+      }, 2200);
+    }
   };
 
   const handleAddComment = (postId: string) => {
@@ -616,6 +655,7 @@ export function CampusInstagramFeed({
       return;
     }
     void hapticLight();
+    const targetPost = posts.find((p) => p.id === postId);
     const next = posts.map((p) =>
       p.id === postId
         ? {
@@ -635,6 +675,34 @@ export function CampusInstagramFeed({
     );
     persistPosts(next);
     setCommentDraft('');
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
+    if (isDemoFeedEnabled() && !isUuid && targetPost && targetPost.authorId !== userId) {
+      window.setTimeout(() => {
+        const sim = generateQaFeedComment(targetPost.caption, false, targetPost.authorName);
+        setPosts((prev) => {
+          const updated = prev.map((p) =>
+            p.id === postId
+              ? {
+                  ...p,
+                  comments: [
+                    ...p.comments,
+                    {
+                      id: `fc_qa_${Date.now()}`,
+                      authorName: sim.authorName,
+                      authorMeta: sim.authorMeta,
+                      text: sim.text,
+                      time: 'たった今',
+                    },
+                  ],
+                }
+              : p
+          );
+          saveCampusFeedPosts(uni, updated);
+          return updated;
+        });
+      }, 1700);
+    }
   };
 
   const handleSendIcebreaker = () => {
@@ -768,7 +836,7 @@ export function CampusInstagramFeed({
             <button
               type="button"
               onClick={() => setActiveTagFilter(null)}
-              className="px-2.5 py-1 rounded-full bg-[#111111]/[0.08] text-[#111111] text-[10.5px] font-bold whitespace-nowrap shrink-0"
+              className="px-2.5 py-1 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] text-[10.5px] font-bold whitespace-nowrap shrink-0"
             >
               #{activeTagFilter} ✕
             </button>
@@ -1025,18 +1093,21 @@ export function CampusInstagramFeed({
                             e.stopPropagation();
                             onOpenLinkedGroup?.(post.linkedGroupId!);
                           }}
-                          className="w-full mt-2.5 px-3 py-2.5 rounded-2xl bg-[#FAFAFA] hover:bg-[#F4F4F5] active:scale-[0.99] border border-[#E4E4E7] flex items-center justify-between gap-2.5 text-left transition-colors smooth-tap"
+                          className="w-full mt-2.5 px-3 py-2.5 rounded-2xl bg-[#F4F4F5] hover:bg-[#EAEBEF] active:scale-[0.99] border border-[#111111]/30 flex items-center justify-between gap-2.5 text-left transition-colors smooth-tap"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-7 h-7 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                              <AppIcon name="users" className="w-3.5 h-3.5 text-[#111111]" />
+                            <span className="w-7 h-7 rounded-xl bg-[#111111] flex items-center justify-center shrink-0">
+                              <AppIcon name="users" className="w-3.5 h-3.5 text-[#FFFFFF]" />
                             </span>
                             <div className="min-w-0">
-                              <div className="text-[10.5px] font-bold text-[#EF4444]">関連グループチャット</div>
+                              <div className="text-[10.5px] font-extrabold text-[#111111] tracking-tight inline-flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#111111] shrink-0" />
+                                <span>関連グループチャット</span>
+                              </div>
                               <div className="text-xs font-bold text-[#111111] truncate">{post.linkedGroupTitle}</div>
                             </div>
                           </div>
-                          <AppIcon name="chevronRight" className="w-4 h-4 text-[#71717A] shrink-0" />
+                          <AppIcon name="chevronRight" className="w-4 h-4 text-[#111111] shrink-0" />
                         </button>
                       )}
 
@@ -1268,7 +1339,7 @@ export function CampusInstagramFeed({
                             e.stopPropagation();
                             setActiveTagFilter(tag);
                           }}
-                          className="px-2 py-0.5 rounded-md bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[11px] font-medium text-[#52525B] hover:text-[#111111] transition-colors"
+                          className="px-2 py-0.5 rounded-md bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11px] font-medium text-[#2563EB] transition-colors"
                         >
                           #{tag}
                         </button>
@@ -1283,18 +1354,21 @@ export function CampusInstagramFeed({
                         e.stopPropagation();
                         onOpenLinkedGroup?.(post.linkedGroupId!);
                       }}
-                      className="w-full px-3 py-2 rounded-2xl bg-[#F4F5F7] hover:bg-[#EAEBEF] border border-[#ECECF0] flex items-center justify-between gap-2.5 text-left transition-colors smooth-tap"
+                      className="w-full px-3 py-2 rounded-2xl bg-[#F4F4F5] hover:bg-[#EAEBEF] border border-[#111111]/30 flex items-center justify-between gap-2.5 text-left transition-colors smooth-tap"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-7 h-7 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                          <AppIcon name="users" className="w-3.5 h-3.5 text-[#111111]" />
+                        <span className="w-7 h-7 rounded-xl bg-[#111111] flex items-center justify-center shrink-0">
+                          <AppIcon name="users" className="w-3.5 h-3.5 text-[#FFFFFF]" />
                         </span>
                         <div className="min-w-0">
-                          <div className="text-[10.5px] font-bold text-[#EF4444]">関連グループチャット</div>
+                          <div className="text-[10.5px] font-extrabold text-[#111111] tracking-tight inline-flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#111111] shrink-0" />
+                            <span>関連グループチャット</span>
+                          </div>
                           <div className="text-xs font-bold text-[#111111] truncate">{post.linkedGroupTitle}</div>
                         </div>
                       </div>
-                      <AppIcon name="chevronRight" className="w-4 h-4 text-[#71717A] shrink-0" />
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[#111111] shrink-0" />
                     </button>
                   )}
 
@@ -1553,11 +1627,18 @@ export function CampusInstagramFeed({
               {/* Open White Canvas Profile Header */}
               <div className="px-5 pt-5 pb-4 space-y-4">
                 <div className="flex items-center gap-4">
-                  <UserAvatar
-                    doodleIdx={profileTarget.doodleIdx}
-                    customPhotoUrl={profileTarget.avatarUrl}
-                    sizeClass="w-[72px] h-[72px]"
-                  />
+                  <button
+                    type="button"
+                    aria-label={`${profileTarget.name}のプロフィール写真を見る`}
+                    onClick={() => setProfileAvatarPreviewOpen(true)}
+                    className="rounded-full shrink-0 cursor-pointer smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                  >
+                    <UserAvatar
+                      doodleIdx={profileTarget.doodleIdx}
+                      customPhotoUrl={profileTarget.avatarUrl}
+                      sizeClass="w-[72px] h-[72px]"
+                    />
+                  </button>
 
                   <div className="flex-1 min-w-0">
                     <div className="text-[17px] font-bold text-[#111111] tracking-tight truncate">
@@ -1604,7 +1685,7 @@ export function CampusInstagramFeed({
                       {profileTarget.tags.map((t) => (
                         <span
                           key={t}
-                          className="px-2.5 py-1 rounded-md bg-[#F4F4F5]/90 text-[10.5px] font-medium text-[#52525B]"
+                          className="px-2.5 py-1 rounded-md bg-[#EFF6FF] text-[10.5px] font-medium text-[#2563EB]"
                         >
                           #{t}
                         </span>
@@ -1727,6 +1808,18 @@ export function CampusInstagramFeed({
             </div>
           </div>
         </ModalPortal>
+      )}
+
+      {/* KomaTomo Profile Avatar Lightbox */}
+      {profileTarget && (
+        <KomaAvatarLightbox
+          open={profileAvatarPreviewOpen}
+          name={profileTarget.name}
+          subtitle={`${profileTarget.faculty} ${profileTarget.year} · ${uni}`.trim()}
+          customPhotoUrl={profileTarget.avatarUrl}
+          doodleIdx={profileTarget.doodleIdx}
+          onClose={() => setProfileAvatarPreviewOpen(false)}
+        />
       )}
 
       {/* Grid Post Quick Viewer */}
@@ -1886,7 +1979,7 @@ export function CampusInstagramFeed({
                           setDetailPostId(null);
                           setActiveTagFilter(tag);
                         }}
-                        className="px-2 py-0.5 rounded-md bg-[#F4F4F5] text-[11.5px] font-medium text-[#52525B] hover:text-[#111111]"
+                        className="px-2 py-0.5 rounded-md bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11.5px] font-medium text-[#2563EB] transition-colors"
                       >
                         #{tag}
                       </button>
@@ -1901,14 +1994,17 @@ export function CampusInstagramFeed({
                       setDetailPostId(null);
                       onOpenLinkedGroup?.(detailPost.linkedGroupId!);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-between gap-2.5 text-left transition-colors smooth-tap"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F4F4F5] hover:bg-[#EAEBEF] border border-[#111111]/30 flex items-center justify-between gap-2.5 text-left transition-colors smooth-tap"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-8 h-8 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center shrink-0">
-                        <AppIcon name="users" className="w-4 h-4 text-[#111111]" />
+                      <span className="w-8 h-8 rounded-xl bg-[#111111] flex items-center justify-center shrink-0">
+                        <AppIcon name="users" className="w-4 h-4 text-[#FFFFFF]" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-[10.5px] font-bold text-[#EF4444]">関連グループチャット</div>
+                        <div className="text-[10.5px] font-extrabold text-[#111111] tracking-tight inline-flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#111111] shrink-0" />
+                          <span>関連グループチャット</span>
+                        </div>
                         <div className="text-xs font-bold text-[#111111] truncate">{detailPost.linkedGroupTitle}</div>
                       </div>
                     </div>

@@ -1,4 +1,6 @@
 import { getUniversityMeta } from '@/data/universities';
+import { resolveCampusForFaculty } from '@/data/universityFaculties';
+import { doesTransitMatchKeywordList } from '@/lib/transitFollowService';
 import type { NoticeItem, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 export interface CancelNoticeLike {
@@ -76,27 +78,75 @@ function inferNoticeAction(text: string, noticeType?: string): 'cancelled' | 'ma
   return null;
 }
 
+export interface NoticeComposeOptions {
+  faculty?: string | null;
+  grade?: string | null;
+  campusName?: string | null;
+  favoriteStations?: string[];
+  favoriteLines?: string[];
+}
+
 /**
  * Generates accurate university-specific fallback notices when offline or before remote sync.
- * Never fabricates fake transit delays or unrelated course notices.
+ * Organizes commuter stations and rail lines per campus cleanly and highlights the student's
+ * faculty-mapped campus + favorite lines.
  */
 export function buildUniversityFallbackNotices(
   uni: UniversityName,
-  enrolledCourses: TimetableCourse[]
+  enrolledCourses: TimetableCourse[],
+  options?: NoticeComposeOptions
 ): NoticeItem[] {
   const meta = getUniversityMeta(uni);
-  const stations = meta.campuses.map((c) => c.station).filter(Boolean);
-  const stationLabel = stations.length > 0 ? stations.join('・') : `${meta.shortName}周辺`;
+  const mappedCampusName =
+    options?.campusName ||
+    resolveCampusForFaculty(uni, options?.faculty, meta.campuses.map((c) => c.name), options?.grade);
+  const focusCampus =
+    meta.campuses.find((c) => c.name === mappedCampusName) ?? meta.campuses[0];
+  const favStations = (options?.favoriteStations ?? []).filter(Boolean);
+  const favLines = (options?.favoriteLines ?? []).filter(Boolean);
+
+  const focusStations = focusCampus
+    ? Array.from(new Set([focusCampus.station, ...(focusCampus.nearbyStations ?? [])].filter(Boolean)))
+    : [];
+  const focusLines = focusCampus ? Array.from(new Set((focusCampus.railLines ?? []).filter(Boolean))) : [];
+
+  const stationTitleLabel =
+    favStations.length > 0
+      ? `${favStations.slice(0, 2).join('・')}${favStations.length > 2 ? ` 他${favStations.length - 2}駅` : ''}`
+      : focusCampus?.station
+        ? `${focusCampus.name}（${focusCampus.station}）`
+        : `${meta.shortName}周辺`;
+
+  const stationsFormatted =
+    focusStations.length > 3
+      ? `${focusStations.slice(0, 3).join('・')} 他${focusStations.length - 3}駅`
+      : focusStations.join('・');
+  const linesFormatted =
+    focusLines.length > 3
+      ? `${focusLines.slice(0, 3).join(' / ')} 他${focusLines.length - 3}路線`
+      : focusLines.join(' / ');
+
+  const detailLines = [
+    focusCampus
+      ? `${focusCampus.name}キャンパスの最寄り・利用駅と対象路線の運行情報を自動同期しています。`
+      : `${meta.name}周辺の運行情報を確認できます。`,
+    ...(focusStations.length > 0 ? [`利用駅: ${stationsFormatted}`] : []),
+    ...(focusLines.length > 0 ? [`対象路線: ${linesFormatted}`] : []),
+    ...(favStations.length > 0 || favLines.length > 0
+      ? [`フォロー中: ${[...favStations, ...favLines].join(' / ')}`]
+      : []),
+  ];
+
   const areaCode = getYahooTransitAreaCode(uni);
   const items: NoticeItem[] = [
     {
-      id: `fallback_transit_${meta.id}`,
+      id: `fallback_transit_${meta.id}_${focusCampus?.code ?? 'main'}`,
       important: false,
       category: 'transit',
-      tag: '交通情報',
-      title: `${stationLabel}周辺の運行情報を確認`,
-      time: '路線情報',
-      detail: `${meta.name}の最寄り駅（${stationLabel}）周辺の列車運行状況はYahoo!路線情報から確認できます（自動同期待機中）。`,
+      tag: favLines.length > 0 || favStations.length > 0 ? '★ 交通フォロー · 平常' : '交通情報',
+      title: `${stationTitleLabel}周辺の運行情報`,
+      time: focusCampus ? `${focusCampus.name}固定` : '路線情報',
+      detail: detailLines.join('\n'),
       sourceUrl: `https://transit.yahoo.co.jp/diainfo/area/${areaCode}`,
     },
     {
@@ -206,18 +256,62 @@ function isFreshTransitNotice(notice: NoticeItem, nowMs: number): boolean {
 export function composeEffectiveNotices(params: {
   uni: UniversityName;
   remoteNotices: NoticeItem[];
+  liveTransitNotices?: NoticeItem[];
   cancelNotices: CancelNoticeLike[];
   enrolledCourses: TimetableCourse[];
+  faculty?: string | null;
+  grade?: string | null;
+  campusName?: string | null;
+  favoriteStations?: string[];
+  favoriteLines?: string[];
   nowMs?: number;
 }): NoticeItem[] {
-  const { uni, remoteNotices, cancelNotices, enrolledCourses, nowMs = Date.now() } = params;
-  const fallback = buildUniversityFallbackNotices(uni, enrolledCourses);
+  const {
+    uni,
+    remoteNotices,
+    liveTransitNotices = [],
+    cancelNotices,
+    enrolledCourses,
+    faculty,
+    grade,
+    campusName,
+    favoriteStations = [],
+    favoriteLines = [],
+    nowMs = Date.now(),
+  } = params;
+  const fallback = buildUniversityFallbackNotices(uni, enrolledCourses, {
+    faculty,
+    grade,
+    campusName,
+    favoriteStations,
+    favoriteLines,
+  });
 
-  const transitNotices = remoteNotices.filter(
+  const watchFavKeywords = [...favoriteLines, ...favoriteStations].filter(Boolean);
+  const combinedRawTransit = [...liveTransitNotices, ...remoteNotices].filter(
     (n) => n.category === 'transit' && isFreshTransitNotice(n, nowMs)
   );
+  const normalizedTransit: NoticeItem[] = combinedRawTransit.map((n) => {
+    const isFavHit =
+      watchFavKeywords.length > 0 &&
+      doesTransitMatchKeywordList(n.title, n.detail, watchFavKeywords);
+    if (!n.important) return n;
+    // Highlight followed line/station disruptions first and preserve anomaly headline
+    return {
+      ...n,
+      important: true,
+      tag: isFavHit ? '★ お気に入り · 交通' : n.tag || '重要 · 交通',
+    };
+  });
+
+  const transitTroubles = normalizedTransit.filter((n) => n.important);
+  const transitNormal = normalizedTransit.filter((n) => !n.important);
   const effectiveTransit =
-    transitNotices.length > 0 ? transitNotices : fallback.filter((n) => n.category === 'transit');
+    transitTroubles.length > 0
+      ? transitTroubles.sort((a, b) => Number(b.tag.startsWith('★')) - Number(a.tag.startsWith('★')))
+      : transitNormal.length > 0
+        ? transitNormal
+        : fallback.filter((n) => n.category === 'transit');
 
   const uniNotices = remoteNotices.filter((n) => n.category === 'university' || n.category === 'circle');
 
@@ -296,5 +390,5 @@ export function composeEffectiveNotices(params: {
   }
 
   // Sort important alerts (e.g., rail disruptions, cancelled enrolled courses) first while preserving order
-  return deduped.sort((a, b) => Number(b.important) - Number(a.important)).slice(0, 12);
+  return deduped.sort((a, b) => Number(b.important) - Number(a.important)).slice(0, 18);
 }

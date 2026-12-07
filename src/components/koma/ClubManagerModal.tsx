@@ -210,14 +210,14 @@ export function ClubManagerModal({
               {/* Cover Image */}
               <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[12px] font-bold text-[#111111]">代表画像</div>
+                  <div className="text-[12px] font-bold text-[#111111]">代表画像（必須）</div>
                   <div className="text-[10.5px] text-[#71717A]">
-                    {room.coverImageUrl ? '設定済み' : 'デフォルト（メンバーアイコン）'}
+                    {room.coverImageUrl ? '設定済み' : '代表写真を設定してください'}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <label className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold cursor-pointer">
-                    {coverUploading ? '保存中...' : '変更'}
+                    {coverUploading ? '保存中...' : room.coverImageUrl ? '変更' : '設定'}
                     <input
                       type="file"
                       accept="image/*"
@@ -230,16 +230,6 @@ export function ClubManagerModal({
                       className="hidden"
                     />
                   </label>
-                  {room.coverImageUrl && (
-                    <button
-                      type="button"
-                      disabled={coverUploading || saving}
-                      onClick={() => onUpdateCoverFile(null)}
-                      className="px-2.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B]"
-                    >
-                      解除
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -248,7 +238,7 @@ export function ClubManagerModal({
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="text-[12px] font-bold text-[#111111]">人数定員（無制限可）</div>
-                    <div className="text-[10.5px] text-[#71717A]">常設メンバーの上限人数</div>
+                    <div className="text-[10.5px] text-[#71717A]">グループメンバーの上限人数</div>
                   </div>
                   <button
                     type="button"

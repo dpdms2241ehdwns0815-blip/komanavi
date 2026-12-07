@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
-import { useSwipeToClose } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 
 interface BottomSheetProps {
   title: string;
@@ -14,7 +14,7 @@ interface BottomSheetProps {
   headerRight?: React.ReactNode;
 }
 
-/** Unified bottom-sheet dialog shell inside phone frame. */
+/** Unified expandable bottom-sheet dialog shell inside phone frame (swipe up fullscreen / down close). */
 export function BottomSheet({
   title,
   subtitle,
@@ -23,19 +23,23 @@ export function BottomSheet({
   maxHeightClass = 'max-h-[88dvh]',
   headerRight,
 }: BottomSheetProps) {
-  const swipe = useSwipeToClose({ onClose });
+  const sheet = useExpandableSheet({ onClose });
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+      <div ref={sheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
-          ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className={`relative w-full max-w-[430px] ${maxHeightClass} bg-surface-card rounded-t-3xl sm:rounded-3xl border border-line-subtle flex flex-col overflow-hidden anim-up`}
+          ref={sheet.sheetRef}
+          {...sheet.bodyHandlers}
+          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, maxHeightClass)}
         >
-          <div {...swipe.handleHandlers} className="shrink-0 px-4 pt-3 pb-2.5 border-b border-line-subtle cursor-grab">
-            <div className="w-9 h-1 bg-line-strong rounded-full mx-auto mb-2.5" />
+          <div
+            ref={sheet.headerDragZoneRef}
+            {...sheet.headerHandlers}
+            className="shrink-0 px-4 pt-2.5 pb-2.5 border-b border-line-subtle cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-ink-primary truncate">{title}</h3>
@@ -54,7 +58,7 @@ export function BottomSheet({
               </div>
             </div>
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">{children}</div>
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar">{children}</div>
         </div>
       </div>
     </ModalPortal>

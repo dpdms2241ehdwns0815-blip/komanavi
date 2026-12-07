@@ -126,7 +126,12 @@ export function KomaAsiatoModal({
                   className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-3 cursor-pointer hover:border-[#FDE047] transition smooth-tap"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <KomaPhotoAvatar photo={prof.photos[0]} sizeClass="w-12 h-12" />
+                    <KomaPhotoAvatar
+                      photo={prof.photos.find((p) => Boolean(p?.customUrl)) ?? prof.photos[0]}
+                      doodleIdx={prof.doodleIdx}
+                      name={prof.name}
+                      sizeClass="w-12 h-12"
+                    />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[13px] font-bold text-[#111111] truncate">{prof.name}</span>
@@ -240,7 +245,12 @@ export function KomaReceivedLikesModal({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <KomaPhotoAvatar photo={prof.photos[0]} sizeClass="w-11 h-11" />
+                      <KomaPhotoAvatar
+                        photo={prof.photos.find((p) => Boolean(p?.customUrl)) ?? prof.photos[0]}
+                        doodleIdx={prof.doodleIdx}
+                        name={prof.name}
+                        sizeClass="w-11 h-11"
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="text-[13px] font-bold text-[#111111] truncate">{prof.name}</span>
@@ -297,7 +307,12 @@ export function KomaReceivedLikesModal({
                     className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <KomaPhotoAvatar photo={prof.photos[0]} sizeClass="w-10 h-10" />
+                      <KomaPhotoAvatar
+                        photo={prof.photos.find((p) => Boolean(p?.customUrl)) ?? prof.photos[0]}
+                        doodleIdx={prof.doodleIdx}
+                        name={prof.name}
+                        sizeClass="w-10 h-10"
+                      />
                       <div className="min-w-0">
                         <div className="text-[13px] font-bold text-[#111111] truncate">{prof.name}</div>
                         <div className="text-[10.5px] text-[#71717A] truncate">{formatMetaLine(prof)}</div>

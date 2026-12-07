@@ -1,6 +1,42 @@
 import universityManifest from '../../data/univ_v2_55_manifest.json' with { type: 'json' };
 import universityLogoManifest from './universityLogoManifest.json' with { type: 'json' };
+import universityCampusCatalog from './universityCampusCatalog.json' with { type: 'json' };
 import type { CampusBoundaryDef, UniversityMaster } from '@/types/komanavi';
+
+interface CampusSpec {
+  code: string;
+  name: string;
+  station: string;
+  nearbyStations: string[];
+  railLines: string[];
+  lat: number;
+  lng: number;
+  roadMain?: string;
+  roadSub?: string;
+  riverName?: string;
+}
+
+const UNIVERSITY_CAMPUS_SPECS = universityCampusCatalog as Record<string, CampusSpec[]>;
+
+function buildRectCampusDef(spec: CampusSpec, halfLat = 0.0024, halfLng = 0.0032): CampusBoundaryDef {
+  return {
+    code: spec.code,
+    name: spec.name,
+    station: spec.station,
+    nearbyStations: spec.nearbyStations,
+    railLines: spec.railLines,
+    roadMain: spec.roadMain ?? `${spec.name}メイン通り`,
+    roadSub: spec.roadSub ?? `${spec.station}通り`,
+    riverName: spec.riverName ?? 'キャンパス周辺',
+    center: [spec.lat, spec.lng],
+    boundary: [
+      [spec.lat + halfLat, spec.lng - halfLng],
+      [spec.lat + halfLat, spec.lng + halfLng * 0.88],
+      [spec.lat - halfLat * 0.9, spec.lng + halfLng],
+      [spec.lat - halfLat, spec.lng - halfLng * 0.92],
+    ],
+  };
+}
 
 const LOGO_MANIFEST = universityLogoManifest as Record<
   string,
@@ -281,38 +317,13 @@ export function getSemesterCapForStudent(
   };
 }
 
-/** Helper to generate an approximate campus boundary polygon around a center coordinate */
-function rectCampus(
-  code: string,
-  name: string,
-  station: string,
-  lat: number,
-  lng: number,
-  halfLat = 0.0024,
-  halfLng = 0.0032
-): CampusBoundaryDef {
-  return {
-    code,
-    name,
-    station,
-    roadMain: `${name}メイン通り`,
-    roadSub: `${station}通り`,
-    riverName: 'キャンパス周辺',
-    center: [lat, lng],
-    boundary: [
-      [lat + halfLat, lng - halfLng],
-      [lat + halfLat, lng + halfLng * 0.88],
-      [lat - halfLat * 0.9, lng + halfLng],
-      [lat - halfLat, lng - halfLng * 0.92],
-    ],
-  };
-}
-
 export const RITSUMEI_CAMPUSES: CampusBoundaryDef[] = [
   {
     code: 'kinugasa',
     name: '衣笠',
     station: '北野白梅町駅',
+    nearbyStations: UNIVERSITY_CAMPUS_SPECS.ritsumei[0].nearbyStations,
+    railLines: UNIVERSITY_CAMPUS_SPECS.ritsumei[0].railLines,
     roadMain: 'きぬかけの路',
     roadSub: '西大路通',
     riverName: '紙屋川',
@@ -330,6 +341,8 @@ export const RITSUMEI_CAMPUSES: CampusBoundaryDef[] = [
     code: 'bkc',
     name: 'BKC',
     station: '南草津駅',
+    nearbyStations: UNIVERSITY_CAMPUS_SPECS.ritsumei[1].nearbyStations,
+    railLines: UNIVERSITY_CAMPUS_SPECS.ritsumei[1].railLines,
     roadMain: 'かがやき通り',
     roadSub: '立命館アベニュー',
     riverName: '狼川',
@@ -345,6 +358,8 @@ export const RITSUMEI_CAMPUSES: CampusBoundaryDef[] = [
     code: 'oic',
     name: 'OIC',
     station: 'JR茨木駅',
+    nearbyStations: UNIVERSITY_CAMPUS_SPECS.ritsumei[2].nearbyStations,
+    railLines: UNIVERSITY_CAMPUS_SPECS.ritsumei[2].railLines,
     roadMain: '府道14号線',
     roadSub: 'いばらき桜通り',
     riverName: '元茨木川緑地',
@@ -356,92 +371,29 @@ export const RITSUMEI_CAMPUSES: CampusBoundaryDef[] = [
       [34.8082, 135.5587],
     ],
   },
+  buildRectCampusDef(UNIVERSITY_CAMPUS_SPECS.ritsumei[3]),
 ];
 
-type CampusSeed = [id: string, lat: number, lng: number, station: string, logoPath?: string];
+const FEATURED_FALLBACK_LOGOS: Record<string, string> = {
+  ritsumei: '/assets/universities/ritsumei.svg',
+  doshisha: '/assets/universities/doshisha.svg',
+  kwangaku: '/assets/universities/kwangaku.svg',
+  kansai: '/assets/universities/kansai.svg',
+};
 
-const CAMPUS_SEEDS: CampusSeed[] = [
-  // 関西 (Kansai Featured + Top + Large)
-  ['doshisha', 35.0298, 135.7608, '今出川駅', '/assets/universities/doshisha.svg'],
-  ['kwangaku', 34.7697, 135.3447, '甲東園駅', '/assets/universities/kwangaku.svg'],
-  ['kansai', 34.7738, 135.5105, '関大前駅', '/assets/universities/kansai.svg'],
-  ['kyoto', 35.0262, 135.7808, '出町柳駅'],
-  ['osaka', 34.8226, 135.5245, '阪大病院前駅'],
-  ['kobe', 34.7258, 135.2353, '六甲駅'],
-  ['kindai', 34.6512, 135.5882, '長瀬駅'],
-  ['ryukoku', 34.9636, 135.7679, '龍谷大前深草駅'],
-  ['kyotosangyo', 35.0695, 135.7563, '上賀茂神社前'],
-  ['konan', 34.7294, 135.2683, '摂津本山駅'],
-
-  // 関東 (Kanto Top + Large)
-  ['utokyo', 35.7127, 139.762, '本郷三丁目駅'],
-  ['isct', 35.6048, 139.6837, '大岡山駅'],
-  ['hitotsubashi', 35.6939, 139.4426, '国立駅'],
-  ['waseda', 35.709, 139.7195, '早稲田駅'],
-  ['sophia', 35.6836, 139.7318, '四ツ谷駅'],
-  ['tus', 35.6994, 139.7414, '飯田橋駅'],
-  ['icu', 35.6865, 139.5301, '武蔵境駅'],
-  ['meiji', 35.6974, 139.7615, '御茶ノ水駅'],
-  ['aogaku', 35.6606, 139.7104, '表参道駅'],
-  ['rikkyo', 35.7297, 139.7031, '池袋駅'],
-  ['chuo', 35.6426, 139.4029, '中央大学・明星大学駅'],
-  ['hosei', 35.696, 139.7415, '市ケ谷駅'],
-  ['gakushuin', 35.7169, 139.7099, '目白駅'],
-  ['nihon', 35.6968, 139.7623, '水道橋駅'],
-  ['toyo', 35.7224, 139.7495, '白山駅'],
-  ['komazawa', 35.6295, 139.6592, '駒沢大学駅'],
-  ['senshu', 35.6973, 139.7547, '神保町駅'],
-  ['teikyo', 35.6317, 139.4237, '高幡不動駅'],
-  ['meijigakuin', 35.6368, 139.7318, '白金台駅'],
-  ['seikei', 35.7145, 139.5736, '吉祥寺駅'],
-  ['kokugakuin', 35.6548, 139.7097, '渋谷駅'],
-  ['shibaura', 35.6606, 139.7948, '豊洲駅'],
-  ['chibatech', 35.6897, 140.0209, '津田沼駅'],
-  ['tsukuba', 36.1095, 140.1016, 'つくば駅'],
-  ['chiba', 35.6272, 140.1035, '西千葉駅'],
-  ['ynu', 35.4737, 139.5914, '羽沢横浜国大駅'],
-  ['tmu', 35.6197, 139.3812, '南大沢駅'],
-  ['tufs', 35.6736, 139.5194, '多磨駅'],
-  ['ocha', 35.7183, 139.731, '茗荷谷駅'],
-
-  // 北海道・東北
-  ['hokudai', 43.0715, 141.3414, '札幌駅'],
-  ['tohoku', 38.2546, 140.8406, '川内駅'],
-  ['tohokugakuin', 38.2528, 140.8758, '五橋駅'],
-
-  // 中部・北陸
-  ['nagoya', 35.1544, 136.9665, '名古屋大学駅'],
-  ['kanazawa', 36.5446, 136.7097, '金沢駅'],
-  ['niigata', 37.8682, 138.9422, '新潟大学前駅'],
-  ['shinshu', 36.2504, 137.9806, '松本駅'],
-  ['meijo', 35.1342, 136.976, '塩釜口駅'],
-  ['chukyo', 35.1381, 136.9652, '八事駅'],
-
-  // 中国・四国
-  ['hiroshima', 34.402, 132.7128, '西条駅'],
-  ['okayama', 34.6873, 133.922, '法界院駅'],
-
-  // 九州・沖縄
-  ['kyushu', 33.596, 130.2192, '九大学研都市駅'],
-  ['kumamoto', 32.8131, 130.7276, '黒髪町駅'],
-  ['kagoshima', 31.5714, 130.5453, '唐湊駅'],
-  ['fukuoka', 33.5486, 130.363, '福大前駅'],
-];
-
-const CAMPUS_BY_ID = new Map(CAMPUS_SEEDS.map((seed) => [seed[0], seed]));
 const excludedIds = new Set(universityManifest.permanently_excluded_univs);
 
 export const UNIVERSITIES: UniversityMaster[] = universityManifest.universities
   .filter((u) => !excludedIds.has(u.id) && !excludedIds.has(u.db_id))
   .map((u) => {
     const id = u.db_id;
-    const campusSeed = CAMPUS_BY_ID.get(id);
-    const campusNames = u.campus_names ?? [];
+    const specs = UNIVERSITY_CAMPUS_SPECS[id] ?? [];
     const campuses = id === 'ritsumei'
       ? RITSUMEI_CAMPUSES
-      : campusSeed
-        ? [rectCampus(id + '-main', campusNames[0] ?? 'メイン', campusSeed[3], campusSeed[1], campusSeed[2])]
-        : [];
+      : specs.map((spec) => buildRectCampusDef(spec));
+    const campusNames = u.campus_names && u.campus_names.length >= campuses.length
+      ? u.campus_names
+      : campuses.map((c) => c.name);
     return {
       id,
       name: u.name,
@@ -454,7 +406,7 @@ export const UNIVERSITIES: UniversityMaster[] = universityManifest.universities
       tier: u.scale_tier as UniversityMaster['tier'],
       gpaScale: u.gpa_scale as UniversityMaster['gpaScale'],
       capLimit: UNIVERSITY_CAP_DEFAULTS[id] ?? 24,
-      logoPath: LOGO_MANIFEST[id]?.path ?? (id === 'ritsumei' ? '/assets/universities/ritsumei.svg' : campusSeed?.[4]),
+      logoPath: LOGO_MANIFEST[id]?.path ?? FEATURED_FALLBACK_LOGOS[id],
       campusRadiusMode: SUBURBAN_CAMPUS_IDS.has(id) ? 'suburban' : 'urban',
       syllabusUrl: u.url,
       campusNames,

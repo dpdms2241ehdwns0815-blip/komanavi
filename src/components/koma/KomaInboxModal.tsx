@@ -108,6 +108,11 @@ export function KomaInboxModal({
     });
   }, [threads, pinnedThreadIds]);
 
+  const hasUnreadThreads = useMemo(
+    () => sortedThreads.some((t) => t.unread && !mutedThreadIds.includes(t.id)),
+    [sortedThreads, mutedThreadIds]
+  );
+
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-40 flex items-center justify-center">
@@ -137,13 +142,16 @@ export function KomaInboxModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('threads')}
-                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold transition smooth-tap ${
+                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold transition inline-flex items-center justify-center gap-1.5 smooth-tap ${
                     activeTab === 'threads'
                       ? 'bg-[#111111] text-[#FFFFFF] shadow-sm'
                       : 'text-[#52525B] hover:text-[#111111]'
                   }`}
                 >
-                  トーク ({sortedThreads.length})
+                  <span>トーク ({sortedThreads.length})</span>
+                  {hasUnreadThreads && (
+                    <span className="size-2 rounded-full bg-[#EF4444]" aria-label="未読トークあり" />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -295,7 +303,12 @@ export function KomaInboxModal({
                         onClick={() => onInspectProfile?.(req.profile)}
                         className="flex items-center gap-2.5 min-w-0 text-left smooth-tap"
                       >
-                        <KomaPhotoAvatar photo={req.profile.photos[0]} sizeClass="w-11 h-11" />
+                        <KomaPhotoAvatar
+                          photo={req.profile.photos.find((p) => Boolean(p?.customUrl)) ?? req.profile.photos[0]}
+                          doodleIdx={req.profile.doodleIdx}
+                          name={req.profile.name}
+                          sizeClass="w-11 h-11"
+                        />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="text-[13px] font-bold text-[#111111] truncate">{req.profile.name}</span>
@@ -430,7 +443,12 @@ export function KomaInboxModal({
                     }}
                     className="px-4 py-3.5 flex items-center gap-3 cursor-pointer hover:bg-[#FAFAFA] transition select-none"
                   >
-                    <KomaPhotoAvatar photo={profMatch?.photos[0]} sizeClass="w-12 h-12" />
+                    <KomaPhotoAvatar
+                      photo={profMatch?.photos.find((p) => Boolean(p?.customUrl)) ?? profMatch?.photos[0]}
+                      doodleIdx={profMatch?.doodleIdx}
+                      name={kth.name}
+                      sizeClass="w-12 h-12"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">

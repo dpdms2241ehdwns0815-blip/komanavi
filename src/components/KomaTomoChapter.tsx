@@ -37,7 +37,7 @@ import { CampusGroupsAndOpenChat } from '@/components/koma/CampusGroupsAndOpenCh
 import { CampusInstagramFeed } from '@/components/koma/CampusInstagramFeed';
 import { ViralShareModal } from '@/components/ViralShareModal';
 import type { ViralCardInput } from '@/lib/viralCardRenderer';
-import type { CampusGroupRoom } from '@/lib/campusGroups';
+import { formatLastConversationLabel, type CampusGroupRoom } from '@/lib/campusGroups';
 import { KomaFeedCard } from '@/components/koma/KomaFeedCard';
 import { KomaFilterDrawer } from '@/components/koma/KomaFilterDrawer';
 import { KomaInboxModal, type KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
@@ -74,7 +74,8 @@ import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh
 import { generateKomaAiBio, pickPrebuiltKomaBio, type KomaBioTone } from '@/lib/komaBioGenerator';
 import { KOMA_POST_ONBOARDING_STEPS, TutorialLiveCoachHud } from '@/components/TutorialOverlay';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
-import { useOverlayLock } from '@/lib/overlayNavigation';
+import { closeAllOverlays, useOverlayLock } from '@/lib/overlayNavigation';
+import { derivePendingKomaRequests } from '@/lib/unreadState';
 import { createVoiceIntroRecorder, VOICE_INTRO_LIMIT_SECONDS, type VoiceIntroError, type VoiceIntroState } from '@/lib/media/voiceIntroRecorder';
 import type {
   AccountRoleMode,
@@ -470,8 +471,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const [viewer, setViewer] = useState<{ kthId: string; scene: KomaPhotoItem['scene']; secLeft: number } | null>(null);
 
   const myEditSheet = useExpandableSheet({ onClose: closeMyEdit });
-  const msgLikeSwipe = useSwipeToClose({ onClose: () => setMsgLikeTarget(null) });
-  const likeShopSwipe = useSwipeToClose({ onClose: () => setLikeShopOpen(false) });
+  const msgLikeSheet = useExpandableSheet({ onClose: () => setMsgLikeTarget(null) });
   const komaChipDrag = useHorizontalDragScroll();
   const komaScrollRef = useRef<HTMLDivElement>(null);
   const groupsRefreshRef = useRef<(() => Promise<void>) | null>(null);
@@ -525,48 +525,17 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
     (t) => t.unread && !blockedSet.has(t.profileId) && !mutedKthIds.includes(t.id) && !deletedKthIds.includes(t.id)
   ).length;
 
-  const incomingRequests = useMemo<KomaIncomingTalkRequest[]>(() => {
-    const activeThreadProfiles = new Set(
-      props.threads.filter((t) => !deletedKthIds.includes(t.id)).map((t) => t.profileId)
-    );
-    const explicit = props.profiles
-      .filter(
-        (p) =>
-          (p.receivedLike === 'super' || Boolean(p.receivedMessage?.trim())) &&
-          !blockedSet.has(p.id) &&
-          !respondedRequestIds[p.id] &&
-          !activeThreadProfiles.has(p.id)
-      )
-      .map((p) => ({
-        id: `inreq_${p.id}`,
-        profile: p,
-        purposeTag: p.purposeBadge || '授業・勉強',
-        message: p.receivedMessage?.trim() || '空きコマや授業が近そうなので、よかったらお話ししませんか？',
-        receivedAt: p.superLikedAt || '今日',
-      }));
-
-    if (explicit.length > 0) return explicit;
-
-    // Seed up to 2 sample campus talk requests from unseen campus profiles until responded
-    return props.profiles
-      .filter(
-        (p) =>
-          !blockedSet.has(p.id) &&
-          !respondedRequestIds[p.id] &&
-          !activeThreadProfiles.has(p.id)
-      )
-      .slice(0, 2)
-      .map((p, idx) => ({
-        id: `inreq_${p.id}`,
-        profile: p,
-        purposeTag: idx === 0 ? 'ごはん・カフェ' : 'テスト対策',
-        message:
-          idx === 0
-            ? '空きコマの時間に近くのカフェか学食で雑談できる仲間を探しています！'
-            : '同じキャンパスなので、定期試験や履修情報の交換ができたら嬉しいです。',
-        receivedAt: idx === 0 ? '15分前' : '1時間前',
-      }));
-  }, [props.profiles, props.threads, deletedKthIds, blockedSet, respondedRequestIds]);
+  const incomingRequests = useMemo<KomaIncomingTalkRequest[]>(
+    () =>
+      derivePendingKomaRequests({
+        profiles: props.profiles,
+        threads: props.threads,
+        deletedThreadIds: deletedKthIds,
+        blockedIds: props.blockedUserIds,
+        respondedRequestIds,
+      }),
+    [props.profiles, props.threads, deletedKthIds, props.blockedUserIds, respondedRequestIds]
+  );
 
   const markRequestStatus = (profileId: string, decision: 'accepted' | 'declined') => {
     setRespondedRequestIds((prev) => {
@@ -574,6 +543,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.setItem(`komanavi_koma_req_status_${props.userId ?? 'anon'}`, JSON.stringify(next));
+          window.dispatchEvent(new CustomEvent('komanavi-koma-prefs-changed'));
         } catch {
           // ignore
         }
@@ -819,6 +789,13 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
 
   const sheetProfile = sheetProfileId ? props.profiles.find((p) => p.id === sheetProfileId) ?? null : null;
   const activeThread = activeKthId ? props.threads.find((t) => t.id === activeKthId) ?? null : null;
+  const markThreadReadRef = React.useRef(props.onMarkThreadRead);
+  markThreadReadRef.current = props.onMarkThreadRead;
+  useEffect(() => {
+    if (activeThread?.unread) {
+      markThreadReadRef.current(activeThread.id);
+    }
+  }, [activeThread?.id, activeThread?.unread]);
 
   const formatProfileMetaLine = (prof: KomaProfile) => formatKomaProfileMetaLine(prof, props.uni);
 
@@ -840,8 +817,6 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   const isMasterUser = isMasterUniversityEmail(props.userEmail ?? '');
   // .ac.jp student email verification is base trust; optional student ID adds host badge
   const isMessagingApproved = true;
-
-  const unseenRequestCount = incomingRequests.filter((r) => !seenRequestIds.includes(r.id)).length;
 
   const komaNotifItems = useMemo<AppNotificationItem[]>(() => {
     const items: AppNotificationItem[] = [];
@@ -1117,7 +1092,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
   };
 
   useEffect(() => {
-    if (wizardStep === 9 && !bioAutoGeneratedRef.current && draftSpecs.bio.trim().length < 20) {
+    if (wizardStep === 6 && !bioAutoGeneratedRef.current && draftSpecs.bio.trim().length < 20) {
       bioAutoGeneratedRef.current = true;
       void handleRunAiBio(bioTone, false);
     }
@@ -1165,47 +1140,30 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       }
     }
 
-    if (!draftPurpose || !draftGender) {
+    if (!draftPurpose || !draftGender || !draftSpecs.age) {
       setWizardStep(2);
-      setWizardError('主な利用目的と性別を選択してください');
-      return;
-    }
-    if (!draftSpecs.age) {
-      setWizardStep(3);
-      setWizardError('年齢（18〜29歳）を選択してください');
+      setWizardError('主な利用目的・性別・年齢（18〜29歳）を選択してください');
       return;
     }
     if (draftSpecs.meetPref.trim().length < 2) {
-      setWizardStep(4);
+      setWizardStep(3);
       setWizardError('大学生活スタイルを選択または2文字以上で入力してください');
       return;
     }
     if (!draftSpecs.birthplace) {
-      setWizardStep(5);
+      setWizardStep(4);
       setWizardError('出身地（エリア・都道府県）を選択してください');
       return;
     }
     const focusList = parseFocusAreaList(draftSpecs.holiday);
-    const totalTags = draftKonomi.length + props.myPrivateCustomCards.length;
     if (focusList.length < 2) {
-      setWizardStep(6);
+      setWizardStep(5);
       setWizardError('キャンパス関心領域を2個以上選択してください');
-      return;
-    }
-    if (totalTags < 3) {
-      setWizardStep(7);
-      setWizardError('興味・部活タグを3個以上選択してください');
-      return;
-    }
-    const shortQaIdx = draftQa.slice(0, 3).findIndex((q) => q.a.trim().length < 10);
-    if (shortQaIdx !== -1) {
-      setWizardStep(8);
-      setWizardError(`Q${shortQaIdx + 1} の回答を10文字以上で入力してください`);
       return;
     }
     const bioClean = draftSpecs.bio.trim();
     if (bioClean.length < 30 || /(.)\1{4,}/.test(bioClean) || new Set(bioClean.replace(/\s+/g, '').split('')).size < 8) {
-      setWizardStep(9);
+      setWizardStep(6);
       setWizardError(`自己紹介文は自然な内容で30文字以上入力してください（現在 ${bioClean.length}文字）`);
       return;
     }
@@ -1502,7 +1460,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
               >
                 {!isMessagingApproved && <AppIcon name="lock" className="w-3 h-3 text-ink-secondary" />}
                 <span>メッセージ</span>
-                {isMessagingApproved && (unreadCount > 0 || unseenRequestCount > 0) && (
+                {isMessagingApproved && (unreadCount > 0 || incomingRequests.length > 0) && (
                   <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#EF4444] ring-[1.5px] ring-[#FFFFFF]" aria-label="未読メッセージあり" />
                 )}
               </button>
@@ -1607,7 +1565,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                 metrics: [
                   { label: 'グループ種別', value: room.genderPolicy === 'mixed_3plus' ? '男女混合' : '同性限定' },
                   { label: '参加人数', value: room.maxMembers ? `${room.memberNames.length}/${room.maxMembers}名` : `${room.memberNames.length}名` },
-                  { label: 'アクティブ度', value: `${Math.round(room.hostTrustTemp)}/100` },
+                  { label: '最近の会話', value: formatLastConversationLabel(room) },
                 ],
                 highlights: [
                   room.description.slice(0, 30),
@@ -1679,62 +1637,79 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
       {/* Message-with-Connection-Request Modal */}
       {msgLikeTarget && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+          <div ref={msgLikeSheet.overlayRef} className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
             <div onClick={() => setMsgLikeTarget(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-            <div ref={msgLikeSwipe.sheetRef} {...msgLikeSwipe.sheetHandlers} className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div {...msgLikeSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <KomaPhotoAvatar photo={msgLikeTarget.photos[0]} sizeClass="w-8 h-8" />
-                  <div>
-                    <h3 className="text-[14.5px] font-bold text-[#111111]">{msgLikeTarget.name}さんにメッセージ付き申請</h3>
-                    <p className="text-[10.5px] text-[#71717A] font-num">
-                      {isMasterUser
-                        ? 'マスター権限 · リクエスト上限なし'
-                        : `${SUPER_IINE_COST}回分消費 · 本日残り ${freeLeft}/${dailyLimit}回`}
-                    </p>
+            <div
+              ref={msgLikeSheet.sheetRef}
+              {...msgLikeSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(msgLikeSheet.isFullscreen, msgLikeSheet.hasSheetInteracted, 'max-h-[75dvh]')}
+            >
+              <div
+                ref={msgLikeSheet.headerDragZoneRef}
+                {...msgLikeSheet.headerHandlers}
+                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={msgLikeSheet.grabberProps} isFullscreen={msgLikeSheet.isFullscreen} />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <KomaPhotoAvatar
+                      photo={msgLikeTarget.photos.find((p) => Boolean(p?.customUrl)) ?? msgLikeTarget.photos[0]}
+                      doodleIdx={msgLikeTarget.doodleIdx}
+                      name={msgLikeTarget.name}
+                      sizeClass="w-8 h-8"
+                    />
+                    <div>
+                      <h3 className="text-[14.5px] font-bold text-[#111111]">{msgLikeTarget.name}さんにメッセージ付き申請</h3>
+                      <p className="text-[10.5px] text-[#71717A] font-num">
+                        {isMasterUser
+                          ? 'マスター権限 · リクエスト上限なし'
+                          : `${SUPER_IINE_COST}回分消費 · 本日残り ${freeLeft}/${dailyLimit}回`}
+                      </p>
+                    </div>
                   </div>
+                  <button
+                    onClick={() => setMsgLikeTarget(null)}
+                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                  >
+                    ✕
+                  </button>
                 </div>
+              </div>
+              <div ref={msgLikeSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
+                <div className="flex flex-wrap gap-1.5 mb-2.5">
+                  {[
+                    '共通の関心領域・講義が気になりました！',
+                    '空きコマが同じだったのでぜひお話ししたいです',
+                    '勉強・サークル情報など交換できたら嬉しいです！',
+                  ].map((tpl) => (
+                    <button
+                      key={tpl}
+                      type="button"
+                      onClick={() => setMsgLikeDraft(tpl)}
+                      className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#111111] hover:border-[#111111] text-left"
+                    >
+                      {tpl}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={140}
+                  value={msgLikeDraft}
+                  onChange={(e) => setMsgLikeDraft(e.target.value)}
+                  placeholder="ひとことメッセージを添える..."
+                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] resize-none"
+                />
                 <button
-                  onClick={() => setMsgLikeTarget(null)}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                  onClick={() => {
+                    const text = msgLikeDraft.trim() || 'はじめまして！同じ大学なのでよかったらつながりませんか？';
+                    requestLikeWithConfirm(msgLikeTarget, text, false, () => setMsgLikeTarget(null));
+                  }}
+                  className="mt-3 w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
                 >
-                  ✕
+                  メッセージ付きリクエストを送る
                 </button>
               </div>
-              <div className="flex flex-wrap gap-1.5 mb-2.5">
-                {[
-                  '共通の好みカード・講義が気になりました！',
-                  '空きコマが同じだったのでぜひお話ししたいです',
-                  '勉強・サークル情報など交換できたら嬉しいです！',
-                ].map((tpl) => (
-                  <button
-                    key={tpl}
-                    type="button"
-                    onClick={() => setMsgLikeDraft(tpl)}
-                    className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#111111] hover:border-[#111111] text-left"
-                  >
-                    {tpl}
-                  </button>
-                ))}
-              </div>
-              <textarea
-                rows={3}
-                maxLength={140}
-                value={msgLikeDraft}
-                onChange={(e) => setMsgLikeDraft(e.target.value)}
-                placeholder="ひとことメッセージを添える..."
-                className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2.5 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111] resize-none"
-              />
-              <button
-                onClick={() => {
-                  const text = msgLikeDraft.trim() || 'はじめまして！同じ大学なのでよかったらつながりませんか？';
-                  requestLikeWithConfirm(msgLikeTarget, text, false, () => setMsgLikeTarget(null));
-                }}
-                className="mt-3 w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
-              >
-                メッセージ付きリクエストを送る
-              </button>
             </div>
           </div>
         </ModalPortal>
@@ -1950,7 +1925,7 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                   {/* Private User-Created Konomi Note (Strictly Non-Public) */}
                   <div className="p-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
                     <div className="text-[10.5px] font-bold text-[#111111]">
-                      オリジナル好みカード
+                      カスタム趣味タグ
                     </div>
                     <div className="flex items-center gap-1.5">
                       <input
@@ -2360,7 +2335,14 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
                     userId={props.userId}
                     partnerName={activeThread.name}
                     partnerSub={activeThread.sub}
-                    partnerAvatar={<KomaPhotoAvatar photo={prof?.photos[0]} sizeClass="w-8 h-8" />}
+                    partnerAvatar={
+                      <KomaPhotoAvatar
+                        photo={prof?.photos.find((p) => Boolean(p?.customUrl)) ?? prof?.photos[0]}
+                        doodleIdx={prof?.doodleIdx}
+                        name={activeThread.name}
+                        sizeClass="w-8 h-8"
+                      />
+                    }
                     mapCenter={props.mapCenter}
                     onBack={() => {
                       props.onMarkThreadRead(activeThread.id);
@@ -2660,6 +2642,10 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             setKomaTourCloseModalsSeq((s) => s + 1);
             const next = komaTourStepIdx + 1;
             if (next >= KOMA_POST_ONBOARDING_STEPS.length) {
+              closeAllOverlays();
+              setQuickActionOpen(false);
+              setViralShareInput(null);
+              setPendingConfirm(null);
               setKomaTourActive(false);
               setKomaMainView('groups');
               props.onToast?.('コマ友チュートリアルを完了しました！');
@@ -2672,6 +2658,10 @@ export function KomaTomoChapter(props: KomaTomoChapterProps) {
             }
           }}
           onSkip={() => {
+            closeAllOverlays();
+            setQuickActionOpen(false);
+            setViralShareInput(null);
+            setPendingConfirm(null);
             setKomaTourCloseModalsSeq((s) => s + 1);
             setKomaTourActive(false);
             props.onToast?.('コマ友ガイドを終了しました');

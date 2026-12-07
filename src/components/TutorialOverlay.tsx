@@ -123,8 +123,8 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     sequentialPopups: [
       {
         badge: '補足機能',
-        heading: 'カレンダー出力(.ics) と 学期アーカイブ',
-        detail: '同じ「管理・取込 ▾」メニューから、端末カレンダー連携用の .ics ファイル出力と、学期ごとの時間割・GPA履歴保存も行えます。',
+        heading: 'カレンダー出力(.ics)・シェアカード・学期アーカイブ',
+        detail: '同じ「管理・取込 ▾」メニューから、端末カレンダー連携用の .ics 出力、時間割・GPAシェアカード(.PNG)保存、学期ごとの履歴保存も行えます。',
       },
     ],
   },
@@ -293,10 +293,10 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     tag: '待ち合わせピン',
     title: '⑧ メッセージ内の1km待ち合わせマップ',
     speech: 'メッセージ入力欄のピンアイコンからキャンパス半径1kmマップを開き、待ち合わせ場所を送信してみましょう。',
-    speechAfter: '待ち合わせ場所カードを送信しました。受け取った相手は自由縮尺のマップ表示と標準地図アプリ連携をワンタップで利用できます。',
+    speechAfter: '待ち合わせ場所カードを送信しました。受け取った相手は半径円が見やすい最適縮尺のマップ表示と標準地図アプリ連携をワンタップで利用できます。',
     explainLines: [
       '広いキャンパス内でも「中央図書館前」や「生協カフェ横」など\nピン位置つきカードで迷わず合流できます。',
-      'マップ上の確認画面からはピンズームだけでなく\n「地図アプリで開く」ボタンで経路案内にも繋げられます。',
+      'マップ画面では半径円が見やすい最適縮尺に固定され、\n「地図アプリで開く」ボタンでそのまま経路案内へ繋げられます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
@@ -368,15 +368,15 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-komatomo-entry',
     tag: 'コマ友学内コミュニティ',
     title: '⑩ コマ友：3名以上の募集＆キャンパスフィード',
-    speech: '最後は右下の「コマ友」タブです。初期登録を完了すると、オープンチャットやフィード検索の実演ガイドが自動で始まります。',
-    speechAfter: 'コマ友画面が開きました！初期プロフィール登録を完了すると、募集チャット作成・キャンパスフィード＆ユーザー検索・プロフィール機能の実演ツアーが自動で始まります。これで全10ステップ完了です。',
+    speech: '最後は右下の「コマ友」タブです。初期登録を完了すると、グループチャットやキャンパスフィードの実演ガイドが自動で始まります。',
+    speechAfter: 'コマ友画面が開きました！初期プロフィール登録を完了すると、グループチャット作成・キャンパスフィード＆ユーザー検索・プロフィール機能の実演ツアーが自動で始まります。これで全10ステップ完了です。',
     explainLines: [
-      'コマ友は同じ大学の学生限定の安心コミュニティです。\n3名以上の勉強会募集やキャンパスフィードを楽しめます。',
+      'コマ友は同じ大学の学生限定の安心コミュニティです。\n3名以上のグループチャットやキャンパスフィードを楽しめます。',
       '初期登録を終えるとすぐ実演ツアーが始まります。\n以上で全10ステップの体験ガイドは完了です！',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '3名以上の勉強・カフェ募集オープンチャット、ユーザー検索対応キャンパスフィード、空きコマ友だち連携を提供する学内限定コミュニティです。',
+    whatIsIt: '3名以上の勉強・カフェ募集グループチャット、写真・テキスト両対応フィード＆検索、空きコマ友だち連携を提供する学内限定コミュニティです。',
     subActions: [
       {
         targetId: 'tutorial-komatomo-entry',
@@ -395,27 +395,27 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
   {
     id: 'koma_tour_groups',
     chapterIdx: 4,
-    chapterTag: '募集・チャット',
+    chapterTag: 'グループチャット',
     targetId: 'tutorial-koma-tab-groups',
     tag: '男女混合3名以上・安全ルール',
-    title: '① 募集・オープンチャット（男女混合は3名以上限定）',
-    speech: '初期登録お疲れさまでした！コマ友の「募集・オープンチャット」は、安全のため男女混合グループを3名以上限定（男女2名のみの募集不可）で運営しています。',
-    speechAfter: '募集一覧では、自分の空きコマに一致するグループが優先表示されます。男女混合3名以上の安心ルールのもと、気になる募集カードをタップして参加できます。',
+    title: '① 募集・グループチャット（男女混合は3名以上限定）',
+    speech: '初期登録お疲れさまでした！コマ友の「募集・グループチャット」は、安全のため男女混合グループを3名以上限定（男女2名のみの募集不可）で運営しています。',
+    speechAfter: 'グループ一覧では空きコマに合う募集が優先表示され、カバー画像や参加メンバーのアバターを見ながら参加できます（上から下に引っ張って更新も可）。',
     explainLines: [
       '安全のため「男女混合は3名以上限定（男女2名募集は不可）」という\n健全コミュニティルールで運営されています。',
-      '自分の空きコマと重なるグループが上位に自動表示され、\nアクティブ度（1〜100）も参考に安心して参加できます。',
+      'カバー画像や参加メンバーのアバター一覧で雰囲気を確認でき、\n画面を下に引っ張るだけで最新グループへ更新できます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '男女混合は3名以上限定（男女2名募集不可）の安心設計。空きコマ一致・タグ一致順に表示されます。',
+    whatIsIt: '男女混合は3名以上限定（男女2名募集不可）の安心設計。カバー画像や参加メンバー表示付きで空きコマ一致順に表示されます。',
     subActions: [
       {
         targetId: 'tutorial-koma-tab-groups',
         dialogueLines: [
           'コマ友の初期登録お疲れさまでした！安全のため\n男女混合グループは「3名以上限定」で運営しています。',
-          '「募集・オープンチャット」タブをタップして\n空きコマに合う学内グループを見てみましょう。',
+          '「募集・グループチャット」タブをタップして\n空きコマに合う学内グループを見てみましょう。',
         ],
-        prompt: '①「募集・オープンチャット」タブをタップします。',
+        prompt: '①「募集・グループチャット」タブをタップします。',
         tapLabel: '募集タブをタップ',
       },
     ],
@@ -423,28 +423,28 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
   {
     id: 'koma_tour_create',
     chapterIdx: 4,
-    chapterTag: '募集を作成',
+    chapterTag: 'グループ作成',
     targetId: 'tutorial-koma-create-group',
-    tag: '新規グループ募集',
-    title: '② 自分で勉強会やカフェ会を募集する',
-    speech: '「＋ 募集を作成」から図書館勉強会・昼休みカフェ・テスト対策などのオープンチャットをいつでも立ち上げられます。人数上限「無制限」も選べます。',
-    speechAfter: '募集フォームを開きました！タイトル・集合場所・カテゴリを選ぶだけですぐ学内に公開できます（24h自動アーカイブ設定も可）。',
+    tag: '新規グループチャット',
+    title: '② 自分で勉強会やカフェ会のグループを作成する',
+    speech: '「＋ グループを作成」から図書館勉強会・昼休みカフェ・テスト対策などのグループチャットをいつでも立ち上げられます。カバー画像設定や人数上限「無制限」も選べます。',
+    speechAfter: 'グループ作成フォームを開きました！タイトル・カバー画像・集合場所・カテゴリを選ぶだけですぐ学内に公開できます（24h自動アーカイブ設定も可）。',
     explainLines: [
-      '「今から図書館でテスト勉強しよう」など\nテーマと集合場所を選ぶだけですぐ募集できます。',
+      '「今から図書館でテスト勉強しよう」などテーマや場所、\nグループカバー画像を選ぶだけですぐ募集できます。',
       '定員は3名以上の任意の人数または「無制限」から選べ、\n24時間後自動アーカイブ設定にも対応しています。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '自分の空きコマに合わせて3名以上または無制限の学内募集を簡単に作成できます。',
+    whatIsIt: '自分の空きコマに合わせてカバー画像付き・3名以上または無制限の学内グループチャットを簡単に作成できます。',
     subActions: [
       {
         targetId: 'tutorial-koma-create-group',
         dialogueLines: [
           '空きコマや放課後に自分から勉強会や\nカフェ会のグループを作ることもできます。',
-          '「＋ 募集を作成」をタップして\n作成フォームを開いてみましょう。',
+          '「＋ グループを作成」をタップして\n作成フォームを開いてみましょう。',
         ],
-        prompt: '「＋ 募集を作成」をタップして作成画面を開きます。',
-        tapLabel: '「＋ 募集を作成」をタップ',
+        prompt: '「＋ グループを作成」をタップして作成画面を開きます。',
+        tapLabel: '「＋ グループを作成」をタップ',
       },
     ],
   },
@@ -455,20 +455,20 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-koma-tab-feed',
     tag: 'キャンパスフィード＆人検索',
     title: '③ キャンパスフィードと投稿・ユーザー検索',
-    speech: '続いて「キャンパスフィード」タブへ移動します。日常写真やノート投稿の閲覧だけでなく、検索欄からニックネーム・学部・タグで同級生を直接探せます。',
-    speechAfter: 'フィードの検索欄に名前やキーワードを入れると該当ユーザーカードと投稿が即座に表示され、目的タグ付きトークリクエストも送れます。',
+    speech: '続いて「キャンパスフィード」タブへ移動します。写真なしの気軽な呟きから写真付き投稿（タップで全画面拡大）、投稿詳細・コメント、名前やタグの横断検索まで楽しめます。',
+    speechAfter: 'フィードでは投稿タップで詳細表示・写真タップで全画面表示ができ、検索欄に名前やキーワードを入れると該当ユーザーと投稿が即座に見つかります。',
     explainLines: [
-      '日常スナップや学食レビューだけでなく、\n検索窓から同じ興味タグを持つ学内メンバーも探せます。',
-      'コメントは専用シートで会話でき、気になれば\n承認制メッセージリクエストで安全につながれます。',
+      'テキスト呟きも写真付き日常・ノート投稿も見やすく並び、\nタップで投稿詳細や写真の全画面プレビューが開きます。',
+      '検索欄から同じ興味タグの学内メンバーを探したり、\n下に引っ張って最新フィードへ更新することもできます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '日常写真・授業ノート共有と、投稿・ユーザー横断検索を備えています。',
+    whatIsIt: '写真・テキスト両対応のキャンパスフィードと、投稿・ユーザー横断検索、プル更新を備えています。',
     subActions: [
       {
         targetId: 'tutorial-koma-tab-feed',
         dialogueLines: [
-          '次はキャンパス内の日常スナップやノートが並ぶ\n「キャンパスフィード」を見てみましょう。',
+          '次は写真投稿とテキスト投稿の両方が見やすく並ぶ\n「キャンパスフィード」を見てみましょう。',
           '「キャンパスフィード」タブをタップして\nフィードと横断検索バーを表示します。',
         ],
         prompt: '「キャンパスフィード」タブをタップします。',
@@ -484,10 +484,10 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     tag: 'マイプロフィール',
     title: '④ あなたの学内プロフィール確認',
     speech: '最後に右上の「プロフィール」をタップして、整理されたマイプロフィールと編集導線を確認しましょう。',
-    speechAfter: '準備完了です！右上の通知やチャット導線からいつでも仲間とつながれます。安全で楽しいキャンパスライフをお楽しみください！',
+    speechAfter: '準備完了です！右上の通知や「メッセージ」ボタンからいつでも仲間とつながれます。安全で楽しいキャンパスライフをお楽しみください！',
     explainLines: [
       'マイプロフィールでは今日のひとこと写真や\n自分の投稿グリッド・自己紹介をいつでも編集できます。',
-      '右上の通知やチャットからいつでも交流をスタートできます。\n楽しい大学生活をお楽しみください！',
+      '右上の通知や「メッセージ」ボタンからいつでも交流を始められます。\n楽しい大学生活をお楽しみください！',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
@@ -569,40 +569,133 @@ interface TutorialOverlayProps {
 
 function useTutorialPopOut() {
   const [exiting, setExiting] = useState(false);
+  const [maskExiting, setMaskExiting] = useState(false);
   const nextRef = useRef<(() => void) | null>(null);
+  const lockKeyRef = useRef<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
   const finish = useCallback(() => {
     const next = nextRef.current;
     if (!next) return;
     nextRef.current = null;
+    lockKeyRef.current = null;
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = null;
     setExiting(false);
+    setMaskExiting(false);
     next();
   }, []);
 
-  const popOut = useCallback((next: () => void) => {
-    if (nextRef.current) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      next();
-      return;
-    }
-    nextRef.current = next;
-    setExiting(true);
-    timerRef.current = window.setTimeout(finish, 190);
-  }, [finish]);
+  const cancel = useCallback(() => {
+    nextRef.current = null;
+    lockKeyRef.current = null;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    setExiting(false);
+    setMaskExiting(false);
+  }, []);
+
+  const popOut = useCallback(
+    (next: () => void, opts?: { lockKey?: string; withMask?: boolean; force?: boolean }) => {
+      const key = opts?.lockKey ?? null;
+      if (nextRef.current) {
+        if (!opts?.force && key !== null && lockKeyRef.current === key) return;
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+        nextRef.current = null;
+        lockKeyRef.current = null;
+        setExiting(false);
+        setMaskExiting(false);
+        next();
+        return;
+      }
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        next();
+        return;
+      }
+      nextRef.current = next;
+      lockKeyRef.current = key;
+      setExiting(true);
+      setMaskExiting(opts?.withMask ?? true);
+      timerRef.current = window.setTimeout(finish, 175);
+    },
+    [finish]
+  );
 
   useEffect(() => () => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     nextRef.current = null;
+    lockKeyRef.current = null;
   }, []);
 
   const onAnimationEnd = (event: React.AnimationEvent<HTMLElement>) => {
     if (event.target === event.currentTarget && event.animationName === 'tutorialCardPopOut') finish();
   };
 
-  return { exiting, popOut, onAnimationEnd };
+  return { exiting, maskExiting, popOut, cancel, onAnimationEnd };
+}
+
+function useTutorialBeatPop() {
+  const [beatExiting, setBeatExiting] = useState(false);
+  const nextRef = useRef<(() => void) | null>(null);
+  const lockKeyRef = useRef<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const finishBeat = useCallback(() => {
+    const next = nextRef.current;
+    if (!next) return;
+    nextRef.current = null;
+    lockKeyRef.current = null;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    setBeatExiting(false);
+    next();
+  }, []);
+
+  const cancelBeatPop = useCallback(() => {
+    nextRef.current = null;
+    lockKeyRef.current = null;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    setBeatExiting(false);
+  }, []);
+
+  const triggerBeatPop = useCallback(
+    (next: () => void, lockKey?: string) => {
+      const key = lockKey ?? null;
+      if (nextRef.current) {
+        if (key !== null && lockKeyRef.current === key) return;
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+        nextRef.current = null;
+        lockKeyRef.current = null;
+        setBeatExiting(false);
+        next();
+        return;
+      }
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        next();
+        return;
+      }
+      nextRef.current = next;
+      lockKeyRef.current = key;
+      setBeatExiting(true);
+      timerRef.current = window.setTimeout(finishBeat, 140);
+    },
+    [finishBeat]
+  );
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    nextRef.current = null;
+    lockKeyRef.current = null;
+  }, []);
+
+  const onBeatAnimationEnd = (event: React.AnimationEvent<HTMLElement>) => {
+    if (event.target === event.currentTarget && event.animationName === 'tutorialBeatPopOut') finishBeat();
+  };
+
+  return { beatExiting, triggerBeatPop, cancelBeatPop, onBeatAnimationEnd };
 }
 
 export function TutorialOverlay({
@@ -756,7 +849,8 @@ export function TutorialLiveCoachHud({
   const [phase, setPhase] = useState<'prompt' | 'explain_popup'>('prompt');
   const [popupSubIdx, setPopupSubIdx] = useState(0);
   const [peekScreen, setPeekScreen] = useState(false);
-  const { exiting, popOut, onAnimationEnd } = useTutorialPopOut();
+  const { exiting, maskExiting, popOut, cancel: cancelPopOut, onAnimationEnd } = useTutorialPopOut();
+  const { beatExiting, triggerBeatPop, cancelBeatPop, onBeatAnimationEnd } = useTutorialBeatPop();
   const previousChapterRef = useRef(chapterIdx);
   const [chapterEffect, setChapterEffect] = useState<{ key: number; direction: 'forward' | 'back' } | null>(null);
 
@@ -800,6 +894,8 @@ export function TutorialLiveCoachHud({
   const sampleDialogStep = activeTargetId === 'tutorial-import-sample-read';
 
   useLayoutEffect(() => {
+    cancelPopOut();
+    cancelBeatPop();
     setDialogueBeatIdx(0);
     setExplainBeatIdx(0);
     setPopupSubIdx(0);
@@ -821,6 +917,7 @@ export function TutorialLiveCoachHud({
     let aligned = false;
     let previousRect: DOMRect | null = null;
     let motionFrames = 0;
+    let missingFrames = 0;
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleMeasure);
     resize?.observe(shell);
 
@@ -835,10 +932,15 @@ export function TutorialLiveCoachHud({
         return rect.width > 0 && rect.height > 0 && rect.left < origin.right && rect.right > origin.left;
       });
       if (!target) {
+        if (++missingFrames < 18) {
+          scheduleMeasure();
+          return;
+        }
         setBox(null);
         setPlacementReady(true);
         return;
       }
+      missingFrames = 0;
 
       let scroller = target.parentElement;
       while (scroller && scroller !== shell) {
@@ -860,8 +962,11 @@ export function TutorialLiveCoachHud({
       }
 
       let rect = target.getBoundingClientRect();
+      if (!waitRectStable(rect)) return;
+
       const clip = scroller?.getBoundingClientRect() ?? origin;
       if (!aligned && scroller && (rect.top < clip.top + 8 || rect.bottom > clip.bottom - 8)) {
+        scrollLockedRef.current = false;
         scroller.scrollTo({ top: scroller.scrollTop + rect.top - clip.top - (clip.height - rect.height) / 2, behavior: 'instant' });
         rect = target.getBoundingClientRect();
       }
@@ -875,7 +980,6 @@ export function TutorialLiveCoachHud({
         setPlacementReady(true);
         return;
       }
-      if (!waitRectStable(rect)) return;
       setIsEmptyTimetableSlot(target.dataset.tutorialEmptySlot === 'true');
       const next = {
         left: Math.round(left - origin.left - shell.clientLeft),
@@ -921,7 +1025,12 @@ export function TutorialLiveCoachHud({
       );
       if (affectsTarget) scheduleMeasure();
     });
-    mutations.observe(shell, { childList: true, subtree: true });
+    mutations.observe(shell, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'disabled', 'data-tutorial-target'],
+    });
     shell.addEventListener('animationend', updateOnShellChange);
     shell.addEventListener('transitionend', updateOnShellChange);
     window.addEventListener('resize', scheduleMeasure);
@@ -934,16 +1043,17 @@ export function TutorialLiveCoachHud({
       shell.removeEventListener('transitionend', updateOnShellChange);
       window.removeEventListener('resize', scheduleMeasure);
     };
-  }, [stepIdx, activeTargetId]);
+  }, [stepIdx, activeTargetId, cancelPopOut, cancelBeatPop]);
 
   // Strict Tutorial Input & Scroll Isolation Lock:
   // Blocks all wrong-button clicks, wheel/touch scrolling, and manual scroll drift while HUD is active.
   useEffect(() => {
+    const canTapTarget = phase === 'prompt' && !hasMoreDialogueBeats;
     const isInsideHudOrAllowedTarget = (node: EventTarget | null) => {
       const el = node as HTMLElement | null;
       if (!el || typeof el.closest !== 'function') return false;
       if (el.closest('[data-tutorial-hud="true"]')) return true;
-      if (readyForTargetTap && el.closest(`[data-tutorial-target="${activeTargetId}"]`)) {
+      if (canTapTarget && el.closest(`[data-tutorial-target="${activeTargetId}"]`)) {
         return true;
       }
       return false;
@@ -1003,47 +1113,65 @@ export function TutorialLiveCoachHud({
       document.removeEventListener('scroll', onLockScrollPosition, true);
       document.removeEventListener('keydown', onBlockScrollKeys, true);
     };
-  }, [activeTargetId, phase, readyForTargetTap]);
+  }, [activeTargetId, phase, hasMoreDialogueBeats]);
 
   useEffect(() => {
+    let advanceFrame: number | null = null;
     const finish = () => {
       tappedGuardRef.current = true;
       onMarkRef.current(step.id);
       if (step.mode === 'chain') onNextRef.current();
       else setPhase('explain_popup');
     };
+    const advanceStepAction = () => {
+      if (displayedSubIdx + 1 < step.subActions.length) {
+        setPosition({ stepIdx, subIdx: displayedSubIdx + 1 });
+      } else {
+        finish();
+      }
+    };
+    const onSampleReadDone = () => {
+      if (activeTargetId === 'tutorial-import-sample-read' && !tappedGuardRef.current) {
+        tappedGuardRef.current = true;
+        advanceStepAction();
+      }
+    };
     const onSampleApplied = () => {
       if (activeTargetId === 'tutorial-import-apply-btn' && !tappedGuardRef.current) {
         tappedGuardRef.current = true;
-        popOut(finish);
+        popOut(finish, { force: true });
       }
     };
     const onClick = (event: MouseEvent) => {
-      if (!(event.target instanceof Element) || !readyForTargetTap || tappedGuardRef.current) return;
+      if (!(event.target instanceof Element) || phase !== 'prompt' || hasMoreDialogueBeats || tappedGuardRef.current) return;
       if (sampleDialogStep && event.target.closest('[data-tutorial-sample-back]')) {
-        setPosition({ stepIdx, subIdx: displayedSubIdx - 1 });
+        setPosition({ stepIdx, subIdx: Math.max(0, displayedSubIdx - 1) });
         return;
       }
-      if (activeTargetId === 'tutorial-import-apply-btn' || !event.target.closest(`[data-tutorial-target="${activeTargetId}"]`)) return;
+      if (
+        activeTargetId === 'tutorial-import-apply-btn' ||
+        activeTargetId === 'tutorial-import-sample-read' ||
+        !event.target.closest(`[data-tutorial-target="${activeTargetId}"]`)
+      ) {
+        return;
+      }
 
       tappedGuardRef.current = true;
-      const advance = () => {
-        if (displayedSubIdx + 1 < step.subActions.length) {
-          setPosition({ stepIdx, subIdx: displayedSubIdx + 1 });
-        } else {
-          finish();
-        }
-      };
-      if (sampleDialogStep) advance();
-      else popOut(advance);
+      advanceFrame = window.requestAnimationFrame(() => {
+        advanceFrame = null;
+        popOut(advanceStepAction, { force: true });
+      });
     };
     document.addEventListener('click', onClick, true);
+    window.addEventListener('komanavi-tutorial-sample-read-done', onSampleReadDone);
     window.addEventListener('komanavi-tutorial-sample-applied', onSampleApplied);
     return () => {
+      if (advanceFrame !== null) window.cancelAnimationFrame(advanceFrame);
       document.removeEventListener('click', onClick, true);
+      window.removeEventListener('komanavi-tutorial-sample-read-done', onSampleReadDone);
       window.removeEventListener('komanavi-tutorial-sample-applied', onSampleApplied);
     };
-  }, [activeTargetId, displayedSubIdx, popOut, readyForTargetTap, sampleDialogStep, step, stepIdx]);
+  }, [activeTargetId, displayedSubIdx, hasMoreDialogueBeats, phase, popOut, sampleDialogStep, step, stepIdx]);
 
   const explainBeats = useMemo(() => {
     const raw =
@@ -1157,7 +1285,7 @@ export function TutorialLiveCoachHud({
                 justifyContent: 'center',
                 pointerEvents: 'none' as const,
                 bottom: `${Math.max(84, Math.min(shellH - hudH - 16, computedBottom))}px`,
-
+                transition: 'bottom 220ms cubic-bezier(0.22, 1, 0.36, 1)',
                 backfaceVisibility: 'hidden' as const,
               };
             })()}
@@ -1177,7 +1305,7 @@ export function TutorialLiveCoachHud({
                 </div>
                 <button
                   type="button"
-                  onClick={() => popOut(onSkip)}
+                  onClick={() => popOut(onSkip, { force: true })}
                   className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9.5px] font-bold text-[#52525B] shrink-0 smooth-tap"
                 >
                   終了
@@ -1185,8 +1313,12 @@ export function TutorialLiveCoachHud({
               </div>
 
               <div className="min-h-[38px] flex items-center justify-between gap-2.5">
-                <div className="flex-1 min-w-0">
-                  <p className="whitespace-pre-line text-[12px] font-semibold leading-snug text-[#111111]">
+                <div className="flex-1 min-w-0 overflow-hidden">
+                  <p
+                    key={`beat:${step.id}:${displayedSubIdx}:${dialogueBeatIdx}`}
+                    onAnimationEnd={onBeatAnimationEnd}
+                    className={`whitespace-pre-line text-[12px] font-semibold leading-snug text-[#111111] ${beatExiting ? 'tutorial-beat-pop-out' : dialogueBeatIdx > 0 ? 'tutorial-beat-pop-in' : ''}`}
+                  >
                     {
                       !box && step.needsRecovery && displayedSubIdx === 0 && !hasMoreDialogueBeats
                         ? '対象画面を表示するには、下の「対象画面を開く」をタップしてください。'
@@ -1196,7 +1328,12 @@ export function TutorialLiveCoachHud({
                 {hasMoreDialogueBeats && (
                   <button
                     type="button"
-                    onClick={() => setDialogueBeatIdx((b) => b + 1)}
+                    onClick={() =>
+                      triggerBeatPop(
+                        () => setDialogueBeatIdx((b) => b + 1),
+                        `dlg:${step.id}:${displayedSubIdx}:${dialogueBeatIdx}`
+                      )
+                    }
                     className="px-3.5 py-1.5 rounded-xl bg-[#10B981] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap inline-flex items-center gap-1 tutorial-next-bounce"
                   >
                     <span>次へ ›</span>
@@ -1222,7 +1359,7 @@ export function TutorialLiveCoachHud({
                 ))}
               </div>
               {stepIdx > 0 && (
-                <button type="button" onClick={() => popOut(onPrev)} className="text-[10px] font-semibold text-[#52525B]">
+                <button type="button" onClick={() => popOut(onPrev, { force: true })} className="text-[10px] font-semibold text-[#52525B]">
                   ‹ 前のステップ
                 </button>
               )}
@@ -1249,10 +1386,10 @@ export function TutorialLiveCoachHud({
         {phase === 'explain_popup' && !peekScreen && (
           <div
             data-tutorial-hud="true"
-            className={`absolute inset-0 bg-[#111111]/35 flex items-center justify-center p-4 pt-[max(1rem,var(--sat))] pb-[max(1rem,var(--sab))] pointer-events-auto ${exiting ? 'tutorial-mask-leave' : 'tutorial-mask-reveal'}`}
+            className={`absolute inset-0 bg-[#111111]/35 flex items-center justify-center p-4 pt-[max(1rem,var(--sat))] pb-[max(1rem,var(--sab))] pointer-events-auto ${maskExiting ? 'tutorial-mask-leave' : 'tutorial-mask-reveal'}`}
           >
             <div
-              key={`popup:${step.id}:${popupSubIdx}`}
+              key={`popup:${step.id}`}
               onAnimationEnd={onAnimationEnd}
               className={`w-full max-w-[358px] rounded-[28px] bg-[#FFFFFF] border border-[#D4D4D8] shadow-[0_24px_60px_rgba(17,17,17,0.28)] p-5 space-y-3.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-popup-spring'}`}
             >
@@ -1267,43 +1404,49 @@ export function TutorialLiveCoachHud({
                 </div>
                 <button
                   type="button"
-                  onClick={() => popOut(onSkip)}
+                  onClick={() => popOut(onSkip, { force: true })}
                   className="px-2.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-semibold text-[#71717A] smooth-tap"
                 >
                   終了
                 </button>
               </div>
 
-              <div className="flex items-center gap-3">
-                <UserAvatar doodleIdx={mascotIdx} sizeClass="w-10 h-10 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-[#71717A]">{mascot.name} · 機能ガイド</div>
-                  <h3 className="text-[14px] font-bold text-[#111111] leading-snug">
-                    {activeSubPopup ? activeSubPopup.heading : step.title}
-                  </h3>
+              <div
+                key={`popbody:${step.id}:${popupSubIdx}:${explainBeatIdx}`}
+                onAnimationEnd={onBeatAnimationEnd}
+                className={`space-y-3.5 ${beatExiting ? 'tutorial-beat-pop-out' : popupSubIdx > 0 || explainBeatIdx > 0 ? 'tutorial-beat-pop-in' : ''}`}
+              >
+                <div className="flex items-center gap-3">
+                  <UserAvatar doodleIdx={mascotIdx} sizeClass="w-10 h-10 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] font-bold text-[#71717A]">{mascot.name} · 機能ガイド</div>
+                    <h3 className="text-[14px] font-bold text-[#111111] leading-snug">
+                      {activeSubPopup ? activeSubPopup.heading : step.title}
+                    </h3>
+                  </div>
                 </div>
-              </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] min-h-[60px] flex flex-col justify-center">
-                {activeSubPopup ? (
-                  <SequentialLineReveal
-                    revealKey={`subpop:${step.id}:${popupSubIdx}`}
-                    text={activeSubPopup.detail}
-                    className="text-[12px] text-[#27272A] leading-[1.65]"
-                  />
-                ) : (
-                  <SequentialLineReveal
-                    revealKey={`exp:${step.id}:${explainBeatIdx}`}
-                    text={activeExplainBeat}
-                    className="text-[12px] text-[#27272A] leading-[1.65]"
-                  />
-                )}
+                <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] min-h-[60px] flex flex-col justify-center">
+                  {activeSubPopup ? (
+                    <SequentialLineReveal
+                      revealKey={`subpop:${step.id}:${popupSubIdx}`}
+                      text={activeSubPopup.detail}
+                      className="text-[12px] text-[#27272A] leading-[1.65]"
+                    />
+                  ) : (
+                    <SequentialLineReveal
+                      revealKey={`exp:${step.id}:${explainBeatIdx}`}
+                      text={activeExplainBeat}
+                      className="text-[12px] text-[#27272A] leading-[1.65]"
+                    />
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-2 pt-0.5">
                 <button
                   type="button"
-                  onClick={() => popOut(() => setPeekScreen(true))}
+                  onClick={() => popOut(() => setPeekScreen(true), { force: true })}
                   className="px-3 py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] shrink-0 smooth-tap"
                 >
                   画面を見る
@@ -1311,7 +1454,12 @@ export function TutorialLiveCoachHud({
                 {hasMoreExplainBeats ? (
                   <button
                     type="button"
-                    onClick={() => setExplainBeatIdx((b) => b + 1)}
+                    onClick={() =>
+                      triggerBeatPop(
+                        () => setExplainBeatIdx((b) => b + 1),
+                        `exp:${step.id}:${explainBeatIdx}`
+                      )
+                    }
                     className="flex-1 py-2.5 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
                     次の説明 › ({explainBeatIdx + 1}/{explainBeats.length})
@@ -1319,7 +1467,12 @@ export function TutorialLiveCoachHud({
                 ) : hasMorePopups ? (
                   <button
                     type="button"
-                    onClick={() => popOut(() => setPopupSubIdx((p) => p + 1))}
+                    onClick={() =>
+                      triggerBeatPop(
+                        () => setPopupSubIdx((p) => p + 1),
+                        `sub:${step.id}:${popupSubIdx}`
+                      )
+                    }
                     className="flex-1 py-2.5 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
                     補足を確認 ({popupSubIdx + 1}/{totalPopupStages}) ›
@@ -1327,7 +1480,7 @@ export function TutorialLiveCoachHud({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => popOut(onCompleteStepAndNext)}
+                    onClick={() => popOut(onCompleteStepAndNext, { force: true })}
                     className="flex-1 py-2.5 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
                     {isLast ? finishButtonLabel : '次のステップへ進む ›'}
@@ -1391,33 +1544,36 @@ export function TutorialCompleteBanner({
   onClose,
 }: TutorialCompleteBannerProps) {
   const mascotIdx = customPhotoUrl ? 0 : doodleIdx;
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
-    const timer = setTimeout(onClose, 4500);
-    return () => clearTimeout(timer);
+    onCloseRef.current = onClose;
   }, [onClose]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => onCloseRef.current(), 4500);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
-    <ModalPortal>
-      <div className="absolute bottom-[max(76px,calc(68px+env(safe-area-inset-bottom,0px)))] inset-x-0 z-[75] flex justify-center px-3 pointer-events-none">
-        <div className="w-full max-w-[370px] pointer-events-auto px-3.5 py-2.5 rounded-2xl bg-[#FFFFFF] text-[#111111] shadow-[0_18px_46px_rgba(17,17,17,0.22)] border border-[#D4D4D8] flex items-center justify-between gap-2.5 anim-up">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <UserAvatar doodleIdx={mascotIdx} sizeClass="w-8 h-8 shrink-0" />
-            <div className="min-w-0">
-              <div className="text-[11.5px] font-bold text-[#111111] truncate">全{INTERACTIVE_TUTORIAL_STEPS.length}ステップ完了（お試し変更は初期化済）</div>
-              <div className="text-[10px] text-[#71717A] truncate">マイページからいつでも再確認できます</div>
-            </div>
+    <div className="absolute bottom-[max(76px,calc(68px+env(safe-area-inset-bottom,0px)))] inset-x-0 z-[75] flex justify-center px-3 pointer-events-none">
+      <div className="w-full max-w-[370px] pointer-events-auto px-3.5 py-2.5 rounded-2xl bg-[#FFFFFF] text-[#111111] shadow-[0_18px_46px_rgba(17,17,17,0.22)] border border-[#D4D4D8] flex items-center justify-between gap-2.5 anim-up">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <UserAvatar doodleIdx={mascotIdx} sizeClass="w-8 h-8 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[11.5px] font-bold text-[#111111] truncate">全{INTERACTIVE_TUTORIAL_STEPS.length}ステップ完了（お試し変更は初期化済）</div>
+            <div className="text-[10px] text-[#71717A] truncate">マイページからいつでも再確認できます</div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-6 h-6 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[10px] shrink-0"
-            aria-label="閉じる"
-          >
-            ✕
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-6 h-6 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[10px] shrink-0"
+          aria-label="閉じる"
+        >
+          ✕
+        </button>
       </div>
-    </ModalPortal>
+    </div>
   );
 }

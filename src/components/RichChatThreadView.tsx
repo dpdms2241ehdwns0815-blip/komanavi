@@ -92,7 +92,7 @@ const QUICK_STAMPS: Array<{ icon: AppIconName; insertText: string; label: string
   { icon: 'coffee', insertText: 'カフェ行こう！', label: 'カフェ' },
   { icon: 'book', insertText: '勉強中！', label: '勉強' },
   { icon: 'sparkles', insertText: 'お疲れさま！', label: '労い' },
-  { icon: 'flame', insertText: 'ファイト！', label: '応援' },
+  { icon: 'flame', insertText: '応援してるよ！', label: '応援' },
 ];
 const LEGACY_REACTION_ICON: Record<string, AppIconName> = {
   '❤️': 'heart',

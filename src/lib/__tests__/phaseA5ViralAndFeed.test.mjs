@@ -235,9 +235,11 @@ test('Amazon SES SNS Webhook validates TopicArn, suppresses Permanent Bounces & 
   assert.equal(complaint.suppressions[0].reason, 'complaint');
 });
 
-test('10-step Campus Onboarding (No Nested Scroll/Swipe), University Hometown Default, Chat Reply Cleanliness, BYOK Tutor & Phase A5 SQL invariants hold', () => {
+test('7-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), University Hometown Default, Chat Reply Cleanliness, BYOK Tutor & Phase A5 SQL invariants hold', () => {
   const wizard = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaOnboardingWizard.tsx'), 'utf8');
-  assert.ok(wizard.includes('const TOTAL_WIZARD_STEPS = 10;'));
+  assert.ok(wizard.includes('const TOTAL_WIZARD_STEPS = 7;'));
+  assert.equal(wizard.includes('KONOMI_CARD_CATALOG'), false, 'Konomi card step must be removed from onboarding');
+  assert.equal(wizard.includes('キャンパス Q&amp;A'), false, 'Q&A step must be removed from onboarding');
   assert.equal(wizard.includes('任意'), false, 'Onboarding must have zero optional (任意) fields');
   assert.equal(wizard.includes('ageScrollRef'), false, 'Age selector must be static grid with zero horizontal swipe');
   assert.equal(wizard.includes('overflow-y-auto') && wizard.includes('max-h-[86px]'), false, 'Hometown must not use nested inner scrollbox');
@@ -288,7 +290,7 @@ test('10-step Campus Onboarding (No Nested Scroll/Swipe), University Hometown De
   );
 
   const seedFile = fs.readFileSync(path.join(repoRoot, 'src/data/seed.ts'), 'utf8');
-  assert.ok(seedFile.includes('return { A: [], B: [], C: [] };'), 'Default timetable plans must start empty');
+  assert.ok(seedFile.includes('return allowDemo ? INITIAL_PLANS : { A: [], B: [], C: [] };'), 'Release default timetable plans must start empty');
 
   const ttChapter = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
   assert.equal(ttChapter.includes('空きコマ共有カード'), false, 'Empty slot share card must be removed');

@@ -155,6 +155,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       if (!containerRef.current) return;
       let disposed = false;
       let invalidateTimer: ReturnType<typeof setTimeout> | null = null;
+      let resizeObserver: ResizeObserver | null = null;
 
       const mountLeaflet = async () => {
         try {
@@ -273,9 +274,17 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           map.setView(startCenter, startZoom);
           invalidateTimer = setTimeout(() => {
             if (!disposed && leafletMapRef.current === map) {
-              map.invalidateSize();
+              map.invalidateSize({ animate: false });
             }
           }, 120);
+          if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+            resizeObserver = new ResizeObserver(() => {
+              if (!disposed && leafletMapRef.current === map) {
+                map.invalidateSize({ animate: false });
+              }
+            });
+            resizeObserver.observe(containerRef.current);
+          }
         } catch {
           // Guard against non-DOM / SSR environments
         }
@@ -286,6 +295,10 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       return () => {
         disposed = true;
         if (invalidateTimer) clearTimeout(invalidateTimer);
+        if (resizeObserver) {
+          resizeObserver.disconnect();
+          resizeObserver = null;
+        }
         circleLayerRef.current = null;
         pinsLayerRef.current = null;
         pickerLayerRef.current = null;

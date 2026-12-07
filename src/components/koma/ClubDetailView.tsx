@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import {
-  normalizeActivityScore,
+  formatLastConversationLabel,
   type CampusGroupRoom,
   type ClubBoardPost,
   type ClubMeetupSchedule,
@@ -200,7 +200,7 @@ export function ClubDetailView({
               ) : (
                 <UserAvatar
                   doodleIdx={hostAv.doodleIdx}
-                  customPhotoUrl={hostAv.photoUrl}
+                  customPhotoUrl={null}
                   sizeClass="w-11 h-11"
                 />
               )}
@@ -296,15 +296,15 @@ export function ClubDetailView({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-[13.5px] font-bold text-[#111111]">{room.hostName}</span>
-                <span className="font-num px-2 py-0.5 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111]">
-                  活性度 {normalizeActivityScore(room.hostTrustTemp)}
+                <span className="font-num px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[10.5px] font-bold text-[#52525B]">
+                  {formatLastConversationLabel(room)}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9.5px] font-bold">
                   マネージャー
                 </span>
               </div>
               <div className="text-[11px] text-[#71717A] mt-0.5">
-                常設グループ運営 · メンバー相談窓口
+                グループ運営 · メンバー相談窓口
               </div>
             </div>
           </div>

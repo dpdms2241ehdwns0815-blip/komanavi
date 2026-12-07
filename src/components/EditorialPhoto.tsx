@@ -3,6 +3,8 @@
 import React from 'react';
 import Image from 'next/image';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
+import { UserAvatar } from '@/components/UserAvatar';
+import { resolveKomaMemberAvatar } from '@/components/koma/komaShared';
 import type { KomaPhotoItem } from '@/types/komanavi';
 
 interface EditorialPhotoProps {
@@ -98,13 +100,17 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
 }
 
 /**
- * Circular representative avatar rendered from a KomaTomo profile's 1st photo.
+ * Circular representative avatar rendered from a KomaTomo profile's photo or character avatar.
  */
 export function KomaPhotoAvatar({
   photo,
+  doodleIdx,
+  name,
   sizeClass = 'w-9 h-9',
 }: {
   photo?: KomaPhotoItem;
+  doodleIdx?: number;
+  name?: string;
   sizeClass?: string;
 }) {
   const style = SCENE_STYLES[photo?.scene ?? 'campus_coffee'] ?? SCENE_STYLES.campus_coffee;
@@ -114,13 +120,19 @@ export function KomaPhotoAvatar({
       <div className={`${sizeClass} relative rounded-full overflow-hidden border border-line-subtle shrink-0 bg-surface-card komanavi-white-surface-dark`}>
         <Image
           src={photo.customUrl}
-          alt="プロフィール写真"
+          alt={name ? `${name}のプロフィール写真` : 'プロフィール写真'}
           fill
           sizes="48px"
           className="object-cover select-none"
         />
       </div>
     );
+  }
+
+  if (typeof doodleIdx === 'number' || name) {
+    const resolvedDoodleIdx =
+      typeof doodleIdx === 'number' ? doodleIdx : resolveKomaMemberAvatar(name ?? '', '', 0).doodleIdx;
+    return <UserAvatar doodleIdx={resolvedDoodleIdx} sizeClass={sizeClass} />;
   }
 
   return (

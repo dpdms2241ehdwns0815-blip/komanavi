@@ -293,20 +293,151 @@ export function buildDefaultCampusFeedPosts(universityName: string): CampusFeedP
       createdAt: '5時間前',
       comments: [],
     },
+    {
+      id: `feed_career_${u}`,
+      universityName: u,
+      authorId: 'peer_daiki',
+      authorName: 'だいき',
+      authorFaculty: '政策科学部',
+      authorYear: '3回生',
+      authorDoodleIdx: 15,
+      authorBio: '28卒就活とゼミ調査並行中。ES添削や模擬GDの練習仲間を増やしたいです！',
+      authorLifeStyle: 'キャリアセンター・図書館派',
+      authorTemp: 37.9,
+      category: '就活・資格',
+      caption:
+        '冬インターンのES提出前にキャリアセンターで添削してもらったら、ガクチカの結論の書き方が一気にスッキリしました！28卒で模擬GD練習したい人いませんか？',
+      photoScene: 'library_desk',
+      spotLabel: 'キャリアセンター前ラウンジ',
+      linkedGroupId: 'cg_career_es',
+      linkedGroupTitle: '27卒・28卒 ES添削＆インターン情報モイム',
+      tags: ['就活・インターン', 'ES添削', '28卒'],
+      createdAt: '6時間前',
+      comments: [
+        {
+          id: 'fc_2',
+          authorName: 'あおい',
+          authorMeta: '国関3回生',
+          text: '金曜夕方の模擬GD練習、参加したいです！',
+          time: '4時間前',
+        },
+      ],
+    },
+    {
+      id: `feed_lunch_${u}`,
+      universityName: u,
+      authorId: 'peer_sakura',
+      authorName: 'さくら',
+      authorFaculty: '産業社会学部',
+      authorYear: '1回生',
+      authorDoodleIdx: 22,
+      authorBio: '1回生です！京都の純喫茶めぐりと空きコマカフェが好きです。',
+      authorLifeStyle: '学食・カフェでのんびり派',
+      authorTemp: 37.5,
+      category: 'カフェ・学食',
+      caption:
+        '生協カフェの抹茶ラテとベーグルで2限後のエネルギー補給🍵 1回生でも入りやすいカフェ巡りグループ作れたらいいなと思ってます！',
+      photoScene: 'campus_coffee',
+      spotLabel: '生協カフェテラス',
+      linkedGroupId: 'cg_lunch_cafe',
+      linkedGroupTitle: '昼休み学食＆キャンパス周辺カフェ開拓隊',
+      tags: ['抹茶ラテ', '1回生', '生協カフェ'],
+      createdAt: '7時間前',
+      comments: [],
+    },
+    {
+      id: `feed_exam_${u}`,
+      universityName: u,
+      authorId: 'peer_souta',
+      authorName: 'そうた',
+      authorFaculty: '映像学部',
+      authorYear: '2回生',
+      authorDoodleIdx: 29,
+      authorBio: '映画・音楽・絵コンテ制作。水曜3限空きコマです！',
+      authorLifeStyle: '空きコマ雑談・作業派',
+      authorTemp: 38.1,
+      category: '勉強・ゼミ',
+      caption:
+        '水曜3限の空きコマ、図書館のグループ学習室で動画編集とレポート同時進行中🎬 同じ時間に空きコマある人おつかれさまです！',
+      photoScene: 'studio_camera',
+      spotLabel: `${u} 映像スタジオ棟`,
+      tags: ['水曜3限', '映像課題', '空きコマ'],
+      createdAt: '昨日',
+      comments: [
+        {
+          id: 'fc_3',
+          authorName: 'ひなた',
+          authorMeta: '経済2回生',
+          text: '水曜3限こっちも空きコマです！課題お互いがんばりましょ〜',
+          time: '昨日',
+        },
+      ],
+    },
+    {
+      id: `feed_run_${u}`,
+      universityName: u,
+      authorId: 'peer_kenta',
+      authorName: 'けんた',
+      authorFaculty: '経済学部',
+      authorYear: '2回生',
+      authorDoodleIdx: 27,
+      authorBio: 'マクロ経済と夕方ランニング。空きコマに図書館います。',
+      authorLifeStyle: '夕方スポーツ・運動派',
+      authorTemp: 37.7,
+      category: '日常・スナップ',
+      caption:
+        '5限終わりに鴨川沿いを5kmランニングしてきた！涼しくて気持ちよかった〜。テスト前のリフレッシュに最高です🏃',
+      photoScene: 'sunset_walk',
+      spotLabel: '鴨川・出町柳周辺',
+      linkedGroupId: 'cg_run_sports',
+      linkedGroupTitle: '放課後ゆるラン＆体育館バドミントン部',
+      tags: ['ランニング', '放課後リフレッシュ', '運動'],
+      createdAt: '昨日',
+      comments: [],
+    },
   ];
 }
 
 const FEED_STORAGE_PREFIX = 'komanavi_campus_feed_v3_';
 const ICEBREAKER_STORAGE_PREFIX = 'komanavi_icebreakers_v1_';
+const DEMO_FEED_ID_PREFIXES = [
+  'feed_snap_',
+  'feed_study_',
+  'feed_sky_',
+  'feed_circle_',
+  'feed_career_',
+  'feed_lunch_',
+  'feed_exam_',
+  'feed_run_',
+];
 
-export function loadCampusFeedPosts(universityName: string): CampusFeedPost[] {
-  const defaults = buildDefaultCampusFeedPosts(universityName);
+export function isDemoFeedEnabled(): boolean {
+  return (
+    process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true' ||
+    (process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED !== 'false')
+  );
+}
+
+export function isDemoCampusFeedPostId(id: string): boolean {
+  return DEMO_FEED_ID_PREFIXES.some((prefix) => id.startsWith(prefix));
+}
+
+export function loadCampusFeedPosts(
+  universityName: string,
+  allowDemo: boolean = isDemoFeedEnabled()
+): CampusFeedPost[] {
+  const defaults = allowDemo ? buildDefaultCampusFeedPosts(universityName) : [];
   if (typeof window === 'undefined') return defaults;
   try {
     const raw = window.localStorage.getItem(`${FEED_STORAGE_PREFIX}${universityName}`);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed as CampusFeedPost[];
+    if (Array.isArray(parsed)) {
+      const list = (parsed as CampusFeedPost[]).filter((p) =>
+        allowDemo ? true : !isDemoCampusFeedPostId(p.id)
+      );
+      if (list.length > 0) return list;
+    }
   } catch {
     // ignore
   }

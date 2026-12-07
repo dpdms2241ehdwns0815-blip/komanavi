@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DOODLE_LIST, getGradeLabelsForUni } from '@/data/constants';
+import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { ONBOARDING_FEATURED_UNIVERSITIES, getOnboardingUniversities, getSupportedUniversity } from '@/data/universities';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import type { LegalDocTab } from '@/data/legalDocuments';
@@ -343,10 +344,13 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   const handleAutofillDemo = () => {
-    props.onChangeEmail(`student${universityDomain}`);
+    props.onChangeEmail(`qa.student${universityDomain}`);
     setOtpSent(true);
     setOtp('202704');
-    setOtpDeliveryHint('');
+    setOtpVerified(true);
+    setOtpError(null);
+    setOtpDeliveryHint('QAモック検証モードで認証をスキップしました。「次へ」で進めます');
+    props.onToast('QA検証モード: メール認証をスキップしました');
   };
 
   const getPermGranted = (k: OsPermissionKey): boolean => {
@@ -592,6 +596,20 @@ export function OnboardingView(props: OnboardingViewProps) {
                   className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0 smooth-tap"
                 >
                   マスターキーで認証 ›
+                </button>
+              </div>
+            )}
+            {IS_DEMO_SEED_ENABLED && !otpVerified && (
+              <div className="mt-2 p-2.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-between gap-2 anim-fade">
+                <span className="text-[10.5px] font-bold text-[#065F46]">
+                  QA検証ビルド · メール認証をスキップ可
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAutofillDemo}
+                  className="px-2.5 py-1 rounded-full bg-[#059669] text-[#FFFFFF] text-[10px] font-bold shrink-0 smooth-tap"
+                >
+                  QA即認証 ›
                 </button>
               </div>
             )}

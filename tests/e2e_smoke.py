@@ -37,7 +37,10 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
                 self.path = "/admin.html"
             elif (OUT_DIR / "admin" / "index.html").exists():
                 self.path = "/admin/index.html"
-        super().do_GET()
+        try:
+            super().do_GET()
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            pass
 
 
 def start_static_server(directory: Path) -> tuple[http.server.ThreadingHTTPServer, int]:
@@ -75,10 +78,9 @@ def run_e2e() -> None:
 
             # 2) /admin security gate: no master email leak & no localStorage bypass
             page.goto(f"{base_url}/admin", wait_until="domcontentloaded", timeout=30_000)
-            page.wait_for_timeout(800)
+            page.get_by_text("運営マスター専用ログイン").wait_for(state="visible", timeout=15_000)
             admin_html = page.content()
             assert "wootama0@protonmail.ch" not in admin_html, "Master email leaked in /admin DOM!"
-            assert "運営マスター専用ログイン" in admin_html, "Admin login gate not rendered!"
 
             # Attempt localStorage bypass and reload
             page.evaluate(
@@ -90,9 +92,8 @@ def run_e2e() -> None:
                 }"""
             )
             page.reload(wait_until="domcontentloaded", timeout=30_000)
-            page.wait_for_timeout(800)
+            page.get_by_text("運営マスター専用ログイン").wait_for(state="visible", timeout=15_000)
             reloaded_text = page.inner_text("body")
-            assert "運営マスター専用ログイン" in reloaded_text, "localStorage bypass opened /admin!"
             assert "KomaNavi 運営マスターコンソール" not in reloaded_text, "Admin dashboard unlocked via localStorage!"
             print("[E2E PASS 2/3] /admin blocks localStorage bypass and hides master email")
 

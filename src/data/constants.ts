@@ -1,5 +1,5 @@
 import { UNIVERSITY_BY_NAME, UNIVERSITIES } from '@/data/universities';
-import type { CourseCategory, DoodleAsset, GpaScaleId, GradeLabel, RankTier } from '@/types/komanavi';
+import type { CourseCategory, DoodleAsset, GpaScaleId, GradeLabel, PostComment, PostItem, RankTier } from '@/types/komanavi';
 
 export const FONT_PRESETS = [
   {
@@ -420,6 +420,74 @@ export function formatCommunityRankLabel(exp: number, uniName = '立命館大学
 export function computeHotScore(likes: number, commentCount: number, createdMinutesAgo = 60): number {
   const hours = Math.max(0.5, createdMinutesAgo / 60);
   return (likes * 2 + commentCount * 3) / Math.pow(hours + 0.5, 1.25);
+}
+
+export interface PopularCommentThreshold {
+  minNetVotes: number;
+  minUpvotes: number;
+  minApprovalRatio: number;
+  minThreadComments: number;
+  effectiveViews: number;
+}
+
+/**
+ * Computes an adaptive threshold for Popular Comments linked to thread views,
+ * comment volume, and post likes so low-engagement / 1-vote replies never qualify easily.
+ */
+export function getPopularCommentThreshold(
+  post: Pick<PostItem, 'likes' | 'views' | 'comments'>
+): PopularCommentThreshold {
+  const totalComments = post.comments.length;
+  const effectiveViews = Math.max(post.views ?? 0, post.likes * 10 + totalComments * 14);
+  const viewTier = Math.floor(effectiveViews / 55);
+  const commentTier = Math.floor(totalComments / 4);
+  const minNetVotes = Math.max(3, Math.min(25, Math.max(viewTier, commentTier)));
+  const minUpvotes = Math.max(3, Math.ceil(minNetVotes * 1.1));
+  return {
+    minNetVotes,
+    minUpvotes,
+    minApprovalRatio: 0.65,
+    minThreadComments: 3,
+    effectiveViews,
+  };
+}
+
+/**
+ * Selects up to 4 truly stand-out Popular Comments based on thread scale & vote quality.
+ */
+export function selectPopularComments(
+  post: Pick<PostItem, 'likes' | 'views' | 'comments'>,
+  maxCount = 4
+): PostComment[] {
+  const comments = post.comments ?? [];
+  if (comments.length === 0) return [];
+  const threshold = getPopularCommentThreshold(post);
+
+  const scored = comments
+    .map((c, idx) => {
+      const up = c.upvotes ?? 0;
+      const down = c.downvotes ?? 0;
+      const net = up - down;
+      const ratio = up / Math.max(1, up + down);
+      const lengthBonus = Math.min(1.5, (c.text ?? '').trim().length / 80);
+      const score = net * 2 + up * 0.6 - down * 1.2 + lengthBonus;
+      const qualifies =
+        (comments.length >= threshold.minThreadComments || net >= 5) &&
+        net >= threshold.minNetVotes &&
+        up >= threshold.minUpvotes &&
+        ratio >= threshold.minApprovalRatio;
+      return { comment: c, idx, net, up, score, qualifies };
+    })
+    .filter((entry) => entry.qualifies);
+
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.net - a.net ||
+      b.up - a.up ||
+      a.idx - b.idx
+  );
+  return scored.slice(0, maxCount).map((s) => s.comment);
 }
 
 /**

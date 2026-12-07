@@ -1,5 +1,6 @@
 import { RITSUMEI_CAMPUSES } from '@/data/universities';
 import type {
+  AppNotificationItem,
   BoardDirectoryItem,
   CampusCrowdSpot,
   CampusMapData,
@@ -254,7 +255,134 @@ export const INITIAL_POSTS: PostItem[] = [
     reportedByMe: false,
     blinded: false,
     hidden: false,
+    comments: [
+      { id: 'c10', author: '匿名1', authorRankBadge: 'Lv.7 2回生', anonNum: 1, text: '優しい！落とし主に届きますように🙏', time: '11分前', upvotes: 5, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p11',
+    board: '法学部・院試',
+    author: '匿名',
+    authorRankBadge: 'Lv.13 助教',
+    anon: true,
+    time: '1時間前',
+    createdMinutesAgo: 62,
+    title: '行政法の判例整理、どの演習書が一番回しやすいですか？',
+    body: '法学部3回生です。定期試験と公務員対策を兼ねて1冊仕上げたいのですが、おすすめあれば教えてください。',
+    likes: 31,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c11a', author: '匿名1', authorRankBadge: 'Lv.11 院生', anonNum: 1, text: '基礎固めなら『行政法ガール』→演習は『事例研究行政法』が鉄板です！', time: '44分前', upvotes: 8, downvotes: 0 },
+      { id: 'c11b', author: '主', authorRankBadge: 'Lv.13 助教', isOp: true, text: 'ありがとうございます！生協で中身見てみます！', time: '29分前', upvotes: 2, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p12',
+    board: 'カフェ巡り部',
+    author: '匿名',
+    authorRankBadge: 'Lv.8 3回生',
+    anon: true,
+    time: '27分前',
+    createdMinutesAgo: 27,
+    title: '衣笠・北野エリアでWi-Fi＆コンセントありの作業カフェまとめたい',
+    body: '空きコマ90分でパソコン作業できる穴場カフェあったらぜひコメントで教えてください☕',
+    likes: 44,
+    liked: true,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c12a', author: '匿名1', authorRankBadge: 'Lv.9 4回生', anonNum: 1, text: '西大路沿いのロースタリー2階、静かで電源もあって最高です', time: '19分前', upvotes: 6, downvotes: 0 },
+      { id: 'c12b', author: '匿名2', authorRankBadge: 'Lv.7 2回生', anonNum: 2, text: '生協カフェの奥テーブルも朝〜2限は穴場ですよ〜', time: '9分前', upvotes: 4, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p13',
+    board: '何でも板',
+    author: '匿名',
+    authorRankBadge: 'Lv.7 2回生',
+    anon: true,
+    time: '8分前',
+    createdMinutesAgo: 8,
+    title: '今日の第一食堂の日替わり定食、当たりすぎない？',
+    body: '唐揚げタルタル＋小鉢2つでワンコイン以下はコスパ最強すぎる。12:15前は少し並んでたけど回転早かったです！',
+    likes: 35,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c13a', author: '匿名1', authorRankBadge: 'Lv.6 新入生', anonNum: 1, text: '3限前に急いで行ってきます🔥', time: '4分前', upvotes: 3, downvotes: 0 },
+      { id: 'c13b', author: '匿名2', authorRankBadge: 'Lv.9 4回生', anonNum: 2, text: '12:25過ぎると日替わり売り切れやすいので、12:05着だと揚げたてで一番確実ですよ！小鉢はひじきか冷奴がおすすめ。', time: '6分前', upvotes: 14, downvotes: 1 },
+      { id: 'c13c', author: '匿名3', authorRankBadge: 'Lv.7 2回生', anonNum: 3, text: 'ミニうどんと合わせると午後も眠くならずちょうど良かったです！', time: '2分前', upvotes: 2, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p14',
+    board: '履修・過去問',
+    author: '匿名',
+    authorRankBadge: 'Lv.10 留年',
+    anon: true,
+    time: '3時間前',
+    createdMinutesAgo: 195,
+    title: 'データサイエンス入門（鈴木先生）のCBT対策まとめ',
+    body: '毎週のオンデマンド小テストから約7割そのまま出題されます。標準偏差と相関係数の計算だけ電卓なしでできるようにしておくと安心。',
+    likes: 88,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c14a', author: '匿名1', authorRankBadge: 'Lv.7 2回生', anonNum: 1, text: '保存しました！神情報ありがとうございます', time: '2時間前', upvotes: 9, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p15',
+    board: 'フリマ・譲ります',
+    author: '匿名',
+    authorRankBadge: 'Lv.9 4回生',
+    anon: true,
+    time: '1時間前',
+    createdMinutesAgo: 75,
+    title: 'TOEIC公式問題集10・音声DL未使用・1,500円で譲ります',
+    body: 'カバーに少しスレありますが中身は書き込みなしです。生協前か図書館1Fで手渡しできます！',
+    likes: 21,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    fleaStatus: '募集中',
+    fleaSpot: '図書館前',
     comments: [],
+  },
+  {
+    id: 'p16',
+    board: 'サークル・部活',
+    author: '匿名',
+    authorRankBadge: 'Lv.8 3回生',
+    anon: true,
+    time: '2時間前',
+    createdMinutesAgo: 135,
+    title: 'ボドゲ＆マーダーミステリー同好会、今週金曜17時から体験会やります！',
+    body: '1〜4回生・1人参加大歓迎です。カタン・コードネーム・軽めマダミスやる予定なので気軽にどうぞ🎲',
+    likes: 28,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c16a', author: '匿名1', authorRankBadge: 'Lv.6 新入生', anonNum: 1, text: '初心者でも大丈夫ですか？1人で行ってみたいです！', time: '1時間前', upvotes: 3, downvotes: 0 },
+      { id: 'c16b', author: '主', authorRankBadge: 'Lv.8 3回生', isOp: true, text: 'もちろん大歓迎です！ルール説明からやるのでぜひ来てください〜', time: '48分前', upvotes: 4, downvotes: 0 },
+    ],
   },
 ];
 
@@ -347,6 +475,9 @@ export const INITIAL_FRIEND_NOTES: FriendNote[] = [
   { id: 'fn2', threadId: 'dm2', name: 'けんじ', doodleIdx: 27, text: '憲法Ⅰレジュメ募集中', remaining: 31, unread: true, friendsOnly: true },
   { id: 'fn3', threadId: 'dm4', name: 'みんそ', doodleIdx: 30, text: 'コーヒー飲みながら課題中', remaining: 49, unread: false, friendsOnly: true },
   { id: 'fn4', threadId: 'dm3', name: 'りょう', doodleIdx: 34, text: '5限終わり駅向かう人', remaining: 4, unread: false, friendsOnly: true },
+  { id: 'fn5', threadId: 'dm6', name: 'ゆい', doodleIdx: 23, text: '図書館2F窓側でレポート中', remaining: 24, unread: true, friendsOnly: true },
+  { id: 'fn6', threadId: 'dm7', name: 'たくみ', doodleIdx: 14, text: 'データサイエンス誰か教えて', remaining: 18, unread: false, friendsOnly: true },
+  { id: 'fn7', threadId: 'dm8', name: 'ボドゲ部', doodleIdx: 12, text: '金曜17時〜体験会メンバー募集中', remaining: 52, unread: true, friendsOnly: false },
 ];
 
 export const INITIAL_DM_THREADS: DmThread[] = [
@@ -378,6 +509,26 @@ export const INITIAL_DM_THREADS: DmThread[] = [
     ],
   },
   {
+    id: 'dm6', category: '友だち', name: 'ゆい', sub: '法学部 3回生', doodleIdx: 23, unread: true, time: '28分前',
+    messages: [
+      { from: 'them', text: '民法総則の六法、2026年版もう買った？', time: '11:48' },
+      { from: 'them', text: 'もし図書館いるならあとで10分だけ情報交換しよ〜', time: '11:50' },
+    ],
+  },
+  {
+    id: 'dm7', category: '友だち', name: 'たくみ', sub: '情報理工学部 2回生', doodleIdx: 14, unread: false, time: '3時間前',
+    messages: [
+      { from: 'me', text: 'データサイエンスの第3回小テストもう解いた？', time: '09:20' },
+      { from: 'them', text: 'さっき終わった！最後の標準偏差の問題だけ引っかけあったよ', time: '09:34' },
+    ],
+  },
+  {
+    id: 'dm8', category: 'サークル', name: 'ボドゲ＆推理同好会', sub: '学内サークル · 26名', doodleIdx: 12, unread: true, time: '42分前', officialTier: 'club_certified', officialRole: '学内サークル',
+    messages: [
+      { from: 'them', text: '今週金曜17時から学生会館204で体験会やります！参加できそうな人スタンプください🎲', time: '11:36' },
+    ],
+  },
+  {
     id: 'dm5', category: '公式・通知', name: '学事・休講お知らせ', sub: '公開シラバス・学事情報のまとめ', doodleIdx: 9, unread: false, time: '昨日', officialTier: 'unverified_summary', officialRole: '学事情報まとめ',
     messages: [
       { from: 'them', text: '春学期の履修登録確認・修正期間が始まっています。詳細は大学ポータルをご確認ください。', time: '昨日' },
@@ -389,11 +540,14 @@ export const INITIAL_DM_THREADS: DmThread[] = [
 const kinugasaDef = RITSUMEI_CAMPUSES[0];
 const bkcDef = RITSUMEI_CAMPUSES[1];
 const oicDef = RITSUMEI_CAMPUSES[2];
+const suzakuDef = RITSUMEI_CAMPUSES[3];
 
 export const INITIAL_CAMPUS_DATA: Record<CampusName, CampusMapData> = {
   '衣笠': {
     campusCode: kinugasaDef.code,
     station: kinugasaDef.station,
+    nearbyStations: kinugasaDef.nearbyStations,
+    railLines: kinugasaDef.railLines,
     roadMain: kinugasaDef.roadMain,
     roadSub: kinugasaDef.roadSub,
     riverName: kinugasaDef.riverName,
@@ -404,11 +558,15 @@ export const INITIAL_CAMPUS_DATA: Record<CampusName, CampusMapData> = {
       { id: 'mp1', threadId: 'dm1', name: 'はるか', sub: '法学部 3回生', doodleIdx: 26, lat: 35.0332, lng: 135.7232, zoneLabel: 'キャンパス外周 500m圏内' },
       { id: 'mp2', threadId: 'dm2', name: 'けんじ', sub: '経営学部 3回生', doodleIdx: 27, lat: 35.0308, lng: 135.7279, zoneLabel: 'キャンパス外周 500m圏内' },
       { id: 'mp3', threadId: 'dm4', name: 'みんそ', sub: '国際関係 2回生', doodleIdx: 30, lat: 35.0289, lng: 135.7219, zoneLabel: 'キャンパス外周 500m圏内' },
+      { id: 'mp4', threadId: 'dm6', name: 'ゆい', sub: '法学部 3回生', doodleIdx: 23, lat: 35.0319, lng: 135.7251, zoneLabel: 'キャンパス外周 500m圏内' },
+      { id: 'mp5', threadId: 'dm7', name: 'たくみ', sub: '情報理工 2回生', doodleIdx: 14, lat: 35.0297, lng: 135.7263, zoneLabel: 'キャンパス外周 500m圏内' },
     ],
   },
   'BKC': {
     campusCode: bkcDef.code,
     station: bkcDef.station,
+    nearbyStations: bkcDef.nearbyStations,
+    railLines: bkcDef.railLines,
     roadMain: bkcDef.roadMain,
     roadSub: bkcDef.roadSub,
     riverName: bkcDef.riverName,
@@ -417,11 +575,14 @@ export const INITIAL_CAMPUS_DATA: Record<CampusName, CampusMapData> = {
     pins: [
       { id: 'mp_bkc1', threadId: 'dm2', name: 'けんじ', sub: '情報理工 3回生', doodleIdx: 27, lat: 34.9834, lng: 135.9652, zoneLabel: 'キャンパス外周 500m圏内' },
       { id: 'mp_bkc2', threadId: 'dm4', name: 'みんそ', sub: '経済学部 2回生', doodleIdx: 30, lat: 34.9801, lng: 135.9608, zoneLabel: 'キャンパス外周 500m圏内' },
+      { id: 'mp_bkc3', threadId: 'dm7', name: 'たくみ', sub: '情報理工 2回生', doodleIdx: 14, lat: 34.9821, lng: 135.9628, zoneLabel: 'キャンパス外周 500m圏内' },
     ],
   },
   'OIC': {
     campusCode: oicDef.code,
     station: oicDef.station,
+    nearbyStations: oicDef.nearbyStations,
+    railLines: oicDef.railLines,
     roadMain: oicDef.roadMain,
     roadSub: oicDef.roadSub,
     riverName: oicDef.riverName,
@@ -430,8 +591,27 @@ export const INITIAL_CAMPUS_DATA: Record<CampusName, CampusMapData> = {
     pins: [
       { id: 'mp_oic1', threadId: 'dm1', name: 'はるか', sub: '経営学部 3回生', doodleIdx: 26, lat: 34.8112, lng: 135.5625, zoneLabel: 'キャンパス外周 500m圏内' },
       { id: 'mp_oic2', threadId: 'dm4', name: 'みんそ', sub: '映像学部 2回生', doodleIdx: 30, lat: 34.8087, lng: 135.5594, zoneLabel: 'キャンパス外周 500m圏内' },
+      { id: 'mp_oic3', threadId: 'dm6', name: 'ゆい', sub: '政策科学 3回生', doodleIdx: 23, lat: 34.8099, lng: 135.5612, zoneLabel: 'キャンパス外周 500m圏内' },
     ],
   },
+  ...(suzakuDef
+    ? {
+        '朱雀': {
+          campusCode: suzakuDef.code,
+          station: suzakuDef.station,
+          nearbyStations: suzakuDef.nearbyStations,
+          railLines: suzakuDef.railLines,
+          roadMain: suzakuDef.roadMain,
+          roadSub: suzakuDef.roadSub,
+          riverName: suzakuDef.riverName,
+          center: suzakuDef.center,
+          boundary: suzakuDef.boundary,
+          pins: [
+            { id: 'mp_szk1', threadId: 'dm6', name: 'ゆい', sub: '法科大学院', doodleIdx: 23, lat: suzakuDef.center[0] + 0.0008, lng: suzakuDef.center[1] - 0.0009, zoneLabel: 'キャンパス外周 500m圏内' },
+          ],
+        },
+      }
+    : {}),
 };
 
 export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
@@ -653,6 +833,183 @@ export const INITIAL_KOMA_PROFILES: KomaProfile[] = [
       { q: 'キャンパスでよくいる場所', a: '明学館あたりか芝生ベンチにいます。' },
     ],
   },
+  {
+    id: 'kt6',
+    name: 'たいち',
+    ageOrYear: '19歳 · 2回生',
+    sub: '経営学部 · 2回生',
+    gender: '男性',
+    faculty: '経営学部',
+    yearNum: 2,
+    showGender: true,
+    showFaculty: true,
+    showGrade: true,
+    purposeBadge: '趣味・サークル仲間',
+    doodleIdx: 4,
+    liked: false,
+    receivedLike: 'normal',
+    receivedMessage: '金曜放課後のアコースティック練習会、見学だけでもぜひ！',
+    superLikedAt: '残り14時間',
+    matched: false,
+    idVerified: true,
+    commonCourses: ['日本経済史'],
+    promotedToMap: false,
+    footprintAt: '19分前',
+    createdOrder: 6,
+    freeMatch: ['金曜 4限', '水曜 3限'],
+    konomiCards: ['インディーズ・邦ロック', 'カフェ巡り・珈琲', '筋トレ・スポーツ観戦'],
+    specs: {
+      height: '173cm',
+      birthplace: '京都府',
+      bloodType: 'O型',
+      mbti: 'ESFP',
+      alcohol: 'ときどき飲む',
+      smoking: '吸わない',
+      holiday: '土日休み',
+      replyPace: '即レス派',
+      meetPref: 'まずは学食かカフェでお話ししたい',
+      bio: '経営2回生、軽音とゆるランやってます！授業の相談でもお昼でも気軽に声かけてください〜',
+    },
+    photos: [
+      { scene: 'campus_coffee', caption: '学生会館B1スタジオ' },
+      { scene: 'matcha_film', caption: '練習前のアイスコーヒー' },
+    ],
+    qa: [
+      { q: '最近ハマっていること', a: 'アコギの弾き語りと鴨川ラン。' },
+    ],
+  },
+  {
+    id: 'kt7',
+    name: 'みお',
+    ageOrYear: '20歳 · 3回生',
+    sub: '国際関係学部 · 3回生',
+    gender: '女性',
+    faculty: '国際関係学部',
+    yearNum: 3,
+    showGender: true,
+    showFaculty: true,
+    showGrade: true,
+    purposeBadge: '空きコマ雑談',
+    doodleIdx: 18,
+    liked: true,
+    likeMessage: '英語ディベートの話聞いてみたいです！',
+    receivedLike: 'normal',
+    matched: true,
+    idVerified: true,
+    isTodayPick: true,
+    commonCourses: ['Academic English'],
+    promotedToMap: false,
+    footprintAt: '9分前',
+    createdOrder: 7,
+    freeMatch: ['月曜 3限', '木曜 3限'],
+    konomiCards: ['海外旅行・留学志向', 'カフェ巡り・珈琲', '読書・ビジネス・法学'],
+    specs: {
+      height: '163cm',
+      birthplace: '神奈川県',
+      bloodType: 'A型',
+      mbti: 'ENTJ',
+      alcohol: 'ときどき飲む',
+      smoking: '吸わない',
+      holiday: '土日休み',
+      replyPace: '早めに返信する派',
+      meetPref: '空きコマにカフェで雑談したい',
+      bio: '国関3回生です！TOEICや交換留学の準備、28卒の就活情報など話せる仲間を探しています。',
+    },
+    photos: [
+      { scene: 'evening_sky', caption: '5限後の時計台' },
+      { scene: 'library_desk', caption: 'IELTS対策ノート' },
+    ],
+    qa: [
+      { q: '空きコマの過ごし方', a: 'ラウンジで英字ニュース読んだりカフェ行ったりしてます。' },
+    ],
+  },
+  {
+    id: 'kt8',
+    name: 'だいき',
+    ageOrYear: '21歳 · 3回生',
+    sub: '政策科学部 · 3回生',
+    gender: '男性',
+    faculty: '政策科学部',
+    yearNum: 3,
+    showGender: true,
+    showFaculty: true,
+    showGrade: true,
+    purposeBadge: 'ゼミ・研究仲間',
+    doodleIdx: 15,
+    liked: false,
+    receivedLike: 'super',
+    receivedMessage: '28卒向けのES添削・GD練習会メンバー探してます！興味あればぜひ',
+    superLikedAt: '残り18時間',
+    matched: false,
+    idVerified: true,
+    commonCourses: ['データサイエンス入門'],
+    promotedToMap: false,
+    footprintAt: '45分前',
+    createdOrder: 8,
+    freeMatch: ['火曜 4限', '木曜 2限'],
+    konomiCards: ['読書・ビジネス・法学', 'ゲーム・ボドゲ', 'ラーメン・学食開拓'],
+    specs: {
+      height: '177cm',
+      birthplace: '滋賀県',
+      bloodType: 'B型',
+      mbti: 'ENTP',
+      alcohol: '飲む',
+      smoking: '吸わない',
+      holiday: '土日休み',
+      replyPace: '1日に数回しっかり',
+      meetPref: '図書館かキャリアセンター周辺で相談',
+      bio: '28卒就活とゼミのまちづくり調査並行中！ES見せ合いやボドゲ会できる人歓迎です。',
+    },
+    photos: [
+      { scene: 'library_desk', caption: 'ゼミ発表資料作成中' },
+      { scene: 'kyoto_walk', caption: 'フィールドワーク帰り' },
+    ],
+    qa: [
+      { q: '一緒にやってみたいこと', a: '模擬GDやケース面接の練習仲間を増やしたいです。' },
+    ],
+  },
+  {
+    id: 'kt9',
+    name: 'さくら',
+    ageOrYear: '18歳 · 1回生',
+    sub: '産業社会学部 · 1回生',
+    gender: '女性',
+    faculty: '産業社会学部',
+    yearNum: 1,
+    showGender: true,
+    showFaculty: true,
+    showGrade: true,
+    purposeBadge: 'ごはん・カフェ仲間',
+    doodleIdx: 22,
+    liked: false,
+    matched: false,
+    idVerified: false,
+    commonCourses: ['基礎演習ゼミ'],
+    promotedToMap: false,
+    footprintAt: '32分前',
+    createdOrder: 9,
+    freeMatch: ['月曜 4限', '水曜 2限'],
+    konomiCards: ['スイーツ・抹茶・純喫茶', '写真・フィルムカメラ', '映画・深夜アニメ'],
+    specs: {
+      height: '156cm',
+      birthplace: '奈良県',
+      bloodType: 'O型',
+      mbti: 'INFP',
+      alcohol: '飲まない',
+      smoking: '吸わない',
+      holiday: '土日休み',
+      replyPace: 'マイペースにやりとり',
+      meetPref: 'まずはメッセージで仲良くなりたい',
+      bio: '1回生です！まだ学内のカフェや履修のコツがよく分からないので先輩や同級生とお話しできたら嬉しいです🌱',
+    },
+    photos: [
+      { scene: 'matcha_film', caption: '京都の純喫茶めぐり' },
+      { scene: 'campus_coffee', caption: '空きコマカフェ' },
+    ],
+    qa: [
+      { q: 'キャンパスでよくいる場所', a: '以学館の近くか生協のベーカリーコーナーにいます！' },
+    ],
+  },
 ];
 
 export const INITIAL_KOMA_THREADS: KomaThread[] = [
@@ -661,6 +1018,19 @@ export const INITIAL_KOMA_THREADS: KomaThread[] = [
     messages: [
       { id: 'km1', from: 'them', type: 'text', text: 'フィード投稿見ました！水曜3限空きコマ同じですね', time: '12:10' },
       { id: 'km2', from: 'them', type: 'onetime', scene: 'vinyl_corner', label: '1回表示の写真 · 10秒', opened: false, time: '12:11' },
+    ],
+  },
+  {
+    id: 'kth2', profileId: 'kt7', name: 'みお', sub: '国際関係学部 · 3回生', doodleIdx: 18, unread: true, time: '18分前',
+    messages: [
+      { id: 'km3', from: 'me', type: 'text', text: 'Academic English 同じ授業ですね！プレゼンの準備進みましたか？', time: '11:52' },
+      { id: 'km4', from: 'them', type: 'text', text: 'おお！同じなんですね🙌 まだテーマ迷ってて…今度空きコマに少し情報交換しませんか？', time: '11:58' },
+    ],
+  },
+  {
+    id: 'kth3', profileId: 'kt4', name: 'れん', sub: '理工学部 · 4回生', doodleIdx: 34, unread: false, time: '昨日',
+    messages: [
+      { id: 'km5', from: 'them', type: 'text', text: '今度一乗寺のラーメンか学食開拓行きましょう〜！', time: '昨日' },
     ],
   },
 ];
@@ -708,7 +1078,11 @@ export function shouldUseDemoSeeds(sessionUserId?: string | null): boolean {
 }
 
 export function isDemoMapPinId(pinId: string): boolean {
-  return DEMO_MAP_PIN_IDS.has(pinId) || (/^mp_[a-z0-9]+_[12]$/i.test(pinId) && !pinId.startsWith('mp_promoted_'));
+  return (
+    DEMO_MAP_PIN_IDS.has(pinId) ||
+    pinId.startsWith('qa_pulse_') ||
+    (/^mp_[a-z0-9]+_\d+$/i.test(pinId) && !pinId.startsWith('mp_promoted_'))
+  );
 }
 
 export function stripDemoPinsFromCampusData(
@@ -729,23 +1103,23 @@ export function getInitialDemoCampusData(allowDemo = IS_DEMO_SEED_ENABLED): Reco
 }
 
 export function filterOutDemoPosts(posts: PostItem[]): PostItem[] {
-  return posts.filter((p) => !DEMO_POST_IDS.has(p.id));
+  return posts.filter((p) => !DEMO_POST_IDS.has(p.id) && !p.id.startsWith('qa_pulse_'));
 }
 
 export function filterOutDemoFriendNotes(notes: FriendNote[]): FriendNote[] {
-  return notes.filter((n) => !DEMO_FRIEND_NOTE_IDS.has(n.id));
+  return notes.filter((n) => !DEMO_FRIEND_NOTE_IDS.has(n.id) && !n.id.startsWith('qa_pulse_'));
 }
 
 export function filterOutDemoDmThreads(threads: DmThread[]): DmThread[] {
-  return threads.filter((t) => !DEMO_DM_THREAD_IDS.has(t.id));
+  return threads.filter((t) => !DEMO_DM_THREAD_IDS.has(t.id) && !t.id.startsWith('qa_pulse_'));
 }
 
 export function filterOutDemoKomaProfiles(profiles: KomaProfile[]): KomaProfile[] {
-  return profiles.filter((p) => !DEMO_KOMA_PROFILE_IDS.has(p.id));
+  return profiles.filter((p) => !DEMO_KOMA_PROFILE_IDS.has(p.id) && !p.id.startsWith('qa_pulse_'));
 }
 
 export function filterOutDemoKomaThreads(threads: KomaThread[]): KomaThread[] {
-  return threads.filter((t) => !DEMO_KOMA_THREAD_IDS.has(t.id));
+  return threads.filter((t) => !DEMO_KOMA_THREAD_IDS.has(t.id) && !t.id.startsWith('qa_pulse_'));
 }
 
 export function getInitialDemoPosts(allowDemo = IS_DEMO_SEED_ENABLED): PostItem[] {
@@ -768,6 +1142,51 @@ export function getInitialDemoKomaThreads(allowDemo = IS_DEMO_SEED_ENABLED): Kom
   return allowDemo ? INITIAL_KOMA_THREADS : [];
 }
 
-export function getInitialDemoPlans(): Record<PlanCode, TimetableCourse[]> {
-  return { A: [], B: [], C: [] };
+export function getInitialDemoPlans(allowDemo = IS_DEMO_SEED_ENABLED): Record<PlanCode, TimetableCourse[]> {
+  return allowDemo ? INITIAL_PLANS : { A: [], B: [], C: [] };
+}
+
+export function getInitialDemoNotifications(allowDemo = IS_DEMO_SEED_ENABLED): AppNotificationItem[] {
+  if (!allowDemo) {
+    return [
+      {
+        id: 'notif_welcome_1',
+        kind: 'system',
+        title: '初期設定が完了しました',
+        body: '時間割・掲示板・マップの準備が整いました。',
+        time: 'たった今',
+        read: false,
+        targetTab: 1,
+      },
+    ];
+  }
+  return [
+    {
+      id: 'notif_welcome_1',
+      kind: 'system',
+      title: '初期設定が完了しました',
+      body: '時間割・掲示板・マップ・コマ友（QAモック）の準備が整いました。',
+      time: 'たった今',
+      read: false,
+      targetTab: 1,
+    },
+    {
+      id: 'notif_cancel_demo_1',
+      kind: 'cancel',
+      title: '休講・欠席リマインダー',
+      body: '授業カードをタップすると欠席回数や休講メモを記録できます。',
+      time: '今日',
+      read: true,
+      targetTab: 1,
+    },
+    {
+      id: 'notif_qa_reply_1',
+      kind: 'reply',
+      title: '「憲法Ⅰ、第3回のレジュメ…」に返信があります',
+      body: 'ポータルにPDFまだ上がってるから昼休みに刷れるよ',
+      time: '3分前',
+      read: false,
+      targetTab: 0,
+    },
+  ];
 }

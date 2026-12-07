@@ -28,10 +28,7 @@ public class MainActivity extends BridgeActivity {
         // Chromium WebView and starts loading https://localhost/index.html.
         clearStaleCacheOnApkUpdate();
 
-        // Queue custom/override plugins in initialPlugins so BridgeActivity.load()
-        // registers them AFTER capacitor.plugins.json (preventing PushNotificationsPlugin
-        // from overwriting SafePushNotificationsPlugin).
-        this.initialPlugins.add(SafePushNotificationsPlugin.class);
+        // Queue custom Android plugins in initialPlugins before super.onCreate.
         this.initialPlugins.add(AppPermissionsPlugin.class);
         super.onCreate(savedInstanceState);
 

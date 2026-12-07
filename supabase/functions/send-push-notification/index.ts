@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
   try {
     const body = (await req.json().catch(() => ({}))) as {
       targetUserId?: string;
-      kind?: 'asiato' | 'dm' | 'first_period' | 'cancel_notice';
+      kind?: 'asiato' | 'dm' | 'first_period' | 'cancel_notice' | 'transit_notice';
       title?: string;
       message?: string;
     };

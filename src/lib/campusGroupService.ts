@@ -49,6 +49,7 @@ function mapMessageRow(row: LastMessageRow, viewerId: string): CampusOpenChatMes
     senderMeta: row.is_safety_checkin ? '安全チェックイン' : '',
     text: row.body,
     time: japanTime.format(new Date(row.created_at)),
+    createdAtIso: row.created_at,
     isMe: row.sender_id === viewerId,
   };
 }

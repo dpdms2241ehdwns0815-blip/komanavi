@@ -36,7 +36,12 @@ export function KomaFeedCard({
     <article className="rounded-3xl bg-[#FFFFFF] border border-[#E4E4E7] overflow-hidden anim-fade">
       <div onClick={onOpenProfile} className="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer">
         <div className="flex items-center gap-2.5 min-w-0">
-          <KomaPhotoAvatar photo={prof.photos[0]} sizeClass="w-8 h-8" />
+          <KomaPhotoAvatar
+            photo={prof.photos.find((p) => Boolean(p?.customUrl)) ?? prof.photos[0]}
+            doodleIdx={prof.doodleIdx}
+            name={prof.name}
+            sizeClass="w-8 h-8"
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-sm font-bold text-ink-primary truncate">{prof.name}</span>

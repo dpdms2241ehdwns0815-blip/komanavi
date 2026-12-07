@@ -40,6 +40,17 @@ android {
             }
         }
     }
+    flavorDimensions "env"
+    productFlavors {
+        qa {
+            dimension "env"
+            applicationIdSuffix ".qa"
+            versionNameSuffix "-qa"
+        }
+        prod {
+            dimension "env"
+        }
+    }
 }
 
 repositories {
@@ -69,4 +80,15 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+// Allow QA flavor (.qa) to build cleanly even when google-services.json only registers jp.komanavi.app
+def hasQaGoogleServices = file('src/qa/google-services.json').exists() ||
+    (file('google-services.json').exists() && file('google-services.json').text.contains('jp.komanavi.app.qa'))
+if (!hasQaGoogleServices) {
+    tasks.configureEach { task ->
+        if (task.name == 'processQaDebugGoogleServices' || task.name == 'processQaReleaseGoogleServices') {
+            task.enabled = false
+        }
+    }
 }

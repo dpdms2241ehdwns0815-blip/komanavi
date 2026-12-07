@@ -223,3 +223,289 @@ export function normalizeFacultyForUniversity(currentFaculty: string, uniNameOrI
   if (list.includes(currentFaculty)) return currentFaculty;
   return list[0] ?? currentFaculty;
 }
+
+const FACULTY_TO_CAMPUS_MAP: Record<string, Record<string, string>> = {
+  ritsumei: {
+    '法学部': '衣笠',
+    '文学部': '衣笠',
+    '産業社会学部': '衣笠',
+    '国際関係学部': '衣笠',
+    '経済学部': 'BKC',
+    'スポーツ健康科学部': 'BKC',
+    '食マネジメント学部': 'BKC',
+    '理工学部': 'BKC',
+    '生命科学部': 'BKC',
+    '薬学部': 'BKC',
+    '経営学部': 'OIC',
+    '政策科学部': 'OIC',
+    '総合心理学部': 'OIC',
+    '映像学部': 'OIC',
+    '情報理工学部': 'OIC',
+    'グローバル教養学部': 'OIC',
+  },
+  doshisha: {
+    '文化情報学部': '京田辺',
+    '理工学部': '京田辺',
+    '生命医科学部': '京田辺',
+    'スポーツ健康科学部': '京田辺',
+    '心理学部': '京田辺',
+  },
+  kwangaku: {
+    '教育学部': '西宮聖和',
+    '総合政策学部': '神戸三田',
+    '理学部': '神戸三田',
+    '工学部': '神戸三田',
+    '生命環境学部': '神戸三田',
+    '建築学部': '神戸三田',
+  },
+  kansai: {
+    '総合情報学部': '高槻',
+    '社会安全学部': '高槻ミューズ',
+    '人間健康学部': '堺',
+  },
+  kyoto: {
+    '工学部': '桂',
+  },
+  osaka: {
+    '外国語学部': '箕面',
+    '人間科学部': '吹田',
+    '医学部': '吹田',
+    '歯学部': '吹田',
+    '薬学部': '吹田',
+    '工学部': '吹田',
+    '文学部': '豊中',
+    '法学部': '豊中',
+    '経済学部': '豊中',
+    '理学部': '豊中',
+    '基礎工学部': '豊中',
+  },
+  kobe: {
+    '医学部': '楠',
+    '海洋政策科学部': '深江',
+  },
+  kindai: {
+    '農学部': '奈良',
+    '医学部': 'おおさかメディカル',
+  },
+  ryukoku: {
+    '先端理工学部': '瀬田',
+    '社会学部': '瀬田',
+    '農学部': '瀬田',
+    '心理学部': '瀬田',
+    '文学部': '大宮',
+  },
+  konan: {
+    'マネジメント創造学部': '西宮',
+    'フロンティアサイエンス学部': 'ポートアイランド',
+  },
+  utokyo: {
+    '教養学部（前期課程）': '駒場',
+    '教養学部（後期課程）': '駒場',
+  },
+  isct: {
+    '医学部': '湯島',
+    '歯学部': '湯島',
+    '生命理工学院': 'すずかけ台',
+  },
+  waseda: {
+    '文化構想学部': '戸山',
+    '文学部': '戸山',
+    '基幹理工学部': '西早稲田',
+    '創造理工学部': '西早稲田',
+    '先進理工学部': '西早稲田',
+    '人間科学部': '所沢',
+    'スポーツ科学部': '所沢',
+  },
+  tus: {
+    '工学部': '葛飾',
+    '先進工学部': '葛飾',
+    '薬学部': '野田',
+    '創域理工学部': '野田',
+  },
+  meiji: {
+    '理工学部': '生田',
+    '農学部': '生田',
+    '国際日本学部': '中野',
+    '総合数理学部': '中野',
+  },
+  aogaku: {
+    '理工学部': '相模原',
+    '社会情報学部': '相模原',
+    '地球社会共生学部': '相模原',
+    'コミュニティ人間科学部': '相模原',
+  },
+  rikkyo: {
+    '観光学部': '新座',
+    'コミュニティ福祉学部': '新座',
+    '現代心理学部': '新座',
+    'スポーツウエルネス学部': '新座',
+  },
+  chuo: {
+    '理工学部': '後楽園',
+    '法学部': '茗荷谷',
+    '国際情報学部': '市ヶ谷田町',
+  },
+  hosei: {
+    '経済学部': '多摩',
+    '社会学部': '多摩',
+    '現代福祉学部': '多摩',
+    'スポーツ健康学部': '多摩',
+    '情報科学部': '小金井',
+    '理工学部': '小金井',
+    '生命科学部': '小金井',
+  },
+  nihon: {
+    '文理学部': '桜上水',
+    '危機管理学部': '三軒茶屋',
+    'スポーツ科学部': '三軒茶屋',
+    '生産工学部': '津田沼・船橋',
+    '理工学部': '津田沼・船橋',
+    '薬学部': '津田沼・船橋',
+    '松戸歯学部': '津田沼・船橋',
+  },
+  toyo: {
+    '情報連携学部（INIAD）': '赤羽台',
+    '福祉社会デザイン学部': '赤羽台',
+    '健康スポーツ科学部': '赤羽台',
+    '生命科学部': '朝霞',
+    '食環境科学部': '朝霞',
+    '理工学部': '川越',
+    '総合情報学部': '川越',
+  },
+  senshu: {
+    '経済学部': '生田',
+    'ネットワーク情報学部': '生田',
+    '人間科学部': '生田',
+    '文学部': '生田',
+  },
+  teikyo: {
+    '医学部': '板橋',
+    '薬学部': '板橋',
+    '医療技術学部': '板橋',
+  },
+  meijigakuin: {
+    '国際学部': '横浜',
+  },
+  kokugakuin: {
+    '人間開発学部': 'たまプラーザ',
+    '観光まちづくり学部': 'たまプラーザ',
+  },
+  shibaura: {
+    'システム理工学部': '大宮',
+  },
+  chiba: {
+    '医学部': '亥鼻',
+    '薬学部': '亥鼻',
+    '看護学部': '亥鼻',
+    '園芸学部': '松戸',
+  },
+  tmu: {
+    'システムデザイン学部': '日野',
+    '健康福祉学部': '荒川',
+  },
+  hokudai: {
+    '水産学部': '函館',
+  },
+  tohoku: {
+    '理学部': '青葉山',
+    '薬学部': '青葉山',
+    '工学部': '青葉山',
+    '農学部': '青葉山',
+    '医学部': '星陵',
+    '歯学部': '星陵',
+  },
+  tohokugakuin: {
+    '文学部': '土樋',
+    '法学部': '土樋',
+    '経済学部': '土樋',
+    '経営学部': '土樋',
+  },
+  nagoya: {
+    '医学部': '鶴舞',
+  },
+  kanazawa: {
+    '医薬保健学域': '宝町・鶴間',
+  },
+  niigata: {
+    '医学部': '旭町',
+    '歯学部': '旭町',
+  },
+  shinshu: {
+    '教育学部': '長野（工学・教育）',
+    '工学部': '長野（工学・教育）',
+    '繊維学部': '上田',
+    '農学部': '伊那',
+  },
+  meijo: {
+    '薬学部': '八事',
+    '外国語学部': 'ナゴヤドーム前',
+    '人間学部': 'ナゴヤドーム前',
+    '都市情報学部': 'ナゴヤドーム前',
+  },
+  chukyo: {
+    '工学部': '豊田',
+    'スポーツ科学部': '豊田',
+    '現代社会学部': '豊田',
+  },
+  hiroshima: {
+    '医学部': '霞',
+    '歯学部': '霞',
+    '薬学部': '霞',
+  },
+  okayama: {
+    '医学部': '鹿田',
+    '歯学部': '鹿田',
+    '薬学部': '鹿田',
+  },
+  kyushu: {
+    '医学部': '病院',
+    '歯学部': '病院',
+    '薬学部': '病院',
+    '芸術工学部': '大橋',
+  },
+  kumamoto: {
+    '医学部': '本荘',
+    '薬学部': '本荘',
+  },
+  kagoshima: {
+    '医学部': '桜ヶ丘',
+    '歯学部': '桜ヶ丘',
+    '水産学部': '下荒田',
+  },
+};
+
+/**
+ * Maps a student's university + faculty (+ optional grade) to their primary campus name
+ * so Map, station/rail lines, and transit notices lock cleanly to their actual campus.
+ */
+export function resolveCampusForFaculty(
+  uniNameOrId: string,
+  faculty?: string | null,
+  availableCampusNames?: string[],
+  grade?: string | null
+): string {
+  const meta = getSupportedUniversity(uniNameOrId);
+  const candidates =
+    availableCampusNames && availableCampusNames.length > 0
+      ? availableCampusNames
+      : meta?.campuses.map((c) => c.name) ?? [];
+  const defaultCampus = candidates[0] ?? 'メイン';
+  const f = (faculty ?? '').trim();
+  if (!meta || !f) return defaultCampus;
+
+  // Grade-sensitive freshman campus exceptions (Meiji 1-2yr Izumi for humanities/commerce/law)
+  if (meta.id === 'meiji') {
+    const mappedDirect = FACULTY_TO_CAMPUS_MAP.meiji[f];
+    if (mappedDirect && candidates.includes(mappedDirect)) return mappedDirect;
+    if (grade && /^[12１２]/.test(grade.trim()) && candidates.includes('和泉')) {
+      return '和泉';
+    }
+  }
+
+  const uniMap = FACULTY_TO_CAMPUS_MAP[meta.id];
+  const mapped = uniMap?.[f];
+  if (mapped && candidates.includes(mapped)) {
+    return mapped;
+  }
+  return defaultCampus;
+}

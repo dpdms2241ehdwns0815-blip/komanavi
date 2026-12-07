@@ -60,6 +60,8 @@ export type AppIconName =
   | 'chevronDown'
   | 'copy'
   | 'externalLink'
+  | 'star'
+  | 'train'
   | 'check';
 
 export function AppIcon({
@@ -469,6 +471,25 @@ export function AppIcon({
           <path d="M14 5h5v5" />
           <path d="M10 14L19 5" />
           <path d="M19 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" />
+        </svg>
+      );
+    case 'star':
+      return (
+        <svg {...common} fill="currentColor" stroke="none">
+          <path d="M12 2.8l2.68 5.43 6 .87-4.34 4.23 1.02 5.97L12 16.48 6.64 19.3l1.02-5.97L3.32 9.1l6-.87L12 2.8z" />
+        </svg>
+      );
+    case 'train':
+      return (
+        <svg {...common}>
+          <rect x="6" y="3.5" width="12" height="13.5" rx="3" />
+          <path d="M6 11h12" />
+          <path d="M10 3.5v7.5" opacity="0.45" />
+          <circle cx="9.2" cy="14" r="0.9" fill="currentColor" stroke="none" />
+          <circle cx="14.8" cy="14" r="0.9" fill="currentColor" stroke="none" />
+          <path d="M8.5 17L6.5 20.5" />
+          <path d="M15.5 17l2 3.5" />
+          <path d="M9 19.5h6" />
         </svg>
       );
     case 'check':

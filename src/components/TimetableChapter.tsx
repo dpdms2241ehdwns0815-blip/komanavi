@@ -468,7 +468,7 @@ export function TimetableChapter(props: TimetableChapterProps) {
     }, 280);
   };
 
-  const shareSwipe = useSwipeToClose({ onClose: () => setShareOpen(false) });
+  const shareSheet = useExpandableSheet({ onClose: () => setShareOpen(false) });
   const courseSheet = useExpandableSheet({ onClose: () => setDetailCourseId(null) });
   const addSlotSheet = useExpandableSheet({ onClose: () => setAddSlot(null) });
   const toolsSwipe = useSwipeToClose({ onClose: () => setToolsMenuOpen(false) });
@@ -484,8 +484,20 @@ export function TimetableChapter(props: TimetableChapterProps) {
   useEffect(() => {
     const onRecover = (ev: Event) => {
       const current = propsRef.current;
-      if (!current.tutorialActive) return;
       const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
+      if (stepId === '__tutorial_end__') {
+        setToolsMenuOpen(false);
+        setImportOpen(false);
+        setProfProfileName(null);
+        setDetailCourseId(null);
+        setArchiveOpen(false);
+        setShareOpen(false);
+        setGpaModalOpen(false);
+        setSemesterArchiveOpen(false);
+        setAddSlot(null);
+        return;
+      }
+      if (!current.tutorialActive) return;
       if (stepId === 'timetable_tools_import') {
         setToolsMenuOpen(true);
       } else if (stepId === 'timetable_course') {
@@ -1403,22 +1415,6 @@ export function TimetableChapter(props: TimetableChapterProps) {
               <span className="text-ink-secondary text-[11px]">/{effectiveCapLimit}</span>
             </div>
           </button>
-          {courses.length > 0 && (
-            <button
-              type="button"
-              disabled={clearingAll}
-              onClick={requestClearAllCourses}
-              aria-label={`Plan ${props.activePlan} の講義をすべて削除`}
-              className="px-2.5 py-1.5 rounded-xl bg-surface-card border border-line-subtle hover:border-[#EF4444]/60 text-[#DC2626] font-sans text-[11px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 disabled:opacity-45 smooth-tap"
-            >
-              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M8 6V4h8v2" />
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-              </svg>
-              <span>全削除</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -1586,6 +1582,23 @@ export function TimetableChapter(props: TimetableChapterProps) {
           </div>
         )}
 
+        <div className="mt-2 flex justify-end">
+          <button
+            type="button"
+            disabled={clearingAll || courses.length === 0}
+            onClick={requestClearAllCourses}
+            aria-label={`Plan ${props.activePlan} の講義をすべて削除`}
+            className="px-2.5 py-1.5 rounded-xl bg-surface-card border border-line-subtle enabled:hover:border-[#EF4444]/60 text-[#DC2626] font-sans text-[11px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 disabled:opacity-45 smooth-tap"
+          >
+            <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M8 6V4h8v2" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            </svg>
+            <span>全削除</span>
+          </button>
+        </div>
+
         <AdMobBannerPreview className="mt-3" />
       </div>
 
@@ -1658,52 +1671,64 @@ export function TimetableChapter(props: TimetableChapterProps) {
       {/* Share Timetable Image Modal */}
       {shareOpen && (
         <ModalPortal>
-          <div className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
+          <div ref={shareSheet.overlayRef} className="absolute inset-0 z-40 flex items-end justify-center sm:p-4">
             <div onClick={() => setShareOpen(false)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
-            <div ref={shareSwipe.sheetRef} {...shareSwipe.sheetHandlers} className="relative w-full max-w-[430px] max-h-[90dvh] overflow-y-auto no-scrollbar bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 anim-up">
-              <div {...shareSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-3 cursor-grab" />
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-[15px] font-bold text-[#111111]">時間割シェア画像</h3>
-                  <p className="text-[11px] text-[#71717A]">選択中のプランを高画質PNG画像として保存できます</p>
+            <div
+              ref={shareSheet.sheetRef}
+              {...shareSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(shareSheet.isFullscreen, shareSheet.hasSheetInteracted, 'max-h-[90dvh]')}
+            >
+              <div
+                ref={shareSheet.headerDragZoneRef}
+                {...shareSheet.headerHandlers}
+                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={shareSheet.grabberProps} isFullscreen={shareSheet.isFullscreen} />
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-[15px] font-bold text-[#111111]">時間割シェア画像</h3>
+                    <p className="text-[11px] text-[#71717A]">選択中のプランを高画質PNG画像として保存できます</p>
+                  </div>
+                  <button onClick={() => setShareOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
+                    ✕
+                  </button>
                 </div>
-                <button onClick={() => setShareOpen(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
-                  ✕
-                </button>
               </div>
-              <canvas ref={setShareCanvasEl} className="hidden" />
-              {sharePreviewUrl ? (
-                <Image
-                  src={sharePreviewUrl}
-                  alt="時間割シェア画像"
-                  {...VIRAL_CARD_IMAGE_SIZE}
-                  className="w-full h-auto max-h-[56dvh] object-contain mx-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] select-none"
-                />
-              ) : (
-                <div className="h-64 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11.5px] text-[#71717A]">
-                  高画質画像を生成中...
+              <div ref={shareSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
+                <canvas ref={setShareCanvasEl} className="hidden" />
+                {sharePreviewUrl ? (
+                  <Image
+                    src={sharePreviewUrl}
+                    alt="時間割シェア画像"
+                    {...VIRAL_CARD_IMAGE_SIZE}
+                    className="w-full h-auto max-h-[56dvh] object-contain mx-auto rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] select-none"
+                  />
+                ) : (
+                  <div className="h-64 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-center text-[11.5px] text-[#71717A]">
+                    高画質画像を生成中...
+                  </div>
+                )}
+                <p className="mt-2 text-[10px] text-[#71717A] text-center">
+                  ※ iPhone/iPadでは画像を長押しして「写真に追加」もできます
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!sharePreviewUrl}
+                    onClick={handleDownloadShareImage}
+                    className="py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap disabled:opacity-50"
+                  >
+                    PNGとして保存
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!sharePreviewUrl}
+                    onClick={handleShareTimetableSheet}
+                    className="py-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[12.5px] font-bold smooth-tap disabled:opacity-50"
+                  >
+                    アプリへ共有
+                  </button>
                 </div>
-              )}
-              <p className="mt-2 text-[10px] text-[#71717A] text-center">
-                ※ iPhone/iPadでは画像を長押しして「写真に追加」もできます
-              </p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={!sharePreviewUrl}
-                  onClick={handleDownloadShareImage}
-                  className="py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap disabled:opacity-50"
-                >
-                  PNGとして保存
-                </button>
-                <button
-                  type="button"
-                  disabled={!sharePreviewUrl}
-                  onClick={handleShareTimetableSheet}
-                  className="py-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[12.5px] font-bold smooth-tap disabled:opacity-50"
-                >
-                  アプリへ共有
-                </button>
               </div>
             </div>
           </div>
@@ -2848,32 +2873,6 @@ export function TimetableChapter(props: TimetableChapterProps) {
                     </div>
                   </div>
                   <span className="text-[#71717A]">›</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={courses.length === 0 || clearingAll}
-                  onClick={() => {
-                    setToolsMenuOpen(false);
-                    requestClearAllCourses();
-                  }}
-                  className="w-full p-3.5 rounded-2xl bg-[#FEF2F2]/70 border border-[#FECACA] flex items-center justify-between text-left hover:border-[#EF4444] disabled:opacity-45 smooth-tap"
-                >
-                  <div>
-                    <div className="text-[13px] font-bold text-[#DC2626] flex items-center gap-1.5">
-                      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M3 6h18" />
-                        <path d="M8 6V4h8v2" />
-                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                      </svg>
-                      <span>Plan {props.activePlan} の講義をすべて削除</span>
-                    </div>
-                    <div className="text-[10.5px] text-[#71717A]">
-                      {courses.length > 0
-                        ? `登録中の ${courses.length}科目を一括削除（他プランは保持）`
-                        : '削除できる講義はありません'}
-                    </div>
-                  </div>
-                  <span className="text-[#DC2626]">›</span>
                 </button>
               </div>
             </div>

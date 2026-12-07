@@ -6,6 +6,7 @@
 // Deploy: npx supabase functions deploy sync-cancel-notices --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { insertFreshInAppNotificationsAndDispatchPush } from '../_shared/pushDispatch.ts';
 import {
   BASE_CORS_HEADERS,
   getJstDateString,
@@ -22,6 +23,7 @@ interface FeedSource {
 interface ExtractedNotice {
   title: string;
   link: string;
+  detail?: string;
   noticeType: 'cancelled' | 'makeup' | 'room_change' | 'academic';
   isOfficialHighlight: boolean;
 }
@@ -122,24 +124,183 @@ function resolveLink(href: string, baseUrl: string): string {
   }
 }
 
+export function extractArticleFullDetails(
+  html: string,
+  fallbackTitle = ''
+): { title: string; detail: string } {
+  const cleanFallback = decodeHtmlEntities(fallbackTitle);
+  const stripSiteSuffix = (raw: string) =>
+    decodeHtmlEntities(raw)
+      .split(/\s*[|｜]\s*/)[0]
+      .replace(/\s+-\s+[^-]+(?:大学|学園).*$/u, '')
+      .trim();
+
+  const isGenericHeading = (t: string) =>
+    t.length < 8 ||
+    /^(NEWS\s*(&|＆)?\s*TOPICS|TOPICS|NEWS|お知らせ|最新情報|新着情報|プレスリリース|生命科学研究科|立命館大学)$/i.test(t);
+
+  const metaOgTitle =
+    html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ??
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i)?.[1] ??
+    '';
+  const docTitle = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '';
+  const h1Matches = [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi)].map((m) => stripSiteSuffix(m[1]));
+  const h2Matches = [...html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)].map((m) => stripSiteSuffix(m[1]));
+
+  const titleCandidates = [
+    ...h1Matches,
+    ...h2Matches,
+    stripSiteSuffix(docTitle),
+    stripSiteSuffix(metaOgTitle),
+  ].filter((t) => !isGenericHeading(t));
+
+  const fallbackStem = cleanFallback.replace(/[…\.]+$/g, '').trim();
+  let resolvedTitle = cleanFallback;
+  for (const cand of titleCandidates) {
+    if (!cleanFallback) {
+      resolvedTitle = cand;
+      break;
+    }
+    const prefixLen = Math.min(10, fallbackStem.length);
+    const sharesPrefix =
+      prefixLen >= 6 &&
+      cand.slice(0, prefixLen).toLowerCase() === fallbackStem.slice(0, prefixLen).toLowerCase();
+    if (sharesPrefix && cand.length > resolvedTitle.replace(/[…\.]+$/g, '').length) {
+      resolvedTitle = cand;
+      break;
+    }
+  }
+  if ((/[…\.]{1,3}$/.test(resolvedTitle) || !resolvedTitle) && titleCandidates[0]) {
+    resolvedTitle = titleCandidates[0];
+  }
+
+  // Strip chrome/boilerplate tags before extracting main article prose
+  const mainSlice =
+    html.match(/<main\b[\s\S]*?<\/main>/i)?.[0] ??
+    html.match(/<article\b[\s\S]*?<\/article>/i)?.[0] ??
+    html.match(/<body\b[\s\S]*?<\/body>/i)?.[0] ??
+    html;
+
+  const cleanedHtml = mainSlice
+    .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<header\b[\s\S]*?<\/header>/gi, ' ')
+    .replace(/<nav\b[\s\S]*?<\/nav>/gi, ' ')
+    .replace(/<footer\b[\s\S]*?<\/footer>/gi, ' ')
+    .replace(/<aside\b[\s\S]*?<\/aside>/gi, ' ');
+
+  const isNoiseParagraph = (p: string) =>
+    p.length < 18 ||
+    /^〒\s*\d{3}-\d{4}/.test(p) ||
+    /(?:All rights reserved|©\s*\d{4}|サイトに掲載している内容|JavaScript|Cookie|プライバシーポリシー)/i.test(p) ||
+    p === resolvedTitle ||
+    p === cleanFallback;
+
+  const pBlocks = [...cleanedHtml.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
+    .map((m) => decodeHtmlEntities(m[1]))
+    .filter((p) => !isNoiseParagraph(p));
+
+  let detailText = '';
+  if (pBlocks.join(' ').length >= 80) {
+    const picked: string[] = [];
+    let totalLen = 0;
+    for (const p of pBlocks) {
+      if (picked.includes(p)) continue;
+      if (totalLen > 0 && totalLen + p.length > 1400) break;
+      picked.push(p);
+      totalLen += p.length;
+      if (picked.length >= 6) break;
+    }
+    detailText = picked.join('\n\n');
+  } else {
+    let flat = decodeHtmlEntities(cleanedHtml)
+      .replace(/^(?:News[&＆]Topics|NEWS\s*[&＆]\s*TOPICS|TOPICS|Top)\s+/i, '')
+      .trim();
+    if (resolvedTitle && flat.includes(resolvedTitle)) {
+      const idx = flat.indexOf(resolvedTitle);
+      const after = flat.slice(idx + resolvedTitle.length).trim();
+      if (after.length >= 40) {
+        flat = after.replace(/^(?:\d{4}[./-]\d{1,2}[./-]\d{1,2}\s*(?:活動報告|ニュース|お知らせ)?\s*)+/, '').trim();
+        if (flat.startsWith(resolvedTitle)) {
+          flat = flat.slice(resolvedTitle.length).trim();
+        }
+      }
+    }
+    detailText = flat.replace(/〒\s*\d{3}-\d{4}[\s\S]*$/u, '').trim();
+  }
+
+  if (detailText.length < 30) {
+    const metaDesc =
+      html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)?.[1] ??
+      html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i)?.[1] ??
+      '';
+    const cleanDesc = decodeHtmlEntities(metaDesc);
+    if (cleanDesc.length >= 25) {
+      detailText = cleanDesc;
+    }
+  }
+
+  if (detailText.length > 1400) {
+    const slice = detailText.slice(0, 1400);
+    const lastEnd = Math.max(slice.lastIndexOf('。'), slice.lastIndexOf('\n'));
+    detailText = lastEnd >= 700 ? slice.slice(0, lastEnd + 1) : slice;
+  }
+
+  return {
+    title: resolvedTitle || cleanFallback,
+    detail: detailText || resolvedTitle || cleanFallback,
+  };
+}
+
+async function fetchAndEnrichArticle(
+  url: string,
+  fallbackTitle: string
+): Promise<{ title: string; detail: string } | null> {
+  if (!isSafeAcademicUrl(url)) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const resp = await fetch(url, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      },
+    });
+    if (!resp.ok) return null;
+    const finalUrl = resp.url || url;
+    if (!isSafeAcademicUrl(finalUrl)) return null;
+    const html = await resp.text();
+    return extractArticleFullDetails(html, fallbackTitle);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function extractNoticesFromContent(content: string, baseUrl: string): ExtractedNotice[] {
   const results: ExtractedNotice[] = [];
   const seenTitles = new Set<string>();
 
-  const pushUnique = (rawTitle: string, rawLink: string, allowGeneralHighlight: boolean) => {
-    const title = decodeHtmlEntities(rawTitle).slice(0, 140);
+  const pushUnique = (rawTitle: string, rawLink: string, allowGeneralHighlight: boolean, rawDetail = '') => {
+    const title = decodeHtmlEntities(rawTitle).slice(0, 240);
     if (title.length < 10 || seenTitles.has(title)) return;
     if (isNavOrCategoryNoise(rawLink, title)) return;
 
     const resolved = rawLink ? resolveLink(rawLink.trim(), baseUrl) : baseUrl;
     const safeLink = isSafeAcademicUrl(resolved) ? resolved : baseUrl;
     const classified = classifyTitle(title);
+    const cleanDetail = decodeHtmlEntities(rawDetail).slice(0, 1400);
 
     if (classified) {
       seenTitles.add(title);
       results.push({
         title,
         link: safeLink,
+        detail: cleanDetail && cleanDetail !== title ? cleanDetail : undefined,
         noticeType: classified,
         isOfficialHighlight: true,
       });
@@ -148,6 +309,7 @@ export function extractNoticesFromContent(content: string, baseUrl: string): Ext
       results.push({
         title,
         link: safeLink,
+        detail: cleanDetail && cleanDetail !== title ? cleanDetail : undefined,
         noticeType: 'academic',
         isOfficialHighlight: true,
       });
@@ -164,7 +326,12 @@ export function extractNoticesFromContent(content: string, baseUrl: string): Ext
         block.match(/<link[^>]+href=["']([^"']+)["'][^>]*\/?>/i)?.[1] ??
         block.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1] ??
         '';
-      pushUnique(title, link, results.length < 2);
+      const detail =
+        block.match(/<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i)?.[1] ??
+        block.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] ??
+        block.match(/<summary[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ??
+        '';
+      pushUnique(title, link, results.length < 2, detail);
     }
     return results.slice(0, 8);
   }
@@ -177,7 +344,7 @@ export function extractNoticesFromContent(content: string, baseUrl: string): Ext
     if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:')) continue;
     const resolved = resolveLink(href, baseUrl);
     const text = decodeHtmlEntities(a[2] ?? '');
-    if (text.length < 14 || text.length > 160) continue;
+    if (text.length < 14 || text.length > 220) continue;
     if (isNavOrCategoryNoise(resolved, text)) continue;
     if (!isArticleLikeHref(resolved)) continue;
 
@@ -200,6 +367,17 @@ export function extractNoticesFromContent(content: string, baseUrl: string): Ext
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: BASE_CORS_HEADERS });
+  if (req.method === 'GET') {
+    const urlParam = (new URL(req.url).searchParams.get('url') ?? '').trim();
+    if (!urlParam || !isSafeAcademicUrl(urlParam)) {
+      return jsonResponse({ ok: false, error: 'Invalid or disallowed academic URL' }, 400);
+    }
+    const enriched = await fetchAndEnrichArticle(urlParam, '');
+    if (!enriched) {
+      return jsonResponse({ ok: false, error: 'Failed to load article details' }, 502);
+    }
+    return jsonResponse({ ok: true, title: enriched.title, detail: enriched.detail }, 200);
+  }
   if (req.method !== 'POST') {
     return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
   }
@@ -212,6 +390,7 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+    const internalCronSecret = Deno.env.get('INTERNAL_CRON_SECRET') ?? '';
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 
     const body = (await req.json().catch(() => ({}))) as { feeds?: FeedSource[] };
@@ -226,6 +405,8 @@ Deno.serve(async (req: Request) => {
     let upsertedCancelNotices = 0;
     let insertedHomeNotices = 0;
     let fannedOutNotifications = 0;
+    let pushNotificationsAttempted = 0;
+    let pushNotificationsSent = 0;
     let errorsCount = 0;
 
     // Fetch with bounded concurrency & realistic browser UA
@@ -294,17 +475,52 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      for (const item of matches) {
+      for (const rawItem of matches) {
+        let fullTitle = rawItem.title;
+        let fullDetail = rawItem.detail ?? '';
+        if (
+          rawItem.link &&
+          rawItem.link !== feed.url &&
+          (/[…\.]{1,3}$/.test(fullTitle) || !fullDetail || fullDetail === fullTitle)
+        ) {
+          const enriched = await fetchAndEnrichArticle(rawItem.link, fullTitle);
+          if (enriched) {
+            fullTitle = enriched.title || fullTitle;
+            fullDetail = enriched.detail || fullDetail;
+          }
+        }
+        const item = {
+          ...rawItem,
+          title: fullTitle.slice(0, 220),
+          detail: fullDetail || fullTitle,
+        };
+
+        // Remove stale truncated copies for the same source_url if full title is now resolved
+        if (item.link && item.title && !/[…\.]{1,3}$/.test(item.title)) {
+          await admin
+            .from('university_cancel_notices')
+            .delete()
+            .eq('university_id', feed.universityId)
+            .eq('source_url', item.link)
+            .neq('course_title', item.title);
+          await admin
+            .from('university_notices')
+            .delete()
+            .eq('university_id', feed.universityId)
+            .eq('source_url', item.link)
+            .neq('title', item.title);
+        }
+
         const { data: upsertedRow, error: cancelErr } = await admin
           .from('university_cancel_notices')
           .upsert(
             {
               university_id: feed.universityId,
-              course_title: item.title.slice(0, 120),
+              course_title: item.title,
               notice_type: item.noticeType,
               target_date: today,
               period: 0,
-              detail: item.title,
+              detail: item.detail,
               source_url: item.link,
             },
             { onConflict: 'university_id,course_title,target_date,period' }
@@ -346,10 +562,18 @@ Deno.serve(async (req: Request) => {
               }
             }
             if (notifRows.length > 0) {
-              const { error: notifErr } = await admin
-                .from('in_app_notifications')
-                .upsert(notifRows, { onConflict: 'user_id,source_ref', ignoreDuplicates: true });
-              if (!notifErr) fannedOutNotifications += notifRows.length;
+              // Persist into in_app_notifications and dispatch FCM via send-push-notification
+              const dispatchResult = await insertFreshInAppNotificationsAndDispatchPush({
+                admin,
+                supabaseUrl,
+                serviceRoleKey,
+                internalCronSecret,
+                rows: notifRows,
+                pushKind: 'cancel_notice',
+              });
+              fannedOutNotifications += dispatchResult.insertedCount;
+              pushNotificationsAttempted += dispatchResult.pushAttempted;
+              pushNotificationsSent += dispatchResult.pushSent;
             }
           }
         }
@@ -361,7 +585,7 @@ Deno.serve(async (req: Request) => {
             category: 'university',
             is_important: isImportant,
             title: item.title,
-            body: `公式サイトから自動取得した学事・大学ニュースです。詳細は出典リンクよりご確認ください。`,
+            body: item.detail || `公式サイトから自動取得した学事・大学ニュースです。詳細は出典リンクよりご確認ください。`,
             source_url: item.link,
           });
           if (!homeErr) {
@@ -380,6 +604,8 @@ Deno.serve(async (req: Request) => {
         upsertedCancelNotices,
         insertedHomeNotices,
         fannedOutNotifications,
+        pushNotificationsAttempted,
+        pushNotificationsSent,
         errorsCount,
       },
       200

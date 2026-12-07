@@ -740,6 +740,7 @@ export function TimetableImportModal({
       setStatusNote(`サンプル結果 · ${result.courses.length}件`);
       setCatalogSourceLabel('');
       setSamplePreviewOpen(false);
+      if (tutorialActive) window.dispatchEvent(new Event('komanavi-tutorial-sample-read-done'));
     } finally {
       setBusy(false);
     }
