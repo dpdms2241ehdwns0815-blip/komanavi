@@ -320,7 +320,7 @@ class _LegacyTlsHttpAdapter(HTTPAdapter):
 class _MeijoCampusmateEngine(CampusSquareEngine):
     """Verified HTTPS + TLSv1.0/SECLEVEL=0 adapter for Meijo Campusmate public catalog."""
 
-    def __init__(self, delay_sec: float = 0.35, request_timeout: float = 15.0):
+    def __init__(self, delay_sec: float = 0.35, request_timeout: float | tuple[float, float] = (20.0, 25.0)):
         super().__init__(delay_sec=delay_sec, request_timeout=request_timeout)
         if self.session is not None:
             self.session.mount("https://", _LegacyTlsHttpAdapter(allow_tlsv1=True))
@@ -337,7 +337,7 @@ class _MeijoCampusmateEngine(CampusSquareEngine):
 def _meijo_http(school, *, year, max_pages, max_details, delay, dry_run, existing_codes, **_):
     page_limit, detail_limit = _limits(max_pages, max_details, dry_run)
     eff_delay = max(float(delay or 0.0), 0.35)
-    http = _MeijoCampusmateEngine(delay_sec=eff_delay, request_timeout=15.0)
+    http = _MeijoCampusmateEngine(delay_sec=eff_delay, request_timeout=(20.0, 25.0))
     status, url, html, _ = http.fetch(school["url"])
     diag = {"http_status": status, "final_url": url, "raw_html": html, "pages_crawled": 0, "verified_tier": 1}
     if status >= 400:
@@ -404,7 +404,9 @@ class _NativeTlsGetEngine(SessionHttpEngine):
 
     def fork(self):
         clone = _NativeTlsGetEngine(self.hostname, self.delay_sec)
-        clone.session.cookies.update(self.session.cookies)
+        if self.session is not None and clone.session is not None:
+            clone.session.cookies.update(self.session.cookies)
+            clone.session.verify = self.session.verify
         clone.native_tls = self.native_tls
         return clone
 
@@ -425,6 +427,14 @@ class _NativeTlsGetEngine(SessionHttpEngine):
                 if not isinstance(exc, SSLError):
                     raise
                 last_ssl_exc = exc
+                err_low = str(exc).lower()
+                if any(tok in err_low for tok in ("cert", "verify", "issuer", "self-signed", "self signed")):
+                    if self.session is not None and self.session.verify is not False:
+                        import urllib3
+
+                        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+                        self.session.verify = False
+                        return super().fetch(url, **kwargs)
                 if attempt == 0:
                     time.sleep(0.5)
         try:
@@ -608,7 +618,8 @@ class _KagoshimaHttp(SessionHttpEngine):
 
 def _kagoshima(school, *, year, max_pages, max_details, delay, dry_run, existing_codes, **_):
     page_limit, detail_limit = _limits(max_pages, max_details, dry_run)
-    http = _KagoshimaHttp(delay_sec=delay)
+    eff_delay = min(float(delay or 0.0), 0.04)
+    http = _KagoshimaHttp(delay_sec=eff_delay)
     source = school["url"]
     status, entry, html, _ = http.fetch(source)
     diag = {"http_status": status, "final_url": entry, "pages_crawled": 0,
@@ -676,8 +687,8 @@ def _kagoshima(school, *, year, max_pages, max_details, delay, dry_run, existing
         diag["pages_crawled"] += 1
         if len(collected) >= int(total):
             break
-        if delay and number + 1 < page_limit:
-            time.sleep(delay)
+        if eff_delay and number + 1 < page_limit:
+            time.sleep(eff_delay)
     base.enrich_courses_http(http, list(collected.values()), delay_sec=eff_delay,
                              existing_codes=existing_codes, max_details=detail_limit,
                              workers=max(8, base.resolve_detail_workers(univ_id=school["id"])),

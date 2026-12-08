@@ -15,6 +15,7 @@ import hashlib
 import os
 import re
 import sys
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -25,7 +26,15 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BROWSER_USER_AGENT, PaginationGuard, SessionHttpEngine, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import (  # noqa: E402
+    BROWSER_USER_AGENT,
+    PaginationGuard,
+    SessionHttpEngine,
+    install_playwright_route_guard,
+    launch_chromium_safe,
+    resolve_page_limit,
+)
+from lib.failure_guard import FAIL_GEO_OR_WAF_BLOCKED  # noqa: E402
 
 UNIV_ID = "doshisha"
 ENGINE_NAME = "js_botcheck_static_detail"
@@ -222,6 +231,195 @@ def _run_http_doshisha(
     return list(collected.values()), diag
 
 
+_EXTRACT_ROWS_JS = """() => {
+    const out = [];
+    for (const tr of document.querySelectorAll('table tr')) {
+        const cells = Array.from(tr.querySelectorAll('th, td')).map(e => (e.innerText || '').trim());
+        const links = Array.from(tr.querySelectorAll('a[href], a[onclick]')).map(a => ({
+            href: a.getAttribute('href') || '',
+            onclick: a.getAttribute('onclick') || '',
+            text: (a.innerText || '').trim(),
+        }));
+        if (cells.length >= 2) out.push({ cells, links });
+    }
+    return out;
+}"""
+
+
+def _run_playwright_doshisha(
+    year: str,
+    max_faculties: int,
+    max_pages: int,
+    max_details: int,
+    delay: float,
+    existing_codes: Set[str],
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Headless Playwright fallback when pure HTTP receives WAF 403 on `doshisha`."""
+    from playwright.sync_api import sync_playwright
+
+    page_limit = resolve_page_limit(max_pages)
+    eff_delay = min(delay, 0.08)
+    collected: Dict[str, Dict[str, Any]] = {}
+    diag: Dict[str, Any] = {
+        "http_status": None,
+        "final_url": ENTRY_URL,
+        "body_snippet": "",
+        "pages_crawled": 0,
+        "verified_tier": 3,
+    }
+    browser = None
+    context = None
+    try:
+        with sync_playwright() as p:
+            browser = launch_chromium_safe(p, headless=True)
+            context = browser.new_context(
+                user_agent=BROWSER_USER_AGENT,
+                locale="ja-JP",
+                viewport={"width": 1440, "height": 1100},
+            )
+            install_playwright_route_guard(context)
+            page = context.new_page()
+            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+            st0 = resp.status if resp else None
+            html0 = page.content() or ""
+            diag.update({"http_status": st0, "final_url": page.url, "raw_html": html0[:20480]})
+            try:
+                diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+            except Exception:
+                diag["body_snippet"] = html0[:500]
+            if st0 is not None and st0 >= 400:
+                if st0 in (403, 451):
+                    diag["failure_category"] = FAIL_GEO_OR_WAF_BLOCKED
+                return [], diag
+
+            s0 = BeautifulSoup(html0, "lxml")
+            year_val = str(year)
+            y_sel = s0.find("select", attrs={"name": "select_bussinessyear"})
+            if y_sel is not None:
+                for opt in y_sel.find_all("option"):
+                    ov = str(opt.get("value") or "").strip()
+                    ot = opt.get_text(" ", strip=True)
+                    if str(year) in (ov, ot) and ov:
+                        year_val = ov
+                        break
+            fac_sel = s0.find("select", attrs={"name": "subjectcd"})
+            if fac_sel is None:
+                return [], diag
+            faculties: List[Tuple[str, str]] = []
+            for opt in fac_sel.find_all("option"):
+                val = str(opt.get("value") or "").strip()
+                lbl = opt.get_text(" ", strip=True)
+                if val and lbl and not lbl.startswith(("（指定なし", "\u3000/", "/")):
+                    faculties.append((val, lbl))
+            targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
+
+            for fac_idx, (fac_val, fac_lbl) in enumerate(targets):
+                if fac_idx > 0:
+                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                try:
+                    page.locator("select[name='select_bussinessyear']").first.select_option(value=year_val)
+                except Exception:
+                    pass
+                try:
+                    page.locator("select[name='maxdisplaynumber']").first.select_option(value="100")
+                except Exception:
+                    pass
+                page.locator("select[name='subjectcd']").first.select_option(value=fac_val)
+                try:
+                    with page.expect_navigation(wait_until="domcontentloaded", timeout=30000) as nav_info:
+                        sub = page.locator("input[type='submit'], button[type='submit'], input[value*='検索']").first
+                        sub.click()
+                    nav_resp = nav_info.value
+                    if nav_resp is not None:
+                        diag["http_status"] = nav_resp.status
+                        if nav_resp.status in (403, 451) and not collected:
+                            diag["raw_html"] = (page.content() or "")[:20480]
+                            diag["failure_category"] = FAIL_GEO_OR_WAF_BLOCKED
+                            return [], diag
+                except Exception:
+                    page.wait_for_timeout(1200)
+
+                diag["final_url"] = page.url
+                guard = PaginationGuard(max_pages=page_limit)
+                for pg in range(1, page_limit + 1):
+                    if pg == 1:
+                        base.observe_list_page(
+                            page.content(), page.url, method="POST",
+                            params={"year": year_val, "faculty": fac_val}, global_total=False,
+                        )
+                    raw_rows = page.evaluate(_EXTRACT_ROWS_JS)
+                    rows = extract_doshisha_rows(raw_rows, page.url, fac_lbl, year)
+                    if not guard.should_continue([r["course_code"] for r in rows]):
+                        break
+                    diag["pages_crawled"] += 1
+                    for r in rows:
+                        if r["course_code"] not in collected:
+                            collected[r["course_code"]] = r
+                    nxt = page.locator("a:has-text('次へ'), a:has-text('次の'), input[value*='次'], button:has-text('次')").first
+                    if pg >= page_limit or nxt.count() == 0:
+                        break
+                    try:
+                        with page.expect_navigation(wait_until="domcontentloaded", timeout=25000):
+                            nxt.click()
+                    except Exception:
+                        break
+
+            courses = list(collected.values())
+            if courses:
+                http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
+                if http_engine.session is not None:
+                    http_engine.session.headers["Referer"] = page.url
+                    for ck in context.cookies():
+                        dom = str(ck.get("domain") or "").lstrip(".")
+                        if "doshisha.ac.jp" in dom:
+                            http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
+                enriched = base.enrich_courses_http(
+                    http_engine,
+                    courses,
+                    delay_sec=eff_delay,
+                    existing_codes=existing_codes,
+                    max_details=max_details,
+                    workers=base.resolve_detail_workers(univ_id=UNIV_ID),
+                    univ_id=UNIV_ID,
+                )
+                if enriched == 0 and courses:
+                    # Fallback to Playwright browser tab if detail URLs require Chrome TLS/cookies
+                    done = 0
+                    for target in courses:
+                        if target["course_code"] in existing_codes:
+                            continue
+                        if max_details > 0 and done >= max_details:
+                            break
+                        started = time.monotonic()
+                        try:
+                            dresp = page.goto(target["syllabus_url"], wait_until="domcontentloaded", timeout=25000)
+                            if dresp and dresp.status in (403, 451) and done == 0:
+                                diag["http_status"] = dresp.status
+                                diag["raw_html"] = (page.content() or "")[:20480]
+                                diag["failure_category"] = FAIL_GEO_OR_WAF_BLOCKED
+                                return [], diag
+                            txt = page.locator("body").inner_text(timeout=10000)
+                            if len(txt.strip()) >= 120:
+                                base.enrich_course_with_detail_text(target, txt, detail_url=page.url)
+                                done += 1
+                        except Exception:
+                            continue
+                        finally:
+                            base.record_detail_elapsed(started)
+            return courses, diag
+    finally:
+        if context is not None:
+            try:
+                context.close()
+            except Exception:
+                pass
+        if browser is not None:
+            try:
+                browser.close()
+            except Exception:
+                pass
+
+
 def crawl_courses(
     year: str = "2026",
     max_faculties: int = 0,
@@ -232,7 +430,14 @@ def crawl_courses(
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     existing = existing_codes or set()
-    return _run_http_doshisha(year, max_faculties, max_pages, max_details, delay, existing)
+    courses, diag = _run_http_doshisha(year, max_faculties, max_pages, max_details, delay, existing)
+    if not courses and (diag.get("http_status") == 403 or int(diag.get("http_status") or 0) >= 400):
+        print(
+            f"[WAF-FALLBACK] doshisha: Tier-1 HTTP status={diag.get('http_status')}; retrying via Headless Playwright...",
+            flush=True,
+        )
+        return _run_playwright_doshisha(year, max_faculties, max_pages, max_details, delay, existing)
+    return courses, diag
 
 
 def run_self_test() -> None:

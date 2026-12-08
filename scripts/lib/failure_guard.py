@@ -504,6 +504,8 @@ def classify_failure(
             )
         except Exception:
             jp_only_target = False
+    if failure_category == FAIL_GEO_OR_WAF_BLOCKED:
+        return FAIL_GEO_OR_WAF_BLOCKED, False, f"http_{http_status or 403}_waf_or_geo"
     if http_status == 403 and not waf_header_hit and not strict_geo_kw_hit and not jp_only_target:
         return FAIL_WAF_UA_OR_HEADER_BLOCKED, True, "http_403_ua_or_header_blocked"
     if http_status in (403, 451):

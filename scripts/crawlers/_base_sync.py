@@ -917,6 +917,7 @@ def run_crawler_pipeline(
                 raw_html=str(diag.get("raw_html") or finalized.body_snippet or ""),
                 empty_parse=(len(cleaned_courses) == 0),
                 missing_fields=(len(cleaned_courses) > 0 and finalized.avg_detail_chars < (min_avg_detail_chars or 500)),
+                failure_category=diag.get("failure_category"),
             )
         except CircuitBreakerTripped as cb_fin:
             guard_report = cb_fin.report

@@ -53,6 +53,15 @@ _EXTRACT_ROWS_JS = """() => {
     return out;
 }"""
 
+_WAIT_RESULT_OR_EMPTY_JS = """(reStr) => {
+    const pat = new RegExp(reStr, 'i');
+    if (Array.from(document.querySelectorAll('a[href], a[onclick], button[onclick], input[onclick], [data]')).some(
+        e => pat.test((e.getAttribute('href')||'') + ' ' + (e.getAttribute('onclick')||'') + ' ' + (e.getAttribute('data')||''))
+    )) return true;
+    const body = document.body?.innerText || '';
+    return /該当.{0,12}(?:ありません|0件)|検索結果.{0,10}0|対象データはありません/.test(body);
+}"""
+
 
 def _normalize_raw_table_rows(
     raw_rows: List[Dict[str, Any]],
@@ -263,72 +272,80 @@ async def _crawl_targets_async_4tabs(
         pg = await ctx.new_page()
         try:
             for fac_val, fac_lbl in worker_targets:
-                try:
-                    await pg.goto(url, wait_until="domcontentloaded", timeout=45000)
-                except Exception:
-                    continue
-                try:
-                    await pg.evaluate(
-                        """([yr, ySel, yVal]) => {
-                            if (ySel) {
-                                const s = document.querySelector(ySel);
-                                if (s) { s.value = yVal || yr; s.dispatchEvent(new Event('change', { bubbles: true })); }
-                            }
-                            for (const sel of document.querySelectorAll('select')) {
-                                const key = ((sel.name || '') + ' ' + (sel.id || '')).toLowerCase();
-                                if (!/count|limit|rows|size|disp|hyoji|ken|perpage|num/.test(key)) continue;
-                                const opts = Array.from(sel.options).map(o => {
-                                    const m = (o.value || '').match(/^(\\d{2,4})$/) || (o.text || '').match(/(\\d{2,4})\\s*件/);
-                                    return m ? { num: parseInt(m[1], 10), val: o.value } : null;
-                                }).filter(Boolean).filter(x => x.num >= 50 && x.num <= 5000);
-                                if (opts.length > 0) {
-                                    opts.sort((a, b) => b.num - a.num);
-                                    sel.value = opts[0].val;
-                                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                searched = False
+                for _attempt in range(2):
+                    try:
+                        await pg.goto(url, wait_until="domcontentloaded", timeout=45000)
+                    except Exception:
+                        continue
+                    try:
+                        await pg.evaluate(
+                            """([yr, ySel, yVal]) => {
+                                if (ySel) {
+                                    const s = document.querySelector(ySel);
+                                    if (s) { s.value = yVal || yr; s.dispatchEvent(new Event('change', { bubbles: true })); }
                                 }
-                            }
-                        }""",
-                        [str(year), year_select or "", year_val or str(year)],
-                    )
-                except Exception:
-                    pass
-
-                if faculty_select and fac_val:
-                    try:
-                        await pg.locator(faculty_select).first.select_option(value=fac_val)
-                        try:
-                            await pg.wait_for_load_state("domcontentloaded", timeout=6000)
-                        except Exception:
-                            pass
-                    except Exception:
-                        pass
-
-                sub = pg.locator(submit_sel)
-                try:
-                    if await sub.count() > 0:
-                        await sub.first.click()
-                    else:
-                        await pg.evaluate("() => { const f = document.querySelector('form'); if (f) f.submit(); }")
-                    try:
-                        await pg.wait_for_load_state("domcontentloaded", timeout=15000)
-                    except Exception:
-                        pass
-                    try:
-                        await pg.wait_for_function(
-                            """(reStr) => {
-                                const pat = new RegExp(reStr, 'i');
-                                if (Array.from(document.querySelectorAll('a[href], a[onclick], button[onclick], input[onclick]')).some(
-                                    e => pat.test((e.getAttribute('href')||'') + ' ' + (e.getAttribute('onclick')||''))
-                                )) return true;
-                                const body = document.body?.innerText || '';
-                                return /該当.{0,12}(?:ありません|0件)|検索結果.{0,10}0/.test(body);
+                                for (const sel of document.querySelectorAll('select')) {
+                                    const key = ((sel.name || '') + ' ' + (sel.id || '')).toLowerCase();
+                                    if (!/count|limit|rows|size|disp|hyoji|ken|perpage|num/.test(key)) continue;
+                                    const opts = Array.from(sel.options).map(o => {
+                                        const m = (o.value || '').match(/^(\\d{2,4})$/) || (o.text || '').match(/(\\d{2,4})\\s*件/);
+                                        return m ? { num: parseInt(m[1], 10), val: o.value } : null;
+                                    }).filter(Boolean).filter(x => x.num >= 50 && x.num <= 5000);
+                                    if (opts.length > 0) {
+                                        opts.sort((a, b) => b.num - a.num);
+                                        sel.value = opts[0].val;
+                                        sel.dispatchEvent(new Event('change', { bubbles: true }));
+                                    }
+                                }
                             }""",
-                            arg=detail_re,
-                            timeout=8000,
+                            [str(year), year_select or "", year_val or str(year)],
                         )
                     except Exception:
-                        await pg.wait_for_timeout(400)
-                except Exception:
+                        pass
+
+                    if faculty_select and fac_val:
+                        try:
+                            await pg.locator(faculty_select).first.select_option(value=fac_val)
+                            try:
+                                await pg.wait_for_load_state("domcontentloaded", timeout=6000)
+                            except Exception:
+                                pass
+                        except Exception:
+                            pass
+
+                    sub = pg.locator(submit_sel)
+                    try:
+                        try:
+                            async with pg.expect_response(
+                                lambda r: r.request.method == "POST" or r.request.is_navigation_request(),
+                                timeout=25000,
+                            ):
+                                if await sub.count() > 0:
+                                    await sub.first.click()
+                                else:
+                                    await pg.evaluate("() => { const f = document.querySelector('form'); if (f) f.submit(); }")
+                        except Exception:
+                            pass
+                        for _wt in range(2):
+                            try:
+                                await pg.wait_for_load_state("load", timeout=25000)
+                            except Exception:
+                                pass
+                            try:
+                                await pg.wait_for_function(_WAIT_RESULT_OR_EMPTY_JS, arg=detail_re, timeout=25000)
+                                searched = bool(await pg.evaluate(_WAIT_RESULT_OR_EMPTY_JS, detail_re))
+                                break
+                            except Exception:
+                                try:
+                                    await pg.wait_for_load_state("domcontentloaded", timeout=15000)
+                                except Exception:
+                                    pass
+                        if searched:
+                            break
+                    except Exception:
+                        continue
+                if not searched:
                     continue
 
                 guard = PaginationGuard(max_pages=page_limit)
@@ -510,48 +527,54 @@ def _crawl_faculty_playwright_once(
             eff_http_delay = min(delay, 0.04)
 
             for fac_idx, (fac_val, fac_lbl) in enumerate(loop_targets):
-                if fac_idx > 0:
-                    page.goto(url, wait_until="domcontentloaded", timeout=45000)
-                    if pre_hook:
-                        pre_hook(page)
-                        page.wait_for_timeout(350)
+                for _attempt in range(2):
+                    if fac_idx > 0 or _attempt > 0:
+                        page.goto(url, wait_until="domcontentloaded", timeout=45000)
+                        if pre_hook:
+                            pre_hook(page)
+                            page.wait_for_timeout(350)
 
-                maximize_selects_and_set_year(page, year=year, year_select=year_select, year_val=year_val)
-                if faculty_select and fac_val:
-                    try:
-                        page.locator(faculty_select).first.select_option(value=fac_val)
+                    maximize_selects_and_set_year(page, year=year, year_select=year_select, year_val=year_val)
+                    if faculty_select and fac_val:
                         try:
-                            page.wait_for_load_state("domcontentloaded", timeout=6000)
+                            page.locator(faculty_select).first.select_option(value=fac_val)
+                            try:
+                                page.wait_for_load_state("domcontentloaded", timeout=6000)
+                            except Exception:
+                                pass
+                            page.wait_for_timeout(250)
                         except Exception:
                             pass
-                        page.wait_for_timeout(250)
+
+                    sub = page.locator(submit_sel)
+                    try:
+                        with page.expect_response(
+                            lambda r: r.request.method == "POST" or r.request.is_navigation_request(),
+                            timeout=25000,
+                        ):
+                            if sub.count() > 0:
+                                sub.first.click()
+                            else:
+                                page.evaluate("() => { const f = document.querySelector('form'); if (f) f.submit(); }")
                     except Exception:
                         pass
-
-                sub = page.locator(submit_sel)
-                if sub.count() > 0:
-                    sub.first.click()
-                else:
-                    page.evaluate("() => { const f = document.querySelector('form'); if (f) f.submit(); }")
-                try:
-                    page.wait_for_load_state("domcontentloaded", timeout=15000)
-                except Exception:
-                    pass
-                try:
-                    page.wait_for_function(
-                        """(reStr) => {
-                            const pat = new RegExp(reStr, 'i');
-                            if (Array.from(document.querySelectorAll('a[href], a[onclick], button[onclick], input[onclick]')).some(
-                                e => pat.test((e.getAttribute('href')||'') + ' ' + (e.getAttribute('onclick')||''))
-                            )) return true;
-                            const body = document.body?.innerText || '';
-                            return /該当.{0,12}(?:ありません|0件)|検索結果.{0,10}0/.test(body);
-                        }""",
-                        arg=detail_re,
-                        timeout=8000,
-                    )
-                except Exception:
-                    page.wait_for_timeout(800)
+                    found_results = False
+                    for _wt in range(2):
+                        try:
+                            page.wait_for_load_state("load", timeout=25000)
+                        except Exception:
+                            pass
+                        try:
+                            page.wait_for_function(_WAIT_RESULT_OR_EMPTY_JS, arg=detail_re, timeout=25000)
+                            found_results = bool(page.evaluate(_WAIT_RESULT_OR_EMPTY_JS, detail_re))
+                            break
+                        except Exception:
+                            try:
+                                page.wait_for_load_state("domcontentloaded", timeout=15000)
+                            except Exception:
+                                pass
+                    if found_results:
+                        break
 
                 guard = PaginationGuard(max_pages=page_limit)
                 fac_courses: List[Dict[str, Any]] = []
