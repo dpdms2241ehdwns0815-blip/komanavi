@@ -74,7 +74,8 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    engine = SessionHttpEngine(delay_sec=delay)
+    eff_delay = min(delay, 0.03)
+    engine = SessionHttpEngine(delay_sec=eff_delay)
     guard = PaginationGuard(max_pages=max_pages)
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": TOP_URL, "body_snippet": "", "pages_crawled": 0}
@@ -115,18 +116,34 @@ def crawl_courses(
 
         if len(pending_enrich) >= 100 and (max_details == 0 or details_remaining > 0):
             batch_cap = details_remaining if max_details > 0 else 0
-            base.enrich_courses_http(engine, pending_enrich, delay_sec=delay, existing_codes=existing, max_details=batch_cap)
+            base.enrich_courses_http(
+                engine,
+                pending_enrich,
+                delay_sec=eff_delay,
+                existing_codes=existing,
+                max_details=batch_cap,
+                univ_id=UNIV_ID,
+                workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
+            )
             if max_details > 0:
                 details_remaining = max(0, details_remaining - len(pending_enrich))
             pending_enrich.clear()
 
         pg += 1
         if delay > 0:
-            time.sleep(delay)
+            time.sleep(min(delay, 0.03))
 
     if pending_enrich and (max_details == 0 or details_remaining > 0):
         batch_cap = details_remaining if max_details > 0 else 0
-        base.enrich_courses_http(engine, pending_enrich, delay_sec=delay, existing_codes=existing, max_details=batch_cap)
+        base.enrich_courses_http(
+            engine,
+            pending_enrich,
+            delay_sec=eff_delay,
+            existing_codes=existing,
+            max_details=batch_cap,
+            univ_id=UNIV_ID,
+            workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
+        )
 
     return list(collected.values()), diag
 

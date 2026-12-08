@@ -84,6 +84,10 @@ MAX_FAILED_DOM_BYTES = 20 * 1024  # 20 KB cap for failed HTML/text snapshots
 
 BUCKET_NAME = os.environ.get("KOMANAVI_STORAGE_BUCKET", "syllabus-raw")
 USER_AGENT = "KomaNaviBot/11.0 (+https://komanavi.jp; polite academic syllabus indexer)"
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 MAX_PAGES_HARD_CAP = 5000
 DEFAULT_TIMEOUT_SEC = 90 * 60  # 90 minutes
 DEFAULT_BUNDLE_SIZE = 500
@@ -1887,18 +1891,20 @@ class SessionHttpEngine:
         request_timeout: float = 25.0,
         extra_allowed_domains: Optional[Iterable[str]] = None,
         max_redirects: int = 5,
+        user_agent: Optional[str] = None,
     ):
         self.delay_sec = max(0.0, float(delay_sec))
         self.timeout_sec = timeout_sec
         self.request_timeout = request_timeout
         self.extra_allowed_domains = set(extra_allowed_domains or [])
         self.max_redirects = max_redirects
+        self.user_agent = user_agent or USER_AGENT
         self.session = requests.Session() if requests is not None else None
         if self.session is not None:
             tls_adapter = _build_academic_tls_adapter()
             if tls_adapter is not None:
                 self.session.mount("https://", tls_adapter)
-            self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "ja,en;q=0.5"})
+            self.session.headers.update({"User-Agent": self.user_agent, "Accept-Language": "ja,en;q=0.5"})
             jp_px = resolve_jp_proxy_url()
             if jp_px:
                 self.session.proxies.update({"http": jp_px, "https": jp_px})
@@ -1908,7 +1914,7 @@ class SessionHttpEngine:
         worker = SessionHttpEngine(
             timeout_sec=self.timeout_sec, request_timeout=self.request_timeout,
             delay_sec=self.delay_sec, extra_allowed_domains=self.extra_allowed_domains,
-            max_redirects=self.max_redirects,
+            max_redirects=self.max_redirects, user_agent=self.user_agent,
         )
         if self.session is not None and worker.session is not None:
             worker.session.headers.update(self.session.headers)
@@ -1978,6 +1984,32 @@ class SessionHttpEngine:
                     raise
             if resp is None and last_req_exc is not None:
                 raise last_req_exc
+
+            if (
+                resp is not None
+                and resp.status_code == 403
+                and str(self.session.headers.get("User-Agent") or "") == USER_AGENT
+                and not (headers and "User-Agent" in headers)
+            ):
+                retry_hdrs = dict(headers or {})
+                retry_hdrs["User-Agent"] = BROWSER_USER_AGENT
+                retry_hdrs.setdefault("Referer", current_url)
+                try:
+                    retry_resp = self.session.request(
+                        method=current_method,
+                        url=current_url,
+                        params=current_params if hop == 0 else None,
+                        data=current_data if hop == 0 else None,
+                        headers=retry_hdrs,
+                        timeout=req_timeout,
+                        allow_redirects=False,
+                    )
+                    if retry_resp.status_code != 403:
+                        self.user_agent = BROWSER_USER_AGENT
+                        self.session.headers["User-Agent"] = BROWSER_USER_AGENT
+                    resp = retry_resp
+                except Exception:
+                    pass
 
             if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("Location"):
                 next_url = urllib.parse.urljoin(current_url, resp.headers["Location"].strip())

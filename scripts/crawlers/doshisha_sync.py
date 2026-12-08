@@ -4,9 +4,9 @@ KomaNavi v11.0 [Batch 1] — Doshisha University (`doshisha`) Dedicated Crawler
 =============================================================================
 Target: https://syllabus.doshisha.ac.jp/
 Strategy:
-  - Playwright faculty loop (`select[name='select_bussinessyear']`, `select[name='subjectcd']`)
-  - Uses headless Chromium; upstream blocks stay classified as holds.
-  - Visits each individual `/html/YYYY/XXXX/NNNN.html` detail page (with HTTP/Playwright fallback)
+  - Tier 1 Pure HTTP session with desktop Chrome User-Agent + Referer (no Playwright needed!)
+  - Loops `select[name='subjectcd']` faculties (`maxdisplaynumber=100` via POST `./lectureWebResult.php`)
+  - Visits each `/html/YYYY/XXXX/NNNN.html` detail page concurrently via `enrich_courses_http`
 """
 
 from __future__ import annotations
@@ -15,25 +15,23 @@ import hashlib
 import os
 import re
 import sys
-import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from bs4 import BeautifulSoup
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
 if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, SessionHttpEngine, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import BROWSER_USER_AGENT, PaginationGuard, SessionHttpEngine, resolve_page_limit  # noqa: E402
 
 UNIV_ID = "doshisha"
 ENGINE_NAME = "js_botcheck_static_detail"
 GRADE = "B"
 ENTRY_URL = "https://syllabus.doshisha.ac.jp/"
-DESKTOP_CHROME_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-)
+RESULT_PATH = "./lectureWebResult.php"
 DETAIL_RE = re.compile(r"/html/\d{4}/\d{4}/\d+\.html", re.I)
 CODE_RE = re.compile(r"/(\d{8,14})\.html", re.I)
 
@@ -86,7 +84,32 @@ def extract_doshisha_rows(raw_rows: List[Dict[str, Any]], base_url: str, fac_lbl
     return out
 
 
-def _run_playwright_doshisha(
+def _extract_doshisha_rows_from_html(html: str, base_url: str, fac_lbl: str, year: str) -> Tuple[List[Dict[str, Any]], bool]:
+    soup = BeautifulSoup(html, "lxml")
+    raw_rows: List[Dict[str, Any]] = []
+    for tr in soup.select("table tr"):
+        cells = [re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip() for el in tr.select("th, td")]
+        if len(cells) < 2:
+            continue
+        links = [
+            {
+                "href": str(a.get("href") or ""),
+                "onclick": str(a.get("onclick") or ""),
+                "text": re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip(),
+            }
+            for a in tr.find_all("a")
+            if a.get("href") or a.get("onclick")
+        ]
+        raw_rows.append({"cells": cells, "links": links})
+    rows = extract_doshisha_rows(raw_rows, base_url, fac_lbl, year)
+    has_next = any(
+        re.search(r"次へ|次の|next", (a.get_text(" ", strip=True) or "") + " " + str(a.get("onclick") or ""), re.I)
+        for a in soup.find_all(["a", "button", "input"])
+    )
+    return rows, has_next
+
+
+def _run_http_doshisha(
     year: str,
     max_faculties: int,
     max_pages: int,
@@ -94,132 +117,108 @@ def _run_playwright_doshisha(
     delay: float,
     existing_codes: Set[str],
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.sync_api import sync_playwright
-
     page_limit = resolve_page_limit(max_pages)
+    eff_delay = min(delay, 0.08)
+    http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
+    if http_engine.session is not None:
+        http_engine.session.headers["Referer"] = ENTRY_URL
     collected: Dict[str, Dict[str, Any]] = {}
-    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
+    diag: Dict[str, Any] = {
+        "http_status": None,
+        "final_url": ENTRY_URL,
+        "body_snippet": "",
+        "pages_crawled": 0,
+        "verified_tier": 1,
+    }
+
+    status0, url0, html0, _ = http_engine.fetch(ENTRY_URL, headers={"Referer": ENTRY_URL})
+    diag.update({"http_status": status0, "final_url": url0, "body_snippet": html0[:500], "raw_html": html0[:20480]})
+    if status0 >= 400:
+        return [], diag
+
+    s0 = BeautifulSoup(html0, "lxml")
+    year_val = str(year)
+    y_sel = s0.find("select", attrs={"name": "select_bussinessyear"})
+    if y_sel is not None:
+        for opt in y_sel.find_all("option"):
+            ov = str(opt.get("value") or "").strip()
+            ot = opt.get_text(" ", strip=True)
+            if str(year) in (ov, ot) and ov:
+                year_val = ov
+                break
+
+    fac_sel = s0.find("select", attrs={"name": "subjectcd"})
+    if fac_sel is None:
+        return [], diag
+    faculties: List[Tuple[str, str]] = []
+    for opt in fac_sel.find_all("option"):
+        val = str(opt.get("value") or "").strip()
+        lbl = opt.get_text(" ", strip=True)
+        if val and lbl and not lbl.startswith(("（指定なし", "\u3000/", "/")):
+            faculties.append((val, lbl))
+    targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
+    result_url = urllib.parse.urljoin(ENTRY_URL, RESULT_PATH)
     details_done = 0
 
-    browser = None
-    context = None
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            context = browser.new_context(
-                locale="ja-JP",
-                viewport={"width": 1440, "height": 1100},
-                user_agent=DESKTOP_CHROME_UA,
+    for fac_val, fac_lbl in targets:
+        guard = PaginationGuard(max_pages=page_limit)
+        fac_courses: List[Dict[str, Any]] = []
+        for pg in range(1, page_limit + 1):
+            payload = {
+                "select_bussinessyear": year_val,
+                "subjectcd": fac_val,
+                "maxdisplaynumber": "100",
+                "connection": "AND",
+                "style3": "-1",
+                "style5": "-1",
+                "gakuseiidflg": "0",
+                "clicknumber": str(pg),
+            }
+            st_p, res_url, res_html, _ = http_engine.fetch(
+                result_url,
+                method="POST",
+                data=payload,
+                headers={"Referer": ENTRY_URL},
             )
-            context.route(
-                "**/*",
-                lambda r: r.abort() if r.request.resource_type in BLOCKED_RESOURCE_TYPES else r.continue_(),
+            diag.update({"http_status": st_p, "final_url": res_url, "body_snippet": res_html[:500]})
+            if pg == 1:
+                base.observe_list_page(
+                    res_html,
+                    res_url,
+                    method="POST",
+                    params={"year": year_val, "faculty": fac_val},
+                    global_total=False,
+                )
+            if st_p >= 400:
+                diag["raw_html"] = res_html[:20480]
+                if not collected:
+                    return [], diag
+                break
+
+            rows, has_next = _extract_doshisha_rows_from_html(res_html, res_url, fac_lbl, year)
+            if not guard.should_continue([r["course_code"] for r in rows]):
+                break
+            diag["pages_crawled"] += 1
+            for r in rows:
+                if r["course_code"] not in collected:
+                    collected[r["course_code"]] = r
+                    fac_courses.append(r)
+
+            if pg >= page_limit or (len(rows) < 100 and not has_next):
+                break
+
+        remaining = max(0, max_details - details_done) if max_details > 0 else 0
+        if fac_courses and (max_details == 0 or remaining > 0):
+            details_done += base.enrich_courses_http(
+                http_engine,
+                fac_courses,
+                delay_sec=eff_delay,
+                existing_codes=existing_codes,
+                max_details=remaining,
+                workers=base.resolve_detail_workers(univ_id=UNIV_ID),
+                univ_id=UNIV_ID,
             )
-            page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(3500)
-            diag["http_status"] = resp.status if resp else None
-            diag["final_url"] = page.url
 
-            fac_sel = page.locator("select[name='subjectcd']").first
-            if fac_sel.count() == 0:
-                diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
-                return [], diag
-
-            raw_opts = [(o.get_attribute("value") or "", o.inner_text().strip()) for o in fac_sel.locator("option").all()]
-            faculties = [
-                (val, lbl)
-                for val, lbl in raw_opts
-                if val and lbl and not lbl.startswith(("（指定なし", "\u3000/", "/"))
-            ]
-            targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
-            http_engine = SessionHttpEngine(delay_sec=delay)
-            if http_engine.session is not None:
-                http_engine.session.headers["User-Agent"] = DESKTOP_CHROME_UA
-
-            for fac_val, fac_lbl in targets:
-                try:
-                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                except Exception:
-                    continue
-                page.wait_for_timeout(1500)
-                try:
-                    page.locator("select[name='select_bussinessyear']").first.select_option(label=str(year))
-                except Exception:
-                    try:
-                        page.locator("select[name='select_bussinessyear']").first.select_option(value=str(year))
-                    except Exception:
-                        pass
-                page.locator("select[name='subjectcd']").first.select_option(value=fac_val)
-                page.wait_for_timeout(400)
-                sub = page.locator("input[type='submit'], button[type='submit'], input[value*='検索'], button:has-text('検索')")
-                if sub.count() > 0:
-                    sub.first.click()
-                else:
-                    page.evaluate("() => { const f = document.querySelector('form'); if (f) f.submit(); }")
-                page.wait_for_timeout(3500)
-
-                base.observe_list_page(page.content(), page.url, method="POST",
-                                       params={"year": year, "faculty": fac_val}, global_total=False)
-                guard = PaginationGuard(max_pages=page_limit)
-                fac_courses: List[Dict[str, Any]] = []
-                for pg in range(1, page_limit + 1):
-                    raw_rows = page.evaluate(
-                        """() => {
-                            const out = [];
-                            for (const tr of document.querySelectorAll('table tr')) {
-                                const cells = Array.from(tr.querySelectorAll('th, td')).map(e => (e.innerText || '').trim());
-                                const links = Array.from(tr.querySelectorAll('a[href], a[onclick]')).map(a => ({
-                                    href: a.getAttribute('href') || '',
-                                    onclick: a.getAttribute('onclick') || '',
-                                    text: (a.innerText || '').trim()
-                                }));
-                                if (cells.length >= 2) out.push({ cells, links });
-                            }
-                            return out;
-                        }"""
-                    )
-                    rows = extract_doshisha_rows(raw_rows, page.url, fac_lbl, year)
-                    if not guard.should_continue([r["course_code"] for r in rows]):
-                        break
-                    diag["pages_crawled"] += 1
-                    for r in rows:
-                        if r["course_code"] not in collected:
-                            collected[r["course_code"]] = r
-                            fac_courses.append(r)
-
-                    nxt = page.locator("a:has-text('次へ'), button:has-text('次へ'), a:has-text('次の'), input[value*='次'], a:has-text('>')")
-                    if pg >= page_limit or nxt.count() == 0:
-                        break
-                    try:
-                        nxt.first.click()
-                        time.sleep(max(delay, 0.8))
-                        page.wait_for_timeout(1800)
-                    except Exception:
-                        break
-
-                if http_engine.session is not None:
-                    for ck in context.cookies([ENTRY_URL]):
-                        http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
-                remaining = max(0, max_details - details_done) if max_details > 0 else 0
-                if max_details == 0 or remaining > 0:
-                    details_done += base.enrich_courses_http(
-                        http_engine,
-                        fac_courses,
-                        delay_sec=delay,
-                        existing_codes=existing_codes,
-                        max_details=remaining,
-                        univ_id=UNIV_ID,
-                    )
-
-            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
-    finally:
-        for obj in (context, browser):
-            if obj is not None:
-                try:
-                    obj.close()
-                except Exception:
-                    pass
     return list(collected.values()), diag
 
 
@@ -233,7 +232,7 @@ def crawl_courses(
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     existing = existing_codes or set()
-    return _run_playwright_doshisha(year, max_faculties, max_pages, max_details, delay, existing)
+    return _run_http_doshisha(year, max_faculties, max_pages, max_details, delay, existing)
 
 
 def run_self_test() -> None:

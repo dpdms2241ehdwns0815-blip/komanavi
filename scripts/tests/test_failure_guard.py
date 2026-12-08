@@ -31,6 +31,7 @@ from lib.failure_guard import (  # noqa: E402
     FAIL_SESSION_OR_AUTH_EXPIRED,
     FAIL_UPSTREAM_5XX_TRANSIENT,
     FAIL_URL_OR_PARAM_ERROR,
+    FAIL_WAF_UA_OR_HEADER_BLOCKED,
     CircuitBreakerTripped,
     FailureGuard,
     build_autofix_payload,
@@ -619,6 +620,16 @@ class TestFailureGuard(unittest.TestCase):
             classify_failure(exception=KeyError("course_code"), now_utc=day_utc)[0],
             FAIL_RUNTIME_CODE_ERROR,
         )
+        cat_ua, fixable_ua, _ = classify_failure(
+            url="https://syllabus.doshisha.ac.jp/",
+            http_status=403,
+            headers={"Server": "Apache"},
+            body_excerpt="<html><body><h1>403 Forbidden</h1></body></html>",
+            now_utc=day_utc,
+            target_id="doshisha",
+        )
+        self.assertEqual(cat_ua, FAIL_WAF_UA_OR_HEADER_BLOCKED)
+        self.assertTrue(fixable_ua)
 
         # 429 exponential backoff (5s -> 15s) then trip at 15 consecutive
         sleeps: list[float] = []

@@ -48,18 +48,29 @@ def _search_pages(page: Any, year: str, curriculum: str, faculty: str, limit: in
                            params={"value(nendo)": year, "value(crclm)": curriculum}, global_total=not curriculum)
     pagination = PaginationGuard(max_pages=limit, duplicate_limit=1)
     for number in range(1, limit + 1):
+        raw_items = page.evaluate(
+            """(sel) => Array.from(document.querySelectorAll(sel)).map(a => {
+                const tr = a.closest('tr');
+                return {
+                    href: a.getAttribute('href') || '',
+                    title: (a.innerText || '').trim(),
+                    desc: tr ? (tr.innerText || '').trim() : ''
+                };
+            })""",
+            _DETAIL_LINKS,
+        )
         rows = {}
-        for link in page.locator(_DETAIL_LINKS).all():
-            target = urllib.parse.urljoin(page.url, link.get_attribute("href") or "")
+        for item in raw_items:
+            target = urllib.parse.urljoin(page.url, item["href"])
             fields = urllib.parse.parse_qs(urllib.parse.urlsplit(target).query)
             code = (fields.get("value(kougicd)") or [""])[0].strip()
             if not code:
                 continue
-            description = link.locator("xpath=ancestor::tr[1]").inner_text()
+            description = item["desc"]
             day, period = base.parse_day_period(description)
             rows[code] = {
                 "university_id": UNIV_ID, "academic_year": str(year), "course_code": code,
-                "title": link.inner_text().strip() or code, "faculty_name": faculty or None,
+                "title": item["title"] or code, "faculty_name": faculty or None,
                 "semester": base.normalize_semester(description), "day": day, "period": period,
                 "syllabus_url": target, "raw_syllabus_text": description[:300],
             }
@@ -69,7 +80,7 @@ def _search_pages(page: Any, year: str, curriculum: str, faculty: str, limit: in
         if number >= limit:
             break
         if delay > 0:
-            time.sleep(delay)
+            time.sleep(min(delay, 0.05))
         if not base.next_classic_results_page(page, number):
             break
 
@@ -88,7 +99,8 @@ def crawl_courses(
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     limit = resolve_page_limit(max_pages)
-    engine = SessionHttpEngine(delay_sec=delay)
+    eff_delay = min(delay, 0.04)
+    engine = SessionHttpEngine(delay_sec=eff_delay)
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         try:
@@ -125,8 +137,15 @@ def crawl_courses(
             browser.close()
 
     courses = list(collected.values())
-    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes,
-                             max_details=max_details, workers=base.resolve_detail_workers(univ_id=UNIV_ID))
+    base.enrich_courses_http(
+        engine,
+        courses,
+        delay_sec=eff_delay,
+        existing_codes=existing_codes,
+        max_details=max_details,
+        workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
+        univ_id=UNIV_ID,
+    )
     return courses, diag
 
 

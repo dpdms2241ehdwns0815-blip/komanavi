@@ -11,8 +11,8 @@ import hashlib
 import os
 import re
 import sys
-import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -21,7 +21,7 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
-from lib.crawler_engines import PaginationGuard, SessionHttpEngine, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import BROWSER_USER_AGENT, PaginationGuard, SessionHttpEngine, resolve_page_limit  # noqa: E402
 
 UNIV_ID = "hosei"
 ENGINE_NAME = "php_web_syllabus"
@@ -31,20 +31,25 @@ SHOW_URL = "https://syllabus.hosei.ac.jp/web/web_search_show.php"
 
 
 def parse_hosei_list_html(html: str, base_url: str, year: str, fac_hint: Optional[str] = None) -> List[Dict[str, Any]]:
-    soup = BeautifulSoup(html, "lxml")
+    import html as html_lib
+
     out: Dict[str, Dict[str, Any]] = {}
-    for a in soup.find_all("a", href=re.compile(r"preview\.php\?", re.I)):
-        href = urllib.parse.urljoin(base_url, a["href"])
+    link_re = re.compile(r'<a\b[^>]*href=["\']([^"\']*preview\.php\?[^"\']+)["\'][^>]*>(.*?)</a>', re.I | re.S)
+    tag_re = re.compile(r"<[^>]+>")
+    for m in link_re.finditer(html):
+        href_raw = html_lib.unescape(m.group(1)).strip()
+        href = urllib.parse.urljoin(base_url, href_raw)
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
         code = (qs.get("no_id") or qs.get("kodo_2") or [""])[0].strip()
         if not code:
             code = hashlib.sha1(href.encode("utf-8")).hexdigest()[:10].upper()
         if code in out:
             continue
-        title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+        title = re.sub(r"\s+", " ", html_lib.unescape(tag_re.sub(" ", m.group(2)))).strip()
         if not title or title in ("詳細", "シラバス"):
             continue
-        ctx = re.sub(r"\s+", " ", a.parent.parent.get_text(" ", strip=True)).strip()[:300] if a.parent and a.parent.parent else title
+        snippet = html[max(0, m.start() - 120) : min(len(html), m.end() + 250)]
+        ctx = re.sub(r"\s+", " ", html_lib.unescape(tag_re.sub(" ", snippet))).strip()[:300]
         day, period = base.parse_day_period(ctx)
         out[code] = {
             "university_id": UNIV_ID,
@@ -98,7 +103,8 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    engine = SessionHttpEngine(delay_sec=delay)
+    eff_delay = 0.0
+    engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": TOP_URL, "body_snippet": "", "pages_crawled": 0}
 
@@ -110,50 +116,64 @@ def crawl_courses(
     base_payload, faculties = extract_hosei_form_and_faculties(top_html, year)
     fac_cap = max_faculties if max_faculties > 0 else len(faculties)
     page_limit = resolve_page_limit(max_pages)
+    target_facs = faculties[:fac_cap]
 
-    for fac_val, fac_label in faculties[:fac_cap]:
+    def _crawl_fac(item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
+        fac_val, fac_label = item
+        w_eng = engine.fork()
         guard = PaginationGuard(max_pages=page_limit)
         post_data = dict(base_payload)
         if fac_val:
             post_data["gakubu"] = fac_val
-
-        # Page 1: POST search form (maintains server session state)
         try:
-            st, f_url, html, _ = engine.fetch(SHOW_URL, method="POST", data=post_data)
+            st, f_url, html, _ = w_eng.fetch(SHOW_URL, method="POST", data=post_data)
         except Exception:
-            continue
-        diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
+            return 0, SHOW_URL, "", 0, []
         if st >= 400:
-            continue
-
+            return st, f_url, html, 0, []
         pg = 1
+        pgs = 0
+        fac_rows: List[Dict[str, Any]] = []
         while True:
             rows = parse_hosei_list_html(html, f_url, year, fac_hint=fac_label or None)
             if not guard.should_continue([r["course_code"] for r in rows]):
                 break
-            diag["pages_crawled"] += 1
-            for r in rows:
-                collected[r["course_code"]] = r
+            pgs += 1
+            fac_rows.extend(rows)
             if pg >= page_limit:
                 break
-            # Find next page link in result HTML
-            soup = BeautifulSoup(html, "lxml")
-            next_a = soup.find("a", href=re.compile(rf"page={pg + 1}\b"))
-            if not next_a:
+            m_nxt = re.search(rf'href=["\']([^"\']*page={pg + 1}\b[^"\']*)["\']', html, re.I)
+            if not m_nxt:
                 break
-            next_url = urllib.parse.urljoin(f_url, next_a["href"])
+            next_url = urllib.parse.urljoin(f_url, m_nxt.group(1))
             try:
-                st, f_url, html, _ = engine.fetch(next_url, method="GET")
+                st, f_url, html, _ = w_eng.fetch(next_url, method="GET")
             except Exception:
                 break
             if st >= 400:
                 break
             pg += 1
-            if delay > 0:
-                time.sleep(delay)
+        return st, f_url, html, pgs, fac_rows
+
+    if target_facs:
+        with ThreadPoolExecutor(max_workers=min(6, len(target_facs))) as pool:
+            for st, f_url, html, pgs, fac_rows in pool.map(_crawl_fac, target_facs):
+                if st:
+                    diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
+                diag["pages_crawled"] += pgs
+                for r in fac_rows:
+                    collected[r["course_code"]] = r
 
     courses = list(collected.values())
-    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes or set(), max_details=max_details)
+    base.enrich_courses_http(
+        engine,
+        courses,
+        delay_sec=eff_delay,
+        existing_codes=existing_codes or set(),
+        max_details=max_details,
+        workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
+        univ_id=UNIV_ID,
+    )
     return courses, diag
 
 

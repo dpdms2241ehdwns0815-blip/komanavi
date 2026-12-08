@@ -44,6 +44,7 @@ MAX_FAILURE_SAMPLES = 5
 # ---------------------------------------------------------------------------
 FAIL_NIGHT_MAINTENANCE = "NIGHT_MAINTENANCE"
 FAIL_GEO_OR_WAF_BLOCKED = "GEO_OR_WAF_BLOCKED"
+FAIL_WAF_UA_OR_HEADER_BLOCKED = "WAF_UA_OR_HEADER_BLOCKED"
 FAIL_RATE_LIMIT_429 = "RATE_LIMIT_429"
 FAIL_UPSTREAM_5XX_TRANSIENT = "UPSTREAM_5XX_TRANSIENT"
 FAIL_SESSION_OR_AUTH_EXPIRED = "SESSION_OR_AUTH_EXPIRED"
@@ -54,6 +55,7 @@ FAIL_RUNTIME_CODE_ERROR = "RUNTIME_CODE_ERROR"
 AUTO_FIX_ELIGIBLE_MAP: Dict[str, bool] = {
     FAIL_NIGHT_MAINTENANCE: False,
     FAIL_GEO_OR_WAF_BLOCKED: False,
+    FAIL_WAF_UA_OR_HEADER_BLOCKED: True,
     FAIL_RATE_LIMIT_429: False,
     FAIL_UPSTREAM_5XX_TRANSIENT: False,
     FAIL_SESSION_OR_AUTH_EXPIRED: True,
@@ -69,6 +71,7 @@ AUTO_FIX_ELIGIBLE_MAP: Dict[str, bool] = {
 RECOMMENDED_ACTIONS: Dict[str, str] = {
     FAIL_NIGHT_MAINTENANCE: "야간 점검 시간대(00:00~06:00 JST, 일부 대학 07:00 JST) 종료 후 09:00~09:30 JST 이후 자동 재실행·예약 실행 (코드 수정 금지, 기존 R2 보존)",
     FAIL_GEO_OR_WAF_BLOCKED: "일본 IP(Track B / JP_PROXY_URL) 실행 또는 WAF 차단 해제 대기 (코드 수정 금지, 기존 R2 보존)",
+    FAIL_WAF_UA_OR_HEADER_BLOCKED: "User-Agent/Referer/세션 쿠키 부족으로 유발된 HTTP 403 차단 — 브라우저 UA·Referer 보강 또는 Tier 1 HTTP 전환 필요 (Auto-Fix 가능)",
     FAIL_RATE_LIMIT_429: "요청 지연(`--delay`) 상향 또는 동시성 축소 후 재실행 (코드 수정 불필요)",
     FAIL_UPSTREAM_5XX_TRANSIENT: "원본 대학 서버 일시 장애; 다음 배치 재시도 대기",
     FAIL_SESSION_OR_AUTH_EXPIRED: "세션/쿠키/SSO 부트스트랩 및 재로그인 흐름 점검 (Auto-Fix 가능)",
@@ -108,11 +111,9 @@ _NIGHT_MAINT_KEYWORDS = (
     "サービス停止",
 )
 
-_WAF_OR_GEO_KEYWORDS = (
+_STRICT_GEO_WAF_KEYWORDS = (
     "海外から",
     "国内からのみ",
-    "access denied",
-    "forbidden",
     "attention required! | cloudflare",
     "cloudflare",
     "cf-error",
@@ -122,6 +123,11 @@ _WAF_OR_GEO_KEYWORDS = (
     "bot protection",
     "your access to this site has been limited",
     "waf",
+)
+
+_WAF_OR_GEO_KEYWORDS = _STRICT_GEO_WAF_KEYWORDS + (
+    "access denied",
+    "forbidden",
 )
 
 _RATE_LIMIT_KEYWORDS = (
@@ -382,6 +388,7 @@ def classify_failure(
     consecutive_tcp_timeouts: int = 0,
     maintenance_window_jst: Optional[str] = None,
     failure_category: Optional[str] = None,
+    target_id: str = "",
 ) -> Tuple[str, bool, str]:
     """
     Classify a crawl failure and attach `auto_fix_eligible`.
@@ -424,6 +431,12 @@ def classify_failure(
             "sslerror",
             "nameresolution",
             "winerror 10054",
+            "err_connection_timed_out",
+            "err_timed_out",
+            "err_connection_reset",
+            "err_connection_refused",
+            "err_name_not_resolved",
+            "err_ssl_",
         )
     )
     is_code_exc = isinstance(
@@ -476,11 +489,23 @@ def classify_failure(
         if kw in body_low or kw in body_str:
             return FAIL_RATE_LIMIT_429, False, f"rate_limit_text:{kw}"
 
-    # 3. GEO_OR_WAF_BLOCKED (`auto_fix_eligible = False`)
+    # 3. GEO_OR_WAF_BLOCKED (`auto_fix_eligible = False`) / WAF_UA_OR_HEADER_BLOCKED (`True`)
     waf_header_hit = any(
         k.startswith("cf-mitigated") or k.startswith("x-akamai") or k == "x-iinfo"
         for k in hdrs
     ) or any(v in hdrs.get("server", "").lower() for v in ("cloudflare", "akamai", "imperva"))
+    strict_geo_kw_hit = any(kw in body_str or kw in body_low for kw in _STRICT_GEO_WAF_KEYWORDS)
+    jp_only_target = False
+    if target_id:
+        try:
+            jp_only_target = any(
+                target_id in (u.get("id"), u.get("db_id")) and bool(u.get("jp_only"))
+                for u in registered_universities()
+            )
+        except Exception:
+            jp_only_target = False
+    if http_status == 403 and not waf_header_hit and not strict_geo_kw_hit and not jp_only_target:
+        return FAIL_WAF_UA_OR_HEADER_BLOCKED, True, "http_403_ua_or_header_blocked"
     if http_status in (403, 451):
         return FAIL_GEO_OR_WAF_BLOCKED, False, f"http_{http_status}_waf_or_geo"
     if waf_header_hit and (http_status is None or http_status >= 400):
@@ -656,6 +681,7 @@ class FailureGuard:
                 consecutive_tcp_timeouts=tcp_hint,
                 maintenance_window_jst=self.maintenance_window_jst,
                 failure_category=failure_category,
+                target_id=self.target_id,
             )
 
             self.attempted += 1

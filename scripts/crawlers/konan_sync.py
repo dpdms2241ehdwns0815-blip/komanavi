@@ -113,36 +113,50 @@ def crawl_courses(
                 int(value.rsplit(":", 1)[-1]) for control in weekday_controls.all()
                 if (value := control.get_attribute("id") or "").rsplit(":", 1)[-1].isdigit()
             ]
-            yobi_indices = (yobi_indices[:1] if max_faculties == 1 else yobi_indices) or [None]
+            # Include an unfiltered pass (None) when not capped to 1 faculty so intensive/non-weekday courses are covered
+            if max_faculties == 1:
+                yobi_indices = yobi_indices[:1] or [None]
+            else:
+                yobi_indices = list(yobi_indices) + [None]
             detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
 
             for idx, yi in enumerate(yobi_indices):
                 def is_form_response(response: Any) -> bool:
                     return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
 
-                try:
-                    if idx:
-                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                        page.locator("[id='funcForm:search']").wait_for(timeout=30000)
-                    page.evaluate(
-                        f"""(idx) => {{
-                            const inp = document.getElementById('funcForm:kaikoNendo_input');
-                            if (inp) inp.value = {repr(str(year))};
-                            const cb = document.getElementById('funcForm:yobiList:' + idx);
-                            if (cb) {{
-                                const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
-                                if (box) box.click(); else cb.click();
-                            }}
-                        }}""",
-                        yi,
-                    )
-                    with page.expect_response(is_form_response, timeout=35000):
-                        page.locator("[id='funcForm:search']").click()
-                    page.wait_for_load_state("domcontentloaded", timeout=30000)
-                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
-                    base.observe_list_page(page.content(), page.url, method="POST",
-                                           params={"year": year, "weekday": yi}, global_total=yi is None)
-                except (PlaywrightTimeoutError, PlaywrightError):
+                search_ok = False
+                for s_try in range(2):
+                    try:
+                        if idx or s_try > 0:
+                            page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                            page.locator("[id='funcForm:search']").wait_for(timeout=30000)
+                        page.evaluate(
+                            f"""(idx) => {{
+                                const inp = document.getElementById('funcForm:kaikoNendo_input');
+                                if (inp) inp.value = {repr(str(year))};
+                                if (idx !== null && idx !== undefined) {{
+                                    const cb = document.getElementById('funcForm:yobiList:' + idx);
+                                    if (cb) {{
+                                        const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
+                                        if (box) box.click(); else cb.click();
+                                    }}
+                                }}
+                            }}""",
+                            yi,
+                        )
+                        with page.expect_response(is_form_response, timeout=45000):
+                            page.locator("[id='funcForm:search']").click()
+                        page.wait_for_load_state("domcontentloaded", timeout=30000)
+                        page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
+                        base.observe_list_page(page.content(), page.url, method="POST",
+                                               params={"year": year, "weekday": yi if yi is not None else "ALL"},
+                                               global_total=yi is None)
+                        search_ok = True
+                        break
+                    except (PlaywrightTimeoutError, PlaywrightError):
+                        if s_try == 1:
+                            print(f"  [KONAN-WARN] weekday={yi} search timed out after 2 attempts", flush=True)
+                if not search_ok:
                     continue
 
                 pg_no = 1
@@ -157,15 +171,33 @@ def crawl_courses(
                     if not row_items:
                         break
                     diag["pages_crawled"] += 1
+                    from lib.public_catalogs import unipa_fetch_details_via_jsf
+
+                    pending_konan: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
                     for item in row_items:
                         parsed = parse_konan_unipa_row(item["row_text"], item["link_text"], item["id"], year)
                         if not parsed or parsed["course_code"] in collected:
                             continue
+                        collected[parsed["course_code"]] = parsed
                         if existing_codes and parsed["course_code"] in existing_codes:
-                            collected[parsed["course_code"]] = parsed
                             continue
                         if detail_cap == 0 or details_attempted < detail_cap:
                             details_attempted += 1
+                            pending_konan.append((item, collected[parsed["course_code"]]))
+
+                    if pending_konan:
+                        started_batch = time.monotonic()
+                        jsf_texts = unipa_fetch_details_via_jsf(page, [it["id"] for it, _ in pending_konan])
+                        for item, parsed_course in pending_konan:
+                            dlg_txt = jsf_texts.get(item["id"], "")
+                            if dlg_txt and len(dlg_txt.strip()) > 120:
+                                base.enrich_course_with_detail_text(parsed_course, dlg_txt, detail_url=ENTRY_URL)
+                                guard = base.get_active_failure_guard()
+                                if guard:
+                                    guard.record_success()
+                                base.record_detail_elapsed(started_batch)
+                                started_batch = time.monotonic()
+                                continue
                             started_detail = time.monotonic()
                             dialog = page.locator("[id='pkx02301:dialog']")
                             try:
@@ -179,7 +211,7 @@ def crawl_courses(
                                     "() => { const d = document.getElementById('pkx02301:dialog'); return d ? d.innerText : ''; }"
                                 )
                                 if dlg_txt and len(dlg_txt.strip()) > 120:
-                                    base.enrich_course_with_detail_text(parsed, dlg_txt, detail_url=ENTRY_URL)
+                                    base.enrich_course_with_detail_text(parsed_course, dlg_txt, detail_url=ENTRY_URL)
                                     guard = base.get_active_failure_guard()
                                     if guard:
                                         guard.record_success()
@@ -195,7 +227,6 @@ def crawl_courses(
                                         dialog.wait_for(state="hidden", timeout=8000)
                                 except Exception:
                                     pass
-                        collected[parsed["course_code"]] = parsed
                     if max_pages > 0 and pg_no >= max_pages:
                         break
                     next_btn = page.locator("div.ui-paginator a.ui-paginator-next:not(.ui-state-disabled)").first

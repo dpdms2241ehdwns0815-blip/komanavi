@@ -15,8 +15,8 @@ import hashlib
 import os
 import re
 import sys
-import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +25,7 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
-from lib.crawler_engines import SessionHttpEngine, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import BROWSER_USER_AGENT, SessionHttpEngine, resolve_page_limit  # noqa: E402
 
 UNIV_ID = "kansai"
 ENGINE_NAME = "standard_html_form"
@@ -111,7 +111,8 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    engine = SessionHttpEngine(delay_sec=delay)
+    eff_delay = min(delay, 0.04)
+    engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
     diag: Dict[str, Any] = {"http_status": None, "final_url": TOP_URL, "body_snippet": "", "pages_crawled": 0}
     collected: Dict[str, Dict[str, Any]] = {}
 
@@ -122,37 +123,46 @@ def crawl_courses(
 
     cat_links = extract_kansai_categories(top_html, final_url)
     cap = max_faculties if max_faculties > 0 else resolve_page_limit(max_pages)
-    for cat_url, cat_label in cat_links[:cap]:
+    target_cats = cat_links[:cap]
+
+    def _fetch_cat(item: Tuple[str, str]) -> Tuple[int, str, str, List[Dict[str, Any]]]:
+        cat_url, cat_label = item
+        w_eng = engine.fork()
         try:
-            st, f_url, html, _ = engine.fetch(cat_url)
-            diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
+            st, f_url, html, _ = w_eng.fetch(cat_url)
             if st >= 400:
-                continue
-            diag["pages_crawled"] += 1
+                return st, f_url, html, []
             rows = parse_kansai_cat_html(html, f_url, year, fac_hint=cat_label or None)
             if not rows:
                 for sub_url, _ in extract_kansai_categories(html, f_url):
-                    st2, f_url2, html2, _ = engine.fetch(sub_url)
+                    st2, f_url2, html2, _ = w_eng.fetch(sub_url)
                     if st2 < 400:
                         rows.extend(parse_kansai_cat_html(html2, f_url2, year, fac_hint=cat_label or None))
                         if rows and max_faculties == 1 and max_pages == 1:
                             break
-            for r in rows:
-                collected[r["course_code"]] = r
-                if max_details > 0 and max_pages == 1 and len(collected) >= max_details * 2:
-                    break
-            if delay > 0:
-                time.sleep(delay)
+            return st, f_url, html, rows
         except Exception:
-            continue
+            return 0, cat_url, "", []
+
+    if target_cats:
+        with ThreadPoolExecutor(max_workers=min(6, len(target_cats))) as pool:
+            for st, f_url, html, rows in pool.map(_fetch_cat, target_cats):
+                if st:
+                    diag.update({"http_status": st, "final_url": f_url, "body_snippet": html[:500]})
+                if rows:
+                    diag["pages_crawled"] += 1
+                    for r in rows:
+                        collected[r["course_code"]] = r
 
     courses = list(collected.values())
     base.enrich_courses_http(
         engine,
         courses,
-        delay_sec=delay,
+        delay_sec=eff_delay,
         existing_codes=existing_codes or set(),
         max_details=max_details,
+        workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
+        univ_id=UNIV_ID,
     )
     return courses, diag
 

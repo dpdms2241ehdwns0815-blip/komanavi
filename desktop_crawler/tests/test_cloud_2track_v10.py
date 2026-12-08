@@ -77,6 +77,8 @@ class TestCloud2TrackV10(unittest.TestCase):
         shards = [kl.partition_universities_lpt(overseas, i, 10) for i in range(10)]
         self.assertEqual(sorted(map(len, shards)), [4] + [5] * 9)
         self.assertCountEqual([u["id"] for shard in shards for u in shard], [u["id"] for u in overseas])
+        meijo_shard = next(shard for shard in shards if any(u["id"] == "meijo" for u in shard))
+        self.assertEqual(meijo_shard[-1]["id"], "meijo")
 
     def test_workflow_yaml_valid_and_has_two_tracks(self) -> None:
         repo = resolve_studio_paths().workspace_root
@@ -88,15 +90,19 @@ class TestCloud2TrackV10(unittest.TestCase):
                            "auto_relay_partial"):
             self.assertIn(f"  {identifier}:", wf)
         self.assertIn(f"shard: {list(range(10))}", wf)
-        self.assertIn("--shard-total 10 --delay 0.5 --max-runtime-minutes 300", wf)
-        self.assertIn("timeout-minutes: 330", wf)
-        self.assertIn("default: '14400'", wf)
+        self.assertIn("--shard-total 10 --delay 0.5 --max-runtime-minutes 240", wf)
+        self.assertIn("options: [incremental, full, smoke_dry_run]", wf)
+        self.assertIn("cache: 'pip'", wf)
+        self.assertIn("steps.shard_check.outputs.needs_playwright == 'true'", wf)
+        self.assertIn("timeout-minutes: 270", wf)
+        self.assertIn("timeout-minutes: 30", wf)
+        self.assertIn("default: '5400'", wf)
         self.assertIn("relay_depth:", wf)
         self.assertIn("partial_univs", wf)
         self.assertIn("AUTO_RELAY_TOKEN", wf)
-        self.assertIn("github.event_name == 'workflow_dispatch' && needs.prepare.outputs.run_track_b_proxy == 'true'", wf)
+        self.assertIn("needs.prepare.outputs.crawl_mode != 'smoke_dry_run'", wf)
         self.assertIn("needs: [prepare, track_a_overseas_10shard, tier0_tsukuba_csv, track_b_jp_proxy]", wf)
-        self.assertIn("concurrency:\n  group: komanavi-r2-direct-crawl", wf)
+        self.assertIn("concurrency:\n  group: komanavi-v2-factory-${{ inputs.academic_year || '2026' }}", wf)
         self.assertNotIn("self-hosted", wf)
 
         old_wf = (repo / ".github" / "workflows" / "v12_autonomous_ops.yml").read_text(encoding="utf-8")
@@ -108,13 +114,17 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertIn("workflow_dispatch:", legacy_wf)
 
     def test_dispatch_inputs_and_proxy_gating(self) -> None:
-        from komanavi_v2_factory import prepare
+        from pathlib import Path
+        import komanavi_launcher as kl
+        from komanavi_v2_factory import dashboard_summary, prepare, shard_check
 
         manual = {"FACTORY_HAS_R2": "true", "GITHUB_EVENT_NAME": "workflow_dispatch"}
         cfg = prepare(manual)
-        self.assertEqual(cfg["max_univ_seconds"], 14400)
+        self.assertEqual(cfg["max_univ_seconds"], 5400)
         self.assertEqual(cfg["relay_depth"], 0)
         self.assertFalse(cfg["run_track_b_proxy"])
+        smoke_cfg = prepare({"FACTORY_CRAWL_MODE": "smoke_dry_run", "GITHUB_EVENT_NAME": "workflow_dispatch"})
+        self.assertEqual(smoke_cfg["crawl_mode"], "smoke_dry_run")
         self.assertEqual(prepare({**manual, "FACTORY_RELAY_DEPTH": "3"})["relay_depth"], 3)
         with self.assertRaises(ValueError):
             prepare({**manual, "FACTORY_RELAY_DEPTH": "11"})
@@ -126,6 +136,27 @@ class TestCloud2TrackV10(unittest.TestCase):
             prepare({**manual, "FACTORY_TARGETS": "utokyo\nsecond_output=1"})
         with self.assertRaises(ValueError):
             prepare({**manual, "FACTORY_TARGETS": "keio"})
+
+        # Verify shard_check stdlib Playwright classification + dashboard rendering
+        s2_ids = shard_check(2, 10, set())
+        self.assertEqual(len(s2_ids), 5)
+        dash = dashboard_summary(
+            "2026",
+            {"utokyo": {"status": "HEALTHY", "crawled": 12000}, "meijo": {"status": "BROKEN", "crawled": 1800}},
+            {"utokyo": (12000, "f1"), "meijo": (1500, "f2")},
+            {"targets": []},
+            ["meijo"],
+            set(),
+            "skipped",
+            relay_depth=1,
+            shard_telemetry={0: {"runtime_sec": 7800.0}, 2: {"runtime_sec": 4200.0}},
+        )
+        self.assertIn("KPI Banner", dash)
+        self.assertIn("10-Shard Balance", dash)
+        self.assertIn("Shard 0", dash)
+        self.assertIn("1,800건", dash)
+        self.assertIn("relay_depth` 1 → 2/4", dash)
+        self.assertIsNotNone(Path(kl.SCRIPT_DIR))
 
     def test_proxy_bandwidth_guard_blocks_images_fonts_and_css(self) -> None:
         from types import SimpleNamespace

@@ -15,8 +15,8 @@ from __future__ import annotations
 import os
 import re
 import sys
-import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +25,7 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
-from lib.crawler_engines import SessionHttpEngine, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import BROWSER_USER_AGENT, SessionHttpEngine, resolve_page_limit  # noqa: E402
 
 UNIV_ID = "hiroshima"
 ENGINE_NAME = "static_html"
@@ -81,7 +81,8 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    engine = SessionHttpEngine(delay_sec=delay)
+    eff_delay = min(delay, 0.04)
+    engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     collected: Dict[str, Dict[str, Any]] = {}
 
@@ -104,22 +105,34 @@ def crawl_courses(
 
     fac_cap = max_faculties if max_faculties > 0 else len(fac_links)
     page_limit = resolve_page_limit(max_pages)
-    for fac_url, fac_lbl in fac_links[:fac_cap]:
-        if max_pages > 0 and diag["pages_crawled"] >= page_limit:
-            break
-        fst, ffu, fh, _ = engine.fetch(fac_url)
-        diag.update({"http_status": fst, "final_url": ffu, "body_snippet": fh[:500]})
-        if fst >= 400:
-            continue
-        diag["pages_crawled"] += 1
-        for r in parse_hiroshima_fac_html(fh, ffu, fac_lbl, year):
-            collected[r["course_code"]] = r
-        if delay > 0:
-            time.sleep(delay)
+    target_facs = fac_links[:fac_cap][:page_limit]
+
+    def _fetch_fac(item: Tuple[str, str]) -> Tuple[int, str, str, str]:
+        fac_url, fac_lbl = item
+        fst, ffu, fh, _ = engine.fork().fetch(fac_url)
+        return fst, ffu, fh, fac_lbl
+
+    if target_facs:
+        with ThreadPoolExecutor(max_workers=min(6, len(target_facs))) as pool:
+            for fst, ffu, fh, fac_lbl in pool.map(_fetch_fac, target_facs):
+                diag.update({"http_status": fst, "final_url": ffu, "body_snippet": fh[:500]})
+                if fst >= 400:
+                    continue
+                diag["pages_crawled"] += 1
+                for r in parse_hiroshima_fac_html(fh, ffu, fac_lbl, year):
+                    collected[r["course_code"]] = r
 
     courses = list(collected.values())
     eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
-    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes or set(), max_details=eff_details)
+    base.enrich_courses_http(
+        engine,
+        courses,
+        delay_sec=eff_delay,
+        existing_codes=existing_codes or set(),
+        max_details=eff_details,
+        workers=base.resolve_detail_workers(univ_id=UNIV_ID),
+        univ_id=UNIV_ID,
+    )
     return courses, diag
 
 

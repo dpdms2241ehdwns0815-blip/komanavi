@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import html as html_lib
 import json
@@ -16,7 +17,8 @@ from requests.adapters import HTTPAdapter
 
 import _base_sync as base
 from lib.crawler_engines import (
-    CampusSquareEngine, PaginationGuard, SessionHttpEngine, install_playwright_route_guard, resolve_page_limit,
+    BLOCKED_RESOURCE_TYPES, CampusSquareEngine, PaginationGuard, SessionHttpEngine,
+    install_playwright_route_guard, is_allowed_academic_url, resolve_page_limit,
 )
 from lib.university_registry import PUBLIC_CATALOG_ENGINES
 
@@ -104,14 +106,14 @@ def _campusmate(school, *, year, max_pages, max_details, delay, dry_run, existin
                 if number >= page_limit:
                     break
                 if delay:
-                    time.sleep(delay)
+                    time.sleep(min(delay, 0.15))
                 if not base.next_classic_results_page(page, number):
                     break
-            http = _NativeTlsGetEngine(urlsplit(entry).hostname, delay)
+            http = _NativeTlsGetEngine(urlsplit(entry).hostname, min(delay, 0.10))
             for cookie in context.cookies(entry):
                 http.session.cookies.set(cookie["name"], cookie["value"], domain=cookie["domain"], path=cookie["path"])
             eff_workers = 2 if school["id"] == "meijo" else base.resolve_detail_workers(univ_id=school["id"])
-            base.enrich_courses_http(http, list(collected.values()), delay_sec=delay,
+            base.enrich_courses_http(http, list(collected.values()), delay_sec=min(delay, 0.10),
                                      existing_codes=existing_codes, max_details=detail_limit,
                                      workers=eff_workers)
         finally:
@@ -150,7 +152,8 @@ class _SeikeiCampusmateEngine(CampusSquareEngine):
 
 def _seikei_http(school, *, year, max_pages, max_details, delay, dry_run, existing_codes, **_):
     page_limit, detail_limit = _limits(max_pages, max_details, dry_run)
-    http = _SeikeiCampusmateEngine(school["url"], delay_sec=delay)
+    eff_delay = min(float(delay or 0.0), 0.02)
+    http = _SeikeiCampusmateEngine(school["url"], delay_sec=eff_delay)
     status, url, html, _ = http.fetch(school["url"])
     diag = {"http_status": status, "final_url": url, "raw_html": html, "pages_crawled": 0, "verified_tier": 1}
     if status >= 400:
@@ -190,9 +193,10 @@ def _seikei_http(school, *, year, max_pages, max_details, delay, dry_run, existi
         })
         if delay:
             time.sleep(delay)
-    base.enrich_courses_http(http, list(collected.values()), delay_sec=delay,
+    base.enrich_courses_http(http, list(collected.values()), delay_sec=eff_delay,
                              existing_codes=existing_codes, max_details=detail_limit,
-                             workers=base.resolve_detail_workers(univ_id=school["id"]))
+                             workers=max(8, base.resolve_detail_workers(univ_id=school["id"])),
+                             univ_id=school["id"])
     return list(collected.values()), diag
 
 
@@ -296,15 +300,96 @@ def _manabo(school, *, year, max_pages, max_details, delay, dry_run, existing_co
 class _LegacyTlsHttpAdapter(HTTPAdapter):
     """Verified HTTPS adapter supporting OpenSSL SECLEVEL=1 + legacy renegotiation for JP university servers."""
 
+    def __init__(self, *args, allow_tlsv1: bool = False, **kwargs):
+        self.allow_tlsv1 = allow_tlsv1
+        super().__init__(*args, **kwargs)
+
     def init_poolmanager(self, *args, **kwargs):
         ctx = ssl.create_default_context()
+        if self.allow_tlsv1 and hasattr(ssl, "TLSVersion"):
+            ctx.minimum_version = ssl.TLSVersion.TLSv1
         try:
-            ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+            ctx.set_ciphers("DEFAULT:@SECLEVEL=0" if self.allow_tlsv1 else "DEFAULT:@SECLEVEL=1")
         except ssl.SSLError:
             pass
         ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
         kwargs["ssl_context"] = ctx
         return super().init_poolmanager(*args, **kwargs)
+
+
+class _MeijoCampusmateEngine(CampusSquareEngine):
+    """Verified HTTPS + TLSv1.0/SECLEVEL=0 adapter for Meijo Campusmate public catalog."""
+
+    def __init__(self, delay_sec: float = 0.35, request_timeout: float = 15.0):
+        super().__init__(delay_sec=delay_sec, request_timeout=request_timeout)
+        if self.session is not None:
+            self.session.mount("https://", _LegacyTlsHttpAdapter(allow_tlsv1=True))
+
+    def fork(self):
+        clone = _MeijoCampusmateEngine(delay_sec=self.delay_sec, request_timeout=self.request_timeout)
+        if self.session is not None and clone.session is not None:
+            clone.session.headers.update(self.session.headers)
+            clone.session.cookies.update(self.session.cookies)
+            clone.session.proxies.update(self.session.proxies)
+        return clone
+
+
+def _meijo_http(school, *, year, max_pages, max_details, delay, dry_run, existing_codes, **_):
+    page_limit, detail_limit = _limits(max_pages, max_details, dry_run)
+    eff_delay = max(float(delay or 0.0), 0.35)
+    http = _MeijoCampusmateEngine(delay_sec=eff_delay, request_timeout=15.0)
+    status, url, html, _ = http.fetch(school["url"])
+    diag = {"http_status": status, "final_url": url, "raw_html": html, "pages_crawled": 0, "verified_tier": 1}
+    if status >= 400:
+        return [], diag
+    form = BeautifulSoup(html, "html.parser").find("form")
+    if form is None:
+        return [], diag
+    action, data = http.extract_form_payload(html, str(year))
+    for field in form.select("select[name]"):
+        option = field.select_one("option[selected]") or field.select_one("option")
+        if option is not None:
+            data[field["name"]] = str(option.get("value") or "")
+    data.update({
+        "value(nendo)": str(year),
+        "value(methodname)": "sylkougi_search",
+        "buttonName": "searchKougi",
+        "value(maxCount)": "100",
+    })
+    collected = {}
+    pagination = PaginationGuard(max_pages=page_limit, duplicate_limit=1)
+    for number in range(1, page_limit + 1):
+        status, url, html, _ = http.fetch(urljoin(url, action), method="POST", data=data)
+        diag.update(http_status=status, final_url=url, raw_html=html)
+        if number == 1:
+            base.observe_list_page(html, url, method="POST", params={"value(nendo)": year})
+        if status >= 400:
+            break
+        rows = _campusmate_rows(school, year, html, url)
+        if not pagination.should_continue([row["course_code"] for row in rows]):
+            break
+        collected.update((row["course_code"], row) for row in rows)
+        diag["pages_crawled"] += 1
+        counter = base.parse_site_reported_total(html)
+        if counter is not None and len(collected) >= counter:
+            break
+        if number >= page_limit:
+            break
+        action, data = http.extract_form_payload(html, str(year))
+        data.update({
+            "value(pageCount)": str(number + 1), "value(maxCount)": data.get("value(maxCount)") or "100",
+            "navigateKougiList": "navigateKougiList", "dummy": "dummy",
+        })
+    base.enrich_courses_http(
+        http,
+        list(collected.values()),
+        delay_sec=eff_delay,
+        existing_codes=existing_codes,
+        max_details=detail_limit,
+        workers=1,
+        univ_id=school["id"],
+    )
+    return list(collected.values()), diag
 
 
 class _NativeTlsGetEngine(SessionHttpEngine):
@@ -593,9 +678,10 @@ def _kagoshima(school, *, year, max_pages, max_details, delay, dry_run, existing
             break
         if delay and number + 1 < page_limit:
             time.sleep(delay)
-    base.enrich_courses_http(http, list(collected.values()), delay_sec=delay,
+    base.enrich_courses_http(http, list(collected.values()), delay_sec=eff_delay,
                              existing_codes=existing_codes, max_details=detail_limit,
-                             workers=base.resolve_detail_workers(univ_id=school["id"]))
+                             workers=max(8, base.resolve_detail_workers(univ_id=school["id"])),
+                             univ_id=school["id"])
     return list(collected.values()), diag
 
 
@@ -622,10 +708,300 @@ def _unipa_rows(school, year, raw_rows, guest):
         yield row["id"], course
 
 
+_UNIPA_JSF_FETCH_SCRIPT = """async (ids) => {
+    const form = document.querySelector("form#funcForm") || document.querySelector("form");
+    if (!form || !ids || !ids.length) return {};
+    const action = form.getAttribute("action") || window.location.pathname;
+    const actionUrl = new URL(action, window.location.href).href;
+    const out = {};
+    const parser = new DOMParser();
+
+    const readToken = (name) => {
+        const el = form.querySelector(`input[name="${name}"]`);
+        return el ? (el.value || "") : "";
+    };
+    const writeToken = (name, val) => {
+        if (!val) return;
+        const el = form.querySelector(`input[name="${name}"]`);
+        if (el) el.value = val;
+    };
+
+    let viewState = readToken("javax.faces.ViewState");
+    let rxToken = readToken("rx-token");
+
+    for (const linkId of ids) {
+        try {
+            const params = new URLSearchParams();
+            for (const inp of form.querySelectorAll('input[type="hidden"]')) {
+                if (!inp.name) continue;
+                if (inp.name === "javax.faces.ViewState") continue;
+                if (inp.name === "rx-token") continue;
+                params.append(inp.name, inp.value || "");
+            }
+            if (viewState) params.set("javax.faces.ViewState", viewState);
+            if (rxToken) params.set("rx-token", rxToken);
+            params.set("javax.faces.partial.ajax", "true");
+            params.set("javax.faces.source", linkId);
+            params.set("javax.faces.partial.execute", "@all");
+            params.set("javax.faces.partial.render", "pkx02301");
+            params.set(linkId, linkId);
+
+            const resp = await fetch(actionUrl, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                    "Faces-Request": "partial/ajax",
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+                body: params.toString(),
+            });
+            if (!resp.ok) continue;
+            const xmlText = await resp.text();
+            const doc = parser.parseFromString(xmlText, "text/xml");
+            let bestText = "";
+            for (const upd of doc.querySelectorAll("update")) {
+                const uid = upd.getAttribute("id") || "";
+                const cdata = upd.textContent || "";
+                if (uid.includes("ViewState")) {
+                    viewState = cdata.trim();
+                } else if (uid.includes("rx-token")) {
+                    const mTok = cdata.match(/value="([^"]+)"/);
+                    rxToken = mTok ? mTok[1] : cdata.trim();
+                } else if (uid.includes("pkx02301") || cdata.length > bestText.length) {
+                    const tmp = document.createElement("div");
+                    tmp.innerHTML = cdata;
+                    const txt = (tmp.innerText || tmp.textContent || "").trim();
+                    if (txt.length > bestText.length) bestText = txt;
+                }
+                if (!uid.includes("rx-token") && cdata.includes('name="rx-token"')) {
+                    const mTok2 = cdata.match(/name="rx-token"[^>]*value="([^"]+)"/);
+                    if (mTok2) rxToken = mTok2[1];
+                }
+            }
+            if (bestText.length > 100) {
+                out[linkId] = bestText;
+            }
+        } catch (e) {
+            // Fall back cleanly per item if one JSF partial fetch errors
+        }
+    }
+    writeToken("javax.faces.ViewState", viewState);
+    writeToken("rx-token", rxToken);
+    return out;
+}"""
+
+
+def unipa_fetch_details_via_jsf(page, link_ids: list[str], *, timeout_ms: int = 20000) -> dict[str, str]:
+    """Batch-fetch UNIPA PrimeFaces modal details using ViewState + rx-token chained in-page fetch()."""
+    if not link_ids:
+        return {}
+    try:
+        return page.evaluate(_UNIPA_JSF_FETCH_SCRIPT, link_ids) or {}
+    except Exception:
+        return {}
+
+
+async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_run, existing_codes, workers: int = 5):
+    """Run UNIPA with multiple concurrent browser contexts sharing one Chromium for slow JSF backends."""
+    from playwright.async_api import TimeoutError as AsyncBrowserTimeout, async_playwright
+
+    guest = _UNIPA_GUEST_URLS[school["id"]]
+    diag = {"http_status": None, "final_url": guest, "pages_crawled": 0, "raw_html": "", "verified_tier": 3}
+    collected = {}
+    visited = set(existing_codes or ())
+    attempts = 0
+    guard = base.get_active_failure_guard()
+
+    async def _guard_route(route):
+        req = route.request
+        if req.resource_type in BLOCKED_RESOURCE_TYPES or (
+            req.is_navigation_request() and not is_allowed_academic_url(req.url)
+        ):
+            await route.abort()
+        else:
+            await route.continue_()
+
+    def _is_kmh_post(resp):
+        return resp.request.method == "POST" and urlsplit(resp.url).path.endswith("/Kmh00601.xhtml")
+
+    async def _open_and_search(pg, semester, weekday, is_primary=False, stagger_sec: float = 0.0):
+        if stagger_sec > 0:
+            await asyncio.sleep(stagger_sec)
+        attempts_left = 2 if is_primary else 1
+        last_exc: Exception | None = None
+        for _ in range(attempts_left):
+            try:
+                resp = await pg.goto(guest, wait_until="domcontentloaded", timeout=25000)
+                if is_primary:
+                    diag.update(http_status=resp.status if resp else None, final_url=pg.url)
+                    if resp and resp.status >= 400:
+                        diag["raw_html"] = await pg.content()
+                        return False
+                await pg.locator("[id='funcForm:search']").wait_for(timeout=20000)
+                y_inp = pg.locator("[id='funcForm:kaikoNendo_input']")
+                if (await y_inp.input_value()) != str(year):
+                    await y_inp.fill(str(year))
+                    await y_inp.press("Tab")
+                if semester is not None:
+                    await pg.locator("[id='funcForm:kaikoGakki_input']").select_option(semester, force=True)
+                if weekday is not None:
+                    await pg.locator(f"[id='funcForm:yobiList:{weekday}']").evaluate(
+                        "(input) => input.closest('.ui-chkbox').querySelector('.ui-chkbox-box').click()"
+                    )
+                async with pg.expect_response(_is_kmh_post, timeout=20000) as submitted:
+                    await pg.locator("[id='funcForm:search']").click()
+                sub_resp = await submitted.value
+                if is_primary:
+                    diag["http_status"] = sub_resp.status
+                if sub_resp.status >= 400:
+                    if is_primary:
+                        diag["raw_html"] = await pg.content()
+                    return False
+                await pg.locator("a[id$=':jugyoKmkName']").first.or_(pg.locator(".ui-paginator-current:visible").first).first.wait_for(timeout=15000)
+                return True
+            except Exception as exc:
+                last_exc = exc
+        if is_primary and last_exc is not None:
+            diag["error"] = f"{type(last_exc).__name__}: {str(last_exc)[:180]}"
+        return False
+
+    async def _advance_page(pg):
+        try:
+            nxt = pg.locator(".ui-paginator-next:not(.ui-state-disabled):visible").first
+            if not await nxt.count():
+                return False
+            old = await pg.locator(".ui-paginator-current:visible").first.inner_text()
+            async with pg.expect_response(_is_kmh_post, timeout=18000):
+                await nxt.click()
+            await pg.wait_for_function(
+                "(old) => document.querySelector('.ui-paginator-current')?.textContent.trim() !== old.trim()",
+                arg=old, timeout=10000,
+            )
+            return True
+        except Exception:
+            return False
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True)
+        try:
+            contexts = []
+            pages = []
+            for _ in range(workers):
+                cx = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1000})
+                await cx.route("**/*", _guard_route)
+                pg = await cx.new_page()
+                pg.set_default_timeout(12000)
+                contexts.append(cx)
+                pages.append(pg)
+
+            async def _read_partition(semester, weekday, remaining):
+                nonlocal attempts
+                statuses = await asyncio.gather(
+                    *(_open_and_search(pg, semester, weekday, is_primary=(idx == 0), stagger_sec=idx * 0.25) for idx, pg in enumerate(pages))
+                )
+                if not statuses[0]:
+                    return False
+                active_pages = [pg for pg, ok in zip(pages, statuses) if ok]
+                main_pg = active_pages[0]
+                listing = await main_pg.content()
+                pag = main_pg.locator(".ui-paginator-current:visible").first
+                count_text = await pag.inner_text() if await pag.count() else ""
+                base.observe_list_page(
+                    f"{listing}\n{count_text}", main_pg.url, method="POST",
+                    params={"year": year, "semester": semester or "", "weekday": weekday},
+                    global_total=semester == "" and weekday is None,
+                )
+                pagination = PaginationGuard(max_pages=remaining, duplicate_limit=1)
+                for number in range(remaining):
+                    raw_rows = await main_pg.locator("a[id$=':jugyoKmkName']").evaluate_all(
+                        """items => items.map(link => ({
+                            id: link.id, cells: Array.from(link.closest('tr').cells, cell => cell.innerText.trim())
+                        }))"""
+                    )
+                    rows = list(_unipa_rows(school, year, raw_rows, guest))
+                    if not pagination.should_continue([course["course_code"] for _, course in rows]):
+                        break
+                    diag["pages_crawled"] += 1
+                    pending_rows = []
+                    for link_id, course in rows:
+                        code = course["course_code"]
+                        collected.setdefault(code, course)
+                        if code in visited or (detail_limit and attempts >= detail_limit):
+                            continue
+                        visited.add(code)
+                        attempts += 1
+                        pending_rows.append((link_id, collected[code]))
+                    if pending_rows:
+                        started_batch = time.monotonic()
+                        all_ids = [lid for lid, _ in pending_rows]
+                        n_act = max(1, len(active_pages))
+                        chunks = [all_ids[i::n_act] for i in range(n_act)]
+                        part_dicts = await asyncio.gather(
+                            *(pg.evaluate(_UNIPA_JSF_FETCH_SCRIPT, chk) for pg, chk in zip(active_pages, chunks) if chk)
+                        )
+                        jsf_texts = {}
+                        for d_part in part_dicts:
+                            if isinstance(d_part, dict):
+                                jsf_texts.update(d_part)
+                        for link_id, target_course in pending_rows:
+                            body = jsf_texts.get(link_id, "")
+                            if body and _record_detail(target_course, body, guest):
+                                base.record_detail_elapsed(started_batch)
+                                started_batch = time.monotonic()
+                                continue
+                            dialog = main_pg.locator("[id='pkx02301:dialog']")
+                            started = time.monotonic()
+                            try:
+                                await main_pg.locator(f"[id='{link_id}']").click()
+                                await dialog.wait_for(state="visible", timeout=12000)
+                                body = await dialog.inner_text()
+                                if not _record_detail(target_course, body, guest) and guard:
+                                    guard.record_failure(url=guest, http_status=200, empty_parse=True)
+                            except AsyncBrowserTimeout as exc:
+                                if guard:
+                                    guard.record_failure(url=guest, exception=exc)
+                            finally:
+                                base.record_detail_elapsed(started)
+                                if await dialog.is_visible():
+                                    await dialog.locator("a.ui-dialog-titlebar-close").first.click()
+                                    await dialog.wait_for(state="hidden")
+                    if number + 1 >= remaining:
+                        break
+                    adv = await asyncio.gather(*(_advance_page(pg) for pg in active_pages))
+                    if not adv[0]:
+                        break
+                    active_pages = [pg for pg, ok in zip(active_pages, adv) if ok]
+                return True
+
+            if dry_run:
+                await _read_partition(None, 0, page_limit)
+            else:
+                if not await _read_partition("", None, page_limit):
+                    for semester in ("01", "02"):
+                        if not await _read_partition(semester, None, max(0, page_limit - diag["pages_crawled"])):
+                            for weekday in range(7):
+                                if diag["pages_crawled"] >= page_limit:
+                                    break
+                                await _read_partition(semester, weekday, max(0, page_limit - diag["pages_crawled"]))
+                        if diag["pages_crawled"] >= page_limit:
+                            break
+        finally:
+            await browser.close()
+    return list(collected.values()), diag
+
+
 def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_codes, **_):
     from playwright.sync_api import TimeoutError as BrowserTimeout, sync_playwright
 
     page_limit, detail_limit = _limits(max_pages, max_details, dry_run)
+    if school["id"] == "tohokugakuin":
+        return asyncio.run(
+            _unipa_parallel_async(
+                school, year=year, page_limit=page_limit, detail_limit=detail_limit,
+                dry_run=dry_run, existing_codes=existing_codes, workers=5,
+            )
+        )
     guest = _UNIPA_GUEST_URLS[school["id"]]
     diag = {"http_status": None, "final_url": guest, "pages_crawled": 0, "raw_html": "", "verified_tier": 3}
     collected = {}
@@ -699,6 +1075,7 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                     if not pagination.should_continue([course["course_code"] for _, course in rows]):
                         break
                     diag["pages_crawled"] += 1
+                    pending_rows = []
                     for link_id, course in rows:
                         code = course["course_code"]
                         collected.setdefault(code, course)
@@ -706,24 +1083,35 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                             continue
                         visited.add(code)
                         attempts += 1
-                        dialog = page.locator("[id='pkx02301:dialog']")
-                        started = time.monotonic()
-                        try:
-                            page.locator(f"[id='{link_id}']").click()
-                            dialog.wait_for(state="visible", timeout=12000)
-                            body = dialog.inner_text()
-                            if not _record_detail(collected[code], body, guest) and guard:
-                                guard.record_failure(url=guest, http_status=200, empty_parse=True)
-                        except BrowserTimeout as exc:
-                            if guard:
-                                guard.record_failure(url=guest, exception=exc)
-                        finally:
-                            base.record_detail_elapsed(started)
-                            if dialog.is_visible():
-                                dialog.locator("a.ui-dialog-titlebar-close").first.click()
-                                dialog.wait_for(state="hidden")
-                        if delay:
-                            time.sleep(delay)
+                        pending_rows.append((link_id, collected[code]))
+
+                    if pending_rows:
+                        started_batch = time.monotonic()
+                        all_ids = [lid for lid, _ in pending_rows]
+                        jsf_texts = unipa_fetch_details_via_jsf(page, all_ids)
+                        for link_id, target_course in pending_rows:
+                            body = jsf_texts.get(link_id, "")
+                            if body and _record_detail(target_course, body, guest):
+                                base.record_detail_elapsed(started_batch)
+                                started_batch = time.monotonic()
+                                continue
+                            # Fallback to modal click only if in-page JSF fetch returned short/empty
+                            dialog = page.locator("[id='pkx02301:dialog']")
+                            started = time.monotonic()
+                            try:
+                                page.locator(f"[id='{link_id}']").click()
+                                dialog.wait_for(state="visible", timeout=12000)
+                                body = dialog.inner_text()
+                                if not _record_detail(target_course, body, guest) and guard:
+                                    guard.record_failure(url=guest, http_status=200, empty_parse=True)
+                            except BrowserTimeout as exc:
+                                if guard:
+                                    guard.record_failure(url=guest, exception=exc)
+                            finally:
+                                base.record_detail_elapsed(started)
+                                if dialog.is_visible():
+                                    dialog.locator("a.ui-dialog-titlebar-close").first.click()
+                                    dialog.wait_for(state="hidden")
                     next_page = page.locator(".ui-paginator-next:not(.ui-state-disabled):visible").first
                     if number + 1 >= remaining or not next_page.count():
                         break
@@ -767,8 +1155,10 @@ def crawl_public_catalog(school, **kwargs):
     handlers = {"campusmate_public": _campusmate, "manabo_public": _manabo,
                 "sit_static_public": _sit_static, "kagoshima_public": _kagoshima,
                 "unipa_guest_public": _unipa}
-    if school["id"] == "seikei":
+    if school["id"] in ("seikei", "gakushuin"):
         return _seikei_http(school, **kwargs)
+    if school["id"] == "meijo":
+        return _meijo_http(school, **kwargs)
     return handlers[PUBLIC_CATALOG_ENGINES[school["id"]]](school, **kwargs)
 
 

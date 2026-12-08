@@ -165,17 +165,29 @@ def extract_detail_fields_jp(full_text: str) -> Dict[str, Optional[str]]:
 
 
 DEFAULT_HTTP_DETAIL_WORKERS = 4
-STATIC_HTTP_DETAIL_WORKERS = {"utokyo": 6, "kyoto": 6, "kobe": 6, "nagoya": 6}
+STATIC_HTTP_DETAIL_WORKERS = {
+    "utokyo": 6,
+    "kyoto": 6,
+    "kobe": 6,
+    "nagoya": 6,
+    "fukuoka": 6,
+    "kindai": 6,
+    "rikkyo": 6,
+    "senshu": 6,
+}
 UNIV_DETAIL_WORKER_CAPS: Dict[str, int] = {
     "chiba": 4,
     "doshisha": 4,
-    "gakushuin": 2,
+    "fukuoka": 6,
+    "gakushuin": 4,
     "kagoshima": 2,
-    "kindai": 4,
+    "kindai": 6,
     "kyushu": 4,
     "meijo": 2,
     "nihon": 4,
-    "ryukoku": 4,
+    "rikkyo": 6,
+    "ryukoku": 6,
+    "senshu": 6,
     "shibaura": 2,
     "tokai": 4,
 }
@@ -348,8 +360,8 @@ def enrich_courses_http(
         try:
             status, final_url, html, _ = run_with_transient_retry(
                 lambda: http_engine.fetch(url),
-                max_retries=1,
-                wait_sec=2.0,
+                max_retries=2,
+                wait_sec=1.5,
                 label=str(c.get("course_code") or "detail"),
             )
             return status, final_url, html, None, (time.monotonic() - t_req) * 1000.0
@@ -359,7 +371,7 @@ def enrich_courses_http(
             return None, url, "", exc, (time.monotonic() - t_req) * 1000.0
         finally:
             if eff_workers > 1 and delay_sec > 0:
-                time.sleep(delay_sec)
+                time.sleep(min(delay_sec, 0.10))
 
     def apply_detail(c: Dict[str, Any], result: tuple) -> bool:
         status, final_url, html, exception, elapsed_ms = result

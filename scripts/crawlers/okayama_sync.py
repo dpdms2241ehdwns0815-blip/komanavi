@@ -84,21 +84,30 @@ def crawl_courses(
             for idx, (fac_val, fac_lbl) in enumerate(fac_targets):
                 if idx > 0:
                     page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(1200)
                     if page.locator("select[name='ctl00$phContents$ddl_year']").count() > 0:
                         page.locator("select[name='ctl00$phContents$ddl_year']").select_option(value=str(year))
-                        page.wait_for_timeout(1000)
                 if fac_val:
                     page.locator("select[name='ctl00$phContents$ddl_fac']").select_option(value=fac_val)
-                    page.wait_for_timeout(1000)
-                page.locator("input[id*='btnSearch'], input[value*='検']").first.click()
-                page.wait_for_timeout(2500)
+                    try:
+                        page.wait_for_load_state("networkidle", timeout=3000)
+                    except Exception:
+                        page.wait_for_timeout(300)
+                with page.expect_navigation(wait_until="domcontentloaded", timeout=30000):
+                    page.locator("input[id*='btnSearch'], input[value*='検']").first.click()
+                try:
+                    page.wait_for_function(
+                        """() => Boolean(document.querySelector('a[href*="DetailMain.aspx"]'))
+                                 || /該当.{0,12}(?:ありません|0件)/.test(document.body?.innerText || '')""",
+                        timeout=8000,
+                    )
+                except Exception:
+                    pass
 
                 all_btn = page.locator("a:has-text('全件'), a:has-text('100件毎')").first
                 if max_pages != 1 and all_btn.count() > 0:
                     try:
                         all_btn.click()
-                        page.wait_for_timeout(2500)
+                        page.wait_for_selector("a[href*='DetailMain.aspx']", timeout=10000)
                     except Exception:
                         pass
 
@@ -166,7 +175,8 @@ def crawl_courses(
                         break
 
                 if fac_courses and (eff_details == 0 or details_done < eff_details):
-                    http_engine = SessionHttpEngine(delay_sec=delay)
+                    eff_delay = min(delay, 0.04)
+                    http_engine = SessionHttpEngine(delay_sec=eff_delay)
                     if http_engine.session is not None:
                         for ck in context.cookies():
                             if "okayama-u.ac.jp" in str(ck.get("domain") or ""):
@@ -175,9 +185,10 @@ def crawl_courses(
                     details_done += base.enrich_courses_http(
                         http_engine,
                         fac_courses,
-                        delay_sec=delay,
+                        delay_sec=eff_delay,
                         existing_codes=existing,
                         max_details=remaining,
+                        workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
                         univ_id=UNIV_ID,
                     )
 

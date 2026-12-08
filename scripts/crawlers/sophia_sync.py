@@ -244,20 +244,25 @@ def crawl_courses(
     if detail_cap > 0:
         detail_targets = detail_targets[:detail_cap]
 
-    # Fast 4-worker detail fetch (each worker owns an isolated JSESSIONID + ReferForm flow)
+    # Use staggered 4-worker sessions when >4 details (capturing active FailureGuard from main thread)
+    active_guard = base.get_active_failure_guard()
+    if active_guard and active_guard.step != "DETAIL":
+        active_guard.step = "DETAIL"
     enrich_lock = threading.Lock()
     stats = {"attempted": 0, "enriched": 0}
-    worker_count = 1 if len(detail_targets) <= 25 else 4
-    seed_group = fac_groups[0] if fac_groups else ["S1"]
-    eff_sleep = min(max(0.0, float(delay)), 0.15) if worker_count > 1 else max(0.0, float(delay))
+    worker_count = 1 if len(detail_targets) <= 4 else 4
+    seed_group = fac_codes[:3] if fac_codes else ["S1"]
+    eff_sleep = min(max(0.0, float(delay)), 0.02)
 
-    def _fetch_detail_batch(slice_courses: List[Dict[str, Any]], use_existing_engine: bool = False) -> None:
+    def _fetch_detail_batch(slice_courses: List[Dict[str, Any]], use_existing_engine: bool = False, boot_delay: float = 0.0) -> None:
         w_eng: SessionHttpEngine
         w_tmpl: Dict[str, str]
         if use_existing_engine and ref_template:
             w_eng = probe_engine
             w_tmpl = dict(ref_template)
         else:
+            if boot_delay > 0:
+                time.sleep(boot_delay)
             w_eng, _st, _fu, _ch, w_tmpl = _init_search_session(year, seed_group, delay=eff_sleep, max_pages=1)
         if not w_tmpl:
             w_tmpl = dict(ref_template)
@@ -281,8 +286,10 @@ def crawl_courses(
                         txt = base.clean_html_to_text(h_det)
                         if len(txt) > 120:
                             with enrich_lock:
-                                base.enrich_course_with_detail_text(c, txt, detail_url=ENTRY_URL)
+                                base.enrich_course_with_detail_text(c, txt, detail_url=ENTRY_URL, guard=active_guard)
                                 stats["enriched"] += 1
+                                if active_guard:
+                                    active_guard.record_success()
                             done_ok = True
                             break
                 except Exception:
@@ -302,18 +309,63 @@ def crawl_courses(
 
     if detail_targets:
         if worker_count <= 1:
-            # Initialize one clean session for sequential small cap
             seq_eng, _s, _f, _h, seq_t = _init_search_session(year, seed_group, delay=eff_sleep, max_pages=1)
             if seq_t:
                 probe_engine = seq_eng
                 ref_template = seq_t
+            started_detail_wall = time.monotonic()
             _fetch_detail_batch(detail_targets, use_existing_engine=True)
+            base.record_detail_elapsed(started_detail_wall)
         else:
             slices = [detail_targets[i::worker_count] for i in range(worker_count) if detail_targets[i::worker_count]]
-            with ThreadPoolExecutor(max_workers=len(slices)) as pool:
-                futs = [pool.submit(_fetch_detail_batch, sl, False) for sl in slices]
+            # Pre-initialize worker sessions before timing detail POST throughput
+            worker_sessions: List[Tuple[List[Dict[str, Any]], SessionHttpEngine, Dict[str, str]]] = []
+
+            def _boot_worker(sl_idx: int) -> Tuple[int, SessionHttpEngine, Dict[str, str]]:
+                if sl_idx > 0:
+                    time.sleep(sl_idx * 0.2)
+                w_e, _st, _fu, _ch, w_t = _init_search_session(year, seed_group, delay=eff_sleep, max_pages=1)
+                return sl_idx, w_e, (w_t or dict(ref_template))
+
+            with ThreadPoolExecutor(max_workers=len(slices)) as boot_pool:
+                for sl_idx, w_e, w_t in boot_pool.map(_boot_worker, range(len(slices))):
+                    worker_sessions.append((slices[sl_idx], w_e, w_t))
+
+            def _run_prewarmed(sl_items: List[Dict[str, Any]], w_e: SessionHttpEngine, w_t: Dict[str, str]) -> None:
+                for c in sl_items:
+                    rparams = c.get("_refer_params")
+                    if not rparams or not w_t:
+                        continue
+                    post_data = dict(w_t)
+                    post_data.update(rparams)
+                    try:
+                        sd, _fd, h_det, _ = run_with_transient_retry(
+                            lambda pd=post_data: w_e.fetch(ACTION_URL, method="POST", data=pd),
+                            max_retries=1,
+                            wait_sec=1.0,
+                            label=str(c["course_code"]),
+                        )
+                        if sd == 200 and h_det and "総合検索" not in h_det[:400]:
+                            txt = base.clean_html_to_text(h_det)
+                            if len(txt) > 120:
+                                with enrich_lock:
+                                    base.enrich_course_with_detail_text(c, txt, detail_url=ENTRY_URL, guard=active_guard)
+                                    stats["enriched"] += 1
+                                    if active_guard:
+                                        active_guard.record_success()
+                    except Exception:
+                        pass
+                    with enrich_lock:
+                        stats["attempted"] += 1
+                    if eff_sleep > 0:
+                        time.sleep(eff_sleep)
+
+            started_detail_wall = time.monotonic()
+            with ThreadPoolExecutor(max_workers=len(worker_sessions)) as pool:
+                futs = [pool.submit(_run_prewarmed, sl, w_e, w_t) for sl, w_e, w_t in worker_sessions]
                 for fut in as_completed(futs):
                     fut.result()
+            base.record_detail_elapsed(started_detail_wall)
 
     for c in all_courses:
         c.pop("_refer_params", None)

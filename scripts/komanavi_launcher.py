@@ -99,59 +99,59 @@ LOCK_TTL_SEC = 1800
 HEARTBEAT_INTERVAL_SEC = 600
 
 # Estimated relative crawl runtime weights (seconds) for LPT 4/8/10-Shard balancing
-# Calibrated from real 2026 full-crawl course volumes & engine tiers so heavy Playwright/large HTTP schools never collide.
+# Calibrated from Round 3 live measurements (2026); `meijo` reflects its 5400s CI per-univ budget before PARTIAL_TIME_BUDGET handoff.
 HEAVY_UNIV_WEIGHTS: Dict[str, int] = {
-    "fukuoka": 600,
-    "kindai": 520,
-    "osaka": 500,
-    "gakushuin": 440,
-    "utokyo": 380,
-    "chuo": 370,
-    "hosei": 360,
-    "kobe": 350,
-    "rikkyo": 340,
-    "hiroshima": 330,
-    "nagoya": 320,
-    "kyoto": 310,
-    "meijo": 300,
-    "kansai": 300,
-    "chukyo": 300,
-    "senshu": 290,
+    "meijo": 5400,
+    "kansai": 3468,
+    "gakushuin": 3426,
+    "senshu": 3258,
+    "ritsumeikan": 3006,
+    "hosei": 2994,
+    "nagoya": 2988,
+    "chuo": 2940,
+    "rikkyo": 2922,
+    "seikei": 2850,
+    "tmu": 2844,
+    "chiba": 2760,
+    "kyoto": 2718,
+    "utokyo": 2394,
+    "isct": 2370,
+    "tohoku": 2316,
+    "chukyo": 2262,
+    "kagoshima": 2202,
+    "kobe": 1710,
+    "kindai": 1698,
+    "nihon": 1494,
+    "tohokugakuin": 1368,
+    "kyotosangyo": 1296,
+    "niigata": 1188,
+    "kwansei": 1068,
+    "hiroshima": 1062,
+    "meijigakuin": 1044,
+    "komazawa": 972,
+    "doshisha": 852,
+    "okayama": 822,
+    "aoyama": 780,
+    "meiji": 678,
+    "tufs": 660,
+    "osaka": 654,
+    "hitotsubashi": 654,
+    "chibatech": 612,
+    "sophia": 600,
+    "shibaura": 594,
+    "hokudai": 552,
+    "ocha": 516,
+    "fukuoka": 474,
+    "ynu": 468,
+    "kanazawa": 462,
+    "shinshu": 462,
+    "teikyo": 444,
+    "icu": 366,
+    "kokugakuin": 366,
+    "konan": 360,
+    "ryukoku": 162,
+    "tsukuba": 30,
     "waseda": 290,
-    "tohoku": 280,
-    "sophia": 270,
-    "isct": 260,
-    "tmu": 260,
-    "komazawa": 250,
-    "shinshu": 250,
-    "meijigakuin": 250,
-    "kwansei": 240,
-    "kagoshima": 240,
-    "doshisha": 240,
-    "aoyama": 240,
-    "ritsumeikan": 220,
-    "niigata": 230,
-    "hitotsubashi": 220,
-    "kyotosangyo": 220,
-    "seikei": 220,
-    "kokugakuin": 210,
-    "tohokugakuin": 210,
-    "chiba": 200,
-    "konan": 200,
-    "hokudai": 190,
-    "nihon": 180,
-    "shibaura": 180,
-    "ynu": 170,
-    "teikyo": 160,
-    "tufs": 150,
-    "ocha": 150,
-    "ryukoku": 140,
-    "chibatech": 140,
-    "meiji": 130,
-    "icu": 120,
-    "okayama": 120,
-    "kanazawa": 120,
-    "tsukuba": 120,
 }
 
 GUEST_SYLLABUS_FALLBACKS: Dict[str, str] = {
@@ -242,6 +242,10 @@ def partition_universities_lpt(
         lightest_idx = min(available, key=lambda idx: (loads[idx], idx))
         bins[lightest_idx].append(item)
         loads[lightest_idx] += estimate_university_weight(item)
+
+    for b in bins:
+        # Execute `meijo` strictly last inside its shard so upstream rate throttling never blocks fast schools
+        b.sort(key=lambda item: 1 if str(item.get("id") or "") == "meijo" else 0)
 
     return bins[shard_index]
 
@@ -936,6 +940,9 @@ def run_distributed_crawl(
     else:
         targets = filter_by_pc_shard(all_univs, shard)
         shard_label = shard
+
+    # Ensure held slow university (`meijo`) always runs strictly after normal universities in any batch
+    targets.sort(key=lambda item: 1 if str(item.get("id") or "") == "meijo" else 0)
 
     owner_id = make_runner_id()
     crawl_mode = "full" if force_full else "incremental"

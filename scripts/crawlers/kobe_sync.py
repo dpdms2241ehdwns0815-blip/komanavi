@@ -13,10 +13,10 @@ Strategy:
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import sys
-import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -27,6 +27,7 @@ if CRAWLERS_DIR not in sys.path:
 import _base_sync as base  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
     BLOCKED_RESOURCE_TYPES,
+    BROWSER_USER_AGENT,
     PaginationGuard,
     SessionHttpEngine,
     is_allowed_academic_url,
@@ -45,12 +46,13 @@ def build_kobe_detail_url(nendo: str, jscd: str, jcd: str) -> str:
     return f"{ROOT_HOST}/kobe_syllabus/{nendo}/{jscd}/data/{nendo}_{jcd}.html"
 
 
-def _wait_kobe_settled(page: Any, extra_ms: int = 1200) -> None:
+def _wait_kobe_settled(page: Any, extra_ms: int = 250) -> None:
     try:
-        page.wait_for_load_state("domcontentloaded", timeout=15000)
+        page.wait_for_load_state("domcontentloaded", timeout=10000)
     except Exception:
         pass
-    page.wait_for_timeout(extra_ms)
+    if extra_ms > 0:
+        page.wait_for_timeout(extra_ms)
 
 
 def _eval_kobe_with_retry(page: Any, script: str) -> Any:
@@ -64,38 +66,36 @@ def _eval_kobe_with_retry(page: Any, script: str) -> Any:
     return run_with_transient_retry(_do, max_retries=1, wait_sec=2.0, label="kobe_eval")
 
 
-def _crawl_kobe_playwright_once(
+async def _crawl_kobe_async(
     year: str,
     max_faculties: int,
     max_pages: int,
-    delay: float,
 ) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any]]:
-    from playwright.sync_api import sync_playwright
+    from playwright.async_api import async_playwright
 
     page_limit = resolve_page_limit(max_pages)
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "raw_html": "", "pages_crawled": 0}
 
-    browser = None
-    context = None
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-            context.route(
-                "**/*",
-                lambda r: r.abort()
-                if (r.request.resource_type in BLOCKED_RESOURCE_TYPES or (r.request.is_navigation_request() and not is_allowed_academic_url(r.request.url)))
-                else r.continue_(),
-            )
-            page = context.new_page()
-            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-            _wait_kobe_settled(page, 1200)
-            diag["http_status"] = resp.status if resp else None
-            diag["final_url"] = page.url
+    async def _guard_route(route: Any) -> None:
+        req = route.request
+        if req.resource_type in BLOCKED_RESOURCE_TYPES or (
+            req.is_navigation_request() and not is_allowed_academic_url(req.url)
+        ):
+            await route.abort()
+        else:
+            await route.continue_()
 
-            fac_calls = _eval_kobe_with_retry(
-                page,
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        try:
+            ctx0 = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+            await ctx0.route("**/*", _guard_route)
+            pg0 = await ctx0.new_page()
+            resp0 = await pg0.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+            diag["http_status"] = resp0.status if resp0 else None
+            diag["final_url"] = pg0.url
+            fac_calls = await pg0.evaluate(
                 """() => {
                     const out = [];
                     const seen = new Set();
@@ -108,97 +108,110 @@ def _crawl_kobe_playwright_once(
                         }
                     }
                     return out;
-                }""",
+                }"""
             )
-            # Prefer matching requested year prefixes first
+            await ctx0.close()
+
             fac_targets = [f for f in fac_calls if f[0].startswith(f"{year}/")] or fac_calls
             if max_faculties > 0:
                 fac_targets = fac_targets[:max_faculties]
+            if not fac_targets:
+                return collected, diag
 
-            for idx, (call_arg, fac_lbl) in enumerate(fac_targets):
-                if idx > 0:
-                    page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                    _wait_kobe_settled(page, 1000)
-                _eval_kobe_with_retry(page, f"SelectSearchCall('{call_arg}')")
-                _wait_kobe_settled(page, 2000)
-                diag["final_url"] = page.url
+            workers = min(4, len(fac_targets))
+            slices = [fac_targets[i::workers] for i in range(workers)]
 
-                guard = PaginationGuard(max_pages=page_limit)
-                yobi_tabs = ["", "2", "3", "4", "5", "6", "7", "9"]
-                for tab_idx, yobi_arg in enumerate(yobi_tabs):
-                    if tab_idx >= page_limit:
-                        break
-                    if tab_idx > 0:
-                        has_tab = _eval_kobe_with_retry(
-                            page,
-                            f"() => typeof SelectYobiCall === 'function' && !!document.querySelector(\"a[onclick*=\\\"SelectYobiCall('{yobi_arg}')\\\"]\")",
-                        )
-                        if not has_tab:
-                            continue
-                        _eval_kobe_with_retry(page, f"SelectYobiCall('{yobi_arg}')")
-                        _wait_kobe_settled(page, 1800)
-
-                    raw_rows = _eval_kobe_with_retry(
-                        page,
-                        """() => Array.from(document.querySelectorAll('table tr'))
-                            .filter(tr => tr.querySelector('a[onclick*="refer("]'))
-                            .map(tr => {
-                                const a = tr.querySelector('a[onclick*="refer("]');
-                                return {
-                                    cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
-                                    title: (a?.innerText || '').trim(),
-                                    onclick: a?.getAttribute('onclick') || ''
-                                };
-                            })""",
-                    )
-                    rows: List[Dict[str, Any]] = []
-                    for item in raw_rows:
-                        m = re.search(r"refer\('([^']*)','([^']*)','([^']*)','([^']*)'\)", item.get("onclick") or "")
-                        if not m:
-                            continue
-                        _, nendo, jscd, jcd = m.groups()
-                        durl = build_kobe_detail_url(nendo, jscd, jcd)
-                        cells = item["cells"]
-                        joined = " ".join(c for c in cells if c)
-                        day, period = base.parse_day_period(cells[6] if len(cells) > 6 else joined)
-                        rows.append(
-                            {
-                                "university_id": UNIV_ID,
-                                "academic_year": str(year),
-                                "semester": base.normalize_semester(cells[2] if len(cells) > 2 else joined),
-                                "course_code": jcd,
-                                "title": item.get("title") or jcd,
-                                "faculty_name": (cells[3] if len(cells) > 3 and cells[3] else fac_lbl)[:60],
-                                "campus_name": "六甲台キャンパス",
-                                "professor_name": (cells[5] if len(cells) > 5 and cells[5] else None),
-                                "day": day,
-                                "period": period,
-                                "room": "うりぼーネットシラバス準拠",
-                                "credits": 2.0,
-                                "syllabus_url": durl,
-                                "raw_syllabus_text": joined[:300],
-                            }
-                        )
-                    if not guard.should_continue([r["course_code"] for r in rows]):
-                        continue
-                    diag["pages_crawled"] += 1
-                    for r in rows:
-                        collected[r["course_code"]] = r
-                    if delay > 0:
-                        time.sleep(delay)
-
-            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
-            try:
-                diag["raw_html"] = (page.content() or "")[:20480]
-            except Exception:
-                diag["raw_html"] = diag["body_snippet"]
-    finally:
-        for obj in (context, browser):
-            if obj is not None:
+            async def _worker(slice_facs: List[Tuple[str, str]], grab_snippet: bool) -> None:
+                ctx = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+                await ctx.route("**/*", _guard_route)
+                pg = await ctx.new_page()
                 try:
-                    obj.close()
-                except Exception:
-                    pass
+                    for call_arg, fac_lbl in slice_facs:
+                        try:
+                            await pg.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                            await pg.evaluate(f"SelectSearchCall('{call_arg}')")
+                            try:
+                                await pg.wait_for_function(
+                                    "() => Boolean(document.querySelector('a[onclick*=\"refer(\"]')) || /該当/.test(document.body?.innerText || '')",
+                                    timeout=8000,
+                                )
+                            except Exception:
+                                await pg.wait_for_timeout(300)
+                            diag["final_url"] = pg.url
+
+                            guard = PaginationGuard(max_pages=page_limit)
+                            yobi_tabs = ["", "2", "3", "4", "5", "6", "7", "9"]
+                            for tab_idx, yobi_arg in enumerate(yobi_tabs):
+                                if tab_idx >= page_limit:
+                                    break
+                                if tab_idx > 0:
+                                    has_tab = await pg.evaluate(
+                                        f"() => typeof SelectYobiCall === 'function' && !!document.querySelector(\"a[onclick*=\\\"SelectYobiCall('{yobi_arg}')\\\"]\")"
+                                    )
+                                    if not has_tab:
+                                        continue
+                                    await pg.evaluate(f"SelectYobiCall('{yobi_arg}')")
+                                    await pg.wait_for_timeout(300)
+
+                                raw_rows = await pg.evaluate(
+                                    """() => Array.from(document.querySelectorAll('table tr'))
+                                        .filter(tr => tr.querySelector('a[onclick*="refer("]'))
+                                        .map(tr => {
+                                            const a = tr.querySelector('a[onclick*="refer("]');
+                                            return {
+                                                cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
+                                                title: (a?.innerText || '').trim(),
+                                                onclick: a?.getAttribute('onclick') || ''
+                                            };
+                                        })"""
+                                )
+                                rows: List[Dict[str, Any]] = []
+                                for item in raw_rows:
+                                    m = re.search(r"refer\('([^']*)','([^']*)','([^']*)','([^']*)'\)", item.get("onclick") or "")
+                                    if not m:
+                                        continue
+                                    _, nendo, jscd, jcd = m.groups()
+                                    durl = build_kobe_detail_url(nendo, jscd, jcd)
+                                    cells = item["cells"]
+                                    joined = " ".join(c for c in cells if c)
+                                    day, period = base.parse_day_period(cells[6] if len(cells) > 6 else joined)
+                                    rows.append(
+                                        {
+                                            "university_id": UNIV_ID,
+                                            "academic_year": str(year),
+                                            "semester": base.normalize_semester(cells[2] if len(cells) > 2 else joined),
+                                            "course_code": jcd,
+                                            "title": item.get("title") or jcd,
+                                            "faculty_name": (cells[3] if len(cells) > 3 and cells[3] else fac_lbl)[:60],
+                                            "campus_name": "六甲台キャンパス",
+                                            "professor_name": (cells[5] if len(cells) > 5 and cells[5] else None),
+                                            "day": day,
+                                            "period": period,
+                                            "room": "うりぼーネットシラバス準拠",
+                                            "credits": 2.0,
+                                            "syllabus_url": durl,
+                                            "raw_syllabus_text": joined[:300],
+                                        }
+                                    )
+                                if not guard.should_continue([r["course_code"] for r in rows]):
+                                    continue
+                                diag["pages_crawled"] += 1
+                                for r in rows:
+                                    collected[r["course_code"]] = r
+                        except Exception:
+                            continue
+                    if grab_snippet:
+                        try:
+                            diag["body_snippet"] = (await pg.locator("body").inner_text() or "")[:500]
+                            diag["raw_html"] = (await pg.content() or "")[:20480]
+                        except Exception:
+                            diag["raw_html"] = diag["body_snippet"]
+                finally:
+                    await ctx.close()
+
+            await asyncio.gather(*(_worker(sl, idx == 0) for idx, sl in enumerate(slices) if sl))
+        finally:
+            await browser.close()
     return collected, diag
 
 
@@ -212,7 +225,7 @@ def crawl_courses(
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     collected, diag = run_with_transient_retry(
-        lambda: _crawl_kobe_playwright_once(year, max_faculties, max_pages, delay),
+        lambda: asyncio.run(_crawl_kobe_async(year, max_faculties, max_pages)),
         max_retries=1,
         wait_sec=5.0,
         label=UNIV_ID,
@@ -220,9 +233,18 @@ def crawl_courses(
 
     courses = list(collected.values())
     if courses:
-        http_engine = SessionHttpEngine(delay_sec=delay)
+        eff_delay = min(delay, 0.03)
+        http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
         eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
-        base.enrich_courses_http(http_engine, courses, delay_sec=delay, existing_codes=existing_codes or set(), max_details=eff_details)
+        base.enrich_courses_http(
+            http_engine,
+            courses,
+            delay_sec=eff_delay,
+            existing_codes=existing_codes or set(),
+            max_details=eff_details,
+            workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
+            univ_id=UNIV_ID,
+        )
     return courses, diag
 
 

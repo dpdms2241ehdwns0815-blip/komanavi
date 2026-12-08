@@ -140,14 +140,32 @@ def crawl_courses(
                     if not row_items:
                         break
                     diag["pages_crawled"] += 1
+                    from lib.public_catalogs import unipa_fetch_details_via_jsf
+
+                    pending_cit: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
                     for item in row_items:
                         parsed = parse_chibatech_unipa_row(item["row_text"], item["link_text"], item["id"], year)
                         if not parsed or parsed["course_code"] in collected:
                             continue
+                        collected[parsed["course_code"]] = parsed
                         if existing_codes and parsed["course_code"] in existing_codes:
-                            collected[parsed["course_code"]] = parsed
                             continue
-                        if detail_cap == 0 or details_done < detail_cap:
+                        if detail_cap == 0 or (details_done + len(pending_cit)) < detail_cap:
+                            pending_cit.append((item, collected[parsed["course_code"]]))
+
+                    if pending_cit:
+                        started_batch = time.monotonic()
+                        jsf_texts = unipa_fetch_details_via_jsf(page, [it["id"] for it, _ in pending_cit])
+                        for item, parsed_course in pending_cit:
+                            dlg_txt = jsf_texts.get(item["id"], "")
+                            if dlg_txt and len(dlg_txt.strip()) > 120:
+                                base.enrich_course_with_detail_text(parsed_course, dlg_txt, detail_url=ENTRY_URL, guard=active_guard)
+                                details_done += 1
+                                if active_guard:
+                                    active_guard.record_success()
+                                base.record_detail_elapsed(started_batch)
+                                started_batch = time.monotonic()
+                                continue
                             started_detail = time.monotonic()
                             dialog = page.locator("[id='pkx02301:dialog']")
                             try:
@@ -161,7 +179,7 @@ def crawl_courses(
                                     "() => { const d = document.getElementById('pkx02301:dialog'); return d ? d.innerText : ''; }"
                                 )
                                 if dlg_txt and len(dlg_txt.strip()) > 120:
-                                    base.enrich_course_with_detail_text(parsed, dlg_txt, detail_url=ENTRY_URL, guard=active_guard)
+                                    base.enrich_course_with_detail_text(parsed_course, dlg_txt, detail_url=ENTRY_URL, guard=active_guard)
                                     details_done += 1
                                     if active_guard:
                                         active_guard.record_success()
@@ -176,9 +194,6 @@ def crawl_courses(
                                         dialog.wait_for(state="hidden", timeout=8000)
                                 except Exception:
                                     pass
-                        collected[parsed["course_code"]] = parsed
-                        if detail_cap > 0 and details_done >= detail_cap:
-                            break
                     if (max_pages > 0 and pg_no >= max_pages) or (detail_cap > 0 and details_done >= detail_cap):
                         break
                     next_btn = page.locator("div.ui-paginator a.ui-paginator-next:not(.ui-state-disabled)").first

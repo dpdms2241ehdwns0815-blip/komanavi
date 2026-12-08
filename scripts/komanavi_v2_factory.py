@@ -11,13 +11,29 @@ import re
 import subprocess
 import sys
 
-from lib.university_registry import registered_universities
+from lib.university_registry import PUBLIC_CATALOG_ENGINES, registered_universities
 
 EXPECTED_COUNTS = Path("data/univ_expected_counts.json")
 MERGED = Path("data/diagnostics/autofix_payload_merged.json")
 UNRESOLVED = Path("data/diagnostics/unresolved_autofix_payload.json")
 DOM_ROOT = Path("data/failed_dom")
 SUPPORTED_YEARS = ("2026", "2027")
+_CRAWLERS_ROOT = Path(__file__).resolve().parent / "crawlers"
+_PW_CODE_RE = re.compile(
+    r"^\s*(?:from\s+playwright|import\s+playwright|import\s+_pw_helper)\b|unipa_fetch_details_via_jsf",
+    re.MULTILINE,
+)
+
+
+def university_needs_playwright(school: dict) -> bool:
+    """Return True if crawling `school` requires Playwright/Chromium instead of pure HTTP."""
+    uid = str(school.get("id") or "")
+    if uid in PUBLIC_CATALOG_ENGINES:
+        return PUBLIC_CATALOG_ENGINES[uid] == "unipa_guest_public"
+    crawler_path = _CRAWLERS_ROOT / f"{uid}_sync.py"
+    if crawler_path.is_file():
+        return bool(_PW_CODE_RE.search(crawler_path.read_text(encoding="utf-8", errors="replace")))
+    return str(school.get("grade") or "").upper() != "A"
 
 
 def read_json(path: Path) -> dict:
@@ -63,12 +79,12 @@ def prepare(env: dict[str, str]) -> dict:
     mode = env.get("FACTORY_CRAWL_MODE", "incremental")
     track_b = env.get("FACTORY_TRACK_B_MODE", "auto")
     heal = env.get("FACTORY_AUTO_HEAL_MODE", "pr_and_issue")
-    seconds = env.get("FACTORY_MAX_SECONDS", "14400")
+    seconds = env.get("FACTORY_MAX_SECONDS", "5400")
     relay_raw = (env.get("FACTORY_RELAY_DEPTH", "0") or "0").strip()
     if year not in SUPPORTED_YEARS:
         raise ValueError("academic_year must be 2026 or 2027")
-    if mode not in {"incremental", "full"}:
-        raise ValueError("crawl_mode must be incremental or full")
+    if mode not in {"incremental", "full", "smoke_dry_run"}:
+        raise ValueError("crawl_mode must be incremental, full or smoke_dry_run")
     if track_b not in {"auto", "skip"} or heal not in {"pr_and_issue", "report_only"}:
         raise ValueError("Invalid Track B or auto-heal mode")
     if not re.fullmatch(r"[0-9]{1,6}", seconds):
@@ -87,7 +103,7 @@ def prepare(env: dict[str, str]) -> dict:
             if target not in aliases:
                 raise ValueError("target_univs accepts only registered Track A university IDs")
             targets.add(aliases[target])
-    if env.get("FACTORY_HAS_R2") != "true":
+    if mode != "smoke_dry_run" and env.get("FACTORY_HAS_R2") != "true":
         raise ValueError("R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are required")
     return {
         "academic_year": year, "crawl_mode": mode, "target_univs": ",".join(sorted(targets)),
@@ -120,6 +136,9 @@ def tsukuba_snapshot_count(year: str, *, client=None) -> int:
 
 
 def check_tsukuba(year: str, mode: str) -> None:
+    if mode == "smoke_dry_run":
+        output("import_required", True)
+        return
     count = tsukuba_snapshot_count(year) if mode == "incremental" else 0
     if count:
         write_json(Path("data/v2_shard_tier0.json"), {
@@ -248,8 +267,9 @@ def extract_partial_univs(
     track_a_ids: set[str],
     *,
     now_utc=None,
+    selected_targets: set[str] | None = None,
 ) -> list[str]:
-    """Return sorted Track A IDs needing Auto-Relay (`PARTIAL_TIME_BUDGET` or now-open `NIGHT_MAINTENANCE`)."""
+    """Return sorted Track A IDs needing Auto-Relay (`PARTIAL_TIME_BUDGET`, lost shard, or now-open `NIGHT_MAINTENANCE`)."""
     from datetime import datetime, timedelta, timezone
     from lib.failure_guard import PARTIAL_TIME_BUDGET, in_maintenance_window, university_maintenance_window
 
@@ -260,9 +280,14 @@ def extract_partial_univs(
         for t in payload.get("targets", [])
         if isinstance(t, dict) and t.get("category") == PARTIAL_TIME_BUDGET
     }
+    expected_ids = (track_a_ids & selected_targets) if selected_targets else track_a_ids
     found: list[str] = []
-    for uid in sorted(track_a_ids):
-        res = results.get(uid, {}) if isinstance(results.get(uid), dict) else {}
+    for uid in sorted(expected_ids):
+        res = results.get(uid) if isinstance(results.get(uid), dict) else None
+        if res is None:
+            # Missing shard report (e.g., runner lost communication or hard timeout before artifact upload)
+            found.append(uid)
+            continue
         status = str(res.get("status") or "").upper()
         if status == "HEALTHY":
             continue
@@ -278,30 +303,169 @@ def extract_partial_univs(
     return found
 
 
-def consolidate(year: str, folder: Path, targets: set[str], track_b_result: str, *, relay_depth: int = 0) -> None:
+def collect_shard_telemetry(folder: Path, year: str) -> dict[int, dict]:
+    """Read per-shard `runtime_sec` and university lists from uploaded `v2_shard_a_*.json` files."""
+    telemetry: dict[int, dict] = {}
+    for report in sorted(folder.rglob("v2_shard_a_*.json")):
+        shard = read_artifact_report(report)
+        if str(shard.get("year") or "") != year:
+            continue
+        idx = shard.get("shard_index")
+        if idx is None:
+            m = re.search(r"v2_shard_a_([0-9]+)\.json$", report.name)
+            idx = int(m.group(1)) if m else None
+        if idx is None:
+            continue
+        telemetry[int(idx)] = {
+            "runtime_sec": float(shard.get("runtime_sec") or 0.0),
+            "universities": shard.get("universities") if isinstance(shard.get("universities"), dict) else {},
+        }
+    return telemetry
+
+
+def dashboard_summary(
+    year: str,
+    results: dict,
+    public: dict,
+    payload: dict,
+    partial_univs: list[str],
+    targets: set[str],
+    track_b_result: str,
+    *,
+    relay_depth: int = 0,
+    shard_telemetry: dict[int, dict] | None = None,
+    crawl_mode: str = "incremental",
+) -> str:
+    """Render 55-university KPI banner, 10-shard balance table, and Auto-Relay / `meijo` follow-up notice."""
+    import komanavi_launcher as kl
+
+    schools = registered_universities()
+    partial_set = set(partial_univs)
+    eligible_set = {
+        str(t.get("target_id"))
+        for t in (payload.get("targets") or [])
+        if isinstance(t, dict) and t.get("auto_fix_eligible") is True
+    }
+    healthy = skipped = partial = broken = hold_or_jp = 0
+    for school in schools:
+        uid, track = school["id"], school["track"]
+        res = results.get(uid, {}) if isinstance(results.get(uid), dict) else {}
+        status = str(res.get("status") or "").upper()
+        if status == "HEALTHY":
+            healthy += 1
+        elif status in ("UNCHANGED_SKIP", "SKIPPED_UNCHANGED", "YEAR_NOT_OPENED_YET"):
+            skipped += 1
+        elif uid in partial_set:
+            partial += 1
+        elif uid in eligible_set or status in ("BROKEN", "AUTH_WALL_DETECTED"):
+            broken += 1
+        elif track == "track_b_jp_ip" or status in (
+            "GEO_LOCAL_ONLY", "NIGHT_MAINTENANCE", "MAINTENANCE_DEFERRED", "NOT_SELECTED", "PROXY_NOT_RUN", ""
+        ):
+            hold_or_jp += 1
+        else:
+            hold_or_jp += 1
+
+    total_r2_courses = sum(int(cnt or 0) for cnt, _ in public.values())
+    covered_schools = sum(1 for row in schools if (public.get(row["db_id"], (0, ""))[0] or 0) > 0)
+
+    lines = [
+        f"## KomaNavi {year} 55-University Factory Dashboard (`mode={crawl_mode}`, `relay_depth={relay_depth}`)",
+        "",
+        "### KPI Banner",
+        "| HEALTHY | SKIPPED (Pre-Flight) | PARTIAL (Auto-Relay) | BROKEN (Auto-Heal) | HOLD / JP_ONLY | R2 Published | Total R2 Courses |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+        f"| **{healthy}** | **{skipped}** | **{partial}** | **{broken}** | **{hold_or_jp}** | **{covered_schools}/{len(schools)}** | **{total_r2_courses:,}** |",
+        "",
+        "### 10-Shard Balance (Track A Overseas)",
+        "| Shard | Assigned Univs | Actual Runtime | LPT Est. | Playwright | Assigned Targets |",
+        "|---|---:|---:|---:|:---:|---|",
+    ]
+
+    overseas = [s for s in schools if s["track"] == "track_a_overseas"]
+    if targets:
+        overseas = [s for s in overseas if s["id"] in targets or s["db_id"] in targets]
+    telemetry = shard_telemetry or {}
+    for shard_idx in range(10):
+        assigned = kl.partition_universities_lpt(overseas, shard_index=shard_idx, shard_total=10)
+        ids = [str(s["id"]) for s in assigned]
+        est_min = round(sum(kl.estimate_university_weight(s) for s in assigned) / 60.0, 1)
+        needs_pw = any(university_needs_playwright(s) for s in assigned)
+        t_info = telemetry.get(shard_idx)
+        actual_str = f"{t_info['runtime_sec'] / 60.0:.1f}m" if t_info and t_info.get("runtime_sec") is not None else "—"
+        pw_str = "`true`" if needs_pw else "`false`"
+        lines.append(
+            f"| Shard {shard_idx} | {len(assigned)} | {actual_str} | {est_min:.1f}m | {pw_str} | `{', '.join(ids) or '—'}` |"
+        )
+
+    meijo_res = results.get("meijo", {}) if isinstance(results.get("meijo"), dict) else {}
+    meijo_r2_cnt = int((public.get("meijo") or (0, ""))[0] or 0)
+    meijo_crawled = int(meijo_res.get("crawled") or 0)
+    if partial_univs or "meijo" in results or meijo_r2_cnt:
+        lines.extend(["", "### Follow-up Actions"])
+        if partial_univs:
+            lines.append(
+                f"- **Auto-Relay Queue (`relay_depth` {relay_depth} → {relay_depth + 1}/{AUTO_RELAY_MAX_DEPTH}):** "
+                f"`{','.join(partial_univs)}`"
+            )
+        if "meijo" in partial_univs or "meijo" in results or meijo_r2_cnt:
+            accum = max(meijo_r2_cnt, meijo_crawled)
+            lines.append(
+                f"- **Hold University (`meijo`):** R2 누적 저장/수집 확인 건수 = **{accum:,}건** "
+                f"(status=`{meijo_res.get('status') or 'N/A'}`, R2=`{meijo_r2_cnt:,}`, shard_crawled=`{meijo_crawled:,}`)"
+            )
+    if crawl_mode == "smoke_dry_run":
+        lines.append("")
+        lines.append("> `smoke_dry_run` mode executed with zero R2/Supabase writes.")
+    return "\n".join(lines)
+
+
+def consolidate(
+    year: str,
+    folder: Path,
+    targets: set[str],
+    track_b_result: str,
+    *,
+    relay_depth: int = 0,
+    mode: str = "incremental",
+) -> None:
     from lib.failure_guard import render_github_step_summary
     from lib.r2_direct_store import fetch_r2_manifest_counts, rebuild_r2_manifest_from_entries
 
     schools = registered_universities()
     results, payload = collect_artifacts(folder, year, {school["id"] for school in schools}, relay_depth=relay_depth)
+    shard_telemetry = collect_shard_telemetry(folder, year)
     track_a_ids = {s["id"] for s in schools if s["track"] == "track_a_overseas"}
-    partial_univs = extract_partial_univs(results, payload, track_a_ids)
-    maint_univs = extract_maintenance_deferred_univs(results, track_a_ids)
+    is_smoke = mode == "smoke_dry_run"
+    partial_univs = [] if is_smoke else extract_partial_univs(results, payload, track_a_ids, selected_targets=targets or None)
+    maint_univs = [] if is_smoke else extract_maintenance_deferred_univs(results, track_a_ids)
     still_waiting_maint = [u for u in maint_univs if u not in set(partial_univs)]
+    if is_smoke:
+        payload = {**payload, "eligible_count": 0, "has_eligible_fixes": False}
     write_json(MERGED, payload)
     output("eligible_count", payload["eligible_count"])
     output("has_eligible_fixes", payload["has_eligible_fixes"])
     output("partial_univs", ",".join(partial_univs))
     output("maintenance_univs", ",".join(still_waiting_maint))
-    try:
-        rebuild_r2_manifest_from_entries(year, allowed_db_ids={school["db_id"] for school in schools})
-        public, manifest = fetch_r2_manifest_counts(year)
-        if str(manifest.get("academic_year")) != year:
-            raise ValueError("The rebuilt R2 manifest could not be verified")
-    except (OSError, RuntimeError, ValueError) as exc:
-        summary(coverage_report(year, results, {}, targets, track_b_result))
-        summary(render_github_step_summary(payload))
-        raise RuntimeError(f"R2 manifest consolidation failed ({type(exc).__name__})") from None
+    public: dict = {}
+    if not is_smoke:
+        try:
+            rebuild_r2_manifest_from_entries(year, allowed_db_ids={school["db_id"] for school in schools})
+            public, manifest = fetch_r2_manifest_counts(year)
+            if str(manifest.get("academic_year")) != year:
+                raise ValueError("The rebuilt R2 manifest could not be verified")
+        except (OSError, RuntimeError, ValueError) as exc:
+            summary(dashboard_summary(
+                year, results, {}, payload, partial_univs, targets, track_b_result,
+                relay_depth=relay_depth, shard_telemetry=shard_telemetry, crawl_mode=mode,
+            ))
+            summary(coverage_report(year, results, {}, targets, track_b_result))
+            summary(render_github_step_summary(payload))
+            raise RuntimeError(f"R2 manifest consolidation failed ({type(exc).__name__})") from None
+    summary(dashboard_summary(
+        year, results, public, payload, partial_univs, targets, track_b_result,
+        relay_depth=relay_depth, shard_telemetry=shard_telemetry, crawl_mode=mode,
+    ))
     summary(coverage_report(year, results, public, targets, track_b_result))
     if still_waiting_maint:
         maint_csv = ",".join(still_waiting_maint)
@@ -397,7 +561,10 @@ def shard_check(shard: int, shard_total: int, targets: set[str]) -> list[str]:
         overseas = [row for row in overseas if row["id"] in targets or row["db_id"] in targets]
     assigned = kl.partition_universities_lpt(overseas, shard_index=shard, shard_total=shard_total)
     ids = [str(row["id"]) for row in assigned]
+    needs_pw = any(university_needs_playwright(row) for row in assigned) if assigned else False
     output("has_targets", bool(ids))
+    output("has_univs", bool(ids))
+    output("needs_playwright", needs_pw)
     output("shard_targets", ",".join(ids))
     return ids
 
@@ -412,13 +579,14 @@ def main() -> None:
     sc.add_argument("--targets", default="")
     csv_check = commands.add_parser("tsukuba-check")
     csv_check.add_argument("--year", choices=SUPPORTED_YEARS, required=True)
-    csv_check.add_argument("--mode", choices=("incremental", "full"), required=True)
+    csv_check.add_argument("--mode", choices=("incremental", "full", "smoke_dry_run"), required=True)
     merge = commands.add_parser("consolidate")
     merge.add_argument("--year", choices=SUPPORTED_YEARS, required=True)
     merge.add_argument("--input", type=Path, required=True)
     merge.add_argument("--targets", default="")
     merge.add_argument("--track-b-result", default="skipped")
     merge.add_argument("--relay-depth", type=int, default=int(os.environ.get("RELAY_DEPTH", "0") or 0))
+    merge.add_argument("--mode", choices=("incremental", "full", "smoke_dry_run"), default="incremental")
     for name in ("stage-verified", "unresolved"):
         sub = commands.add_parser(name)
         sub.add_argument("--results", type=Path, required=True)
@@ -439,6 +607,7 @@ def main() -> None:
             set(filter(None, args.targets.split(","))),
             args.track_b_result,
             relay_depth=args.relay_depth,
+            mode=args.mode,
         )
     elif args.action == "stage-verified":
         stage_verified(args.results)

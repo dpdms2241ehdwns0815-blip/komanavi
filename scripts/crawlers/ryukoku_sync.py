@@ -360,13 +360,20 @@ def crawl_courses(
                 nonlocal details_done
                 if reload_entry:
                     page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=35000)
-                    page.locator(fac_sel).first.wait_for(timeout=25000)
+                    page.wait_for_function(
+                        "() => document.querySelectorAll(\"select[name='kaikoGakubu_Serch'] option\").length > 2",
+                        timeout=25000,
+                    )
                 page.select_option("select[name='nendoKey_Serch']", str(year))
                 page.locator(fac_sel).first.select_option(value=fac_val)
-                if day_cb:
-                    cb = page.locator(f"input[name='{day_cb}']").first
-                    if cb.count() > 0:
-                        cb.check(force=True)
+                # Clear any previously checked weekday boxes when reusing the SPA search form
+                for w_cb in WEEKDAY_CHECKBOXES:
+                    loc_w = page.locator(f"input[name='{w_cb}']").first
+                    if loc_w.count() > 0:
+                        if day_cb == w_cb:
+                            loc_w.check(force=True)
+                        elif loc_w.is_checked():
+                            loc_w.uncheck(force=True)
                 _maximize_show_num()
                 with page.expect_response(_is_catalog_response, timeout=30000) as sr:
                     page.locator("input.bSearch:visible").first.click()
@@ -421,18 +428,26 @@ def crawl_courses(
                 return pager_total
 
             for f_idx, (fac_val, fac_lbl) in enumerate(fac_targets):
-                try:
-                    fac_before = len(collected)
-                    total_found = _run_search(fac_val, fac_lbl, day_cb=None, reload_entry=(f_idx > 0))
-                    # Fallback to weekday split only when whole-faculty pagination stops short of reported total
-                    if not max_pages and total_found and (len(collected) - fac_before) < total_found:
-                        for day_cb in WEEKDAY_CHECKBOXES:
+                total_found: Optional[int] = None
+                fac_before = len(collected)
+                for attempt in range(2):
+                    try:
+                        # Reuse loaded Angular SPA on first attempt; reload only on retry after timeout
+                        total_found = _run_search(fac_val, fac_lbl, day_cb=None, reload_entry=(attempt > 0))
+                        break
+                    except PlaywrightTimeoutError:
+                        if attempt == 1:
+                            print(f"  [RYUKOKU-WARN] faculty={fac_lbl} timed out after 2 attempts", flush=True)
+                # Fallback to weekday split only when whole-faculty pagination stops short of reported total
+                if not max_pages and total_found and (len(collected) - fac_before) < total_found:
+                    for day_cb in WEEKDAY_CHECKBOXES:
+                        try:
+                            _run_search(fac_val, fac_lbl, day_cb=day_cb, reload_entry=False)
+                        except PlaywrightTimeoutError:
                             try:
                                 _run_search(fac_val, fac_lbl, day_cb=day_cb, reload_entry=True)
                             except PlaywrightTimeoutError:
                                 continue
-                except PlaywrightTimeoutError:
-                    continue
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:

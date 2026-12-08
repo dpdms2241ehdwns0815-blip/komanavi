@@ -22,7 +22,7 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, PaginationGuard, SessionHttpEngine, is_allowed_academic_url, resolve_page_limit  # noqa: E402
+from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, BROWSER_USER_AGENT, PaginationGuard, SessionHttpEngine, is_allowed_academic_url, resolve_page_limit  # noqa: E402
 
 UNIV_ID = "tufs"
 ENGINE_NAME = "aspnet_webforms"
@@ -74,7 +74,6 @@ def crawl_courses(
             if not facs:
                 facs = [("", "全学")]
             fac_targets = facs[:max_faculties] if max_faculties > 0 else facs
-            detail_page = context.new_page()
 
             for idx, (fac_val, fac_lbl) in enumerate(fac_targets):
                 if idx > 0:
@@ -156,8 +155,10 @@ def crawl_courses(
                         break
 
                 if fac_courses and (eff_details == 0 or details_done < eff_details):
-                    http_engine = SessionHttpEngine(delay_sec=delay)
+                    eff_delay = min(delay, 0.08)
+                    http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
                     if http_engine.session is not None:
+                        http_engine.session.headers["Referer"] = page.url or ENTRY_URL
                         for ck in context.cookies():
                             if "tufs.ac.jp" in str(ck.get("domain") or ""):
                                 http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
@@ -165,9 +166,10 @@ def crawl_courses(
                     details_done += base.enrich_courses_http(
                         http_engine,
                         fac_courses,
-                        delay_sec=delay,
+                        delay_sec=eff_delay,
                         existing_codes=existing,
                         max_details=remaining,
+                        workers=base.resolve_detail_workers(univ_id=UNIV_ID),
                         univ_id=UNIV_ID,
                     )
 

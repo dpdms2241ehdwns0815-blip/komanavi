@@ -17,6 +17,8 @@ import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from bs4 import BeautifulSoup  # noqa: E402
+
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
 if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
@@ -24,6 +26,7 @@ if CRAWLERS_DIR not in sys.path:
 import _base_sync as base  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
     BLOCKED_RESOURCE_TYPES,
+    BROWSER_USER_AGENT,
     PaginationGuard,
     SessionHttpEngine,
     is_allowed_academic_url,
@@ -35,6 +38,124 @@ UNIV_ID = "nihon"
 ENGINE_NAME = "faculty_decentralized"
 GRADE = "B"
 LAW_ENTRY_URL = "https://syllabus.law.nihon-u.ac.jp/law/SDT_SSC.aspx?n=4"
+CHS_SEARCH_URL = "https://syllabus.chs.nihon-u.ac.jp/op/search.html"
+DLD_ENTRY_URL = "https://syllabus.dld.nihon-u.ac.jp/student/"
+
+
+def _collect_chs_courses(
+    http_engine: SessionHttpEngine,
+    year: str,
+    collected: Dict[str, Dict[str, Any]],
+    diag: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    st, f_url, html, _ = http_engine.fetch(CHS_SEARCH_URL, headers={"Referer": CHS_SEARCH_URL})
+    diag.setdefault("http_status", st)
+    if st >= 400 or not html:
+        return []
+    diag["pages_crawled"] += 1
+    if diag["pages_crawled"] == 1:
+        base.observe_list_page(html, f_url, global_total=False, params={"faculty": "chs", "year": year})
+    soup = BeautifulSoup(html, "lxml")
+    added: List[Dict[str, Any]] = []
+    for tr in soup.select("table tr"):
+        a = tr.select_one("a[href*='syllabus']")
+        if a is None:
+            continue
+        href = str(a.get("href") or "").strip()
+        m_id = re.search(r"syllabus(\d+)\.html", href, re.I)
+        if not m_id:
+            continue
+        durl = urllib.parse.urljoin(f_url, href)
+        if not is_allowed_academic_url(durl):
+            continue
+        code = f"CHS{m_id.group(1)}"
+        if code in collected:
+            continue
+        cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all(["td", "th"])]
+        title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip() or (cells[0] if cells else code)
+        joined = " ".join(c for c in cells if c)
+        day, period = base.parse_day_period(joined)
+        row = {
+            "university_id": UNIV_ID,
+            "academic_year": str(year),
+            "semester": base.normalize_semester(joined),
+            "course_code": code,
+            "title": title,
+            "faculty_name": "文理学部",
+            "campus_name": "世田谷キャンパス",
+            "professor_name": cells[1][:80] if len(cells) > 1 and cells[1] else None,
+            "day": day,
+            "period": period,
+            "room": "日大文理シラバス準拠",
+            "credits": 2.0,
+            "syllabus_url": durl,
+            "raw_syllabus_text": joined[:300],
+        }
+        collected[code] = row
+        added.append(row)
+    return added
+
+
+def _collect_dld_courses(
+    http_engine: SessionHttpEngine,
+    year: str,
+    collected: Dict[str, Dict[str, Any]],
+    diag: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    st0, url0, html0, _ = http_engine.fetch(DLD_ENTRY_URL, headers={"Referer": DLD_ENTRY_URL})
+    if st0 >= 400 or not html0:
+        return []
+    st, f_url, html, _ = http_engine.fetch(
+        DLD_ENTRY_URL,
+        method="POST",
+        data={
+            "Search_Name_Lecture": "",
+            "Search_Name_Professor": "",
+            "Search_Free_Word": "",
+            "Search": "検索",
+        },
+        headers={"Referer": url0 or DLD_ENTRY_URL},
+    )
+    if st >= 400 or not html:
+        return []
+    diag["pages_crawled"] += 1
+    soup = BeautifulSoup(html, "lxml")
+    added: List[Dict[str, Any]] = []
+    for a in soup.select("a[href*='/student/Syllabus/Index/']"):
+        href = str(a.get("href") or "").strip()
+        m_id = re.search(r"/Syllabus/Index/(\d+)", href, re.I)
+        if not m_id:
+            continue
+        durl = urllib.parse.urljoin(f_url, href)
+        if not is_allowed_academic_url(durl):
+            continue
+        code = f"DLD{m_id.group(1)}"
+        if code in collected:
+            continue
+        tr = a.find_parent("tr")
+        cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td")] if tr else []
+        title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip() or (cells[0] if cells else code)
+        joined = " ".join(c for c in cells if c)
+        day, period = base.parse_day_period(joined)
+        row = {
+            "university_id": UNIV_ID,
+            "academic_year": str(year),
+            "semester": base.normalize_semester(joined),
+            "course_code": code,
+            "title": title,
+            "faculty_name": "通信教育部",
+            "campus_name": "通信教育",
+            "professor_name": cells[1][:80] if len(cells) > 1 and cells[1] else None,
+            "day": day,
+            "period": period,
+            "room": "日大通信シラバス準拠",
+            "credits": 2.0,
+            "syllabus_url": durl,
+            "raw_syllabus_text": joined[:300],
+        }
+        collected[code] = row
+        added.append(row)
+    return added
 
 
 def _crawl_nihon_once(
@@ -50,12 +171,44 @@ def _crawl_nihon_once(
 
     page_limit = resolve_page_limit(max_pages)
     eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
+    eff_delay = min(delay, 0.08)
     existing = existing_codes or set()
     collected: Dict[str, Dict[str, Any]] = {}
-    diag: Dict[str, Any] = {"http_status": None, "final_url": LAW_ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
-    http_engine = SessionHttpEngine(delay_sec=delay)
+    diag: Dict[str, Any] = {"http_status": None, "final_url": CHS_SEARCH_URL, "body_snippet": "", "pages_crawled": 0}
+    http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
     details_remaining = eff_details
 
+    # 1. Tier 1 Pure HTTP faculties: CHS (文理学部) + DLD (通信教育部)
+    chs_rows: List[Dict[str, Any]] = []
+    dld_rows: List[Dict[str, Any]] = []
+    if max_faculties in (0, 1) or max_faculties >= 1:
+        chs_rows = _collect_chs_courses(http_engine, year, collected, diag)
+    if max_faculties == 0 or max_faculties >= 2:
+        dld_rows = _collect_dld_courses(http_engine, year, collected, diag)
+
+    for sub_rows in (chs_rows, dld_rows):
+        if sub_rows and (eff_details == 0 or details_remaining > 0):
+            batch_cap = details_remaining if eff_details > 0 else 0
+            # Leave at least 2 dry-run detail slots across portals when full suite runs
+            if eff_details > 4 and sub_rows is chs_rows and dld_rows:
+                batch_cap = max(1, details_remaining // 2)
+            done = base.enrich_courses_http(
+                http_engine,
+                sub_rows,
+                delay_sec=eff_delay,
+                existing_codes=existing,
+                max_details=batch_cap,
+                workers=base.resolve_detail_workers(univ_id=UNIV_ID),
+                univ_id=UNIV_ID,
+            )
+            if eff_details > 0:
+                details_remaining = max(0, details_remaining - done)
+
+    if max_faculties == 1 and collected:
+        diag["verified_tier"] = 1
+        return list(collected.values()), diag
+
+    # 2. Law Faculty (法学部 WebForms): still covered for full/multi-faculty runs!
     browser = None
     context = None
     try:
@@ -70,20 +223,19 @@ def _crawl_nihon_once(
             )
             page = context.new_page()
             resp = page.goto(LAW_ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(1200)
-            diag["http_status"] = resp.status if resp else None
+            page.wait_for_timeout(1000)
+            diag["http_status"] = resp.status if resp else diag["http_status"]
             diag["final_url"] = page.url
 
-            # Keep unselected ("0"/blank) first so all law courses return without empty sub-filter
             divisions = [("", "法学部")]
-            if max_faculties != 1:
+            if max_faculties == 0 and not dry_run:
                 extra = [
                     (o.get_attribute("value") or "", o.inner_text().strip())
                     for o in page.locator("select[name='ddl_Type_Mandatory_Selection_1'] option").all()
                     if (o.get_attribute("value") or "") not in ("", "0")
                 ]
                 divisions.extend(extra)
-            div_targets = divisions[:max_faculties] if max_faculties > 0 else divisions
+            div_targets = divisions[:max(1, max_faculties - 2)] if max_faculties > 2 else divisions
 
             for idx, (div_val, div_lbl) in enumerate(div_targets):
                 if idx > 0:
@@ -183,9 +335,17 @@ def _crawl_nihon_once(
 
                 if div_new and (eff_details == 0 or details_remaining > 0):
                     batch_cap = details_remaining if eff_details > 0 else 0
-                    base.enrich_courses_http(http_engine, div_new, delay_sec=delay, existing_codes=existing, max_details=batch_cap)
+                    done = base.enrich_courses_http(
+                        http_engine,
+                        div_new,
+                        delay_sec=eff_delay,
+                        existing_codes=existing,
+                        max_details=batch_cap,
+                        workers=base.resolve_detail_workers(univ_id=UNIV_ID),
+                        univ_id=UNIV_ID,
+                    )
                     if eff_details > 0:
-                        details_remaining = max(0, details_remaining - len(div_new))
+                        details_remaining = max(0, details_remaining - done)
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
             try:

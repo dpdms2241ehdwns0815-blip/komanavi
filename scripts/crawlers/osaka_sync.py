@@ -4,10 +4,10 @@ KomaNavi v11.0 [Batch 2] — The University of Osaka (`osaka`) Dedicated Crawler
 ===============================================================================
 Target: https://koan.osaka-u.ac.jp/syllabus_ex/campus (CampusSquare)
 Strategy:
-  - Clicks `#categoryFlg2` (開講所属) to enable `select[name='jShozokuCodeMajor']`
-  - Iterates every faculty option, submits `#tabs-1 input[onclick*='searchJikanwari']`
-  - Extracts `referW(nendo, jscd, jcd, locale)` -> builds direct detail URL with live `_flowExecutionKey`
-  - Visits each detail page inside the same Playwright context for 100%-full Japanese syllabus text
+  - Tier 1 Pure HTTP CampusSquare WebFlow (`_flowId=SYW4201600-flow&locale=ja_JP`)
+  - Loops `select[name='jShozokuCodeMajor']` across 8 HTTP workers with GET `_eventId_paging` pagination
+  - Extracts `referW(nendo, jscd, jcd, locale)` -> builds detail URL with live `_flowExecutionKey`
+  - Enriches via `_OsakaFlowHttpEngine` (concurrent HTTP with automatic `_flowExecutionKey` refresh)
 """
 
 from __future__ import annotations
@@ -16,7 +16,10 @@ import os
 import re
 import sys
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from bs4 import BeautifulSoup
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
 if CRAWLERS_DIR not in sys.path:
@@ -24,10 +27,9 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
+    BROWSER_USER_AGENT,
     PaginationGuard,
     SessionHttpEngine,
-    install_playwright_route_guard,
-    launch_chromium_safe,
     resolve_page_limit,
 )
 
@@ -35,6 +37,7 @@ UNIV_ID = "osaka"
 ENGINE_NAME = "campussquare"
 GRADE = "B"
 ENTRY_URL = "https://koan.osaka-u.ac.jp/syllabus_ex/campus"
+FLOW_URL = "https://koan.osaka-u.ac.jp/campusweb/campussquare.do?_flowId=SYW4201600-flow&locale=ja_JP"
 
 _RE_REFER = re.compile(r"referW\s*\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]")
 
@@ -51,6 +54,74 @@ def build_osaka_detail_url(nendo: str, jscd: str, jcd: str, flow_key: str) -> st
         }
     )
     return f"https://koan.osaka-u.ac.jp/campusweb/campussquare.do?{qs}"
+
+
+class _OsakaFlowHttpEngine(SessionHttpEngine):
+    """CampusSquare HTTP engine that keeps a per-worker `_flowExecutionKey` and refreshes on session/flow expiry."""
+
+    def __init__(self, entry_url: str, delay_sec: float = 0.15, user_agent: str = "", referer: str = "") -> None:
+        super().__init__(delay_sec=delay_sec)
+        self.entry_url = entry_url
+        self._user_agent = user_agent
+        self._referer = referer
+        self._flow_key = ""
+        if self.session is not None:
+            if user_agent:
+                self.session.headers["User-Agent"] = user_agent
+            if referer:
+                self.session.headers["Referer"] = referer
+
+    def fork(self) -> "_OsakaFlowHttpEngine":
+        clone = _OsakaFlowHttpEngine(
+            entry_url=self.entry_url,
+            delay_sec=self.delay_sec,
+            user_agent=self._user_agent,
+            referer=self._referer,
+        )
+        if self.session is not None and clone.session is not None:
+            clone.session.headers.update(self.session.headers)
+            clone.session.proxies.update(self.session.proxies)
+        return clone
+
+    def _refresh_flow_key(self) -> str:
+        if self.session is not None:
+            self.session.cookies.clear()
+        _, fu, html, _ = super().fetch(self.entry_url)
+        fk = (urllib.parse.parse_qs(urllib.parse.urlparse(fu).query).get("_flowExecutionKey") or [""])[0]
+        if not fk:
+            m = re.search(r'name="_flowExecutionKey"\s+value="([^"]+)"', html or "")
+            if m:
+                fk = m.group(1)
+        if fk and self.session is not None:
+            self.session.headers["Referer"] = fu
+        self._flow_key = fk
+        return fk
+
+    @staticmethod
+    def _with_flow_key(url: str, fk: str) -> str:
+        parsed = urllib.parse.urlsplit(url)
+        qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        qs["_flowExecutionKey"] = [fk]
+        return urllib.parse.urlunsplit(
+            (parsed.scheme, parsed.netloc, parsed.path, urllib.parse.urlencode(qs, doseq=True), "")
+        )
+
+    def fetch(self, url: str, **kwargs: Any):
+        target_url = url
+        is_detail = "eventSyReferInfoWindow" in url
+        if is_detail:
+            if not self._flow_key:
+                self._refresh_flow_key()
+            if self._flow_key:
+                target_url = self._with_flow_key(url, self._flow_key)
+        st, fu, html, enc = super().fetch(target_url, **kwargs)
+        if st == 200 and html and any(
+            tok in html for tok in ("認証エラー", "authorizationError", "ページの有効期限", "有効期限ぎれ")
+        ):
+            fresh_fk = self._refresh_flow_key()
+            if fresh_fk:
+                st, fu, html, enc = super().fetch(self._with_flow_key(url, fresh_fk), **kwargs)
+        return st, fu, html, enc
 
 
 def _open_osaka_faculty_tab(page: Any) -> Tuple[Any, List[Tuple[str, str]]]:
@@ -74,6 +145,52 @@ def _open_osaka_faculty_tab(page: Any) -> Tuple[Any, List[Tuple[str, str]]]:
     return resp, faculties
 
 
+def _parse_osaka_rows(html: str, page_url: str, fac_lbl: str, year: str) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    soup = BeautifulSoup(html, "html.parser")
+    fk = (urllib.parse.parse_qs(urllib.parse.urlparse(page_url).query).get("_flowExecutionKey") or [""])[0]
+    if not fk:
+        fk_inp = soup.select_one("input[name='_flowExecutionKey']")
+        fk = str(fk_inp.get("value") or "") if fk_inp else ""
+    rows: List[Dict[str, Any]] = []
+    for tr in soup.select("table tr"):
+        btn = tr.select_one("input[onclick*='referW']")
+        if btn is None:
+            continue
+        m = _RE_REFER.search(str(btn.get("onclick") or ""))
+        if not m:
+            continue
+        nendo, jscd, jcd = m.group(1), m.group(2), m.group(3)
+        durl = build_osaka_detail_url(nendo, jscd, jcd, fk)
+        cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td")]
+        joined = " ".join(c for c in cells if c)
+        day, period = base.parse_day_period(cells[4] if len(cells) > 4 else joined)
+        title = cells[6] if len(cells) > 6 and cells[6] else (cells[5] if len(cells) > 5 else jcd)
+        rows.append(
+            {
+                "university_id": UNIV_ID,
+                "academic_year": str(year),
+                "semester": base.normalize_semester(cells[2] if len(cells) > 2 else joined),
+                "course_code": jcd,
+                "title": title,
+                "faculty_name": (cells[1] if len(cells) > 1 and cells[1] else fac_lbl)[:60],
+                "campus_name": None,
+                "professor_name": cells[7][:80] if len(cells) > 7 and cells[7] else None,
+                "day": day,
+                "period": period,
+                "room": "公開シラバス準拠",
+                "credits": 2.0,
+                "syllabus_url": durl,
+                "raw_syllabus_text": joined[:300],
+            }
+        )
+    nxt_href: Optional[str] = None
+    for a in soup.find_all("a", href=True):
+        if "次" in (a.get_text(" ", strip=True) or ""):
+            nxt_href = str(a["href"]).strip()
+            break
+    return rows, nxt_href
+
+
 def crawl_courses(
     year: str = "2026",
     max_faculties: int = 0,
@@ -83,142 +200,116 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.sync_api import sync_playwright
-
     page_limit = resolve_page_limit(max_pages)
     eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
     existing = existing_codes or set()
+    eff_delay = min(delay, 0.02)
     collected: Dict[str, Dict[str, Any]] = {}
-    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
-    details_done = 0
+    diag: Dict[str, Any] = {
+        "http_status": None,
+        "final_url": FLOW_URL,
+        "body_snippet": "",
+        "pages_crawled": 0,
+        "verified_tier": 1,
+    }
 
-    browser = None
-    context = None
-    try:
-        with sync_playwright() as p:
-            browser = launch_chromium_safe(p, headless=True)
-            context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-            install_playwright_route_guard(context)
-            page = context.new_page()
-            resp, faculties = _open_osaka_faculty_tab(page)
-            diag["http_status"] = resp.status if resp else None
-            diag["final_url"] = page.url
-            if not faculties:
-                diag["raw_html"] = page.content()
-                return [], diag
+    engine = _OsakaFlowHttpEngine(
+        entry_url=FLOW_URL,
+        delay_sec=eff_delay,
+        user_agent=BROWSER_USER_AGENT,
+        referer=ENTRY_URL,
+    )
+    st0, u0, h0, _ = engine.fetch(FLOW_URL)
+    diag.update({"http_status": st0, "final_url": u0, "body_snippet": h0[:500]})
+    if st0 >= 400 or not h0:
+        diag["raw_html"] = h0[:20480]
+        return [], diag
 
-            targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
+    s0 = BeautifulSoup(h0, "html.parser")
+    faculties = [
+        (str(o.get("value") or "").strip(), o.get_text(" ", strip=True))
+        for o in s0.select("select[name='jShozokuCodeMajor'] option")
+        if str(o.get("value") or "").strip() and not o.get_text(" ", strip=True).startswith("すべて")
+    ]
+    if not faculties:
+        faculties = [("", "全学")]
+    targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
 
-            for idx, (fac_val, fac_lbl) in enumerate(targets):
-                if idx > 0:
-                    _open_osaka_faculty_tab(page)
+    def _crawl_fac(fac_item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
+        fac_val, fac_lbl = fac_item
+        w_eng = engine.fork()
+        st_f, u_f, h_f, _ = w_eng.fetch(FLOW_URL)
+        if st_f >= 400 or not h_f:
+            return st_f, u_f, h_f, 0, []
+        sf = BeautifulSoup(h_f, "html.parser")
+        form = sf.find("form", attrs={"name": "SearchForm"}) or sf.find("form")
+        if form is None:
+            return st_f, u_f, h_f, 0, []
+        payload = {
+            inp.get("name"): inp.get("value", "")
+            for inp in form.find_all("input")
+            if inp.get("name") and inp.get("type") not in ("submit", "button", "reset", "radio", "checkbox")
+        }
+        for sel in form.find_all("select"):
+            sname = sel.get("name")
+            if sname:
+                opt = sel.select_one("option[selected]") or sel.select_one("option")
+                payload[sname] = str(opt.get("value") or "") if opt else ""
+        payload["nendo"] = str(year)
+        payload["categoryFlg"] = "1"
+        if fac_val:
+            payload["jShozokuCodeMajor"] = fac_val
+        payload["_eventId"] = "search"
+        payload["gymnasticsFlg"] = "1"
+        post_url = urllib.parse.urljoin(u_f, form.get("action") or u_f)
+        st_s, u_s, h_s, _ = w_eng.fetch(post_url, method="POST", data=payload, headers={"Referer": u_f})
+        if st_s >= 400 or not h_s:
+            return st_s, u_s, h_s, 0, []
 
-                try:
-                    page.locator("select[name='nendo']").first.select_option(value=str(year))
-                    page.wait_for_timeout(400)
-                except Exception:
-                    pass
-                page.locator("select[name='jShozokuCodeMajor']").first.select_option(value=fac_val)
-                page.wait_for_timeout(800)
-                page.locator("#tabs-1 input[onclick*='searchJikanwari']").first.click()
-                try:
-                    page.wait_for_function(
-                        """() => Boolean(document.querySelector('input[onclick*="referW"]'))
-                                 || /該当する.*ありません|該当データ|0件/.test(document.body?.innerText || '')""",
-                        timeout=25000,
-                    )
-                except Exception:
-                    page.wait_for_timeout(3000)
+        guard = PaginationGuard(max_pages=page_limit)
+        pgs = 0
+        fac_rows: List[Dict[str, Any]] = []
+        curr_url, curr_html = u_s, h_s
+        for pg in range(1, page_limit + 1):
+            rows, nxt_href = _parse_osaka_rows(curr_html, curr_url, fac_lbl, year)
+            if not rows or not guard.should_continue([r["course_code"] for r in rows]):
+                break
+            pgs += 1
+            fac_rows.extend(rows)
+            if pg >= page_limit or not nxt_href:
+                break
+            nxt_url = urllib.parse.urljoin(curr_url, nxt_href)
+            st_n, u_n, h_n, _ = w_eng.fetch(nxt_url, headers={"Referer": curr_url})
+            if st_n >= 400 or not h_n:
+                break
+            curr_url, curr_html = u_n, h_n
+        return st_s, curr_url, curr_html, pgs, fac_rows
 
-                guard = PaginationGuard(max_pages=page_limit)
-                faculty_details = []
-                for pg in range(1, page_limit + 1):
-                    raw_rows = page.evaluate(
-                        """() => Array.from(document.querySelectorAll('table tr'))
-                            .filter(tr => tr.querySelector('input[onclick*="referW"]'))
-                            .map(tr => ({
-                                cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
-                                onclick: tr.querySelector('input[onclick*="referW"]')?.getAttribute('onclick') || ''
-                            }))"""
-                    )
-                    rows: List[Dict[str, Any]] = []
-                    for item in raw_rows:
-                        cells = item["cells"]
-                        m = _RE_REFER.search(item["onclick"])
-                        if not m:
-                            continue
-                        nendo, jscd, jcd = m.group(1), m.group(2), m.group(3)
-                        durl = build_osaka_detail_url(nendo, jscd, jcd, "")
-                        joined = " ".join(c for c in cells if c)
-                        day, period = base.parse_day_period(cells[4] if len(cells) > 4 else joined)
-                        title = cells[6] if len(cells) > 6 and cells[6] else (cells[5] if len(cells) > 5 else jcd)
-                        rows.append(
-                            {
-                                "university_id": UNIV_ID,
-                                "academic_year": str(year),
-                                "semester": base.normalize_semester(cells[2] if len(cells) > 2 else joined),
-                                "course_code": jcd,
-                                "title": title,
-                                "faculty_name": (cells[1] if len(cells) > 1 and cells[1] else fac_lbl)[:60],
-                                "campus_name": None,
-                                "professor_name": cells[7][:80] if len(cells) > 7 and cells[7] else None,
-                                "day": day,
-                                "period": period,
-                                "room": "公開シラバス準拠",
-                                "credits": 2.0,
-                                "syllabus_url": durl,
-                                "raw_syllabus_text": joined[:300],
-                            }
-                        )
-                    if not guard.should_continue([r["course_code"] for r in rows]):
-                        break
-                    diag["pages_crawled"] += 1
-                    if diag["pages_crawled"] == 1:
-                        base.observe_list_page(page.content(), page.url, global_total=False,
-                                               params={"year": year, "faculty": fac_val})
-                    for r in rows:
-                        if r["course_code"] not in collected:
-                            collected[r["course_code"]] = r
-                            if r["course_code"] not in existing:
-                                faculty_details.append(r)
+    observed_once = False
+    with ThreadPoolExecutor(max_workers=min(12, len(targets))) as pool:
+        for st_s, f_url, h_s, pgs, fac_rows in pool.map(_crawl_fac, targets):
+            if st_s:
+                diag.update({"http_status": st_s, "final_url": f_url, "body_snippet": h_s[:500]})
+            if not observed_once and h_s and fac_rows:
+                observed_once = True
+                base.observe_list_page(h_s, f_url, global_total=False, params={"year": year})
+            diag["pages_crawled"] += pgs
+            for r in fac_rows:
+                if r["course_code"] not in collected:
+                    collected[r["course_code"]] = r
 
-                    if pg >= page_limit or not base.next_classic_results_page(page, pg):
-                        break
-
-                if eff_details > 0:
-                    faculty_details = faculty_details[:max(0, eff_details - details_done)]
-                if faculty_details:
-                    # Finish pagination before detail requests can change the browser's shared flow.
-                    flow_key = (urllib.parse.parse_qs(urllib.parse.urlparse(page.url).query).get("_flowExecutionKey") or [""])[0]
-                    if not flow_key:
-                        flow_key = page.evaluate("() => document.querySelector('input[name=\"_flowExecutionKey\"]')?.value || ''")
-                    for course in faculty_details:
-                        parsed = urllib.parse.urlsplit(course["syllabus_url"])
-                        params = urllib.parse.parse_qs(parsed.query)
-                        course["syllabus_url"] = build_osaka_detail_url(
-                            params["nendo"][0], params["jikanwariShozokucd"][0], params["jikanwaricd"][0], flow_key,
-                        )
-                    http_engine = SessionHttpEngine(delay_sec=min(delay, 0.25))
-                    if http_engine.session is not None:
-                        http_engine.session.headers["User-Agent"] = page.evaluate("() => navigator.userAgent")
-                        http_engine.session.headers["Referer"] = page.url
-                        for cookie in context.cookies():
-                            if "osaka-u.ac.jp" in str(cookie.get("domain") or ""):
-                                http_engine.session.cookies.set(cookie["name"], cookie["value"],
-                                                                domain=cookie["domain"], path=cookie["path"])
-                    base.enrich_courses_http(http_engine, faculty_details, delay_sec=min(delay, 0.25), univ_id=UNIV_ID)
-                    details_done += len(faculty_details)
-
-            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
-    finally:
-        for obj in (context, browser):
-            if obj is not None:
-                try:
-                    obj.close()
-                except Exception:
-                    pass
-
-    return list(collected.values()), diag
+    courses = list(collected.values())
+    if courses:
+        base.enrich_courses_http(
+            engine,
+            courses,
+            delay_sec=eff_delay,
+            existing_codes=existing,
+            max_details=eff_details,
+            univ_id=UNIV_ID,
+            workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
+        )
+    return courses, diag
 
 
 def run_self_test() -> None:
