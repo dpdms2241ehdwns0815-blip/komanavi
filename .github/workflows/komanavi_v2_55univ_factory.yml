@@ -6,6 +6,8 @@ on:
     - cron: '30 0 1,20 3 *'
     - cron: '30 0 10 4 *'
     - cron: '30 0 5 9 *'
+    # One-time Dec 9 run at 09:30 JST/KST.
+    - cron: '30 0 9 12 *'
   workflow_dispatch:
     inputs:
       academic_year:
