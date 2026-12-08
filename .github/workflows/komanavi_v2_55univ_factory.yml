@@ -308,13 +308,16 @@ jobs:
           python scripts/komanavi_launcher.py --auto-crawl --cloud-mode --r2-direct --track jp_only \
             --year "$YEAR" --delay 0.5 --max-runtime-minutes 150 --max-univ-seconds "$MAX_SECONDS" \
             --shard-output data/v2_shard_b.json --fail-on-crawl-error "${args[@]}"
+          python scripts/komanavi_launcher.py --auto-crawl --cloud-mode --allow-jp-ip --r2-direct --univ doshisha \
+            --year "$YEAR" --delay 0.5 --max-runtime-minutes 45 --max-univ-seconds "$MAX_SECONDS" \
+            --shard-output data/v2_shard_b_geo.json --fail-on-crawl-error "${args[@]}"
       - name: Upload Track B summary and diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: v2-crawl-b
           path: |
-            data/v2_shard_b.json
+            data/v2_shard_b*.json
             data/diagnostics/autofix_payload_*.json
             data/failed_dom/*.html
           if-no-files-found: ignore
@@ -330,6 +333,7 @@ jobs:
       eligible_count: ${{ steps.consolidate.outputs.eligible_count }}
       partial_univs: ${{ steps.consolidate.outputs.partial_univs }}
       maintenance_univs: ${{ steps.consolidate.outputs.maintenance_univs }}
+      geo_blocked_univs: ${{ steps.consolidate.outputs.geo_blocked_univs }}
     steps:
       - uses: actions/checkout@v7
         with:

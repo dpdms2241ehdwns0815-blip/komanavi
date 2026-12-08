@@ -209,6 +209,75 @@ class TestCloud2TrackV10(unittest.TestCase):
         with patch.dict(os.environ, {"JP_PROXY_URL": "", "KOMANAVI_JP_PROXY_URL": ""}, clear=False):
             self.assertFalse(should_abort_playwright_request(_req("https://class.admin.tus.ac.jp/style.css", rtype="stylesheet")))
 
+    def test_shibaura_ssl_context_fallback_and_cloud_waf_geo_isolation(self) -> None:
+        import ssl
+        import komanavi_launcher as kl
+        from lib.public_catalogs import _LegacyTlsHttpAdapter, _NativeTlsGetEngine
+        from requests.exceptions import SSLError
+
+        # 1) _LegacyTlsHttpAdapter(verify_cert=False) must clear check_hostname before CERT_NONE
+        adapter = _LegacyTlsHttpAdapter(verify_cert=False)
+        adapter.init_poolmanager(connections=1, maxsize=1)
+        ctx = adapter.poolmanager.connection_pool_kw["ssl_context"]
+        self.assertFalse(ctx.check_hostname)
+        self.assertEqual(ctx.verify_mode, ssl.CERT_NONE)
+
+        eng = _NativeTlsGetEngine("syllabus.sic.shibaura-it.ac.jp", 0.0)
+        attempts: list[tuple[bool, bool]] = []
+
+        def _fake_request(**_kw):
+            cur_ctx = eng.session.adapters["https://"].poolmanager.connection_pool_kw["ssl_context"]
+            attempts.append((eng.session.verify, cur_ctx.check_hostname))
+            if eng.session.verify:
+                raise SSLError("[SSL: CERTIFICATE_VERIFY_FAILED] unable to get local issuer certificate")
+            return type(
+                "Resp",
+                (),
+                {
+                    "status_code": 200,
+                    "url": "https://syllabus.sic.shibaura-it.ac.jp/",
+                    "content": b"<html>ok</html>",
+                    "headers": {},
+                    "encoding": "utf-8",
+                    "apparent_encoding": "utf-8",
+                },
+            )()
+
+        with patch.object(eng.session, "request", side_effect=_fake_request):
+            st, _, body, _ = eng.fetch("https://syllabus.sic.shibaura-it.ac.jp/")
+        self.assertEqual(st, 200)
+        self.assertIn("ok", body)
+        self.assertTrue(eng.insecure_ssl)
+        self.assertFalse(eng.fork().session.verify)
+        self.assertIn((False, False), attempts)
+
+        # 2) Cloud-mode GEO_OR_WAF_BLOCKED classifies into geo_local_only without failing the shard
+        def _fake_stream(_cmd, *, univ_id, timeout_sec=None, on_output_line=None, **_kw):
+            payload = {
+                "univ_id": univ_id,
+                "crawled": 0,
+                "synced": 0,
+                "avg_detail_chars": 0,
+                "http_status": 403,
+                "failure_guard": {"category": "GEO_OR_WAF_BLOCKED", "auto_fix_eligible": False},
+            }
+            if on_output_line:
+                on_output_line(f"[SUMMARY_JSON] {json.dumps(payload)}")
+            return 1, False
+
+        with patch.dict(os.environ, {"JP_PROXY_URL": "", "KOMANAVI_JP_PROXY_URL": ""}, clear=False):
+            with patch.object(kl, "run_streaming_subprocess", side_effect=_fake_stream):
+                res = kl.run_distributed_crawl(
+                    dry_run=True,
+                    cloud_mode=True,
+                    r2_direct=True,
+                    max_pages=1,
+                    univs_filter=["doshisha"],
+                )
+        self.assertEqual(res["failed"], [])
+        self.assertEqual(res["geo_local_only"], ["doshisha"])
+        self.assertEqual(res["universities"]["doshisha"]["status"], "GEO_LOCAL_ONLY")
+
 
 if __name__ == "__main__":
     unittest.main()

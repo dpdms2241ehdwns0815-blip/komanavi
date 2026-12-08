@@ -401,12 +401,24 @@ def dashboard_summary(
     meijo_res = results.get("meijo", {}) if isinstance(results.get("meijo"), dict) else {}
     meijo_r2_cnt = int((public.get("meijo") or (0, ""))[0] or 0)
     meijo_crawled = int(meijo_res.get("crawled") or 0)
-    if partial_univs or "meijo" in results or meijo_r2_cnt:
+    geo_blocked_track_a = sorted(
+        s["id"]
+        for s in schools
+        if s["track"] == "track_a_overseas"
+        and str((results.get(s["id"]) or {}).get("status") or "").upper() == "GEO_LOCAL_ONLY"
+    )
+    if partial_univs or geo_blocked_track_a or "meijo" in results or meijo_r2_cnt:
         lines.extend(["", "### Follow-up Actions"])
         if partial_univs:
             lines.append(
                 f"- **Auto-Relay Queue (`relay_depth` {relay_depth} → {relay_depth + 1}/{AUTO_RELAY_MAX_DEPTH}):** "
                 f"`{','.join(partial_univs)}`"
+            )
+        if geo_blocked_track_a:
+            geo_csv = ",".join(geo_blocked_track_a)
+            lines.append(
+                f"- **Cloud IP Blocked (`GEO_LOCAL_ONLY`):** `{geo_csv}` — 기존 R2 스냅샷 보존됨(`R2-NO-CLOBBER`); "
+                f"일본 프록시/로컬 실행 권장 (`python scripts/komanavi_launcher.py --univ {geo_csv} --year {year} --r2-direct`)"
             )
         if "meijo" in partial_univs or "meijo" in results or meijo_r2_cnt:
             accum = max(meijo_r2_cnt, meijo_crawled)
@@ -440,6 +452,9 @@ def consolidate(
     partial_univs = [] if is_smoke else extract_partial_univs(results, payload, track_a_ids, selected_targets=targets or None)
     maint_univs = [] if is_smoke else extract_maintenance_deferred_univs(results, track_a_ids)
     still_waiting_maint = [u for u in maint_univs if u not in set(partial_univs)]
+    geo_blocked_univs = sorted(
+        uid for uid in track_a_ids if str((results.get(uid) or {}).get("status") or "").upper() == "GEO_LOCAL_ONLY"
+    )
     if is_smoke:
         payload = {**payload, "eligible_count": 0, "has_eligible_fixes": False}
     write_json(MERGED, payload)
@@ -447,6 +462,7 @@ def consolidate(
     output("has_eligible_fixes", payload["has_eligible_fixes"])
     output("partial_univs", ",".join(partial_univs))
     output("maintenance_univs", ",".join(still_waiting_maint))
+    output("geo_blocked_univs", ",".join(geo_blocked_univs))
     public: dict = {}
     if not is_smoke:
         try:

@@ -300,8 +300,9 @@ def _manabo(school, *, year, max_pages, max_details, delay, dry_run, existing_co
 class _LegacyTlsHttpAdapter(HTTPAdapter):
     """Verified HTTPS adapter supporting OpenSSL SECLEVEL=1 + legacy renegotiation for JP university servers."""
 
-    def __init__(self, *args, allow_tlsv1: bool = False, **kwargs):
+    def __init__(self, *args, allow_tlsv1: bool = False, verify_cert: bool = True, **kwargs):
         self.allow_tlsv1 = allow_tlsv1
+        self.verify_cert = verify_cert
         super().__init__(*args, **kwargs)
 
     def init_poolmanager(self, *args, **kwargs):
@@ -313,6 +314,10 @@ class _LegacyTlsHttpAdapter(HTTPAdapter):
         except ssl.SSLError:
             pass
         ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
+        if not self.verify_cert:
+            # Clear check_hostname before CERT_NONE to avoid ValueError in Python 3.11+ ssl/urllib3
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
         kwargs["ssl_context"] = ctx
         return super().init_poolmanager(*args, **kwargs)
 
@@ -393,17 +398,23 @@ def _meijo_http(school, *, year, max_pages, max_details, delay, dry_run, existin
 
 
 class _NativeTlsGetEngine(SessionHttpEngine):
-    """Fetch public detail documents with verified SECLEVEL=1 TLS + platform curl fallback."""
+    """Fetch public detail documents with verified SECLEVEL=1 TLS + unverified-SSL/curl fallback."""
 
-    def __init__(self, hostname, delay_sec=0):
+    def __init__(self, hostname, delay_sec=0, *, insecure_ssl: bool = False):
         super().__init__(delay_sec=delay_sec)
         self.hostname = hostname
         self.native_tls = False
-        if self.session is not None:
-            self.session.mount("https://", _LegacyTlsHttpAdapter())
+        self.insecure_ssl = bool(insecure_ssl)
+        self._mount_tls_adapter()
+
+    def _mount_tls_adapter(self):
+        if self.session is None:
+            return
+        self.session.verify = not self.insecure_ssl
+        self.session.mount("https://", _LegacyTlsHttpAdapter(verify_cert=not self.insecure_ssl))
 
     def fork(self):
-        clone = _NativeTlsGetEngine(self.hostname, self.delay_sec)
+        clone = _NativeTlsGetEngine(self.hostname, self.delay_sec, insecure_ssl=self.insecure_ssl)
         if self.session is not None and clone.session is not None:
             clone.session.cookies.update(self.session.cookies)
             clone.session.verify = self.session.verify
@@ -429,11 +440,12 @@ class _NativeTlsGetEngine(SessionHttpEngine):
                 last_ssl_exc = exc
                 err_low = str(exc).lower()
                 if any(tok in err_low for tok in ("cert", "verify", "issuer", "self-signed", "self signed")):
-                    if self.session is not None and self.session.verify is not False:
+                    if not self.insecure_ssl:
                         import urllib3
 
                         urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-                        self.session.verify = False
+                        self.insecure_ssl = True
+                        self._mount_tls_adapter()
                         return super().fetch(url, **kwargs)
                 if attempt == 0:
                     time.sleep(0.5)

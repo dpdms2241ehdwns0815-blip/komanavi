@@ -1294,7 +1294,6 @@ def run_distributed_crawl(
                         )
                     print(f"[OK] {uid} completed in {elapsed}s.")
                 else:
-                    failed.append(uid)
                     crawled_cnt = int(child_summary.get("crawled") or 0)
                     synced_cnt = int(child_summary.get("synced") or 0)
                     avg_chars = int(child_summary.get("avg_detail_chars") or 0)
@@ -1320,6 +1319,7 @@ def run_distributed_crawl(
                             empty_parse=(crawled_cnt == 0),
                             maintenance_window_jst=u.get("maintenance_window_jst"),
                             failure_category=PARTIAL_TIME_BUDGET if timed_out else None,
+                            target_id=uid,
                         )
                         if not dry_run and not dom_path:
                             if f_cat in ("DOM_OR_PARSER_ZERO", "SESSION_OR_AUTH_EXPIRED"):
@@ -1353,6 +1353,53 @@ def run_distributed_crawl(
                     if not dry_run and not dom_path:
                         dom_path = save_failed_dom_snapshot(uid, tail_dump)
                         diag_entry["failed_dom_path"] = dom_path
+
+                    if eff_cloud_mode and not eff_allow_jp_ip and diag_entry.get("category") == FAIL_GEO_OR_WAF_BLOCKED:
+                        geo_local_only.append(uid)
+                        geo_reason = f"{FAIL_GEO_OR_WAF_BLOCKED}: {real_reason}"
+                        per_univ_results[uid] = {
+                            "university_id": uid,
+                            "status": "GEO_LOCAL_ONLY",
+                            "crawled": crawled_cnt,
+                            "synced": synced_cnt,
+                            "avg_detail_chars": avg_chars,
+                            "http_status": http_st,
+                            "category": FAIL_GEO_OR_WAF_BLOCKED,
+                            "auto_fix_eligible": False,
+                            "reason": geo_reason,
+                            "elapsed_sec": elapsed,
+                        }
+                        if eff_r2_direct and not dry_run:
+                            _save_r2_preflight_state(
+                                uid,
+                                year,
+                                entry_fingerprint=None,
+                                partial_incomplete=False,
+                                status="GEO_LOCAL_ONLY",
+                                crawled_count=crawled_cnt,
+                                r2_preflight_saver=r2_preflight_saver,
+                            )
+                        print(
+                            f"[GEO_LOCAL_ONLY][CLOUD-WAF] {uid}: {geo_reason} "
+                            "(R2 snapshot preserved; route via JP_PROXY_URL / local)."
+                        )
+                        log_crawl_health(
+                            univ_id=uid,
+                            year=year,
+                            status="skipped",
+                            engine=u.get("engine", ""),
+                            crawled_count=crawled_cnt,
+                            synced_count=synced_cnt,
+                            avg_detail_chars=avg_chars,
+                            http_status=http_st,
+                            error_summary=geo_reason,
+                            elapsed_sec=elapsed,
+                            runner_id=owner_id,
+                            dry_run=dry_run or eff_r2_direct,
+                        )
+                        continue
+
+                    failed.append(uid)
                     diagnostic_entries.append(diag_entry)
                     if diag_entry.get("category") == PARTIAL_TIME_BUDGET:
                         partial_time_budget.append(uid)

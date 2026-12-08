@@ -244,6 +244,8 @@ async def _crawl_targets_async_4tabs(
     existing_codes: Set[str],
     diag: Dict[str, Any],
     fg: FailureGuard,
+    max_async_tabs: int = 4,
+    postback_timeout_ms: int = 25000,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from playwright.async_api import async_playwright
     from lib.crawler_engines import is_allowed_academic_url
@@ -252,7 +254,7 @@ async def _crawl_targets_async_4tabs(
     all_cookies: List[Dict[str, Any]] = []
     browser_ua = BROWSER_USER_AGENT
     eff_http_delay = min(delay, 0.04)
-    workers = min(4, len(targets))
+    workers = max(1, min(max_async_tabs, len(targets)))
     slices = [targets[i::workers] for i in range(workers)]
 
     async def _worker(worker_targets: List[Tuple[str, str]], browser: Any, grab_cookies: bool) -> None:
@@ -319,7 +321,7 @@ async def _crawl_targets_async_4tabs(
                         try:
                             async with pg.expect_response(
                                 lambda r: r.request.method == "POST" or r.request.is_navigation_request(),
-                                timeout=25000,
+                                timeout=postback_timeout_ms,
                             ):
                                 if await sub.count() > 0:
                                     await sub.first.click()
@@ -329,11 +331,11 @@ async def _crawl_targets_async_4tabs(
                             pass
                         for _wt in range(2):
                             try:
-                                await pg.wait_for_load_state("load", timeout=25000)
+                                await pg.wait_for_load_state("load", timeout=postback_timeout_ms)
                             except Exception:
                                 pass
                             try:
-                                await pg.wait_for_function(_WAIT_RESULT_OR_EMPTY_JS, arg=detail_re, timeout=25000)
+                                await pg.wait_for_function(_WAIT_RESULT_OR_EMPTY_JS, arg=detail_re, timeout=postback_timeout_ms)
                                 searched = bool(await pg.evaluate(_WAIT_RESULT_OR_EMPTY_JS, detail_re))
                                 break
                             except Exception:
@@ -452,6 +454,8 @@ def _crawl_faculty_playwright_once(
     existing_codes: Optional[Set[str]] = None,
     headless: bool = True,
     http_detail_fastpath: bool = False,
+    max_async_tabs: int = 4,
+    postback_timeout_ms: int = 25000,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from playwright.sync_api import sync_playwright
 
@@ -550,7 +554,7 @@ def _crawl_faculty_playwright_once(
                     try:
                         with page.expect_response(
                             lambda r: r.request.method == "POST" or r.request.is_navigation_request(),
-                            timeout=25000,
+                            timeout=postback_timeout_ms,
                         ):
                             if sub.count() > 0:
                                 sub.first.click()
@@ -561,11 +565,11 @@ def _crawl_faculty_playwright_once(
                     found_results = False
                     for _wt in range(2):
                         try:
-                            page.wait_for_load_state("load", timeout=25000)
+                            page.wait_for_load_state("load", timeout=postback_timeout_ms)
                         except Exception:
                             pass
                         try:
-                            page.wait_for_function(_WAIT_RESULT_OR_EMPTY_JS, arg=detail_re, timeout=25000)
+                            page.wait_for_function(_WAIT_RESULT_OR_EMPTY_JS, arg=detail_re, timeout=postback_timeout_ms)
                             found_results = bool(page.evaluate(_WAIT_RESULT_OR_EMPTY_JS, detail_re))
                             break
                         except Exception:
@@ -726,6 +730,8 @@ def _crawl_faculty_playwright_once(
                 existing_codes=existing,
                 diag=diag,
                 fg=fg,
+                max_async_tabs=max_async_tabs,
+                postback_timeout_ms=postback_timeout_ms,
             )
         )
 
