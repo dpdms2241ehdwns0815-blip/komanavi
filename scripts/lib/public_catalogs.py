@@ -119,9 +119,38 @@ def _campusmate(school, *, year, max_pages, max_details, delay, dry_run, existin
     return list(collected.values()), diag
 
 
+class _SeikeiCampusmateEngine(CampusSquareEngine):
+    """Campusmate HTTP engine that rebootstraps session cookies once on transient HTTP 500 session errors."""
+
+    def __init__(self, entry_url: str, delay_sec: float = 0.0):
+        super().__init__(delay_sec=delay_sec)
+        self.entry_url = entry_url
+
+    def fork(self):
+        clone = _SeikeiCampusmateEngine(self.entry_url, delay_sec=self.delay_sec)
+        if self.session is not None and clone.session is not None:
+            clone.session.headers.update(self.session.headers)
+            clone.session.cookies.update(self.session.cookies)
+            clone.session.proxies.update(self.session.proxies)
+        return clone
+
+    def fetch(self, url, **kwargs):
+        method = str(kwargs.get("method") or "GET").upper()
+        st, fu, html, enc = super().fetch(url, **kwargs)
+        if method == "GET" and (
+            st == 500 or ("不正な操作が実行されました" in (html or ""))
+        ):
+            try:
+                super().fetch(self.entry_url)
+                st, fu, html, enc = super().fetch(url, **kwargs)
+            except Exception:
+                pass
+        return st, fu, html, enc
+
+
 def _seikei_http(school, *, year, max_pages, max_details, delay, dry_run, existing_codes, **_):
     page_limit, detail_limit = _limits(max_pages, max_details, dry_run)
-    http = CampusSquareEngine(delay_sec=delay)
+    http = _SeikeiCampusmateEngine(school["url"], delay_sec=delay)
     status, url, html, _ = http.fetch(school["url"])
     diag = {"http_status": status, "final_url": url, "raw_html": html, "pages_crawled": 0, "verified_tier": 1}
     if status >= 400:

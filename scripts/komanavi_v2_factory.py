@@ -102,7 +102,7 @@ def prepare(env: dict[str, str]) -> dict:
 
 def tsukuba_snapshot_count(year: str, *, client=None) -> int:
     from lib.completeness_oracle import CompletenessOracle
-    from lib.r2_direct_store import fetch_published_count_metadata
+    from lib.r2_direct_store import catalog_matches_raw_index, fetch_published_count_metadata
     from lib.r2_raw_archive import R2Config, R2SigV4Client
 
     r2 = client or R2SigV4Client(R2Config.from_env())
@@ -116,7 +116,7 @@ def tsukuba_snapshot_count(year: str, *, client=None) -> int:
     file = str(meta.get("file") or "")
     if count < max(500, coverage.min_expected_courses) or not file.startswith(f"catalog/{year}/tsukuba."):
         return 0
-    return count if r2.head_object(r2.config.bucket_catalog, file) is not None else 0
+    return count if catalog_matches_raw_index("tsukuba", year, meta, r2_client=r2) else 0
 
 
 def check_tsukuba(year: str, mode: str) -> None:
@@ -128,7 +128,7 @@ def check_tsukuba(year: str, mode: str) -> None:
                 "status": "SKIPPED_UNCHANGED", "crawled": 0, "published_count": count,
             }},
         })
-        summary(f"Tsukuba incremental import skipped. The published KdB catalogue contains {count:,} courses.")
+        summary(f"Tsukuba incremental import skipped. All {count:,} published KdB courses match the raw syllabus index.")
     output("import_required", not count)
 
 

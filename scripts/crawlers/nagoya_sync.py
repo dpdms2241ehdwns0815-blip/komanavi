@@ -118,13 +118,16 @@ def crawl_courses(
             if st2 >= 400:
                 continue
             diag["pages_crawled"] += 1
+            if diag["pages_crawled"] == 1:
+                base.observe_list_page(html2, f_url2, global_total=False, params={"year": year})
             for r in extract_nagoya_course_links(html2, f_url2, year, fac_hint=fac_lbl or None):
                 collected[r["course_code"]] = r
             if delay > 0:
                 time.sleep(delay)
 
     courses = list(collected.values())
-    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes or set(), max_details=max_details)
+    base.enrich_courses_http(engine, courses, delay_sec=delay, existing_codes=existing_codes or set(),
+                             max_details=max_details, univ_id=UNIV_ID)
     return courses, diag
 
 

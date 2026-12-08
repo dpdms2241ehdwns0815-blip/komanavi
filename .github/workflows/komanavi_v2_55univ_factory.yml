@@ -168,7 +168,7 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
-          args=(--workers 4)
+          args=()
           if [[ "$MODE" == full ]]; then args+=(--force-full); else args+=(--preflight-skip); fi
           if [[ -n "$TARGETS" ]]; then args+=(--univ "$TARGETS"); fi
           python scripts/komanavi_launcher.py --auto-crawl --cloud-mode --r2-direct --track overseas \

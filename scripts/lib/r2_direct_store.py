@@ -374,12 +374,47 @@ def load_r2_university_index(
                         continue
                     seeded[code] = {
                         "syllabus_hash": "",
+                        "raw_present": False,
                         "raw_r2_key": build_raw_syllabus_key(yr, db_uid, code),
                         "record": rec,
                     }
     except Exception:
         pass
     return seeded
+
+
+def extract_raw_present_codes(index_map: Optional[Dict[str, Any]]) -> Set[str]:
+    """Return only course codes that have a real raw syllabus object uploaded in R2 (non-empty hash)."""
+    if not isinstance(index_map, dict):
+        return set()
+    return {
+        str(code)
+        for code, entry in index_map.items()
+        if isinstance(entry, dict)
+        and entry.get("raw_present") is not False
+        and bool(str(entry.get("syllabus_hash") or "").strip())
+    }
+
+
+def catalog_matches_raw_index(
+    univ_id: str, year: str, metadata: Dict[str, Any], *, r2_client: R2SigV4Client,
+) -> bool:
+    count = int(metadata.get("count") or 0)
+    file = metadata.get("file")
+    if count <= 0 or not isinstance(file, str) or not file:
+        return False
+    index = load_r2_university_index(univ_id, year, r2_client=r2_client, seed_from_catalog=False)
+    raw_codes = extract_raw_present_codes(index)
+    if len(index) != count or len(raw_codes) != count:
+        return False
+    try:
+        bundle = json.loads(r2_client.get_object(r2_client.config.bucket_catalog, file))
+    except (R2ObjectNotFoundError, FileNotFoundError, ValueError):
+        return False
+    if not isinstance(bundle, list) or len(bundle) != count:
+        return False
+    catalog_codes = {str(row.get("code") or "").strip() for row in bundle if isinstance(row, dict)}
+    return "" not in catalog_codes and catalog_codes == raw_codes
 
 
 def _encode_json_utf8(obj: Any, **dumps_kwargs: Any) -> bytes:
@@ -423,6 +458,7 @@ def publish_r2_university_catalog(
     failure_category: Optional[str] = None,
     enriched_count: Optional[int] = None,
     min_enriched_to_publish: int = 1,
+    completion_ratio: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Build §0-2 catalog JSON bundle for `univ_id` directly from R2 `_index.json.gz`,
@@ -465,20 +501,28 @@ def publish_r2_university_catalog(
         prev_univs = prev_man.get("universities") if isinstance(prev_man.get("universities"), dict) else {}
         prev_meta = prev_univs.get(db_uid) if isinstance(prev_univs.get(db_uid), dict) else None
         prev_cnt = int((prev_meta or {}).get("count") or 0)
-        print(
-            f"  [R2-NO-CLOBBER] {db_uid}: blocked publish on {eff_cat} (preserved existing count={prev_cnt}).",
-            flush=True,
+        allow_initial_transient = (
+            eff_cat == "UPSTREAM_5XX_TRANSIENT"
+            and prev_cnt == 0
+            and not aborted_by_breaker
+            and (enriched_count is None or int(enriched_count) >= max(1, int(min_enriched_to_publish)))
+            and (completion_ratio is not None and float(completion_ratio) >= 0.95)
         )
-        return {
-            "university_id": db_uid,
-            "count": prev_cnt,
-            "file": (prev_meta or {}).get("file"),
-            "uploaded": False,
-            "skipped_unchanged": False,
-            "blocked_no_clobber": True,
-            "preserved_existing": True,
-            "reason": f"blocked_{eff_cat}",
-        }
+        if not allow_initial_transient:
+            print(
+                f"  [R2-NO-CLOBBER] {db_uid}: blocked publish on {eff_cat} (preserved existing count={prev_cnt}).",
+                flush=True,
+            )
+            return {
+                "university_id": db_uid,
+                "count": prev_cnt,
+                "file": (prev_meta or {}).get("file"),
+                "uploaded": False,
+                "skipped_unchanged": False,
+                "blocked_no_clobber": True,
+                "preserved_existing": True,
+                "reason": f"blocked_{eff_cat}",
+            }
 
     idx_data = index_map if index_map is not None else load_r2_university_index(db_uid, yr, r2_client=r2)
     records = [
@@ -711,7 +755,12 @@ class R2DirectChunkFlusher:
             if not code:
                 continue
             gz_bytes, content_hash = pack_raw_syllabus_gz(c)
-            prev_hash = self.existing_hashes.get(code) or (self.index_map.get(code) or {}).get("syllabus_hash") or ""
+            indexed = self.index_map.get(code) or {}
+            prev_hash = indexed.get("syllabus_hash")
+            if prev_hash and indexed.get("raw_present") is not False:
+                prev_hash = self.existing_hashes.get(code) or prev_hash
+            else:
+                prev_hash = ""
             if prev_hash and prev_hash == content_hash:
                 skipped_now += 1
                 self.flushed_codes.add(code)
@@ -748,6 +797,7 @@ class R2DirectChunkFlusher:
                 code = str(c.get("course_code") or "").strip()
                 pending_index[code] = {
                     "syllabus_hash": content_hash,
+                    "raw_present": True,
                     "raw_r2_key": raw_key,
                     "record": course_to_catalog_record(c, self.db_univ_id, self.year),
                 }
@@ -844,7 +894,7 @@ def fetch_r2_entry_fingerprint(
     Return the previous Pre-Flight fingerprint stored in R2 ONLY when safe to skip:
       - Not marked `partial_incomplete` (e.g., never skip after PARTIAL_TIME_BUDGET)
       - Published catalog count > 0 and >= CompletenessOracle `min_expected_courses`
-      - Private `_index.json.gz` is not ahead of published public catalog count
+      - Published course codes match the raw-present codes in the private index
     """
     try:
         r2 = _get_r2_client(r2_client)
@@ -885,12 +935,8 @@ def fetch_r2_entry_fingerprint(
         )
         if cov.min_expected_courses > 0 and pub_count < cov.min_expected_courses:
             return None
-        try:
-            idx_map = load_r2_university_index(univ_id, yr, r2_client=r2)
-            if len(idx_map) > pub_count:
-                return None
-        except Exception:
-            pass
+        if not catalog_matches_raw_index(univ_id, yr, pub, r2_client=r2):
+            return None
 
     return fp
 
@@ -961,6 +1007,52 @@ def rebuild_r2_manifest_from_entries(
         "total_courses": tot,
         "entries_merged": entries_read,
     }
+
+
+def reconcile_catalog_from_raw_indexes(
+    academic_year: Any = 2026,
+    *,
+    univ_ids: Optional[Sequence[str]] = None,
+    r2_client: Optional[R2SigV4Client] = None,
+    now_jst: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """
+    Reconcile raw-only or ahead-of-catalog `_index.json.gz` checkpoints (e.g., `gakushuin`, `osaka`)
+    into public catalog bundles + `_entries/{db_uid}.json` + `manifest.json` without clobbering larger catalogs.
+    """
+    r2 = _get_r2_client(r2_client)
+    yr = str(academic_year).strip()
+    if univ_ids is None:
+        raw_objs = r2.list_objects(r2.config.bucket_raw, prefix=f"raw_syllabi/{yr}/")
+        candidates = sorted(
+            {
+                str(o.get("key") or "").split("/")[2]
+                for o in raw_objs
+                if str(o.get("key") or "").endswith("/_index.json.gz")
+                and len(str(o.get("key") or "").split("/")) >= 4
+            }
+        )
+    else:
+        candidates = [resolve_db_university_id(u) for u in univ_ids]
+
+    pub_counts, _ = fetch_r2_manifest_counts(yr, r2_client=r2)
+    promoted: Dict[str, Dict[str, Any]] = {}
+    for db_uid in candidates:
+        idx_map = load_r2_university_index(db_uid, yr, r2_client=r2, seed_from_catalog=False)
+        raw_cnt = len(idx_map)
+        prev_cnt = int((pub_counts.get(db_uid) or (0, ""))[0])
+        if raw_cnt > prev_cnt and raw_cnt > 0:
+            res = publish_r2_university_catalog(
+                db_uid,
+                yr,
+                index_map=idx_map,
+                r2_client=r2,
+                now_jst=now_jst,
+                enriched_count=raw_cnt,
+            )
+            if not res.get("blocked_no_clobber"):
+                promoted[db_uid] = {"prev_count": prev_cnt, "new_count": raw_cnt, "file": res.get("file")}
+    return {"academic_year": int(yr), "checked": len(candidates), "promoted": promoted}
 
 
 def run_self_test() -> None:

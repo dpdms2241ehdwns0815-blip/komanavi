@@ -76,11 +76,23 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    engine = SessionHttpEngine(delay_sec=delay)
+    engine = SessionHttpEngine(delay_sec=delay, request_timeout=50.0)
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     collected: Dict[str, Dict[str, Any]] = {}
 
-    status, final_url, html0, _ = engine.fetch(f"{ENTRY_URL}?hl=ja")
+    def _fetch_with_backoff(target_url: str) -> Tuple[int, str, str, str]:
+        last_exc: Optional[Exception] = None
+        for attempt in range(3):
+            try:
+                return engine.fetch(target_url)
+            except Exception as exc:
+                last_exc = exc
+                if attempt < 2:
+                    time.sleep(2.0 * (2**attempt))
+        assert last_exc is not None
+        raise last_exc
+
+    status, final_url, html0, _ = _fetch_with_backoff(f"{ENTRY_URL}?hl=ja")
     diag.update({"http_status": status, "final_url": final_url, "body_snippet": html0[:500]})
     if status >= 400:
         return [], diag
@@ -106,7 +118,7 @@ def crawl_courses(
         if diag["pages_crawled"] >= page_limit and max_pages > 0:
             break
         try:
-            st, fu, h, _ = engine.fetch(f"{durl}?hl=ja")
+            st, fu, h, _ = _fetch_with_backoff(f"{durl}?hl=ja")
         except Exception:
             continue
         diag.update({"http_status": st, "final_url": fu, "body_snippet": h[:500]})

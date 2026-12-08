@@ -371,7 +371,7 @@ class TestFailureGuard(unittest.TestCase):
             "<html><head><style>.x{color:red}</style><script>const secret='tok';</script></head>"
             "<body><svg><path d='M0 0'/></svg>"
             "<div class='empty-syllabus'>講義情報が存在しません token=my_secret_val Bearer eyJhbGciOiJIUzI1NiJ9.abcdefghij.klmnop</div>"
-            + ("<div>padding_block</div>" * 900)
+            + ("<div>padding_block</div>\n" * 900)
             + "</body></html>"
         )
 
@@ -876,6 +876,14 @@ class TestFailureGuard(unittest.TestCase):
         self.assertEqual(over_60m.per_detail_sec, 1.0)
         self.assertEqual(over_60m.estimated_full_min, 66.7)
 
+        smoke = oracle.evaluate(
+            "big_u", "2026", "A", discovered=26, crawled=26, detail_completed=12,
+            site_reported_total=6000, bounded_sample=True, fetched_details=12, detail_elapsed_sec=24.0,
+        )
+        self.assertEqual(smoke.per_detail_sec, 2.0)
+        self.assertEqual(smoke.estimated_full_min, 200.0)
+        self.assertEqual(smoke.failure_categories, ())
+
         # 3) Fast crawl (<1.5s/detail and <=60 min) passes cleanly
         fast = oracle.evaluate(
             "fast_u", "2026", "A",
@@ -925,6 +933,74 @@ class TestFailureGuard(unittest.TestCase):
         post_maint_utc = datetime(2026, 12, 6, 0, 30, tzinfo=timezone.utc)  # 09:30 JST
         self.assertEqual(factory.extract_partial_univs(maint_res, {}, {"tohokugakuin"}, now_utc=in_maint_utc), [])
         self.assertEqual(factory.extract_partial_univs(maint_res, {}, {"tohokugakuin"}, now_utc=post_maint_utc), ["tohokugakuin"])
+
+    def test_raw_present_backfill_seikei_initial_5xx_and_reconcile(self) -> None:
+        from lib.r2_direct_store import (
+            extract_raw_present_codes,
+            reconcile_catalog_from_raw_indexes,
+            save_r2_university_index,
+        )
+
+        # 1) Catalog-seeded entry with empty hash is NOT considered raw-present
+        idx = {
+            "C1": {"syllabus_hash": "", "raw_present": False, "record": {"code": "C1"}},
+            "C2": {"syllabus_hash": "abc123", "raw_present": True, "record": {"code": "C2"}},
+        }
+        self.assertEqual(extract_raw_present_codes(idx), {"C2"})
+
+        # 2) Initial UPSTREAM_5XX_TRANSIENT with 99.87% completion & prev_cnt=0 publishes safely (seikei case)
+        r2 = _InMemoryR2()
+        seikei_idx = {
+            f"SK{i}": {"syllabus_hash": f"h{i}", "raw_present": True, "record": {"code": f"SK{i}", "title": f"T{i}"}}
+            for i in range(10)
+        }
+        pub = publish_r2_university_catalog(
+            "seikei", "2026", index_map=seikei_idx, r2_client=r2,
+            failure_category="UPSTREAM_5XX_TRANSIENT", enriched_count=10, completion_ratio=0.9987,
+        )
+        self.assertFalse(pub.get("blocked_no_clobber", False))
+        self.assertEqual(pub["count"], 10)
+
+        # Still blocks if prev_cnt > 0 or completion_ratio < 0.95
+        pub_blocked = publish_r2_university_catalog(
+            "seikei", "2026", index_map=seikei_idx, r2_client=r2,
+            failure_category="UPSTREAM_5XX_TRANSIENT", enriched_count=10, completion_ratio=0.9987,
+        )
+        self.assertTrue(pub_blocked.get("blocked_no_clobber"))
+
+        # 3) Raw-only index (gakushuin case) is promoted into catalog & manifest by reconcile_catalog_from_raw_indexes
+        gaku_idx = {
+            f"GK{i}": {"syllabus_hash": f"g{i}", "raw_present": True, "record": {"code": f"GK{i}", "title": f"G{i}"}}
+            for i in range(5)
+        }
+        save_r2_university_index("gakushuin", "2026", gaku_idx, r2_client=r2)
+        rec_out = reconcile_catalog_from_raw_indexes("2026", univ_ids=["gakushuin"], r2_client=r2)
+        self.assertIn("gakushuin", rec_out["promoted"])
+        self.assertEqual(rec_out["promoted"]["gakushuin"]["new_count"], 5)
+
+    def test_r2_preflight_rejects_equal_counts_with_different_course_codes(self) -> None:
+        from komanavi_v2_factory import tsukuba_snapshot_count
+        from lib.r2_direct_store import fetch_r2_entry_fingerprint, save_r2_preflight_state, save_r2_university_index
+
+        r2 = _InMemoryR2()
+        index = {f"C{i}": {"syllabus_hash": "hash", "record": {"code": f"C{i}"}} for i in range(600)}
+        publish_r2_university_catalog("seikei", "2026", index_map=index, r2_client=r2)
+        save_r2_preflight_state("seikei", "2026", entry_fingerprint="fp", r2_client=r2)
+        mismatched = {**index, "UNPUBLISHED": {"syllabus_hash": "hash"}}
+        del mismatched["C0"]
+        save_r2_university_index("seikei", "2026", mismatched, r2_client=r2)
+        self.assertIsNone(fetch_r2_entry_fingerprint("seikei", "2026", r2_client=r2))
+
+        save_r2_university_index("seikei", "2026", index, r2_client=r2)
+        self.assertEqual(fetch_r2_entry_fingerprint("seikei", "2026", r2_client=r2), "fp")
+
+        kdb_index = {**index, **{f"C{i}": {"syllabus_hash": "hash", "record": {"code": f"C{i}"}}
+                                for i in range(600, 13491)}}
+        publish_r2_university_catalog("tsukuba", "2026", index_map=kdb_index, r2_client=r2)
+        save_r2_university_index("tsukuba", "2026", {"C0": kdb_index["C0"]}, r2_client=r2)
+        self.assertEqual(tsukuba_snapshot_count("2026", client=r2), 0)
+        save_r2_university_index("tsukuba", "2026", kdb_index, r2_client=r2)
+        self.assertEqual(tsukuba_snapshot_count("2026", client=r2), 13491)
 
 
 if __name__ == "__main__":

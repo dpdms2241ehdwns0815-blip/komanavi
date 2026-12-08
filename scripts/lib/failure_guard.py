@@ -134,6 +134,7 @@ _RATE_LIMIT_KEYWORDS = (
 )
 
 _SESSION_AUTH_KEYWORDS = (
+    "認証エラー",
     "セッションタイムアウト",
     "session expired",
     "session timeout",
@@ -181,7 +182,8 @@ _RE_SENSITIVE_HEADER_LINE = re.compile(
 _RE_SENSITIVE_KV = re.compile(
     r"(?i)\b(token|access_token|refresh_token|id_token|api_key|apikey|secret|secret_key|"
     r"client_secret|password|passwd|pwd|cookie|set-cookie|authorization|proxy-authorization|"
-    r"jsessionid|phpsessid|sid|session_id|session|signature|x-amz-signature|x-amz-credential|"
+    r"jsessionid|phpsessid|sid|session_id|session|_flowExecutionKey|__VIEWSTATE|__EVENTVALIDATION|"
+    r"signature|x-amz-signature|x-amz-credential|"
     r"supabase_service_role_key|r2_secret_access_key|r2_access_key_id)"
     r"(\s*[:=]\s*)([^\s&;\"',}]+)"
 )
@@ -273,6 +275,9 @@ def sanitize_url_for_log(url: Optional[str]) -> str:
             "session",
             "phpsessid",
             "jsessionid",
+            "_flowexecutionkey",
+            "__viewstate",
+            "__eventvalidation",
             "auth",
             "sig",
             "signature",
@@ -342,7 +347,7 @@ def save_step_failed_dom(
     os.makedirs(failed_dom_dir, exist_ok=True)
     out_path = os.path.join(failed_dom_dir, f"{safe_target}_{safe_step}.html")
     tmp_path = f"{out_path}.{os.getpid()}.{threading.get_ident()}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
+    with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
     os.replace(tmp_path, out_path)
     return out_path

@@ -51,10 +51,8 @@ def crawl_courses(
 
     rows = tsukuba_imp.read_kdb_csv_rows(csv_path)
     parsed = tsukuba_imp.parse_kdb_csv_rows(rows, year=str(year))
-    if dry_run and max_pages == 1:
-        rich = [c for c in parsed if len(str(c.get("raw_syllabus_text") or "")) >= 500]
-        parsed = (rich or parsed)[:12]
-    elif max_details > 0:
+    # The public CSV is a single download. Validate the whole file in a one-page smoke test.
+    if max_details > 0 and not (dry_run and max_pages == 1):
         parsed = parsed[:max_details]
 
     diag: Dict[str, Any] = {

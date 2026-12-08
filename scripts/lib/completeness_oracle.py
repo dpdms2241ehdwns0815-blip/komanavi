@@ -36,7 +36,7 @@ SLOW_FULL_RUN_MAX_MIN = 60.0
 _NUMBER = r"([0-9][0-9,]*)"
 _CONTENTS = re.compile(
     rf"(?:総件数|検索結果|該当件数)\s*(?:は|[:：])?\s*(?:全\s*)?{_NUMBER}\s*(?:件|$)"
-    rf"|全\s*{_NUMBER}\s*件"
+    rf"|全(?:部で)?\s*{_NUMBER}\s*件"
     rf"|{_NUMBER}\s*件中"
     rf"|{_NUMBER}\s*件\s*\(\s*\d+\s*/\s*\d+\s*\)"
     rf"|total\s*(?:items?|results?)?\s*:?\s*{_NUMBER}(?:\s*(?:items?|results?))?"
@@ -142,11 +142,15 @@ class CompletenessOracle:
         speed_count = detail_completed if fetched_details is None else fetched_details
         per_detail_sec: float | None = None
         estimated_full_min: float | None = None
-        if speed_count >= SLOW_DETAIL_MIN_SAMPLES and detail_elapsed_sec > 0.0:
-            per_detail_sec = round(detail_elapsed_sec / speed_count, 3)
-            basis_count = max(discovered, minimum, crawled, detail_completed)
-            estimated_full_min = round((per_detail_sec * basis_count) / 60.0, 1)
-            if per_detail_sec > SLOW_DETAIL_AVG_SEC or estimated_full_min > SLOW_FULL_RUN_MAX_MIN:
+        if speed_count > 0 and detail_elapsed_sec > 0.0:
+            seconds_per_course = detail_elapsed_sec / speed_count
+            basis_count = max(discovered, site_reported_total or 0, high_water, minimum, crawled, detail_completed)
+            estimated_minutes = seconds_per_course * basis_count / 60.0
+            per_detail_sec = round(seconds_per_course, 3)
+            estimated_full_min = round(estimated_minutes, 1)
+            if speed_count >= SLOW_DETAIL_MIN_SAMPLES and (
+                seconds_per_course > SLOW_DETAIL_AVG_SEC or estimated_minutes > SLOW_FULL_RUN_MAX_MIN
+            ):
                 failures.append(SLOW_CRAWL_BOTTLENECK)
         return Coverage(
             discovered, crawled, detail_completed, site_reported_total, minimum, source,

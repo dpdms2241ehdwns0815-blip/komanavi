@@ -47,7 +47,7 @@ def crawl_courses(
         max_details=max_details,
         delay=delay,
         existing_codes=existing_codes,
-        headless=False,
+        headless=os.environ.get("KOMANAVI_HEADED", "").strip().lower() not in ("1", "true", "yes"),
     )
 
 

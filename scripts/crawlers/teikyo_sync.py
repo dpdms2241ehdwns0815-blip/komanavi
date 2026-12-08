@@ -14,7 +14,6 @@ from __future__ import annotations
 import os
 import re
 import sys
-import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -29,6 +28,7 @@ UNIV_ID = "teikyo"
 ENGINE_NAME = "campussquare"
 GRADE = "B"
 ENTRY_URL = "https://syllabus.cs.teikyo-u.ac.jp/syllabus/"
+DETAIL_BUTTON = 'input[onclick*="viewSyllabus("]'
 
 
 def crawl_courses(
@@ -63,9 +63,11 @@ def crawl_courses(
             )
             page = context.new_page()
             resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(1200)
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
+            if resp and resp.status >= 400:
+                diag["raw_html"] = page.content()
+                return [], diag
 
             facs = [
                 (o.get_attribute("value") or "", o.inner_text().strip())
@@ -75,42 +77,51 @@ def crawl_courses(
             if not facs:
                 facs = [("", "全学")]
             fac_targets = facs[:max_faculties] if max_faculties > 0 else facs
-            detail_page = context.new_page()
-
             for idx, (fac_val, fac_lbl) in enumerate(fac_targets):
                 if idx > 0:
                     page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(1200)
                 if fac_val:
                     page.locator("select[name='jikanwariShozokuCd']").first.select_option(value=fac_val)
                 if page.locator("select[name='_displayCount'] option[value='100']").count() > 0:
                     page.locator("select[name='_displayCount']").first.select_option(value="100")
-                page.locator("input[name='_eventId_search'], input[value*='検索']").first.click()
-                page.wait_for_timeout(2500)
+                with page.expect_navigation(wait_until="domcontentloaded", timeout=45000) as search:
+                    page.locator("input[name='_eventId_search'], input[value*='検索']").first.click()
+                if search.value:
+                    diag["http_status"] = search.value.status
                 diag["final_url"] = page.url
+                if diag["http_status"] is not None and diag["http_status"] >= 400:
+                    diag["raw_html"] = page.content()
+                    return list(collected.values()), diag
+                page.wait_for_function(
+                    r"""button => document.querySelector(button)
+                        || /全部で\s*0\s*件|該当.{0,20}ありません|検索結果.{0,12}ありません/.test(document.body.innerText)""",
+                    arg=DETAIL_BUTTON, timeout=20000,
+                )
+                base.observe_list_page(page.content(), page.url, global_total=False, params={"faculty": fac_val})
 
                 guard = PaginationGuard(max_pages=page_limit)
                 fac_courses: List[Dict[str, Any]] = []
                 for pg in range(1, page_limit + 1):
                     raw_rows = page.evaluate(
                         """() => Array.from(document.querySelectorAll('table tr'))
-                            .filter(tr => tr.querySelector('input[onclick*="viewSyllabus("]'))
+                            .filter(tr => tr.cells.length >= 8 && tr.querySelector('input[onclick*="viewSyllabus("]'))
                             .map(tr => {
-                                const btn = tr.querySelector('input[onclick*="viewSyllabus("]');
+                                const buttons = Array.from(tr.querySelectorAll('input[onclick*="viewSyllabus("]'));
+                                const btn = buttons.find(b => b.getAttribute('onclick')?.includes('_ja_JP.html')) || buttons[0];
                                 return {
-                                    cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
+                                    cells: Array.from(tr.cells, td => (td.innerText || '').trim()),
                                     onclick: btn?.getAttribute('onclick') || ''
                                 };
                             })"""
                     )
                     rows: List[Dict[str, Any]] = []
                     for item in raw_rows:
-                        m = re.search(r"viewSyllabus\('([^']+)'\)", item.get("onclick") or "")
+                        m = re.search(r"viewSyllabus\(\s*['\"](/syllabusHtml/[^'\"]+\.html)['\"]", item.get("onclick") or "")
                         if not m:
                             continue
                         rel = m.group(1).strip()
                         durl = urllib.parse.urljoin("https://syllabus.cs.teikyo-u.ac.jp/", rel)
-                        code = os.path.splitext(os.path.basename(rel))[0].replace("_ja_JP", "").upper()
+                        code = re.sub(r"_(?:ja_JP|en_US)\.html$", "", os.path.basename(rel)).upper()
                         if not code:
                             continue
                         cells = item["cells"]
@@ -144,15 +155,12 @@ def crawl_courses(
                             collected[r["course_code"]] = r
                             fac_courses.append(r)
 
-                    nxt = page.locator("a:has-text('次へ')")
+                    nxt = page.get_by_role("link", name=re.compile("次へ"))
                     if pg >= page_limit or nxt.count() == 0:
                         break
-                    try:
+                    with page.expect_navigation(wait_until="domcontentloaded", timeout=45000):
                         nxt.first.click()
-                        time.sleep(max(delay, 0.8))
-                        page.wait_for_timeout(1800)
-                    except Exception:
-                        break
+                    page.locator(DETAIL_BUTTON).first.wait_for(state="attached", timeout=20000)
 
                 if fac_courses and (eff_details == 0 or details_done < eff_details):
                     http_engine = SessionHttpEngine(delay_sec=delay)

@@ -883,6 +883,7 @@ def run_distributed_crawl(
     track: str = "all",
     allow_jp_ip: bool = False,
     workers: int = 0,
+    sample_details: int = 12,
     r2_preflight_fetcher: Optional[Callable[[str, str], Optional[str]]] = None,
     r2_preflight_saver: Optional[Callable[..., Any]] = None,
     preflight_http_fetcher: Optional[Callable[[str, float], Tuple[int, str, str]]] = None,
@@ -1148,7 +1149,7 @@ def run_distributed_crawl(
                 cmd = build_crawl_command(
                     u, year=year, max_pages=max_pages, delay=delay, mode=crawl_mode,
                     dry_run=live_sample, max_faculties=1 if live_sample else 0,
-                    max_details=12 if live_sample else 0,
+                    max_details=sample_details if live_sample else 0,
                     workers=workers,
                 )
                 eff_timeout = compute_effective_univ_timeout(
@@ -1231,6 +1232,13 @@ def run_distributed_crawl(
                         "recommended_rerun_window_jst": "09:00-09:30",
                     }
                     continue
+                elif live_sample and rc == 0 and child_fg and child_fg.get("step") == "DETAIL":
+                    counts = child_fg.get("counts") or {}
+                    failed_details = int(counts.get("failed") or 0)
+                    if failed_details:
+                        rc = 1
+                        reason = child_fg.get("trip_reason") or child_fg.get("category")
+                        real_reason = f"Detail sample had {failed_details} failures ({reason})"
                 if rc == 0 and not timed_out and child_summary.get("status") != "failed":
                     completed.append(uid)
                     per_univ_results[uid] = {
@@ -1246,7 +1254,11 @@ def run_distributed_crawl(
                         "entry_fingerprint": entry_fp,
                         "discovered": child_summary.get("discovered"),
                         "site_reported_total": child_summary.get("site_reported_total"),
+                        "max_reported_partition_total": child_summary.get("max_reported_partition_total"),
                         "detail_completed": child_summary.get("detail_completed"),
+                        "detail_elapsed_sec": child_summary.get("detail_elapsed_sec"),
+                        "per_detail_sec": child_summary.get("per_detail_sec"),
+                        "estimated_full_min": child_summary.get("estimated_full_min"),
                     }
                     if eff_r2_direct and not dry_run:
                         _save_r2_preflight_state(
@@ -1355,7 +1367,11 @@ def run_distributed_crawl(
                         "elapsed_sec": elapsed,
                         "discovered": child_summary.get("discovered"),
                         "site_reported_total": child_summary.get("site_reported_total"),
+                        "max_reported_partition_total": child_summary.get("max_reported_partition_total"),
                         "detail_completed": child_summary.get("detail_completed"),
+                        "detail_elapsed_sec": child_summary.get("detail_elapsed_sec"),
+                        "per_detail_sec": child_summary.get("per_detail_sec"),
+                        "estimated_full_min": child_summary.get("estimated_full_min"),
                         "failure_categories": child_summary.get("failure_categories"),
                     }
                     if eff_r2_direct and not dry_run:
@@ -1776,9 +1792,12 @@ def main() -> None:
     parser.add_argument("--ignore-size-guard", action="store_true", help="Ignore 420 MB Postgres DB size pause guard")
     parser.add_argument("--auto-crawl", action="store_true", help="Run crawl non-interactively")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--sample-details", type=int, default=12, help="Detail limit for a live --univ/--max-pages dry-run")
     parser.add_argument("--fail-on-crawl-error", action="store_true", help="Exit nonzero after writing the shard report if any crawl failed")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
+    if args.sample_details < 1:
+        parser.error("--sample-details must be positive")
 
     if args.self_test:
         run_self_test()
@@ -1809,6 +1828,7 @@ def main() -> None:
             track=args.track,
             allow_jp_ip=args.allow_jp_ip,
             workers=args.workers,
+            sample_details=args.sample_details,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         if args.fail_on_crawl_error and summary["failed"]:

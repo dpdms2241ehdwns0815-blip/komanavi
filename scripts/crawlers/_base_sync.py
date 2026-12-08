@@ -165,6 +165,7 @@ def extract_detail_fields_jp(full_text: str) -> Dict[str, Optional[str]]:
 
 
 DEFAULT_HTTP_DETAIL_WORKERS = 4
+STATIC_HTTP_DETAIL_WORKERS = {"utokyo": 6, "kyoto": 6, "kobe": 6, "nagoya": 6}
 UNIV_DETAIL_WORKER_CAPS: Dict[str, int] = {
     "chiba": 4,
     "doshisha": 4,
@@ -187,9 +188,12 @@ def resolve_detail_workers(
     requested: Optional[int] = None,
     *,
     univ_id: Optional[str] = None,
-    default_workers: int = DEFAULT_HTTP_DETAIL_WORKERS,
+    default_workers: Optional[int] = None,
 ) -> int:
     """Resolve HTTP detail worker count from explicit arg, CLI `--workers`, env, and per-univ cap."""
+    university = str(univ_id or "").lower()
+    if default_workers is None:
+        default_workers = STATIC_HTTP_DETAIL_WORKERS.get(university, DEFAULT_HTTP_DETAIL_WORKERS)
     if requested is not None and int(requested) > 0:
         w = int(requested)
     elif _CLI_DETAIL_WORKERS is not None and int(_CLI_DETAIL_WORKERS) > 0:
@@ -197,7 +201,7 @@ def resolve_detail_workers(
     else:
         env_w = os.environ.get("KOMANAVI_DETAIL_WORKERS", "").strip()
         w = int(env_w) if env_w.isdigit() and int(env_w) > 0 else int(default_workers)
-    cap = UNIV_DETAIL_WORKER_CAPS.get(str(univ_id or "").lower(), 6)
+    cap = UNIV_DETAIL_WORKER_CAPS.get(university, 6)
     return max(1, min(cap, w))
 
 
@@ -329,7 +333,7 @@ def enrich_courses_http(
 
     worker_state = threading.local()
 
-    eff_workers = resolve_detail_workers(workers, univ_id=univ_id)
+    eff_workers = resolve_detail_workers(workers, univ_id=eff_uid)
     can_fork = hasattr(engine, "fork")
 
     def fetch_detail(c: Dict[str, Any]):
@@ -367,7 +371,7 @@ def enrich_courses_http(
             if status == 200 and html:
                 txt = clean_html_to_text(html)
                 usable, lang = _is_usable_syllabus_text(txt)
-                if usable:
+                if usable and len(txt) >= 150:
                     if lang != "ja":
                         c["_language"] = lang
                     enrich_course_with_detail_text(c, txt, detail_url=final_url, guard=active_guard)
@@ -601,10 +605,17 @@ def run_crawler_pipeline(
                 print(f"[R2-COUNT-WARN] {univ_id}: {type(exc).__name__}; using the local baseline.", flush=True)
 
             try:
+                from lib.r2_direct_store import extract_raw_present_codes
+
                 r2_index_map = load_r2_university_index(univ_id, year)
                 if skip_existing:
-                    existing_codes = set(r2_index_map.keys())
-                    print(f"[R2-DIRECT][SKIP-EXISTING] {univ_id}: loaded {len(existing_codes)} existing codes from R2 (0 Supabase calls).", flush=True)
+                    existing_codes = extract_raw_present_codes(r2_index_map)
+                    missing_raw = max(0, len(r2_index_map) - len(existing_codes))
+                    print(
+                        f"[R2-DIRECT][SKIP-EXISTING] {univ_id}: loaded {len(existing_codes)} raw-verified codes from R2 "
+                        f"(index_total={len(r2_index_map)}, missing_raw_backfill={missing_raw}, 0 Supabase calls).",
+                        flush=True,
+                    )
                 if mode == "incremental":
                     existing_hashes = {
                         k: str(v.get("syllabus_hash") or "")
@@ -934,6 +945,7 @@ def run_crawler_pipeline(
                     else None
                 ),
                 enriched_count=enriched_n,
+                completion_ratio=coverage.detail_completion_ratio,
             )
     elif finalized.status != "ok" and r2_direct and not dry_run and flusher is not None:
         print(f"[R2-NO-CLOBBER] {univ_id}: kept the public catalogue after a failed crawl.", flush=True)
@@ -1037,7 +1049,7 @@ def run_base_self_test() -> None:
         dry_run=False,
     )
     assert is_noop and disc_n == 2 and skip_n == 2 and kept_noop == []
-    assert resolve_detail_workers(univ_id="utokyo") == 4
+    assert resolve_detail_workers(univ_id="utokyo") == 6
     assert resolve_detail_workers(6, univ_id="chiba") == 4
     assert resolve_detail_workers(2, univ_id="utokyo") == 2
 

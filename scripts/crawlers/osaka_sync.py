@@ -15,7 +15,6 @@ from __future__ import annotations
 import os
 import re
 import sys
-import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -56,41 +55,22 @@ def build_osaka_detail_url(nendo: str, jscd: str, jcd: str, flow_key: str) -> st
 
 def _open_osaka_faculty_tab(page: Any) -> Tuple[Any, List[Tuple[str, str]]]:
     """Load KOAN syllabus page, wait for JS readiness, select `#categoryFlg2`, and wait for AJAX faculties."""
-    resp = page.goto(ENTRY_URL, wait_until="load", timeout=45000)
-    try:
-        page.wait_for_load_state("networkidle", timeout=10000)
-    except Exception:
-        page.wait_for_timeout(1500)
-
-    faculties: List[Tuple[str, str]] = []
-    for _attempt in range(2):
-        radio = page.locator("#categoryFlg2")
-        if radio.count() > 0:
-            try:
-                if not radio.first.is_checked():
-                    radio.first.click()
-                else:
-                    radio.first.dispatch_event("click")
-            except Exception:
-                radio.first.click()
-        try:
-            page.wait_for_function(
-                """() => {
-                    const s = document.querySelector("select[name='jShozokuCodeMajor']");
-                    return Boolean(s && s.options && s.options.length > 5);
-                }""",
-                timeout=15000,
-            )
-        except Exception:
-            page.wait_for_timeout(2500)
-
-        fac_sel = page.locator("select[name='jShozokuCodeMajor']").first
-        if fac_sel.count() > 0:
-            raw_opts = [(o.get_attribute("value") or "", o.inner_text().strip()) for o in fac_sel.locator("option").all()]
-            faculties = [(v, l) for v, l in raw_opts if v and l and "すべて" not in l]
-            if faculties:
-                break
-        page.wait_for_timeout(1500)
+    resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+    if resp and resp.status >= 400:
+        return resp, []
+    radio = page.locator("#categoryFlg2").first
+    radio.click(timeout=15000)
+    choices = page.wait_for_function(
+        """() => {
+            const select = document.querySelector("select[name='jShozokuCodeMajor']");
+            if (!select || select.disabled) return false;
+            const options = Array.from(select.options, option => [option.value, option.text.trim()]);
+            const faculties = options.filter(([value, label]) => value && label && !label.includes('すべて'));
+            return faculties.length ? faculties : false;
+        }""",
+        timeout=15000,
+    )
+    faculties = [(value, label) for value, label in choices.json_value()]
     return resp, faculties
 
 
@@ -123,6 +103,9 @@ def crawl_courses(
             resp, faculties = _open_osaka_faculty_tab(page)
             diag["http_status"] = resp.status if resp else None
             diag["final_url"] = page.url
+            if not faculties:
+                diag["raw_html"] = page.content()
+                return [], diag
 
             targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
 
@@ -147,13 +130,8 @@ def crawl_courses(
                 except Exception:
                     page.wait_for_timeout(3000)
 
-                # Extract live _flowExecutionKey from URL or form
-                flow_key = (urllib.parse.parse_qs(urllib.parse.urlparse(page.url).query).get("_flowExecutionKey") or [""])[0]
-                if not flow_key:
-                    flow_key = page.evaluate("() => document.querySelector('input[name=\"_flowExecutionKey\"]')?.value || ''")
-
                 guard = PaginationGuard(max_pages=page_limit)
-                fac_courses: List[Dict[str, Any]] = []
+                faculty_details = []
                 for pg in range(1, page_limit + 1):
                     raw_rows = page.evaluate(
                         """() => Array.from(document.querySelectorAll('table tr'))
@@ -170,7 +148,7 @@ def crawl_courses(
                         if not m:
                             continue
                         nendo, jscd, jcd = m.group(1), m.group(2), m.group(3)
-                        durl = build_osaka_detail_url(nendo, jscd, jcd, flow_key)
+                        durl = build_osaka_detail_url(nendo, jscd, jcd, "")
                         joined = " ".join(c for c in cells if c)
                         day, period = base.parse_day_period(cells[4] if len(cells) > 4 else joined)
                         title = cells[6] if len(cells) > 6 and cells[6] else (cells[5] if len(cells) > 5 else jcd)
@@ -195,50 +173,41 @@ def crawl_courses(
                     if not guard.should_continue([r["course_code"] for r in rows]):
                         break
                     diag["pages_crawled"] += 1
+                    if diag["pages_crawled"] == 1:
+                        base.observe_list_page(page.content(), page.url, global_total=False,
+                                               params={"year": year, "faculty": fac_val})
                     for r in rows:
                         if r["course_code"] not in collected:
                             collected[r["course_code"]] = r
-                            fac_courses.append(r)
+                            if r["course_code"] not in existing:
+                                faculty_details.append(r)
 
-                    nxt = page.locator("a:has-text('次へ'), a:has-text('>')")
-                    if pg >= page_limit or nxt.count() == 0:
+                    if pg >= page_limit or not base.next_classic_results_page(page, pg):
                         break
-                    prev_first = rows[0]["course_code"] if rows else ""
-                    try:
-                        nxt.first.click()
-                        page.wait_for_function(
-                            """(prev) => {
-                                const btn = document.querySelector('input[onclick*="referW"]');
-                                return Boolean(btn && !(btn.getAttribute('onclick') || '').includes(prev));
-                            }""",
-                            arg=prev_first,
-                            timeout=15000,
+
+                if eff_details > 0:
+                    faculty_details = faculty_details[:max(0, eff_details - details_done)]
+                if faculty_details:
+                    # Finish pagination before detail requests can change the browser's shared flow.
+                    flow_key = (urllib.parse.parse_qs(urllib.parse.urlparse(page.url).query).get("_flowExecutionKey") or [""])[0]
+                    if not flow_key:
+                        flow_key = page.evaluate("() => document.querySelector('input[name=\"_flowExecutionKey\"]')?.value || ''")
+                    for course in faculty_details:
+                        parsed = urllib.parse.urlsplit(course["syllabus_url"])
+                        params = urllib.parse.parse_qs(parsed.query)
+                        course["syllabus_url"] = build_osaka_detail_url(
+                            params["nendo"][0], params["jikanwariShozokucd"][0], params["jikanwaricd"][0], flow_key,
                         )
-                    except Exception:
-                        break
-
-                if fac_courses and (eff_details == 0 or details_done < eff_details):
                     http_engine = SessionHttpEngine(delay_sec=min(delay, 0.25))
                     if http_engine.session is not None:
-                        try:
-                            ua = page.evaluate("() => navigator.userAgent")
-                            if ua:
-                                http_engine.session.headers["User-Agent"] = str(ua)
-                        except Exception:
-                            pass
+                        http_engine.session.headers["User-Agent"] = page.evaluate("() => navigator.userAgent")
                         http_engine.session.headers["Referer"] = page.url
-                        for ck in context.cookies():
-                            if "osaka-u.ac.jp" in str(ck.get("domain") or ""):
-                                http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
-                    remaining = max(0, eff_details - details_done) if eff_details > 0 else 0
-                    details_done += base.enrich_courses_http(
-                        http_engine,
-                        fac_courses,
-                        delay_sec=min(delay, 0.25),
-                        existing_codes=existing,
-                        max_details=remaining,
-                        univ_id=UNIV_ID,
-                    )
+                        for cookie in context.cookies():
+                            if "osaka-u.ac.jp" in str(cookie.get("domain") or ""):
+                                http_engine.session.cookies.set(cookie["name"], cookie["value"],
+                                                                domain=cookie["domain"], path=cookie["path"])
+                    base.enrich_courses_http(http_engine, faculty_details, delay_sec=min(delay, 0.25), univ_id=UNIV_ID)
+                    details_done += len(faculty_details)
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:
