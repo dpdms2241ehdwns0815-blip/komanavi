@@ -108,54 +108,106 @@ def crawl_courses(
                         raise
                     time.sleep(2.0)
 
-            weekday_controls = page.locator("input[id^='funcForm:yobiList:']")
-            yobi_indices = [
-                int(value.rsplit(":", 1)[-1]) for control in weekday_controls.all()
-                if (value := control.get_attribute("id") or "").rsplit(":", 1)[-1].isdigit()
-            ]
-            # Include an unfiltered pass (None) when not capped to 1 faculty so intensive/non-weekday courses are covered
-            if max_faculties == 1:
-                yobi_indices = yobi_indices[:1] or [None]
-            else:
-                yobi_indices = list(yobi_indices) + [None]
+            jb_vals = page.evaluate(
+                """() => Array.from(document.querySelectorAll("select[id='funcForm:jbushoCd_input'] option"))
+                    .map(o => (o.value || '').trim()).filter(Boolean)"""
+            )
             detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
 
-            for idx, yi in enumerate(yobi_indices):
+            # Adaptive UNIPA partitioning: stay strictly below the 1,000-row cap while covering every department & intensive course
+            if max_faculties == 1:
+                search_queue: List[Tuple[str, str, Optional[str], Optional[int]]] = [(jb_vals[0], "", None, None)] if jb_vals else [("", "", None, 0)]
+            elif jb_vals:
+                search_queue = [(jb, "", None, None) for jb in jb_vals]
+            else:
+                search_queue = [("", "", "yobi", yi) for yi in range(7)] + [("", "", "jugyoKbn", 5), ("", "", "jugyoKbn", 6)]
+
+            seen_queries: Set[Tuple[str, str, Optional[str], Optional[int]]] = set()
+            q_idx = 0
+            need_reload = False
+            while q_idx < len(search_queue):
+                jb_val, gk_val, extra_kind, extra_val = search_queue[q_idx]
+                q_idx += 1
+                q_key = (jb_val, gk_val, extra_kind, extra_val)
+                if q_key in seen_queries:
+                    continue
+                seen_queries.add(q_key)
+
                 def is_form_response(response: Any) -> bool:
                     return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
 
                 search_ok = False
+                hit_over_1000 = False
                 for s_try in range(2):
                     try:
-                        if idx or s_try > 0:
+                        if need_reload or q_idx > 1 or s_try > 0:
                             page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
                             page.locator("[id='funcForm:search']").wait_for(timeout=30000)
+                        need_reload = False
+                        cb_id = (
+                            f"funcForm:yobiList:{extra_val}"
+                            if extra_kind == "yobi" and extra_val is not None
+                            else (f"funcForm:jugyoKbnList:{extra_val}" if extra_kind == "jugyoKbn" and extra_val is not None else "")
+                        )
                         page.evaluate(
-                            f"""(idx) => {{
+                            """([yr, jb, gk, cbId]) => {
                                 const inp = document.getElementById('funcForm:kaikoNendo_input');
-                                if (inp) inp.value = {repr(str(year))};
-                                if (idx !== null && idx !== undefined) {{
-                                    const cb = document.getElementById('funcForm:yobiList:' + idx);
-                                    if (cb) {{
+                                if (inp) inp.value = yr;
+                                const jEl = document.getElementById('funcForm:jbushoCd_input');
+                                if (jEl && jb !== undefined) {
+                                    jEl.value = jb;
+                                    jEl.dispatchEvent(new Event('change', { bubbles: true }));
+                                }
+                                const gEl = document.getElementById('funcForm:kaikoGakki_input');
+                                if (gEl && gk !== undefined) {
+                                    gEl.value = gk;
+                                    gEl.dispatchEvent(new Event('change', { bubbles: true }));
+                                }
+                                if (cbId) {
+                                    const cb = document.getElementById(cbId);
+                                    if (cb) {
                                         const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
                                         if (box) box.click(); else cb.click();
-                                    }}
-                                }}
-                            }}""",
-                            yi,
+                                    }
+                                }
+                            }""",
+                            [str(year), jb_val, gk_val, cb_id],
                         )
                         with page.expect_response(is_form_response, timeout=45000):
                             page.locator("[id='funcForm:search']").click()
                         page.wait_for_load_state("domcontentloaded", timeout=30000)
                         page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
-                        base.observe_list_page(page.content(), page.url, method="POST",
-                                               params={"year": year, "weekday": yi if yi is not None else "ALL"},
-                                               global_total=yi is None)
+                        body_txt = page.locator("body").inner_text() or ""
+                        if "1000件を超えた" in body_txt:
+                            hit_over_1000 = True
+                            break
+                        if "通信中にエラー" in body_txt or "セッション" in body_txt:
+                            raise PlaywrightError("konan_primefaces_comm_error")
+                        base.observe_list_page(
+                            page.content(), page.url, method="POST",
+                            params={"year": year, "jbusho": jb_val, "gakki": gk_val, "extra": cb_id or "ALL"},
+                            global_total=False,
+                        )
                         search_ok = True
                         break
                     except (PlaywrightTimeoutError, PlaywrightError):
-                        if s_try == 1:
-                            print(f"  [KONAN-WARN] weekday={yi} search timed out after 2 attempts", flush=True)
+                        need_reload = True
+                        if s_try == 0:
+                            try:
+                                page.close()
+                                page = context.new_page()
+                                page.set_default_timeout(25000)
+                            except Exception:
+                                pass
+                        else:
+                            print(f"  [KONAN-WARN] partition={q_key} failed after 2 attempts", flush=True)
+                if hit_over_1000:
+                    if not gk_val:
+                        search_queue.extend((jb_val, gk_sub, extra_kind, extra_val) for gk_sub in ("01", "02"))
+                    elif extra_kind is None:
+                        search_queue.extend((jb_val, gk_val, "yobi", yi) for yi in range(7))
+                        search_queue.extend((jb_val, gk_val, "jugyoKbn", kb) for kb in (5, 6))
+                    continue
                 if not search_ok:
                     continue
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import re
 import sys
@@ -24,7 +25,9 @@ if CRAWLERS_DIR not in sys.path:
 import _base_sync as base  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
     BLOCKED_RESOURCE_TYPES,
+    BROWSER_USER_AGENT,
     PaginationGuard,
+    SessionHttpEngine,
     is_allowed_academic_url,
     resolve_page_limit,
 )
@@ -34,7 +37,44 @@ UNIV_ID = "meiji"
 ENGINE_NAME = "static_ssr_get"
 GRADE = "A"
 ENTRY_URL = "https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja"
-_MEIJI_DETAIL_READY = re.compile(r"講義概要|到達目標|成績評価|授業計画|Course|Grading|Syllabus", re.I)
+
+
+def extract_meiji_detail_text(html: str) -> str:
+    """Extract both visible metadata and inline Quill Delta JSON sections from Meiji syllabusView HTML."""
+    header_txt = base.clean_html_to_text(html)
+    if "setJsonData(" not in (html or ""):
+        return header_txt
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html, "html.parser")
+    dec = json.JSONDecoder()
+    sections: List[str] = []
+    for sc in soup.find_all("script"):
+        st = sc.text or ""
+        idx = st.find("setJsonData(")
+        if idx == -1:
+            continue
+        try:
+            inner_json_str, _ = dec.raw_decode(st, idx + len("setJsonData("))
+            delta = json.loads(inner_json_str) if isinstance(inner_json_str, str) else inner_json_str
+        except Exception:
+            continue
+        if not isinstance(delta, dict):
+            continue
+        body = "".join(
+            str(op.get("insert", ""))
+            for op in delta.get("ops", [])
+            if isinstance(op, dict) and isinstance(op.get("insert"), str)
+        ).strip()
+        if not body:
+            continue
+        parent_blk = sc.find_parent("div", class_=re.compile("input-area"))
+        title_el = parent_blk.find_previous_sibling("div") if parent_blk else None
+        sec_title = title_el.get_text(" ", strip=True) if title_el else ""
+        sections.append(f"{sec_title}\n{body}" if sec_title else body)
+    if not sections:
+        return header_txt
+    return f"{header_txt}\n\n" + "\n\n".join(sections)
 
 
 def resolve_meiji_detail_url(data_attr: str, base_url: str, year: str) -> str:
@@ -44,67 +84,6 @@ def resolve_meiji_detail_url(data_attr: str, base_url: str, year: str) -> str:
     if m:
         return f"https://www.oh-o.meiji.ac.jp/syllabus/syllabusView?syllabusYear={year}&syllabusType=0&kougicd={m.group(1)}"
     return urllib.parse.urljoin(base_url, data_attr or "")
-
-
-async def _fetch_meiji_details_async(
-    context: Any,
-    courses: List[Dict[str, Any]],
-    *,
-    delay: float,
-    guard: FailureGuard,
-    workers: int,
-) -> int:
-    if not courses:
-        return 0
-    slots = asyncio.Semaphore(max(1, min(8, workers)))
-    started = time.monotonic()
-
-    async def fetch_one(course: Dict[str, Any]) -> bool:
-        durl = str(course.get("syllabus_url") or "")
-        if not durl.startswith("http") or not is_allowed_academic_url(durl):
-            return False
-        async with slots:
-            tab = None
-            t0 = time.monotonic()
-            try:
-                tab = await context.new_page()
-                dresp = await tab.goto(durl, wait_until="domcontentloaded", timeout=25000)
-                try:
-                    await tab.get_by_text(_MEIJI_DETAIL_READY).first.wait_for(state="attached", timeout=8000)
-                except Exception:
-                    await tab.wait_for_timeout(500)
-                txt = await tab.locator("body").inner_text(timeout=10000)
-                if len(txt.strip()) >= 120:
-                    base.enrich_course_with_detail_text(course, txt, detail_url=tab.url, guard=guard)
-                    if dresp and dresp.status == 200:
-                        guard.record_success()
-                        return True
-                guard.record_failure(
-                    url=durl,
-                    http_status=dresp.status if dresp else None,
-                    final_url=tab.url,
-                    body_excerpt=txt,
-                    elapsed_ms=(time.monotonic() - t0) * 1000.0,
-                    empty_parse=True,
-                )
-                return False
-            except Exception as exc:
-                guard.record_failure(url=durl, exception=exc, elapsed_ms=(time.monotonic() - t0) * 1000.0)
-                return False
-            finally:
-                if tab is not None and not tab.is_closed():
-                    try:
-                        await tab.close()
-                    except Exception:
-                        pass
-                if delay > 0:
-                    await asyncio.sleep(min(delay, 0.04))
-
-    try:
-        results = await asyncio.gather(*(fetch_one(c) for c in courses))
-        return sum(1 for r in results if r)
-    finally:
-        base.record_detail_elapsed(started)
 
 
 async def _crawl_async(
@@ -121,10 +100,11 @@ async def _crawl_async(
     page_limit = resolve_page_limit(max_pages)
     eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
     collected: Dict[str, Dict[str, Any]] = {}
-    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
-    details_done = 0
+    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0, "verified_tier": 2}
     active_guard = base.get_active_failure_guard() or FailureGuard(target_id=UNIV_ID, step="DETAIL")
     workers = base.resolve_detail_workers(None, univ_id=UNIV_ID)
+    browser_ua = BROWSER_USER_AGENT
+    all_cookies: List[Dict[str, Any]] = []
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True, args=["--disable-http2"])
@@ -197,6 +177,10 @@ async def _crawl_async(
                                 await w_pg.locator("select[name='nendo']").first.select_option(value=str(year))
                             except Exception:
                                 pass
+                        try:
+                            await w_pg.locator("select[name='semester']").first.select_option(value="00")
+                        except Exception:
+                            pass
                         await w_pg.locator("select[name='category']").first.select_option(value=fac_val)
                         await w_pg.locator("a:has-text('検索')").first.click()
                         try:
@@ -204,13 +188,25 @@ async def _crawl_async(
                         except Exception:
                             await w_pg.wait_for_timeout(300)
 
+                        if use_primary and idx_local == 0:
+                            try:
+                                body_p0 = await w_pg.content()
+                                base.observe_list_page(body_p0, w_pg.url, method="POST", global_total=False, params={"category": fac_val, "semester": "00"})
+                            except Exception:
+                                pass
+
                         guard = PaginationGuard(max_pages=page_limit)
                         for pg in range(1, page_limit + 1):
                             cards = await w_pg.evaluate(
-                                """() => Array.from(document.querySelectorAll('a[onclick*="syllabusOpen"]')).map(a => ({
-                                    data: a.getAttribute('data') || a.getAttribute('href') || '',
-                                    card: (a.closest('li, tr, div') || a.parentElement?.parentElement)?.innerText?.replace(/\\s+/g, ' ').trim() || ''
-                                }))"""
+                                """() => {
+                                    const all = Array.from(document.querySelectorAll('a[onclick*="syllabusOpen"]'));
+                                    const vis = all.filter(a => a.offsetParent !== null);
+                                    const src = vis.length > 0 ? vis : all;
+                                    return src.map(a => ({
+                                        data: a.getAttribute('data') || a.getAttribute('href') || '',
+                                        card: (a.closest('li, tr, div') || a.parentElement?.parentElement)?.innerText?.replace(/\\s+/g, ' ').trim() || ''
+                                    }));
+                                }"""
                             )
                             rows: List[Dict[str, Any]] = []
                             for item in cards:
@@ -246,16 +242,31 @@ async def _crawl_async(
                                 if r["course_code"] not in collected:
                                     collected[r["course_code"]] = r
 
-                            nxt = w_pg.locator("a:has-text('次へ'), a:has-text('>')")
-                            if pg >= page_limit or await nxt.count() == 0:
+                            target_pg = str(pg + 1)
+                            has_next_pg = await w_pg.evaluate(
+                                """(target) => {
+                                    const links = Array.from(document.querySelectorAll('a[onclick*="pageOpen"]'));
+                                    const vis = links.filter(a => a.offsetParent !== null);
+                                    const src = vis.length > 0 ? vis : links;
+                                    return src.some(a => {
+                                        const dp = (a.getAttribute('data-page') || '').trim();
+                                        const txt = (a.innerText || '').trim();
+                                        return dp === target || (Number(dp) > Number(target) - 1 && (txt === 'chevron_right' || dp === target));
+                                    });
+                                }""",
+                                target_pg,
+                            )
+                            if pg >= page_limit or not has_next_pg:
                                 break
                             prev_data = cards[0]["data"] if cards else ""
                             try:
-                                await nxt.first.click()
+                                await w_pg.evaluate("(p) => pageOpen(p)", target_pg)
                                 try:
                                     await w_pg.wait_for_function(
                                         """(prev) => {
-                                            const a = document.querySelector('a[onclick*="syllabusOpen"]');
+                                            const all = Array.from(document.querySelectorAll('a[onclick*="syllabusOpen"]'));
+                                            const vis = all.filter(a => a.offsetParent !== null);
+                                            const a = vis.length > 0 ? vis[0] : all[0];
                                             return Boolean(a && (a.getAttribute('data') || a.getAttribute('href') || '') !== prev);
                                         }""",
                                         arg=prev_data,
@@ -271,18 +282,13 @@ async def _crawl_async(
 
             await asyncio.gather(*(_fac_worker(sl, i == 0) for i, sl in enumerate(slices) if sl))
 
-            pending = [c for c in collected.values() if c["course_code"] not in existing_codes]
-            if eff_details > 0:
-                pending = pending[:eff_details]
-            if pending:
-                details_done += await _fetch_meiji_details_async(
-                    context,
-                    pending,
-                    delay=delay,
-                    guard=active_guard,
-                    workers=max(6, workers),
-                )
-
+            try:
+                ua = await page.evaluate("() => navigator.userAgent")
+                if ua:
+                    browser_ua = str(ua)
+            except Exception:
+                pass
+            all_cookies = await context.cookies()
             diag["body_snippet"] = (await page.locator("body").inner_text() or "")[:500]
         finally:
             if context is not None:
@@ -295,7 +301,28 @@ async def _crawl_async(
             except Exception:
                 pass
 
-    return list(collected.values()), diag
+    courses = list(collected.values())
+    if courses:
+        eff_delay = min(delay, 0.02)
+        http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=browser_ua)
+        if http_engine.session is not None:
+            http_engine.session.headers["Referer"] = ENTRY_URL
+            for ck in all_cookies:
+                if "meiji.ac.jp" in str(ck.get("domain") or ""):
+                    http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
+        base.enrich_courses_http(
+            http_engine,
+            courses,
+            delay_sec=eff_delay,
+            existing_codes=existing_codes,
+            max_details=eff_details,
+            workers=max(8, workers),
+            univ_id=UNIV_ID,
+            guard=active_guard,
+            text_extractor=extract_meiji_detail_text,
+        )
+
+    return courses, diag
 
 
 def crawl_courses(

@@ -1909,7 +1909,7 @@ class SessionHttpEngine:
             if jp_px:
                 self.session.proxies.update({"http": jp_px, "https": jp_px})
 
-    def fork(self) -> "SessionHttpEngine":
+    def fork(self, *, copy_cookies: bool = True) -> "SessionHttpEngine":
         """Use an independent requests session for one detail worker."""
         worker = SessionHttpEngine(
             timeout_sec=self.timeout_sec, request_timeout=self.request_timeout,
@@ -1918,7 +1918,8 @@ class SessionHttpEngine:
         )
         if self.session is not None and worker.session is not None:
             worker.session.headers.update(self.session.headers)
-            worker.session.cookies.update(self.session.cookies)
+            if copy_cookies:
+                worker.session.cookies.update(self.session.cookies)
             worker.session.proxies.update(self.session.proxies)
         return worker
 

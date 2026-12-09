@@ -24,6 +24,7 @@
     "osaka": {
       "db_id": "osaka",
       "grade": "B",
+      "override_min_courses": 12000,
       "years": {
         "2026": {
           "existing_r2_count": 846,
@@ -54,6 +55,7 @@
     "hokudai": {
       "db_id": "hokudai",
       "grade": "B",
+      "override_min_courses": 4500,
       "years": {
         "2026": {
           "existing_r2_count": 1597,
@@ -114,6 +116,7 @@
     "okayama": {
       "db_id": "okayama",
       "grade": "B",
+      "override_min_courses": 8500,
       "years": {
         "2026": {
           "existing_r2_count": 824,
@@ -124,6 +127,7 @@
     "kanazawa": {
       "db_id": "kanazawa",
       "grade": "B",
+      "override_min_courses": 13000,
       "years": {
         "2026": {
           "existing_r2_count": 616,
@@ -204,6 +208,7 @@
     "meiji": {
       "db_id": "meiji",
       "grade": "A",
+      "override_min_courses": 22000,
       "years": {
         "2026": {
           "existing_r2_count": 1725,
@@ -264,6 +269,7 @@
     "kwansei": {
       "db_id": "kwangaku",
       "grade": "B",
+      "override_min_courses": 13000,
       "years": {
         "2026": {
           "existing_r2_count": 2561,
@@ -344,6 +350,7 @@
     "ryukoku": {
       "db_id": "ryukoku",
       "grade": "B",
+      "override_min_courses": 10500,
       "years": {
         "2026": {
           "existing_r2_count": 300,
@@ -364,6 +371,7 @@
     "konan": {
       "db_id": "konan",
       "grade": "B",
+      "override_min_courses": 1300,
       "years": {
         "2026": {
           "existing_r2_count": 491,
@@ -394,6 +402,7 @@
     "fukuoka": {
       "db_id": "fukuoka",
       "grade": "A",
+      "override_min_courses": 48000,
       "years": {
         "2026": {
           "existing_r2_count": 1895,
@@ -404,6 +413,7 @@
     "chibatech": {
       "db_id": "chibatech",
       "grade": "B",
+      "override_min_courses": 2200,
       "years": {
         "2026": {
           "existing_r2_count": 1105,
@@ -500,6 +510,7 @@
     "shibaura": {
       "db_id": "shibaura",
       "grade": "A",
+      "override_min_courses": 2150,
       "years": {
         "2026": {
           "existing_r2_count": null,

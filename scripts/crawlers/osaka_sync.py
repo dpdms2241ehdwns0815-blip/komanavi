@@ -59,8 +59,15 @@ def build_osaka_detail_url(nendo: str, jscd: str, jcd: str, flow_key: str) -> st
 class _OsakaFlowHttpEngine(SessionHttpEngine):
     """CampusSquare HTTP engine that keeps a per-worker `_flowExecutionKey` and refreshes on session/flow expiry."""
 
-    def __init__(self, entry_url: str, delay_sec: float = 0.15, user_agent: str = "", referer: str = "") -> None:
-        super().__init__(delay_sec=delay_sec)
+    def __init__(
+        self,
+        entry_url: str,
+        delay_sec: float = 0.15,
+        user_agent: str = "",
+        referer: str = "",
+        request_timeout: Any = (15.0, 60.0),
+    ) -> None:
+        super().__init__(delay_sec=delay_sec, request_timeout=request_timeout)
         self.entry_url = entry_url
         self._user_agent = user_agent
         self._referer = referer
@@ -226,67 +233,79 @@ def crawl_courses(
         return [], diag
 
     s0 = BeautifulSoup(h0, "html.parser")
-    faculties = [
-        (str(o.get("value") or "").strip(), o.get_text(" ", strip=True))
-        for o in s0.select("select[name='jShozokuCodeMajor'] option")
-        if str(o.get("value") or "").strip() and not o.get_text(" ", strip=True).startswith("すべて")
-    ]
-    if not faculties:
-        faculties = [("", "全学")]
-    targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
+    search_tasks: List[Tuple[str, str, str, str]] = []
+    for o in s0.select("select[name='jShozokuCodeMajor'] option"):
+        ov = str(o.get("value") or "").strip()
+        ol = o.get_text(" ", strip=True)
+        if ov and not ol.startswith("すべて"):
+            search_tasks.append(("1", "jShozokuCodeMajor", ov, ol))
+    for o in s0.select("select[name='jShozokucdSubjects'] option"):
+        ov = str(o.get("value") or "").strip()
+        ol = o.get_text(" ", strip=True)
+        if ov and not ol.startswith("すべて"):
+            cat_flg = ov.split(":", 1)[0] if ":" in ov and ov.split(":", 1)[0] in ("0", "1", "2") else "0"
+            search_tasks.append((cat_flg, "jShozokucdSubjects", ov, ol))
+    search_tasks.append(("2", "", "", "全学その他区分"))
+    if not search_tasks:
+        search_tasks = [("1", "jShozokuCodeMajor", "", "全学")]
+    targets = search_tasks if max_faculties <= 0 else search_tasks[:max_faculties]
 
-    def _crawl_fac(fac_item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
-        fac_val, fac_lbl = fac_item
-        w_eng = engine.fork()
-        st_f, u_f, h_f, _ = w_eng.fetch(FLOW_URL)
-        if st_f >= 400 or not h_f:
-            return st_f, u_f, h_f, 0, []
-        sf = BeautifulSoup(h_f, "html.parser")
-        form = sf.find("form", attrs={"name": "SearchForm"}) or sf.find("form")
-        if form is None:
-            return st_f, u_f, h_f, 0, []
-        payload = {
-            inp.get("name"): inp.get("value", "")
-            for inp in form.find_all("input")
-            if inp.get("name") and inp.get("type") not in ("submit", "button", "reset", "radio", "checkbox")
-        }
-        for sel in form.find_all("select"):
-            sname = sel.get("name")
-            if sname:
-                opt = sel.select_one("option[selected]") or sel.select_one("option")
-                payload[sname] = str(opt.get("value") or "") if opt else ""
-        payload["nendo"] = str(year)
-        payload["categoryFlg"] = "1"
-        if fac_val:
-            payload["jShozokuCodeMajor"] = fac_val
-        payload["_eventId"] = "search"
-        payload["gymnasticsFlg"] = "1"
-        post_url = urllib.parse.urljoin(u_f, form.get("action") or u_f)
-        st_s, u_s, h_s, _ = w_eng.fetch(post_url, method="POST", data=payload, headers={"Referer": u_f})
-        if st_s >= 400 or not h_s:
-            return st_s, u_s, h_s, 0, []
+    def _crawl_fac(fac_item: Tuple[str, str, str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
+        cat_flg, field_name, fac_val, fac_lbl = fac_item
+        try:
+            w_eng = engine.fork()
+            st_f, u_f, h_f, _ = w_eng.fetch(FLOW_URL)
+            if st_f >= 400 or not h_f:
+                return st_f, u_f, h_f, 0, []
+            sf = BeautifulSoup(h_f, "html.parser")
+            form = sf.find("form", attrs={"name": "SearchForm"}) or sf.find("form")
+            if form is None:
+                return st_f, u_f, h_f, 0, []
+            payload = {
+                inp.get("name"): inp.get("value", "")
+                for inp in form.find_all("input")
+                if inp.get("name") and inp.get("type") not in ("submit", "button", "reset", "radio", "checkbox")
+            }
+            for sel in form.find_all("select"):
+                sname = sel.get("name")
+                if sname:
+                    opt = sel.select_one("option[selected]") or sel.select_one("option")
+                    payload[sname] = str(opt.get("value") or "") if opt else ""
+            payload["nendo"] = str(year)
+            payload["categoryFlg"] = cat_flg
+            if field_name and fac_val:
+                payload[field_name] = fac_val
+            payload["_eventId"] = "search"
+            payload.pop("gymnasticsFlg", None)
+            post_url = urllib.parse.urljoin(u_f, form.get("action") or u_f)
+            st_s, u_s, h_s, _ = w_eng.fetch(post_url, method="POST", data=payload, headers={"Referer": u_f})
+            if st_s >= 400 or not h_s:
+                return st_s, u_s, h_s, 0, []
 
-        guard = PaginationGuard(max_pages=page_limit)
-        pgs = 0
-        fac_rows: List[Dict[str, Any]] = []
-        curr_url, curr_html = u_s, h_s
-        for pg in range(1, page_limit + 1):
-            rows, nxt_href = _parse_osaka_rows(curr_html, curr_url, fac_lbl, year)
-            if not rows or not guard.should_continue([r["course_code"] for r in rows]):
-                break
-            pgs += 1
-            fac_rows.extend(rows)
-            if pg >= page_limit or not nxt_href:
-                break
-            nxt_url = urllib.parse.urljoin(curr_url, nxt_href)
-            st_n, u_n, h_n, _ = w_eng.fetch(nxt_url, headers={"Referer": curr_url})
-            if st_n >= 400 or not h_n:
-                break
-            curr_url, curr_html = u_n, h_n
-        return st_s, curr_url, curr_html, pgs, fac_rows
+            guard = PaginationGuard(max_pages=page_limit)
+            pgs = 0
+            fac_rows: List[Dict[str, Any]] = []
+            curr_url, curr_html = u_s, h_s
+            for pg in range(1, page_limit + 1):
+                rows, nxt_href = _parse_osaka_rows(curr_html, curr_url, fac_lbl, year)
+                if not rows or not guard.should_continue([r["course_code"] for r in rows]):
+                    break
+                pgs += 1
+                fac_rows.extend(rows)
+                if pg >= page_limit or not nxt_href:
+                    break
+                nxt_url = urllib.parse.urljoin(curr_url, nxt_href)
+                st_n, u_n, h_n, _ = w_eng.fetch(nxt_url, headers={"Referer": curr_url})
+                if st_n >= 400 or not h_n:
+                    break
+                curr_url, curr_html = u_n, h_n
+            return st_s, curr_url, curr_html, pgs, fac_rows
+        except Exception as exc:
+            print(f"  [OSAKA-WARN] faculty {fac_lbl!r} transient error: {type(exc).__name__}: {exc}", flush=True)
+            return 0, "", "", 0, []
 
     observed_once = False
-    with ThreadPoolExecutor(max_workers=min(12, len(targets))) as pool:
+    with ThreadPoolExecutor(max_workers=min(6, len(targets))) as pool:
         for st_s, f_url, h_s, pgs, fac_rows in pool.map(_crawl_fac, targets):
             if st_s:
                 diag.update({"http_status": st_s, "final_url": f_url, "body_snippet": h_s[:500]})

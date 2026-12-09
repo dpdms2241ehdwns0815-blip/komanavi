@@ -374,7 +374,8 @@ async def _crawl_targets_async_4tabs(
                             collected[r["course_code"]] = r
                     nxt = pg.locator(
                         "a:has-text('次へ'), button:has-text('次へ'), a:has-text('次の'), "
-                        "input[value*='次'], a:has-text('Next'), a:has-text('>')"
+                        "input[value*='次']:not([disabled]), input[name='ENext']:not([disabled]), "
+                        "input[title*='次の']:not([disabled]), a:has-text('Next'), a:has-text('>')"
                     )
                     if pg_no >= page_limit or await nxt.count() == 0:
                         break
@@ -607,7 +608,8 @@ def _crawl_faculty_playwright_once(
 
                     nxt = page.locator(
                         "a:has-text('次へ'), button:has-text('次へ'), a:has-text('次の'), "
-                        "input[value*='次'], a:has-text('Next'), a:has-text('>')"
+                        "input[value*='次']:not([disabled]), input[name='ENext']:not([disabled]), "
+                        "input[title*='次の']:not([disabled]), a:has-text('Next'), a:has-text('>')"
                     )
                     if pg >= page_limit or nxt.count() == 0:
                         break

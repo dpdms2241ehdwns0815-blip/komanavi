@@ -115,16 +115,22 @@ class CompletenessOracle:
         site_reported_total: int | None = None, existing_r2_count: int = 0,
         timed_out: bool = False, bounded_sample: bool = False,
         fetched_details: int | None = None, detail_elapsed_sec: float = 0.0,
+        incremental_backfill: bool = False,
     ) -> Coverage:
         config = self.expected.get(university, {})
         history = config.get("years", {}).get(str(year), {})
         high_water = max(existing_r2_count, int(history.get("high_water_count") or 0))
+        override_min = int(config["override_min_courses"]) if config.get("override_min_courses") is not None else None
         if site_reported_total is not None:
             minimum, source = site_reported_total * 90 // 100, "site_reported_total"
         elif high_water >= 500:
-            minimum, source = high_water * 85 // 100, "r2_high_water"
-        elif config.get("override_min_courses") is not None:
-            minimum, source = int(config["override_min_courses"]), "override_min_courses"
+            hw_min = high_water * 85 // 100
+            if override_min is not None and override_min > hw_min:
+                minimum, source = override_min, "override_min_courses"
+            else:
+                minimum, source = hw_min, "r2_high_water"
+        elif override_min is not None:
+            minimum, source = override_min, "override_min_courses"
         else:
             minimum, source = GRADE_MINIMUMS.get(grade.upper(), 0), "grade"
 
@@ -145,7 +151,8 @@ class CompletenessOracle:
         if speed_count > 0 and detail_elapsed_sec > 0.0:
             seconds_per_course = detail_elapsed_sec / speed_count
             basis_count = max(discovered, site_reported_total or 0, high_water, minimum, crawled, detail_completed)
-            estimated_minutes = seconds_per_course * basis_count / 60.0
+            effective_basis = speed_count if incremental_backfill else basis_count
+            estimated_minutes = seconds_per_course * effective_basis / 60.0
             per_detail_sec = round(seconds_per_course, 3)
             estimated_full_min = round(estimated_minutes, 1)
             if speed_count >= SLOW_DETAIL_MIN_SAMPLES and (

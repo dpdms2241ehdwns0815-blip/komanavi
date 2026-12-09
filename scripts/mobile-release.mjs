@@ -46,6 +46,21 @@ function checkStoreReadiness() {
 
   if (!exists('android/app/google-services.json')) {
     warnings.push('android/app/google-services.json not placed yet (FCM push notifications stay disabled in Android builds until added).');
+  } else {
+    try {
+      const gs = JSON.parse(readText('android/app/google-services.json'));
+      const pkgs = Array.isArray(gs?.client)
+        ? gs.client.map((c) => c?.client_info?.android_client_info?.package_name).filter(Boolean)
+        : [];
+      const hasQaGoogleServices = exists('android/app/src/qa/google-services.json') || pkgs.includes('jp.komanavi.app.qa');
+      if (!hasQaGoogleServices) {
+        warnings.push(
+          'QA flavor package `jp.komanavi.app.qa` lacks Firebase config (`android/app/src/qa/google-services.json` missing and absent from google-services.json); remote FCM push is disabled on QA APKs while enabled on Prod (`jp.komanavi.app`).'
+        );
+      }
+    } catch {
+      warnings.push('android/app/google-services.json could not be parsed cleanly.');
+    }
   }
 
   const envLocal = readText('.env.local');

@@ -44,10 +44,10 @@ class _TeikyoHttpEngine(SessionHttpEngine):
             self.session.headers["Referer"] = ENTRY_URL
 
     def fork(self) -> "_TeikyoHttpEngine":
+        """Issue an isolated session without copying parent JSESSIONID cookies."""
         clone = _TeikyoHttpEngine(delay_sec=self.delay_sec)
         if self.session is not None and clone.session is not None:
             clone.session.headers.update(self.session.headers)
-            clone.session.cookies.update(self.session.cookies)
             clone.session.proxies.update(self.session.proxies)
         return clone
 
@@ -190,7 +190,7 @@ def crawl_courses(
         return fac_val, fac_lbl, len(pages_data), pages_data
 
     observed_once = False
-    with ThreadPoolExecutor(max_workers=min(8, len(fac_targets))) as pool:
+    with ThreadPoolExecutor(max_workers=min(4, len(fac_targets))) as pool:
         for fac_val, fac_lbl, pg_cnt, pages_data in pool.map(_crawl_faculty, fac_targets):
             diag["pages_crawled"] += pg_cnt
             for p_url, p_html, rows in pages_data:

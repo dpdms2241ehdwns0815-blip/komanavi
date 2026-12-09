@@ -98,29 +98,38 @@ def crawl_courses(
                 return [], diag
 
             page.locator("[id='funcForm:search']").wait_for(timeout=30000)
-            yobi_indices = [0] if max_faculties == 1 else list(range(7))
+            # Search all weekdays (0..6) AND intensive/practicum classes (5, 6) across all semesters (kaikoGakki='')
+            search_slots: List[Tuple[str, int]] = [("yobi", 0)] if max_faculties == 1 else (
+                [("yobi", yi) for yi in range(7)] + [("jugyoKbn", 5), ("jugyoKbn", 6)]
+            )
             detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
             active_guard = base.get_active_failure_guard()
 
             def _is_unipa_post(response: Any) -> bool:
                 return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
 
-            for yi in yobi_indices:
+            for slot_idx, (slot_kind, slot_val) in enumerate(search_slots):
                 try:
-                    if yi > 0:
+                    if slot_idx > 0:
                         page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=40000)
                         page.locator("[id='funcForm:search']").wait_for(timeout=30000)
+                    cb_prefix = "funcForm:yobiList:" if slot_kind == "yobi" else "funcForm:jugyoKbnList:"
                     page.evaluate(
-                        f"""(idx) => {{
+                        f"""([yr, cbId]) => {{
                             const inp = document.getElementById('funcForm:kaikoNendo_input');
-                            if (inp) inp.value = {repr(str(year))};
-                            const cb = document.getElementById('funcForm:yobiList:' + idx);
+                            if (inp) inp.value = yr;
+                            const gk = document.getElementById('funcForm:kaikoGakki_input');
+                            if (gk) {{
+                                gk.value = '';
+                                gk.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                            }}
+                            const cb = document.getElementById(cbId);
                             if (cb) {{
                                 const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
                                 if (box) box.click(); else cb.click();
                             }}
                         }}""",
-                        yi,
+                        [str(year), f"{cb_prefix}{slot_val}"],
                     )
                     with page.expect_response(_is_unipa_post, timeout=30000):
                         page.locator("[id='funcForm:search']").click()

@@ -137,7 +137,7 @@ def crawl_courses(
         rows, _ = parse_fukuoka_list_html(lst_html, year, gakubu, gakka)
         return lst_st, lst_fu, lst_html, rows
 
-    detail_targets: List[Tuple[Dict[str, Any], Dict[str, str]]] = []
+    detail_targets: List[Tuple[Dict[str, Any], Dict[str, str], str]] = []
     seen_codes: Set[str] = set()
     with ThreadPoolExecutor(max_workers=min(6, len(fac_targets))) as pool:
         for lst_st, lst_fu, lst_html, rows in pool.map(_fetch_col, fac_targets):
@@ -158,9 +158,7 @@ def crawl_courses(
                     continue
                 if eff_details > 0 and len(detail_targets) >= eff_details:
                     continue
-                d_payload = dict(hid or {})
-                d_payload["select_syllabus[]"] = idx_val
-                detail_targets.append((r, d_payload))
+                detail_targets.append((r, dict(hid or {}), idx_val))
 
     if detail_targets:
         worker_state = threading.local()
@@ -170,52 +168,108 @@ def crawl_courses(
             active_guard.step = "DETAIL"
         started_detail = time.monotonic()
 
-        def _fetch_fukuoka_detail(item: Tuple[Dict[str, Any], Dict[str, str]]) -> Tuple[Dict[str, Any], Optional[int], str, Optional[Exception], float]:
-            course, d_payload = item
+        # Group by faculty hidden-form signature so every 25-course batch shares identical hiddens
+        batches: List[List[Tuple[Dict[str, Any], Dict[str, str], str]]] = []
+        grouped: Dict[Tuple[Tuple[str, str], ...], List[Tuple[Dict[str, Any], Dict[str, str], str]]] = {}
+        for item in detail_targets:
+            sig = tuple(sorted((k, str(v)) for k, v in item[1].items() if k != "select_syllabus[]"))
+            grouped.setdefault(sig, []).append(item)
+        batch_size = 25
+        for items in grouped.values():
+            for off in range(0, len(items), batch_size):
+                batches.append(items[off : off + batch_size])
+
+        def _post_detail_items(http_engine: SessionHttpEngine, chunk: List[Tuple[Dict[str, Any], Dict[str, str], str]]) -> Tuple[Optional[int], str, Optional[Exception], float]:
+            t0_req = time.monotonic()
+            base_hid = chunk[0][1]
+            post_items = [(k, v) for k, v in base_hid.items() if k != "select_syllabus[]"]
+            post_items.extend(("select_syllabus[]", idx_v) for _, _, idx_v in chunk)
+            try:
+                dst, _, dhtml, _ = http_engine.fetch(DETAIL_URL, method="POST", data=post_items)
+                return dst, dhtml, None, (time.monotonic() - t0_req) * 1000.0
+            except Exception as exc:
+                return None, "", exc, (time.monotonic() - t0_req) * 1000.0
+
+        def _fetch_fukuoka_batch(chunk: List[Tuple[Dict[str, Any], Dict[str, str], str]]) -> List[Tuple[Dict[str, Any], Optional[int], str, Optional[Exception], float]]:
             if active_guard and hasattr(active_guard, "wait_cooldown"):
                 active_guard.wait_cooldown()
-            t0_req = time.monotonic()
             if workers > 1 and not hasattr(worker_state, "engine"):
                 worker_state.engine = engine.fork()
             http_engine = worker_state.engine if workers > 1 else engine
-            try:
-                dst, _, dhtml, _ = http_engine.fetch(DETAIL_URL, method="POST", data=d_payload)
-                return course, dst, dhtml, None, (time.monotonic() - t0_req) * 1000.0
-            except Exception as exc:
-                return course, None, "", exc, (time.monotonic() - t0_req) * 1000.0
+            dst, dhtml, exc, elapsed_ms = _post_detail_items(http_engine, chunk)
+            if exc is not None or dst is None or dst >= 400:
+                if len(chunk) == 1:
+                    return [(chunk[0][0], dst, dhtml, exc, elapsed_ms)]
+                out_single: List[Tuple[Dict[str, Any], Optional[int], str, Optional[Exception], float]] = []
+                for single in chunk:
+                    s_st, s_html, s_exc, s_ms = _post_detail_items(http_engine, [single])
+                    out_single.append((single[0], s_st, s_html, s_exc, s_ms))
+                return out_single
 
-        pool_ctx = ThreadPoolExecutor(max_workers=workers) if workers > 1 else nullcontext()
+            blocks = [
+                blk
+                for blk in re.split(
+                    r"(?=<table\b[^>]*syllabus_inquiry_title_table[^>]*>[\s\S]{0,400}?科目名)",
+                    dhtml,
+                    flags=re.I,
+                )
+                if "科目名" in blk and len(blk) > 200
+            ]
+            per_ms = elapsed_ms / max(1, len(chunk))
+            if len(blocks) == len(chunk):
+                return [(chunk[i][0], dst, blocks[i], None, per_ms) for i in range(len(chunk))]
+
+            # Fallback: match by course title or retry remaining items individually
+            out_matched: List[Tuple[Dict[str, Any], Optional[int], str, Optional[Exception], float]] = []
+            used_blocks: Set[int] = set()
+            for single in chunk:
+                course = single[0]
+                matched_html = ""
+                for b_idx, blk in enumerate(blocks):
+                    if b_idx not in used_blocks and course["title"] in blk:
+                        used_blocks.add(b_idx)
+                        matched_html = blk
+                        break
+                if matched_html:
+                    out_matched.append((course, dst, matched_html, None, per_ms))
+                else:
+                    s_st, s_html, s_exc, s_ms = _post_detail_items(http_engine, [single])
+                    out_matched.append((course, s_st, s_html, s_exc, s_ms))
+            return out_matched
+
+        pool_ctx = ThreadPoolExecutor(max_workers=min(workers, len(batches))) if workers > 1 else nullcontext()
         with pool_ctx as pool:
-            results_iter = pool.map(_fetch_fukuoka_detail, detail_targets) if pool else map(_fetch_fukuoka_detail, detail_targets)
-            for course, dst, dhtml, exc, elapsed_ms in results_iter:
-                if exc is not None:
-                    if active_guard:
-                        active_guard.record_failure(url=course["syllabus_url"], exception=exc, elapsed_ms=elapsed_ms)
-                    continue
-                if dst is not None and dst < 400:
-                    txt = base.clean_html_to_text(dhtml)
-                    if len(txt) >= 100:
-                        base.enrich_course_with_detail_text(course, txt, detail_url=course["syllabus_url"], guard=active_guard)
-                        details_done += 1
+            batch_iter = pool.map(_fetch_fukuoka_batch, batches) if pool else map(_fetch_fukuoka_batch, batches)
+            for batch_res in batch_iter:
+                for course, dst, dhtml, exc, elapsed_ms in batch_res:
+                    if exc is not None:
                         if active_guard:
-                            active_guard.record_success()
+                            active_guard.record_failure(url=course["syllabus_url"], exception=exc, elapsed_ms=elapsed_ms)
+                        continue
+                    if dst is not None and dst < 400:
+                        txt = base.clean_html_to_text(dhtml)
+                        if len(txt) >= 100:
+                            base.enrich_course_with_detail_text(course, txt, detail_url=course["syllabus_url"], guard=active_guard)
+                            details_done += 1
+                            if active_guard:
+                                active_guard.record_success()
+                        elif active_guard:
+                            active_guard.record_failure(
+                                url=course["syllabus_url"],
+                                http_status=dst,
+                                body_excerpt=txt or dhtml,
+                                raw_html=dhtml,
+                                elapsed_ms=elapsed_ms,
+                                empty_parse=True,
+                            )
                     elif active_guard:
                         active_guard.record_failure(
                             url=course["syllabus_url"],
                             http_status=dst,
-                            body_excerpt=txt or dhtml,
+                            body_excerpt=dhtml,
                             raw_html=dhtml,
                             elapsed_ms=elapsed_ms,
-                            empty_parse=True,
                         )
-                elif active_guard:
-                    active_guard.record_failure(
-                        url=course["syllabus_url"],
-                        http_status=dst,
-                        body_excerpt=dhtml,
-                        raw_html=dhtml,
-                        elapsed_ms=elapsed_ms,
-                    )
         base.record_detail_elapsed(started_detail)
 
     return collected, diag

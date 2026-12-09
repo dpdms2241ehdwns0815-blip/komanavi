@@ -169,6 +169,7 @@ STATIC_HTTP_DETAIL_WORKERS = {
     "utokyo": 6,
     "kyoto": 6,
     "kobe": 6,
+    "meiji": 8,
     "nagoya": 6,
     "fukuoka": 6,
     "kindai": 6,
@@ -183,6 +184,7 @@ UNIV_DETAIL_WORKER_CAPS: Dict[str, int] = {
     "kagoshima": 2,
     "kindai": 6,
     "kyushu": 4,
+    "meiji": 8,
     "meijo": 2,
     "nihon": 4,
     "rikkyo": 6,
@@ -315,6 +317,7 @@ def enrich_courses_http(
     univ_id: Optional[str] = None,
     guard: Optional[FailureGuard] = None,
     workers: Optional[int] = None,
+    text_extractor: Optional[Callable[[str], str]] = None,
 ) -> int:
     """
     Fetch individual detail syllabus pages using SessionHttpEngine (SSRF-guarded + JP auto-encoding
@@ -381,7 +384,7 @@ def enrich_courses_http(
                 active_guard.record_failure(url=url, exception=exception, elapsed_ms=elapsed_ms)
                 return False
             if status == 200 and html:
-                txt = clean_html_to_text(html)
+                txt = text_extractor(html) if text_extractor is not None else clean_html_to_text(html)
                 usable, lang = _is_usable_syllabus_text(txt)
                 if usable and len(txt) >= 150:
                     if lang != "ja":
@@ -420,7 +423,7 @@ def enrich_courses_http(
 
     enriched = 0
     failed = 0
-    width = min(6, max(1, eff_workers))
+    width = max(1, eff_workers)
     started_details = time.monotonic()
     if width <= 1:
         for idx, course in enumerate(targets, 1):
@@ -770,6 +773,14 @@ def run_crawler_pipeline(
     site_total = pipeline_guard.site_reported_total
     if site_total is None and not pipeline_guard.list_evidence:
         site_total = parse_site_reported_total(str(diag.get("raw_html") or diag.get("body_snippet") or ""))
+    already_raw = len(crawled_codes & existing_codes)
+    incremental_backfill = bool(
+        not dry_run
+        and skip_existing
+        and existing_codes
+        and len(crawled_codes) >= 500
+        and already_raw * 100 >= len(crawled_codes) * 90
+    )
     coverage = CompletenessOracle().evaluate(
         univ_id, str(year), grade,
         discovered=len(discovered_codes), crawled=len(crawled_codes),
@@ -778,6 +789,7 @@ def run_crawler_pipeline(
         bounded_sample=dry_run,
         fetched_details=len(pipeline_guard.detail_codes),
         detail_elapsed_sec=pipeline_guard.detail_elapsed_sec,
+        incremental_backfill=incremental_backfill,
     )
     coverage_summary = coverage.to_summary()
     coverage_summary["max_reported_partition_total"] = pipeline_guard.reported_partition_total
@@ -787,9 +799,10 @@ def run_crawler_pipeline(
     coverage_failure = next(iter(coverage.failure_categories), None)
     if not timed_out and UNDER_CRAWL_THRESHOLD in coverage.failure_categories:
         coverage_failure = UNDER_CRAWL_THRESHOLD
+    diag_cat = str(diag.get("failure_category") or "").strip() or None
     if coverage_failure and (timed_out or (not err_msg and (not tripped_cb or tripped_cb.auto_fix_eligible))):
         evidence = pipeline_guard.list_evidence
-        pipeline_guard.step = "LIST" if coverage_failure in (UNDER_CRAWL_THRESHOLD, SLOW_CRAWL_BOTTLENECK) else "DETAIL"
+        pipeline_guard.step = "LIST" if (diag_cat or coverage_failure) in (UNDER_CRAWL_THRESHOLD, SLOW_CRAWL_BOTTLENECK) else "DETAIL"
         try:
             category = pipeline_guard.record_failure(
                 url=str(evidence.get("url") or diag.get("final_url") or ""),
@@ -797,7 +810,7 @@ def run_crawler_pipeline(
                 http_status=diag.get("http_status"),
                 raw_html=str(evidence.get("raw_html") or diag.get("raw_html") or ""),
                 parameters=evidence.get("parameters"),
-                failure_category=coverage_failure,
+                failure_category=diag_cat or coverage_failure,
             )
         except CircuitBreakerTripped as exc:
             tripped_cb = exc

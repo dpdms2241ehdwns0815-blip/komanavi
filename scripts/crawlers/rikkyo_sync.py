@@ -112,11 +112,12 @@ def crawl_courses(
         for r in rows:
             if r["course_code"] not in collected:
                 collected[r["course_code"]] = r
-                pending_enrich.append(r)
+                if r["course_code"] not in existing:
+                    pending_enrich.append(r)
 
         if len(pending_enrich) >= 100 and (max_details == 0 or details_remaining > 0):
             batch_cap = details_remaining if max_details > 0 else 0
-            base.enrich_courses_http(
+            fetched_now = base.enrich_courses_http(
                 engine,
                 pending_enrich,
                 delay_sec=eff_delay,
@@ -126,7 +127,7 @@ def crawl_courses(
                 workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
             )
             if max_details > 0:
-                details_remaining = max(0, details_remaining - len(pending_enrich))
+                details_remaining = max(0, details_remaining - fetched_now)
             pending_enrich.clear()
 
         pg += 1

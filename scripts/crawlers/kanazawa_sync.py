@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """
-KomaNavi v11.0 [Batch 5] — Kanazawa University (`kanazawa`) Dedicated Crawler
-=============================================================================
+KomaNavi v14.0 [Batch 5] — Kanazawa University (`kanazawa`) Tier-1 HTTP Crawler
+================================================================================
 Target: https://eduweb.sta.kanazawa-u.ac.jp/portal/Public/Syllabus/SearchMain.aspx
 Strategy:
-  - ASP.NET WebForms Playwright flow (`ddl_year` + `ddl_fac` -> `#ctl00_phContents_ctl06_btnSearch`)
-  - Extracts `/Portal/Public/Syllabus/DetailMain.aspx?...&je_cd=1&...` links and fetches 100%-full Japanese syllabi
+  - Tier 1 Pure HTTP ASP.NET WebForms flow (`ddl_year` + `ddl_fac` + `btnSearch`)
+  - Expands `ctl00$phContents$ucGrid$ddlLines='0'` (`全件`) when multi-page (falls back to numeric `Page$N`)
+  - Fetches `DetailMain.aspx?lct_cd=...&je_cd=1` details concurrently via `enrich_courses_http`
 """
 
 from __future__ import annotations
 
-import asyncio
 import os
 import re
 import sys
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from bs4 import BeautifulSoup
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
 if CRAWLERS_DIR not in sys.path:
@@ -23,11 +26,9 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
-    BLOCKED_RESOURCE_TYPES,
     BROWSER_USER_AGENT,
     PaginationGuard,
     SessionHttpEngine,
-    is_allowed_academic_url,
     resolve_page_limit,
 )
 
@@ -36,235 +37,72 @@ ENGINE_NAME = "aspnet_webforms"
 GRADE = "B"
 ENTRY_URL = "https://eduweb.sta.kanazawa-u.ac.jp/portal/Public/Syllabus/SearchMain.aspx"
 
-
-def _wait_aspnet_idle(page: Any, timeout_ms: int = 3000) -> None:
-    try:
-        page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
-    except Exception:
-        pass
+_F_YEAR = "ctl00$phContents$ddl_year"
+_F_FAC = "ctl00$phContents$ddl_fac"
+_F_LINES = "ctl00$phContents$ucGrid$ddlLines"
+_F_GRV = "ctl00$phContents$ucGrid$grv"
 
 
-def _open_kanazawa_form(page: Any, year: str) -> Tuple[Any, List[Tuple[str, str]]]:
-    resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-    yr_sel = page.locator("select[name='ctl00$phContents$ddl_year']")
-    if yr_sel.count() > 0:
-        cur_yr = yr_sel.input_value()
-        if cur_yr != str(year):
-            yr_sel.select_option(value=str(year))
-            _wait_aspnet_idle(page, 4000)
-    facs = [
-        (o.get_attribute("value") or "", o.inner_text().strip())
-        for o in page.locator("select[name='ctl00$phContents$ddl_fac'] option").all()
-        if (o.get_attribute("value") or "") not in ("", "NULL")
-    ]
-    return resp, facs
+def _extract_form_data(soup: BeautifulSoup, *, include_selects: bool = True) -> Tuple[Dict[str, str], str, str]:
+    data: Dict[str, str] = {}
+    for inp in soup.select("input[name]"):
+        itype = str(inp.get("type") or "").lower()
+        if itype in ("submit", "button", "image", "reset", "checkbox", "radio"):
+            continue
+        name = str(inp.get("name") or "")
+        if name:
+            data[name] = str(inp.get("value") or "")
+    if include_selects:
+        for sel in soup.select("select[name]"):
+            sname = str(sel.get("name") or "")
+            if sname:
+                opt = sel.select_one("option[selected]") or sel.select_one("option")
+                data[sname] = str(opt.get("value") or "") if opt else ""
+    btn = soup.select_one("input[id*='btnSearch']")
+    btn_name = str(btn.get("name") or "ctl00$phContents$ctl06$btnSearch") if btn else "ctl00$phContents$ctl06$btnSearch"
+    btn_val = str(btn.get("value") or "検 索") if btn else "検 索"
+    return data, btn_name, btn_val
 
 
-async def _crawl_kanazawa_async(
-    year: str,
-    max_faculties: int,
-    max_pages: int,
-    max_details: int,
-    delay: float,
-    dry_run: bool,
-    existing_codes: Optional[Set[str]],
-) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.async_api import async_playwright
-
-    page_limit = resolve_page_limit(max_pages)
-    eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
-    existing = existing_codes or set()
-    collected: Dict[str, Dict[str, Any]] = {}
-    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
-    eff_delay = min(delay, 0.03)
-    all_cookies: List[Dict[str, Any]] = []
-    browser_ua = BROWSER_USER_AGENT
-
-    async def _guard_route(route: Any) -> None:
-        req = route.request
-        if req.resource_type in BLOCKED_RESOURCE_TYPES or (
-            req.is_navigation_request() and not is_allowed_academic_url(req.url)
-        ):
-            await route.abort()
-        else:
-            await route.continue_()
-
-    async def _open_form_async(pg: Any) -> Tuple[Any, List[Tuple[str, str]]]:
-        resp = await pg.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-        yr_sel = pg.locator("select[name='ctl00$phContents$ddl_year']")
-        if await yr_sel.count() > 0:
-            cur_yr = await yr_sel.input_value()
-            if cur_yr != str(year):
-                await yr_sel.select_option(value=str(year))
-                try:
-                    await pg.wait_for_load_state("domcontentloaded", timeout=6000)
-                except Exception:
-                    pass
-        facs = [
-            ((await o.get_attribute("value")) or "", (await o.inner_text()).strip())
-            for o in await pg.locator("select[name='ctl00$phContents$ddl_fac'] option").all()
-            if ((await o.get_attribute("value")) or "") not in ("", "NULL")
-        ]
-        return resp, facs
-
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
-        try:
-            ctx0 = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-            await ctx0.route("**/*", _guard_route)
-            pg0 = await ctx0.new_page()
-            resp0, facs = await _open_form_async(pg0)
-            diag["http_status"] = resp0.status if resp0 else None
-            diag["final_url"] = pg0.url
-            try:
-                ua = await pg0.evaluate("() => navigator.userAgent")
-                if ua:
-                    browser_ua = str(ua)
-            except Exception:
-                pass
-            all_cookies = await ctx0.cookies()
-            await ctx0.close()
-
-            if not facs:
-                facs = [("", "全学")]
-            fac_targets = facs[:max_faculties] if max_faculties > 0 else facs
-            workers = min(4, len(fac_targets))
-            slices = [fac_targets[i::workers] for i in range(workers)]
-
-            async def _worker(slice_facs: List[Tuple[str, str]], grab_snippet: bool) -> None:
-                nonlocal all_cookies
-                ctx = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-                await ctx.route("**/*", _guard_route)
-                pg = await ctx.new_page()
-                try:
-                    for fac_val, fac_lbl in slice_facs:
-                        try:
-                            await _open_form_async(pg)
-                            if fac_val:
-                                fac_sel = pg.locator("select[name='ctl00$phContents$ddl_fac']")
-                                await fac_sel.select_option(value=fac_val)
-                                try:
-                                    await pg.wait_for_load_state("domcontentloaded", timeout=5000)
-                                except Exception:
-                                    pass
-                                if (await fac_sel.input_value()) != fac_val:
-                                    await fac_sel.select_option(value=fac_val)
-                                    await pg.wait_for_timeout(300)
-
-                            await pg.locator("input[id*='btnSearch'], input[value*='検']").first.click()
-                            try:
-                                await pg.wait_for_function(
-                                    """() => Boolean(document.querySelector("a[href*='DetailMain.aspx']"))
-                                             || /該当する.*ありません|検索結果はありません|0件/.test(document.body?.innerText || '')""",
-                                    timeout=12000,
-                                )
-                            except Exception:
-                                await pg.wait_for_timeout(400)
-
-                            all_btn = pg.locator("a:has-text('100件毎'), a:has-text('全件')").first
-                            if max_pages != 1 and await all_btn.count() > 0:
-                                try:
-                                    await all_btn.click()
-                                    await pg.wait_for_selector("a[href*='DetailMain.aspx']", timeout=12000)
-                                except Exception:
-                                    pass
-
-                            guard = PaginationGuard(max_pages=page_limit)
-                            for pg_no in range(1, page_limit + 1):
-                                raw_rows = await pg.evaluate(
-                                    """() => Array.from(document.querySelectorAll('table tr'))
-                                        .filter(tr => tr.querySelector('a[href*="DetailMain.aspx"]'))
-                                        .map(tr => ({
-                                            cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
-                                            href: tr.querySelector('a[href*="DetailMain.aspx"][href*="je_cd=1"]')?.getAttribute('href')
-                                                  || tr.querySelector('a[href*="DetailMain.aspx"]')?.getAttribute('href') || ''
-                                        }))"""
-                                )
-                                rows: List[Dict[str, Any]] = []
-                                for item in raw_rows:
-                                    href = item.get("href") or ""
-                                    if not href:
-                                        continue
-                                    durl = urllib.parse.urljoin(pg.url, href)
-                                    qs = urllib.parse.parse_qs(urllib.parse.urlparse(durl).query)
-                                    code = (qs.get("lct_cd") or [""])[0].strip()
-                                    if not code:
-                                        continue
-                                    cells = item["cells"]
-                                    joined = " ".join(c for c in cells if c)
-                                    title = next((c.splitlines()[0].strip() for c in cells if len(c) >= 2 and c not in ("日", "英") and not re.fullmatch(r"\d+", c)), code)
-                                    title = re.sub(r"\s*\([A-Za-z0-9\-]+\)\s*$", "", title).strip()
-                                    day, period = base.parse_day_period(joined)
-                                    rows.append(
-                                        {
-                                            "university_id": UNIV_ID,
-                                            "academic_year": str(year),
-                                            "semester": base.normalize_semester(joined),
-                                            "course_code": code,
-                                            "title": title,
-                                            "faculty_name": fac_lbl[:60],
-                                            "campus_name": "角間キャンパス",
-                                            "professor_name": None,
-                                            "day": day,
-                                            "period": period,
-                                            "room": "金沢大シラバス準拠",
-                                            "credits": 2.0,
-                                            "syllabus_url": durl,
-                                            "raw_syllabus_text": joined[:300],
-                                        }
-                                    )
-                                if not guard.should_continue([r["course_code"] for r in rows]):
-                                    break
-                                diag["pages_crawled"] += 1
-                                for r in rows:
-                                    if r["course_code"] not in collected:
-                                        collected[r["course_code"]] = r
-                                nxt = pg.locator("a:has-text('次へ'), a:has-text('>')")
-                                if pg_no >= page_limit or await nxt.count() == 0:
-                                    break
-                                prev_first = rows[0]["course_code"] if rows else ""
-                                await nxt.first.click()
-                                await pg.wait_for_function(
-                                    """(prev) => {
-                                        const a = document.querySelector("a[href*='DetailMain.aspx']");
-                                        return Boolean(a && !a.href.includes('lct_cd=' + prev));
-                                    }""",
-                                    arg=prev_first,
-                                    timeout=12000,
-                                )
-                        except Exception:
-                            continue
-                    if grab_snippet:
-                        all_cookies = await ctx.cookies()
-                        try:
-                            diag["body_snippet"] = (await pg.locator("body").inner_text() or "")[:500]
-                        except Exception:
-                            pass
-                finally:
-                    await ctx.close()
-
-            await asyncio.gather(*(_worker(sl, idx == 0) for idx, sl in enumerate(slices) if sl))
-        finally:
-            await browser.close()
-
-    courses = list(collected.values())
-    if courses:
-        http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=browser_ua)
-        if http_engine.session is not None:
-            http_engine.session.headers["Referer"] = ENTRY_URL
-            for ck in all_cookies:
-                if "kanazawa-u.ac.jp" in str(ck.get("domain") or ""):
-                    http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
-        base.enrich_courses_http(
-            http_engine,
-            courses,
-            delay_sec=eff_delay,
-            existing_codes=existing,
-            max_details=eff_details,
-            workers=max(8, base.resolve_detail_workers(univ_id=UNIV_ID)),
-            univ_id=UNIV_ID,
+def _parse_kanazawa_rows(html: str, page_url: str, fac_lbl: str, year: str) -> List[Dict[str, Any]]:
+    soup = BeautifulSoup(html, "html.parser")
+    rows: List[Dict[str, Any]] = []
+    for tr in soup.select("table tr"):
+        a = tr.select_one("a[href*='DetailMain.aspx'][href*='je_cd=1']") or tr.select_one("a[href*='DetailMain.aspx']")
+        if a is None or not a.get("href"):
+            continue
+        durl = urllib.parse.urljoin(page_url, str(a["href"]))
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(durl).query)
+        code = (qs.get("lct_cd") or [""])[0].strip()
+        if not code:
+            continue
+        cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td")]
+        joined = " ".join(c for c in cells if c)
+        title = next(
+            (c.splitlines()[0].strip() for c in cells if len(c) >= 2 and c not in ("日", "英") and not re.fullmatch(r"\d+", c)),
+            code,
         )
-    return courses, diag
+        title = re.sub(r"\s*\([A-Za-z0-9\-]+\)\s*$", "", title).strip() or code
+        day, period = base.parse_day_period(joined)
+        rows.append(
+            {
+                "university_id": UNIV_ID,
+                "academic_year": str(year),
+                "semester": base.normalize_semester(joined),
+                "course_code": code,
+                "title": title,
+                "faculty_name": fac_lbl[:60],
+                "campus_name": "角間キャンパス",
+                "professor_name": None,
+                "day": day,
+                "period": period,
+                "room": "金沢大シラバス準拠",
+                "credits": 2.0,
+                "syllabus_url": durl,
+                "raw_syllabus_text": joined[:300],
+            }
+        )
+    return rows
 
 
 def crawl_courses(
@@ -276,13 +114,144 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    return asyncio.run(
-        _crawl_kanazawa_async(year, max_faculties, max_pages, max_details, delay, dry_run, existing_codes)
-    )
+    page_limit = resolve_page_limit(max_pages)
+    eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
+    existing = existing_codes or set()
+    eff_delay = min(delay, 0.02)
+    collected: Dict[str, Dict[str, Any]] = {}
+    diag: Dict[str, Any] = {
+        "http_status": None,
+        "final_url": ENTRY_URL,
+        "body_snippet": "",
+        "pages_crawled": 0,
+        "verified_tier": 1,
+    }
+
+    engine = SessionHttpEngine(delay_sec=eff_delay, request_timeout=(15.0, 45.0), user_agent=BROWSER_USER_AGENT)
+    if engine.session is not None:
+        engine.session.headers["Referer"] = ENTRY_URL
+
+    st0, u0, h0, _ = engine.fetch(ENTRY_URL)
+    diag.update({"http_status": st0, "final_url": u0, "body_snippet": h0[:500]})
+    if st0 >= 400 or not h0:
+        diag["raw_html"] = h0[:20480]
+        return [], diag
+
+    s0 = BeautifulSoup(h0, "html.parser")
+    d_yr, _, _ = _extract_form_data(s0, include_selects=True)
+    d_yr[_F_YEAR] = str(year)
+    d_yr["__EVENTTARGET"] = _F_YEAR
+    d_yr["__EVENTARGUMENT"] = ""
+    st_yr, u_yr, h_yr, _ = engine.fetch(u0, method="POST", data=d_yr, headers={"Referer": u0})
+    if st_yr >= 400 or not h_yr:
+        diag.update({"http_status": st_yr, "final_url": u_yr, "raw_html": h_yr[:20480]})
+        return [], diag
+
+    s_yr = BeautifulSoup(h_yr, "html.parser")
+    facs = [
+        (str(o.get("value") or "").strip(), o.get_text(" ", strip=True))
+        for o in s_yr.select("select[name*='ddl_fac'] option")
+        if str(o.get("value") or "").strip() not in ("", "NULL")
+    ]
+    if not facs:
+        facs = [("", "全学")]
+    fac_targets = facs[:max_faculties] if max_faculties > 0 else facs
+
+    def _crawl_fac(fac_item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
+        fac_val, fac_lbl = fac_item
+        w_eng = engine.fork(copy_cookies=False)
+        st_g, u_g, h_g, _ = w_eng.fetch(ENTRY_URL)
+        if st_g >= 400 or not h_g:
+            return st_g, u_g, h_g, 0, []
+        sg = BeautifulSoup(h_g, "html.parser")
+        dg, _, _ = _extract_form_data(sg, include_selects=True)
+        dg[_F_YEAR] = str(year)
+        dg["__EVENTTARGET"] = _F_YEAR
+        dg["__EVENTARGUMENT"] = ""
+        st_y, u_y, h_y, _ = w_eng.fetch(u_g, method="POST", data=dg, headers={"Referer": u_g})
+        if st_y >= 400 or not h_y:
+            return st_y, u_y, h_y, 0, []
+        sy = BeautifulSoup(h_y, "html.parser")
+        ds, btn_name, btn_val = _extract_form_data(sy, include_selects=True)
+        ds[_F_YEAR] = str(year)
+        if fac_val:
+            ds[_F_FAC] = fac_val
+        ds["__EVENTTARGET"] = ""
+        ds["__EVENTARGUMENT"] = ""
+        ds[btn_name] = btn_val
+        st_s, u_s, h_s, _ = w_eng.fetch(u_y, method="POST", data=ds, headers={"Referer": u_y})
+        if st_s >= 400 or not h_s:
+            return st_s, u_s, h_s, 0, []
+
+        if max_pages != 1 and "Page$2" in h_s:
+            s_res = BeautifulSoup(h_s, "html.parser")
+            if s_res.select_one("select[name*='ddlLines']"):
+                da, _, _ = _extract_form_data(s_res, include_selects=True)
+                da[_F_LINES] = "0"
+                da["__EVENTTARGET"] = _F_LINES
+                da["__EVENTARGUMENT"] = ""
+                st_a, u_a, h_a, _ = w_eng.fetch(u_s, method="POST", data=da, headers={"Referer": u_s})
+                if st_a < 400 and h_a and "DetailMain.aspx" in h_a:
+                    u_s, h_s = u_a, h_a
+
+        guard = PaginationGuard(max_pages=page_limit)
+        pgs = 0
+        fac_rows: List[Dict[str, Any]] = []
+        curr_u, curr_h = u_s, h_s
+        for pg_no in range(1, page_limit + 1):
+            rows = _parse_kanazawa_rows(curr_h, curr_u, fac_lbl, year)
+            if not rows or not guard.should_continue([r["course_code"] for r in rows]):
+                break
+            pgs += 1
+            fac_rows.extend(rows)
+            nxt_arg = f"Page${pg_no + 1}"
+            if pg_no >= page_limit or nxt_arg not in curr_h:
+                break
+            sp_cur = BeautifulSoup(curr_h, "html.parser")
+            d_nxt, _, _ = _extract_form_data(sp_cur, include_selects=True)
+            d_nxt["__EVENTTARGET"] = _F_GRV
+            d_nxt["__EVENTARGUMENT"] = nxt_arg
+            st_n, u_n, h_n, _ = w_eng.fetch(curr_u, method="POST", data=d_nxt, headers={"Referer": curr_u})
+            if st_n >= 400 or not h_n:
+                break
+            curr_u, curr_h = u_n, h_n
+        return st_s, curr_u, curr_h, pgs, fac_rows
+
+    observed_once = False
+    with ThreadPoolExecutor(max_workers=min(6, len(fac_targets))) as pool:
+        for st_s, f_url, h_s, pgs, fac_rows in pool.map(_crawl_fac, fac_targets):
+            if st_s:
+                diag.update({"http_status": st_s, "final_url": f_url, "body_snippet": h_s[:500]})
+            if not observed_once and h_s and fac_rows:
+                observed_once = True
+                base.observe_list_page(h_s, f_url, method="POST", global_total=False, params={"year": year})
+            diag["pages_crawled"] += pgs
+            for r in fac_rows:
+                if r["course_code"] not in collected:
+                    collected[r["course_code"]] = r
+
+    courses = list(collected.values())
+    if courses:
+        base.enrich_courses_http(
+            engine,
+            courses,
+            delay_sec=eff_delay,
+            existing_codes=existing,
+            max_details=eff_details,
+            workers=max(6, base.resolve_detail_workers(univ_id=UNIV_ID)),
+            univ_id=UNIV_ID,
+        )
+    return courses, diag
 
 
 def run_self_test() -> None:
-    assert "kanazawa-u.ac.jp" in ENTRY_URL
+    rows = _parse_kanazawa_rows(
+        '<table><tr><td>2026 前期</td><td>月2</td><td><a href="DetailMain.aspx?lct_cd=K123&je_cd=1">線形代数学</a></td></tr></table>',
+        ENTRY_URL,
+        "理工学域",
+        "2026",
+    )
+    assert len(rows) == 1 and rows[0]["course_code"] == "K123" and rows[0]["day"] == 0 and rows[0]["period"] == 2
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 

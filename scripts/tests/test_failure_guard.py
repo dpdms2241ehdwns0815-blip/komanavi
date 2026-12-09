@@ -1013,6 +1013,62 @@ class TestFailureGuard(unittest.TestCase):
         save_r2_university_index("tsukuba", "2026", kdb_index, r2_client=r2)
         self.assertEqual(tsukuba_snapshot_count("2026", client=r2), 13491)
 
+    def test_diag_geo_preservation_override_min_and_incremental_backfill(self) -> None:
+        from crawlers import _base_sync as base
+        from crawlers import meiji_sync
+
+        # 1) Empty crawl with explicit diag failure_category=FAIL_GEO_OR_WAF_BLOCKED must NOT be overwritten by UNDER_CRAWL_THRESHOLD
+        def geo_blocked_crawl(**_):
+            return [], {
+                "http_status": 403,
+                "final_url": "https://duet.doshisha.ac.jp/kokai/html/fi/fi020/FI02001G.html",
+                "body_snippet": "403 Forbidden",
+                "failure_category": FAIL_GEO_OR_WAF_BLOCKED,
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as td,
+            patch.object(base, "load_env"),
+            patch.object(base, "normalize_and_tag_courses", side_effect=lambda _, __, rows: rows),
+            patch("lib.failure_guard.DEFAULT_FAILED_DOM_DIR", td),
+            patch("lib.crawler_engines.register_retry_queue"),
+            patch.object(base, "clear_retry_queue_entry"),
+            patch.object(base, "log_crawl_health"),
+            redirect_stdout(io.StringIO()),
+        ):
+            summary = base.run_crawler_pipeline(
+                univ_id="doshisha", engine_name="doshisha_web", grade="B", year="2026", mode="full",
+                skip_existing=False, max_faculties=0, max_pages=0, max_details=0,
+                delay=0, dry_run=False, crawl_fn=geo_blocked_crawl,
+            )
+        self.assertEqual(summary["status"], "failed")
+        self.assertEqual(summary["failure_guard"]["category"], FAIL_GEO_OR_WAF_BLOCKED)
+
+        # 2) override_min_courses raises minimum above stale high_water_count
+        oracle = CompletenessOracle({"osaka": {"override_min_courses": 8500, "years": {"2026": {"high_water_count": 846}}}})
+        under = oracle.evaluate("osaka", "2026", "B", discovered=846, crawled=846, detail_completed=846)
+        self.assertEqual(under.min_expected_courses, 8500)
+        self.assertIn(UNDER_CRAWL_THRESHOLD, under.failure_categories)
+
+        # 3) incremental_backfill=True avoids false >60m SLOW_CRAWL_BOTTLENECK extrapolation for small backfills <=1.5s/item
+        backfill = oracle.evaluate(
+            "rikkyo", "2026", "A",
+            discovered=12959, crawled=12959, detail_completed=12959,
+            fetched_details=60, detail_elapsed_sec=18.0, incremental_backfill=True,
+        )
+        self.assertEqual(backfill.per_detail_sec, 0.3)
+        self.assertEqual(backfill.estimated_full_min, 0.3)
+        self.assertNotIn(SLOW_CRAWL_BOTTLENECK, backfill.failure_categories)
+
+        # 4) Meiji Quill Delta extractor pulls inline setJsonData text
+        quill_payload = json.dumps({"ops": [{"insert": "アメリカ法の基本構造と判例法理を学ぶ。\\n"}]})
+        html = (
+            '<div class="block-title-txt">授業の概要・到達目標</div>'
+            f'<div class="lang-ja input-area-ja"><script> _QuillUtil.x.setJsonData({json.dumps(quill_payload)}); </script></div>'
+        )
+        extracted = meiji_sync.extract_meiji_detail_text(html)
+        self.assertIn("アメリカ法の基本構造と判例法理", extracted)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

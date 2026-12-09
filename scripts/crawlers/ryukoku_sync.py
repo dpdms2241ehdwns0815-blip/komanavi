@@ -232,7 +232,7 @@ def crawl_courses(
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
     page_limit = resolve_page_limit(max_pages)
-    eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
+    eff_details = max_details or (12 if dry_run else 0)
     existing = existing_codes or set()
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
@@ -257,6 +257,10 @@ def crawl_courses(
 
             fac_sel = "select[name='Syld110Data.SYLD110Form.taishoGakubu_Serch']:visible"
             page.locator(fac_sel).first.wait_for(timeout=25000)
+            page.wait_for_function(
+                "() => document.querySelectorAll(\"select[name='Syld110Data.SYLD110Form.taishoGakubu_Serch'] option\").length > 2",
+                timeout=25000,
+            )
             diag["final_url"] = page.url
             facs = [
                 (o.get_attribute("value") or "", o.inner_text().strip())
@@ -361,7 +365,7 @@ def crawl_courses(
                 if reload_entry:
                     page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=35000)
                     page.wait_for_function(
-                        "() => document.querySelectorAll(\"select[name='kaikoGakubu_Serch'] option\").length > 2",
+                        "() => document.querySelectorAll(\"select[name='Syld110Data.SYLD110Form.taishoGakubu_Serch'] option\").length > 2",
                         timeout=25000,
                     )
                 page.select_option("select[name='nendoKey_Serch']", str(year))
@@ -400,8 +404,9 @@ def crawl_courses(
                     new_batch: List[Dict[str, Any]] = []
                     for r in rows:
                         code = r["course_code"]
-                        if code not in collected:
-                            collected[code] = r
+                        if code in collected:
+                            continue
+                        collected[code] = r
                         if code not in existing and r.get("_kanri_no"):
                             new_batch.append(collected[code])
                     if eff_details > 0:
@@ -411,7 +416,7 @@ def crawl_courses(
                         _enrich_json_batch(new_batch)
 
                     per_page = max(1, int(cur_form.get("pagerPerPage") or 500))
-                    if pg >= page_limit or pg * per_page >= pager_total or (eff_details > 0 and details_done >= eff_details):
+                    if pg >= page_limit or pg * per_page >= pager_total:
                         break
 
                     # Wait for next page link and read its SYLD110InitService/execute JSON cleanly
@@ -427,27 +432,158 @@ def crawl_courses(
                         break
                 return pager_total
 
-            for f_idx, (fac_val, fac_lbl) in enumerate(fac_targets):
-                total_found: Optional[int] = None
-                fac_before = len(collected)
-                for attempt in range(2):
+            def _crawl_unfiltered_json() -> bool:
+                """Fetch all courses via unfiltered SYLD110InitService/execute JSON paging (18,690+ rows / 12.5k+ unique)."""
+                nonlocal details_done
+                if (max_faculties > 0 and not dry_run) or not fac_targets:
+                    return False
+                captured_reqs: List[str] = []
+
+                def _on_req(req: Any) -> None:
+                    if "SYLD110InitService/execute" in (req.url or "") and req.method == "POST" and req.post_data:
+                        captured_reqs.append(req.post_data)
+
+                page.on("request", _on_req)
+                try:
+                    seed_val = fac_targets[0][0]
+                    page.select_option("select[name='nendoKey_Serch']", str(year))
+                    page.locator(fac_sel).first.select_option(value=seed_val)
+                    _maximize_show_num()
+                    with page.expect_response(_is_catalog_response, timeout=30000):
+                        page.locator("input.bSearch:visible").first.click()
+                    next_link = page.locator("a:visible").filter(has_text="2").first
+                    if next_link.count() == 0:
+                        return False
+                    with page.expect_response(_is_catalog_response, timeout=30000):
+                        next_link.click()
+                    if len(captured_reqs) < 2:
+                        return False
+                    p1_tpl = json.loads(captured_reqs[-2])
+                    p2_tpl = json.loads(captured_reqs[-1])
+                except Exception:
+                    return False
+                finally:
                     try:
-                        # Reuse loaded Angular SPA on first attempt; reload only on retry after timeout
-                        total_found = _run_search(fac_val, fac_lbl, day_cb=None, reload_entry=(attempt > 0))
+                        page.remove_listener("request", _on_req)
+                    except Exception:
+                        pass
+
+                p1_tpl["SYLD110Form"]["taishoGakubu_Serch"] = ""
+                p1_tpl["SYLD110Form"]["taishoGakubuMokuji_Search"] = ""
+                p1_tpl["SYLD110Form"]["pagerPerPage"] = 500
+                try:
+                    j0 = page.evaluate(
+                        """async (pl) => {
+                            const r = await fetch("/server/acrsw/SYLD110InitService/execute", {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json", "Accept": "application/json"},
+                                body: JSON.stringify(pl)
+                            });
+                            return await r.json();
+                        }""",
+                        p1_tpl,
+                    )
+                except Exception:
+                    return False
+
+                form0 = (j0 or {}).get("SYLD110Form") or {}
+                pager_total = int(form0.get("pagerTotal") or 0)
+                first_keys = form0.get("SYLD110KeyListObj") or []
+                if pager_total <= 0 or not first_keys:
+                    return False
+
+                diag["http_status"] = 200
+                diag["final_url"] = page.url
+                base.observe_list_page(
+                    f"<p>全{pager_total}件</p>",
+                    page.url,
+                    method="POST",
+                    params={"faculty": "ALL", "nendo": str(year)},
+                    global_total=False,
+                )
+                per_page = max(1, int(form0.get("pagerPerPage") or 500))
+                total_pages = min(page_limit, max(1, (pager_total + per_page - 1) // per_page))
+                guard = PaginationGuard(max_pages=page_limit)
+
+                def _ingest_page(key_objs: List[Dict[str, Any]]) -> bool:
+                    rows, codes = _parse_key_list_items(key_objs, year, "", "全学")
+                    if not guard.should_continue(codes):
+                        return False
+                    diag["pages_crawled"] += 1
+                    new_batch: List[Dict[str, Any]] = []
+                    for r in rows:
+                        code = r["course_code"]
+                        if code in collected:
+                            continue
+                        collected[code] = r
+                        if code not in existing and r.get("_kanri_no"):
+                            new_batch.append(collected[code])
+                    if eff_details > 0:
+                        rem = max(0, eff_details - details_done)
+                        new_batch = new_batch[:rem]
+                    if new_batch and (eff_details == 0 or details_done < eff_details):
+                        _enrich_json_batch(new_batch)
+                    return True
+
+                if not _ingest_page(first_keys):
+                    return True
+
+                for pg_no in range(2, total_pages + 1):
+                    pln = json.loads(json.dumps(p2_tpl))
+                    pln["SYLD110Form"]["taishoGakubu_Serch"] = ""
+                    pln["SYLD110Form"]["taishoGakubuMokuji_Search"] = ""
+                    pln["SYLD110Form"]["taishoGakubu_Serch_before"] = ""
+                    pln["SYLD110Form"]["taishoGakubuMokuji_Search_before"] = ""
+                    pln["SYLD110Form"]["param_RandomKey"] = form0.get("param_RandomKey")
+                    pln["SYLD110Form"]["selectPageNo"] = pg_no
+                    pln["SYLD110Form"]["pagerPageNo"] = pg_no - 1
+                    pln["SYLD110Form"]["pagerPerPage"] = per_page
+                    pln["SYLD110Form"]["pagerTotal"] = pager_total
+                    try:
+                        jn = page.evaluate(
+                            """async (pl) => {
+                                const r = await fetch("/server/acrsw/SYLD110InitService/execute", {
+                                    method: "POST",
+                                    headers: {"Content-Type": "application/json", "Accept": "application/json"},
+                                    body: JSON.stringify(pl)
+                                });
+                                return await r.json();
+                            }""",
+                            pln,
+                        )
+                    except (CircuitBreakerTripped, CrawlTimeoutError):
+                        raise
+                    except Exception:
                         break
-                    except PlaywrightTimeoutError:
-                        if attempt == 1:
-                            print(f"  [RYUKOKU-WARN] faculty={fac_lbl} timed out after 2 attempts", flush=True)
-                # Fallback to weekday split only when whole-faculty pagination stops short of reported total
-                if not max_pages and total_found and (len(collected) - fac_before) < total_found:
-                    for day_cb in WEEKDAY_CHECKBOXES:
+                    k_list = ((jn or {}).get("SYLD110Form") or {}).get("SYLD110KeyListObj") or []
+                    if not k_list or not _ingest_page(k_list):
+                        break
+                return len(collected) > 0
+
+            if not _crawl_unfiltered_json():
+                for f_idx, (fac_val, fac_lbl) in enumerate(fac_targets):
+                    total_found: Optional[int] = None
+                    fac_before = len(collected)
+                    for attempt in range(2):
                         try:
-                            _run_search(fac_val, fac_lbl, day_cb=day_cb, reload_entry=False)
+                            # Reload entry form when switching faculties after Angular leaves the search view
+                            need_reload = (attempt > 0) or (f_idx > 0 and page.locator(f"{fac_sel} option[value='{fac_val}']").count() == 0)
+                            total_found = _run_search(fac_val, fac_lbl, day_cb=None, reload_entry=need_reload)
+                            break
                         except PlaywrightTimeoutError:
+                            if attempt == 1:
+                                print(f"  [RYUKOKU-WARN] faculty={fac_lbl} timed out after 2 attempts", flush=True)
+                    # Fallback to weekday split only when whole-faculty pagination stops short of reported total
+                    if not max_pages and total_found and (len(collected) - fac_before) < total_found:
+                        for day_cb in WEEKDAY_CHECKBOXES:
                             try:
-                                _run_search(fac_val, fac_lbl, day_cb=day_cb, reload_entry=True)
+                                need_day_reload = page.locator(f"{fac_sel} option[value='{fac_val}']").count() == 0
+                                _run_search(fac_val, fac_lbl, day_cb=day_cb, reload_entry=need_day_reload)
                             except PlaywrightTimeoutError:
-                                continue
+                                try:
+                                    _run_search(fac_val, fac_lbl, day_cb=day_cb, reload_entry=True)
+                                except PlaywrightTimeoutError:
+                                    continue
 
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
     finally:

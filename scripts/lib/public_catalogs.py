@@ -495,8 +495,6 @@ def _sit_options(document, selector, year, faculty):
         classes = option.get("class") or []
         if not value or option.has_attr("disabled"):
             continue
-        if selector == "select#division" and faculty not in classes:
-            continue
         supported = all(
             (int(year) > int(boundary) if compare == "gt" else int(year) <= int(boundary))
             for compare, boundary in re.findall(r"\b(gt|le)(\d{4})\b", " ".join(classes))
