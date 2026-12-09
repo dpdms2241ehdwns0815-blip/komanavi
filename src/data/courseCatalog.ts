@@ -1,3 +1,4 @@
+import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { getSupportedUniversity } from '@/data/universities';
 import { normalizeCourseSearchText } from '@/lib/textNormalize';
@@ -24,46 +25,48 @@ export interface CourseCatalogItem extends SyllabusCourseEntry {
   userReviews: CourseUserReview[];
 }
 
-export const INITIAL_COURSE_CATALOG: CourseCatalogItem[] = RITSUMEI_SYLLABUS.map((item, idx) => ({
-  ...item,
-  universityName: '立命館大学',
-  category:
-    item.courseCode.startsWith('LAW')
-      ? '専門必修'
-      : item.courseCode.startsWith('ENG')
-        ? '外国語'
-        : item.courseCode.startsWith('GEN')
-          ? '教養'
-          : '専門選択',
-  overallRating: [4.6, 4.1, 4.8, 4.5, 4.2, 3.9, 4.7, 4.6][idx % 8],
-  easinessRating: [4.8, 3.3, 4.9, 4.4, 4.0, 3.1, 4.2, 4.7][idx % 8],
-  fulfillmentRating: [4.4, 4.5, 4.6, 4.7, 4.3, 4.4, 4.8, 4.2][idx % 8],
-  workloadRating: [4.1, 3.8, 4.7, 3.6, 4.2, 3.2, 4.0, 4.6][idx % 8],
-  attendancePolicy: item.tags.includes('#出席重視') ? '出席重視 · リアクション提出' : '試験・課題中心',
-  aiStudyTips: [
-    `${item.evalBreakdown} — 公開シラバスの評価比率に沿った重点対策が有効です。`,
-    `${item.examInfo} — 配布資料の章末キーワードと論点の整理を中心に復習推奨。`,
-    item.tags.includes('#六法持込可')
-      ? '条文索引・インデックス貼付ルールや書き込み可否を事前に確認しておくと安心。'
-      : '過去問PDFの転載は行わず、構造化された出題傾向・評価ポイントのみを要約しています。',
-  ],
-  lastAiSyncedAt: '2026/11/29 定期AI更新済',
-  copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 試験問題PDF等の著作物転載なし',
-  userReviews: [
-    {
-      id: `cr_${item.courseCode}_1`,
-      authorLabel: '匿名 · Lv.8 3回生',
-      overall: [5, 4, 5, 5, 4, 4, 5, 5][idx % 8],
-      easiness: [5, 3, 5, 4, 4, 3, 4, 5][idx % 8],
-      fulfillment: [4, 5, 5, 5, 4, 4, 5, 4][idx % 8],
-      workload: [4, 4, 5, 4, 4, 3, 4, 5][idx % 8],
-      attendance: item.tags.includes('#出席重視') ? '毎回提出' : '任意/自由',
-      examFormat: item.examInfo,
-      comment: item.sampleReview,
-      createdAt: '2026/11',
-    },
-  ],
-}));
+export const INITIAL_COURSE_CATALOG: CourseCatalogItem[] = applyReleaseCatalogPolicy(
+  RITSUMEI_SYLLABUS.map((item, idx) => ({
+    ...item,
+    universityName: '立命館大学',
+    category:
+      item.courseCode.startsWith('LAW')
+        ? '専門必修'
+        : item.courseCode.startsWith('ENG')
+          ? '外国語'
+          : item.courseCode.startsWith('GEN')
+            ? '教養'
+            : '専門選択',
+    overallRating: [4.6, 4.1, 4.8, 4.5, 4.2, 3.9, 4.7, 4.6][idx % 8],
+    easinessRating: [4.8, 3.3, 4.9, 4.4, 4.0, 3.1, 4.2, 4.7][idx % 8],
+    fulfillmentRating: [4.4, 4.5, 4.6, 4.7, 4.3, 4.4, 4.8, 4.2][idx % 8],
+    workloadRating: [4.1, 3.8, 4.7, 3.6, 4.2, 3.2, 4.0, 4.6][idx % 8],
+    attendancePolicy: item.tags.includes('#出席重視') ? '出席重視 · リアクション提出' : '試験・課題中心',
+    aiStudyTips: [
+      `${item.evalBreakdown} — 公開シラバスの評価比率に沿った重点対策が有効です。`,
+      `${item.examInfo} — 配布資料の章末キーワードと論点の整理を中心に復習推奨。`,
+      item.tags.includes('#六法持込可')
+        ? '条文索引・インデックス貼付ルールや書き込み可否を事前に確認しておくと安心。'
+        : '過去問PDFの転載は行わず、構造化された出題傾向・評価ポイントのみを要約しています。',
+    ],
+    lastAiSyncedAt: '2026/11/29 定期AI更新済',
+    copyrightSafeNotice: '公開シラバス＋AI構造化要約＋在学生レビュー · 試験問題PDF等の著作物転載なし',
+    userReviews: [
+      {
+        id: `cr_${item.courseCode}_1`,
+        authorLabel: '匿名 · Lv.8 3回生',
+        overall: [5, 4, 5, 5, 4, 4, 5, 5][idx % 8],
+        easiness: [5, 3, 5, 4, 4, 3, 4, 5][idx % 8],
+        fulfillment: [4, 5, 5, 5, 4, 4, 5, 4][idx % 8],
+        workload: [4, 4, 5, 4, 4, 3, 4, 5][idx % 8],
+        attendance: item.tags.includes('#出席重視') ? '毎回提出' : '任意/自由',
+        examFormat: item.examInfo,
+        comment: item.sampleReview,
+        createdAt: '2026/11',
+      },
+    ],
+  }))
+);
 
 export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
   {
@@ -390,11 +393,25 @@ export const NATIONAL_SAMPLE_COURSES: CourseCatalogItem[] = [
   },
 ];
 
-export const ALL_INITIAL_COURSE_CATALOG: CourseCatalogItem[] = [
+function applyReleaseCatalogPolicy(items: CourseCatalogItem[]): CourseCatalogItem[] {
+  if (IS_DEMO_SEED_ENABLED) return items;
+  return items.map((item) => ({
+    ...item,
+    sampleReview: '',
+    overallRating: 0,
+    easinessRating: 0,
+    fulfillmentRating: 0,
+    workloadRating: 0,
+    lastAiSyncedAt: '未生成 · 初回クリックでAI生成',
+    userReviews: [],
+  }));
+}
+
+export const ALL_INITIAL_COURSE_CATALOG: CourseCatalogItem[] = applyReleaseCatalogPolicy([
   ...TIMETABLE_CORE_CATALOG,
   ...INITIAL_COURSE_CATALOG,
   ...NATIONAL_SAMPLE_COURSES,
-];
+]);
 
 export function findCatalogEntryForCourse(
   catalog: CourseCatalogItem[],

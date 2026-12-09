@@ -1,0 +1,464 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { AppIcon } from '@/components/AppIcon';
+import { ModalPortal } from '@/components/ModalPortal';
+import { parseExternalMediaEmbed } from '@/lib/boardMedia';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import type { BoardPostImage } from '@/types/komanavi';
+
+function ShimmerBoardImg({
+  src,
+  alt,
+  width,
+  height,
+}: {
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+}) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [src]);
+
+  return (
+    <>
+      {!loaded && (
+        <span aria-hidden="true" className="kn-skeleton-block absolute inset-0 pointer-events-none" />
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        width={width}
+        height={height}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+        className={`relative z-10 w-full h-full object-cover transition-opacity duration-200 ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+    </>
+  );
+}
+
+/**
+ * Compact feed-list thumbnail strip:
+ * - Strictly loads 320px `thumbUrl` only (`loading="lazy" decoding="async"`)
+ * - Uses fixed aspect ratio container + `width`/`height` attributes to prevent CLS
+ * - Shows `+N` badge on multi-image posts
+ */
+export function BoardFeedMediaStrip({
+  images,
+  onSelectIndex,
+}: {
+  images?: BoardPostImage[];
+  onSelectIndex?: (index: number) => void;
+}) {
+  if (!images || images.length === 0) return null;
+
+  if (images.length === 1) {
+    const img = images[0];
+    return (
+      <div className="mt-2">
+        <button
+          type="button"
+          onClick={(e) => {
+            if (!onSelectIndex) return;
+            e.stopPropagation();
+            onSelectIndex(0);
+          }}
+          className="relative block w-full max-w-full aspect-[16/10] rounded-xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] smooth-tap"
+        >
+          <ShimmerBoardImg
+            src={img.url || img.thumbUrl}
+            alt="添付画像"
+            width={img.width || 960}
+            height={img.height || 600}
+          />
+          {img.mode === 'hd' && (
+            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-bold tracking-wide">
+              HD
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  }
+
+  const visible = images.slice(0, 3);
+  const extraCount = images.length - visible.length;
+
+  return (
+    <div className="mt-2 grid grid-cols-3 gap-1.5 max-w-full">
+      {visible.map((img, idx) => {
+        const showMoreBadge = idx === visible.length - 1 && extraCount > 0;
+        const showTotalBadge = idx === visible.length - 1 && extraCount === 0 && images.length > 1;
+        return (
+          <button
+            key={`${img.assetId ?? img.thumbUrl}-${idx}`}
+            type="button"
+            onClick={(e) => {
+              if (!onSelectIndex) return;
+              e.stopPropagation();
+              onSelectIndex(idx);
+            }}
+            className="relative aspect-square rounded-xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] smooth-tap"
+          >
+            <ShimmerBoardImg
+              src={img.thumbUrl || img.url}
+              alt={`添付画像 ${idx + 1}`}
+              width={640}
+              height={640}
+            />
+            {showMoreBadge && (
+              <span className="absolute inset-0 bg-black/50 text-white font-num text-[14px] font-bold flex items-center justify-center">
+                +{extraCount}
+              </span>
+            )}
+            {showTotalBadge && (
+              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/65 text-white font-num text-[10px] font-bold">
+                {images.length}枚
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Post detail image gallery: displays crisp images with aspect-ratio lock
+ * and opens full-resolution WebP in `BoardImageLightboxModal` on tap.
+ */
+export function BoardDetailImageGallery({
+  images,
+  onOpenLightbox,
+}: {
+  images?: BoardPostImage[];
+  onOpenLightbox: (index: number) => void;
+}) {
+  if (!images || images.length === 0) return null;
+
+  if (images.length === 1) {
+    const img = images[0];
+    return (
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={() => onOpenLightbox(0)}
+          className="relative block w-full rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] smooth-tap"
+          style={{ aspectRatio: `${Math.max(1, img.width)} / ${Math.max(1, img.height)}`, maxHeight: '360px' }}
+        >
+          <ShimmerBoardImg
+            src={img.url || img.thumbUrl}
+            alt="添付画像"
+            width={img.width || 1200}
+            height={img.height || 900}
+          />
+          {img.mode === 'hd' && (
+            <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10.5px] font-bold">
+              HD
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pt-2 grid grid-cols-2 gap-2">
+      {images.map((img, idx) => (
+        <button
+          key={`${img.assetId ?? img.url}-${idx}`}
+          type="button"
+          onClick={() => onOpenLightbox(idx)}
+          className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] smooth-tap"
+        >
+          <ShimmerBoardImg
+            src={img.url || img.thumbUrl}
+            alt={`添付画像 ${idx + 1}`}
+            width={img.width || 800}
+            height={img.height || 600}
+          />
+          {img.mode === 'hd' && (
+            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold">
+              HD
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * External media embed card ($0 server cost):
+ * - YouTube (standard / Shorts / youtu.be): Facade thumbnail + play button; mounts iframe ONLY on tap
+ * - X / Twitter / Instagram / generic https:// link: minimal domain + icon preview card
+ */
+export function BoardExternalEmbedCard({
+  url,
+  compact = false,
+}: {
+  url?: string | null;
+  compact?: boolean;
+}) {
+  const [iframeActive, setIframeActive] = useState(false);
+  const parsed = parseExternalMediaEmbed(url);
+  if (!parsed) return null;
+
+  if (parsed.provider === 'youtube' && parsed.thumbnailUrl && parsed.embedIframeUrl) {
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`mt-2 rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] ${
+          compact ? 'max-w-full' : 'w-full'
+        }`}
+      >
+        <div className="relative w-full aspect-video bg-[#0F172A]">
+          {iframeActive && !compact ? (
+            <iframe
+              src={parsed.embedIframeUrl}
+              title="YouTube 動画プレーヤー"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="absolute inset-0 w-full h-full border-0"
+            />
+          ) : (
+            <button
+              type="button"
+              aria-label="YouTube動画を再生"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (compact) {
+                  window.open(parsed.url, '_blank', 'noopener,noreferrer');
+                } else {
+                  setIframeActive(true);
+                }
+              }}
+              className="relative block w-full h-full group"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={parsed.thumbnailUrl}
+                alt="YouTube動画サムネイル"
+                width={480}
+                height={360}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
+              />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/20">
+                <span className="w-12 h-12 rounded-full bg-black/75 text-white flex items-center justify-center shadow-[var(--kn-shadow-sm)] group-hover:scale-105 transition-transform">
+                  <AppIcon name="play" className="w-5 h-5 translate-x-0.5" />
+                </span>
+              </span>
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10.5px] font-bold">
+                {parsed.label}
+              </span>
+            </button>
+          )}
+        </div>
+        <a
+          href={parsed.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="px-3 py-2 flex items-center justify-between gap-2 text-[11.5px] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors"
+        >
+          <span className="truncate font-medium text-[var(--kn-text-primary)]">
+            {parsed.host}
+            {parsed.displayPath}
+          </span>
+          <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
+        </a>
+      </div>
+    );
+  }
+
+  const badgeLabel =
+    parsed.provider === 'x'
+      ? 'X'
+      : parsed.provider === 'instagram'
+        ? 'IG'
+        : 'LINK';
+
+  return (
+    <a
+      href={parsed.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      className="mt-2 px-3 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5 transition-colors smooth-tap"
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span className="w-8 h-8 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] flex items-center justify-center shrink-0">
+          {parsed.provider === 'link' ? <AppIcon name="link" className="w-4 h-4" /> : badgeLabel}
+        </span>
+        <div className="min-w-0">
+          <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)] truncate">
+            {parsed.label}
+          </div>
+          <div className="text-[12px] font-medium text-[var(--kn-text-primary)] truncate">
+            {parsed.host}
+            {parsed.displayPath}
+          </div>
+        </div>
+      </div>
+      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+    </a>
+  );
+}
+
+/**
+ * Fullscreen Lightbox modal for inspecting full-resolution board images.
+ * Supports left/right navigation buttons, horizontal touch swipe, and backdrop/button close.
+ */
+export function BoardImageLightboxModal({
+  images,
+  index,
+  onChangeIndex,
+  onClose,
+}: {
+  images: BoardPostImage[];
+  index: number;
+  onChangeIndex: (nextIndex: number) => void;
+  onClose: () => void;
+}) {
+  useOverlayLock(images.length > 0, onClose);
+  const swipeStartXRef = useRef<number | null>(null);
+
+  if (images.length === 0) return null;
+  const safeIdx = Math.max(0, Math.min(images.length - 1, index));
+  const current = images[safeIdx];
+
+  return (
+    <ModalPortal>
+      <div
+        onClick={onClose}
+        onTouchStart={(e) => {
+          swipeStartXRef.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const startX = swipeStartXRef.current;
+          swipeStartXRef.current = null;
+          if (startX === null) return;
+          const endX = e.changedTouches[0]?.clientX ?? startX;
+          const dx = endX - startX;
+          if (dx <= -48 && safeIdx < images.length - 1) {
+            onChangeIndex(safeIdx + 1);
+          } else if (dx >= 48 && safeIdx > 0) {
+            onChangeIndex(safeIdx - 1);
+          }
+        }}
+        className="absolute inset-0 z-[75] bg-black text-white flex flex-col justify-between anim-fade"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between gap-2 shrink-0"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-num text-[12px] font-semibold text-white/85">
+              {safeIdx + 1} / {images.length}
+            </span>
+            {current.mode === 'hd' && (
+              <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-white text-[10.5px] font-bold">
+                HD
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="閉じる"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
+          >
+            <AppIcon name="close" className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="relative flex-1 min-h-0 w-full flex items-center justify-center px-2 select-none">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={current.url}
+            alt={`拡大画像 ${safeIdx + 1}`}
+            width={current.width || 1200}
+            height={current.height || 900}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-full object-contain rounded-lg"
+          />
+
+          {images.length > 1 && safeIdx > 0 && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 p-1"
+            >
+              <button
+                type="button"
+                aria-label="前の画像"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChangeIndex(safeIdx - 1);
+                }}
+                className="w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center smooth-tap"
+              >
+                <AppIcon name="chevronLeft" className="w-5 h-5 pointer-events-none" />
+              </button>
+            </div>
+          )}
+          {images.length > 1 && safeIdx < images.length - 1 && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 p-1"
+            >
+              <button
+                type="button"
+                aria-label="次の画像"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChangeIndex(safeIdx + 1);
+                }}
+                className="w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center smooth-tap"
+              >
+                <AppIcon name="chevronRight" className="w-5 h-5 pointer-events-none" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom,0px))] flex items-center justify-center gap-1.5 shrink-0"
+        >
+          {images.length > 1 &&
+            images.map((_, dotIdx) => (
+              <button
+                key={dotIdx}
+                type="button"
+                aria-label={`${dotIdx + 1}枚目の画像`}
+                onClick={() => onChangeIndex(dotIdx)}
+                className={`h-1.5 rounded-full transition-[width,background-color] ${
+                  dotIdx === safeIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/40'
+                }`}
+              />
+            ))}
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}

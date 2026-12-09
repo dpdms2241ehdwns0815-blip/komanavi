@@ -1,0 +1,232 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface DeviceFontInfoResult {
+  ok?: boolean;
+  sdkInt?: number;
+  jpRegularPath?: string;
+  jpBoldPath?: string;
+  latinRegularPath?: string;
+  latinBoldPath?: string;
+}
+
+interface DeviceFontDataUrlResult {
+  dataUrl?: string;
+}
+
+interface DeviceFontPluginInterface {
+  getDeviceFontInfo(): Promise<DeviceFontInfoResult>;
+  getDeviceFontDataUrl(options: { path: string }): Promise<DeviceFontDataUrlResult>;
+}
+
+const DeviceFont = registerPlugin<DeviceFontPluginInterface>('DeviceFont');
+
+export const DEVICE_WEB_SANS_STACK =
+  'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+
+export const ANDROID_SANS_FIRST_STACK =
+  '"KomaDeviceFontLatin", "KomaDeviceFont", sans-serif, system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+
+const STYLE_ELEMENT_ID = 'komanavi-device-font-style';
+const LATIN_UNICODE_RANGE =
+  'U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F';
+
+interface FontFaceSpec {
+  family: string;
+  filePath: string;
+  weight: string;
+  unicodeRange?: string;
+}
+
+const resolvedDataUrlCache = new Map<string, string>();
+
+function inferFontFormat(path: string): string {
+  const lower = path.toLowerCase();
+  if (lower.endsWith('.woff2')) return 'woff2';
+  if (lower.endsWith('.woff')) return 'woff';
+  if (lower.endsWith('.otf')) return 'opentype';
+  return 'truetype';
+}
+
+function buildFontFaceRuleFromSrc(
+  spec: FontFaceSpec,
+  srcUrl: string
+): string {
+  const fmt = inferFontFormat(spec.filePath);
+  return `@font-face {
+  font-family: "${spec.family}";
+  src: url("${srcUrl}") format("${fmt}");
+  font-weight: ${spec.weight};
+  font-style: normal;
+  font-display: swap;${spec.unicodeRange ? `\n  unicode-range: ${spec.unicodeRange};` : ''}
+}`;
+}
+
+export function applyDeviceFontStackImmediate(): void {
+  if (typeof document === 'undefined') return;
+  const isAndroidNative =
+    Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  const stack = isAndroidNative ? ANDROID_SANS_FIRST_STACK : DEVICE_WEB_SANS_STACK;
+  document.documentElement.dataset.nativePlatform = isAndroidNative
+    ? 'android'
+    : Capacitor.getPlatform();
+  document.documentElement.style.setProperty('--font-sans', stack);
+  document.documentElement.style.fontFamily = stack;
+  document.body.style.fontFamily = stack;
+}
+
+async function verifyAndFallbackIfNeeded(
+  specs: FontFaceSpec[],
+  styleEl: HTMLStyleElement
+): Promise<void> {
+  if (specs.length === 0 || typeof document === 'undefined' || !document.fonts) return;
+
+  const matchingFaces: FontFace[] = [];
+  document.fonts.forEach((face) => {
+    const cleanFamily = face.family.replace(/^["']|["']$/g, '');
+    if (cleanFamily === 'KomaDeviceFont' || cleanFamily === 'KomaDeviceFontLatin') {
+      matchingFaces.push(face);
+    }
+  });
+
+  if (matchingFaces.length > 0) {
+    await Promise.allSettled(matchingFaces.map((face) => face.load()));
+  }
+
+  const loadedFamilies = new Set<string>();
+  document.fonts.forEach((face) => {
+    if (face.status === 'loaded') {
+      loadedFamilies.add(face.family.replace(/^["']|["']$/g, ''));
+    }
+  });
+
+  const allFamiliesRequested = new Set(specs.map((s) => s.family));
+  const missingAnyFamily = Array.from(allFamiliesRequested).some(
+    (fam) => !loadedFamilies.has(fam)
+  );
+  if (!missingAnyFamily) return;
+
+  // Fallback to inline data URLs if `_capacitor_file_` was blocked or MIME-rejected in WebView
+  const rebuiltRules: string[] = [];
+  let swappedAny = false;
+  for (const spec of specs) {
+    let dataUrl = resolvedDataUrlCache.get(spec.filePath);
+    if (!dataUrl) {
+      try {
+        const res = await DeviceFont.getDeviceFontDataUrl({ path: spec.filePath });
+        if (res?.dataUrl) {
+          dataUrl = res.dataUrl;
+          resolvedDataUrlCache.set(spec.filePath, dataUrl);
+        }
+      } catch {
+        // Keep _capacitor_file_ URL if data URL read is skipped (e.g. > 8 MB CJK font)
+      }
+    }
+    if (dataUrl) {
+      rebuiltRules.push(buildFontFaceRuleFromSrc(spec, dataUrl));
+      swappedAny = true;
+    } else {
+      rebuiltRules.push(buildFontFaceRuleFromSrc(spec, Capacitor.convertFileSrc(spec.filePath)));
+    }
+  }
+
+  if (swappedAny) {
+    styleEl.textContent = rebuiltRules.join('\n');
+    const retryFaces: FontFace[] = [];
+    document.fonts.forEach((face) => {
+      const cleanFamily = face.family.replace(/^["']|["']$/g, '');
+      if (cleanFamily === 'KomaDeviceFont' || cleanFamily === 'KomaDeviceFontLatin') {
+        retryFaces.push(face);
+      }
+    });
+    if (retryFaces.length > 0) {
+      await Promise.allSettled(retryFaces.map((face) => face.load()));
+    }
+  }
+}
+
+let inFlightFontSync: Promise<void> | null = null;
+
+/**
+ * Queries Android's resolved active UI font files via `DeviceFontPlugin` and mounts
+ * `@font-face` rules served cleanly over Capacitor's local HTTPS bridge (with automatic
+ * data-URL fallback if WebView rejects local file font responses) so custom Samsung /
+ * FlipFont / OEM system fonts render faithfully inside the APK.
+ */
+export async function syncAndroidDeviceSystemFont(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  applyDeviceFontStackImmediate();
+
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+  if (!Capacitor.isPluginAvailable('DeviceFont')) return;
+  if (inFlightFontSync) return inFlightFontSync;
+
+  inFlightFontSync = (async () => {
+    try {
+      const info = await DeviceFont.getDeviceFontInfo();
+      const specs: FontFaceSpec[] = [];
+
+      if (info?.jpRegularPath) {
+        specs.push({
+          family: 'KomaDeviceFont',
+          filePath: info.jpRegularPath,
+          weight: info.jpBoldPath ? '100 599' : '100 900',
+        });
+      }
+      if (info?.jpBoldPath) {
+        specs.push({
+          family: 'KomaDeviceFont',
+          filePath: info.jpBoldPath,
+          weight: '600 900',
+        });
+      }
+
+      if (info?.latinRegularPath) {
+        specs.push({
+          family: 'KomaDeviceFontLatin',
+          filePath: info.latinRegularPath,
+          weight: info.latinBoldPath ? '100 599' : '100 900',
+          unicodeRange: LATIN_UNICODE_RANGE,
+        });
+      }
+      if (info?.latinBoldPath) {
+        specs.push({
+          family: 'KomaDeviceFontLatin',
+          filePath: info.latinBoldPath,
+          weight: '600 900',
+          unicodeRange: LATIN_UNICODE_RANGE,
+        });
+      }
+
+      let styleEl = document.getElementById(STYLE_ELEMENT_ID) as HTMLStyleElement | null;
+      if (specs.length > 0) {
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = STYLE_ELEMENT_ID;
+          document.head.appendChild(styleEl);
+        }
+        const cssText = specs
+          .map((spec) =>
+            buildFontFaceRuleFromSrc(
+              spec,
+              resolvedDataUrlCache.get(spec.filePath) ?? Capacitor.convertFileSrc(spec.filePath)
+            )
+          )
+          .join('\n');
+        if (styleEl.textContent !== cssText) {
+          styleEl.textContent = cssText;
+        }
+        await verifyAndFallbackIfNeeded(specs, styleEl);
+      } else if (styleEl) {
+        styleEl.remove();
+      }
+
+      applyDeviceFontStackImmediate();
+    } catch {
+      // Keep clean Android sans-serif fallback
+    } finally {
+      inFlightFontSync = null;
+    }
+  })();
+
+  return inFlightFontSync;
+}

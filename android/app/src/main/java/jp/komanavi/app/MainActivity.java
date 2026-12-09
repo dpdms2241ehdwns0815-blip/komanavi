@@ -1,6 +1,8 @@
 package jp.komanavi.app;
 
 import android.app.DownloadManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
@@ -15,6 +17,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.URLUtil;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.core.content.pm.PackageInfoCompat;
@@ -40,8 +43,12 @@ public class MainActivity extends BridgeActivity {
         this.initialPlugins.add(AppPermissionsPlugin.class);
         this.initialPlugins.add(TimetableWidgetPlugin.class);
         this.initialPlugins.add(FileSaverPlugin.class);
+        this.initialPlugins.add(DeviceFontPlugin.class);
+        this.initialPlugins.add(DeviceGalleryPlugin.class);
+        ensureDefaultNotificationChannel();
         super.onCreate(savedInstanceState);
 
+        configureWebViewDefaults();
         configureWebViewDownloadListener();
 
         Window window = getWindow();
@@ -100,6 +107,36 @@ public class MainActivity extends BridgeActivity {
         controller.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
         controller.setAppearanceLightStatusBars(!isDark);
         controller.setAppearanceLightNavigationBars(!isDark);
+    }
+
+    private void ensureDefaultNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        try {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager == null) return;
+            NotificationChannel existing = manager.getNotificationChannel("komanavi_default");
+            if (existing != null) return;
+            NotificationChannel channel = new NotificationChannel(
+                "komanavi_default",
+                "コマナビ通知",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+            channel.setDescription("大学の休講・学事お知らせ・メッセージ通知");
+            channel.enableVibration(true);
+            manager.createNotificationChannel(channel);
+        } catch (Exception ignored) {
+            // Keep app startup resilient if NotificationManager is restricted
+        }
+    }
+
+    private void configureWebViewDefaults() {
+        if (getBridge() == null) return;
+        WebView webView = getBridge().getWebView();
+        if (webView == null) return;
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        WebSettings settings = webView.getSettings();
+        settings.setStandardFontFamily("sans-serif");
+        settings.setSansSerifFontFamily("sans-serif");
     }
 
     private void configureWebViewDownloadListener() {

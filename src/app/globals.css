@@ -6,33 +6,34 @@
 @tailwind utilities;
 
 :root {
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  --font-serif-brand: var(--font-sans);
+  --font-sans: "KomaDeviceFontLatin", "KomaDeviceFont", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "BIZ UDPGothic", "Meiryo", system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --font-mincho-family: "Noto Serif JP", "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif;
+  --font-serif-brand: var(--font-mincho-family);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  --surface-canvas-rgb: 246 247 249;
+  --surface-canvas-rgb: 242 244 246;
   --surface-card-rgb: 255 255 255;
-  --surface-subtle-rgb: 242 244 247;
+  --surface-subtle-rgb: 242 244 246;
   --border-subtle-rgb: 229 231 235;
   --border-strong-rgb: 209 213 219;
   --ink-primary-rgb: 24 24 27;
   --ink-secondary-rgb: 107 114 128;
   --brand-primary-rgb: 17 17 17;
   --brand-primary-hover-rgb: 39 39 42;
-  --brand-soft-rgb: 244 244 245;
+  --brand-soft-rgb: 242 244 246;
   --brand-ink-rgb: 17 17 17;
-  --surface-canvas: #F6F7F9;
+  --surface-canvas: #F2F4F6;
   --surface-card: #FFFFFF;
-  --surface-subtle: #F2F4F7;
+  --surface-subtle: #F2F4F6;
   --border-subtle: #E5E7EB;
   --border-strong: #D1D5DB;
   --ink-primary: #18181B;
   --ink-secondary: #6B7280;
   --brand-primary: #111111;
   --brand-primary-hover: #27272A;
-  --brand-soft: #F4F4F5;
+  --brand-soft: #F2F4F6;
   --brand-ink: #111111;
   --bg-pure: var(--surface-card);
   --bg-paper: #FAF9F6;
@@ -46,6 +47,55 @@
   --accent-pastel-green: #86EFAC;
   --accent-pastel-yellow: #FDE68A;
   --expiring-stroke: #18181B;
+
+  /* ── KomaNavi Design System v1 — Semantic Tokens (Toss Surface Contrast) ─ */
+  --kn-bg: #F2F4F6;
+  --kn-surface: #FFFFFF;
+  --kn-surface-subtle: #F2F4F6;
+  --kn-surface-hover: #E8ECEF;
+  --kn-surface-elevated: #FFFFFF;
+  --kn-paper-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(242, 244, 246, 0.99) 100%);
+
+  --kn-text-primary: #111111;
+  --kn-text-secondary: #4B5563;
+  --kn-text-muted: #52525B;
+
+  --kn-border-subtle: rgba(17, 17, 17, 0.08);
+  --kn-border-strong: rgba(17, 17, 17, 0.16);
+  --kn-border-focus: #111111;
+
+  --kn-brand: #111111;
+  --kn-brand-hover: #27272A;
+  --kn-brand-ink: #FFFFFF;
+
+  --kn-status-success: #059669;
+  --kn-status-warning: #D97706;
+  --kn-status-danger: #DC2626;
+
+  --kn-radius-xs: 8px;
+  --kn-radius-sm: 12px;
+  --kn-radius-md: 16px;
+  --kn-radius-card: 20px;
+  --kn-radius-sheet: 24px;
+  --kn-radius-pill: 9999px;
+
+  --kn-space-1: 4px;
+  --kn-space-2: 8px;
+  --kn-space-3: 12px;
+  --kn-space-4: 16px;
+  --kn-space-5: 20px;
+  --kn-space-6: 24px;
+
+  --kn-shadow-xs: 0 1px 2px rgba(17, 17, 17, 0.04);
+  --kn-shadow-sm: 0 4px 12px rgba(17, 17, 17, 0.06);
+  --kn-shadow-sheet: 0 -8px 28px rgba(17, 17, 17, 0.09);
+
+  --kn-skeleton-base: #E8ECEF;
+  --kn-skeleton-highlight: rgba(255, 255, 255, 0.72);
+}
+
+html[data-native-platform="android"] {
+  --font-sans: "KomaDeviceFontLatin", "KomaDeviceFont", sans-serif, system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
 }
 
 html[data-theme="dark"] {
@@ -80,6 +130,37 @@ html[data-theme="dark"] {
   --accent-pastel-green: #86EFAC;
   --accent-pastel-yellow: #FDE68A;
   --expiring-stroke: #E4E4E7;
+
+  /* ── KomaNavi Design System v1 — Dark Mode Semantic Tokens ────────────── */
+  --kn-bg: #141720;
+  --kn-surface: #1C202B;
+  --kn-surface-subtle: #252B3B;
+  --kn-surface-hover: #2E3548;
+  --kn-surface-elevated: #232836;
+  --kn-paper-sheen: linear-gradient(180deg, rgba(28, 32, 43, 0.98) 0%, rgba(20, 23, 32, 0.99) 100%);
+
+  --kn-text-primary: #F3F5F8;
+  --kn-text-secondary: #A6B0C2;
+  --kn-text-muted: #7A859C;
+
+  --kn-border-subtle: rgba(255, 255, 255, 0.12);
+  --kn-border-strong: rgba(255, 255, 255, 0.22);
+  --kn-border-focus: #86EFAC;
+
+  --kn-brand: #3B4357;
+  --kn-brand-hover: #4B546A;
+  --kn-brand-ink: #F8FAFC;
+
+  --kn-status-success: #86EFAC;
+  --kn-status-warning: #FDE68A;
+  --kn-status-danger: #FCA5A5;
+
+  --kn-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --kn-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --kn-shadow-sheet: 0 -8px 28px rgba(0, 0, 0, 0.42);
+
+  --kn-skeleton-base: #2A3144;
+  --kn-skeleton-highlight: rgba(255, 255, 255, 0.11);
 }
 
 * {
@@ -124,6 +205,27 @@ body {
   transition: background-color 0.22s ease, color 0.22s ease;
 }
 
+button,
+input,
+optgroup,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Keep focus & input rings strictly inside box bounds so scrollable/rounded containers never clip edges */
+input:where(:not([type='checkbox']):not([type='radio'])),
+select,
+textarea {
+  --tw-ring-inset: inset;
+  line-height: 1.45;
+}
+
+[class*='focus:ring'],
+[class*='focus-within:ring'] {
+  --tw-ring-inset: inset;
+}
+
 p,
 li {
   letter-spacing: 0.005em;
@@ -135,7 +237,7 @@ li {
 }
 
 .font-brand-serif {
-  font-family: var(--font-sans);
+  font-family: var(--font-serif-brand);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -206,6 +308,25 @@ html[data-theme="dark"] .glass-bar {
     transform: translate3d(0, 10px, 0) scale(0.96);
   }
   to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes notePopFromOrigin {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--note-pop-dx, 0px), var(--note-pop-dy, -120px), 0) scale(0.16);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.055);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.985);
+  }
+  100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
   }
@@ -286,9 +407,40 @@ html[data-theme="dark"] .glass-bar {
   animation: komanaviSplashProgress 1150ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+@keyframes knCenterBurstPop {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.72, 0.72, 1) translate3d(0, 8px, 0);
+  }
+  62% {
+    opacity: 1;
+    transform: scale3d(1.045, 1.045, 1) translate3d(0, -1px, 0);
+  }
+  84% {
+    opacity: 1;
+    transform: scale3d(0.99, 0.99, 1) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
 .anim-up {
   backface-visibility: hidden;
   animation: sheetUp var(--motion-sheet-ms, 400ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+}
+
+.anim-pop-burst {
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: knCenterBurstPop 340ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-pop-burst {
+    animation: fadeInSoft 1ms linear forwards;
+  }
 }
 
 .anim-slide {
@@ -311,6 +463,12 @@ html[data-theme="dark"] .glass-bar {
   animation: modalPop var(--motion-popup-ms, 340ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
 }
 
+.anim-note-pop {
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: notePopFromOrigin 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .anim-fade {
   backface-visibility: hidden;
   animation: fadeInSoft var(--motion-exit-ms, 240ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
@@ -319,6 +477,7 @@ html[data-theme="dark"] .glass-bar {
 .smooth-tap {
   backface-visibility: hidden;
   transition:
+    scale var(--motion-tap-ms, 130ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
     transform var(--motion-tap-ms, 130ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
     opacity var(--motion-tap-ms, 130ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
     background-color 140ms ease,
@@ -326,7 +485,7 @@ html[data-theme="dark"] .glass-bar {
 }
 
 .smooth-tap:active {
-  transform: scale3d(0.955, 0.955, 1);
+  scale: 0.955;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -335,6 +494,7 @@ html[data-theme="dark"] .glass-bar {
   .koma-subtab-enter-right,
   .koma-subtab-enter-left,
   .anim-pop,
+  .anim-note-pop,
   .anim-fade,
   .komanavi-splash-pop,
   .komanavi-splash-wordmark,
@@ -369,16 +529,29 @@ html[data-theme="dark"] .glass-bar {
   animation: pulseRing 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+@keyframes ptrSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ptr-spinner-svg {
+  transform-origin: center;
+  will-change: transform;
+  animation: ptrSpin 0.72s linear infinite;
+}
+
 @keyframes twinkleStar {
   0%, 100% {
     transform: scale3d(0.76, 0.76, 1);
-    opacity: 0.4;
-    filter: drop-shadow(0 1px 1.5px rgba(255, 255, 255, 0.78)) brightness(0.8);
+    opacity: 0.42;
   }
   50% {
     transform: scale3d(1.18, 1.18, 1);
     opacity: 1;
-    filter: drop-shadow(0 1px 4px rgba(255, 255, 255, 0.98)) brightness(1.16);
   }
 }
 
@@ -386,21 +559,40 @@ html[data-theme="dark"] .glass-bar {
   0%, 100% {
     transform: scale3d(0.72, 0.72, 1);
     opacity: 0.44;
-    filter: drop-shadow(0 1px 1.5px rgba(17, 17, 17, 0.2)) brightness(0.76);
   }
   50% {
     transform: scale3d(1.18, 1.18, 1);
     opacity: 1;
-    filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.96)) drop-shadow(0 1px 2.5px rgba(17, 17, 17, 0.34)) brightness(1.22);
+  }
+}
+
+@keyframes noteRingRotate {
+  from {
+    transform: rotate3d(0, 0, 1, 0deg);
+  }
+  to {
+    transform: rotate3d(0, 0, 1, 360deg);
   }
 }
 
 .note-ring-sparkle {
-  background: linear-gradient(135deg, #FFFFFF 0%, #E4E4E7 45%, #FFFFFF 100%);
-  box-shadow:
-    0 0 0 2.5px #FFFFFF,
-    0 0 0 4px rgba(17, 17, 17, 0.2),
-    0 2px 10px rgba(17, 17, 17, 0.14);
+  background: conic-gradient(
+    from 0deg,
+    #BAE6FD 0%,
+    #93C5FD 22%,
+    #C7D2FE 46%,
+    #DBEAFE 68%,
+    #7DD3FC 86%,
+    #BAE6FD 100%
+  );
+  box-shadow: 0 2px 8px rgba(105, 168, 242, 0.28);
+}
+
+.note-ring-spin {
+  will-change: transform;
+  transform-origin: center center;
+  backface-visibility: hidden;
+  animation: noteRingRotate 10s linear infinite;
 }
 
 .note-twinkle-1,
@@ -409,7 +601,7 @@ html[data-theme="dark"] .glass-bar {
 .note-twinkle-white-2 {
   transform-origin: center center;
   backface-visibility: hidden;
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
 }
 
 .note-twinkle-1 {
@@ -470,30 +662,21 @@ html[data-theme="dark"] .glass-bar {
 
 @media (prefers-reduced-motion: reduce) {
   .komanavi-marquee-loop,
-  .komanavi-marquee-active {
+  .komanavi-marquee-active,
+  .note-ring-spin {
     animation: none !important;
     transform: none !important;
   }
 }
 
-/* Clean milky pastel sky-periwinkle crayon badge: zero dot noise, wide brush sheen & soft wax rim */
+/* Clean milky pastel sky-periwinkle crayon badge (GPU-friendly 2-layer gradient) */
 .crayon-blue-badge {
   background-color: #d6ebff;
   background-image:
-    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 56%),
-    linear-gradient(
-      124deg,
-      transparent 16%,
-      rgba(255, 255, 255, 0.42) 25%,
-      rgba(255, 255, 255, 0.12) 34%,
-      transparent 44%
-    ),
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.7) 0%, transparent 56%),
     linear-gradient(134deg, #eaf4ff 0%, #cce5ff 54%, #dceeff 100%);
   border: 1.5px solid rgba(105, 168, 242, 0.72);
-  box-shadow:
-    0 1.5px 0 rgba(105, 168, 242, 0.22),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.86),
-    inset 0 -2px 0 rgba(96, 165, 250, 0.24);
+  box-shadow: 0 1px 0 rgba(105, 168, 242, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.86);
   color: #111111;
 }
 
@@ -501,20 +684,10 @@ html[data-theme="dark"] .glass-bar {
 .crayon-yellow-badge {
   background-color: #fef3a1;
   background-image:
-    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.76) 0%, transparent 56%),
-    linear-gradient(
-      124deg,
-      transparent 16%,
-      rgba(255, 255, 255, 0.48) 25%,
-      rgba(255, 255, 255, 0.14) 34%,
-      transparent 44%
-    ),
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.74) 0%, transparent 56%),
     linear-gradient(134deg, #fffce6 0%, #ffed96 54%, #fff6bd 100%);
   border: 1.5px solid rgba(230, 178, 28, 0.56);
-  box-shadow:
-    0 1.5px 0 rgba(230, 178, 28, 0.2),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -2px 0 rgba(217, 155, 20, 0.2);
+  box-shadow: 0 1px 0 rgba(230, 178, 28, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   color: #111111;
 }
 
@@ -522,20 +695,10 @@ html[data-theme="dark"] .glass-bar {
 .crayon-green-badge {
   background-color: #d7f7e2;
   background-image:
-    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 56%),
-    linear-gradient(
-      124deg,
-      transparent 16%,
-      rgba(255, 255, 255, 0.44) 25%,
-      rgba(255, 255, 255, 0.14) 34%,
-      transparent 44%
-    ),
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.7) 0%, transparent 56%),
     linear-gradient(134deg, #ecfcf2 0%, #ccf4da 54%, #e0faea 100%);
   border: 1.5px solid rgba(64, 196, 132, 0.58);
-  box-shadow:
-    0 1.5px 0 rgba(34, 170, 108, 0.18),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
-    inset 0 -2px 0 rgba(34, 170, 108, 0.18);
+  box-shadow: 0 1px 0 rgba(34, 170, 108, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.88);
   color: #111111;
 }
 
@@ -543,20 +706,10 @@ html[data-theme="dark"] .glass-bar {
 .crayon-pink-badge {
   background-color: #ffe0e7;
   background-image:
-    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.74) 0%, transparent 56%),
-    linear-gradient(
-      124deg,
-      transparent 16%,
-      rgba(255, 255, 255, 0.44) 25%,
-      rgba(255, 255, 255, 0.14) 34%,
-      transparent 44%
-    ),
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 56%),
     linear-gradient(134deg, #fff2f5 0%, #ffd8e2 54%, #ffe8ee 100%);
   border: 1.5px solid rgba(238, 122, 146, 0.54);
-  box-shadow:
-    0 1.5px 0 rgba(232, 95, 124, 0.16),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
-    inset 0 -2px 0 rgba(232, 95, 124, 0.16);
+  box-shadow: 0 1px 0 rgba(232, 95, 124, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.88);
   color: #111111;
 }
 
@@ -564,20 +717,10 @@ html[data-theme="dark"] .glass-bar {
 .crayon-purple-badge {
   background-color: #ece6ff;
   background-image:
-    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.74) 0%, transparent 56%),
-    linear-gradient(
-      124deg,
-      transparent 16%,
-      rgba(255, 255, 255, 0.44) 25%,
-      rgba(255, 255, 255, 0.14) 34%,
-      transparent 44%
-    ),
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 56%),
     linear-gradient(134deg, #f6f3ff 0%, #e5ddff 54%, #efeaff 100%);
   border: 1.5px solid rgba(158, 132, 240, 0.54);
-  box-shadow:
-    0 1.5px 0 rgba(139, 92, 246, 0.16),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
-    inset 0 -2px 0 rgba(139, 92, 246, 0.16);
+  box-shadow: 0 1px 0 rgba(139, 92, 246, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.88);
   color: #111111;
 }
 
@@ -585,20 +728,10 @@ html[data-theme="dark"] .glass-bar {
 .crayon-amber-badge {
   background-color: #feebd6;
   background-image:
-    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.74) 0%, transparent 56%),
-    linear-gradient(
-      124deg,
-      transparent 16%,
-      rgba(255, 255, 255, 0.44) 25%,
-      rgba(255, 255, 255, 0.14) 34%,
-      transparent 44%
-    ),
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.72) 0%, transparent 56%),
     linear-gradient(134deg, #fff7ee 0%, #fde3c8 54%, #ffefe0 100%);
   border: 1.5px solid rgba(238, 156, 86, 0.54);
-  box-shadow:
-    0 1.5px 0 rgba(234, 118, 42, 0.16),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
-    inset 0 -2px 0 rgba(234, 118, 42, 0.16);
+  box-shadow: 0 1px 0 rgba(234, 118, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.88);
   color: #111111;
 }
 
@@ -606,20 +739,10 @@ html[data-theme="dark"] .glass-bar {
 .crayon-neutral-badge {
   background-color: #f3f1eb;
   background-image:
-    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.78) 0%, transparent 56%),
-    linear-gradient(
-      124deg,
-      transparent 16%,
-      rgba(255, 255, 255, 0.44) 25%,
-      rgba(255, 255, 255, 0.14) 34%,
-      transparent 44%
-    ),
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.76) 0%, transparent 56%),
     linear-gradient(134deg, #fbfaf7 0%, #ece9e0 54%, #f5f3ed 100%);
   border: 1.5px solid rgba(161, 161, 170, 0.46);
-  box-shadow:
-    0 1.5px 0 rgba(24, 24, 27, 0.08),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1.5px 0 rgba(113, 113, 122, 0.14);
+  box-shadow: 0 1px 0 rgba(24, 24, 27, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   color: #111111;
 }
 
@@ -627,41 +750,20 @@ html[data-theme="dark"] .glass-bar {
 .crayon-deepblue-badge {
   background-color: #c6d6ff;
   background-image:
-    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.64) 0%, transparent 56%),
-    linear-gradient(
-      124deg,
-      transparent 16%,
-      rgba(255, 255, 255, 0.36) 25%,
-      rgba(255, 255, 255, 0.1) 34%,
-      transparent 44%
-    ),
+    radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.62) 0%, transparent 56%),
     linear-gradient(134deg, #dde7ff 0%, #bed0ff 54%, #cfddff 100%);
   border: 1.5px solid rgba(79, 108, 228, 0.58);
-  box-shadow:
-    0 1.5px 0 rgba(49, 75, 198, 0.18),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
-    inset 0 -2px 0 rgba(49, 75, 198, 0.22);
+  box-shadow: 0 1px 0 rgba(49, 75, 198, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.78);
   color: #0f2357;
 }
 
-/* Clean pastel crayon brush & hand-drawn rim for timetable cells (no dot noise or cross-grid) */
+/* Clean pastel crayon sheen for timetable cells (lightweight single sheen + crisp rim for 120Hz scroll) */
 .crayon-timetable-cell {
   background-image:
-    radial-gradient(ellipse at 20% 22%, rgba(255, 255, 255, 0.62) 0%, transparent 56%),
-    linear-gradient(
-      126deg,
-      transparent 14%,
-      rgba(255, 255, 255, 0.34) 24%,
-      rgba(255, 255, 255, 0.1) 34%,
-      transparent 46%
-    ),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, transparent 45%, rgba(24, 24, 27, 0.03) 100%);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, transparent 48%, rgba(24, 24, 27, 0.03) 100%);
   border: 1.5px solid rgba(24, 24, 27, 0.14);
   border-radius: 13px 10px 14px 11px / 11px 14px 10px 13px;
-  box-shadow:
-    0 1.5px 0 rgba(24, 24, 27, 0.07),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
-    inset 0 -2px 0 rgba(24, 24, 27, 0.07);
+  box-shadow: 0 1px 0 rgba(24, 24, 27, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.78);
 }
 
 /* Soft pastel blue crayon paper background for chat rooms (smooth wide chalk strokes, zero dots) */
@@ -721,7 +823,8 @@ html[data-theme="dark"] .bg-\[\#FFFFFF\]\/92,
 html[data-theme="dark"] .bg-\[\#FFFFFF\]\/85 {
   background-color: rgba(30, 34, 46, 0.96) !important;
 }
-html[data-theme="dark"] .bg-\[\#FAFAFA\] {
+html[data-theme="dark"] .bg-\[\#FAFAFA\],
+html[data-theme="dark"] .bg-\[\#FAF9F6\] {
   background-color: #232836 !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
@@ -875,7 +978,7 @@ html[data-theme="dark"] .komanavi-radar-svg text {
 
 /* ── Dark mode: global button press highlight ───────────────────────────── */
 html[data-theme="dark"] button {
-  transition: outline 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+  transition: background-color 0.14s ease;
 }
 html[data-theme="dark"] button:active {
   outline: 1.5px solid rgba(134, 239, 172, 0.55);
@@ -886,6 +989,17 @@ html[data-theme="dark"] button:focus-visible {
   outline: 1.5px solid rgba(253, 230, 138, 0.48);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(253, 230, 138, 0.10);
+}
+
+/* Pause infinite CSS animations when tab/WebView is backgrounded to cut mobile CPU/battery drain */
+html[data-app-hidden="true"] *,
+html[data-app-hidden="true"] *::before,
+html[data-app-hidden="true"] *::after {
+  animation-play-state: paused !important;
+}
+
+.komanavi-chapter-slide {
+  contain: layout paint style;
 }
 
 /* ── Native Hybrid App Global Touch & Overscroll Tuning (120fps) ── */
@@ -924,11 +1038,7 @@ summary {
 @keyframes tutorialCardSpringUp {
   0% {
     opacity: 0;
-    transform: scale3d(0.92, 0.92, 1) translate3d(0, 4px, 0);
-  }
-  65% {
-    opacity: 1;
-    transform: scale3d(1.025, 1.025, 1) translate3d(0, 0, 0);
+    transform: scale3d(0.96, 0.96, 1) translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
@@ -939,26 +1049,18 @@ summary {
 @keyframes tutorialCardPopOut {
   0% {
     opacity: 1;
-    transform: scale3d(1, 1, 1);
-  }
-  28% {
-    opacity: 1;
-    transform: scale3d(1.025, 1.025, 1);
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
   }
   100% {
     opacity: 0;
-    transform: scale3d(0.88, 0.88, 1);
+    transform: scale3d(0.96, 0.96, 1) translate3d(0, 4px, 0);
   }
 }
 
 @keyframes tutorialPopupSpring {
   0% {
     opacity: 0;
-    transform: scale3d(0.91, 0.91, 1) translate3d(0, 4px, 0);
-  }
-  65% {
-    opacity: 1;
-    transform: scale3d(1.022, 1.022, 1) translate3d(0, 0, 0);
+    transform: scale3d(0.95, 0.95, 1) translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
@@ -969,37 +1071,29 @@ summary {
 @keyframes tutorialBeatPopIn {
   0% {
     opacity: 0;
-    transform: scale3d(0.94, 0.94, 1);
-  }
-  65% {
-    opacity: 1;
-    transform: scale3d(1.02, 1.02, 1);
+    transform: translate3d(0, 4px, 0);
   }
   100% {
     opacity: 1;
-    transform: scale3d(1, 1, 1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes tutorialBeatPopOut {
   0% {
     opacity: 1;
-    transform: scale3d(1, 1, 1);
-  }
-  30% {
-    opacity: 1;
-    transform: scale3d(1.02, 1.02, 1);
+    transform: translate3d(0, 0, 0);
   }
   100% {
     opacity: 0;
-    transform: scale3d(0.9, 0.9, 1);
+    transform: translate3d(0, -3px, 0);
   }
 }
 
 @keyframes tutorialLineWipeLeft {
   0% {
     opacity: 0;
-    transform: translate3d(-10px, 0, 0);
+    transform: translate3d(-6px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -1150,36 +1244,36 @@ summary {
 .tutorial-line-wipe {
   display: block;
   backface-visibility: hidden;
-  animation: tutorialLineWipeLeft 360ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialLineWipeLeft 220ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .tutorial-card-spring-up {
   backface-visibility: hidden;
-  animation: tutorialCardSpringUp 260ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialCardSpringUp 240ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .tutorial-card-pop-out {
   backface-visibility: hidden;
-  animation: tutorialCardPopOut 170ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: tutorialCardPopOut 150ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 .tutorial-popup-spring {
   backface-visibility: hidden;
-  animation: tutorialPopupSpring 280ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialPopupSpring 250ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .tutorial-beat-pop-in {
   backface-visibility: hidden;
-  animation: tutorialBeatPopIn 220ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialBeatPopIn 180ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .tutorial-beat-pop-out {
   backface-visibility: hidden;
-  animation: tutorialBeatPopOut 135ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: tutorialBeatPopOut 110ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 .tutorial-mask-leave {
-  animation: tutorialMaskLeave 170ms ease-out both;
+  animation: tutorialMaskLeave 150ms ease-out both;
 }
 
 @keyframes tutorialMaskLeave {
@@ -1334,5 +1428,223 @@ html[data-theme="dark"] .komanavi-app-frame {
 
   .koma-wizard-body button {
     padding-block: min(.42rem, 1.05dvh);
+  }
+}
+
+/* =========================================================================
+   KomaNavi Design System v1 — Opt-In Semantic Primitives (Non-Destructive)
+   See docs/KOMANAVI_DESIGN_SYSTEM.md for usage rules.
+   ========================================================================= */
+.kn-canvas {
+  background-color: var(--kn-bg);
+  color: var(--kn-text-primary);
+}
+
+.kn-paper-canvas {
+  background-color: var(--kn-bg);
+  background-image: var(--kn-paper-sheen);
+  color: var(--kn-text-primary);
+}
+
+.kn-surface {
+  background-color: var(--kn-surface);
+  color: var(--kn-text-primary);
+}
+
+.kn-card {
+  background-color: var(--kn-surface);
+  border: 1px solid var(--kn-border-subtle);
+  border-radius: var(--kn-radius-card);
+  color: var(--kn-text-primary);
+}
+
+/* Pattern A: Toss-style borderless & shadowless pure-white section card on #F2F4F6 canvas */
+.kn-section-card {
+  background-color: var(--kn-surface);
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--kn-radius-card);
+  color: var(--kn-text-primary);
+}
+
+/* Pattern B: Full-width thick section divider band for edge-to-edge white feeds */
+.kn-section-band {
+  height: 10px;
+  width: 100%;
+  background-color: var(--kn-bg);
+}
+
+.kn-card-subtle {
+  background-color: var(--kn-surface-subtle);
+  border-radius: var(--kn-radius-md);
+  color: var(--kn-text-primary);
+}
+
+.kn-sheet {
+  background-color: var(--kn-surface-elevated);
+  border-top-left-radius: var(--kn-radius-sheet);
+  border-top-right-radius: var(--kn-radius-sheet);
+  box-shadow: var(--kn-shadow-sheet);
+  color: var(--kn-text-primary);
+}
+
+.kn-hairline-divider {
+  border-color: var(--kn-border-subtle);
+}
+
+/* ── 7-Step Typography Scale (Japanese Gothic Precision) ──────────────── */
+.kn-h1 {
+  font-size: 20px;
+  line-height: 1.32;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--kn-text-primary);
+}
+
+.kn-h2 {
+  font-size: 17px;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--kn-text-primary);
+}
+
+.kn-title {
+  font-size: 15px;
+  line-height: 1.42;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--kn-text-primary);
+}
+
+.kn-body {
+  font-size: 14px;
+  line-height: 1.58;
+  font-weight: 400;
+  letter-spacing: 0.005em;
+  color: var(--kn-text-primary);
+}
+
+.kn-sub {
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  color: var(--kn-text-secondary);
+}
+
+.kn-meta {
+  font-size: 12px;
+  line-height: 1.42;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--kn-text-secondary);
+}
+
+.kn-caption {
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--kn-text-muted);
+}
+
+/* ── Standard Interactive Controls ────────────────────────────────────── */
+.kn-btn-primary {
+  background-color: var(--kn-brand);
+  color: var(--kn-brand-ink);
+  border-radius: var(--kn-radius-pill);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.kn-btn-primary:hover:not(:disabled) {
+  background-color: var(--kn-brand-hover);
+}
+
+.kn-btn-secondary {
+  background-color: var(--kn-surface-subtle);
+  color: var(--kn-text-primary);
+  border-radius: var(--kn-radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.kn-btn-secondary:hover:not(:disabled) {
+  background-color: var(--kn-surface-hover);
+}
+
+.kn-btn-ghost {
+  background-color: transparent;
+  color: var(--kn-text-primary);
+  border-radius: var(--kn-radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.kn-btn-ghost:hover:not(:disabled) {
+  background-color: var(--kn-surface-subtle);
+}
+
+.kn-input {
+  background-color: var(--kn-surface-subtle);
+  border: 1px solid transparent;
+  border-radius: var(--kn-radius-sm);
+  color: var(--kn-text-primary);
+  font-size: 14px;
+  line-height: 1.45;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.kn-input::placeholder {
+  color: var(--kn-text-muted);
+}
+
+.kn-input:focus {
+  outline: none;
+  background-color: var(--kn-surface);
+  border-color: var(--kn-border-focus);
+}
+
+/* ── Shimmer Skeleton Loading Blocks (GPU-composited translate3d sweep) ──── */
+@keyframes knSkeletonShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.kn-skeleton-block {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--kn-skeleton-base, #e8ecef);
+}
+
+.kn-skeleton-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translate3d(-100%, 0, 0);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--kn-skeleton-highlight, rgba(255, 255, 255, 0.72)) 50%,
+    transparent 100%
+  );
+  animation: knSkeletonShimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kn-skeleton-block::after {
+    animation: none;
+    transform: none;
+    opacity: 0;
   }
 }

@@ -7,14 +7,19 @@
 // Deploy: npx supabase functions deploy timetable-ocr-import --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { classifyByokGeminiError, isGeminiApiKeyLike } from '../_shared/aiPolicy.ts';
+import {
+  enforceGuestTurnstile,
+  getEdgeQuotaCaps,
+  reserveAiQuotaOrReject,
+  resolveAiCallerContext,
+} from '../_shared/aiQuota.ts';
 import {
   BASE_CORS_HEADERS,
   enforceRateLimitV10,
   jsonResponse,
-  verifySupabaseUserJwt,
 } from '../_shared/security.ts';
 
-const DAILY_AI_LIMIT = 10;
 const RATE_LIMIT_PER_MIN = 10;
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024; // 6 MB
 
@@ -113,42 +118,60 @@ Deno.serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    // 1. Strict Supabase Auth JWT verification (401 on missing/anon/invalid token)
-    const authRes = await verifySupabaseUserJwt(req, admin);
-    if (!authRes.ok) return authRes.response;
-    const isPrivileged = Boolean(authRes.isInternalAdmin || authRes.isMaster);
+    // 1. Resolve authenticated member JWT OR explicit guest caller (`x-guest-device-id`)
+    const caller = await resolveAiCallerContext(req, admin);
+    if (!caller.ok) return caller.response;
+    const isPrivileged = Boolean(caller.isPrivileged);
 
-    // 2. Atomic per-user rate limit: 10 requests / minute -> 429 (bypassed for master/internal admin)
+    const rawByokHeader = (req.headers.get('x-byok-gemini-key') ?? '').trim();
+    const hasByokKey = rawByokHeader.length > 0;
+    if (hasByokKey && !isGeminiApiKeyLike(rawByokHeader)) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'BYOK_INVALID_KEY',
+          errorCode: 'BYOK_INVALID_KEY',
+          error: 'Gemini APIキーの形式が無効です（AIza... / AQ....）。設定画面でキーを確認してください。',
+        },
+        401
+      );
+    }
+    if (!hasByokKey && !geminiKey) {
+      return jsonResponse({ ok: false, error: 'GEMINI_API_KEY シークレットが未設定です。' }, 500);
+    }
+
+    const turnstileBlocked = await enforceGuestTurnstile(caller);
+    if (turnstileBlocked) return turnstileBlocked;
+
+    // 2. Atomic per-actor rate limit: 10 requests / minute -> 429 (bypassed for master/internal admin)
     if (!isPrivileged) {
       const rlBlocked = await enforceRateLimitV10(
         admin,
-        `rl:timetable-ocr:${authRes.userId}`,
-        RATE_LIMIT_PER_MIN,
+        `rl:timetable-ocr:${caller.actorKey}`,
+        caller.actorType === 'guest' ? 6 : RATE_LIMIT_PER_MIN,
         60,
         'OCRリクエストが集中しています（1分あたり10回まで）。少し待ってから再試行してください。'
       );
       if (rlBlocked) return rlBlocked;
     }
 
-    // 3. Verify student role for non-privileged users
+    // 3. Verify student role only for authenticated non-privileged members; guests pass requested universityId
     let verifiedUniversity = '';
-    if (!isPrivileged) {
+    if (caller.actorType === 'member' && !isPrivileged) {
       const { data: profile, error: profileError } = await admin
         .from('student_profiles')
         .select('account_role, university_id')
-        .eq('user_id', authRes.userId)
+        .eq('user_id', caller.userId)
         .maybeSingle();
       if (profileError) {
         return jsonResponse({ ok: false, error: '在学資格を確認できませんでした。時間をおいて再度お試しください。' }, 503);
       }
-      if (profile?.account_role !== 'student' || !profile.university_id) {
+      if (profile?.account_role && profile.account_role !== 'student') {
         return jsonResponse({ ok: false, error: '在学生アカウントのみ利用できます。' }, 403);
       }
-      verifiedUniversity = profile.university_id;
-    }
-
-    if (!geminiKey) {
-      return jsonResponse({ ok: false, error: 'GEMINI_API_KEY シークレットが未設定です。' }, 500);
+      if (profile?.university_id) {
+        verifiedUniversity = profile.university_id;
+      }
     }
 
     const body = (await req.json().catch(() => ({}))) as {
@@ -174,29 +197,18 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, error: '有効な universityId が指定されていません。' }, 400);
     }
 
-    // 4. Enforce strict 10 calls/day per user daily quota (bypassed for master/internal admin)
-    let quotaRemaining = DAILY_AI_LIMIT;
-    if (!isPrivileged) {
-      const { data: quotaData, error: quotaError } = await admin.rpc('consume_ai_daily_quota', {
-        p_user_key: authRes.userId,
-        p_feature: 'timetable-ocr-import',
-        p_daily_limit: DAILY_AI_LIMIT,
-      });
-      if (quotaError || typeof quotaData?.allowed !== 'boolean') {
-        console.error('timetable-ocr-import: quota unavailable', quotaError?.code ?? 'INVALID_QUOTA_RESPONSE');
-        return jsonResponse({ ok: false, error: 'AIの利用状況を確認できませんでした。時間をおいて再度お試しください。' }, 503);
+    // 4. Enforce unified monthly/daily/actor/guest-IP quota (bypassed when using BYOK)
+    const caps = getEdgeQuotaCaps();
+    const effectiveActorLimit = caller.actorType === 'member' ? caps.memberDailyLimit : caps.guestDailyLimit;
+    let quotaRemaining = effectiveActorLimit;
+    if (!hasByokKey) {
+      const quotaRes = await reserveAiQuotaOrReject(admin, caller, 'timetable-ocr-import', caps);
+      if (!quotaRes.ok) return quotaRes.response;
+      if (typeof quotaRes.quota.remaining === 'number') {
+        quotaRemaining = quotaRes.quota.remaining;
       }
-      if (!quotaData.allowed) {
-        return jsonResponse({
-          ok: false,
-          code: 'DAILY_LIMIT_EXCEEDED',
-          error: `本日の無料AI利用上限（1日${DAILY_AI_LIMIT}回）に達しました。明日再度お試しください。`,
-          remaining: 0,
-          limit: DAILY_AI_LIMIT,
-        }, 429);
-      }
-      if (typeof quotaData.remaining === 'number') quotaRemaining = quotaData.remaining;
     }
+    const activeApiKey = hasByokKey ? rawByokHeader : geminiKey;
 
     // 5. Resolve image payload
     const img = await resolveImageBase64(body.imageDataUrl, body.imageUrl);
@@ -219,7 +231,7 @@ Deno.serve(async (req) => {
 
     const { fetchGeminiGenerateContent } = await import('../_shared/gemini.ts');
     const aiResult = await fetchGeminiGenerateContent(
-      geminiKey,
+      activeApiKey,
       {
         contents: [
           {
@@ -240,6 +252,13 @@ Deno.serve(async (req) => {
     );
 
     if (!aiResult.ok) {
+      if (hasByokKey) {
+        const mapped = classifyByokGeminiError(aiResult.status, aiResult.errorText ?? '');
+        return jsonResponse(
+          { ok: false, code: mapped.errorCode, errorCode: mapped.errorCode, error: mapped.messageJp },
+          mapped.httpStatus
+        );
+      }
       return jsonResponse(
         { ok: false, error: 'AI画像解析から応答を得られませんでした。' },
         502
@@ -314,10 +333,10 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Screenshots are submissions for review. Only the catalogue pipeline publishes course records.
-    if (normalizedCourses.length > 0) {
+    // Screenshots are submissions for review only for authenticated members; skip DB write for guests to prevent anonymous DB pollution.
+    if (normalizedCourses.length > 0 && caller.actorType === 'member') {
       const { error } = await admin.from('timetable_ocr_submissions').insert({
-        submitter_id: authRes.isInternalAdmin ? null : authRes.userId,
+        submitter_id: caller.isInternalAdmin ? null : caller.userId,
         university_id: universityId,
         academic_year: academicYear,
         courses: normalizedCourses,
@@ -332,8 +351,9 @@ Deno.serve(async (req) => {
       ok: true,
       importedCount: normalizedCourses.length,
       courses: normalizedCourses,
+      billingSource: hasByokKey ? 'byok' : 'server',
       quotaRemaining,
-      dailyLimit: DAILY_AI_LIMIT,
+      dailyLimit: effectiveActorLimit,
     });
   } catch (err) {
     console.error('timetable-ocr-import: request failed', err instanceof Error ? err.name : 'UnknownError');

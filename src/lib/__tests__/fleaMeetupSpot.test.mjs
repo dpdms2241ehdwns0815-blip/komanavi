@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  buildExternalMapUrl,
+  encodeFleaSpotFallback,
+  formatCoordsSummary,
+  formatWorldwideDistanceLabel,
+  normalizeWorldCoordinates,
+  parseFleaSpotValue,
+  resolveDefaultMapCenterFromCampuses,
+} from '../fleaMeetupSpot.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '../../..');
+
+test('normalizeWorldCoordinates handles global coordinates and wraps antimeridian longitudes', () => {
+  assert.deepEqual(normalizeWorldCoordinates(35.681236, 139.767125), {
+    lat: 35.681236,
+    lng: 139.767125,
+  });
+  assert.deepEqual(normalizeWorldCoordinates(40.758, -73.9855), {
+    lat: 40.758,
+    lng: -73.9855,
+  });
+  assert.deepEqual(normalizeWorldCoordinates(51.5074, -0.1278), {
+    lat: 51.5074,
+    lng: -0.1278,
+  });
+  assert.deepEqual(normalizeWorldCoordinates(-33.8688, 151.2093), {
+    lat: -33.8688,
+    lng: 151.2093,
+  });
+  // Wrapped longitude across +-180
+  assert.deepEqual(normalizeWorldCoordinates(35.0, 195.0), {
+    lat: 35,
+    lng: -165,
+  });
+  assert.deepEqual(normalizeWorldCoordinates(35.0, -195.0), {
+    lat: 35,
+    lng: 165,
+  });
+  // Clamped latitude within WebMercator bounds
+  assert.equal(normalizeWorldCoordinates(90, 0)?.lat, 85.0511);
+  assert.equal(normalizeWorldCoordinates(Number.NaN, 135), null);
+});
+
+test('formatWorldwideDistanceLabel scales cleanly from campus meters to intercontinental km', () => {
+  assert.equal(formatWorldwideDistanceLabel(320), '約320m');
+  assert.equal(formatWorldwideDistanceLabel(12460), '約12.5km');
+  assert.equal(formatWorldwideDistanceLabel(9560123), '約9,560km');
+  assert.equal(formatWorldwideDistanceLabel(-1), '');
+});
+
+test('encodeFleaSpotFallback and parseFleaSpotValue preserve worldwide coordinates across DB and legacy text', () => {
+  const encoded = encodeFleaSpotFallback("King's Cross Station", { lat: 51.5308, lng: -0.1238 });
+  assert.equal(encoded, "[FLEA_SPOT|King's Cross Station|51.530800|-0.123800]");
+
+  const parsedFromFallback = parseFleaSpotValue(encoded);
+  assert.equal(parsedFromFallback.label, "King's Cross Station");
+  assert.deepEqual(parsedFromFallback.coords, { lat: 51.5308, lng: -0.1238 });
+
+  const parsedFromColumns = parseFleaSpotValue('Times Square', 40.758, -73.9855);
+  assert.equal(parsedFromColumns.label, 'Times Square');
+  assert.deepEqual(parsedFromColumns.coords, { lat: 40.758, lng: -73.9855 });
+
+  const parsedLegacy = parseFleaSpotValue('正門前');
+  assert.equal(parsedLegacy.label, '正門前');
+  assert.equal(parsedLegacy.coords, null);
+
+  assert.equal(formatCoordsSummary(parsedFromColumns.coords), '40.75800, -73.98550');
+});
+
+test('resolveDefaultMapCenterFromCampuses selects explicit, assigned, first campus, or global fallback', () => {
+  const campuses = [
+    { code: 'kinugasa', name: '衣笠', center: [35.0324, 135.7243] },
+    { code: 'bkc', name: 'BKC', center: [34.982, 135.963] },
+  ];
+  assert.deepEqual(resolveDefaultMapCenterFromCampuses(campuses, 'BKC', [35.7126, 139.7619]), [35.7126, 139.7619]);
+  assert.deepEqual(resolveDefaultMapCenterFromCampuses(campuses, 'BKC'), [34.982, 135.963]);
+  assert.deepEqual(resolveDefaultMapCenterFromCampuses(campuses, '未知'), [35.0324, 135.7243]);
+  assert.deepEqual(resolveDefaultMapCenterFromCampuses([], undefined), [35.681236, 139.767125]);
+});
+
+test('buildExternalMapUrl generates valid worldwide Google Maps URL in Node/non-iOS runtime', () => {
+  const url = buildExternalMapUrl(48.85837, 2.294481, 'Eiffel Tower');
+  assert.equal(url, 'https://www.google.com/maps/search/?api=1&query=48.85837,2.294481');
+});
+
+test('HomeBoardChapter and KomaNaviSpotMapModals wire worldwide Furima map picker & viewer without invalid Tailwind syntax', () => {
+  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const modalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
+  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
+  const invalidVarOpacity = /var\(--kn-[^)]+\)\//;
+
+  assert.ok(boardSrc.includes('KomaNaviSpotPickerModal'));
+  assert.ok(boardSrc.includes('KomaNaviSpotViewerModal'));
+  assert.ok(modalsSrc.includes('searchCampusNearbyPlaces'));
+  assert.ok(modalsSrc.includes('reverseGeocodeWorldwide'));
+  assert.ok(adapterSrc.includes('worldCopyJump'));
+
+  for (const [name, src] of [
+    ['HomeBoardChapter.tsx', boardSrc],
+    ['KomaNaviSpotMapModals.tsx', modalsSrc],
+    ['CampusMapAdapter.tsx', adapterSrc],
+  ]) {
+    assert.equal(invalidVarOpacity.test(src), false, `Invalid Tailwind var opacity in ${name}`);
+  }
+});

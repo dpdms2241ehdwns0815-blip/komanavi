@@ -130,6 +130,8 @@ function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record
     'ticketId',
     'status',
     'profileId',
+    'courseKey',
+    'taskId',
   ]);
   for (const [k, v] of Object.entries(raw)) {
     if (!allowedKeys.has(k) || v === null || v === undefined) continue;
@@ -138,6 +140,18 @@ function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record
   }
   if (!out.type) out.type = kind;
   return out;
+}
+
+function buildAndroidCollapseTag(kind: PushKind, data: Record<string, string>): string | undefined {
+  if (kind === 'dm' && data.roomId) return `dm:${data.roomId}`;
+  if ((kind === 'koma_dm' || kind === 'koma_match') && data.threadId) return `koma:${data.threadId}`;
+  if ((kind === 'group_chat' || kind === 'group_join' || kind === 'group_event') && data.groupId) {
+    return `group:${data.groupId}`;
+  }
+  if ((kind === 'post_comment' || kind === 'post_like') && data.postId) return `post:${data.postId}`;
+  if (kind === 'feed_comment' && data.postId) return `feed:${data.postId}`;
+  if (kind === 'talk_request' && data.profileId) return `req:${data.profileId}`;
+  return undefined;
 }
 
 Deno.serve(async (req) => {
@@ -162,9 +176,12 @@ Deno.serve(async (req) => {
 
     const targetUserId = (body.targetUserId ?? '').trim();
     const kind: PushKind = body.kind ?? 'dm';
-    const title = (body.title ?? 'コマナビ').trim().slice(0, 120);
-    const message = (body.message ?? '').trim().slice(0, 500);
+    const rawTitle = (body.title ?? 'コマナビ').replace(/\s+/g, ' ').trim();
+    const rawMessage = (body.message ?? '').replace(/\s+/g, ' ').trim();
+    const title = rawTitle.length > 60 ? `${rawTitle.slice(0, 59)}…` : rawTitle;
+    const message = rawMessage.length > 140 ? `${rawMessage.slice(0, 139)}…` : rawMessage;
     const fcmData = sanitizePushData(kind, body.data);
+    const collapseTag = buildAndroidCollapseTag(kind, fcmData);
 
     if (!targetUserId || !message) {
       return jsonResponse({ ok: false, error: 'targetUserId と message は必須です。' }, 400);
@@ -178,7 +195,7 @@ Deno.serve(async (req) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
     const { data: tokens, error: tokenError } = await admin
       .from('push_tokens')
-      .select('platform, token, asiato_enabled, first_period_enabled, dm_enabled')
+      .select('platform, token, asiato_enabled, first_period_enabled, dm_enabled, academic_notice_enabled')
       .eq('user_id', targetUserId);
     if (tokenError) {
       console.error('send-push-notification: token lookup failed', tokenError.code);
@@ -187,6 +204,9 @@ Deno.serve(async (req) => {
 
     const eligible = (tokens ?? []).filter((row) => {
       if (kind === 'first_period') return Boolean(row.first_period_enabled);
+      if (kind === 'academic_notice' || kind === 'cancel_notice') {
+        return row.academic_notice_enabled !== false;
+      }
       if (
         kind === 'dm' ||
         kind === 'koma_dm' ||
@@ -234,9 +254,22 @@ Deno.serve(async (req) => {
                 data: fcmData,
                 android: {
                   priority: 'high',
-                  notification: { channel_id: 'komanavi_default' },
+                  ...(collapseTag ? { collapse_key: collapseTag } : {}),
+                  notification: {
+                    channel_id: 'komanavi_default',
+                    icon: 'ic_stat_komanavi',
+                    color: '#111111',
+                    ...(collapseTag ? { tag: collapseTag } : {}),
+                  },
                 },
-                apns: { payload: { aps: { sound: 'default' } } },
+                apns: {
+                  payload: {
+                    aps: {
+                      sound: 'default',
+                      ...(collapseTag ? { 'thread-id': collapseTag } : {}),
+                    },
+                  },
+                },
               },
             }),
           });

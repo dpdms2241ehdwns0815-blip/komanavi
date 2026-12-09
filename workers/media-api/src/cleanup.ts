@@ -1,14 +1,17 @@
 import { chunkKeysForDelete, deleteR2ObjectsViaS3 } from './r2Presign.ts';
-import type { BucketKind, MediaApiEnv, MediaAssetRow } from './types.ts';
+import type { BucketKind, MediaApiEnv, MediaAssetRow, MediaPurgeQueueRow } from './types.ts';
 
 export interface CleanupStoreAdapter {
   listOrphanAndDeletedAssets(cutoffIso: string, limit: number): Promise<MediaAssetRow[]>;
   markAssetsPurged(ids: string[]): Promise<void>;
+  listQueuedAccountPurges?(limit: number): Promise<MediaPurgeQueueRow[]>;
+  deleteQueuedAccountPurges?(ids: string[]): Promise<void>;
 }
 
 export interface CleanupSummary {
   scanned: number;
   purgedIds: number;
+  queuedPurgedIds: number;
   publicKeysDeleted: number;
   privateKeysDeleted: number;
   batches: number;
@@ -17,9 +20,10 @@ export interface CleanupSummary {
 /**
  * Weekly Cron Handler:
  * 1) Finds `media_assets` where `(status = 'pending' AND created_at < now() - 24h) OR status = 'deleted'`
+ *    AND queued entries from `media_purge_queue` (enqueued during user account deletion)
  * 2) Groups object_key + thumb_key by bucket (`public` -> R2_MEDIA, `chat_private` -> R2_CHAT_PRIVATE)
  * 3) Deletes objects in batches up to 1,000 keys (native R2 binding or S3 DeleteObjects API)
- * 4) Updates rows to `status = 'purged'`
+ * 4) Marks `media_assets` rows `'purged'` and deletes completed `media_purge_queue` rows
  */
 export async function runWeeklyMediaCleanup(
   env: MediaApiEnv,
@@ -27,13 +31,18 @@ export async function runWeeklyMediaCleanup(
   options?: { nowMs?: number; batchLimit?: number; fetcher?: typeof fetch }
 ): Promise<CleanupSummary> {
   const nowMs = options?.nowMs ?? Date.now();
+  const batchLimit = options?.batchLimit ?? 1000;
   const cutoffIso = new Date(nowMs - 24 * 3_600_000).toISOString();
-  const rows = await store.listOrphanAndDeletedAssets(cutoffIso, options?.batchLimit ?? 1000);
+  const [rows, queuedRows] = await Promise.all([
+    store.listOrphanAndDeletedAssets(cutoffIso, batchLimit),
+    store.listQueuedAccountPurges ? store.listQueuedAccountPurges(batchLimit) : Promise.resolve([]),
+  ]);
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && queuedRows.length === 0) {
     return {
       scanned: 0,
       purgedIds: 0,
+      queuedPurgedIds: 0,
       publicKeysDeleted: 0,
       privateKeysDeleted: 0,
       batches: 0,
@@ -48,6 +57,11 @@ export async function runWeeklyMediaCleanup(
     const target = row.bucket_kind === 'chat_private' ? keysByBucket.chat_private : keysByBucket.public;
     if (row.object_key) target.push(row.object_key);
     if (row.thumb_key) target.push(row.thumb_key);
+  }
+  for (const qRow of queuedRows) {
+    const target = qRow.bucket_type === 'chat_private' ? keysByBucket.chat_private : keysByBucket.public;
+    if (qRow.object_key) target.push(qRow.object_key);
+    if (qRow.thumb_key) target.push(qRow.thumb_key);
   }
 
   let batches = 0;
@@ -93,11 +107,18 @@ export async function runWeeklyMediaCleanup(
   }
 
   const ids = rows.map((r) => r.id);
-  await store.markAssetsPurged(ids);
+  if (ids.length > 0) {
+    await store.markAssetsPurged(ids);
+  }
+  const queuedIds = queuedRows.map((r) => r.id);
+  if (queuedIds.length > 0 && store.deleteQueuedAccountPurges) {
+    await store.deleteQueuedAccountPurges(queuedIds);
+  }
 
   return {
-    scanned: rows.length,
+    scanned: rows.length + queuedRows.length,
     purgedIds: ids.length,
+    queuedPurgedIds: queuedIds.length,
     publicKeysDeleted,
     privateKeysDeleted,
     batches,

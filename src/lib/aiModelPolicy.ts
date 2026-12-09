@@ -68,7 +68,7 @@ export function evaluateCacheWriteGuard(input: CacheWriteDecisionInput): CacheWr
 
 export function isGeminiByokKeyLike(key?: string | null): boolean {
   const trimmed = (key ?? '').trim();
-  return trimmed.length >= 20 && /^AIza[0-9A-Za-z_-]+$/.test(trimmed);
+  return trimmed.length >= 20 && /^(?:AIza[0-9A-Za-z_-]+|AQ\.[0-9A-Za-z_.-]+)$/.test(trimmed);
 }
 
 export function readLocalByokGeminiKey(

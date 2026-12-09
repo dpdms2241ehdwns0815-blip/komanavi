@@ -1,5 +1,6 @@
 import { callUserByokAi, detectByokProviderFromKey, generateWithPreferredAi } from '@/lib/aiClient';
 import { getUniversityId } from '@/lib/komanaviService';
+import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { coerceCourseTextField } from '@/lib/textNormalize';
 import type { ByokAiProvider } from '@/types/komanavi';
@@ -82,14 +83,11 @@ export function loadTutorWeekRecords(
   courseCodeOrTitle: string
 ): Record<number, TutorWeekAnalysisRecord> {
   if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(TUTOR_NOTEBOOK_STORAGE_KEY);
-    if (!raw) return {};
-    const all = JSON.parse(raw) as Record<string, Record<number, TutorWeekAnalysisRecord>>;
-    return all[buildCourseKey(uni, courseCodeOrTitle)] ?? {};
-  } catch {
-    return {};
-  }
+  const all = readCachedJson<Record<string, Record<number, TutorWeekAnalysisRecord>>>(
+    TUTOR_NOTEBOOK_STORAGE_KEY,
+    {}
+  );
+  return all[buildCourseKey(uni, courseCodeOrTitle)] ?? {};
 }
 
 export function saveTutorWeekRecord(
@@ -98,34 +96,34 @@ export function saveTutorWeekRecord(
   record: TutorWeekAnalysisRecord
 ): Record<number, TutorWeekAnalysisRecord> {
   if (typeof window === 'undefined') return { [record.weekNum]: record };
-  try {
-    const raw = window.localStorage.getItem(TUTOR_NOTEBOOK_STORAGE_KEY);
-    const all = raw ? (JSON.parse(raw) as Record<string, Record<number, TutorWeekAnalysisRecord>>) : {};
-    const cKey = buildCourseKey(uni, courseCodeOrTitle);
-    const nextCourse = { ...(all[cKey] ?? {}), [record.weekNum]: record };
-    all[cKey] = nextCourse;
-    window.localStorage.setItem(TUTOR_NOTEBOOK_STORAGE_KEY, JSON.stringify(all));
-    if (isSupabaseConfigured && supabase) {
-      void (async () => {
-        try {
-          const { data: sess } = await supabase.auth.getSession();
-          const uid = sess.session?.user?.id;
-          if (!uid) return;
-          await supabase.from('ai_tutor_notebooks').upsert({
-            user_id: uid,
-            course_key: cKey,
-            records: nextCourse,
-            updated_at: new Date().toISOString(),
-          });
-        } catch {
-          // non-fatal local cache fallback
-        }
-      })();
-    }
-    return nextCourse;
-  } catch {
-    return { [record.weekNum]: record };
+  const all = {
+    ...readCachedJson<Record<string, Record<number, TutorWeekAnalysisRecord>>>(
+      TUTOR_NOTEBOOK_STORAGE_KEY,
+      {}
+    ),
+  };
+  const cKey = buildCourseKey(uni, courseCodeOrTitle);
+  const nextCourse = { ...(all[cKey] ?? {}), [record.weekNum]: record };
+  all[cKey] = nextCourse;
+  writeCachedJson(TUTOR_NOTEBOOK_STORAGE_KEY, all);
+  if (isSupabaseConfigured && supabase) {
+    void (async () => {
+      try {
+        const { data: sess } = await supabase.auth.getSession();
+        const uid = sess.session?.user?.id;
+        if (!uid) return;
+        await supabase.from('ai_tutor_notebooks').upsert({
+          user_id: uid,
+          course_key: cKey,
+          records: nextCourse,
+          updated_at: new Date().toISOString(),
+        });
+      } catch {
+        // non-fatal local cache fallback
+      }
+    })();
   }
+  return nextCourse;
 }
 
 export async function fetchRemoteTutorWeekRecords(
@@ -148,14 +146,14 @@ export async function fetchRemoteTutorWeekRecords(
     if (error || !data?.records || typeof data.records !== 'object') return local;
     const merged = { ...(data.records as Record<number, TutorWeekAnalysisRecord>), ...local };
     if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem(TUTOR_NOTEBOOK_STORAGE_KEY);
-        const all = raw ? (JSON.parse(raw) as Record<string, Record<number, TutorWeekAnalysisRecord>>) : {};
-        all[cKey] = merged;
-        window.localStorage.setItem(TUTOR_NOTEBOOK_STORAGE_KEY, JSON.stringify(all));
-      } catch {
-        // ignore quota
-      }
+      const all = {
+        ...readCachedJson<Record<string, Record<number, TutorWeekAnalysisRecord>>>(
+          TUTOR_NOTEBOOK_STORAGE_KEY,
+          {}
+        ),
+        [cKey]: merged,
+      };
+      writeCachedJson(TUTOR_NOTEBOOK_STORAGE_KEY, all);
     }
     return merged;
   } catch {
@@ -202,13 +200,8 @@ export function getAggregatedCourseExamSignals(
   let list: StoredSignalItem[] = [];
 
   if (typeof window !== 'undefined') {
-    try {
-      const raw = window.localStorage.getItem(EXAM_SIGNALS_STORAGE_KEY);
-      const map = raw ? (JSON.parse(raw) as Record<string, StoredSignalItem[]>) : {};
-      list = map[key] ?? [];
-    } catch {
-      list = [];
-    }
+    const map = readCachedJson<Record<string, StoredSignalItem[]>>(EXAM_SIGNALS_STORAGE_KEY, {});
+    list = map[key] ?? [];
   }
 
   return aggregateSignalItems(universityId, courseCode, list);
@@ -270,14 +263,9 @@ export async function fetchRemoteCourseExamSignals(
 
     const mergedMap = new Map<string, StoredSignalItem>();
     if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem(EXAM_SIGNALS_STORAGE_KEY);
-        const map = raw ? (JSON.parse(raw) as Record<string, StoredSignalItem[]>) : {};
-        for (const item of map[`${localAgg.universityId}::${localAgg.courseCode}`] ?? []) {
-          mergedMap.set(`${item.contributorId}::${item.weekNum}`, item);
-        }
-      } catch {
-        // ignore
+      const map = readCachedJson<Record<string, StoredSignalItem[]>>(EXAM_SIGNALS_STORAGE_KEY, {});
+      for (const item of map[`${localAgg.universityId}::${localAgg.courseCode}`] ?? []) {
+        mergedMap.set(`${item.contributorId}::${item.weekNum}`, item);
       }
     }
     for (const row of data) {
@@ -294,14 +282,11 @@ export async function fetchRemoteCourseExamSignals(
     }
     const mergedList = Array.from(mergedMap.values());
     if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem(EXAM_SIGNALS_STORAGE_KEY);
-        const map = raw ? (JSON.parse(raw) as Record<string, StoredSignalItem[]>) : {};
-        map[`${localAgg.universityId}::${localAgg.courseCode}`] = mergedList;
-        window.localStorage.setItem(EXAM_SIGNALS_STORAGE_KEY, JSON.stringify(map));
-      } catch {
-        // ignore
-      }
+      const map = {
+        ...readCachedJson<Record<string, StoredSignalItem[]>>(EXAM_SIGNALS_STORAGE_KEY, {}),
+        [`${localAgg.universityId}::${localAgg.courseCode}`]: mergedList,
+      };
+      writeCachedJson(EXAM_SIGNALS_STORAGE_KEY, map);
     }
     return aggregateSignalItems(localAgg.universityId, localAgg.courseCode, mergedList);
   } catch {
@@ -340,27 +325,21 @@ export async function recordAnonymousCourseExamSignal(params: {
   const contributorHash = await hashContributorAnon(`${params.userId || 'local'}_${params.weekNum}`);
 
   if (typeof window !== 'undefined') {
-    try {
-      const raw = window.localStorage.getItem(EXAM_SIGNALS_STORAGE_KEY);
-      const map = raw ? (JSON.parse(raw) as Record<string, StoredSignalItem[]>) : {};
-      const existing = map[key] ?? [];
-      const filtered = existing.filter(
-        (x) => !(x.contributorId === contributorHash && x.weekNum === params.weekNum)
-      );
-      filtered.push({
-        contributorId: contributorHash,
-        weekNum: params.weekNum,
-        emphasizedTopics: params.emphasizedTopics.slice(0, 5),
-        carryInRule: params.carryInRule,
-        examFormatSignal: params.examFormatSignal,
-        scopeChangeNote: params.scopeChangeNote,
-        createdAt: new Date().toISOString(),
-      });
-      map[key] = filtered;
-      window.localStorage.setItem(EXAM_SIGNALS_STORAGE_KEY, JSON.stringify(map));
-    } catch {
-      // ignore quota
-    }
+    const prevMap = readCachedJson<Record<string, StoredSignalItem[]>>(EXAM_SIGNALS_STORAGE_KEY, {});
+    const existing = prevMap[key] ?? [];
+    const filtered = existing.filter(
+      (x) => !(x.contributorId === contributorHash && x.weekNum === params.weekNum)
+    );
+    filtered.push({
+      contributorId: contributorHash,
+      weekNum: params.weekNum,
+      emphasizedTopics: params.emphasizedTopics.slice(0, 5),
+      carryInRule: params.carryInRule,
+      examFormatSignal: params.examFormatSignal,
+      scopeChangeNote: params.scopeChangeNote,
+      createdAt: new Date().toISOString(),
+    });
+    writeCachedJson(EXAM_SIGNALS_STORAGE_KEY, { ...prevMap, [key]: filtered });
   }
 
   // Non-blocking remote anonymous insert when authenticated

@@ -103,14 +103,19 @@ test('No-Downgrade write guard: protects TIER_2 and skips TIER_1 BYOK fallback o
 
 test('BYOK header forwarding attaches x-byok-gemini-key only for valid Gemini keys', () => {
   const validKey = 'AIzaSyDemoValidKey1234567890abcd';
+  const validAqKey = 'AQ.DemoValidKey1234567890_abcdefg';
   const openAiKey = 'sk-proj-demoOpenAiKey1234567890';
 
   assert.equal(isGeminiByokKeyLike(validKey), true);
+  assert.equal(isGeminiByokKeyLike(validAqKey), true);
   assert.equal(isGeminiByokKeyLike(openAiKey), false);
   assert.equal(isGeminiByokKeyLike('short'), false);
 
   assert.deepEqual(buildCourseAiTipsInvokeHeaders(validKey), {
     'x-byok-gemini-key': validKey,
+  });
+  assert.deepEqual(buildCourseAiTipsInvokeHeaders(validAqKey), {
+    'x-byok-gemini-key': validAqKey,
   });
   assert.deepEqual(buildCourseAiTipsInvokeHeaders(openAiKey), {});
   assert.deepEqual(buildCourseAiTipsInvokeHeaders(''), {});
@@ -190,7 +195,7 @@ test('Static security & model contracts: zero save_byok_tips, CORS header presen
 
   const edgeTipsTs = fs.readFileSync(path.join(REPO_ROOT, 'supabase/functions/course-ai-tips/index.ts'), 'utf8');
   assert.match(edgeTipsTs, /CLIENT_CACHE_WRITE_FORBIDDEN/);
-  assert.match(edgeTipsTs, /AI_DAILY_MAX_CALLS.*"400"\)\s*\|\|\s*400/);
+  assert.match(edgeTipsTs, /AI_DAILY_MAX_CALLS.*"1200"\)\s*\|\|\s*1200/);
   assert.match(edgeTipsTs, /evaluateCacheWriteGuard/);
   assert.doesNotMatch(edgeTipsTs, /console\.(log|error|warn)\([^)]*rawByokHeader/);
 

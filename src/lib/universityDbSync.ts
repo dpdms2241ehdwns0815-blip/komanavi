@@ -1,8 +1,10 @@
 import type { CourseCatalogItem } from '@/data/courseCatalog';
+import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import type { SyllabusCourseEntry } from '@/data/syllabus';
 import { getSupportedUniversity } from '@/data/universities';
 import {
   getCatalogAcademicYear,
+  parseMaybeGzipJson,
   saveLocalCatalogSnapshotToCache,
   syncUniversityCatalogFromR2,
 } from '@/lib/catalog/catalogCache';
@@ -141,7 +143,7 @@ export async function loadAndMergeUniversityDatabase(
       };
     }
 
-    // Fallback to local static `/data/universities/{uniId}.json` when R2 catalog is not configured
+    // Fallback to local static `/data/universities/{uniId}.json.gz` (or `.json`) when R2 catalog is not configured
     if (!payload) {
       const index = await fetchUniversityIndex();
       const uniEntry = index?.universities?.[activeUni];
@@ -150,7 +152,7 @@ export async function loadAndMergeUniversityDatabase(
       if (!resp.ok) {
         return fallback;
       }
-      payload = (await resp.json()) as UniversityDatabaseJson;
+      payload = await parseMaybeGzipJson<UniversityDatabaseJson>(resp);
       if (payload.universityName && payload.universityName !== activeUni) {
         return fallback;
       }
@@ -177,13 +179,34 @@ export async function loadAndMergeUniversityDatabase(
       : [];
 
     // Strict per-university isolation: merge only courses belonging to activeUni
-    const byCode = new Map<string, CourseCatalogItem>();
-    for (const c of ownBaseCatalog) byCode.set(c.courseCode, c);
-    for (const c of incomingCourses) {
-      byCode.set(c.courseCode, {
+    const sanitizeCatalogItem = (c: CourseCatalogItem): CourseCatalogItem => {
+      if (IS_DEMO_SEED_ENABLED) {
+        return { ...c, universityName: activeUni };
+      }
+      const rawReviews = Array.isArray(c.userReviews) ? c.userReviews : [];
+      const realReviews = rawReviews.filter(
+        (r) => r && typeof r.id === 'string' && !r.id.startsWith('cr_')
+      );
+      return {
         ...c,
         universityName: activeUni,
-      });
+        sampleReview: '',
+        userReviews: realReviews,
+        ...(realReviews.length === 0
+          ? {
+              overallRating: 0,
+              easinessRating: 0,
+              fulfillmentRating: 0,
+              workloadRating: 0,
+            }
+          : {}),
+      };
+    };
+
+    const byCode = new Map<string, CourseCatalogItem>();
+    for (const c of ownBaseCatalog) byCode.set(c.courseCode, sanitizeCatalogItem(c));
+    for (const c of incomingCourses) {
+      byCode.set(c.courseCode, sanitizeCatalogItem(c));
     }
     const isolatedCatalog = Array.from(byCode.values());
 

@@ -1,11 +1,23 @@
 'use client';
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { hapticLight } from '@/lib/haptics';
+import {
+  PULL_HOLD_PX,
+  PULL_THRESHOLD_PX,
+  SPRING_CURVE,
+  computeRubberBandPull,
+  prefersReducedMotion,
+  shouldArmPullToRefresh,
+} from '@/lib/gesturePhysics';
 
-const PULL_THRESHOLD_PX = 54;
-const PULL_MAX_PX = 84;
-const PULL_HOLD_PX = 44;
-const MIN_REFRESH_VISUAL_MS = 320;
+export const MIN_REFRESH_VISUAL_MS = 760;
+const PULL_LOCK_DEADZONE_PX = 6;
+const RING_RADIUS = 7.5;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const RING_SPIN_DASHOFFSET = RING_CIRCUMFERENCE * 0.62;
+
+export type PullPhase = 'idle' | 'pulling' | 'armed' | 'refreshing';
 
 export interface UsePullToRefreshOptions {
   getScrollTop: () => number;
@@ -13,140 +25,411 @@ export interface UsePullToRefreshOptions {
   disabled?: boolean;
 }
 
+function hasScrolledChild(target: EventTarget | null, boundary: HTMLElement | null): boolean {
+  if (typeof window === 'undefined' || !(target instanceof HTMLElement)) return false;
+  let cur: HTMLElement | null = target;
+  while (cur && cur !== boundary) {
+    if (cur.scrollHeight > cur.clientHeight + 2 && cur.scrollTop > 2) {
+      const oy = window.getComputedStyle(cur).overflowY;
+      if (oy === 'auto' || oy === 'scroll') return true;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
 export function usePullToRefresh({
   getScrollTop,
   onRefresh,
   disabled = false,
 }: UsePullToRefreshOptions) {
-  const [pullPx, setPullPx] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const [phase, setPhase] = useState<PullPhase>('idle');
 
-  const dragRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    lock: 'none' | 'pull' | 'ignore';
-    armed: boolean;
-    pointerId: number | null;
-  }>({
-    active: false,
-    startX: 0,
-    startY: 0,
-    lock: 'none',
-    armed: false,
-    pointerId: null,
-  });
+  const containerElRef = useRef<HTMLElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const indicatorRef = useRef<HTMLDivElement | null>(null);
+  const nativeTouchCleanupRef = useRef<(() => void) | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
 
+  const pullPxRef = useRef(0);
+  const phaseRef = useRef<PullPhase>('idle');
   const refreshingRef = useRef(false);
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
   const getScrollTopRef = useRef(getScrollTop);
   getScrollTopRef.current = getScrollTop;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
 
-  const finishPull = useCallback(async () => {
+  const dragRef = useRef<{
+    active: boolean;
+    awaitingTop: boolean;
+    startX: number;
+    startY: number;
+    pullAnchorY: number;
+    startTimeMs: number;
+    lastY: number;
+    lastTimeMs: number;
+    peakVelocityY: number;
+    lock: 'none' | 'pull' | 'ignore';
+    armed: boolean;
+    pointerId: number | null;
+    target: EventTarget | null;
+  }>({
+    active: false,
+    awaitingTop: false,
+    startX: 0,
+    startY: 0,
+    pullAnchorY: 0,
+    startTimeMs: 0,
+    lastY: 0,
+    lastTimeMs: 0,
+    peakVelocityY: 0,
+    lock: 'none',
+    armed: false,
+    pointerId: null,
+    target: null,
+  });
+
+  const handledNativeEventsRef = useRef<WeakSet<Event>>(new WeakSet());
+  const moveRef = useRef<(x: number, y: number, pointerId: number | null) => void>(() => {});
+  const finishPullRef = useRef<(allowRefresh?: boolean) => Promise<void>>(async () => {});
+
+  const setDiscretePhase = useCallback((next: PullPhase) => {
+    if (phaseRef.current === next) return;
+    phaseRef.current = next;
+    setPhase(next);
+  }, []);
+
+  const applyVisualPull = useCallback((px: number, animate: boolean) => {
+    pullPxRef.current = px;
+    const content = contentRef.current;
+    const indicator = indicatorRef.current;
+    const reduced = prefersReducedMotion();
+    const transitionStr = animate && !reduced ? `transform 280ms ${SPRING_CURVE}` : 'none';
+
+    if (content) {
+      content.style.willChange = px > 0 || animate ? 'transform' : '';
+      content.style.transition = transitionStr;
+      content.style.transform = px === 0 ? 'translate3d(0, 0, 0)' : `translate3d(0, ${px}px, 0)`;
+    }
+
+    if (indicator) {
+      const progress = Math.min(1, px / PULL_THRESHOLD_PX);
+      const isRefresh = refreshingRef.current;
+      const visible = isRefresh || px > 4;
+      const translateY = isRefresh ? 10 : Math.max(-28, Math.round(px * 0.54) - 22);
+      const scale = isRefresh ? 1 : 0.72 + progress * 0.3;
+
+      indicator.style.transition =
+        animate && !reduced
+          ? `transform 260ms ${SPRING_CURVE}, opacity 160ms ease`
+          : 'opacity 90ms ease';
+      indicator.style.transform = `translate3d(0, ${translateY}px, 0) scale(${scale.toFixed(3)})`;
+      indicator.style.opacity = visible ? String(Math.min(1, isRefresh ? 1 : progress * 1.2)) : '0';
+
+      const arc = indicator.querySelector('[data-ptr-arc]') as SVGCircleElement | null;
+      if (arc) {
+        if (isRefresh || px === 0) {
+          // Clear drag-time inline dashoffset/rotation so React's crisp spinning crescent arc renders cleanly
+          arc.style.strokeDashoffset = '';
+          arc.style.transform = '';
+        } else {
+          const dashOffset = RING_CIRCUMFERENCE * (1 - Math.max(0.08, progress * 0.88));
+          arc.style.strokeDashoffset = String(dashOffset);
+          arc.style.transform = `rotate(${Math.round(progress * 210)}deg)`;
+        }
+      }
+
+      if (indicator.dataset.ptrInline === 'true') {
+        indicator.style.height = `${isRefresh ? PULL_HOLD_PX : px}px`;
+        indicator.style.transition =
+          animate && !reduced
+            ? `height 260ms ${SPRING_CURVE}, opacity 160ms ease`
+            : 'none';
+      }
+    }
+
+    if (animate && px === 0) {
+      if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = window.setTimeout(() => {
+        if (contentRef.current && pullPxRef.current === 0) {
+          contentRef.current.style.willChange = '';
+          contentRef.current.style.transition = '';
+          contentRef.current.style.transform = '';
+        }
+        settleTimerRef.current = null;
+      }, 290);
+    }
+  }, []);
+
+  const scheduleVisualPull = useCallback(
+    (px: number, animate = false) => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (animate) {
+        applyVisualPull(px, true);
+        return;
+      }
+      pullPxRef.current = px;
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        applyVisualPull(pullPxRef.current, false);
+      });
+    },
+    [applyVisualPull]
+  );
+
+  useEffect(() => {
+    return () => {
+      nativeTouchCleanupRef.current?.();
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+    };
+  }, []);
+
+  const containerRef = useCallback((node: HTMLElement | null) => {
+    nativeTouchCleanupRef.current?.();
+    nativeTouchCleanupRef.current = null;
+    containerElRef.current = node;
+    if (!node) return;
+    const onNativeTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      if (dragRef.current.active) {
+        handledNativeEventsRef.current.add(e);
+        moveRef.current(e.touches[0].clientX, e.touches[0].clientY, null);
+      }
+      if (dragRef.current.active && dragRef.current.lock === 'pull' && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+    const onNativeTouchEnd = (e: TouchEvent) => {
+      if (!dragRef.current.active) return;
+      handledNativeEventsRef.current.add(e);
+      if (e.changedTouches.length > 0) {
+        moveRef.current(e.changedTouches[0].clientX, e.changedTouches[0].clientY, null);
+      }
+      void finishPullRef.current(true);
+    };
+    node.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    node.addEventListener('touchend', onNativeTouchEnd, { passive: true });
+    nativeTouchCleanupRef.current = () => {
+      node.removeEventListener('touchmove', onNativeTouchMove);
+      node.removeEventListener('touchend', onNativeTouchEnd);
+    };
+  }, []);
+
+  const cancelPull = useCallback(() => {
     const st = dragRef.current;
-    if (!st.active) return;
-    const shouldRefresh = st.lock === 'pull' && st.armed && !refreshingRef.current && !disabled;
+    if (!st.active && pullPxRef.current === 0) return;
     st.active = false;
+    st.awaitingTop = false;
     st.lock = 'none';
     st.armed = false;
     st.pointerId = null;
-    setDragging(false);
-
-    if (shouldRefresh) {
-      refreshingRef.current = true;
-      setRefreshing(true);
-      setPullPx(PULL_HOLD_PX);
-      const started = Date.now();
-      try {
-        await onRefreshRef.current();
-      } finally {
-        const remain = MIN_REFRESH_VISUAL_MS - (Date.now() - started);
-        if (remain > 0) {
-          await new Promise((resolve) => window.setTimeout(resolve, remain));
-        }
-        refreshingRef.current = false;
-        setRefreshing(false);
-        setPullPx(0);
-      }
-    } else {
-      setPullPx(0);
+    st.target = null;
+    if (!refreshingRef.current) {
+      setDiscretePhase('idle');
+      scheduleVisualPull(0, true);
     }
-  }, [disabled]);
+  }, [scheduleVisualPull, setDiscretePhase]);
+
+  const finishPull = useCallback(
+    async (allowRefresh = true) => {
+      const st = dragRef.current;
+      if (!st.active) return;
+      const shouldRefresh =
+        allowRefresh && st.lock === 'pull' && st.armed && !refreshingRef.current && !disabledRef.current;
+
+      st.active = false;
+      st.awaitingTop = false;
+      st.lock = 'none';
+      st.armed = false;
+      st.pointerId = null;
+      st.target = null;
+
+      if (shouldRefresh) {
+        refreshingRef.current = true;
+        setDiscretePhase('refreshing');
+        scheduleVisualPull(PULL_HOLD_PX, true);
+        const started = Date.now();
+        try {
+          await onRefreshRef.current();
+        } finally {
+          const remain = MIN_REFRESH_VISUAL_MS - (Date.now() - started);
+          if (remain > 0) {
+            await new Promise((resolve) => window.setTimeout(resolve, remain));
+          }
+          refreshingRef.current = false;
+          setDiscretePhase('idle');
+          scheduleVisualPull(0, true);
+        }
+      } else {
+        setDiscretePhase('idle');
+        if (pullPxRef.current > 0) {
+          scheduleVisualPull(0, true);
+        }
+      }
+    },
+    [scheduleVisualPull, setDiscretePhase]
+  );
 
   const begin = useCallback(
     (x: number, y: number, target: EventTarget | null, pointerId: number | null) => {
-      if (disabled || refreshingRef.current || getScrollTopRef.current() > 2) return;
+      if (disabledRef.current || refreshingRef.current) return;
       const el = target as HTMLElement | null;
-      if (el?.closest('input, textarea, select, .leaflet-container, [data-no-pull-refresh="true"]')) return;
-      dragRef.current = { active: true, startX: x, startY: y, lock: 'none', armed: false, pointerId };
-    },
-    [disabled]
-  );
-
-  const move = useCallback((x: number, y: number, pointerId: number | null) => {
-    const st = dragRef.current;
-    if (!st.active || st.lock === 'ignore' || (pointerId !== null && st.pointerId !== pointerId)) return;
-    const dx = x - st.startX;
-    const dy = y - st.startY;
-    if (st.lock === 'none') {
-      // Wait for a deliberate drag vector before committing or cancelling pull-to-refresh
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (dy > 0 && dy >= Math.abs(dx) * 1.05 && getScrollTopRef.current() <= 2) {
-        st.lock = 'pull';
-      } else {
-        st.lock = 'ignore';
-        st.active = false;
-        st.armed = false;
-        setDragging(false);
-        setPullPx(0);
+      if (el?.closest('input, textarea, select, .leaflet-container, .gm-style, [data-no-pull-refresh="true"]')) {
         return;
       }
-    }
-    if (getScrollTopRef.current() > 2) {
-      st.armed = false;
-      setDragging(false);
-      setPullPx(0);
-      return;
-    }
-    setDragging(true);
-    const effectiveDy = Math.max(0, dy);
-    const damped = Math.min(PULL_MAX_PX, Math.round(effectiveDy * 0.5));
-    if (damped >= PULL_THRESHOLD_PX && !st.armed) {
-      st.armed = true;
-    } else if (damped < PULL_THRESHOLD_PX) {
-      st.armed = false;
-    }
-    setPullPx(damped);
-  }, []);
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = null;
+      }
+      const nowMs = Date.now();
+      const atTopNow = getScrollTopRef.current() <= 3 && !hasScrolledChild(target, containerElRef.current);
+      dragRef.current = {
+        active: true,
+        awaitingTop: !atTopNow,
+        startX: x,
+        startY: y,
+        pullAnchorY: y,
+        startTimeMs: nowMs,
+        lastY: y,
+        lastTimeMs: nowMs,
+        peakVelocityY: 0,
+        lock: 'none',
+        armed: false,
+        pointerId,
+        target,
+      };
+    },
+    []
+  );
+
+  const move = useCallback(
+    (x: number, y: number, pointerId: number | null) => {
+      const st = dragRef.current;
+      if (!st.active || st.lock === 'ignore' || (pointerId !== null && st.pointerId !== pointerId)) return;
+
+      const nowMs = Date.now();
+      const dt = Math.max(8, nowMs - st.lastTimeMs);
+      const instVy = (y - st.lastY) / dt;
+      if (instVy > st.peakVelocityY) {
+        st.peakVelocityY = instVy;
+      }
+      st.lastY = y;
+      st.lastTimeMs = nowMs;
+
+      const topTolerance = st.lock === 'pull' ? 6 : 3;
+      const atTopNow = getScrollTopRef.current() <= topTolerance && !hasScrolledChild(st.target, containerElRef.current);
+      if (st.awaitingTop) {
+        if (y - st.startY > 0 && atTopNow) {
+          st.awaitingTop = false;
+          st.startX = x;
+          st.startY = y;
+          st.pullAnchorY = y;
+          st.startTimeMs = nowMs;
+          st.peakVelocityY = 0;
+        }
+        return;
+      }
+
+      const dx = x - st.startX;
+      const dy = y - st.startY;
+
+      if (st.lock === 'none') {
+        if (dy < -5) {
+          st.lock = 'ignore';
+          st.active = false;
+          return;
+        }
+        if (Math.hypot(dx, dy) < 8) return;
+        if (dy > 0 && dy >= Math.abs(dx) * 0.72 && atTopNow) {
+          st.lock = 'pull';
+          // Preserve downward flick travel beyond the 6px direction-lock deadzone instead of zeroing fast swipes.
+          st.pullAnchorY = st.startY + PULL_LOCK_DEADZONE_PX;
+          setDiscretePhase('pulling');
+          // Continue through in the same frame so 1-frame fast swipes can arm immediately.
+        } else {
+          st.lock = 'ignore';
+          st.active = false;
+          st.armed = false;
+          setDiscretePhase('idle');
+          if (pullPxRef.current > 0) scheduleVisualPull(0, true);
+          return;
+        }
+      }
+
+      if (!atTopNow) {
+        st.armed = false;
+        setDiscretePhase('idle');
+        if (pullPxRef.current > 0) scheduleVisualPull(0, true);
+        return;
+      }
+
+      const effectiveDy = Math.max(0, y - st.pullAnchorY);
+      const damped = computeRubberBandPull(effectiveDy);
+      const nextArmed = shouldArmPullToRefresh({
+        effectiveDy,
+        dampedPx: damped,
+        elapsedMs: nowMs - st.startTimeMs,
+        peakVelocityY: st.peakVelocityY,
+        currentlyArmed: st.armed,
+      });
+      if (nextArmed && !st.armed) {
+        st.armed = true;
+        setDiscretePhase('armed');
+        void hapticLight();
+      } else if (!nextArmed && st.armed) {
+        st.armed = false;
+        setDiscretePhase('pulling');
+      }
+      scheduleVisualPull(nextArmed ? Math.max(damped, PULL_THRESHOLD_PX) : damped, false);
+    },
+    [scheduleVisualPull, setDiscretePhase]
+  );
+
+  moveRef.current = move;
+  finishPullRef.current = finishPull;
+
+  const refreshing = phase === 'refreshing';
+  const armed = phase === 'armed';
 
   return {
-    pullPx,
+    containerRef,
+    contentRef,
+    indicatorRef,
+    pullPx: refreshing ? PULL_HOLD_PX : armed ? PULL_THRESHOLD_PX : phase === 'pulling' ? 24 : 0,
     refreshing,
-    dragging,
-    armed: pullPx >= PULL_THRESHOLD_PX,
-    contentStyle: (pullPx > 0 || refreshing
-      ? {
-          transform: `translate3d(0, ${pullPx}px, 0)`,
-          willChange: 'transform',
-        }
-      : undefined) as React.CSSProperties | undefined,
-    contentClassName: dragging
-      ? ''
-      : 'transition-transform duration-200 ease-out motion-reduce:transition-none',
+    dragging: phase === 'pulling' || phase === 'armed',
+    armed,
+    cancelPull,
+    contentStyle: undefined as React.CSSProperties | undefined,
+    contentClassName: '',
     handlers: {
       onTouchStart: (e: React.TouchEvent) => {
         if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.target, null);
+        else if (e.touches.length > 1) cancelPull();
       },
       onTouchMove: (e: React.TouchEvent) => {
+        if (handledNativeEventsRef.current.has(e.nativeEvent)) return;
         if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY, null);
       },
-      onTouchEnd: () => {
-        void finishPull();
+      onTouchEnd: (e?: React.TouchEvent) => {
+        if (e?.nativeEvent && handledNativeEventsRef.current.has(e.nativeEvent)) return;
+        if (e?.changedTouches?.length) {
+          move(e.changedTouches[0].clientX, e.changedTouches[0].clientY, null);
+        }
+        void finishPull(true);
       },
-      onTouchCancel: () => {
-        void finishPull();
+      onTouchCancel: (e?: React.TouchEvent) => {
+        if (e?.changedTouches?.length && dragRef.current.active && dragRef.current.lock === 'pull') {
+          move(e.changedTouches[0].clientX, e.changedTouches[0].clientY, null);
+        }
+        void finishPull(dragRef.current.armed);
       },
       onPointerDown: (e: React.PointerEvent) => {
         if (e.pointerType === 'touch' || e.button !== 0) return;
@@ -156,78 +439,107 @@ export function usePullToRefresh({
         if (e.pointerType === 'touch') return;
         move(e.clientX, e.clientY, e.pointerId);
       },
-      onPointerUp: () => {
-        void finishPull();
+      onPointerUp: (e?: React.PointerEvent) => {
+        if (e && e.pointerType !== 'touch') {
+          move(e.clientX, e.clientY, e.pointerId);
+        }
+        void finishPull(true);
       },
       onPointerCancel: () => {
-        void finishPull();
+        void finishPull(false);
       },
       onPointerLeave: () => {
-        void finishPull();
+        void finishPull(false);
       },
     },
   };
 }
 
 export function PullToRefreshIndicator({
+  indicatorRef,
   pullPx,
   refreshing,
   armed,
   inline = false,
 }: {
+  indicatorRef?: React.RefObject<HTMLDivElement | null>;
   pullPx: number;
   refreshing: boolean;
   armed: boolean;
   inline?: boolean;
 }) {
+  const active = refreshing || pullPx > 4;
+
   if (inline) {
-    if (!refreshing && pullPx <= 6) return null;
-    const height = refreshing ? PULL_HOLD_PX : pullPx;
-    const progress = Math.min(1, pullPx / PULL_THRESHOLD_PX);
     return (
       <div
+        ref={indicatorRef}
+        data-ptr-inline="true"
         aria-live="polite"
         style={{
-          height: `${height}px`,
-          transition: refreshing || pullPx === 0 ? 'height 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+          height: refreshing ? `${PULL_HOLD_PX}px` : `${pullPx > 4 ? pullPx : 0}px`,
+          opacity: active ? 1 : 0,
         }}
-        className="w-full flex items-center justify-center overflow-hidden text-[10.5px] font-semibold text-[#71717A] select-none"
+        className="w-full flex items-center justify-center overflow-hidden text-[10.5px] font-semibold text-[#71717A] select-none pointer-events-none"
       >
         <div className="inline-flex items-center gap-2">
-          <span
-            className={`w-4 h-4 rounded-full border-2 border-[#D4D4D8] border-t-[#111111] ${
-              refreshing ? 'animate-spin' : ''
-            }`}
-            style={refreshing ? undefined : { transform: `rotate(${Math.round(progress * 270)}deg)` }}
-          />
+          <svg
+            className={`w-4 h-4 text-[#111111] ${refreshing ? 'ptr-spinner-svg animate-spin' : ''}`}
+            viewBox="0 0 20 20"
+            fill="none"
+          >
+            <circle cx="10" cy="10" r={RING_RADIUS} stroke="#E4E4E7" strokeWidth="2.1" />
+            <circle
+              data-ptr-arc
+              cx="10"
+              cy="10"
+              r={RING_RADIUS}
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeDasharray={RING_CIRCUMFERENCE}
+              strokeDashoffset={refreshing ? RING_SPIN_DASHOFFSET : RING_CIRCUMFERENCE * 0.85}
+              style={{ transformOrigin: 'center' }}
+            />
+          </svg>
           <span>{refreshing ? '更新中...' : armed ? '離して更新' : '引いて更新'}</span>
         </div>
       </div>
     );
   }
 
-  const visible = refreshing || pullPx > 6;
-  const progress = Math.min(1, pullPx / PULL_THRESHOLD_PX);
-  const translateY = refreshing ? 10 : Math.max(-28, Math.round(pullPx * 0.55) - 22);
-
   return (
     <div
+      ref={indicatorRef}
       aria-live="polite"
-      aria-hidden={!visible}
+      aria-hidden={!active}
       style={{
-        transform: `translate3d(0, ${translateY}px, 0)`,
-        opacity: visible ? Math.min(1, refreshing ? 1 : progress * 1.15) : 0,
+        transform: refreshing ? 'translate3d(0, 10px, 0) scale(1)' : 'translate3d(0, -28px, 0) scale(0.72)',
+        opacity: refreshing ? 1 : 0,
       }}
-      className="pointer-events-none absolute top-0 inset-x-0 z-20 flex items-center justify-center transition-opacity duration-150 select-none will-change-transform"
+      className="pointer-events-none absolute top-0 inset-x-0 z-30 flex items-center justify-center select-none will-change-transform"
     >
       <div className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-sm inline-flex items-center gap-2 text-[11px] font-semibold text-[#52525B]">
-        <span
-          className={`w-3.5 h-3.5 rounded-full border-2 border-[#E4E4E7] border-t-[#111111] ${
-            refreshing ? 'animate-spin' : ''
-          }`}
-          style={refreshing ? undefined : { transform: `rotate(${Math.round(progress * 270)}deg)` }}
-        />
-        <span className="text-[#52525B]">
+        <svg
+          className={`w-4 h-4 text-[#111111] ${refreshing ? 'ptr-spinner-svg animate-spin' : ''}`}
+          viewBox="0 0 20 20"
+          fill="none"
+        >
+          <circle cx="10" cy="10" r={RING_RADIUS} stroke="#E4E4E7" strokeWidth="2.2" />
+          <circle
+            data-ptr-arc
+            cx="10"
+            cy="10"
+            r={RING_RADIUS}
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeDasharray={RING_CIRCUMFERENCE}
+            strokeDashoffset={refreshing ? RING_SPIN_DASHOFFSET : RING_CIRCUMFERENCE * 0.85}
+            style={{ transformOrigin: 'center' }}
+          />
+        </svg>
+        <span className="text-[#18181B]">
           {refreshing ? '更新中...' : armed ? '離して更新' : '引いて更新'}
         </span>
       </div>

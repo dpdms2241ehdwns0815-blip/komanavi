@@ -13,6 +13,7 @@ import {
   type BillingSource,
   type QualityTier,
 } from "@/lib/aiModelPolicy";
+import { buildGuestAiHeaders } from "./guestSession";
 
 export interface V10StructuredTags {
   exam_ratio?: number | null;
@@ -116,7 +117,11 @@ export async function getCourseAiTipsV10(
     typeof options === "boolean"
       ? { forceRefresh: options, upgrade: false, byokGeminiKey: undefined }
       : options;
-  const headers = buildCourseAiTipsInvokeHeaders(opts.byokGeminiKey);
+  const guestHeaders = await buildGuestAiHeaders({
+    client: supabase,
+    requireTurnstile: Boolean(opts.forceRefresh || opts.upgrade),
+  });
+  const headers = { ...guestHeaders, ...buildCourseAiTipsInvokeHeaders(opts.byokGeminiKey) };
   const { data, error } = await supabase.functions.invoke("course-ai-tips", {
     body: {
       courseId,
@@ -185,7 +190,8 @@ export async function generateExamPlanV10(
   daysLeft = 3,
   byokGeminiKey?: string
 ) {
-  const headers = buildCourseAiTipsInvokeHeaders(byokGeminiKey);
+  const guestHeaders = await buildGuestAiHeaders({ client: supabase, requireTurnstile: true });
+  const headers = { ...guestHeaders, ...buildCourseAiTipsInvokeHeaders(byokGeminiKey) };
   const { data, error } = await supabase.functions.invoke("course-ai-tips", {
     body: { mode: "exam_planner", courseIds, daysLeft },
     ...(Object.keys(headers).length > 0 ? { headers } : {}),

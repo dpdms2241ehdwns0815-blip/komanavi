@@ -28,7 +28,7 @@ export function parseRelativeOrClockTimestamp(label: string | undefined, refNowM
     if (d.getTime() > refNowMs + 60_000) d.setDate(d.getDate() - 1);
     return d.getTime();
   }
-  const md = s.match(/^(\d{1,2})\/(\d{1,2})$/);
+  const md = s.match(/^(\d{1,2})\/(\d{1,2})$/) || s.match(/^(\d{1,2})月(\d{1,2})日$/);
   if (md) {
     const d = new Date(refNowMs);
     d.setMonth(Number(md[1]) - 1, Number(md[2]));
@@ -72,4 +72,40 @@ export function sortThreadsPinnedFirstNewest<T extends SortableThreadLike>(
     if (bPin !== aPin) return bPin - aPin;
     return getThreadLastMessageTimestamp(b, refNowMs) - getThreadLastMessageTimestamp(a, refNowMs);
   });
+}
+
+export interface SortableMessageLike {
+  id: string;
+  time?: string;
+  createdAtIso?: string | null;
+}
+
+export function getChatMessageTimestampMs(
+  msg: SortableMessageLike,
+  refNowMs = Date.now()
+): number {
+  if (msg.createdAtIso) {
+    const ts = Date.parse(msg.createdAtIso);
+    if (Number.isFinite(ts) && ts > 0) return ts;
+  }
+  return parseRelativeOrClockTimestamp(msg.time, refNowMs);
+}
+
+/** Sorts messages in real-time ascending chronological order (oldest -> newest) while preserving insertion ties. */
+export function sortMessagesChronologically<T extends SortableMessageLike>(
+  messages: readonly T[],
+  refNowMs = Date.now()
+): T[] {
+  if (messages.length <= 1) return [...messages];
+  return messages
+    .map((m, idx) => ({
+      m,
+      idx,
+      ts: getChatMessageTimestampMs(m, refNowMs),
+    }))
+    .sort((a, b) => {
+      if (a.ts > 0 && b.ts > 0 && a.ts !== b.ts) return a.ts - b.ts;
+      return a.idx - b.idx;
+    })
+    .map((entry) => entry.m);
 }

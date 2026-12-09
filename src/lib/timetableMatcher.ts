@@ -4,6 +4,7 @@ import {
   normalizeUniversityCatalogId,
 } from '@/data/universities';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
+import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import {
   createIndexedDbCatalogBackend,
   saveLocalCatalogSnapshotToCache,
@@ -72,11 +73,11 @@ function coerceCompactCachedRecordToCatalogItem(
       jp: `${universityName} ${title}（${prof}）のローカルカタログ連携講義です。`,
       en: `${universityName} ${title} (${prof})`,
     },
-    sampleReview: '在学生の講義評価を確認できます。',
-    overallRating: Number(raw.or ?? raw.overallRating ?? 4.2) || 4.2,
-    easinessRating: Number(raw.er ?? raw.easinessRating ?? 4.0) || 4.0,
-    fulfillmentRating: Number(raw.fr ?? raw.fulfillmentRating ?? 4.2) || 4.2,
-    workloadRating: Number(raw.wr ?? raw.workloadRating ?? 3.9) || 3.9,
+    sampleReview: IS_DEMO_SEED_ENABLED ? '在学生の講義評価を確認できます。' : '',
+    overallRating: Number(raw.or ?? raw.overallRating ?? (IS_DEMO_SEED_ENABLED ? 4.2 : 0)) || 0,
+    easinessRating: Number(raw.er ?? raw.easinessRating ?? (IS_DEMO_SEED_ENABLED ? 4.0 : 0)) || 0,
+    fulfillmentRating: Number(raw.fr ?? raw.fulfillmentRating ?? (IS_DEMO_SEED_ENABLED ? 4.2 : 0)) || 0,
+    workloadRating: Number(raw.wr ?? raw.workloadRating ?? (IS_DEMO_SEED_ENABLED ? 3.9 : 0)) || 0,
     attendancePolicy: '公開シラバス準拠',
     aiStudyTips: Array.isArray(raw.aiStudyTips) ? (raw.aiStudyTips as string[]) : [],
     lastAiSyncedAt: 'R2ローカルキャッシュ同期済',

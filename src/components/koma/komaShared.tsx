@@ -73,8 +73,7 @@ export function formatKomaProfileMetaLine(prof: KomaProfile, uni: UniversityName
     parts.push(normalizeGradeForUni(`${prof.yearNum}年`, uni));
   }
   if (prof.gender && prof.gender !== '非公開') parts.push(prof.gender);
-  if (parts.length === 0) return prof.specs.mbti;
-  return `${parts.join(' · ')} · ${prof.specs.mbti}`;
+  return parts.length > 0 ? parts.join(' · ') : 'キャンパスメンバー';
 }
 
 export function FootprintSvg({ className = 'w-4 h-4' }: { className?: string }) {
@@ -169,7 +168,7 @@ export function KomaCardPhotoOverlay({
 }
 
 const KNOWN_KOMA_DOODLE_MAP: Record<string, number> = {
-  れん: 11,
+  れん: 34,
   はるか: 26,
   みお: 18,
   たいち: 4,

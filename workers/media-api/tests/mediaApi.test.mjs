@@ -528,3 +528,43 @@ it('scopes chat deduplication to the uploader and target thread', async () => {
   assert.deepEqual(await store.findReusableAsset({ ...request, threadId: 'thread_alpha' }), existing);
   assert.equal(validatePresignPayload({ ...request, threadId: 'thread_alpha', contentType: 'image/webp', bytes: 5.5 }).ok, false);
 });
+
+it('purges media_purge_queue entries across public and private buckets and avoids wildcard CORS fallback', async () => {
+  const deletedPublic = [];
+  const deletedPrivate = [];
+  const deletedQueueIds = [];
+  const env = {
+    SUPABASE_URL: 'https://test-proj.supabase.co',
+    SUPABASE_JWKS_URL: JWKS_URL,
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+    R2_ACCOUNT_ID: 'acc123456',
+    R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+    R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+    R2_BUCKET_MEDIA: 'komanavi-media',
+    R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+    R2_MEDIA: { async get() { return null; }, async delete(keys) { deletedPublic.push(...keys); } },
+    R2_CHAT_PRIVATE: { async get() { return null; }, async delete(keys) { deletedPrivate.push(...keys); } },
+  };
+  const store = {
+    async listOrphanAndDeletedAssets() { return []; },
+    async markAssetsPurged() {},
+    async listQueuedAccountPurges() {
+      return [
+        { id: 'q1', object_key: 'avatar/u1/a.webp', thumb_key: 'avatar/u1/a_thumb.webp', bucket_type: 'public', created_at: '2026-12-09T00:00:00Z' },
+        { id: 'q2', object_key: 'chat/t1/u1/c.webp', thumb_key: null, bucket_type: 'chat_private', created_at: '2026-12-09T00:00:00Z' },
+      ];
+    },
+    async deleteQueuedAccountPurges(ids) {
+      deletedQueueIds.push(...ids);
+    },
+  };
+  const summary = await runWeeklyMediaCleanup(env, store);
+  assert.equal(summary.queuedPurgedIds, 2);
+  assert.deepEqual(deletedPublic, ['avatar/u1/a.webp', 'avatar/u1/a_thumb.webp']);
+  assert.deepEqual(deletedPrivate, ['chat/t1/u1/c.webp']);
+  assert.deepEqual(deletedQueueIds, ['q1', 'q2']);
+
+  const worker = createMediaApiHandler({ storeFactory: () => store });
+  const corsRes = await worker.fetch(new Request('https://worker.test/health', { headers: { Origin: 'https://evil.example' } }), env);
+  assert.equal(corsRes.headers.get('Access-Control-Allow-Origin'), 'capacitor://localhost');
+});

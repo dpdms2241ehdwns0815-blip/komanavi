@@ -9,6 +9,7 @@ interface PendingWrite {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
+const MISSING_KEY_SENTINEL = Symbol('komanavi_missing_storage_key');
 const memoryCache = new Map<string, unknown>();
 const pendingWrites = new Map<string, PendingWrite>();
 let lifecycleBound = false;
@@ -46,44 +47,13 @@ function ensureLifecycleListeners(): void {
   });
 }
 
-export function readCachedJson<T>(key: string, fallback: T): T {
-  if (typeof window === 'undefined') return fallback;
-  ensureLifecycleListeners();
-  if (memoryCache.has(key)) {
-    return memoryCache.get(key) as T;
-  }
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) {
-      memoryCache.set(key, fallback);
-      return fallback;
-    }
-    const parsed = JSON.parse(raw) as T;
-    memoryCache.set(key, parsed);
-    return parsed;
-  } catch {
-    memoryCache.set(key, fallback);
-    return fallback;
-  }
-}
-
-export function writeCachedJson<T>(
+function scheduleSerializedWrite(
   key: string,
-  value: T,
-  options?: { debounceMs?: number }
+  serialized: string,
+  debounceMs = 0
 ): void {
   if (typeof window === 'undefined') return;
   ensureLifecycleListeners();
-  memoryCache.set(key, value);
-
-  let serialized: string;
-  try {
-    serialized = JSON.stringify(value);
-  } catch {
-    return;
-  }
-
-  const debounceMs = options?.debounceMs ?? 0;
   const existing = pendingWrites.get(key);
   if (existing?.timer) {
     clearTimeout(existing.timer);
@@ -108,6 +78,103 @@ export function writeCachedJson<T>(
     }
   }, debounceMs);
   pendingWrites.set(key, { serialized, timer });
+}
+
+function resolveCompatibleCachedValue<T>(value: unknown, fallback: T): T {
+  if (value === MISSING_KEY_SENTINEL) {
+    return fallback;
+  }
+  if (fallback === null || fallback === undefined) {
+    return value as T;
+  }
+  if (value === null || value === undefined) {
+    return fallback;
+  }
+  if (Array.isArray(fallback)) {
+    return (Array.isArray(value) ? value : fallback) as T;
+  }
+  if (typeof fallback === 'object') {
+    return (typeof value === 'object' && !Array.isArray(value) ? value : fallback) as T;
+  }
+  return value as T;
+}
+
+export function readCachedJson<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
+  ensureLifecycleListeners();
+  if (memoryCache.has(key)) {
+    return resolveCompatibleCachedValue(memoryCache.get(key), fallback);
+  }
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) {
+      memoryCache.set(key, MISSING_KEY_SENTINEL);
+      return fallback;
+    }
+    const parsed = resolveCompatibleCachedValue(JSON.parse(raw), fallback);
+    memoryCache.set(key, parsed === undefined ? MISSING_KEY_SENTINEL : parsed);
+    return parsed;
+  } catch {
+    memoryCache.set(key, MISSING_KEY_SENTINEL);
+    return fallback;
+  }
+}
+
+export function writeCachedJson<T>(
+  key: string,
+  value: T,
+  options?: { debounceMs?: number }
+): void {
+  if (typeof window === 'undefined') return;
+  ensureLifecycleListeners();
+  memoryCache.set(key, value);
+
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value);
+  } catch {
+    return;
+  }
+
+  scheduleSerializedWrite(key, serialized, options?.debounceMs ?? 0);
+}
+
+/**
+ * In-memory cached raw string read for drafts/tokens/flags without JSON parsing.
+ */
+export function readCachedString(key: string, fallback = ''): string {
+  if (typeof window === 'undefined') return fallback;
+  ensureLifecycleListeners();
+  if (memoryCache.has(key)) {
+    const cached = memoryCache.get(key);
+    return typeof cached === 'string' ? cached : fallback;
+  }
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) {
+      memoryCache.set(key, MISSING_KEY_SENTINEL);
+      return fallback;
+    }
+    memoryCache.set(key, raw);
+    return raw;
+  } catch {
+    memoryCache.set(key, MISSING_KEY_SENTINEL);
+    return fallback;
+  }
+}
+
+/**
+ * In-memory cached raw string write with optional debounce and pagehide/visibilitychange flush.
+ */
+export function writeCachedString(
+  key: string,
+  value: string,
+  options?: { debounceMs?: number }
+): void {
+  if (typeof window === 'undefined') return;
+  ensureLifecycleListeners();
+  memoryCache.set(key, value);
+  scheduleSerializedWrite(key, value, options?.debounceMs ?? 0);
 }
 
 export function removeCachedStorageKey(key: string): void {

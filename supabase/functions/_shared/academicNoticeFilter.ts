@@ -1,0 +1,30 @@
+const HARD_ACADEMIC_EMERGENCY_RE =
+  /(休講|補講|教室変更|休校|全学休講|授業中止|授業休止|対面授業中止|気象警報|特別警報|暴風警報|大雨警報|大雪警報|暴風|台風|大雪|避難指示|避難勧告)/;
+
+const PROMOTIONAL_OR_EVENT_RE =
+  /(プレスリリース|研究成果|研究発表|学術誌|論文掲載|シンポジウム|講演会|公開講座|公開授業|オープンキャンパス|進学説明会|展覧会|展示会|展示室|展示コーナー|企画展|コンサート|演奏会|学園祭|大学祭|体育祭|クラウドファンディング|寄付金|募金|校友会|同窓会|広報誌|メディア掲載|テレビ出演|ラジオ出演|受賞|表彰|優勝|準優勝|選手権|大会結果|記念事業|創立記念)/;
+
+const DIRECT_ACADEMIC_IMPACT_RE =
+  /(履修(?:登録|修正|変更|取消|確認|申告|申請|案内)|科目登録|抽選登録|時間割変更|定期試験|期末試験|中間試験|追試|再試験|検定試験|試験(?:日程|時間割|会場|実施)|成績(?:発表|公開|確認|評価)|GPA|単位(?:認定|修得)|卒業判定|進級判定|奨学金|奨学生|授業料(?:減免|免除)|修学支援|地震|災害|避難|(?:学事日程|学年暦)(?:変更|訂正)|オンライン授業(?:切替|変更|移行)|(?:履修|試験|成績|奨学|授業料|減免|レポート)[^\n。]{0,18}(?:締切|提出期限|申請期限|期限))|感染症[^\n。]{0,18}(?:休講|休校|閉鎖|中止|オンライン)/;
+
+/**
+ * Shared Edge Function filter: matches only student-academic-impact notices
+ * (class changes, registration, exams, grades, scholarships, closures/weather alerts)
+ * while excluding PR, research news, and general event notices from push fan-out.
+ */
+export function isAcademicNoticePushWorthy(title: string, detail?: string | null): boolean {
+  const cleanTitle = (title ?? '').normalize('NFKC').trim();
+  const cleanDetail = (detail ?? '').normalize('NFKC').trim();
+  const combined = `${cleanTitle} ${cleanDetail}`.trim();
+  if (!combined) return false;
+
+  if (HARD_ACADEMIC_EMERGENCY_RE.test(cleanTitle) || HARD_ACADEMIC_EMERGENCY_RE.test(combined)) {
+    return true;
+  }
+
+  if (PROMOTIONAL_OR_EVENT_RE.test(cleanTitle) || PROMOTIONAL_OR_EVENT_RE.test(combined)) {
+    return false;
+  }
+
+  return DIRECT_ACADEMIC_IMPACT_RE.test(combined);
+}

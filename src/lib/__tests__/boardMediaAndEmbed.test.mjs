@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  BOARD_MAX_IMAGES,
+  extractFirstExternalMediaUrl,
+  normalizeBoardPostImages,
+  parseExternalMediaEmbed,
+  sanitizeExternalMediaUrl,
+  validateBoardImageFiles,
+} from '../boardMedia.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '../../..');
+
+test('validateBoardImageFiles enforces max 4 images and blocks video/* and non-image files', () => {
+  const videoRes = validateBoardImageFiles(
+    [{ name: 'lecture.mp4', type: 'video/mp4', size: 1024 }],
+    0
+  );
+  assert.equal(videoRes.accepted.length, 0);
+  assert.equal(videoRes.rejectedVideoCount, 1);
+  assert.ok(videoRes.errorMessage?.includes('YouTube'));
+
+  const movRes = validateBoardImageFiles(
+    [{ name: 'clip.MOV', type: '', size: 1024 }],
+    0
+  );
+  assert.equal(movRes.accepted.length, 0);
+  assert.equal(movRes.rejectedVideoCount, 1);
+
+  const nonImageRes = validateBoardImageFiles(
+    [
+      { name: 'syllabus.pdf', type: 'application/pdf', size: 1024 },
+      { name: 'xss.svg', type: 'image/svg+xml', size: 512 },
+    ],
+    0
+  );
+  assert.equal(nonImageRes.accepted.length, 0);
+  assert.equal(nonImageRes.rejectedNonImageCount, 2);
+  assert.ok(nonImageRes.errorMessage?.includes('PDF'));
+
+  const fiveImages = [1, 2, 3, 4, 5].map((n) => ({
+    name: `note_${n}.jpg`,
+    type: 'image/jpeg',
+    size: 50000,
+  }));
+  const limitRes = validateBoardImageFiles(fiveImages, 0);
+  assert.equal(limitRes.accepted.length, BOARD_MAX_IMAGES);
+  assert.equal(limitRes.truncatedByLimit, true);
+  assert.ok(limitRes.errorMessage?.includes('4枚'));
+
+  const appendRes = validateBoardImageFiles(
+    [
+      { name: 'a.png', type: 'image/png', size: 1000 },
+      { name: 'b.webp', type: 'image/webp', size: 1000 },
+    ],
+    3
+  );
+  assert.equal(appendRes.accepted.length, 1);
+  assert.equal(appendRes.truncatedByLimit, true);
+});
+
+test('sanitizeExternalMediaUrl strictly allows public https:// URLs and blocks XSS / http / data URIs', () => {
+  assert.equal(sanitizeExternalMediaUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizeExternalMediaUrl('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(sanitizeExternalMediaUrl('vbscript:msgbox(1)'), null);
+  assert.equal(sanitizeExternalMediaUrl('http://youtube.com/watch?v=dQw4w9WgXcQ'), null);
+  assert.equal(sanitizeExternalMediaUrl('https://localhost:3000/test'), null);
+  assert.equal(sanitizeExternalMediaUrl('https://user:pass@example.com/secret'), null);
+  assert.equal(sanitizeExternalMediaUrl('not a url'), null);
+  assert.equal(
+    sanitizeExternalMediaUrl('  https://youtu.be/dQw4w9WgXcQ  '),
+    'https://youtu.be/dQw4w9WgXcQ'
+  );
+});
+
+test('parseExternalMediaEmbed parses YouTube (standard/Shorts/youtu.be), X, Instagram, and generic https links', () => {
+  const ytWatch = parseExternalMediaEmbed('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12');
+  assert.equal(ytWatch?.provider, 'youtube');
+  assert.equal(ytWatch?.videoId, 'dQw4w9WgXcQ');
+  assert.equal(ytWatch?.isShorts, false);
+  assert.equal(ytWatch?.thumbnailUrl, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+  assert.ok(ytWatch?.embedIframeUrl?.startsWith('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'));
+
+  const ytShorts = parseExternalMediaEmbed('https://youtube.com/shorts/abcdefghijk');
+  assert.equal(ytShorts?.provider, 'youtube');
+  assert.equal(ytShorts?.videoId, 'abcdefghijk');
+  assert.equal(ytShorts?.isShorts, true);
+
+  const ytShortLink = parseExternalMediaEmbed('https://youtu.be/1234567890A');
+  assert.equal(ytShortLink?.provider, 'youtube');
+  assert.equal(ytShortLink?.videoId, '1234567890A');
+
+  const xLink = parseExternalMediaEmbed('https://x.com/komanavi_jp/status/123456789');
+  assert.equal(xLink?.provider, 'x');
+  assert.equal(xLink?.host, 'x.com');
+
+  const igLink = parseExternalMediaEmbed('https://www.instagram.com/p/C123456789/');
+  assert.equal(igLink?.provider, 'instagram');
+  assert.equal(igLink?.host, 'instagram.com');
+
+  const generic = parseExternalMediaEmbed('https://ritsumei.ac.jp/campus/news/');
+  assert.equal(generic?.provider, 'link');
+  assert.equal(generic?.host, 'ritsumei.ac.jp');
+});
+
+test('extractFirstExternalMediaUrl detects https URL in Japanese post body and ignores punctuation', () => {
+  const url = extractFirstExternalMediaUrl('おすすめの講義動画です（https://youtu.be/dQw4w9WgXcQ）。ぜひ見てね！');
+  assert.equal(url, 'https://youtu.be/dQw4w9WgXcQ');
+  assert.equal(extractFirstExternalMediaUrl('リンクなしテキスト http://insecure.example.com'), null);
+});
+
+test('normalizeBoardPostImages filters unsafe URLs and caps at 4 images', () => {
+  const res = normalizeBoardPostImages([
+    { url: 'javascript:alert(1)', thumbUrl: 'https://cdn.example.com/t.webp', width: 100, height: 100 },
+    { assetId: 'a1', url: 'https://cdn.example.com/1.webp', thumbUrl: 'https://cdn.example.com/1_t.webp', width: 1200, height: 900, mode: 'standard' },
+    { assetId: 'a2', url: 'https://cdn.example.com/2.webp', thumbUrl: 'https://cdn.example.com/2_t.webp', width: 1920, height: 1080, mode: 'hd' },
+    { assetId: 'a3', url: 'https://cdn.example.com/3.webp', thumbUrl: 'https://cdn.example.com/3_t.webp', width: 1200, height: 900 },
+    { assetId: 'a4', url: 'https://cdn.example.com/4.webp', thumbUrl: 'https://cdn.example.com/4_t.webp', width: 1200, height: 900 },
+    { assetId: 'a5', url: 'https://cdn.example.com/5.webp', thumbUrl: 'https://cdn.example.com/5_t.webp', width: 1200, height: 900 },
+  ]);
+  assert.equal(res.length, 4);
+  assert.equal(res[0].assetId, 'a1');
+  assert.equal(res[1].mode, 'hd');
+});
+
+test('Board media lifecycle & feed thumbnail optimization contracts hold', () => {
+  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const mediaCompSrc = fs.readFileSync(path.join(repoRoot, 'src/components/BoardMediaComponents.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+
+  assert.ok(homeSrc.includes('deferConfirm: true'), 'compose upload must defer confirm until publish');
+  assert.ok(homeSrc.includes('confirmUploadedMediaAsset'), 'publish must transition pending -> attached');
+  assert.ok(homeSrc.includes('markUploadedMediaAssetDeleted'), 'cancel/remove must mark pending assets deleted');
+  assert.ok(pageSrc.includes('markUploadedMediaAssetDeleted'), 'post deletion must mark attached assets deleted');
+
+  assert.ok(mediaCompSrc.includes('img.thumbUrl'), 'feed strip must load 320px thumbUrl');
+  assert.ok(mediaCompSrc.includes('loading="lazy"'), 'images must lazy-load');
+  assert.ok(mediaCompSrc.includes('decoding="async"'), 'images must decode async');
+  assert.ok(mediaCompSrc.includes('youtube-nocookie.com/embed/') === false || mediaCompSrc.includes('iframeActive'), 'YouTube iframe must use click-to-play Facade');
+});
+
+test('Batch 3 modified files contain zero invalid Tailwind v3 CSS variable opacity modifiers', () => {
+  const files = [
+    'src/components/koma/KomaOnboardingWizard.tsx',
+    'src/components/KomaTomoChapter.tsx',
+    'src/components/koma/CampusGroupsAndOpenChat.tsx',
+    'src/components/koma/CampusInstagramFeed.tsx',
+    'src/components/HomeBoardChapter.tsx',
+    'src/components/BoardMediaComponents.tsx',
+  ];
+  const badOpRe = /var\(--kn-[^)]+\)\]\/\d+/g;
+  for (const rel of files) {
+    const src = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+    const matches = src.match(badOpRe) || [];
+    assert.equal(matches.length, 0, `${rel} must not use Tailwind v3 opacity modifier on --kn-* vars: ${matches.join(', ')}`);
+  }
+});

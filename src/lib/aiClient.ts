@@ -10,6 +10,7 @@ import {
   type BillingSource,
   type QualityTier,
 } from '@/lib/aiModelPolicy';
+import { buildGuestAiHeaders } from './guestSession';
 import type { ByokAiProvider } from '@/types/komanavi';
 import type { ParsedCourseDraft } from '@/lib/timetableParser';
 
@@ -55,7 +56,7 @@ export function detectByokProviderFromKey(key: string): ByokAiProvider | null {
   const k = key.trim();
   if (!k) return null;
   if (k.startsWith('sk-')) return 'openai';
-  if (k.startsWith('AIza')) return 'gemini';
+  if (k.startsWith('AIza') || k.startsWith('AQ.')) return 'gemini';
   return null;
 }
 
@@ -431,41 +432,40 @@ export async function generateWithPreferredAi(params: {
     };
   }
 
-  // Supabase Edge Function (`course-ai-tips` mode: tutor_prompt) ONLY when authenticated session exists
+  // Supabase Edge Function (`course-ai-tips` mode: tutor_prompt) for authenticated members AND guests
   if (isSupabaseConfigured && supabase) {
     try {
-      const { data: sess } = await supabase.auth.getSession();
-      if (sess.session?.access_token) {
-        const invokePromise = supabase.functions.invoke('course-ai-tips', {
-          body: {
-            mode: 'tutor_prompt',
-            systemPrompt: params.systemPrompt,
-            userPrompt: params.userPrompt,
-            fastTier: Boolean(params.fastTier),
-            maxOutputTokens: params.maxOutputTokens,
-          },
-        });
-        const edgeRes = params.fastTier
-          ? await Promise.race([
-              invokePromise,
-              new Promise<{ data: null; error: Error }>((resolve) =>
-                setTimeout(() => resolve({ data: null, error: new Error('FAST_EDGE_TIMEOUT') }), 4500)
-              ),
-            ])
-          : await invokePromise;
-        const { data, error } = edgeRes;
-        const payload = data as { ok?: boolean; text?: string; error?: string } | null;
-        if (!error && payload?.ok && payload.text) {
-          return {
-            ok: true,
-            text: payload.text,
-            source: 'app-gemini',
-            attributionLabel: byokError ? 'Gemini API（自動切替）' : 'Gemini API',
-          };
-        }
-        if (payload?.error) {
-          byokError = payload.error;
-        }
+      const guestHeaders = await buildGuestAiHeaders({ client: supabase, requireTurnstile: true });
+      const invokePromise = supabase.functions.invoke('course-ai-tips', {
+        body: {
+          mode: 'tutor_prompt',
+          systemPrompt: params.systemPrompt,
+          userPrompt: params.userPrompt,
+          fastTier: Boolean(params.fastTier),
+          maxOutputTokens: params.maxOutputTokens,
+        },
+        ...(Object.keys(guestHeaders).length > 0 ? { headers: guestHeaders } : {}),
+      });
+      const edgeRes = params.fastTier
+        ? await Promise.race([
+            invokePromise,
+            new Promise<{ data: null; error: Error }>((resolve) =>
+              setTimeout(() => resolve({ data: null, error: new Error('FAST_EDGE_TIMEOUT') }), 4500)
+            ),
+          ])
+        : await invokePromise;
+      const { data, error } = edgeRes;
+      const payload = data as { ok?: boolean; text?: string; error?: string } | null;
+      if (!error && payload?.ok && payload.text) {
+        return {
+          ok: true,
+          text: payload.text,
+          source: 'app-gemini',
+          attributionLabel: byokError ? 'Gemini API（自動切替）' : 'Gemini API',
+        };
+      }
+      if (payload?.error) {
+        byokError = payload.error;
       }
     } catch {
       // continue to local fallback
@@ -493,8 +493,7 @@ export async function callMasterTutorServerFallback(params: {
   if (!isSupabaseConfigured || !supabase) return { ok: false };
   try {
     const { data: sess } = await supabase.auth.getSession();
-    const email = (sess.session?.user?.email ?? '').trim().toLowerCase();
-    if (!sess.session?.access_token || email !== 'wootama0@protonmail.ch') {
+    if (!sess.session?.access_token || sess.session.user?.app_metadata?.role !== 'admin') {
       return { ok: false };
     }
     const { data, error } = await supabase.functions.invoke('course-ai-tips', {
@@ -761,7 +760,12 @@ export async function fetchLiveCourseAiTips(
   // Shared course AI summaries/tips strictly use the Application Built-in API (never personal BYOK keys).
   void userKey;
 
+  let needGuestTurnstile = Boolean(opts.forceRefresh);
   for (let attempt = 0; attempt < 3; attempt++) {
+    const guestHeaders = await buildGuestAiHeaders({
+      client: supabase,
+      requireTurnstile: needGuestTurnstile,
+    });
     const { data, error } = await supabase.functions.invoke('course-ai-tips', {
       body: {
         courseId,
@@ -771,10 +775,21 @@ export async function fetchLiveCourseAiTips(
         forceRefresh: Boolean(opts.forceRefresh) && attempt === 0,
         upgrade: false,
       },
+      ...(Object.keys(guestHeaders).length > 0 ? { headers: guestHeaders } : {}),
     });
 
     if (error) {
-      return { ok: false, ...(await extractEdgeFunctionError(error, data)) };
+      const parsedErr = await extractEdgeFunctionError(error, data);
+      if (
+        !needGuestTurnstile &&
+        attempt === 0 &&
+        (parsedErr.errorCode === 'TURNSTILE_TOKEN_MISSING' ||
+          parsedErr.errorCode === 'TURNSTILE_VERIFICATION_FAILED')
+      ) {
+        needGuestTurnstile = true;
+        continue;
+      }
+      return { ok: false, ...parsedErr };
     }
 
     const payload = data as {
@@ -895,14 +910,13 @@ export async function generateAndPublishCourseTips(params: {
     }
   }
 
-  // 1) Authenticated Supabase Edge Function (`course-ai-tips`) — Strictly App Built-in API
+  // 1) Official Supabase Edge Function (`course-ai-tips`) — supports both members (10/day) & guests (cache free / 5/day live)
   if (
     isSupabaseConfigured &&
     supabase &&
     (params.courseId || params.courseCode || params.courseTitle)
   ) {
-    const { data: sess } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-    if (sess.session?.access_token) {
+    {
       const live = await fetchLiveCourseAiTips(
         params.courseId,
         {
@@ -1330,12 +1344,14 @@ export async function runPlanExamPlanner(params: {
     .filter((id): id is string => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)));
   if (isSupabaseConfigured && supabase && uuidCourseIds.length > 0) {
     try {
+      const guestHeaders = await buildGuestAiHeaders({ client: supabase, requireTurnstile: true });
       const { data, error } = await supabase.functions.invoke('course-ai-tips', {
         body: {
           mode: 'exam_planner',
           courseIds: uuidCourseIds,
           daysLeft,
         },
+        ...(Object.keys(guestHeaders).length > 0 ? { headers: guestHeaders } : {}),
       });
       const plan = (data as {
         data?: {

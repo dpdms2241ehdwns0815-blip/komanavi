@@ -1,5 +1,4 @@
 import universityManifest from '../../data/univ_v2_55_manifest.json' with { type: 'json' };
-import universityLogoManifest from './universityLogoManifest.json' with { type: 'json' };
 import universityCampusCatalog from './universityCampusCatalog.json' with { type: 'json' };
 import type { CampusBoundaryDef, UniversityMaster } from '@/types/komanavi';
 
@@ -38,10 +37,6 @@ function buildRectCampusDef(spec: CampusSpec, halfLat = 0.0024, halfLng = 0.0032
   };
 }
 
-const LOGO_MANIFEST = universityLogoManifest as Record<
-  string,
-  { path: string; source: string; fileTitle?: string; host?: string; color?: string }
->;
 const SUBURBAN_CAMPUS_IDS = new Set([
   'tsukuba', 'kyushu', 'hokudai', 'tohoku', 'hiroshima', 'okayama', 'niigata', 'chuo',
 ]);
@@ -374,13 +369,6 @@ export const RITSUMEI_CAMPUSES: CampusBoundaryDef[] = [
   buildRectCampusDef(UNIVERSITY_CAMPUS_SPECS.ritsumei[3]),
 ];
 
-const FEATURED_FALLBACK_LOGOS: Record<string, string> = {
-  ritsumei: '/assets/universities/ritsumei.svg',
-  doshisha: '/assets/universities/doshisha.svg',
-  kwangaku: '/assets/universities/kwangaku.svg',
-  kansai: '/assets/universities/kansai.svg',
-};
-
 const excludedIds = new Set(universityManifest.permanently_excluded_univs);
 
 export const UNIVERSITIES: UniversityMaster[] = universityManifest.universities
@@ -398,7 +386,6 @@ export const UNIVERSITIES: UniversityMaster[] = universityManifest.universities
       id,
       name: u.name,
       nameEn: u.name_en,
-      nameKo: u.name_ko,
       shortName: u.short_name,
       domain: '@' + u.email_domain,
       mono: u.monogram,
@@ -406,7 +393,7 @@ export const UNIVERSITIES: UniversityMaster[] = universityManifest.universities
       tier: u.scale_tier as UniversityMaster['tier'],
       gpaScale: u.gpa_scale as UniversityMaster['gpaScale'],
       capLimit: UNIVERSITY_CAP_DEFAULTS[id] ?? 24,
-      logoPath: LOGO_MANIFEST[id]?.path ?? FEATURED_FALLBACK_LOGOS[id],
+      logoPath: undefined,
       campusRadiusMode: SUBURBAN_CAMPUS_IDS.has(id) ? 'suburban' : 'urban',
       syllabusUrl: u.url,
       campusNames,
@@ -543,11 +530,99 @@ export function searchUniversities(query: string): UniversityMaster[] {
   const q = query.trim().toLowerCase();
   if (!q) return UNIVERSITIES;
   return UNIVERSITIES.filter((u) =>
-    [u.id, u.name, u.nameEn, u.nameKo, u.shortName, u.domain, u.region, ...u.campusNames]
+    [u.id, u.name, u.nameEn, u.shortName, u.domain, u.region, ...u.campusNames]
       .some((value) => value?.toLowerCase().includes(q))
   );
 }
 
 export function getOnboardingUniversities(query: string): UniversityMaster[] {
   return query.trim() ? searchUniversities(query) : ONBOARDING_FEATURED_UNIVERSITIES;
+}
+
+const UNIVERSITY_SCHOOL_COLORS: Record<string, string> = {
+  ritsumei: '#8B1D24',
+  doshisha: '#5B2B82',
+  kwangaku: '#0E4D92',
+  kansai: '#1D4ED8',
+  kobe: '#7F1D1D',
+  kindai: '#1E3A8A',
+  ryukoku: '#991B1B',
+  kyotosangyo: '#1D4ED8',
+  konan: '#7C2D12',
+  utokyo: '#00629B',
+  kyoto: '#0F3D5E',
+  osaka: '#0072BC',
+  isct: '#0F4C81',
+  hitotsubashi: '#881337',
+  waseda: '#7A1C1C',
+  keio: '#1B365D',
+  meiji: '#4C1D95',
+  aogaku: '#065F46',
+  rikkyo: '#6D28D9',
+  chuo: '#003B73',
+  hosei: '#C2410C',
+  sophia: '#7F1D1D',
+  tus: '#1E3A8A',
+  icu: '#0369A1',
+  gakushuin: '#334155',
+  nihon: '#DC2626',
+  toyo: '#1E40AF',
+  komazawa: '#6B21A8',
+  senshu: '#065F46',
+  tsukuba: '#5B21B6',
+  chiba: '#9F1239',
+  ynu: '#0E7490',
+  tmu: '#1D4ED8',
+  tufs: '#047857',
+  ocha: '#BE185D',
+  hokudai: '#14532D',
+  tohoku: '#581C87',
+  nagoya: '#064E3B',
+  kanazawa: '#1E40AF',
+  niigata: '#0369A1',
+  shinshu: '#15803D',
+  meijo: '#B91C1C',
+  chukyo: '#0F4C81',
+  hiroshima: '#047857',
+  okayama: '#1D4ED8',
+  kyushu: '#7F1D1D',
+  kumamoto: '#991B1B',
+  kagoshima: '#B45309',
+  fukuoka: '#1E3A8A',
+};
+
+const FALLBACK_SCHOOL_COLORS = ['#1E3A5F', '#374151', '#0F766E', '#4338CA', '#9F1239', '#1D4ED8'] as const;
+
+/** Returns the representative hex school color for a university (used for 6px dots and badges). */
+export function getUniversitySchoolColor(nameOrId: string): string {
+  const meta = getUniversityMeta(nameOrId);
+  if (UNIVERSITY_SCHOOL_COLORS[meta.id]) return UNIVERSITY_SCHOOL_COLORS[meta.id];
+  let hash = 0;
+  for (let i = 0; i < meta.id.length; i += 1) {
+    hash = (hash * 31 + meta.id.charCodeAt(i)) >>> 0;
+  }
+  return FALLBACK_SCHOOL_COLORS[hash % FALLBACK_SCHOOL_COLORS.length];
+}
+
+export const ADMISSION_YEAR_OPTIONS = [2026, 2025, 2024, 2023, 2022, 2021, 2020] as const;
+
+/** Returns current Japanese academic year (April start). */
+export function getCurrentJapaneseAcademicYear(refDate: Date = new Date()): number {
+  const year = refDate.getFullYear();
+  const month = refDate.getMonth() + 1;
+  return month >= 4 ? year : year - 1;
+}
+
+/** Converts admission year (e.g. 2026) into region-matched grade label (`1回生`/`1年生`..`院生`). */
+export function deriveGradeFromAdmissionYear(
+  admissionYear: number,
+  uniName: string,
+  refDate: Date = new Date()
+): string {
+  const currentAcadYear = getCurrentJapaneseAcademicYear(refDate);
+  const nthYear = Math.max(1, currentAcadYear - admissionYear + 1);
+  const meta = getUniversityMeta(uniName);
+  const suffix = meta.region === '関西' ? '回生' : '年生';
+  if (nthYear <= 4) return `${nthYear}${suffix}`;
+  return '院生';
 }

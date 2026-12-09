@@ -13,7 +13,14 @@ import type { MediaPurpose, MediaQualityMode } from '@/lib/media/imageProcessor'
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { decodeRemoteChatBody, encodeRemoteChatBody } from '@/lib/chatMessageEnvelope';
+import { formatChatBubbleTime } from '@/lib/chatTimestamp';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  computeStatusNoteRemainingMinutes,
+  createStatusNoteExpiresAt,
+} from '@/lib/statusNoteTimer';
+import { sortMessagesChronologically } from '@/lib/threadSort';
 import type {
   ChatMessage,
   FriendNote,
@@ -54,15 +61,7 @@ export interface UpsertLiveKomaProfileInput {
 }
 
 function formatRelativeJa(iso?: string | null): string {
-  if (!iso) return 'たった今';
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (diffSec < 60) return 'たった今';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}分前`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}時間前`;
-  const d = new Date(iso);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
+  return formatNoticeRelativeDate(iso);
 }
 
 function parseDataUrlToBlob(dataUrl: string): { blob: Blob; ext: string } | null {
@@ -96,8 +95,8 @@ export async function fetchLiveBoardPosts(
     const buildPostsQuery = (source: 'v_posts_masked' | 'posts') => {
       const cols =
         source === 'v_posts_masked'
-          ? 'id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, like_count, report_count, is_blinded, created_at'
-          : 'id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at';
+          ? 'id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, flea_status, flea_spot, like_count, report_count, is_blinded, created_at'
+          : 'id, board_id, author_id, is_anonymous, title, body, flea_status, flea_spot, like_count, report_count, is_blinded, created_at';
       let q = supabase!
         .from(source)
         .select(cols)
@@ -175,11 +174,10 @@ export async function fetchLiveBoardPosts(
 
     const authorMap = new Map<string, AuthorProfileLookup>();
     if (authorIds.length > 0) {
-      const { data: authorsData } = await supabase
-        .from('users')
-        .select('id, nickname, exp_points')
-        .in('id', authorIds);
-      for (const a of authorsData ?? []) {
+      const { data: authorsData } = await supabase.rpc('get_same_university_public_profiles', {
+        p_user_ids: authorIds,
+      });
+      for (const a of (authorsData as Array<{ id: string; nickname: string; exp_points?: number | null }> | null) ?? []) {
         authorMap.set(a.id, { nickname: a.nickname, exp: a.exp_points ?? 0 });
       }
     }
@@ -243,7 +241,7 @@ export async function fetchLiveFriendNotes(universityId: string): Promise<Friend
 
     const [usersRes, readsRes] = await Promise.all([
       userIds.length > 0
-        ? supabase.from('users').select('id, nickname, doodle_no').in('id', userIds)
+        ? supabase.rpc('get_same_university_public_profiles', { p_user_ids: userIds })
         : Promise.resolve({ data: [] as { id: string; nickname: string; doodle_no: number | null }[] }),
       currentUserId
         ? supabase.from('status_note_reads').select('note_id').eq('reader_id', currentUserId).in('note_id', noteIds)
@@ -258,26 +256,58 @@ export async function fetchLiveFriendNotes(universityId: string): Promise<Friend
       });
     }
     const readSet = new Set((readsRes.data ?? []).map((r) => r.note_id));
+    const nowMs = Date.now();
 
-    return notesRes.data.map((n) => {
-      const u = userMap.get(n.user_id);
-      const remainingMin = Math.max(
-        1,
-        Math.min(60, Math.ceil((new Date(n.expires_at).getTime() - Date.now()) / 60_000))
-      );
-      return {
-        id: n.id,
-        threadId: n.user_id,
-        name: u?.nickname ?? '学生',
-        doodleIdx: u?.doodleIdx ?? 0,
-        text: n.body,
-        remaining: remainingMin,
-        unread: !readSet.has(n.id),
-        friendsOnly: true,
-      };
-    });
+    return notesRes.data
+      .filter((n) => !currentUserId || n.user_id !== currentUserId)
+      .flatMap((n) => {
+        const remainingMin = computeStatusNoteRemainingMinutes(n.expires_at, 0, nowMs);
+        if (remainingMin <= 0) return [];
+        const u = userMap.get(n.user_id);
+        return [
+          {
+            id: n.id,
+            threadId: n.user_id,
+            name: u?.nickname ?? '学生',
+            doodleIdx: u?.doodleIdx ?? 0,
+            text: n.body,
+            remaining: remainingMin,
+            expiresAt: n.expires_at,
+            unread: !readSet.has(n.id),
+            friendsOnly: true,
+          },
+        ];
+      });
   } catch {
     return [];
+  }
+}
+
+export async function fetchMyStatusNoteRemote(
+  userId: string
+): Promise<{ body: string; expiresAt: string; remaining: number } | null> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return null;
+  try {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const { data, error } = await supabase
+      .from('status_notes')
+      .select('body, expires_at')
+      .eq('user_id', userId)
+      .gt('expires_at', nowIso)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data?.body || !data?.expires_at) return null;
+    const remaining = computeStatusNoteRemainingMinutes(data.expires_at, 0, nowMs);
+    if (remaining <= 0) return null;
+    return {
+      body: data.body,
+      expiresAt: data.expires_at,
+      remaining,
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -591,16 +621,21 @@ export async function upsertMyStatusNoteRemote(params: {
   userId: string;
   universityId: string;
   body: string;
+  expiresAt?: string;
 }): Promise<void> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
   try {
     await supabase.from('status_notes').delete().eq('user_id', params.userId);
     if (!params.body.trim()) return;
+    const expiresAt =
+      typeof params.expiresAt === 'string' && Number.isFinite(Date.parse(params.expiresAt))
+        ? params.expiresAt
+        : createStatusNoteExpiresAt();
     await supabase.from('status_notes').insert({
       user_id: params.userId,
       university_id: params.universityId,
       body: params.body.trim(),
-      expires_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+      expires_at: expiresAt,
     });
   } catch {
     // ignore
@@ -752,11 +787,19 @@ export async function fetchLiveKomaThreads(
         .select('id, thread_id, sender_id, msg_type, body, scene, photo_url, is_opened, created_at')
         .in('thread_id', threadIds)
         .order('created_at', { ascending: true }),
-      supabase.from('users').select('id, nickname, faculty, grade, doodle_no').in('id', peerIds),
+      supabase.rpc('get_same_university_public_profiles', { p_user_ids: peerIds }),
     ]);
 
+    const peerRows =
+      (peersRes.data as Array<{
+        id: string;
+        nickname?: string | null;
+        faculty?: string | null;
+        grade?: string | null;
+        doodle_no?: number | null;
+      }> | null) ?? [];
     const peerMap = new Map(
-      (peersRes.data ?? []).map((u) => [
+      peerRows.map((u) => [
         u.id,
         {
           name: u.nickname || '学生',
@@ -778,7 +821,7 @@ export async function fetchLiveKomaThreads(
           mediaUrl: m.photo_url ?? undefined,
           label: '1回表示の写真 · 10秒',
           opened: Boolean(m.is_opened),
-          time: formatRelativeJa(m.created_at),
+          time: formatChatBubbleTime(m.created_at),
           createdAtIso: m.created_at,
         });
       } else {
@@ -799,7 +842,7 @@ export async function fetchLiveKomaThreads(
           maxViews: decoded.extra.maxViews,
           replyToId: decoded.extra.replyToId,
           replyPreview: decoded.extra.replyPreview,
-          time: formatRelativeJa(m.created_at),
+          time: formatChatBubbleTime(m.created_at),
           createdAtIso: m.created_at,
         });
       }
@@ -809,7 +852,7 @@ export async function fetchLiveKomaThreads(
     return threads.map((t) => {
       const peerId = t.user_a === myUserId ? t.user_b : t.user_a;
       const peer = peerMap.get(peerId);
-      const threadMsgs = msgsByThread.get(t.id) ?? [];
+      const threadMsgs = sortMessagesChronologically(msgsByThread.get(t.id) ?? []);
       const lastMsg = threadMsgs[threadMsgs.length - 1];
       return {
         id: t.id,
@@ -818,7 +861,7 @@ export async function fetchLiveKomaThreads(
         sub: peer?.sub ?? '',
         doodleIdx: peer?.doodleIdx ?? 0,
         unread: Boolean(lastMsg && lastMsg.from === 'them'),
-        time: formatRelativeJa(t.updated_at),
+        time: formatRelativeJa(lastMsg?.createdAtIso ?? t.updated_at),
         messages: threadMsgs,
       };
     });
@@ -841,6 +884,31 @@ export async function fetchKomaRequestStatuses(
     for (const row of data) {
       if (row.decision === 'accepted' || row.decision === 'declined') {
         out[String(row.peer_id)] = row.decision;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export async function fetchKomaRequestCooldownTimestamps(
+  userId: string
+): Promise<Record<string, { declinedAtMs?: number }>> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return {};
+  try {
+    const { data, error } = await supabase
+      .from('koma_talk_request_statuses')
+      .select('peer_id, decision, updated_at')
+      .eq('user_id', userId);
+    if (error || !data) return {};
+    const out: Record<string, { declinedAtMs?: number }> = {};
+    for (const row of data) {
+      if (row.decision === 'declined' && row.updated_at) {
+        const ts = Date.parse(String(row.updated_at));
+        if (Number.isFinite(ts) && ts > 0) {
+          out[String(row.peer_id)] = { declinedAtMs: ts };
+        }
       }
     }
     return out;

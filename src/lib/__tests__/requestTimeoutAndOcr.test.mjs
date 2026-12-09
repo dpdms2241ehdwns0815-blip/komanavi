@@ -24,6 +24,12 @@ test('OCR always routes through the built-in server Edge Function and requires e
     resolve(specifier, context, nextResolve) {
       if (specifier === '@/lib/supabase') return nextResolve(fakeSupabase, context);
       if (specifier === '@/lib/requestTimeout') return nextResolve(new URL('../requestTimeout.ts', import.meta.url).href, context);
+      if (specifier === './guestSession' || specifier === '@/lib/guestSession') {
+        return nextResolve(new URL('../guestSession.ts', import.meta.url).href, context);
+      }
+      if (specifier === './localJsonCache' || specifier === '@/lib/localJsonCache') {
+        return nextResolve(new URL('../localJsonCache.ts', import.meta.url).href, context);
+      }
       return nextResolve(specifier, context);
     },
   });
@@ -46,7 +52,7 @@ test('OCR always routes through the built-in server Edge Function and requires e
   }
 });
 
-test('admin OCR submission review tab and RLS migration enforce master-only status review', () => {
+test('OCR submission RLS migration enforces master-only status review', () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
   const migrationSql = fs.readFileSync(
@@ -54,10 +60,7 @@ test('admin OCR submission review tab and RLS migration enforce master-only stat
     'utf8'
   );
 
-  assert.ok(adminSrc.includes("'ocr_review'"));
-  assert.ok(adminSrc.includes("from('timetable_ocr_submissions')"));
-  assert.ok(adminSrc.includes("handleOcrDecision(row.id, 'accepted')"));
-  assert.ok(adminSrc.includes("handleOcrDecision(row.id, 'rejected')"));
+  assert.equal(adminSrc.includes("'ocr_review'"), false, 'Removed obsolete OCR review tab from /admin');
 
   assert.ok(migrationSql.includes('ENABLE ROW LEVEL SECURITY'));
   assert.ok(migrationSql.includes('GRANT SELECT, UPDATE (status) ON public.timetable_ocr_submissions TO authenticated'));

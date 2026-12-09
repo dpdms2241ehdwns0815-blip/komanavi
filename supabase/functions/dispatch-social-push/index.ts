@@ -40,11 +40,11 @@ const VALID_SOCIAL_EVENT_TYPES = new Set<SocialPushEventType>([
   'support_reply',
 ]);
 
-const POST_LIKE_MILESTONES = [1, 5, 10, 20, 50, 100];
+const ENGAGEMENT_MILESTONES = [5, 10, 25, 50, 100, 250, 500, 1000];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function clipPreview(raw?: string, maxLen = 90): string {
+function clipPreview(raw?: string, maxLen = 64): string {
   const clean = (raw ?? '').replace(/\s+/g, ' ').trim();
   if (!clean) return '';
   return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
@@ -112,8 +112,8 @@ async function resolveVerifiedRecipients(params: {
     return {
       ok: true,
       recipients: ids.filter((id) => id !== senderId),
-      title: `${senderName}さんからメッセージ`,
-      body: preview || '新しいメッセージが届きました。',
+      title: senderName,
+      body: preview || 'メッセージを送信しました',
       data: { type: 'dm', targetTab: '2', roomId },
     };
   }
@@ -134,9 +134,9 @@ async function resolveVerifiedRecipients(params: {
     return {
       ok: true,
       recipients: peerId !== senderId ? [peerId] : [],
-      title: `${senderName}さん（コマ友トーク）`,
-      body: preview || '新しいメッセージが届きました。',
-      data: { type: 'koma_dm', targetTab: '4', threadId },
+      title: senderName,
+      body: preview || 'メッセージを送信しました',
+      data: { type: 'koma_dm', targetTab: '4', threadId, profileId: senderId },
     };
   }
 
@@ -157,14 +157,14 @@ async function resolveVerifiedRecipients(params: {
     if (!isHost && !isMember) {
       return { ok: false, code: 'FORBIDDEN_NOT_GROUP_MEMBER', recipients: [], title: '', body: '', data: {} };
     }
-    const groupTitle = groupRow.title || 'グループチャット';
+    const groupTitle = clipPreview(groupRow.title || 'グループチャット', 28);
     if (eventType === 'group_join') {
       const hostId = String(groupRow.host_user_id ?? '');
       return {
         ok: true,
         recipients: hostId && hostId !== senderId ? [hostId] : [],
-        title: `「${clipPreview(groupTitle, 24)}」に新メンバー参加`,
-        body: `${senderName}さんがグループに参加しました。`,
+        title: groupTitle,
+        body: `${senderName}さんが参加しました`,
         data: { type: 'group_join', targetTab: '4', groupId },
         inAppDraft: {
           kind: 'match',
@@ -180,8 +180,8 @@ async function resolveVerifiedRecipients(params: {
       return {
         ok: true,
         recipients: allGroupUsers,
-        title: `「${clipPreview(groupTitle, 24)}」の新着募集・日程`,
-        body: preview ? `${senderName}: ${preview}` : `${senderName}さんが新しい予定・募集を作成しました。`,
+        title: groupTitle,
+        body: preview ? `${senderName} · ${preview}` : `${senderName}さんが新しい予定を追加しました`,
         data: { type: 'group_event', targetTab: '4', groupId },
         inAppDraft: {
           kind: 'match',
@@ -194,7 +194,7 @@ async function resolveVerifiedRecipients(params: {
       ok: true,
       recipients: memberIds.filter((id) => id !== senderId),
       title: groupTitle,
-      body: preview ? `${senderName}: ${preview}` : `${senderName}さんがメッセージを送信しました。`,
+      body: preview ? `${senderName}: ${preview}` : `${senderName}さんがメッセージを送信`,
       data: { type: 'group_chat', targetTab: '4', groupId },
     };
   }
@@ -203,7 +203,7 @@ async function resolveVerifiedRecipients(params: {
     if (!postId || !UUID_RE.test(postId)) {
       return { ok: false, code: 'INVALID_POST_ID', recipients: [], title: '', body: '', data: {} };
     }
-    const [{ data: commentRow }, { data: postRow }] = await Promise.all([
+    const [{ data: commentRow }, { count: exactComments }, { data: postRow }] = await Promise.all([
       admin
         .from('post_comments')
         .select('id, body')
@@ -212,22 +212,38 @@ async function resolveVerifiedRecipients(params: {
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      admin.from('post_comments').select('*', { count: 'exact', head: true }).eq('post_id', postId),
       admin.from('posts').select('id, author_id, title').eq('id', postId).maybeSingle(),
     ]);
     if (!commentRow || !postRow) {
       return { ok: false, code: 'FORBIDDEN_NO_POST_COMMENT', recipients: [], title: '', body: '', data: {} };
     }
     const ownerId = String(postRow.author_id ?? '');
+    const totalComments = Number(exactComments ?? 0);
+    if (!ENGAGEMENT_MILESTONES.includes(totalComments) || !UUID_RE.test(ownerId) || ownerId === senderId) {
+      return { ok: true, recipients: [], title: '', body: '', data: {} };
+    }
+    const milestoneRef = `post:${postId}:comment:${totalComments}`;
+    const { data: alreadyNotified } = await admin
+      .from('in_app_notifications')
+      .select('id')
+      .eq('user_id', ownerId)
+      .eq('source_ref', milestoneRef)
+      .maybeSingle();
+    if (alreadyNotified) {
+      return { ok: true, recipients: [], title: '', body: '', data: {} };
+    }
+    const postTitle = clipPreview(String(postRow.title ?? ''), 24) || '掲示板';
     return {
       ok: true,
-      recipients: UUID_RE.test(ownerId) && ownerId !== senderId ? [ownerId] : [],
-      title: `「${clipPreview(String(postRow.title ?? ''), 22) || '掲示板投稿'}」に新しいコメント`,
-      body: preview || clipPreview(String(commentRow.body ?? '')) || 'あなたの投稿にコメントがつきました。',
+      recipients: [ownerId],
+      title: postTitle,
+      body: `コメントが${totalComments}件に達しました`,
       data: { type: 'post_comment', targetTab: '0', postId },
       inAppDraft: {
         kind: 'reply',
         targetTab: 0,
-        sourceRefPrefix: `post:${postId}:c:${commentRow.id}`,
+        sourceRefPrefix: milestoneRef,
       },
     };
   }
@@ -246,7 +262,7 @@ async function resolveVerifiedRecipients(params: {
     }
     const ownerId = String(postRow.author_id ?? '');
     const totalLikes = Math.max(Number(postRow.like_count ?? 0), Number(exactCount ?? 0));
-    if (!POST_LIKE_MILESTONES.includes(totalLikes) || !UUID_RE.test(ownerId) || ownerId === senderId) {
+    if (!ENGAGEMENT_MILESTONES.includes(totalLikes) || !UUID_RE.test(ownerId) || ownerId === senderId) {
       return { ok: true, recipients: [], title: '', body: '', data: {} };
     }
     const milestoneRef = `post:${postId}:like:${totalLikes}`;
@@ -259,17 +275,12 @@ async function resolveVerifiedRecipients(params: {
     if (alreadyNotified) {
       return { ok: true, recipients: [], title: '', body: '', data: {} };
     }
-    const isHot = totalLikes >= 10;
-    const postTitle = clipPreview(String(postRow.title ?? ''), 22) || '掲示板投稿';
+    const postTitle = clipPreview(String(postRow.title ?? ''), 24) || '掲示板';
     return {
       ok: true,
       recipients: [ownerId],
-      title: isHot ? `🔥「${postTitle}」がHOT入り！` : `「${postTitle}」にいいね`,
-      body: isHot
-        ? `いいねが${totalLikes}件に達し、学内で話題になっています！`
-        : totalLikes === 1
-          ? 'あなたの投稿に最初のいいねがつきました。'
-          : `あなたの投稿のいいねが${totalLikes}件に到達しました。`,
+      title: postTitle,
+      body: `いいねが${totalLikes}件に達しました`,
       data: { type: 'post_like', targetTab: '0', postId },
       inAppDraft: {
         kind: 'like',
@@ -283,7 +294,7 @@ async function resolveVerifiedRecipients(params: {
     if (!postId || !UUID_RE.test(postId)) {
       return { ok: false, code: 'INVALID_POST_ID', recipients: [], title: '', body: '', data: {} };
     }
-    const [{ data: feedComment }, { data: feedPost }] = await Promise.all([
+    const [{ data: feedComment }, { count: exactFeedComments }, { data: feedPost }] = await Promise.all([
       admin
         .from('campus_feed_comments')
         .select('id, body')
@@ -292,22 +303,38 @@ async function resolveVerifiedRecipients(params: {
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      admin.from('campus_feed_comments').select('*', { count: 'exact', head: true }).eq('post_id', postId),
       admin.from('campus_feed_posts').select('id, author_id, caption').eq('id', postId).maybeSingle(),
     ]);
     if (!feedComment || !feedPost) {
       return { ok: false, code: 'FORBIDDEN_NO_FEED_COMMENT', recipients: [], title: '', body: '', data: {} };
     }
     const ownerId = String(feedPost.author_id ?? '');
+    const totalFeedComments = Number(exactFeedComments ?? 0);
+    if (!ENGAGEMENT_MILESTONES.includes(totalFeedComments) || !UUID_RE.test(ownerId) || ownerId === senderId) {
+      return { ok: true, recipients: [], title: '', body: '', data: {} };
+    }
+    const milestoneRef = `feed:${postId}:comment:${totalFeedComments}`;
+    const { data: alreadyNotified } = await admin
+      .from('in_app_notifications')
+      .select('id')
+      .eq('user_id', ownerId)
+      .eq('source_ref', milestoneRef)
+      .maybeSingle();
+    if (alreadyNotified) {
+      return { ok: true, recipients: [], title: '', body: '', data: {} };
+    }
+    const feedTitle = clipPreview(String(feedPost.caption ?? ''), 24) || 'キャンパスフィード';
     return {
       ok: true,
-      recipients: UUID_RE.test(ownerId) && ownerId !== senderId ? [ownerId] : [],
-      title: `${senderName}さんがフィードにコメント`,
-      body: preview || clipPreview(String(feedComment.body ?? '')) || clipPreview(String(feedPost.caption ?? ''), 45) || '投稿にコメントが届きました。',
+      recipients: [ownerId],
+      title: feedTitle,
+      body: `コメントが${totalFeedComments}件に達しました`,
       data: { type: 'feed_comment', targetTab: '4', postId },
       inAppDraft: {
         kind: 'footprint',
         targetTab: 4,
-        sourceRefPrefix: `feed:${postId}:c:${feedComment.id}`,
+        sourceRefPrefix: milestoneRef,
       },
     };
   }
@@ -333,11 +360,11 @@ async function resolveVerifiedRecipients(params: {
       ok: true,
       isAdminSystem: true,
       recipients: [ownerId],
-      title: decision === 'verified' ? '学生証の本人確認が承認されました' : '学生証の本人確認結果のお知らせ',
+      title: '本人確認',
       body:
         decision === 'verified'
-          ? '本人確認バッジが付与されました。すべてのキャンパス機能をご利用いただけます。'
-          : '提出画像の確認により再提出が必要です。マイページから内容をご確認ください。',
+          ? '学生証の確認が完了しました'
+          : '再提出が必要です · 内容を確認してください',
       data: { type: 'koma_id_result', targetTab: '4', status: decision },
       inAppDraft: {
         kind: 'verify',
@@ -371,13 +398,13 @@ async function resolveVerifiedRecipients(params: {
           : effectiveStatus === 'in_progress'
             ? '対応中'
             : '受付中';
-    const notePreview = preview || clipPreview(String(ticketRow.admin_note ?? ''), 80);
+    const notePreview = preview || clipPreview(String(ticketRow.admin_note ?? ''), 56);
     return {
       ok: true,
       isAdminSystem: true,
       recipients: [String(ticketRow.user_id)],
-      title: `お問い合わせ「${clipPreview(String(ticketRow.subject ?? ''), 20) || 'サポート'}」の返信`,
-      body: notePreview ? `【${statusLabel}】${notePreview}` : `ステータスが「${statusLabel}」に更新されました。`,
+      title: 'サポートからの返信',
+      body: notePreview ? `${statusLabel} · ${notePreview}` : `対応ステータス: ${statusLabel}`,
       data: { type: 'support_reply', targetTab: '0', ticketId, status: effectiveStatus },
       inAppDraft: {
         kind: 'system',
@@ -414,8 +441,8 @@ async function resolveVerifiedRecipients(params: {
     return {
       ok: true,
       recipients: [targetUserId],
-      title: 'トークリクエストが届きました',
-      body: preview ? `${senderName}さん: ${preview}` : `${senderName}さんからトークリクエストが届きました。`,
+      title: senderName,
+      body: preview ? `リクエスト: ${preview}` : 'トークリクエストを送信しました',
       data: { type: 'talk_request', targetTab: '4', profileId: senderId },
     };
   }
@@ -438,8 +465,8 @@ async function resolveVerifiedRecipients(params: {
   return {
     ok: true,
     recipients: [targetUserId],
-    title: 'コマ友マッチが成立しました',
-    body: `${senderName}さんとトークできるようになりました。`,
+    title: senderName,
+    body: 'コマ友マッチしました · メッセージを送れます',
     data: {
       type: 'koma_match',
       targetTab: '4',

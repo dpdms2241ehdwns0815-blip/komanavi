@@ -3,6 +3,7 @@
  * monotonic read watermarks, clock-skew tolerance, and REST/Realtime race reconciliation.
  */
 
+import { isIncomingKomaRequestExpired } from '@/lib/komaRequestCooldown';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import type { AppNotificationItem, DmThread, FriendNote, KomaProfile, KomaThread } from '@/types/komanavi';
 
@@ -60,6 +61,7 @@ export function derivePendingKomaRequests(params: {
   deletedThreadIds?: string[];
   blockedIds?: string[];
   respondedRequestIds?: Record<string, 'accepted' | 'declined'>;
+  allowDemoFallback?: boolean;
 }): PendingKomaRequestItem[] {
   const deletedSet = new Set(params.deletedThreadIds ?? []);
   const blockedSet = new Set(params.blockedIds ?? []);
@@ -75,7 +77,8 @@ export function derivePendingKomaRequests(params: {
         !blockedSet.has(p.id) &&
         !blockedSet.has(p.name) &&
         !responded[p.id] &&
-        !activeThreadProfiles.has(p.id)
+        !activeThreadProfiles.has(p.id) &&
+        !isIncomingKomaRequestExpired(p.superLikedAt)
     )
     .map((p) => ({
       id: `inreq_${p.id}`,
@@ -85,7 +88,7 @@ export function derivePendingKomaRequests(params: {
       receivedAt: p.superLikedAt || '今日',
     }));
 
-  if (explicit.length > 0) return explicit;
+  if (explicit.length > 0 || !params.allowDemoFallback) return explicit;
 
   return params.profiles
     .filter(

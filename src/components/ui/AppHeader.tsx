@@ -6,19 +6,24 @@ interface AppHeaderProps {
   title?: string;
   left?: React.ReactNode;
   right?: React.ReactNode;
+  variant?: 'default' | 'canvas';
   className?: string;
 }
 
-/** Shared sticky chapter header with unified spacing, typography, and surface tokens. */
-export function AppHeader({ title, left, right, className = '' }: AppHeaderProps) {
+/** Shared sticky chapter header with unified spacing, typography, and --kn-* surface tokens. */
+export function AppHeader({ title, left, right, variant = 'default', className = '' }: AppHeaderProps) {
+  const surfaceClass =
+    variant === 'canvas'
+      ? 'bg-[var(--kn-bg)] border-b-0'
+      : 'glass-bar border-b border-[var(--kn-border-subtle)]';
   return (
     <header
-      className={`sticky top-0 z-20 glass-bar px-4 pt-3 pb-2.5 border-b border-line-subtle flex items-center justify-between gap-2 shrink-0 ${className}`}
+      className={`sticky top-0 z-20 min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-2 shrink-0 ${surfaceClass} ${className}`}
     >
       <div className="flex items-center gap-2 min-w-0">
         {left}
         {title && (
-          <h1 className="text-base font-bold tracking-tight text-ink-primary whitespace-nowrap truncate">
+          <h1 className="kn-h2 whitespace-nowrap truncate">
             {title}
           </h1>
         )}

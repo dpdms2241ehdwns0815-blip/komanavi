@@ -3,6 +3,7 @@
 import { Capacitor } from '@capacitor/core';
 import { isIapEnabled } from '@/config/appMode';
 import { recordLikePackPurchase } from '@/lib/liveLocationAndPush';
+import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 const RC_IOS_KEY = process.env.NEXT_PUBLIC_REVENUECAT_IOS_KEY ?? '';
@@ -15,18 +16,27 @@ export const MVP_DAILY_FREE_IINE_LIMIT = 10;
 export const SUPER_IINE_COST = 3;
 export const NORMAL_IINE_COST = 1;
 
+const TOKYO_CLOCK_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Tokyo',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+const TOKYO_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Tokyo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
 export function getActiveDailyFreeLikeLimit(): number {
   return isIapEnabled() ? DAILY_FREE_IINE_LIMIT : MVP_DAILY_FREE_IINE_LIMIT;
 }
 
 export function getJstResetCountdownLabel(now = new Date()): string {
-  const jstStr = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Tokyo',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).format(now);
+  const jstStr = TOKYO_CLOCK_FORMATTER.format(now);
   const [hh, mm, ss] = jstStr.split(':').map(Number);
   const elapsedSec = (hh || 0) * 3600 + (mm || 0) * 60 + (ss || 0);
   const leftSec = Math.max(0, 86400 - elapsedSec);
@@ -78,12 +88,7 @@ export interface ReviewRewardStatus {
 }
 
 export function getTokyoDateStr(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Tokyo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+  return TOKYO_DATE_FORMATTER.format(now);
 }
 
 function scopedStorageKey(baseKey: string, userId?: string | null): string {
@@ -96,18 +101,15 @@ export function loadLocalReviewRewardStatus(userId?: string | null): ReviewRewar
     return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
   }
   const key = scopedStorageKey(LOCAL_REVIEW_STATUS_KEY, userId);
-  try {
-    const raw = window.localStorage.getItem(key) ?? (userId ? window.localStorage.getItem(LOCAL_REVIEW_STATUS_KEY) : null);
-    if (!raw) return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
-    const parsed = JSON.parse(raw) as Partial<ReviewRewardStatus>;
-    return {
-      reviewCount: Number(parsed.reviewCount ?? 0),
-      rewardClaimed: Boolean(parsed.rewardClaimed),
-      paidIineStock: Number(parsed.paidIineStock ?? 0),
-    };
-  } catch {
-    return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
-  }
+  const parsed =
+    readCachedJson<Partial<ReviewRewardStatus> | null>(key, null) ??
+    (userId ? readCachedJson<Partial<ReviewRewardStatus> | null>(LOCAL_REVIEW_STATUS_KEY, null) : null);
+  if (!parsed) return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
+  return {
+    reviewCount: Number(parsed.reviewCount ?? 0),
+    rewardClaimed: Boolean(parsed.rewardClaimed),
+    paidIineStock: Number(parsed.paidIineStock ?? 0),
+  };
 }
 
 export function saveLocalReviewRewardStatus(
@@ -120,13 +122,7 @@ export function saveLocalReviewRewardStatus(
     rewardClaimed: status.rewardClaimed ?? prev.rewardClaimed,
     paidIineStock: status.paidIineStock ?? prev.paidIineStock,
   };
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(scopedStorageKey(LOCAL_REVIEW_STATUS_KEY, userId), JSON.stringify(next));
-    } catch {
-      // ignore storage quota errors
-    }
-  }
+  writeCachedJson(scopedStorageKey(LOCAL_REVIEW_STATUS_KEY, userId), next);
   return next;
 }
 
@@ -171,20 +167,17 @@ export function loadLocalIineBalance(userId?: string | null): IineBalanceSnapsho
     return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
   }
   const key = scopedStorageKey(LOCAL_IINE_LEDGER_KEY, userId);
-  try {
-    const raw = window.localStorage.getItem(key) ?? (userId ? window.localStorage.getItem(LOCAL_IINE_LEDGER_KEY) : null);
-    if (!raw) return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
-    const parsed = JSON.parse(raw) as Partial<IineBalanceSnapshot>;
-    const isSameDay = parsed.dailyFreeDate === today;
-    return {
-      dailyFreeUsed: isSameDay ? Number(parsed.dailyFreeUsed ?? 0) : 0,
-      dailyFreeDate: today,
-      paidIineStock: Math.max(0, Number(parsed.paidIineStock ?? 0)),
-      welcomePackPurchased: Boolean(parsed.welcomePackPurchased),
-    };
-  } catch {
-    return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
-  }
+  const parsed =
+    readCachedJson<Partial<IineBalanceSnapshot> | null>(key, null) ??
+    (userId ? readCachedJson<Partial<IineBalanceSnapshot> | null>(LOCAL_IINE_LEDGER_KEY, null) : null);
+  if (!parsed) return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
+  const isSameDay = parsed.dailyFreeDate === today;
+  return {
+    dailyFreeUsed: isSameDay ? Number(parsed.dailyFreeUsed ?? 0) : 0,
+    dailyFreeDate: today,
+    paidIineStock: Math.max(0, Number(parsed.paidIineStock ?? 0)),
+    welcomePackPurchased: Boolean(parsed.welcomePackPurchased),
+  };
 }
 
 export function saveLocalIineBalance(
@@ -198,13 +191,7 @@ export function saveLocalIineBalance(
     paidIineStock: Math.max(0, snap.paidIineStock ?? prev.paidIineStock),
     welcomePackPurchased: snap.welcomePackPurchased ?? prev.welcomePackPurchased,
   };
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(scopedStorageKey(LOCAL_IINE_LEDGER_KEY, userId), JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-  }
+  writeCachedJson(scopedStorageKey(LOCAL_IINE_LEDGER_KEY, userId), next);
   return next;
 }
 

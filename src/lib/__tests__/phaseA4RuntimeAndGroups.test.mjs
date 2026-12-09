@@ -243,4 +243,30 @@ test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules,
   assert.equal(merged.joinApprovalRequired, true);
   assert.equal(merged.schedules?.[0]?.title, '試験直前まとめ会');
   assert.equal(merged.boardPosts?.[0]?.category, '参加あいさつ');
+
+  const openChatSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'),
+    'utf8'
+  );
+  assert.match(
+    openChatSrc,
+    /pinOpenChatMessageAsAnnouncement[\s\S]{0,180}if\s*\(!isClubManager\(activeRoom\)\)/,
+    'Only club managers/sub-managers may pin open-chat messages as announcements'
+  );
+  assert.match(
+    openChatSrc,
+    /\{isClubManager\(activeRoom\)\s*&&\s*\(\s*<button[\s\S]{0,160}pinOpenChatMessageAsAnnouncement\(msg\)/,
+    'Long-press announcement button in recruitment group open chat must render only for managers'
+  );
+
+  const richChatSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/RichChatThreadView.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    richChatSrc.includes('const canManagePinnedAnnouncement = !props.isGroupRoom || Boolean(props.isRoomManager);') &&
+      richChatSrc.includes('if (!canManagePinnedAnnouncement)') &&
+      richChatSrc.includes('{canManagePinnedAnnouncement && ('),
+    'Group DM thread long-press announcement pin/unpin must also be restricted to room managers'
+  );
 });

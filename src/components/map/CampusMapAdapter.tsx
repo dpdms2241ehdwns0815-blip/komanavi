@@ -2,6 +2,7 @@
 
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
+import { normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
 import type { MapRadiusMeters } from '@/types/komanavi';
 
 export type MapProvider = 'osm';
@@ -16,6 +17,7 @@ export interface CampusMapPinItem {
 
 export interface CampusMapAdapterHandle {
   panTo: (lat: number, lng: number) => void;
+  setView: (lat: number, lng: number, zoom?: number) => void;
   zoomIn: () => void;
   zoomOut: () => void;
 }
@@ -79,6 +81,15 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         panTo(lat: number, lng: number) {
           leafletMapRef.current?.panTo([lat, lng]);
         },
+        setView(lat: number, lng: number, zoom?: number) {
+          const map = leafletMapRef.current;
+          if (!map) return;
+          if (typeof zoom === 'number' && Number.isFinite(zoom)) {
+            map.setView([lat, lng], zoom, { animate: true });
+          } else {
+            map.panTo([lat, lng]);
+          }
+        },
         zoomIn() {
           leafletMapRef.current?.zoomIn();
         },
@@ -107,7 +118,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             <div style="width:32px;height:32px;border-radius:9999px;background:#ffffff;border:2px solid ${
               isSel ? '#111111' : '#10B981'
             };box-shadow:0 3px 8px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-              <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${safeName}" style="width:24px;height:24px;object-fit:contain;" />
+              <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${safeName}" loading="lazy" decoding="async" style="width:24px;height:24px;object-fit:contain;" />
             </div>
             <div style="margin-top:3px;padding:1px 7px;border-radius:9999px;background:${
               isSel ? '#111111' : '#ffffff'
@@ -140,7 +151,10 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         className: 'komanavi-picker-marker',
         html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;">
           <div style="padding:3px 9px;border-radius:9999px;background:#111111;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">待ち合わせピン</div>
-          <div style="width:16px;height:16px;margin-top:3px;border-radius:9999px;background:#10B981;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>
+          <svg width="28" height="30" viewBox="0 0 24 24" style="display:block;margin-top:2px;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.28));overflow:visible;" aria-hidden="true">
+            <path d="M12 21.4c-.45 0-.88-.2-1.18-.52C8.35 18.2 5.2 14.3 5.2 10.2a6.8 6.8 0 1 1 13.6 0c0 4.1-3.15 8-5.62 10.68-.3.32-.73.52-1.18.52Z" fill="#EF4444" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="12" cy="10.2" r="2.5" fill="#ffffff" />
+          </svg>
         </div>`,
         iconSize: [0, 0],
       });
@@ -187,8 +201,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           );
 
           const startZoom = props.initialZoom ?? (props.freeZoom ? 16 : fitZoom);
-          // Prevent zooming out beyond the fitted default radius scale in campus map mode
-          const minAllowedZoom = props.freeZoom ? 11 : startZoom;
+          // Allow wide free zooming when freeZoom is enabled (no radius restriction in chat maps)
+          const minAllowedZoom = props.freeZoom ? 3 : startZoom;
           const startCenter: [number, number] =
             props.freeZoom && props.pickerPin ? props.pickerPin : [centerLat, centerLng];
 
@@ -201,8 +215,11 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             zoomDelta: 0.5,
             maxBounds: props.freeZoom ? undefined : campusBounds,
             maxBoundsViscosity: props.freeZoom ? 0 : 0.85,
+            worldCopyJump: Boolean(props.freeZoom),
             scrollWheelZoom: true,
             touchZoom: true,
+            bounceAtZoomLimits: false,
+            dragging: true,
             doubleClickZoom: true,
             zoomControl: false,
             attributionControl: true,
@@ -221,16 +238,18 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           pinsLayerRef.current = pinsLayer;
           pickerLayerRef.current = pickerLayer;
 
-          // Single circular campus radius ring only (500m / 1km / 1.5km)
-          L.circle([centerLat, centerLng], {
-            radius: props.radiusMeters,
-            color: '#111111',
-            weight: 1.8,
-            dashArray: '6 5',
-            fillColor: '#10B981',
-            fillOpacity: 0.05,
-            interactive: false,
-          }).addTo(circleLayer);
+          // Single circular campus radius ring only when constrained (!freeZoom)
+          if (!props.freeZoom && props.radiusMeters > 0) {
+            L.circle([centerLat, centerLng], {
+              radius: props.radiusMeters,
+              color: '#111111',
+              weight: 1.8,
+              dashArray: '6 5',
+              fillColor: '#10B981',
+              fillOpacity: 0.05,
+              interactive: false,
+            }).addTo(circleLayer);
+          }
 
           // At minimum campus zoom, swiping in any direction smoothly snaps back to campus center
           if (!props.freeZoom) {
@@ -264,7 +283,12 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
           if (props.onMapClick) {
             map.on('click', (ev) => {
-              onMapClickRef.current?.(ev.latlng.lat, ev.latlng.lng);
+              const norm = normalizeWorldCoordinates(ev.latlng.lat, ev.latlng.lng);
+              if (norm) {
+                onMapClickRef.current?.(norm.lat, norm.lng);
+              } else {
+                onMapClickRef.current?.(ev.latlng.lat, ev.latlng.lng);
+              }
             });
           }
 
@@ -325,8 +349,13 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         ref={containerRef}
         data-map-provider="osm"
         data-no-chapter-swipe="strict"
+        data-no-sheet-drag="true"
+        onTouchStart={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.stopPropagation()}
+        onTouchEnd={(e) => e.stopPropagation()}
         className="komanavi-leaflet w-full h-full z-0"
         style={{
+          touchAction: 'none',
           backgroundImage:
             'linear-gradient(to right, rgba(228,228,231,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(228,228,231,0.5) 1px, transparent 1px)',
           backgroundSize: '28px 28px',

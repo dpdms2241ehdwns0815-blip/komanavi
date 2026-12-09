@@ -1,13 +1,28 @@
 import { RITSUMEI_CAMPUSES } from '@/data/universities';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
+import {
+  INITIAL_BOARD_DIRECTORY,
+  INITIAL_GRADUATION_SETTINGS,
+  IS_DEMO_SEED_ENABLED,
+  getInitialBoardDirectory,
+  getInitialGraduationSettings,
+  shouldUseDemoSeeds,
+  isDemoMapPinId,
+  stripDemoPinsFromCampusData,
+  filterOutDemoPosts,
+  filterOutDemoFriendNotes,
+  filterOutDemoDmThreads,
+  filterOutDemoKomaProfiles,
+  filterOutDemoKomaThreads,
+  getInitialReleaseNotifications,
+} from '@/data/seedCore';
 import type {
   AppNotificationItem,
-  BoardDirectoryItem,
   CampusCrowdSpot,
   CampusMapData,
   CampusName,
   DmThread,
   FriendNote,
-  GraduationSettings,
   KomaProfile,
   KomaThread,
   MiniGatherCard,
@@ -17,48 +32,82 @@ import type {
   TimetableCourse,
 } from '@/types/komanavi';
 
-export const INITIAL_BOARD_DIRECTORY: BoardDirectoryItem[] = [
-  { id: 'b1', name: '何でも板', minor: false, fav: true },
-  { id: 'b2', name: '新入生板', minor: false, fav: true },
-  { id: 'b3', name: '履修・過去問', minor: false, fav: true },
-  { id: 'b4', name: 'サークル・部活', minor: false, fav: false },
-  { id: 'b5', name: 'フリマ・譲ります', minor: false, fav: false },
-  { id: 'b6', name: '留学生板', minor: false, fav: false },
-  { id: 'b7', name: 'バイト・生活', minor: false, fav: true },
-  { id: 'b8', name: '落とし物・情報', minor: false, fav: false },
-  { id: 'b9', name: '法学部・院試', minor: true, fav: true },
-  { id: 'b10', name: 'カフェ巡り部', minor: true, fav: false },
-];
+export {
+  INITIAL_BOARD_DIRECTORY,
+  INITIAL_GRADUATION_SETTINGS,
+  IS_DEMO_SEED_ENABLED,
+  getInitialBoardDirectory,
+  getInitialGraduationSettings,
+  shouldUseDemoSeeds,
+  isDemoMapPinId,
+  stripDemoPinsFromCampusData,
+  filterOutDemoPosts,
+  filterOutDemoFriendNotes,
+  filterOutDemoDmThreads,
+  filterOutDemoKomaProfiles,
+  filterOutDemoKomaThreads,
+  getInitialReleaseNotifications,
+};
 
-export const INITIAL_NOTICES: NoticeItem[] = [
-  {
-    id: 'n1',
-    important: true,
-    tag: '交通情報',
-    title: '通学路線のダイヤ乱れ（約15分遅れ）',
-    time: '08:25',
-    detail:
-      '信号確認の影響で約15分の遅れが出ています。1限に間に合わない場合は遅延証明書を学内ポータルから提出してください。',
-  },
-  {
-    id: 'n2',
-    important: false,
-    tag: '大学公式',
-    title: '春学期 履修登録の確認・修正期間について',
-    time: '本日',
-    detail:
-      'Web履修システムで登録科目の確認・修正ができます。CAP上限を超えていないかあわせて確認してください。',
-  },
-  {
-    id: 'n3',
-    important: false,
-    tag: '履修中',
-    title: '憲法Ⅰ 第4回レジュメが公開されました',
-    time: '昨日',
-    detail:
-      '来週火曜2限「憲法Ⅰ」（1号館101）の配布資料がポータルにアップロードされています。',
-  },
-];
+function buildRelativeNoticeIso(daysAgo: number, nowMs = Date.now()): string {
+  const d = new Date(nowMs);
+  d.setDate(d.getDate() - daysAgo);
+  return d.toISOString();
+}
+
+export function getInitialDemoNotices(nowMs = Date.now()): NoticeItem[] {
+  const iso0 = buildRelativeNoticeIso(0, nowMs);
+  const iso1 = buildRelativeNoticeIso(1, nowMs);
+  const iso2 = buildRelativeNoticeIso(2, nowMs);
+  return [
+    {
+      id: 'n1',
+      important: true,
+      category: 'transit',
+      tag: '交通情報',
+      title: '通学路線のダイヤ乱れ（約15分遅れ）',
+      time: formatNoticeRelativeDate(iso0, { now: nowMs }),
+      publishedAtIso: iso0,
+      detail:
+        '信号確認の影響で約15分の遅れが出ています。1限に間に合わない場合は遅延証明書を学内ポータルから提出してください。',
+    },
+    {
+      id: 'n2',
+      important: true,
+      category: 'university',
+      tag: '大学公式',
+      title: '春学期 履修登録の確認・修正期間について',
+      time: formatNoticeRelativeDate(iso0, { now: nowMs }),
+      publishedAtIso: iso0,
+      detail:
+        'Web履修システムで登録科目の確認・修正ができます。CAP上限を超えていないかあわせて確認してください。',
+    },
+    {
+      id: 'n3',
+      important: false,
+      category: 'course',
+      tag: '履修中',
+      title: '憲法Ⅰ 第4回レジュメが公開されました',
+      time: formatNoticeRelativeDate(iso1, { now: nowMs }),
+      publishedAtIso: iso1,
+      detail:
+        '来週火曜2限「憲法Ⅰ」（1号館101）の配布資料がポータルにアップロードされています。',
+    },
+    {
+      id: 'n4',
+      important: false,
+      category: 'university',
+      tag: '大学公式',
+      title: 'オープンキャンパス・研究展示コーナー開催のお知らせ',
+      time: formatNoticeRelativeDate(iso2, { now: nowMs }),
+      publishedAtIso: iso2,
+      detail:
+        '今週末にキャンパス内の公開展示・研究室紹介イベントを開催します。学内インフォメーション欄から案内を確認できます。',
+    },
+  ];
+}
+
+export const INITIAL_NOTICES: NoticeItem[] = getInitialDemoNotices();
 
 export const INITIAL_POSTS: PostItem[] = [
   {
@@ -384,6 +433,133 @@ export const INITIAL_POSTS: PostItem[] = [
       { id: 'c16b', author: '主', authorRankBadge: 'Lv.8 3回生', isOp: true, text: 'もちろん大歓迎です！ルール説明からやるのでぜひ来てください〜', time: '48分前', upvotes: 4, downvotes: 0 },
     ],
   },
+  {
+    id: 'p17',
+    board: '何でも板',
+    author: '匿名',
+    authorRankBadge: 'Lv.10 3回生',
+    anon: true,
+    time: '18分前',
+    createdMinutesAgo: 18,
+    title: '図書館2Fの電源席って朝何時くらいに行けば確実に確保できる？',
+    body: '今週課題ヤバくてパソコン充電しながら長めに作業したい…！\n2限前の9:40くらいだとまだ空いてますかね？',
+    likes: 34,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c17a', author: '匿名1', authorRankBadge: 'Lv.11 院生', anonNum: 1, text: '10時前なら窓際でもだいたい3〜4席は空いてること多いよ！', time: '14分前', upvotes: 7, downvotes: 0 },
+      { id: 'c17b', author: '匿名2', authorRankBadge: 'Lv.7 2回生', anonNum: 2, text: '昼休み過ぎると一気に埋まるから午前中に行くのが正解だと思う', time: '9分前', upvotes: 3, downvotes: 0 },
+      { id: 'c17c', author: '主', authorRankBadge: 'Lv.10 3回生', isOp: true, text: 'なるほど！じゃあ明日は2限の前に早めに確保しに行きます🙏', time: '5分前', upvotes: 2, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p18',
+    board: '新入生板',
+    author: '匿名',
+    authorRankBadge: 'Lv.4 新入生',
+    anon: true,
+    time: '45分前',
+    createdMinutesAgo: 45,
+    title: '空きコマって1人だとどこで過ごすのが一番おすすめですか？',
+    body: '火曜の3限だけポツンと空いちゃって、毎回ラウンジでスマホ見て終わってます…。先輩方のおすすめ教えてください！',
+    likes: 41,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c18a', author: '匿名1', authorRankBadge: 'Lv.9 4回生', anonNum: 1, text: '図書館の3Fが静かで仮眠もしやすいし作業も捗るよ〜', time: '38分前', upvotes: 9, downvotes: 0 },
+      { id: 'c18b', author: '匿名2', authorRankBadge: 'Lv.8 3回生', anonNum: 2, text: '生協カフェの奥のカウンター席も意外と居心地いい！', time: '22分前', upvotes: 5, downvotes: 0 },
+      { id: 'c18c', author: '匿名3', authorRankBadge: 'Lv.7 2回生', anonNum: 3, text: 'コマ友で同性の空きコマ募集入ってみるのも結構楽しいですよ👍', time: '11分前', upvotes: 6, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p19',
+    board: '履修・過去問',
+    author: '匿名',
+    authorRankBadge: 'Lv.12 講師',
+    anon: true,
+    time: '55分前',
+    createdMinutesAgo: 55,
+    title: '情報社会論の期末レポートテーマ発表されたけど構成どうする？',
+    body: '「生成AIと著作権・大学の教育活用」あたり書きやすそうじゃない？文字数3000字だから具体例多めにするつもり。',
+    likes: 46,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c19a', author: '匿名1', authorRankBadge: 'Lv.10 3回生', anonNum: 1, text: 'それ自分も選ぼうとしてた！参考文献の指定って第8回のスライドだっけ？', time: '42分前', upvotes: 4, downvotes: 0 },
+      { id: 'c19b', author: '主', authorRankBadge: 'Lv.12 講師', isOp: true, text: 'そうそう、第8回レジュメ末尾の3本から1つ以上引用必須って書いてあった！', time: '31分前', upvotes: 8, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p20',
+    board: '留学生板',
+    author: '匿名',
+    authorRankBadge: 'Lv.7 2回生',
+    anon: true,
+    time: '1時間前',
+    createdMinutesAgo: 88,
+    title: '学内周辺で辛いもの・アジア料理おいしく食べられるお店知りたい！',
+    body: '韓国料理とかタイ料理のランチあるお店探してます🌶️ 辛さ調節できるところだと嬉しいです！',
+    likes: 25,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c20a', author: '匿名1', authorRankBadge: 'Lv.8 3回生', anonNum: 1, text: '西門出て5分くらいのところのスンドゥブ定食めっちゃおすすめです🔥', time: '1時間前', upvotes: 6, downvotes: 0 },
+      { id: 'c20b', author: '匿名2', authorRankBadge: 'Lv.6 2回生', anonNum: 2, text: 'あとバス停横のガパオライスもボリュームあって美味しいですよ〜', time: '40分前', upvotes: 4, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p21',
+    board: '法学部・院試',
+    author: '匿名',
+    authorRankBadge: 'Lv.11 院生',
+    anon: true,
+    time: '2時間前',
+    createdMinutesAgo: 120,
+    title: 'ロースクール進学者向けの判例百選ゼミ、毎週水曜5限でやってます',
+    body: '憲法・民法・刑法の重要判例を週替わりで検討してます。3回生からの参加も大歓迎！',
+    likes: 19,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c21a', author: '匿名1', authorRankBadge: 'Lv.9 3回生', anonNum: 1, text: '先週参加しました！論証の組み方すごく勉強になりました🙏', time: '1時間前', upvotes: 5, downvotes: 0 },
+    ],
+  },
+  {
+    id: 'p22',
+    board: 'カフェ巡り部',
+    author: '匿名',
+    authorRankBadge: 'Lv.8 3回生',
+    anon: true,
+    time: '2時間前',
+    createdMinutesAgo: 148,
+    title: 'キャンパス徒歩8分の古民家カフェ、プリン固めで最高だった🍮',
+    body: 'Wi-Fiもあって平日の15時ごろはかなり静かでした。コーヒーとのセットで850円！',
+    likes: 52,
+    liked: false,
+    reports: 0,
+    reportedByMe: false,
+    blinded: false,
+    hidden: false,
+    comments: [
+      { id: 'c22a', author: '匿名1', authorRankBadge: 'Lv.7 2回生', anonNum: 1, text: '固めプリン派なので気になりすぎます…！何曜定休かわかりますか？', time: '2時間前', upvotes: 4, downvotes: 0 },
+      { id: 'c22b', author: '主', authorRankBadge: 'Lv.8 3回生', isOp: true, text: '火曜がお休みだったはず！水木金は19時まで開いてました〜', time: '1時間前', upvotes: 7, downvotes: 0 },
+    ],
+  },
 ];
 
 export const INITIAL_PLANS: Record<PlanCode, TimetableCourse[]> = {
@@ -455,21 +631,6 @@ export const INITIAL_PLANS: Record<PlanCode, TimetableCourse[]> = {
   ],
 };
 
-export const INITIAL_GRADUATION_SETTINGS: GraduationSettings = {
-  gpaScale: '5.0',
-  requiredTotalCredits: 124,
-  capLimit: 22,
-  targetGpa: 4.2,
-  priorGpa: 3.95,
-  earnedByCategory: {
-    '教養': 18,
-    '外国語': 8,
-    '専門必修': 16,
-    '専門選択': 12,
-    '自由': 6,
-  },
-};
-
 export const INITIAL_FRIEND_NOTES: FriendNote[] = [
   { id: 'fn1', threadId: 'dm1', name: 'はるか', doodleIdx: 26, text: 'お昼ごはん一緒に行ける人', remaining: 7, unread: true, friendsOnly: true },
   { id: 'fn2', threadId: 'dm2', name: 'けんじ', doodleIdx: 27, text: '憲法Ⅰレジュメ募集中', remaining: 31, unread: true, friendsOnly: true },
@@ -478,34 +639,39 @@ export const INITIAL_FRIEND_NOTES: FriendNote[] = [
   { id: 'fn5', threadId: 'dm6', name: 'ゆい', doodleIdx: 23, text: '図書館2F窓側でレポート中', remaining: 24, unread: true, friendsOnly: true },
   { id: 'fn6', threadId: 'dm7', name: 'たくみ', doodleIdx: 14, text: 'データサイエンス誰か教えて', remaining: 18, unread: false, friendsOnly: true },
   { id: 'fn7', threadId: 'dm8', name: 'ボドゲ部', doodleIdx: 12, text: '金曜17時〜体験会メンバー募集中', remaining: 52, unread: true, friendsOnly: false },
+  { id: 'fn8', threadId: 'dm9', name: 'あおい', doodleIdx: 19, text: '3限後のカフェ巡りゆる募☕', remaining: 36, unread: true, friendsOnly: true },
+  { id: 'fn9', threadId: 'dm10', name: 'りく', doodleIdx: 11, text: 'ES添削お互い見せ合いませんか', remaining: 44, unread: false, friendsOnly: true },
+  { id: 'fn10', threadId: 'dm1', name: 'そうた', doodleIdx: 29, text: '西門あたりでカメラ散歩中📸', remaining: 28, unread: true, friendsOnly: false },
 ];
 
 export const INITIAL_DM_THREADS: DmThread[] = [
   {
     id: 'dm1', category: '友だち', name: 'はるか', sub: '法学部 3回生', doodleIdx: 26, unread: true, time: '2分前',
     messages: [
-      { from: 'them', text: '2限終わった！もうすぐお昼だね', time: '12:14' },
-      { from: 'me', text: 'いま終わった！一緒にお昼食べる？', time: '12:15' },
-      { from: 'them', text: 'うん、キャンパス内で合流しよ〜', time: '12:16' },
+      { from: 'them', text: 'テスト範囲まとめファイル、木曜にも見直したいね', time: '14:20', createdAtIso: buildRelativeNoticeIso(2) },
+      { from: 'them', text: '昨日のうちに印刷しておいたよ〜', time: '18:10', createdAtIso: buildRelativeNoticeIso(1) },
+      { from: 'them', text: '2限終わった！もうすぐお昼だね', time: '12:14', createdAtIso: new Date(Date.now() - 25 * 60_000).toISOString() },
+      { from: 'me', text: 'いま終わった！一緒にお昼食べる？', time: '12:15', createdAtIso: new Date(Date.now() - 12 * 60_000).toISOString() },
+      { from: 'them', text: 'うん、キャンパス内で合流しよ〜', time: 'たった今', createdAtIso: new Date(Date.now() - 25_000).toISOString() },
     ],
   },
   {
     id: 'dm2', category: '友だち', name: 'けんじ', sub: '経営学部 3回生', doodleIdx: 27, unread: true, time: '14分前',
     messages: [
-      { from: 'them', text: '来週のゼミ発表、スライド構成だけ今日夜確認しない？', time: '12:04' },
+      { from: 'them', text: '来週のゼミ発表、スライド構成だけ今日夜確認しない？', time: '14分前', createdAtIso: new Date(Date.now() - 14 * 60_000).toISOString() },
     ],
   },
   {
     id: 'dm3', category: 'サークル', name: '写真同好会', sub: '公認サークル · 42名', doodleIdx: 4, unread: false, time: '1時間前', officialTier: 'club_certified', officialRole: '公認サークル',
     messages: [
-      { from: 'them', text: '今週末のフォトウォーク、集合は9:30駅改札前です！', time: '11:05' },
-      { from: 'me', text: '了解です！フィルムカメラ持っていきます', time: '11:12' },
+      { from: 'them', text: '今週末のフォトウォーク、集合は9:30駅改札前です！', time: '11:05', createdAtIso: new Date(Date.now() - 95 * 60_000).toISOString() },
+      { from: 'me', text: '了解です！フィルムカメラ持っていきます', time: '11:12', createdAtIso: new Date(Date.now() - 80 * 60_000).toISOString() },
     ],
   },
   {
     id: 'dm4', category: '友だち', name: 'みんそ', sub: '国際関係学部 2回生', doodleIdx: 30, unread: false, time: '昨日',
     messages: [
-      { from: 'them', text: '明日の3限空きコマ、グループ学習室で課題しよ！', time: '昨日' },
+      { from: 'them', text: '明日の3限空きコマ、グループ学習室で課題しよ！', time: '18:40', createdAtIso: buildRelativeNoticeIso(1) },
     ],
   },
   {
@@ -525,7 +691,20 @@ export const INITIAL_DM_THREADS: DmThread[] = [
   {
     id: 'dm8', category: 'サークル', name: 'ボドゲ＆推理同好会', sub: '学内サークル · 26名', doodleIdx: 12, unread: true, time: '42分前', officialTier: 'club_certified', officialRole: '学内サークル',
     messages: [
-      { from: 'them', text: '今週金曜17時から学生会館204で体験会やります！参加できそうな人スタンプください🎲', time: '11:36' },
+      { from: 'them', text: '今週金曜17時から学生会館204で体験会やります！参加できそうな人スタンプください🎲', time: '11:36', createdAtIso: new Date(Date.now() - 42 * 60_000).toISOString() },
+    ],
+  },
+  {
+    id: 'dm9', category: '友だち', name: 'あおい', sub: '経済学部 1回生', doodleIdx: 19, unread: true, time: '9分前',
+    messages: [
+      { from: 'them', text: 'さっき生協カフェの季節限定ラテ飲んできたよ☕ めっちゃ美味しかった！', time: '12:08', createdAtIso: new Date(Date.now() - 9 * 60_000).toISOString() },
+    ],
+  },
+  {
+    id: 'dm10', category: '友だち', name: 'りく', sub: '政策科学部 3回生', doodleIdx: 11, unread: false, time: '2時間前',
+    messages: [
+      { from: 'me', text: '就活の自己分析ノート、参考になったページあったら教えてほしい！', time: '10:15', createdAtIso: new Date(Date.now() - 140 * 60_000).toISOString() },
+      { from: 'them', text: '了解！今日の夕方まとめたPDF送るね〜', time: '10:32', createdAtIso: new Date(Date.now() - 120 * 60_000).toISOString() },
     ],
   },
   {
@@ -1016,21 +1195,35 @@ export const INITIAL_KOMA_THREADS: KomaThread[] = [
   {
     id: 'kth1', profileId: 'kt2', name: 'そうた', sub: '映像学部 · 2回生', doodleIdx: 29, unread: true, time: '5分前',
     messages: [
-      { id: 'km1', from: 'them', type: 'text', text: 'フィード投稿見ました！水曜3限空きコマ同じですね', time: '12:10' },
-      { id: 'km2', from: 'them', type: 'onetime', scene: 'vinyl_corner', label: '1回表示の写真 · 10秒', opened: false, time: '12:11' },
+      { id: 'km0', from: 'them', type: 'text', text: '先日のサークル紹介もありがとうございました！', time: '16:40', createdAtIso: buildRelativeNoticeIso(2) },
+      { id: 'km1', from: 'them', type: 'text', text: 'フィード投稿見ました！水曜3限空きコマ同じですね', time: '5分前', createdAtIso: new Date(Date.now() - 5 * 60_000).toISOString() },
+      { id: 'km2', from: 'them', type: 'onetime', scene: 'vinyl_corner', label: '1回表示の写真 · 10秒', opened: false, time: 'たった今', createdAtIso: new Date(Date.now() - 20_000).toISOString() },
     ],
   },
   {
     id: 'kth2', profileId: 'kt7', name: 'みお', sub: '国際関係学部 · 3回生', doodleIdx: 18, unread: true, time: '18分前',
     messages: [
-      { id: 'km3', from: 'me', type: 'text', text: 'Academic English 同じ授業ですね！プレゼンの準備進みましたか？', time: '11:52' },
-      { id: 'km4', from: 'them', type: 'text', text: 'おお！同じなんですね🙌 まだテーマ迷ってて…今度空きコマに少し情報交換しませんか？', time: '11:58' },
+      { id: 'km3', from: 'me', type: 'text', text: 'Academic English 同じ授業ですね！プレゼンの準備進みましたか？', time: '11:52', createdAtIso: new Date(Date.now() - 90 * 60_000).toISOString() },
+      { id: 'km4', from: 'them', type: 'text', text: 'おお！同じなんですね🙌 まだテーマ迷ってて…今度空きコマに少し情報交換しませんか？', time: '18分前', createdAtIso: new Date(Date.now() - 18 * 60_000).toISOString() },
     ],
   },
   {
     id: 'kth3', profileId: 'kt4', name: 'れん', sub: '理工学部 · 4回生', doodleIdx: 34, unread: false, time: '昨日',
     messages: [
-      { id: 'km5', from: 'them', type: 'text', text: '今度一乗寺のラーメンか学食開拓行きましょう〜！', time: '昨日' },
+      { id: 'km5', from: 'them', type: 'text', text: '今度一乗寺のラーメンか学食開拓行きましょう〜！', time: '19:15', createdAtIso: buildRelativeNoticeIso(1) },
+    ],
+  },
+  {
+    id: 'kth4', profileId: 'kt1', name: 'かなえ', sub: '文学部 · 2回生', doodleIdx: 25, unread: true, time: '12分前',
+    messages: [
+      { id: 'km6', from: 'them', type: 'text', text: 'プロフィール拝見しました！図書館の静粛エリアよく使うのでぜひお話ししたいです📚', time: '12分前', createdAtIso: new Date(Date.now() - 12 * 60_000).toISOString() },
+    ],
+  },
+  {
+    id: 'kth5', profileId: 'kt3', name: 'ゆずき', sub: '法学部 · 3回生', doodleIdx: 17, unread: false, time: '3時間前',
+    messages: [
+      { id: 'km7', from: 'me', type: 'text', text: 'おすすめの純喫茶どこですか？', time: '09:45', createdAtIso: new Date(Date.now() - 210 * 60_000).toISOString() },
+      { id: 'km8', from: 'them', type: 'text', text: '西門から歩いて6分くらいの喫茶店がプリンも珈琲も最高です☕ 今度行きましょ！', time: '10:02', createdAtIso: new Date(Date.now() - 180 * 60_000).toISOString() },
     ],
   },
 ];
@@ -1055,74 +1248,8 @@ export const INITIAL_MINI_GATHERS: MiniGatherCard[] = [
   },
 ];
 
-// Development-only demo seed toggle:
-// Production builds default to FALSE so fake demo posts/profiles/DMs never leak to real users.
-export const IS_DEMO_SEED_ENABLED: boolean =
-  process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true' ||
-  (process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED !== 'false');
-
-const DEMO_POST_IDS = new Set(INITIAL_POSTS.map((p) => p.id));
-const DEMO_FRIEND_NOTE_IDS = new Set(INITIAL_FRIEND_NOTES.map((n) => n.id));
-const DEMO_DM_THREAD_IDS = new Set(INITIAL_DM_THREADS.map((t) => t.id));
-const DEMO_KOMA_PROFILE_IDS = new Set(INITIAL_KOMA_PROFILES.map((p) => p.id));
-const DEMO_KOMA_THREAD_IDS = new Set(INITIAL_KOMA_THREADS.map((t) => t.id));
-const DEMO_MAP_PIN_IDS = new Set(
-  Object.values(INITIAL_CAMPUS_DATA).flatMap((c) => c.pins.map((p) => p.id))
-);
-
-export function shouldUseDemoSeeds(sessionUserId?: string | null, userEmail?: string | null): boolean {
-  if (typeof sessionUserId === 'string' && sessionUserId.trim().length > 0) {
-    return false;
-  }
-  if (typeof userEmail === 'string' && userEmail.trim().toLowerCase() === 'wootama0@protonmail.ch') {
-    return true;
-  }
-  return IS_DEMO_SEED_ENABLED;
-}
-
-export function isDemoMapPinId(pinId: string): boolean {
-  return (
-    DEMO_MAP_PIN_IDS.has(pinId) ||
-    pinId.startsWith('qa_pulse_') ||
-    (/^mp_[a-z0-9]+_\d+$/i.test(pinId) && !pinId.startsWith('mp_promoted_'))
-  );
-}
-
-export function stripDemoPinsFromCampusData(
-  campusData: Record<CampusName, CampusMapData>
-): Record<CampusName, CampusMapData> {
-  const next: Record<CampusName, CampusMapData> = {};
-  for (const [key, val] of Object.entries(campusData)) {
-    next[key] = {
-      ...val,
-      pins: (val.pins ?? []).filter((pin) => !isDemoMapPinId(pin.id)),
-    };
-  }
-  return next;
-}
-
 export function getInitialDemoCampusData(allowDemo = IS_DEMO_SEED_ENABLED): Record<CampusName, CampusMapData> {
   return allowDemo ? INITIAL_CAMPUS_DATA : stripDemoPinsFromCampusData(INITIAL_CAMPUS_DATA);
-}
-
-export function filterOutDemoPosts(posts: PostItem[]): PostItem[] {
-  return posts.filter((p) => !DEMO_POST_IDS.has(p.id) && !p.id.startsWith('qa_pulse_'));
-}
-
-export function filterOutDemoFriendNotes(notes: FriendNote[]): FriendNote[] {
-  return notes.filter((n) => !DEMO_FRIEND_NOTE_IDS.has(n.id) && !n.id.startsWith('qa_pulse_'));
-}
-
-export function filterOutDemoDmThreads(threads: DmThread[]): DmThread[] {
-  return threads.filter((t) => !DEMO_DM_THREAD_IDS.has(t.id) && !t.id.startsWith('qa_pulse_'));
-}
-
-export function filterOutDemoKomaProfiles(profiles: KomaProfile[]): KomaProfile[] {
-  return profiles.filter((p) => !DEMO_KOMA_PROFILE_IDS.has(p.id) && !p.id.startsWith('qa_pulse_'));
-}
-
-export function filterOutDemoKomaThreads(threads: KomaThread[]): KomaThread[] {
-  return threads.filter((t) => !DEMO_KOMA_THREAD_IDS.has(t.id) && !t.id.startsWith('qa_pulse_'));
 }
 
 export function getInitialDemoPosts(allowDemo = IS_DEMO_SEED_ENABLED): PostItem[] {
@@ -1149,27 +1276,36 @@ export function getInitialDemoPlans(allowDemo = IS_DEMO_SEED_ENABLED): Record<Pl
   return allowDemo ? INITIAL_PLANS : { A: [], B: [], C: [] };
 }
 
-export function getInitialDemoNotifications(allowDemo = IS_DEMO_SEED_ENABLED): AppNotificationItem[] {
+export function getInitialDemoNotifications(
+  allowDemo = IS_DEMO_SEED_ENABLED,
+  nowMs = Date.now()
+): AppNotificationItem[] {
   if (!allowDemo) {
+    const todayIso = buildRelativeNoticeIso(0, nowMs);
     return [
       {
         id: 'notif_welcome_1',
         kind: 'system',
         title: '初期設定が完了しました',
         body: '時間割・掲示板・マップの準備が整いました。',
-        time: 'たった今',
+        time: formatNoticeRelativeDate(todayIso, { now: nowMs }),
+        createdAtIso: todayIso,
         read: false,
         targetTab: 1,
       },
     ];
   }
+  const iso0 = buildRelativeNoticeIso(0, nowMs);
+  const iso1 = buildRelativeNoticeIso(1, nowMs);
+  const iso2 = buildRelativeNoticeIso(2, nowMs);
   return [
     {
       id: 'notif_welcome_1',
       kind: 'system',
       title: '初期設定が完了しました',
       body: '時間割・掲示板・マップ・コマ友（QAモック）の準備が整いました。',
-      time: 'たった今',
+      time: formatNoticeRelativeDate(iso0, { now: nowMs }),
+      createdAtIso: iso0,
       read: false,
       targetTab: 1,
     },
@@ -1178,16 +1314,28 @@ export function getInitialDemoNotifications(allowDemo = IS_DEMO_SEED_ENABLED): A
       kind: 'cancel',
       title: '休講・欠席リマインダー',
       body: '授業カードをタップすると欠席回数や休講メモを記録できます。',
-      time: '今日',
+      time: formatNoticeRelativeDate(iso1, { now: nowMs }),
+      createdAtIso: iso1,
       read: true,
       targetTab: 1,
+    },
+    {
+      id: 'notif_academic_demo_3d',
+      kind: 'system',
+      title: '【重要・大学お知らせ】奨学金・授業料免除申請の締切案内',
+      body: '提出期限をご確認のうえ、学生窓口またはポータルより申請してください。',
+      time: formatNoticeRelativeDate(iso2, { now: nowMs }),
+      createdAtIso: iso2,
+      read: true,
+      targetTab: 0,
     },
     {
       id: 'notif_qa_reply_1',
       kind: 'reply',
       title: '「憲法Ⅰ、第3回のレジュメ…」に返信があります',
       body: 'ポータルにPDFまだ上がってるから昼休みに刷れるよ',
-      time: '3分前',
+      time: formatNoticeRelativeDate(iso0, { now: nowMs }),
+      createdAtIso: iso0,
       read: false,
       targetTab: 0,
       targetPostId: 'p1',

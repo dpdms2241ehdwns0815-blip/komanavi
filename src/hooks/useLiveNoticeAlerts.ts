@@ -2,9 +2,13 @@
 
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { shouldUseDemoSeeds } from '@/data/seedCore';
+import { isAcademicNoticePushWorthy } from '@/lib/academicNoticeFilter';
 import { insertInAppNotification, subscribeInAppNotifications } from '@/lib/komanaviService';
-import { composeEffectiveNotices, findMatchingEnrolledCourse } from '@/lib/noticeEngine';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
+import { composeEffectiveNotices, findMatchingEnrolledCourse, getJstDayKey, isSameJstDay } from '@/lib/noticeEngine';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { notifyAcademicOrCourseNotice } from '@/lib/taskNotifications';
 import {
   fetchLiveAreaTransitNotices,
   loadTransitFollowPrefs,
@@ -13,7 +17,9 @@ import {
 import { reconcileThreadReadState, type DmThreadPrefs, type RoomReadWatermark } from '@/lib/unreadState';
 import {
   ensureMandatoryUniversityNoticeThread,
+  getOrInitAppInstallAnchorIso,
   isMandatoryUniversityNoticeThread,
+  isNoticeAtOrAfterAnchor,
   subscribeUniversityAcademicNotices,
   type LiveUniversityNoticeRow,
 } from '@/lib/universityNoticeService';
@@ -30,6 +36,7 @@ import type {
 interface UseLiveNoticeAlertsOptions {
   hydrated: boolean;
   onboarded: boolean;
+  isGuest?: boolean;
   uni: UniversityName;
   faculty: string;
   year: string;
@@ -52,12 +59,19 @@ interface UseLiveNoticeAlertsOptions {
   activeDmIdRef: React.MutableRefObject<string | null>;
   localAlertedRefsRef: React.MutableRefObject<Set<string>>;
   persistedAlertRefsRef: React.MutableRefObject<Set<string>>;
+  academicNoticePush?: boolean;
+}
+
+/** Returns true when a university academic notice directly impacts student academic affairs (excluding PR/events). */
+export function isImportantAcademicNotice(title: string, detail?: string): boolean {
+  return isAcademicNoticePushWorthy(title, detail);
 }
 
 /** Manages transit follow filters, mandatory academic notices, realtime notice alerts, and effective notices. */
 export function useLiveNoticeAlerts({
   hydrated,
   onboarded,
+  isGuest = false,
   uni,
   faculty,
   year,
@@ -80,6 +94,7 @@ export function useLiveNoticeAlerts({
   activeDmIdRef,
   localAlertedRefsRef,
   persistedAlertRefsRef,
+  academicNoticePush = true,
 }: UseLiveNoticeAlertsOptions) {
   const [liveTransitNotices, setLiveTransitNotices] = useState<NoticeItem[]>([]);
   const [favoriteStations, setFavoriteStations] = useState<string[]>([]);
@@ -158,6 +173,30 @@ export function useLiveNoticeAlerts({
     setLiveTransitNotices(liveItems);
   }, [uni, assignedCampus, selectedCampus, favoriteLines, favoriteStations]);
 
+  const [jstDayKey, setJstDayKey] = useState(() => getJstDayKey());
+
+  useEffect(() => {
+    const checkDayRollover = () => {
+      const nextDay = getJstDayKey();
+      setJstDayKey((prev) => {
+        if (prev === nextDay) return prev;
+        setLiveCancelNoticeRows((rows) =>
+          rows.filter((r) => isSameJstDay(r.created_at || r.target_date))
+        );
+        setRemoteNotices((prevNotices) =>
+          prevNotices.filter((n) => n.category !== 'university' || isSameJstDay(n.publishedAtIso))
+        );
+        return nextDay;
+      });
+    };
+    const timer = setInterval(checkDayRollover, 60_000);
+    document.addEventListener('visibilitychange', checkDayRollover);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkDayRollover);
+    };
+  }, [setRemoteNotices]);
+
   useEffect(() => {
     if (!hydrated || !onboarded || !isSupabaseConfigured) return;
     void refreshLiveTransit();
@@ -181,8 +220,10 @@ export function useLiveNoticeAlerts({
         campusName: assignedCampus || selectedCampus,
         favoriteStations,
         favoriteLines,
+        nowMs: jstDayKey ? Date.now() : Date.now(),
       }),
     [
+      jstDayKey,
       uni,
       remoteNotices,
       liveTransitNotices,
@@ -199,7 +240,9 @@ export function useLiveNoticeAlerts({
   );
 
   const prevUniForNoticesRef = useRef<UniversityName>(uni);
+  const realtimeNoticeRowIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
+    if (!hydrated || !onboarded) return;
     if (prevUniForNoticesRef.current !== uni) {
       prevUniForNoticesRef.current = uni;
       setRemoteNotices([]);
@@ -207,17 +250,61 @@ export function useLiveNoticeAlerts({
       officialAccountVerifiedRef.current = false;
     }
     setLiveCancelNoticeRows([]);
-    setDmThreads((prev) => ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerifiedRef.current));
+    const allowDemo = shouldUseDemoSeeds(sessionUserId, email);
+    const installAnchorIso = !allowDemo ? getOrInitAppInstallAnchorIso() : null;
+
+    setDmThreads((prev) => {
+      const ensured = ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerifiedRef.current, {
+        installAnchorIso,
+      });
+      if (!installAnchorIso) return ensured;
+      return ensured.map((t) => {
+        if (!isMandatoryUniversityNoticeThread(t)) return t;
+        const filteredMsgs = t.messages.filter(
+          (m) =>
+            !m.id?.startsWith('uni_notice_') ||
+            m.id.startsWith('uni_notice_init_') ||
+            isNoticeAtOrAfterAnchor(m.createdAtIso, installAnchorIso)
+        );
+        return filteredMsgs.length === t.messages.length ? t : { ...t, messages: filteredMsgs };
+      });
+    });
 
     return subscribeUniversityAcademicNotices({
       uni,
-      onCancelRowsLoaded: (incomingRows) => {
+      sinceIso: installAnchorIso,
+      enableRealtime: Boolean(sessionUserId && !isGuest),
+      onCancelRowsLoaded: (incomingRows, meta) => {
         if (incomingRows.length === 0) return;
+        if (meta?.isRealtimeInsert) {
+          for (const r of incomingRows) realtimeNoticeRowIdsRef.current.add(r.id);
+        }
         setLiveCancelNoticeRows((prev) => {
           const byId = new Map<string, LiveUniversityNoticeRow>();
           for (const r of incomingRows) byId.set(r.id, r);
           for (const r of prev) if (!byId.has(r.id)) byId.set(r.id, r);
           return Array.from(byId.values()).slice(0, 30);
+        });
+      },
+      onUniversityNoticeInserted: (notice) => {
+        const pushWorthy = isImportantAcademicNotice(notice.title, notice.body);
+        if (pushWorthy) {
+          realtimeNoticeRowIdsRef.current.add(`uni_${notice.id}`);
+        }
+        const publishedAtIso = notice.publishedAtIso ?? new Date().toISOString();
+        setRemoteNotices((prev) => {
+          if (prev.some((x) => x.id === notice.id || x.title === notice.title)) return prev;
+          const item: NoticeItem = {
+            id: notice.id,
+            category: 'university',
+            important: pushWorthy,
+            tag: pushWorthy ? '重要' : '大学公式',
+            title: notice.title,
+            detail: notice.body || notice.title,
+            time: formatNoticeRelativeDate(publishedAtIso),
+            publishedAtIso,
+          };
+          return [item, ...prev].slice(0, 30);
         });
       },
       onNoticesBatch: (incomingMsgs) => {
@@ -230,10 +317,12 @@ export function useLiveNoticeAlerts({
             const existingTexts = new Set(t.messages.map((m) => m.text));
             const fresh = incomingMsgs.filter((m) => (!m.id || !existingIds.has(m.id)) && !existingTexts.has(m.text));
             if (fresh.length === 0) return t;
+            const latestMsg = fresh[fresh.length - 1];
             return {
               ...t,
               unread: true,
-              time: fresh[fresh.length - 1]?.time || '最新',
+              time: latestMsg?.time || '最新',
+              ...(latestMsg?.createdAtIso ? { lastMessageAt: latestMsg.createdAtIso } : {}),
               messages: [...t.messages, ...fresh],
             };
           });
@@ -265,7 +354,13 @@ export function useLiveNoticeAlerts({
                 ? t.messages
                 : [
                     ...t.messages,
-                    { id: `uni_official_upgrade_${Date.now()}`, from: 'them', text: switchNotice, time: '公式移行' },
+                    {
+                      id: `uni_official_upgrade_${Date.now()}`,
+                      from: 'them',
+                      text: switchNotice,
+                      time: 'たった今',
+                      createdAtIso: new Date().toISOString(),
+                    },
                   ],
             };
           });
@@ -273,7 +368,12 @@ export function useLiveNoticeAlerts({
       },
     });
   }, [
+    hydrated,
+    onboarded,
+    isGuest,
     uni,
+    sessionUserId,
+    email,
     setRemoteNotices,
     setOfficialAccountVerified,
     officialAccountVerifiedRef,
@@ -285,14 +385,14 @@ export function useLiveNoticeAlerts({
   ]);
 
   useEffect(() => {
-    if (!sessionUserId || !isSupabaseConfigured) return;
+    if (!sessionUserId || isGuest || !isSupabaseConfigured) return;
     return subscribeInAppNotifications(sessionUserId, (incoming) => {
       setNotifications((prev) => {
         if (prev.some((n) => n.id === incoming.id)) return prev;
         return [incoming, ...prev].slice(0, 30);
       });
     });
-  }, [sessionUserId, setNotifications]);
+  }, [sessionUserId, isGuest, setNotifications]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -317,6 +417,7 @@ export function useLiveNoticeAlerts({
             title,
             body,
             time: 'たった今',
+            createdAtIso: new Date().toISOString(),
             read: false,
             targetTab: 1,
           };
@@ -340,82 +441,144 @@ export function useLiveNoticeAlerts({
   }, [sessionUserId, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !onboarded) return;
     const enrolledCourses = plans[activePlan] ?? [];
+    const allowDemo = shouldUseDemoSeeds(sessionUserId, email);
+    const installAnchorIso = !allowDemo ? getOrInitAppInstallAnchorIso() : null;
 
-    for (const row of liveCancelNoticeRows) {
-      if (row.notice_type === 'academic') continue;
-      const matched = findMatchingEnrolledCourse(enrolledCourses, row.course_title, row.detail);
-      if (!matched) continue;
-      const sourceRef = `cancel_notice_${row.id}`;
-      const actionLabel =
-        row.notice_type === 'cancelled' ? '休講' : row.notice_type === 'makeup' ? '補講' : '教室変更';
-      const title = `【履修中・${actionLabel}】${matched.name}`;
-      const body = row.detail?.trim() || `${row.target_date} ${row.course_title}`;
-
-      if (!localAlertedRefsRef.current.has(sourceRef)) {
-        localAlertedRefsRef.current.add(sourceRef);
+    const recordNoticeAlert = (params: {
+      sourceRef: string;
+      inAppKind: AppNotificationItem['kind'];
+      title: string;
+      body: string;
+      time: string;
+      createdAtIso?: string | null;
+      targetTab: number;
+      nativeKind?: 'academic_notice' | 'cancel_notice' | 'transit_notice';
+      realtimeKey?: string;
+    }) => {
+      if (!localAlertedRefsRef.current.has(params.sourceRef)) {
+        localAlertedRefsRef.current.add(params.sourceRef);
         setNotifications((prev) => {
-          if (prev.some((n) => n.id === sourceRef || n.title === title)) return prev;
+          if (prev.some((n) => n.id === params.sourceRef || n.title === params.title)) return prev;
           const item: AppNotificationItem = {
-            id: sourceRef,
-            kind: 'cancel',
-            title,
-            body,
-            time: '最新',
+            id: params.sourceRef,
+            kind: params.inAppKind,
+            title: params.title,
+            body: params.body,
+            time: params.time,
+            createdAtIso: params.createdAtIso ?? null,
             read: false,
-            targetTab: 1,
+            targetTab: params.targetTab,
           };
           return [item, ...prev].slice(0, 30);
         });
       }
-      if (sessionUserId && !persistedAlertRefsRef.current.has(`${sessionUserId}:${sourceRef}`)) {
-        persistedAlertRefsRef.current.add(`${sessionUserId}:${sourceRef}`);
+      if (sessionUserId && !persistedAlertRefsRef.current.has(`${sessionUserId}:${params.sourceRef}`)) {
+        persistedAlertRefsRef.current.add(`${sessionUserId}:${params.sourceRef}`);
         void insertInAppNotification({
           userId: sessionUserId,
-          kind: 'cancel',
-          title,
-          body,
-          targetTab: 1,
-          sourceRef,
+          kind: params.inAppKind,
+          title: params.title,
+          body: params.body,
+          targetTab: params.targetTab,
+          sourceRef: params.sourceRef,
         });
       }
+      const isAcademicNativePush =
+        params.nativeKind === 'academic_notice' || params.nativeKind === 'cancel_notice';
+      if (
+        params.nativeKind &&
+        params.realtimeKey &&
+        realtimeNoticeRowIdsRef.current.has(params.realtimeKey)
+      ) {
+        realtimeNoticeRowIdsRef.current.delete(params.realtimeKey);
+        if (!isAcademicNativePush || academicNoticePush) {
+          void notifyAcademicOrCourseNotice({
+            sourceRef: params.sourceRef,
+            title: params.title,
+            body: params.body,
+            kind: params.nativeKind,
+            targetTab: params.targetTab,
+          });
+        }
+      }
+    };
+
+    for (const row of liveCancelNoticeRows) {
+      const dateSource = row.created_at || row.target_date || null;
+      const displayTime = formatNoticeRelativeDate(dateSource);
+      if (row.notice_type === 'academic') {
+        if (!isImportantAcademicNotice(row.course_title, row.detail)) continue;
+        if (installAnchorIso && !isNoticeAtOrAfterAnchor(row.created_at || row.target_date, installAnchorIso)) {
+          continue;
+        }
+        recordNoticeAlert({
+          sourceRef: `academic_notice_${row.id}`,
+          inAppKind: 'system',
+          title: '大学のお知らせ',
+          body: (row.detail?.trim() || row.course_title).slice(0, 120),
+          time: displayTime,
+          createdAtIso: dateSource,
+          targetTab: 0,
+          nativeKind: 'academic_notice',
+          realtimeKey: row.id,
+        });
+        continue;
+      }
+      const matched = findMatchingEnrolledCourse(enrolledCourses, row.course_title, row.detail);
+      if (!matched) continue;
+      const actionLabel =
+        row.notice_type === 'cancelled' ? '休講' : row.notice_type === 'makeup' ? '補講' : '教室変更';
+      recordNoticeAlert({
+        sourceRef: `cancel_notice_${row.id}`,
+        inAppKind: 'cancel',
+        title: `${actionLabel} · ${matched.name}`,
+        body: (row.detail?.trim() || `${row.target_date} ${row.course_title}`).slice(0, 120),
+        time: displayTime,
+        createdAtIso: dateSource,
+        targetTab: 1,
+        nativeKind: 'cancel_notice',
+        realtimeKey: row.id,
+      });
     }
 
     for (const n of [...liveTransitNotices, ...remoteNotices]) {
-      if (n.category !== 'transit' || !n.important) continue;
-      const sourceRef = `transit_notice_${n.id}`;
-      const title = `【交通異常】${n.title}`;
+      const isTransitAlert = n.category === 'transit' && n.important;
+      const isAcademicAlert =
+        n.category === 'university' && isImportantAcademicNotice(n.title, n.detail);
+      if (!isTransitAlert && !isAcademicAlert) continue;
+      if (isAcademicAlert && installAnchorIso && !isNoticeAtOrAfterAnchor(n.publishedAtIso, installAnchorIso)) {
+        continue;
+      }
 
-      if (!localAlertedRefsRef.current.has(sourceRef)) {
-        localAlertedRefsRef.current.add(sourceRef);
-        setNotifications((prev) => {
-          if (prev.some((x) => x.id === sourceRef || x.title === title)) return prev;
-          const item: AppNotificationItem = {
-            id: sourceRef,
-            kind: 'system',
-            title,
-            body: n.detail,
-            time: n.time,
-            read: false,
-            targetTab: 0,
-          };
-          return [item, ...prev].slice(0, 30);
-        });
-      }
-      if (sessionUserId && !persistedAlertRefsRef.current.has(`${sessionUserId}:${sourceRef}`)) {
-        persistedAlertRefsRef.current.add(`${sessionUserId}:${sourceRef}`);
-        void insertInAppNotification({
-          userId: sessionUserId,
-          kind: 'system',
-          title,
-          body: n.detail,
-          targetTab: 0,
-          sourceRef,
-        });
-      }
+      const dateSource = n.publishedAtIso ?? null;
+      const displayTime = formatNoticeRelativeDate(dateSource || n.time);
+      recordNoticeAlert(
+        isTransitAlert
+          ? {
+              sourceRef: `transit_notice_${n.id}`,
+              inAppKind: 'system',
+              title: n.title,
+              body: n.detail,
+              time: displayTime,
+              createdAtIso: dateSource,
+              targetTab: 0,
+            }
+          : {
+              sourceRef: `uni_notice_row_${n.id}`,
+              inAppKind: 'system',
+              title: '大学のお知らせ',
+              body: (n.detail || n.title).slice(0, 120),
+              time: displayTime,
+              createdAtIso: dateSource,
+              targetTab: 0,
+              nativeKind: 'academic_notice',
+              realtimeKey: `uni_${n.id}`,
+            }
+      );
     }
-  }, [hydrated, liveCancelNoticeRows, remoteNotices, liveTransitNotices, plans, activePlan, sessionUserId, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
+  }, [hydrated, onboarded, liveCancelNoticeRows, remoteNotices, liveTransitNotices, plans, activePlan, sessionUserId, email, academicNoticePush, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
 
   return {
     favoriteStations,

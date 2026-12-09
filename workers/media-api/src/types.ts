@@ -60,3 +60,11 @@ export interface MediaAssetRow {
   thread_id: string | null;
   created_at: string;
 }
+
+export interface MediaPurgeQueueRow {
+  id: string;
+  object_key: string;
+  thumb_key: string | null;
+  bucket_type: BucketKind;
+  created_at: string;
+}

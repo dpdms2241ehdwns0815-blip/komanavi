@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -63,19 +63,33 @@ const SCENE_STYLES: Record<
 
 export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProps) {
   const style = SCENE_STYLES[scene] ?? SCENE_STYLES.campus_coffee;
+  const [imgLoaded, setImgLoaded] = useState(false);
+
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [customUrl]);
 
   return (
     <div className="komanavi-photo-frame relative w-full h-full aspect-[4/5] bg-surface-subtle overflow-hidden">
       {customUrl ? (
-        <Image
-          src={customUrl}
-          alt={caption ?? 'プロフィール写真'}
-          fill
-          sizes="(min-width: 640px) 430px, 100vw"
-          loading="lazy"
-          decoding="async"
-          className="object-cover select-none"
-        />
+        <>
+          {!imgLoaded && (
+            <span aria-hidden="true" className="kn-skeleton-block absolute inset-0 pointer-events-none" />
+          )}
+          <Image
+            src={customUrl}
+            alt={caption ?? 'プロフィール写真'}
+            fill
+            sizes="(min-width: 640px) 430px, 100vw"
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setImgLoaded(true)}
+            onError={() => setImgLoaded(true)}
+            className={`object-cover select-none transition-opacity duration-200 ${
+              imgLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        </>
       ) : (
         <div
           className={`relative w-full h-full bg-gradient-to-br ${style.bg} flex flex-col items-center justify-center p-6 select-none`}

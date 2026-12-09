@@ -1,9 +1,10 @@
-// Supabase Edge Function: send-university-otp (v11.0 Hardened Onboarding Function)
+// Supabase Edge Function: send-university-otp (v11.1 Signup OTP & In-App Password Reset)
 // Security Upgrades:
 //   - Live `universities.domain` DB whitelist validation
 //   - Atomic rate limiting via `check_rate_limit_v10`: 3/min & 10/day -> HTTP 429
 //   - Peppered SHA-256 OTP hash storage (never stores plaintext OTP)
 //   - Strict 5-attempt wrong-OTP lockout (`failed_attempts >= 5` -> 15-min lock + 429)
+//   - Unified KomaNavi registration-style HTML email for both signup OTP and password reset OTP
 // Deploy: npx supabase functions deploy send-university-otp --no-verify-jwt
 
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
@@ -17,11 +18,15 @@ import {
 } from '../_shared/security.ts';
 import { verifyTurnstileToken } from '../_shared/turnstile.ts';
 
-const MASTER_BYPASS_EMAILS = new Set(['wootama0@protonmail.ch']);
 const OTP_RATE_MIN_MAX = 3;
 const OTP_RATE_DAY_MAX = 10;
 const OTP_MAX_FAILED_ATTEMPTS = 5;
 const OTP_LOCKOUT_MS = 15 * 60_000;
+const MIN_PASSWORD_LENGTH = 8;
+const PASSWORD_RESET_SCOPE = 'PASSWORD_RESET';
+const BRAND_LOGO_URL = 'https://wijigceqrzsejltcdifg.supabase.co/storage/v1/object/public/brand/komanavi-logo.jpg';
+
+type OtpAction = 'send' | 'verify' | 'send_reset' | 'confirm_reset';
 
 function extractEmailDomain(email: string): string {
   const parts = email.trim().toLowerCase().split('@');
@@ -33,10 +38,91 @@ function normalizeListedDomain(raw: string): string {
   return raw.trim().toLowerCase().replace(/^@+/, '').replace(/^\.+/, '');
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function buildKomaNaviAuthEmailHtml(params: {
+  title: string;
+  descriptionHtml: string;
+  code: string;
+  helperText: string;
+}): string {
+  return `<div style="margin:0;padding:32px 16px;background:#FAFAFA;font-family:'Noto Serif JP','Hiragino Mincho ProN','Yu Mincho',-apple-system,BlinkMacSystemFont,serif;color:#111111;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:440px;margin:0 auto;">
+    <tr>
+      <td style="background:#FFFFFF;border:1px solid #E4E4E7;border-radius:24px;padding:32px 26px 26px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="padding-bottom:6px;">
+              <img src="${BRAND_LOGO_URL}"
+                   width="96" height="96" alt="コマナビ"
+                   style="display:block;width:96px;height:96px;border-radius:24px;border:1px solid #E4E4E7;" />
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-top:10px;">
+              <span style="font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#111111;">コマナビ</span>
+              <span style="font-size:11px;font-weight:600;color:#71717A;letter-spacing:0.04em;">&nbsp;KomaNavi</span>
+            </td>
+          </tr>
+        </table>
+
+        <p style="margin:22px 0 6px;text-align:center;font-size:17px;font-weight:700;letter-spacing:-0.01em;color:#111111;">
+          ${escapeHtml(params.title)}
+        </p>
+        <p style="margin:0 0 18px;text-align:center;font-size:12.5px;line-height:1.7;color:#71717A;">
+          ${params.descriptionHtml}
+        </p>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="background:#F4F4F5;border:1.5px solid #111111;border-radius:16px;padding:18px 8px;">
+              <span style="font-family:'SF Mono','Roboto Mono',Menlo,Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#111111;">${escapeHtml(params.code)}</span>
+            </td>
+          </tr>
+        </table>
+
+        <p style="margin:12px 0 0;text-align:center;font-size:11px;color:#71717A;">
+          ${escapeHtml(params.helperText)}
+        </p>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:22px;">
+          <tr><td style="border-top:1px solid #E4E4E7;font-size:0;line-height:0;height:1px;">&nbsp;</td></tr>
+        </table>
+
+        <p style="margin:16px 0 0;text-align:center;font-size:11px;line-height:1.7;color:#A1A1AA;">
+          お心当たりがない場合は、このメールを破棄してください。<br />
+          コードを他人に共有しないでください。
+        </p>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" style="padding-top:16px;font-size:10.5px;color:#A1A1AA;">
+        © KomaNavi · 大学生のための時間割・履修アプリ
+      </td>
+    </tr>
+  </table>
+</div>`;
+}
+
 async function isWhitelistedUniversityEmail(admin: SupabaseClient, email: string): Promise<boolean> {
   const normalized = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return false;
-  if (MASTER_BYPASS_EMAILS.has(normalized)) return true;
+
+  const qaRaw = (Deno.env.get('QA_ALLOWLIST_EMAILS') ?? '').trim();
+  if (qaRaw) {
+    for (const entry of qaRaw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)) {
+      if (entry.startsWith('@') ? normalized.endsWith(entry) : normalized === entry) {
+        return true;
+      }
+    }
+  }
 
   const emailDomain = extractEmailDomain(normalized);
   if (!emailDomain) return false;
@@ -57,6 +143,161 @@ async function isWhitelistedUniversityEmail(admin: SupabaseClient, email: string
   return false;
 }
 
+function generateSixDigitOtp(): string {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(100000 + (arr[0] % 900000));
+}
+
+async function sendResendEmail(params: {
+  resendApiKey: string;
+  fromEmail: string;
+  toEmail: string;
+  subject: string;
+  html: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const mailRes = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${params.resendApiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: params.fromEmail,
+      to: [params.toEmail],
+      subject: params.subject,
+      html: params.html,
+    }),
+  });
+  if (!mailRes.ok) {
+    const errText = await mailRes.text().catch(() => '');
+    return { ok: false, error: `メール送信に失敗しました: ${errText}` };
+  }
+  return { ok: true };
+}
+
+async function verifyStoredOtp(params: {
+  admin: SupabaseClient;
+  email: string;
+  emailHash: string;
+  code: string;
+  otpPepper: string;
+  purpose: 'signup' | 'reset';
+}): Promise<{ ok: true; recordId: string } | { ok: false; response: Response }> {
+  let query = params.admin
+    .from('email_verification_codes')
+    .select('id, code_hash, expires_at, verified_at, failed_attempts, locked_until')
+    .eq('email_hash', params.emailHash)
+    .is('verified_at', null);
+
+  if (params.purpose === 'reset') {
+    query = query.eq('university_name', PASSWORD_RESET_SCOPE);
+  } else {
+    query = query.neq('university_name', PASSWORD_RESET_SCOPE);
+  }
+
+  const { data: latest, error } = await query.order('created_at', { ascending: false }).limit(1).maybeSingle();
+
+  if (error || !latest) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { ok: false, code: 'INVALID_OTP', error: '有効な確認コードが見つかりません。再送信してください。' },
+        400
+      ),
+    };
+  }
+
+  const nowMs = Date.now();
+  if (latest.locked_until && new Date(latest.locked_until).getTime() > nowMs) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          ok: false,
+          code: 'OTP_LOCKED',
+          error: '確認コードの入力ミスが5回に達したため一時ロックされました。新しいコードを再送信してください。',
+        },
+        429
+      ),
+    };
+  }
+
+  if ((latest.failed_attempts ?? 0) >= OTP_MAX_FAILED_ATTEMPTS) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          ok: false,
+          code: 'OTP_LOCKED',
+          error: '試行回数上限（5回）を超えました。新しい確認コードを再送信してください。',
+        },
+        429
+      ),
+    };
+  }
+
+  if (new Date(latest.expires_at).getTime() < nowMs) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { ok: false, code: 'EXPIRED_OTP', error: '確認コードの有効期限が切れています。再送信してください。' },
+        400
+      ),
+    };
+  }
+
+  const hashInput =
+    params.purpose === 'reset'
+      ? `${params.otpPepper}:reset:${params.email}:${params.code}`
+      : `${params.otpPepper}:${params.email}:${params.code}`;
+  const expectedHash = await sha256Hex(hashInput);
+  const isMatch = await timingSafeEqualStr(String(latest.code_hash ?? ''), expectedHash);
+
+  if (!isMatch) {
+    const nextAttempts = Number(latest.failed_attempts ?? 0) + 1;
+    const lockedUntil =
+      nextAttempts >= OTP_MAX_FAILED_ATTEMPTS ? new Date(nowMs + OTP_LOCKOUT_MS).toISOString() : null;
+    await params.admin
+      .from('email_verification_codes')
+      .update({
+        failed_attempts: nextAttempts,
+        ...(lockedUntil ? { locked_until: lockedUntil } : {}),
+      })
+      .eq('id', latest.id);
+
+    if (nextAttempts >= OTP_MAX_FAILED_ATTEMPTS) {
+      return {
+        ok: false,
+        response: jsonResponse(
+          {
+            ok: false,
+            code: 'OTP_LOCKED',
+            remainingAttempts: 0,
+            error: '確認コードを5回連続で間違えたためロックされました。新しいコードを再送信してください。',
+          },
+          429
+        ),
+      };
+    }
+
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          ok: false,
+          code: 'INVALID_OTP',
+          remainingAttempts: OTP_MAX_FAILED_ATTEMPTS - nextAttempts,
+          error: `確認コードが違います（残り${OTP_MAX_FAILED_ATTEMPTS - nextAttempts}回）。`,
+        },
+        400
+      ),
+    };
+  }
+
+  return { ok: true, recordId: latest.id };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: BASE_CORS_HEADERS });
@@ -69,12 +310,13 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-    const resendApiKey = Deno.env.get('RESEND_API_KEY') ?? '';
+    const resendApiKey = (Deno.env.get('RESEND_API_KEY') ?? '').trim();
     const useResendOtp = Deno.env.get('USE_RESEND_OTP') === 'true';
-    // Default uses Resend free test sender until domain verification; set OTP_FROM_EMAIL
-    // (e.g. "KomaNavi 認証 <auth@komanavi.com>") in Supabase Secrets to switch with zero code changes.
     const fromEmail = (Deno.env.get('OTP_FROM_EMAIL') ?? '').trim() || 'KomaNavi 認証 <onboarding@resend.dev>';
-    const otpPepper = Deno.env.get('OTP_PEPPER') ?? Deno.env.get('INTERNAL_CRON_SECRET') ?? 'komanavi-v11-otp';
+    const otpPepper = (Deno.env.get('OTP_PEPPER') ?? Deno.env.get('INTERNAL_CRON_SECRET') ?? '').trim();
+    if (!otpPepper) {
+      return jsonResponse({ ok: false, code: 'OTP_PEPPER_MISSING', error: 'サーバーの認証シークレットが未設定です。' }, 500);
+    }
 
     if (!supabaseUrl || !serviceRoleKey) {
       return jsonResponse({ ok: false, code: 'CONFIG_MISSING', error: 'サーバー認証設定が未完了です。' }, 500);
@@ -86,19 +328,23 @@ Deno.serve(async (req) => {
 
     const clientIp = getClientIp(req);
     const body = (await req.json().catch(() => ({}))) as {
-      action?: 'send' | 'verify';
+      action?: OtpAction;
       email?: string;
       universityName?: string;
       code?: string;
+      newPassword?: string;
       turnstileToken?: string;
     };
-    const action = body.action === 'verify' ? 'verify' : 'send';
+    const action: OtpAction =
+      body.action === 'verify' || body.action === 'send_reset' || body.action === 'confirm_reset'
+        ? body.action
+        : 'send';
     const email = (body.email ?? '').trim().toLowerCase();
-    const isMasterEmail = MASTER_BYPASS_EMAILS.has(email);
     const universityName = (body.universityName ?? '大学').trim().slice(0, 60);
+    const isSendAction = action === 'send' || action === 'send_reset';
 
-    // 0. Cloudflare Turnstile Bot Protection (enforced on OTP send when TURNSTILE_SECRET_KEY is configured, bypassed for master)
-    if (action === 'send' && !isMasterEmail) {
+    // 0. Cloudflare Turnstile Bot Protection (enforced on OTP / reset code dispatch when configured)
+    if (isSendAction) {
       const turnstileSecret = Deno.env.get('TURNSTILE_SECRET_KEY') ?? '';
       const tsRes = await verifyTurnstileToken({
         token: body.turnstileToken,
@@ -118,44 +364,96 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 1. Atomic IP rate limiting via check_rate_limit_v10 (3/min, 10/day -> HTTP 429, bypassed for master)
-    if (!isMasterEmail) {
-      const ipMinBlocked = await enforceRateLimitV10(
-        admin,
-        `otp:${action}:min:ip:${clientIp}`,
-        OTP_RATE_MIN_MAX,
-        60,
-        '認証リクエストが多すぎます（1分間に3回まで）。1分後に再試行してください。'
-      );
-      if (ipMinBlocked) return ipMinBlocked;
+    // 1. Atomic IP rate limiting via check_rate_limit_v10 (3/min, 10/day -> HTTP 429)
+    const ipMinBlocked = await enforceRateLimitV10(
+      admin,
+      `otp:${action}:min:ip:${clientIp}`,
+      OTP_RATE_MIN_MAX,
+      60,
+      '認証リクエストが多すぎます（1分間に3回まで）。1分後に再試行してください。'
+    );
+    if (ipMinBlocked) return ipMinBlocked;
 
-      const ipDayBlocked = await enforceRateLimitV10(
-        admin,
-        `otp:${action}:day:ip:${clientIp}`,
-        OTP_RATE_DAY_MAX,
-        86400,
-        '本日の認証リクエスト上限（1日10回）に達しました。明日再度お試しください。'
-      );
-      if (ipDayBlocked) return ipDayBlocked;
-    }
+    const ipDayBlocked = await enforceRateLimitV10(
+      admin,
+      `otp:${action}:day:ip:${clientIp}`,
+      OTP_RATE_DAY_MAX,
+      86400,
+      '本日の認証リクエスト上限（1日10回）に達しました。明日再度お試しください。'
+    );
+    if (ipDayBlocked) return ipDayBlocked;
 
-    // 2. Strict `universities.domain` DB whitelist validation
-    const allowedDomain = await isWhitelistedUniversityEmail(admin, email);
-    if (!allowedDomain) {
+    // 2. Basic email format & SHA-256 hash
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return jsonResponse(
         {
           ok: false,
-          code: 'INVALID_DOMAIN',
-          error: '対応大学の公式メールアドレス（universities.domain登録ドメイン）を入力してください。',
+          code: 'INVALID_EMAIL',
+          error: '有効なメールアドレスを入力してください。',
         },
         400
       );
     }
 
     const emailHash = await sha256Hex(email);
+    const envExemptHashes = new Set(
+      (Deno.env.get('OTP_EXEMPT_EMAIL_HASHES') ?? '')
+        .split(',')
+        .map((v) => v.trim().toLowerCase())
+        .filter((v) => /^[0-9a-f]{64}$/.test(v))
+    );
+    let isCooldownExempt = envExemptHashes.has(emailHash);
+    if (!isCooldownExempt) {
+      const { data: exemptRow } = await admin
+        .from('deletion_cooldown_exemptions')
+        .select('email_hash')
+        .eq('email_hash', emailHash)
+        .maybeSingle();
+      if (exemptRow?.email_hash) {
+        isCooldownExempt = true;
+      }
+    }
 
-    // 2.5. Amazon SES Bounce / Complaint Suppression Check (protects sender reputation)
-    if (action === 'send') {
+    // 2.1. Strict `universities.domain` DB whitelist validation (bypassed only for explicit SHA-256 admin/QA exemptions)
+    const allowedDomain = isCooldownExempt || (await isWhitelistedUniversityEmail(admin, email));
+    if (!allowedDomain) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'INVALID_DOMAIN',
+          error: '対応大学の公式メールアドレス（.ac.jp 等）を入力してください。',
+        },
+        400
+      );
+    }
+
+    // 2.2. Server-enforced 30-day account deletion cooldown on signup OTP send/verify
+    if ((action === 'send' || action === 'verify') && !isCooldownExempt) {
+      const { data: cooldownRow } = await admin
+        .from('deleted_account_cooldowns')
+        .select('recoverable_until, recovered_at')
+        .eq('email_hash', emailHash)
+        .maybeSingle();
+      if (cooldownRow?.recoverable_until && !cooldownRow.recovered_at) {
+        const remainMs = new Date(String(cooldownRow.recoverable_until)).getTime() - Date.now();
+        if (remainMs > 0) {
+          const daysLeft = Math.max(1, Math.ceil(remainMs / 86_400_000));
+          return jsonResponse(
+            {
+              ok: false,
+              code: 'DELETION_COOLDOWN_ACTIVE',
+              daysLeft,
+              recoverableUntil: cooldownRow.recoverable_until,
+              error: `退会後30日間は同じメールアドレスでの新規再登録はできません（残り${daysLeft}日）。`,
+            },
+            403
+          );
+        }
+      }
+    }
+
+    // 2.5. Amazon SES Bounce / Complaint Suppression Check
+    if (isSendAction) {
       const { data: suppressed } = await admin
         .from('email_suppressions')
         .select('reason')
@@ -193,92 +491,139 @@ Deno.serve(async (req) => {
     );
     if (emailDayBlocked) return emailDayBlocked;
 
-    // 4. VERIFY action with 5-attempt lockout
+    // 4A. VERIFY signup OTP with 5-attempt lockout
     if (action === 'verify') {
       const code = (body.code ?? '').replace(/\D/g, '').slice(0, 6);
       if (!/^\d{6}$/.test(code)) {
         return jsonResponse({ ok: false, code: 'INVALID_FORMAT', error: '6桁の数字を入力してください。' }, 400);
       }
+      const verified = await verifyStoredOtp({
+        admin,
+        email,
+        emailHash,
+        code,
+        otpPepper,
+        purpose: 'signup',
+      });
+      if (!verified.ok) return verified.response;
 
-      const { data: latest, error } = await admin
+      await admin
         .from('email_verification_codes')
-        .select('id, code_hash, expires_at, verified_at, failed_attempts, locked_until')
-        .eq('email_hash', emailHash)
-        .is('verified_at', null)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .update({ verified_at: new Date().toISOString() })
+        .eq('id', verified.recordId);
 
-      if (error || !latest) {
-        return jsonResponse(
-          { ok: false, code: 'INVALID_OTP', error: '有効な認証コードが見つかりません。再送信してください。' },
-          400
-        );
-      }
+      return jsonResponse({ ok: true, emailHash }, 200);
+    }
 
-      const nowMs = Date.now();
-      if (latest.locked_until && new Date(latest.locked_until).getTime() > nowMs) {
+    // 4B. SEND password reset 6-digit code via Resend (same branded layout as signup, zero broken links)
+    if (action === 'send_reset') {
+      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+        type: 'recovery',
+        email,
+      });
+      if (linkErr || !linkData?.user?.id) {
         return jsonResponse(
           {
             ok: false,
-            code: 'OTP_LOCKED',
-            error: '認証コードの入力ミスが5回に達したため一時ロックされました。新しいコードを再送信してください。',
+            code: 'USER_NOT_FOUND',
+            error: 'この大学メールアドレスは登録されていません。新規登録からアカウントを作成してください。',
           },
-          429
+          404
         );
       }
 
-      if ((latest.failed_attempts ?? 0) >= OTP_MAX_FAILED_ATTEMPTS) {
-        return jsonResponse(
-          {
-            ok: false,
-            code: 'OTP_LOCKED',
-            error: '試行回数上限（5回）を超えました。新しい認証コードを再送信してください。',
-          },
-          429
-        );
-      }
+      if (resendApiKey) {
+        const resetCode = generateSixDigitOtp();
+        const codeHash = await sha256Hex(`${otpPepper}:reset:${email}:${resetCode}`);
+        const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
 
-      if (new Date(latest.expires_at).getTime() < nowMs) {
-        return jsonResponse(
-          { ok: false, code: 'EXPIRED_OTP', error: '認証コードの有効期限が切れています。再送信してください。' },
-          400
-        );
-      }
+        const insertRes = await admin.from('email_verification_codes').insert({
+          email_hash: emailHash,
+          university_name: PASSWORD_RESET_SCOPE,
+          code_hash: codeHash,
+          expires_at: expiresAt,
+          failed_attempts: 0,
+          locked_until: null,
+        });
 
-      const expectedHash = await sha256Hex(`${otpPepper}:${email}:${code}`);
-      const isMatch = await timingSafeEqualStr(String(latest.code_hash ?? ''), expectedHash);
-
-      if (!isMatch) {
-        const nextAttempts = Number(latest.failed_attempts ?? 0) + 1;
-        const lockedUntil = nextAttempts >= OTP_MAX_FAILED_ATTEMPTS ? new Date(nowMs + OTP_LOCKOUT_MS).toISOString() : null;
-        await admin
-          .from('email_verification_codes')
-          .update({
-            failed_attempts: nextAttempts,
-            ...(lockedUntil ? { locked_until: lockedUntil } : {}),
-          })
-          .eq('id', latest.id);
-
-        if (nextAttempts >= OTP_MAX_FAILED_ATTEMPTS) {
+        if (insertRes.error) {
           return jsonResponse(
-            {
-              ok: false,
-              code: 'OTP_LOCKED',
-              remainingAttempts: 0,
-              error: '認証コードを5回連続で間違えたためロックされました。新しいコードを再送信してください。',
-            },
-            429
+            { ok: false, code: 'OTP_STORE_FAILED', error: '確認コードの発行に失敗しました。' },
+            500
           );
         }
 
+        const mailRes = await sendResendEmail({
+          resendApiKey,
+          fromEmail,
+          toEmail: email,
+          subject: `【コマナビ】パスワード再設定コード: ${resetCode}`,
+          html: buildKomaNaviAuthEmailHtml({
+            title: 'パスワード再設定',
+            descriptionHtml:
+              'アプリ画面に以下の6桁の確認コードを入力して、<br />新しいパスワードを設定してください。有効期限は10分です。',
+            code: resetCode,
+            helperText: 'コードをコピーしてアプリの「パスワード再設定」画面に貼り付けてください',
+          }),
+        });
+        if (!mailRes.ok) {
+          return jsonResponse({ ok: false, code: 'MAIL_ERROR', error: mailRes.error }, 502);
+        }
+        return jsonResponse({ ok: true, delivery: 'resend' }, 200);
+      }
+
+      const authClient = createClient(supabaseUrl, supabaseAnonKey || serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { error: resetErr } = await authClient.auth.resetPasswordForEmail(email);
+      if (resetErr) {
+        return jsonResponse({ ok: false, code: 'AUTH_ERROR', error: resetErr.message }, 502);
+      }
+      return jsonResponse({ ok: true, delivery: 'supabase-auth' }, 200);
+    }
+
+    // 4C. CONFIRM password reset with 6-digit OTP + new password
+    if (action === 'confirm_reset') {
+      const code = (body.code ?? '').replace(/\D/g, '').slice(0, 6);
+      if (!/^\d{6}$/.test(code)) {
+        return jsonResponse({ ok: false, code: 'INVALID_FORMAT', error: '6桁の確認コードを入力してください。' }, 400);
+      }
+      const newPassword = body.newPassword ?? '';
+      if (newPassword.length < MIN_PASSWORD_LENGTH) {
         return jsonResponse(
-          {
-            ok: false,
-            code: 'INVALID_OTP',
-            remainingAttempts: OTP_MAX_FAILED_ATTEMPTS - nextAttempts,
-            error: `認証コードが違います（残り${OTP_MAX_FAILED_ATTEMPTS - nextAttempts}回）。`,
-          },
+          { ok: false, code: 'WEAK_PASSWORD', error: `パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。` },
+          400
+        );
+      }
+
+      const verified = await verifyStoredOtp({
+        admin,
+        email,
+        emailHash,
+        code,
+        otpPepper,
+        purpose: 'reset',
+      });
+      if (!verified.ok) return verified.response;
+
+      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+        type: 'recovery',
+        email,
+      });
+      if (linkErr || !linkData?.user?.id) {
+        return jsonResponse(
+          { ok: false, code: 'USER_NOT_FOUND', error: 'アカウントが見つかりません。新規登録をご確認ください。' },
+          404
+        );
+      }
+
+      const { error: updateErr } = await admin.auth.admin.updateUserById(linkData.user.id, {
+        password: newPassword,
+        email_confirm: true,
+      });
+      if (updateErr) {
+        return jsonResponse(
+          { ok: false, code: 'PASSWORD_UPDATE_FAILED', error: updateErr.message || 'パスワードの更新に失敗しました。' },
           400
         );
       }
@@ -286,16 +631,14 @@ Deno.serve(async (req) => {
       await admin
         .from('email_verification_codes')
         .update({ verified_at: new Date().toISOString() })
-        .eq('id', latest.id);
+        .eq('id', verified.recordId);
 
-      return jsonResponse({ ok: true, emailHash }, 200);
+      return jsonResponse({ ok: true, mode: 'edge-reset' }, 200);
     }
 
-    // 5. SEND action: Resend (opt-in when USE_RESEND_OTP=true) or Supabase Auth Custom SMTP OTP
+    // 5. SEND signup action: Resend (opt-in when USE_RESEND_OTP=true) or Supabase Auth Custom SMTP OTP
     if (useResendOtp && resendApiKey) {
-      const arr = new Uint32Array(1);
-      crypto.getRandomValues(arr);
-      const otpCode = String(100000 + (arr[0] % 900000));
+      const otpCode = generateSixDigitOtp();
       const codeHash = await sha256Hex(`${otpPepper}:${email}:${otpCode}`);
       const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
 
@@ -309,32 +652,20 @@ Deno.serve(async (req) => {
       });
 
       if (!insertRes.error) {
-        const mailRes = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: [email],
-            subject: `【コマナビ】${universityName} 認証コード: ${otpCode}`,
-            html: `
-              <div style="font-family: 'Noto Serif JP', sans-serif; color: #111111; max-width: 440px; margin: 0 auto; padding: 24px; border: 1px solid #E4E4E7; border-radius: 16px;">
-                <h2 style="margin: 0 0 8px; font-size: 17px;">コマナビ 大学メール認証</h2>
-                <p style="font-size: 13px; color: #71717A; line-height: 1.6;">
-                  ${universityName} の認証コードです（有効期限10分・5回誤入力で自動ロック）。
-                </p>
-                <div style="margin: 18px 0; padding: 14px; background: #F4F4F5; border-radius: 12px; text-align: center; font-size: 28px; font-weight: bold; letter-spacing: 6px;">
-                  ${otpCode}
-                </div>
-              </div>
-            `,
+        const mailRes = await sendResendEmail({
+          resendApiKey,
+          fromEmail,
+          toEmail: email,
+          subject: `【コマナビ】${universityName} 認証コード: ${otpCode}`,
+          html: buildKomaNaviAuthEmailHtml({
+            title: '大学メール認証',
+            descriptionHtml: `${escapeHtml(universityName)} の認証コードです（有効期限10分・5回誤入力で自動ロック）。`,
+            code: otpCode,
+            helperText: 'コードをコピーしてアプリに貼り付けるだけで認証できます',
           }),
         });
         if (!mailRes.ok) {
-          const errText = await mailRes.text();
-          return jsonResponse({ ok: false, code: 'MAIL_ERROR', error: `メール送信に失敗しました: ${errText}` }, 502);
+          return jsonResponse({ ok: false, code: 'MAIL_ERROR', error: mailRes.error }, 502);
         }
         return jsonResponse({ ok: true, delivery: 'resend' }, 200);
       }

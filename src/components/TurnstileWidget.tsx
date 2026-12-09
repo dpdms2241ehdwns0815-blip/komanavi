@@ -17,11 +17,13 @@ interface TurnstileGlobal {
       action?: string;
       theme?: 'light' | 'dark' | 'auto';
       size?: 'normal' | 'compact' | 'flexible';
+      language?: string;
       callback?: (token: string) => void;
       'expired-callback'?: () => void;
       'error-callback'?: () => void;
     }
   ) => string;
+  reset?: (widgetId?: string) => void;
   remove?: (widgetId: string) => void;
 }
 
@@ -68,6 +70,8 @@ export function isTurnstileConfigured(): boolean {
 interface TurnstileWidgetProps {
   action?: string;
   theme?: 'light' | 'dark' | 'auto';
+  language?: string;
+  resetSignal?: number;
   onToken: (token: string | null) => void;
   className?: string;
 }
@@ -75,16 +79,35 @@ interface TurnstileWidgetProps {
 export function TurnstileWidget({
   action = 'auth_otp',
   theme = 'light',
+  language = 'ja',
+  resetSignal = 0,
   onToken,
   className = '',
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
+  const onTokenRef = useRef(onToken);
+  onTokenRef.current = onToken;
+  const prevResetSignalRef = useRef(resetSignal);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [expired, setExpired] = useState(false);
+
+  const triggerManualReset = () => {
+    setLoadFailed(false);
+    setExpired(false);
+    onTokenRef.current(null);
+    if (widgetIdRef.current && window.turnstile?.reset) {
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   useEffect(() => {
     if (!SITE_KEY) {
-      onToken(null);
+      onTokenRef.current(null);
       return;
     }
     let disposed = false;
@@ -97,10 +120,18 @@ export function TurnstileWidget({
           action,
           theme,
           size: 'flexible',
-          callback: (tok) => onToken(tok),
-          'expired-callback': () => onToken(null),
+          language,
+          callback: (tok) => {
+            setLoadFailed(false);
+            setExpired(false);
+            onTokenRef.current(tok);
+          },
+          'expired-callback': () => {
+            setExpired(true);
+            onTokenRef.current(null);
+          },
           'error-callback': () => {
-            onToken(null);
+            onTokenRef.current(null);
             setLoadFailed(true);
           },
         });
@@ -108,7 +139,7 @@ export function TurnstileWidget({
       .catch(() => {
         if (!disposed) {
           setLoadFailed(true);
-          onToken(null);
+          onTokenRef.current(null);
         }
       });
 
@@ -123,18 +154,44 @@ export function TurnstileWidget({
       }
       widgetIdRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [action, theme]);
+  }, [action, theme, language]);
+
+  useEffect(() => {
+    if (prevResetSignalRef.current === resetSignal) return;
+    prevResetSignalRef.current = resetSignal;
+    if (!SITE_KEY) return;
+    onTokenRef.current(null);
+    setLoadFailed(false);
+    setExpired(false);
+    if (widgetIdRef.current && window.turnstile?.reset) {
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+      } catch {
+        // ignore
+      }
+    }
+  }, [resetSignal]);
 
   if (!SITE_KEY) return null;
 
   return (
-    <div className={`w-full flex flex-col items-center gap-1 ${className}`}>
+    <div className={`w-full flex flex-col items-center gap-1.5 ${className}`}>
       <div ref={containerRef} className="w-full flex justify-center min-h-[65px]" />
-      {loadFailed && (
-        <span className="text-[10px] text-[#71717A]">
-          ボット対策認証の読み込みに失敗しました。通信環境をご確認ください。
-        </span>
+      {(loadFailed || expired) && (
+        <div className="flex items-center justify-center gap-2 text-[10.5px] text-[#71717A]">
+          <span>
+            {expired
+              ? 'セキュリティ確認の有効期限が切れました。'
+              : 'ボット対策認証の読み込みに失敗しました。'}
+          </span>
+          <button
+            type="button"
+            onClick={triggerManualReset}
+            className="font-bold text-[#059669] underline underline-offset-2 smooth-tap"
+          >
+            再読み込み
+          </button>
+        </div>
       )}
     </div>
   );

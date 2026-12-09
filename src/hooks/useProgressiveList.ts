@@ -4,6 +4,277 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type ProgressiveDirection = 'forward' | 'reverse';
 
+export interface VirtualWindowParams {
+  totalCount: number;
+  itemHeights?: readonly number[];
+  estimatedHeight?: number;
+  scrollTop: number;
+  viewportHeight: number;
+  overscanPx?: number;
+  minItemsToVirtualize?: number;
+}
+
+export interface VirtualWindowRange {
+  startIndex: number;
+  endIndex: number;
+  topSpacerPx: number;
+  bottomSpacerPx: number;
+  totalHeightPx: number;
+  isVirtualized: boolean;
+}
+
+/**
+ * Pure binary-search virtual range calculator for long variable-height lists.
+ * Below `minItemsToVirtualize`, returns the full range with zero spacers.
+ */
+export function computeVirtualWindow({
+  totalCount,
+  itemHeights,
+  estimatedHeight = 96,
+  scrollTop,
+  viewportHeight,
+  overscanPx = 720,
+  minItemsToVirtualize = 45,
+}: VirtualWindowParams): VirtualWindowRange {
+  if (totalCount <= 0) {
+    return {
+      startIndex: 0,
+      endIndex: 0,
+      topSpacerPx: 0,
+      bottomSpacerPx: 0,
+      totalHeightPx: 0,
+      isVirtualized: false,
+    };
+  }
+  if (totalCount <= minItemsToVirtualize) {
+    return {
+      startIndex: 0,
+      endIndex: totalCount,
+      topSpacerPx: 0,
+      bottomSpacerPx: 0,
+      totalHeightPx: totalCount * estimatedHeight,
+      isVirtualized: false,
+    };
+  }
+
+  const safeEst = Math.max(24, estimatedHeight);
+  const offsets = new Float64Array(totalCount + 1);
+  for (let i = 0; i < totalCount; i++) {
+    const h = itemHeights && itemHeights[i] && itemHeights[i] > 0 ? itemHeights[i] : safeEst;
+    offsets[i + 1] = offsets[i] + h;
+  }
+  const totalHeightPx = offsets[totalCount];
+  const minY = Math.max(0, scrollTop - overscanPx);
+  const maxY = Math.max(0, scrollTop + Math.max(320, viewportHeight) + overscanPx);
+
+  // Lower-bound binary search for first visible item
+  let lo = 0;
+  let hi = totalCount - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (offsets[mid + 1] < minY) lo = mid + 1;
+    else hi = mid;
+  }
+  const startIndex = lo;
+
+  // Binary search for last visible item
+  let rLo = startIndex;
+  let rHi = totalCount - 1;
+  while (rLo < rHi) {
+    const mid = (rLo + rHi + 1) >>> 1;
+    if (offsets[mid] <= maxY) rLo = mid;
+    else rHi = mid - 1;
+  }
+  const endIndex = Math.min(totalCount, rLo + 1);
+
+  return {
+    startIndex,
+    endIndex,
+    topSpacerPx: Math.round(offsets[startIndex]),
+    bottomSpacerPx: Math.max(0, Math.round(totalHeightPx - offsets[endIndex])),
+    totalHeightPx: Math.round(totalHeightPx),
+    isVirtualized: true,
+  };
+}
+
+function findNearestScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  if (typeof window === 'undefined') return null;
+  let cur = el?.parentElement ?? null;
+  while (cur && cur !== document.body) {
+    const style = window.getComputedStyle(cur);
+    if (/(auto|scroll)/.test(style.overflowY)) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+interface UseVirtualListWindowOptions {
+  estimatedHeight?: number;
+  overscanPx?: number;
+  minItemsToVirtualize?: number;
+  resetKey?: string | number | null;
+  scrollContainerRef?: React.RefObject<HTMLElement | null>;
+}
+
+/**
+ * Bidirectional DOM virtualization hook that mounts only visible rows + overscan
+ * when item count exceeds `minItemsToVirtualize`, keeping node count flat for 500+ items.
+ */
+export function useVirtualListWindow<T>(
+  items: readonly T[],
+  {
+    estimatedHeight = 96,
+    overscanPx = 720,
+    minItemsToVirtualize = 45,
+    resetKey = null,
+    scrollContainerRef,
+  }: UseVirtualListWindowOptions = {}
+) {
+  const listWrapperRef = useRef<HTMLDivElement | null>(null);
+  const measuredHeightsRef = useRef<number[]>([]);
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
+  const rowNodeIndexMapRef = useRef<WeakMap<Element, number>>(new WeakMap());
+  const [viewportMetrics, setViewportMetrics] = useState({ scrollTop: 0, viewportHeight: 844 });
+  const [measureVersion, setMeasureVersion] = useState(0);
+
+  if (measuredHeightsRef.current.length !== items.length) {
+    measuredHeightsRef.current.length = items.length;
+  }
+
+  useEffect(() => {
+    measuredHeightsRef.current = new Array(items.length).fill(0);
+    setViewportMetrics((prev) => ({ ...prev, scrollTop: 0 }));
+  }, [resetKey, items.length]);
+
+  useEffect(() => {
+    const scroller = scrollContainerRef?.current ?? findNearestScrollContainer(listWrapperRef.current);
+    if (!scroller) return;
+
+    let rafId = 0;
+    const measure = () => {
+      rafId = 0;
+      const wrapper = listWrapperRef.current;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const wrapperOffsetTop = wrapper
+        ? wrapper.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop
+        : 0;
+      const nextScrollTop = Math.max(0, scroller.scrollTop - wrapperOffsetTop);
+      const nextViewportHeight = scroller.clientHeight || 844;
+      setViewportMetrics((prev) =>
+        Math.abs(prev.scrollTop - nextScrollTop) < 32 && Math.abs(prev.viewportHeight - nextViewportHeight) < 8
+          ? prev
+          : { scrollTop: nextScrollTop, viewportHeight: nextViewportHeight }
+      );
+    };
+
+    const scheduleMeasure = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(measure);
+    };
+
+    measure();
+    scroller.addEventListener('scroll', scheduleMeasure, { passive: true });
+    let containerObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      containerObserver = new ResizeObserver(scheduleMeasure);
+      containerObserver.observe(scroller);
+    }
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      scroller.removeEventListener('scroll', scheduleMeasure);
+      containerObserver?.disconnect();
+    };
+  }, [scrollContainerRef, items.length, resetKey]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    let dirtyRaf = 0;
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const idx = rowNodeIndexMapRef.current.get(entry.target);
+        if (idx === undefined) continue;
+        const nextH = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+        if (nextH > 0 && Math.abs((measuredHeightsRef.current[idx] ?? 0) - nextH) > 2) {
+          measuredHeightsRef.current[idx] = nextH;
+          changed = true;
+        }
+      }
+      if (changed && !dirtyRaf) {
+        dirtyRaf = window.requestAnimationFrame(() => {
+          dirtyRaf = 0;
+          setMeasureVersion((v) => v + 1);
+        });
+      }
+    });
+    resizeObserverRef.current = ro;
+    return () => {
+      if (dirtyRaf) window.cancelAnimationFrame(dirtyRaf);
+      ro.disconnect();
+      resizeObserverRef.current = null;
+    };
+  }, []);
+
+  const measureRowRef = useCallback(
+    (absoluteIndex: number) => (node: HTMLElement | null) => {
+      const ro = resizeObserverRef.current;
+      if (!node) return;
+      rowNodeIndexMapRef.current.set(node, absoluteIndex);
+      const h = Math.round(node.getBoundingClientRect().height);
+      if (h > 0 && measuredHeightsRef.current[absoluteIndex] !== h) {
+        measuredHeightsRef.current[absoluteIndex] = h;
+      }
+      ro?.observe(node);
+    },
+    []
+  );
+
+  const windowRange = useMemo(
+    () => {
+      void measureVersion;
+      return computeVirtualWindow({
+        totalCount: items.length,
+        itemHeights: measuredHeightsRef.current,
+        estimatedHeight,
+        scrollTop: viewportMetrics.scrollTop,
+        viewportHeight: viewportMetrics.viewportHeight,
+        overscanPx,
+        minItemsToVirtualize,
+      });
+    },
+    [
+      measureVersion,
+      items.length,
+      estimatedHeight,
+      viewportMetrics.scrollTop,
+      viewportMetrics.viewportHeight,
+      overscanPx,
+      minItemsToVirtualize,
+    ]
+  );
+
+  const virtualItems = useMemo(
+    () =>
+      windowRange.isVirtualized
+        ? items.slice(windowRange.startIndex, windowRange.endIndex)
+        : (items as T[]),
+    [items, windowRange.isVirtualized, windowRange.startIndex, windowRange.endIndex]
+  );
+
+  return {
+    listWrapperRef,
+    virtualItems,
+    startIndex: windowRange.startIndex,
+    endIndex: windowRange.endIndex,
+    topSpacerPx: windowRange.topSpacerPx,
+    bottomSpacerPx: windowRange.bottomSpacerPx,
+    isVirtualized: windowRange.isVirtualized,
+    measureRowRef,
+  };
+}
+
 /** Pure slicing helper shared by forward feeds and reverse chat message lists. */
 export function sliceProgressiveWindow<T>(
   items: readonly T[],

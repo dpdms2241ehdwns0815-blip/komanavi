@@ -36,18 +36,20 @@ export function BottomSheet({
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, maxHeightClass)}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, maxHeightClass)} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+            sheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)] border-t border-[var(--kn-border-subtle)]'
+          }`}
         >
           <div
             ref={sheet.headerDragZoneRef}
             {...sheet.headerHandlers}
-            className="shrink-0 px-4 pt-2.5 pb-2.5 border-b border-line-subtle cursor-grab active:cursor-grabbing select-none"
+            className="shrink-0 px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-ink-primary truncate">{title}</h3>
-                {subtitle && <p className="text-xs text-ink-secondary truncate mt-0.5">{subtitle}</p>}
+                <h3 className="kn-title truncate">{title}</h3>
+                {subtitle && <p className="kn-meta truncate mt-0.5">{subtitle}</p>}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {headerRight}
@@ -55,14 +57,16 @@ export function BottomSheet({
                   type="button"
                   aria-label="閉じる"
                   onClick={onClose}
-                  className="w-8 h-8 rounded-full bg-surface-subtle text-ink-secondary hover:text-ink-primary flex items-center justify-center smooth-tap"
+                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
               </div>
             </div>
           </div>
-          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar">{children}</div>
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar safe-sheet-pb">
+            {children}
+          </div>
         </div>
       </div>
     </ModalPortal>

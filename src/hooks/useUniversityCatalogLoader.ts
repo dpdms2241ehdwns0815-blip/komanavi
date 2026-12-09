@@ -3,6 +3,7 @@
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { ALL_INITIAL_COURSE_CATALOG, type CourseCatalogItem } from '@/data/courseCatalog';
+import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { getSemesterCapForStudent, getSupportedUniversity } from '@/data/universities';
 import { buildCourseAiCacheKey, loadSavedCourseAiTipsCache } from '@/lib/aiClient';
@@ -40,7 +41,11 @@ export function useUniversityCatalogLoader({
     const liveCatalog =
       isSupabaseConfigured && university ? fetchLiveV6CoursesByUniversity(university.id).catch(() => null) : null;
 
-    void loadAndMergeUniversityDatabase(ALL_INITIAL_COURSE_CATALOG, RITSUMEI_SYLLABUS, uni).then(async (merged) => {
+    void loadAndMergeUniversityDatabase(
+      ALL_INITIAL_COURSE_CATALOG,
+      IS_DEMO_SEED_ENABLED ? RITSUMEI_SYLLABUS : [],
+      uni
+    ).then(async (merged) => {
       if (cancelled) return;
       setCatalogAvailability({ university: uni, hasR2Catalog: merged.hasR2Catalog });
       let nextCatalog = merged.catalog;

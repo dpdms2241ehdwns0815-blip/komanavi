@@ -27,6 +27,8 @@ export const R2_CHAT_KEY_PREFIX = 'r2chat:';
 export interface HybridUploadOutcome {
   ok: boolean;
   via: 'r2-worker' | 'fallback-needed';
+  assetId?: string;
+  deduplicated?: boolean;
   publicUrl?: string;
   thumbUrl?: string;
   objectKey?: string;
@@ -34,6 +36,15 @@ export interface HybridUploadOutcome {
   bucketKind?: 'public' | 'chat_private';
   processed?: ProcessedImageResult;
   error?: string;
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error('BLOB_READ_FAILED'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 interface PresignResponse {
@@ -64,11 +75,92 @@ export function isMediaWorkerConfigured(): boolean {
   return Boolean(MEDIA_API_BASE && /^https?:\/\//i.test(MEDIA_API_BASE));
 }
 
+/**
+ * Transitions a presigned `media_assets` record from `pending` -> `attached`
+ * when the parent post is actually published.
+ */
+export async function confirmUploadedMediaAsset(assetId: string): Promise<boolean> {
+  const cleanId = assetId.trim();
+  if (!cleanId) return false;
+  if (isMediaWorkerConfigured()) {
+    const token = await getSupabaseAccessToken();
+    if (!token) return false;
+    try {
+      await uploadWithExponentialBackoff(async () => {
+        const resp = await fetch(`${MEDIA_API_BASE}/media/confirm`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ assetId: cleanId }),
+        });
+        if (!resp.ok) throw new Error(`MEDIA_CONFIRM_${resp.status}`);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { error } = await supabase
+        .from('media_assets')
+        .update({ status: 'attached' })
+        .eq('id', cleanId);
+      return !error;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Marks an uploaded `media_assets` record as `deleted` (on compose cancel,
+ * thumbnail removal, or post deletion) so the weekly R2 cron reclaims orphans.
+ */
+export async function markUploadedMediaAssetDeleted(assetId: string): Promise<boolean> {
+  const cleanId = assetId.trim();
+  if (!cleanId) return false;
+  if (isMediaWorkerConfigured()) {
+    const token = await getSupabaseAccessToken();
+    if (!token) return false;
+    try {
+      const resp = await fetch(`${MEDIA_API_BASE}/media/delete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ assetId: cleanId }),
+      });
+      return resp.ok;
+    } catch {
+      return false;
+    }
+  }
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { error } = await supabase
+        .from('media_assets')
+        .update({ status: 'deleted' })
+        .eq('id', cleanId);
+      return !error;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export async function uploadImageHybrid(params: {
   file: Blob;
   purpose: MediaPurpose;
   mode?: MediaQualityMode;
   threadId?: string;
+  /** When true, leaves `media_assets.status = 'pending'` until `confirmUploadedMediaAsset` is called on publish. */
+  deferConfirm?: boolean;
 }): Promise<HybridUploadOutcome> {
   const safeMode: MediaQualityMode = params.purpose === 'avatar' ? 'standard' : (params.mode ?? 'standard');
   const processed = await processImageForUpload(params.file, params.purpose, safeMode);
@@ -126,6 +218,8 @@ export async function uploadImageHybrid(params: {
       return {
         ok: true,
         via: 'r2-worker',
+        assetId: presign.assetId,
+        deduplicated: true,
         publicUrl: finalUrl,
         thumbUrl: presign.thumbUrl,
         objectKey: presign.objectKey,
@@ -160,18 +254,20 @@ export async function uploadImageHybrid(params: {
       });
     }
 
-    // Confirm attachment (pending -> attached)
-    await uploadWithExponentialBackoff(async () => {
-      const confirmResp = await fetch(`${MEDIA_API_BASE}/media/confirm`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ assetId: presign.assetId }),
+    // Confirm attachment (pending -> attached) unless caller explicitly defers confirm until post publish
+    if (!params.deferConfirm) {
+      await uploadWithExponentialBackoff(async () => {
+        const confirmResp = await fetch(`${MEDIA_API_BASE}/media/confirm`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ assetId: presign.assetId }),
+        });
+        if (!confirmResp.ok) throw new Error(`MEDIA_CONFIRM_${confirmResp.status}`);
       });
-      if (!confirmResp.ok) throw new Error(`MEDIA_CONFIRM_${confirmResp.status}`);
-    });
+    }
 
     const resolvedUrl =
       presign.bucketKind === 'chat_private'
@@ -181,6 +277,8 @@ export async function uploadImageHybrid(params: {
     return {
       ok: true,
       via: 'r2-worker',
+      assetId: presign.assetId,
+      deduplicated: false,
       publicUrl: resolvedUrl,
       thumbUrl: presign.thumbUrl,
       objectKey: presign.objectKey,
@@ -198,7 +296,8 @@ export async function uploadImageHybrid(params: {
   }
 }
 
-// In-memory Blob URL cache for authenticated private chat media proxy fetches
+// Bounded LRU Blob URL cache for authenticated private chat media proxy fetches
+const MAX_PRIVATE_CHAT_BLOB_CACHE = 36;
 const privateChatBlobCache = new Map<string, string>();
 
 /**
@@ -215,7 +314,11 @@ export async function resolvePrivateChatMediaUrl(keyOrRef: string): Promise<stri
     : keyOrRef;
 
   const cached = privateChatBlobCache.get(objectKey);
-  if (cached) return cached;
+  if (cached) {
+    privateChatBlobCache.delete(objectKey);
+    privateChatBlobCache.set(objectKey, cached);
+    return cached;
+  }
 
   const token = await getSupabaseAccessToken();
   if (!token) return null;
@@ -229,6 +332,19 @@ export async function resolvePrivateChatMediaUrl(keyOrRef: string): Promise<stri
     if (!resp.ok) return null;
     const blob = await resp.blob();
     const objUrl = URL.createObjectURL(blob);
+    if (privateChatBlobCache.size >= MAX_PRIVATE_CHAT_BLOB_CACHE) {
+      const oldest = privateChatBlobCache.entries().next().value;
+      if (oldest) {
+        privateChatBlobCache.delete(oldest[0]);
+        if (oldest[1].startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(oldest[1]);
+          } catch {
+            // Ignore revoke failures
+          }
+        }
+      }
+    }
     privateChatBlobCache.set(objectKey, objUrl);
     return objUrl;
   } catch {

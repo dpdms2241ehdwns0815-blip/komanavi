@@ -385,17 +385,17 @@ export function applyStylePatchToDom(
 }
 
 /**
- * Returns a human-friendly Korean label describing the selected element type.
+ * Returns a human-friendly Japanese label describing the selected element type.
  */
 export function getKoreanElementLabel(el: HTMLElement): string {
   const tag = el.tagName.toLowerCase();
-  if (tag === 'button') return '버튼';
-  if (tag === 'a') return '링크';
-  if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') return '제목';
-  if (tag === 'p' || tag === 'span' || tag === 'label') return '글자';
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return '입력창';
-  if (tag === 'img') return '이미지';
-  return '영역';
+  if (tag === 'button') return 'ボタン';
+  if (tag === 'a') return 'リンク';
+  if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') return '見出し';
+  if (tag === 'p' || tag === 'span' || tag === 'label') return 'テキスト';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return '入力欄';
+  if (tag === 'img') return '画像';
+  return '要素';
 }
 
 /**

@@ -52,6 +52,8 @@ test('onboarding defaults to 30 supported universities and searches all 55', () 
     assert.ok(getOnboardingUniversities(school.name).includes(school));
   }
   assert.equal(featured.some((u) => u.id === 'kagoshima'), false);
+  assert.equal(featured.some((u) => u.id === 'gakushuin'), false);
+  assert.ok(getOnboardingUniversities('学習院大学').some((u) => u.id === 'gakushuin'));
   assert.deepEqual(getOnboardingUniversities('慶應義塾大学'), []);
 });
 
@@ -93,14 +95,13 @@ test('all eight additions have verified student domains, names, campuses and off
     assert.equal(school.domain, '@' + domain);
     assert.match(school.name, /大[学學]$/u);
     assert.match(school.nameEn, /University|Institute of Technology/);
-    assert.match(school.nameKo, /대학교$/u);
+    assert.equal(school.nameKo, undefined);
     assert.equal(new URL(school.syllabusUrl).protocol, 'https:');
     assert.ok(school.campusNames.length > 0);
     assert.equal(school.campuses[0].name, school.campusNames[0]);
     assert.equal(matchesUniversityEmail('student@' + domain.toUpperCase(), school.name), true);
     assert.equal(matchesUniversityEmail('student@' + domain + '.example.org', school.name), false);
     assert.ok(searchUniversities(school.nameEn).includes(school));
-    assert.ok(searchUniversities(school.nameKo).includes(school));
   }
   assert.equal(matchesUniversityEmail('student@cc.seikei.ac.jp', 'ritsumei'), false);
   assert.equal(getSupportedUniversity('ritsumeikan').id, 'ritsumei');

@@ -15,6 +15,7 @@ export function ExpandableBioText({
 }: ExpandableBioTextProps) {
   const [expanded, setExpanded] = useState(false);
   const clean = (text ?? '').trim();
+  if (!clean) return null;
   const needsTruncate = clean.length > maxChars;
   const displayed = expanded || !needsTruncate ? clean : `${clean.slice(0, maxChars)}…`;
 

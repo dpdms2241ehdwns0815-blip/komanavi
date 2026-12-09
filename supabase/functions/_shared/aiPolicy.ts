@@ -145,5 +145,5 @@ export function classifyByokGeminiError(
 
 export function isGeminiApiKeyLike(rawKey: string): boolean {
   const trimmed = rawKey.trim();
-  return trimmed.length >= 20 && /^AIza[0-9A-Za-z_-]+$/.test(trimmed);
+  return trimmed.length >= 20 && /^(?:AIza[0-9A-Za-z_-]+|AQ\.[0-9A-Za-z_.-]+)$/.test(trimmed);
 }

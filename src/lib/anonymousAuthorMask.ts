@@ -1,4 +1,6 @@
 import { getRankForExp } from '@/data/constants';
+import { normalizeBoardPostImages, sanitizeExternalMediaUrl } from '@/lib/boardMedia';
+import { parseFleaSpotValue } from '@/lib/fleaMeetupSpot';
 import type { PostComment, PostItem } from '@/types/komanavi';
 
 export interface MaskedPostRowInput {
@@ -11,6 +13,12 @@ export interface MaskedPostRowInput {
   author_exp_points?: number | null;
   title: string;
   body: string;
+  images?: unknown;
+  embed_url?: string | null;
+  flea_status?: string | null;
+  flea_spot?: string | null;
+  flea_lat?: number | null;
+  flea_lng?: number | null;
   like_count?: number | null;
   report_count?: number | null;
   is_blinded?: boolean | null;
@@ -109,6 +117,7 @@ export function mapMaskedCommentRow(params: {
     ...(anonNumMatch ? { anonNum: Number(anonNumMatch[1]) } : {}),
     text: row.body,
     time: formatTime(row.created_at),
+    createdAtIso: row.created_at,
     ...(typeof row.upvotes === 'number' ? { upvotes: row.upvotes } : {}),
     ...(typeof row.downvotes === 'number' ? { downvotes: row.downvotes } : {}),
   };
@@ -159,6 +168,20 @@ export function mapMaskedPostRow(params: {
       : safeNickname || '在学生';
 
   const minutesAgo = Math.max(0, Math.floor((Date.now() - new Date(row.created_at).getTime()) / 60_000));
+  const images = normalizeBoardPostImages(row.images);
+  const embedUrl = sanitizeExternalMediaUrl(row.embed_url);
+  const validFleaStatus =
+    row.flea_status === '募集中' || row.flea_status === '取引中' || row.flea_status === '手渡し完了'
+      ? row.flea_status
+      : undefined;
+  const hasFleaFields =
+    boardName === 'フリマ・譲ります' ||
+    Boolean(row.flea_spot) ||
+    typeof row.flea_lat === 'number' ||
+    typeof row.flea_lng === 'number';
+  const parsedFlea = hasFleaFields
+    ? parseFleaSpotValue(row.flea_spot, row.flea_lat, row.flea_lng)
+    : null;
 
   return {
     id: row.id,
@@ -168,9 +191,19 @@ export function mapMaskedPostRow(params: {
     anon: isAnon,
     isMine,
     time: formatTime(row.created_at),
+    createdAtIso: row.created_at,
     createdMinutesAgo: minutesAgo,
     title: row.title,
     body: row.body,
+    ...(images.length > 0 ? { images } : {}),
+    ...(embedUrl ? { embedUrl } : {}),
+    ...(hasFleaFields
+      ? {
+          fleaStatus: validFleaStatus ?? '募集中',
+          fleaSpot: parsedFlea?.label ?? '正門前',
+          ...(parsedFlea?.coords ? { fleaSpotCoords: parsedFlea.coords } : {}),
+        }
+      : {}),
     likes: row.like_count ?? 0,
     liked,
     reports: row.report_count ?? 0,

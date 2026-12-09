@@ -99,6 +99,9 @@ export async function verifySupabaseJwt(params: {
   } catch {
     return { ok: false, error: 'JWT_DECODE_ERROR' };
   }
+  if (!header || typeof header !== 'object' || !payload || typeof payload !== 'object') {
+    return { ok: false, error: 'JWT_DECODE_ERROR' };
+  }
 
   if (header.alg !== 'ES256') {
     return { ok: false, error: 'JWT_UNSUPPORTED_ALG' };

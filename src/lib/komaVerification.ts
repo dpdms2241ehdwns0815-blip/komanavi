@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import type { ByokAiProvider } from '@/types/komanavi';
 
 export type KomaAiVerifyStatus =
@@ -50,24 +51,19 @@ export function loadKomaVerificationRecord(userId?: string | null): KomaVerifica
     return { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' };
   }
   const key = `${ADMIN_VERIFY_STORAGE_PREFIX}${userId || 'local-student'}`;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' };
-    const parsed = JSON.parse(raw) as Partial<KomaVerificationRecord>;
-    return {
-      aiStatus: parsed.aiStatus ?? 'unsubmitted',
-      adminStatus: parsed.adminStatus ?? 'unsubmitted',
-      reason: parsed.reason ?? null,
-      documentType: parsed.documentType ?? null,
-      detectedUniversity: parsed.detectedUniversity ?? null,
-      extractedBirthDate: parsed.extractedBirthDate ?? null,
-      cooldownHash: parsed.cooldownHash ?? null,
-      purgedAt: parsed.purgedAt ?? null,
-      submittedAt: parsed.submittedAt,
-    };
-  } catch {
-    return { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' };
-  }
+  const parsed = readCachedJson<Partial<KomaVerificationRecord> | null>(key, null);
+  if (!parsed) return { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' };
+  return {
+    aiStatus: parsed.aiStatus ?? 'unsubmitted',
+    adminStatus: parsed.adminStatus ?? 'unsubmitted',
+    reason: parsed.reason ?? null,
+    documentType: parsed.documentType ?? null,
+    detectedUniversity: parsed.detectedUniversity ?? null,
+    extractedBirthDate: parsed.extractedBirthDate ?? null,
+    cooldownHash: parsed.cooldownHash ?? null,
+    purgedAt: parsed.purgedAt ?? null,
+    submittedAt: parsed.submittedAt,
+  };
 }
 
 export function saveKomaVerificationRecord(
@@ -76,11 +72,7 @@ export function saveKomaVerificationRecord(
 ): void {
   if (typeof window === 'undefined') return;
   const key = `${ADMIN_VERIFY_STORAGE_PREFIX}${userId || 'local-student'}`;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(record));
-  } catch {
-    // ignore quota errors
-  }
+  writeCachedJson(key, record);
 }
 
 export function calcAgeFromIsoDate(isoDate: string | null | undefined): number | null {
@@ -274,30 +266,22 @@ export async function computeIdentityCooldownHash(params: {
 
 export function recordLocalIdCooldownHash(hash: string): void {
   if (typeof window === 'undefined' || !hash) return;
-  try {
-    const raw = window.localStorage.getItem(COOLDOWN_HASH_KEY);
-    const map: Record<string, string> = raw ? JSON.parse(raw) : {};
-    map[hash] = new Date(Date.now() + COOLDOWN_30D_MS).toISOString();
-    window.localStorage.setItem(COOLDOWN_HASH_KEY, JSON.stringify(map));
-  } catch {
-    // ignore storage limits
-  }
+  const prevMap = readCachedJson<Record<string, string>>(COOLDOWN_HASH_KEY, {});
+  const map: Record<string, string> = {
+    ...prevMap,
+    [hash]: new Date(Date.now() + COOLDOWN_30D_MS).toISOString(),
+  };
+  writeCachedJson(COOLDOWN_HASH_KEY, map);
 }
 
 export function checkLocalIdCooldownHash(hash: string): { blocked: boolean; daysLeft?: number } {
   if (typeof window === 'undefined' || !hash) return { blocked: false };
-  try {
-    const raw = window.localStorage.getItem(COOLDOWN_HASH_KEY);
-    if (!raw) return { blocked: false };
-    const map: Record<string, string> = JSON.parse(raw);
-    const until = map[hash];
-    if (!until) return { blocked: false };
-    const remMs = new Date(until).getTime() - Date.now();
-    if (remMs <= 0) return { blocked: false };
-    return { blocked: true, daysLeft: Math.max(1, Math.ceil(remMs / (24 * 60 * 60 * 1000))) };
-  } catch {
-    return { blocked: false };
-  }
+  const map = readCachedJson<Record<string, string>>(COOLDOWN_HASH_KEY, {});
+  const until = map[hash];
+  if (!until) return { blocked: false };
+  const remMs = new Date(until).getTime() - Date.now();
+  if (remMs <= 0) return { blocked: false };
+  return { blocked: true, daysLeft: Math.max(1, Math.ceil(remMs / (24 * 60 * 60 * 1000))) };
 }
 
 /** (10) Evaluates Student ID sufficiency (flags missing DOB on Japanese student IDs) */

@@ -23,6 +23,7 @@ const resolveAliasHook = registerHooks({
 
 const {
   filterOutDemoPosts,
+  getInitialBoardDirectory,
   getInitialDemoCampusData,
   getInitialDemoDmThreads,
   getInitialDemoFriendNotes,
@@ -31,9 +32,22 @@ const {
   getInitialDemoNotifications,
   getInitialDemoPlans,
   getInitialDemoPosts,
+  getInitialGraduationSettings,
 } = await import('../../data/seed.ts');
+const { filterOutDemoPlans } = await import('../../data/seedCore.ts');
 const { loadCampusFeedPosts, buildDefaultCampusFeedPosts } = await import('../campusFeed.ts');
-const { CAMPUS_GROUP_CATEGORIES, buildDefaultCampusGroups, formatLastConversationLabel } = await import('../campusGroups.ts');
+const {
+  CAMPUS_GROUP_CATEGORIES,
+  buildDefaultCampusGroups,
+  formatLastConversationLabel,
+  isDemoCampusGroupId,
+} = await import('../campusGroups.ts');
+const {
+  recordRecentBoardVisit,
+  removeRecentBoardEntry,
+  resolveRecentBoardItems,
+  togglePinnedRecentBoard,
+} = await import('../recentBoardPrefs.ts');
 const {
   generateQaBoardComment,
   generateQaDmReply,
@@ -55,6 +69,19 @@ test('Release mode (allowDemo=false) yields zero fake posts, friends, DMs, feed 
   assert.deepEqual(getInitialDemoKomaThreads(false), []);
   assert.deepEqual(getInitialDemoPlans(false), { A: [], B: [], C: [] });
   assert.deepEqual(loadCampusFeedPosts('立命館大学', false), []);
+
+  const releaseBoards = getInitialBoardDirectory(false);
+  assert.equal(releaseBoards.length, 10);
+  assert.equal(releaseBoards.some((b) => b.minor), false, 'Release must start with zero fake minor boards');
+  assert.equal(releaseBoards.some((b) => b.fav), false, 'Release must start with zero pre-favorited boards');
+
+  const releaseGrad = getInitialGraduationSettings(false);
+  assert.equal(releaseGrad.priorGpa, 0);
+  assert.equal(Object.values(releaseGrad.earnedByCategory).reduce((a, b) => a + b, 0), 0);
+
+  const mockBoards = getInitialBoardDirectory(true);
+  assert.equal(mockBoards.some((b) => b.minor), true, 'Mockup keeps sample minor boards');
+  assert.equal(mockBoards.some((b) => b.fav), true, 'Mockup keeps sample favorite boards');
 
   const releaseCampus = getInitialDemoCampusData(false);
   for (const campus of Object.values(releaseCampus)) {
@@ -137,8 +164,27 @@ test('Android Gradle configures separate qa (.qa) and prod productFlavors for si
   assert.ok(qaStrings.includes('jp.komanavi.app.qa'));
 });
 
-test('formatLastConversationLabel formats minutes, hours, and days ago conversation timestamps accurately', () => {
+test('formatLastConversationLabel formats just now, minutes, hours, and days ago conversation timestamps accurately', () => {
   const now = Date.parse('2026-12-07T12:00:00.000Z');
+  assert.equal(
+    formatLastConversationLabel(
+      {
+        createdAt: '2026-12-01T00:00:00.000Z',
+        messages: [
+          {
+            id: 'm0',
+            senderName: 'さくら',
+            senderMeta: '',
+            text: 'hi',
+            time: '11:59',
+            createdAtIso: '2026-12-07T11:59:30.000Z',
+          },
+        ],
+      },
+      now
+    ),
+    'たった今'
+  );
   assert.equal(
     formatLastConversationLabel(
       {
@@ -210,4 +256,96 @@ test('KomaTomo campus group categories include 交流 in types, UI labels, defau
     'utf8'
   );
   assert.ok(migrationSql.includes("'交流'"));
+});
+
+test('Recent board preferences support pinning to top and deleting from recent history', () => {
+  const dir = [
+    { id: 'b1', name: '何でも板', minor: false, fav: true },
+    { id: 'b2', name: '新入生板', minor: false, fav: false },
+    { id: 'b3', name: '履修・過去問', minor: false, fav: true },
+    { id: 'b4', name: 'バイト・生活', minor: false, fav: false },
+  ];
+
+  let recent = ['何でも板', '新入生板', '履修・過去問'];
+  let pinned = [];
+
+  // Pin '履修・過去問' -> moves to first slot
+  const pinRes = togglePinnedRecentBoard(pinned, recent, '履修・過去問');
+  pinned = pinRes.nextPinned;
+  recent = pinRes.nextRecent;
+  assert.equal(pinRes.pinnedNow, true);
+  assert.deepEqual(
+    resolveRecentBoardItems(recent, pinned, dir).map((b) => b.name),
+    ['履修・過去問', '何でも板', '新入生板']
+  );
+
+  // Visiting another board keeps pinned board at top
+  recent = recordRecentBoardVisit(recent, 'バイト・生活');
+  assert.deepEqual(
+    resolveRecentBoardItems(recent, pinned, dir).map((b) => b.name),
+    ['履修・過去問', 'バイト・生活', '何でも板', '新入生板']
+  );
+
+  // Unpin keeps board in recent list
+  const unpinRes = togglePinnedRecentBoard(pinned, recent, '履修・過去問');
+  pinned = unpinRes.nextPinned;
+  recent = unpinRes.nextRecent;
+  assert.equal(unpinRes.pinnedNow, false);
+  assert.deepEqual(
+    resolveRecentBoardItems(recent, pinned, dir).map((b) => b.name),
+    ['バイト・生活', '何でも板', '新入生板', '履修・過去問']
+  );
+
+  // Deleting a pinned board removes it from both recent and pinned
+  const pinAgain = togglePinnedRecentBoard(pinned, recent, '何でも板');
+  const delRes = removeRecentBoardEntry(pinAgain.nextRecent, pinAgain.nextPinned, '何でも板');
+  assert.equal(delRes.nextPinned.includes('何でも板'), false);
+  assert.equal(delRes.nextRecent.includes('何でも板'), false);
+});
+
+test('Full Release audit: zero demo plans, groups, unchosen tags, pre-favorited Supabase boards, or fake super-likes', () => {
+  const sanitizedPlans = filterOutDemoPlans({
+    A: [
+      { id: 't1', day: 0, period: 1, name: '民法総則Ⅰ', room: '101', prof: '佐藤', credits: 2, colorIdx: 0, grade: 'A', absences: 0, examInfo: '', reviews: [] },
+      { id: 'real_1', day: 0, period: 2, name: '実科目', room: '102', prof: '田中', credits: 2, colorIdx: 1, grade: 'A', absences: 0, examInfo: '', reviews: [] },
+    ],
+    B: [{ id: 'tb1', day: 0, period: 1, name: '情報社会論', room: '103', prof: '伊藤', credits: 2, colorIdx: 2, grade: 'A', absences: 0, examInfo: '', reviews: [] }],
+    C: [{ id: 'tc1', day: 1, period: 3, name: 'メディア文化論', room: '104', prof: '渡辺', credits: 2, colorIdx: 3, grade: 'A', absences: 0, examInfo: '', reviews: [] }],
+  });
+  assert.deepEqual(sanitizedPlans.A.map((c) => c.id), ['real_1']);
+  assert.equal(sanitizedPlans.B.length, 0);
+  assert.equal(sanitizedPlans.C.length, 0);
+
+  for (const g of buildDefaultCampusGroups('立命館大学')) {
+    assert.equal(isDemoCampusGroupId(g.id), true);
+  }
+  assert.equal(isDemoCampusGroupId('real_group_uuid'), false);
+
+  const userAccountSrc = fs.readFileSync(path.join(repoRoot, 'src/stores/userAccountStore.ts'), 'utf8');
+  assert.ok(userAccountSrc.includes('IS_DEMO_SEED_ENABLED ? 650 : 0'));
+
+  const timetableStoreSrc = fs.readFileSync(path.join(repoRoot, 'src/stores/timetableCatalogStore.ts'), 'utf8');
+  assert.ok(timetableStoreSrc.includes('IS_DEMO_SEED_ENABLED ? RITSUMEI_SYLLABUS : []'));
+
+  const komaProfileHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useKomaProfileState.ts'), 'utf8');
+  assert.ok(komaProfileHookSrc.includes('IS_DEMO_SEED_ENABLED ? DEFAULT_KONOMI_CARDS : []'));
+
+  const secondaryModalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaSecondaryModals.tsx'), 'utf8');
+  assert.ok(secondaryModalsSrc.includes('IS_DEMO_SEED_ENABLED'));
+  assert.ok(secondaryModalsSrc.includes('メッセージ付きの優先リクエストはまだ届いていません'));
+
+  const matcherSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/timetableMatcher.ts'), 'utf8');
+  assert.ok(matcherSrc.includes("IS_DEMO_SEED_ENABLED ? '在学生の講義評価を確認できます。' : ''"));
+  assert.ok(matcherSrc.includes('IS_DEMO_SEED_ENABLED ? 4.2 : 0'));
+
+  const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  assert.ok(serviceSrc.includes('fav: favEntry ? Boolean(favEntry.is_favorite) : false'));
+  assert.equal(serviceSrc.includes('!b.is_minor && b.sort_order <= 3'), false);
+
+  const homeBoardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.equal(homeBoardSrc.includes('props.boardDirectory.slice(0, 4)'), false);
+
+  const seedCoreSrc = fs.readFileSync(path.join(repoRoot, 'src/data/seedCore.ts'), 'utf8');
+  assert.ok(seedCoreSrc.includes("process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true'"));
+  assert.equal(seedCoreSrc.includes("NODE_ENV !== 'production'"), false);
 });

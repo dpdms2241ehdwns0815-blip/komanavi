@@ -22,6 +22,12 @@ import { isDemoMapPinId, shouldUseDemoSeeds } from '@/data/seed';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import {
+  computeStatusNoteRemainingDetails,
+  formatStatusNoteRemainingLabel,
+} from '@/lib/statusNoteTimer';
+import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import {
   getExpandableSheetFrameClass,
@@ -48,7 +54,9 @@ interface MapChapterProps {
   uni: UniversityName;
   userId?: string;
   isAuthenticatedUser?: boolean;
+  isGuest?: boolean;
   isMasterUser?: boolean;
+  onRequireAuthGate?: (reasonText: string, title?: string) => void;
   nickname?: string;
   myStatusText?: string;
   locationSharing: boolean;
@@ -82,6 +90,7 @@ function MapChapterInner(props: MapChapterProps) {
   const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
   const [livePings, setLivePings] = useState<LiveLocationPingRow[]>([]);
   const [stationModalOpen, setStationModalOpen] = useState(false);
+  useOverlayLock(stationModalOpen, () => setStationModalOpen(false));
   const stationSheet = useExpandableSheet({ onClose: () => setStationModalOpen(false) });
   const [customLineInput, setCustomLineInput] = useState('');
   const stationViewportRef = useRef<HTMLDivElement | null>(null);
@@ -240,7 +249,6 @@ function MapChapterInner(props: MapChapterProps) {
     else setSelectedPinId(null);
   }, [props.locationSharing]);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
-  const [friendSearch, setFriendSearch] = useState('');
   const [mapEngine, setMapEngine] = useState<MapProvider>(configuredProvider);
   const [, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
     insideSpace: true,
@@ -251,22 +259,27 @@ function MapChapterInner(props: MapChapterProps) {
 
   const mapAdapterRef = useRef<CampusMapAdapterHandle | null>(null);
 
-  const visiblePins = useMemo(() => {
-    const list = cInfo?.pins ?? [];
-    const q = friendSearch.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((p) => `${p.name} ${p.sub}`.toLowerCase().includes(q));
-  }, [cInfo?.pins, friendSearch]);
+  const visiblePins = useMemo(() => (props.isGuest ? [] : cInfo?.pins ?? []), [props.isGuest, cInfo?.pins]);
 
   const activePin =
     props.locationSharing && selectedPinId
       ? (cInfo?.pins ?? []).find((p) => p.id === selectedPinId) ?? null
       : null;
 
+  const mapNowMs = useChatClockTick();
+
   const findFriendMemoText = (threadId: string, name: string, fallbackSub: string) => {
     const fn = (props.friendNotes ?? []).find((x) => x.threadId === threadId || x.name === name);
-    if (fn?.text) return { text: fn.text, remaining: fn.remaining };
-    return { text: fallbackSub || `${activeKey}周辺にいます`, remaining: null };
+    if (fn?.text) {
+      const details = computeStatusNoteRemainingDetails(fn.expiresAt, fn.remaining, mapNowMs);
+      if (!details.expired) {
+        return {
+          text: fn.text,
+          remainingLabel: formatStatusNoteRemainingLabel(fn.expiresAt, fn.remaining, mapNowMs, { compactSoon: true }),
+        };
+      }
+    }
+    return { text: fallbackSub || `${activeKey}周辺にいます`, remainingLabel: null };
   };
 
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
@@ -334,7 +347,7 @@ function MapChapterInner(props: MapChapterProps) {
   }, [cInfo, props.radiusMeters]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !props.locationSharing || !activeKey) return;
+    if (!isSupabaseConfigured || props.isGuest || !props.userId || !props.locationSharing || !activeKey) return;
     let cancelled = false;
     const loadPings = async () => {
       const rows = await fetchLiveCampusPings(ownUniId, activeKey);
@@ -348,7 +361,7 @@ function MapChapterInner(props: MapChapterProps) {
       cancelled = true;
       unsub();
     };
-  }, [ownUniId, activeKey, props.locationSharing]);
+  }, [ownUniId, activeKey, props.locationSharing, props.isGuest, props.userId]);
 
   const lastGeofenceSnapRef = useRef<{ inside: boolean; dist: number | null }>({ inside: true, dist: null });
   const lastRemotePingAtRef = useRef<number>(0);
@@ -439,104 +452,89 @@ function MapChapterInner(props: MapChapterProps) {
         <div className="min-w-0">
           <h1 className="text-[16px] font-bold tracking-tight text-[#111111] truncate">マップ</h1>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={props.onToggleLocation}
-            className={`px-3 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1.5 ${
-              props.locationSharing
-                ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'
+        <button
+          type="button"
+          role="switch"
+          aria-checked={props.isGuest ? false : props.locationSharing}
+          aria-label={`位置共有 ${props.isGuest ? 'OFF' : props.locationSharing ? 'ON' : 'OFF'}`}
+          onClick={() => {
+            if (props.isGuest) {
+              props.onRequireAuthGate?.(
+                'キャンパスマップでの位置共有や学内友だちの現在地確認は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                '位置共有・友だち表示は在学生限定です'
+              );
+              return;
+            }
+            props.onToggleLocation();
+          }}
+          className="inline-flex items-center gap-2 smooth-tap shrink-0"
+        >
+          <span className="text-[11px] font-semibold text-[#71717A]">
+            位置共有
+          </span>
+          <span
+            className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full p-[2px] transition-colors ${
+              props.locationSharing ? 'bg-[#111111]' : 'bg-[#D4D4D8]'
             }`}
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${props.locationSharing ? 'bg-[#10B981]' : 'bg-[#71717A]'}`} />
-            <span>位置共有 {props.locationSharing ? 'ON' : 'OFF'}</span>
-          </button>
-        </div>
+            <span
+              className={`inline-block h-[18px] w-[18px] rounded-full bg-[#FFFFFF] shadow transition-transform duration-200 ${
+                props.locationSharing ? 'translate-x-[16px]' : 'translate-x-0'
+              }`}
+            />
+          </span>
+        </button>
       </header>
 
-      {/* Row 1: Faculty-Locked Campus Bar + Row 2: Perimeter Distance Switcher (360px zero clipping) */}
-      <div className="px-3.5 sm:px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex flex-col gap-1.5 shrink-0">
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div
-            {...campusChipDrag.handlers}
-            className="flex-1 min-w-0 flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] overflow-x-auto no-scrollbar whitespace-nowrap select-none"
-          >
-            {visibleCampusKeys.map((camp) => {
-              const isAssigned = Boolean(props.assignedCampus && camp === props.assignedCampus);
-              return (
-                <button
-                  key={camp}
-                  type="button"
-                  onClick={() => {
-                    props.onSelectCampus(camp);
-                    setSelectedPinId(null);
-                  }}
-                  title={
-                    isAssigned && props.faculty
-                      ? `${props.faculty}の固定キャンパス`
-                      : camp
-                  }
-                  className={`px-3 py-1 rounded-full text-[11px] font-bold smooth-tap shrink-0 inline-flex items-center gap-1 ${
-                    activeKey === camp
-                      ? 'bg-[#111111] text-[#FFFFFF]'
-                      : 'text-[#71717A] hover:text-[#111111]'
-                  }`}
-                >
-                  {isAssigned && (
-                    <span className={`w-1.5 h-1.5 rounded-full ${activeKey === camp ? 'bg-[#60A5FA]' : 'bg-[#2563EB]'}`} />
-                  )}
-                  <span>{camp}</span>
-                </button>
-              );
-            })}
-          </div>
-          {props.assignedCampus && props.faculty && (
-            <span className="text-[10px] font-semibold text-[#71717A] truncate max-w-[140px] shrink-0">
-              {props.faculty}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[10.5px] font-semibold text-[#71717A] shrink-0">表示範囲</span>
-          <div
-            data-tutorial-target="tutorial-map-radius"
-            className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] shrink-0"
-          >
-            {([500, 1000, 1500] as const).map((r) => (
+      {/* Compact Campus Chips + Radius */}
+      <div className="px-3.5 sm:px-4 py-1.5 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center justify-between gap-2 min-w-0 shrink-0">
+        <div
+          {...campusChipDrag.handlers}
+          className="w-fit max-w-full min-w-0 inline-flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] overflow-x-auto no-scrollbar whitespace-nowrap select-none"
+        >
+          {visibleCampusKeys.map((camp) => {
+            const isAssigned = Boolean(props.assignedCampus && camp === props.assignedCampus);
+            return (
               <button
-                key={r}
+                key={camp}
                 type="button"
-                onClick={() => props.onChangeRadius(r)}
-                className={`px-2.5 py-1 rounded-full font-num text-[10.5px] font-bold smooth-tap ${
-                  props.radiusMeters === r ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
+                onClick={() => {
+                  props.onSelectCampus(camp);
+                  setSelectedPinId(null);
+                }}
+                title={camp}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 ${
+                  activeKey === camp
+                    ? 'bg-[#111111] text-[#FFFFFF]'
+                    : 'text-[#71717A] hover:text-[#111111]'
                 }`}
               >
-                {formatRadiusLabel(r)}
+                {isAssigned && (
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeKey === camp ? 'bg-[#60A5FA]' : 'bg-[#2563EB]'}`} />
+                )}
+                <span>{camp}</span>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
-      </div>
 
-      {/* Friend Search Bar */}
-      <div className="px-3.5 sm:px-4 py-2 bg-[#FFFFFF] border-b border-[#E4E4E7] flex items-center gap-1.5 shrink-0">
-        <input
-          type="text"
-          value={friendSearch}
-          onChange={(e) => setFriendSearch(e.target.value)}
-          placeholder="友だち名で検索"
-          className="flex-1 min-w-0 bg-[#F4F4F5] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] text-[#111111] placeholder:text-[#71717A] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-        />
-        {friendSearch.trim() && (
-          <button
-            type="button"
-            onClick={() => setFriendSearch('')}
-            className="px-2.5 py-1.5 rounded-xl bg-[#F4F4F5] text-[#52525B] text-[11px] font-bold shrink-0"
-          >
-            クリア
-          </button>
-        )}
+        <div
+          data-tutorial-target="tutorial-map-radius"
+          className="flex items-center gap-0.5 bg-[#F4F4F5] p-1 rounded-full border border-[#E4E4E7] shrink-0"
+        >
+          {([500, 1000, 1500] as const).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => props.onChangeRadius(r)}
+              className={`px-2.5 py-1 rounded-full font-num text-[10.5px] font-bold text-center whitespace-nowrap smooth-tap ${
+                props.radiusMeters === r ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:text-[#111111]'
+              }`}
+            >
+              {formatRadiusLabel(r)}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Compact Campus Station (Max 3 + 他N駅) & Seamless GPU Marquee */}
@@ -597,7 +595,7 @@ function MapChapterInner(props: MapChapterProps) {
       <div
         data-no-chapter-swipe="strict"
         style={{ touchAction: 'none' }}
-        className="relative flex-1 min-h-[360px] bg-[#F4F4F5] overflow-hidden"
+        className="relative flex-1 min-h-[380px] bg-[#F4F4F5] overflow-hidden"
       >
         {cInfo && outerCircle && (
           <CampusMapAdapter
@@ -636,7 +634,7 @@ function MapChapterInner(props: MapChapterProps) {
           className="absolute right-0 top-0 bottom-0 w-9 z-[415]"
         />
 
-        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] px-3.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] inline-flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-[#111111] shadow-sm whitespace-nowrap">
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] px-3 py-1 rounded-full bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)] whitespace-nowrap">
           <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
           <span>
             {activeKey} · 半径{radiusLabel}
@@ -649,7 +647,7 @@ function MapChapterInner(props: MapChapterProps) {
               type="button"
               onClick={() => mapAdapterRef.current?.zoomIn()}
               aria-label="拡大"
-              className="w-8 h-8 rounded-xl bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[14px] font-bold text-[#111111] shadow-sm smooth-tap"
+              className="w-8 h-8 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[14px] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)] smooth-tap"
             >
               +
             </button>
@@ -657,7 +655,7 @@ function MapChapterInner(props: MapChapterProps) {
               type="button"
               onClick={() => mapAdapterRef.current?.zoomOut()}
               aria-label="縮小"
-              className="w-8 h-8 rounded-xl bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[14px] font-bold text-[#111111] shadow-sm smooth-tap"
+              className="w-8 h-8 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[14px] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)] smooth-tap"
             >
               −
             </button>
@@ -665,14 +663,18 @@ function MapChapterInner(props: MapChapterProps) {
         )}
 
         {!props.locationSharing && !locationNoticeDismissed ? (
-          <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[420] p-4 pr-12 rounded-2xl bg-white border border-[#E4E4E7] text-center shadow-sm anim-pop">
-            <button type="button" aria-label="閉じる" onClick={() => setLocationNoticeDismissed(true)}
-              className="absolute right-1 top-1 grid size-10 place-items-center rounded-full text-[#52525B]">
-              ✕
+          <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 z-[420] p-4 pr-11 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-center shadow-[var(--kn-shadow-sm)] anim-pop">
+            <button
+              type="button"
+              aria-label="閉じる"
+              onClick={() => setLocationNoticeDismissed(true)}
+              className="absolute right-2 top-2 w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+            >
+              <AppIcon name="close" className="w-4 h-4" />
             </button>
-            <div className="text-[12.5px] font-bold text-[#111111]">位置共有がOFFになっています</div>
-            <div className="text-[11px] text-[#71717A] mt-0.5 leading-[1.6]">
-              位置共有をONにするとキャンパス中心から半径{radiusLabel}圏内の友だちが表示されます
+            <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">位置共有がOFFです</div>
+            <div className="text-[11.5px] text-[var(--kn-text-secondary)] mt-1 leading-[1.5]">
+              ONにすると半径{radiusLabel}内の友だちを表示します
             </div>
           </div>
         ) : activePin ? (
@@ -683,23 +685,23 @@ function MapChapterInner(props: MapChapterProps) {
                 <div
                   data-allow-chapter-swipe="true"
                   style={{ touchAction: 'pan-y' }}
-                  className="relative p-3 rounded-2xl bg-white border border-[#E4E4E7] shadow-[0_10px_24px_-10px_rgba(17,17,17,0.16)] space-y-2 anim-pop"
+                  className="relative p-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] space-y-2.5 anim-pop"
                 >
                   <button
                     type="button"
                     aria-label="閉じる"
                     onClick={() => setSelectedPinId(null)}
-                    className="absolute top-1 right-1 w-10 h-10 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] text-[11px] font-bold flex items-center justify-center smooth-tap"
+                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
                   >
-                    ✕
+                    <AppIcon name="close" className="w-4 h-4" />
                   </button>
 
-                  <div className="flex items-center justify-between gap-2 pr-10">
+                  <div className="flex items-center justify-between gap-2 pr-9">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <UserAvatar doodleIdx={activePin.doodleIdx} sizeClass="w-9 h-9" />
+                      <UserAvatar doodleIdx={activePin.doodleIdx} sizeClass="w-9 h-9 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[12.5px] font-bold text-[#111111] truncate">{activePin.name}</div>
-                        <div className="text-[10px] text-[#71717A] truncate">
+                        <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{activePin.name}</div>
+                        <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
                           {activePin.sub} · {activeKey}
                         </div>
                       </div>
@@ -707,22 +709,22 @@ function MapChapterInner(props: MapChapterProps) {
                     <button
                       type="button"
                       onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name)}
-                      className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
+                      className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 smooth-tap"
                     >
-                      メッセージを送る
+                      メッセージ
                     </button>
                   </div>
 
-                  <div className="px-2.5 py-1.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[11px]">
+                  <div className="px-3 py-2 rounded-xl bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[11.5px]">
                     <div className="min-w-0 flex items-center gap-1.5">
-                      <span className="text-[9.5px] font-bold text-[#71717A] shrink-0">メモ</span>
-                      <span className="font-semibold text-[#111111] truncate">
+                      <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">メモ</span>
+                      <span className="font-semibold text-[var(--kn-text-primary)] truncate">
                         {memoInfo.text}
                       </span>
                     </div>
-                    {memoInfo.remaining !== null && (
-                      <span className="font-num text-[9.5px] font-semibold text-[#71717A] shrink-0">
-                        残{memoInfo.remaining}m
+                    {memoInfo.remainingLabel && (
+                      <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] shrink-0">
+                        {memoInfo.remainingLabel}
                       </span>
                     )}
                   </div>
@@ -730,16 +732,28 @@ function MapChapterInner(props: MapChapterProps) {
               );
             })()}
           </div>
+        ) : props.isGuest ? (
+          <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex justify-center">
+            <button
+              type="button"
+              onClick={() =>
+                props.onRequireAuthGate?.(
+                  'キャンパスマップでの位置共有や学内友だちの現在地確認は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                  '位置共有・友だち表示は在学生限定です'
+                )
+              }
+              className="pointer-events-auto px-4 py-2.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-center smooth-tap"
+            >
+              <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                位置共有・友だち現在地は.ac.jp認証後に解放 ›
+              </div>
+            </button>
+          </div>
         ) : visiblePins.length === 0 ? (
           <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex justify-center">
-            <div className="px-4 py-2.5 rounded-2xl bg-[#FFFFFF]/95 border border-[#E4E4E7] shadow-sm text-center">
-              <div className="text-[11.5px] font-bold text-[#111111]">
-                {friendSearch.trim()
-                  ? `「${friendSearch.trim()}」に一致する学友は見つかりませんでした`
-                  : `${activeKey}（半径${radiusLabel}）で共有中の学友はまだいません`}
-              </div>
-              <div className="text-[10px] text-[#71717A] mt-0.5">
-                同じ大学の友だちが位置共有をONにするとここに表示されます
+            <div className="px-4 py-2.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-center">
+              <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                {`${activeKey}（半径${radiusLabel}）で共有中の学友はまだいません`}
               </div>
             </div>
           </div>
@@ -750,7 +764,7 @@ function MapChapterInner(props: MapChapterProps) {
       {stationModalOpen && cInfo && (
         <ModalPortal>
           <div ref={stationSheet.overlayRef} className={getExpandableSheetOverlayClass(stationSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setStationModalOpen(false)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+            <div onClick={() => setStationModalOpen(false)} className="absolute inset-0 bg-black/35 anim-fade" />
             <div
               ref={stationSheet.sheetRef}
               {...stationSheet.bodyHandlers}
@@ -759,33 +773,33 @@ function MapChapterInner(props: MapChapterProps) {
               <div
                 ref={stationSheet.headerDragZoneRef}
                 {...stationSheet.headerHandlers}
-                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-4 pt-3 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={stationSheet.grabberProps} isFullscreen={stationSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-[15px] font-bold text-[#111111]">
-                      {activeKey}キャンパスの利用駅・路線
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">
+                      {activeKey}の利用駅・路線
                     </h3>
-                    <p className="text-[10.5px] text-[#71717A] mt-0.5">
-                      よく使う駅や路線を★登録すると遅延・運行異常時に優先通知されます
+                    <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
+                      ★登録すると遅延時に優先通知されます
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setStationModalOpen(false)}
                     aria-label="閉じる"
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                   >
-                    ✕
+                    <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              <div ref={stationSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-4">
+              <div ref={stationSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-4">
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-bold text-[#111111] flex items-center gap-1">
-                    <AppIcon name="pin" className="w-3.5 h-3.5 text-[#111111]" />
+                  <div className="text-[11.5px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1">
+                    <AppIcon name="pin" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
                     <span>利用駅（全{cInfoStations.length}駅）</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -796,13 +810,13 @@ function MapChapterInner(props: MapChapterProps) {
                           key={st}
                           type="button"
                           onClick={() => props.onToggleFavoriteStation?.(st)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
+                          className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
                             isFav
                               ? 'crayon-yellow-badge'
-                              : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#3F3F46] hover:border-[#111111]'
+                              : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] hover:border-[var(--kn-border-strong)]'
                           }`}
                         >
-                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-[#D97706]' : 'text-[#D4D4D8]'}`} />
+                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-[#D97706]' : 'text-[var(--kn-text-muted)]'}`} />
                           <span>{st}</span>
                         </button>
                       );
@@ -811,8 +825,8 @@ function MapChapterInner(props: MapChapterProps) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-bold text-[#111111] flex items-center gap-1">
-                    <AppIcon name="train" className="w-3.5 h-3.5 text-[#111111]" />
+                  <div className="text-[11.5px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1">
+                    <AppIcon name="train" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
                     <span>対象路線</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -823,13 +837,13 @@ function MapChapterInner(props: MapChapterProps) {
                           key={line}
                           type="button"
                           onClick={() => props.onToggleFavoriteLine?.(line)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
+                          className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
                             isFav
                               ? 'crayon-yellow-badge'
-                              : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#3F3F46] hover:border-[#111111]'
+                              : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] hover:border-[var(--kn-border-strong)]'
                           }`}
                         >
-                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-[#D97706]' : 'text-[#D4D4D8]'}`} />
+                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-[#D97706]' : 'text-[var(--kn-text-muted)]'}`} />
                           <span>{line}</span>
                         </button>
                       );
@@ -838,15 +852,15 @@ function MapChapterInner(props: MapChapterProps) {
                 </div>
 
                 {props.onAddCustomTransitFavorite && (
-                  <div className="pt-2 border-t border-[#E4E4E7] space-y-1.5">
-                    <div className="text-[11px] font-bold text-[#111111]">お気に入りの駅・路線を追加</div>
+                  <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-1.5">
+                    <div className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">お気に入りの駅・路線を追加</div>
                     <div className="flex items-center gap-1.5">
                       <input
                         type="text"
                         value={customLineInput}
                         onChange={(e) => setCustomLineInput(e.target.value)}
-                        placeholder="お気に入りの駅・路線を追加（例: 阪急京都線）"
-                        className="flex-1 bg-[#F4F4F5] border border-[#E4E4E7] rounded-full px-3.5 py-2 text-[11.5px] focus:bg-[#FFFFFF] focus:border-[#111111] outline-none"
+                        placeholder="例: 阪急京都線"
+                        className="flex-1 bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-full px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] outline-none"
                       />
                       <button
                         type="button"
@@ -857,7 +871,7 @@ function MapChapterInner(props: MapChapterProps) {
                           props.onAddCustomTransitFavorite?.(isStation ? 'station' : 'line', clean);
                           setCustomLineInput('');
                         }}
-                        className="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
+                        className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 smooth-tap"
                       >
                         追加
                       </button>

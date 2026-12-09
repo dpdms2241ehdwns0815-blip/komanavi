@@ -6,11 +6,23 @@ import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import type { ByokMediaAttachment } from '@/lib/aiClient';
 import {
-  CHAT_ATTACHMENT_ACCEPT,
-  CHAT_VISUAL_MEDIA_ACCEPT,
   formatFileSizeLabel,
   inferChatMediaTypeFromFile,
+  CHAT_ATTACHMENT_ACCEPT,
+  CHAT_VISUAL_MEDIA_ACCEPT,
 } from '@/lib/chatMediaService';
+import {
+  getFileExtensionBadge,
+  loadRecentChatFiles,
+  recordRecentChatFile,
+  type RecentChatFileRecord,
+} from '@/lib/recentChatFiles';
+import {
+  cacheDeviceGalleryFile,
+  loadDeviceGalleryPhotos,
+  resolveDeviceGalleryFile,
+  type DeviceGalleryPhotoItem,
+} from '@/lib/deviceGallery';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import {
@@ -79,6 +91,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [deviceGalleryPhotos, setDeviceGalleryPhotos] = useState<DeviceGalleryPhotoItem[]>([]);
   const [sheetError, setSheetError] = useState<string | null>(null);
 
   const [articleTitle, setArticleTitle] = useState('');
@@ -143,12 +156,18 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
   }, [open, stopCamera]);
 
   useEffect(() => {
+    let cancelled = false;
     if (open && activeTab === 'gallery') {
       void startCamera();
+      void loadDeviceGalleryPhotos(60).then((res) => {
+        if (cancelled) return;
+        setDeviceGalleryPhotos(res.photos);
+      });
     } else {
       stopCamera();
     }
     return () => {
+      cancelled = true;
       stopCamera();
     };
   }, [open, activeTab, startCamera, stopCamera]);
@@ -177,10 +196,21 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
             ? await compressImageFileToDataUrl(file, 1600)
             : await readBlobAsDataUrl(file);
         const mimeMatch = dataUrl.match(/^data:([^;]+);base64,/);
+        const resolvedMime = mimeMatch?.[1] || file.type || 'application/octet-stream';
+        if (mediaType === 'image') {
+          void cacheDeviceGalleryFile(file);
+        }
+        recordRecentChatFile({
+          name: file.name || `media_${items.length + 1}`,
+          size: file.size,
+          mimeType: resolvedMime,
+          mediaType,
+          mediaUrl: dataUrl,
+        });
         items.push({
           id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           name: file.name || `media_${items.length + 1}`,
-          mimeType: mimeMatch?.[1] || file.type || 'application/octet-stream',
+          mimeType: resolvedMime,
           dataUrl,
           mediaType,
           sizeLabel: formatFileSizeLabel(file.size),
@@ -389,20 +419,19 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           {/* Scrollable Tab Content */}
           <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3 space-y-3">
             {sheetError && (
-              <div role="alert" className="px-3 py-2 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[11px] font-semibold text-[#B91C1C]">
+              <p role="alert" className="px-1 text-[11.5px] font-semibold text-[#B91C1C]">
                 {sheetError}
-              </div>
+              </p>
             )}
 
             {activeTab === 'gallery' && (
-              <div className="space-y-2.5">
-                {/* Compact Balanced Media Capture & Picker Deck */}
-                <div className="grid grid-cols-3 gap-2">
-                  {/* Live Auto-Started Camera Preview Tile */}
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-0.5 auto-rows-fr">
+                  {/* Live Auto-Started 2-Row Tall Camera Tile (Telegram Reference) */}
                   <button
                     type="button"
                     onClick={handleCaptureCameraFrame}
-                    className="aspect-[4/5] relative rounded-[18px] overflow-hidden bg-[#18181B] flex flex-col items-center justify-center text-left group smooth-tap"
+                    className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#18181B] min-h-[210px] smooth-tap"
                   >
                     <video
                       ref={videoRef}
@@ -413,140 +442,238 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                         cameraReady ? 'opacity-100' : 'opacity-0'
                       }`}
                     />
-                    {!cameraReady && (
-                      <div className="relative z-10 px-2 text-center space-y-1.5">
-                        <div className="w-9 h-9 rounded-full bg-[#FFFFFF]/12 ring-1 ring-[#FFFFFF]/20 text-[#FFFFFF] mx-auto flex items-center justify-center">
-                          <AppIcon name="camera" className="w-4 h-4" />
-                        </div>
-                        <div className="text-[10px] font-semibold text-[#FFFFFF]/85 leading-tight">
-                          {cameraError ? 'タップして撮影' : 'カメラ起動中'}
-                        </div>
-                      </div>
-                    )}
-                    {cameraReady && (
-                      <>
-                        <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#FFFFFF] text-[#111111] shadow-sm flex items-center justify-center">
-                          <AppIcon name="camera" className="w-3.5 h-3.5" />
-                        </span>
-                        <span className="absolute bottom-1.5 inset-x-1.5 py-1 rounded-full bg-[#111111]/70 text-[#FFFFFF] text-[9.5px] font-semibold text-center">
-                          タップして撮影
-                        </span>
-                      </>
-                    )}
-                  </button>
-
-                  {/* Photo / Video Library Picker */}
-                  <button
-                    type="button"
-                    onClick={() => galleryInputRef.current?.click()}
-                    className="aspect-[4/5] rounded-[18px] bg-[#FAF9F6] hover:bg-[#F4F4F5] flex flex-col items-center justify-center p-2.5 text-center gap-2 transition smooth-tap"
-                  >
-                    <div className="w-9 h-9 rounded-full bg-[#FFFFFF] shadow-xs flex items-center justify-center text-[#111111]">
-                      <AppIcon name="image" className="w-4 h-4" />
-                    </div>
-                    <span className="text-[11px] font-semibold text-[#111111] leading-snug">写真・動画を<br />選択</span>
-                  </button>
-
-                  {/* Native Camera Launcher */}
-                  <button
-                    type="button"
-                    onClick={() => nativeCamInputRef.current?.click()}
-                    className="aspect-[4/5] rounded-[18px] bg-[#FAF9F6] hover:bg-[#F4F4F5] flex flex-col items-center justify-center p-2.5 text-center gap-2 transition smooth-tap"
-                  >
-                    <div className="w-9 h-9 rounded-full bg-[#FFFFFF] shadow-xs flex items-center justify-center text-[#52525B]">
+                    <span className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#111111]/45 text-[#FFFFFF] flex items-center justify-center">
                       <AppIcon name="camera" className="w-4 h-4" />
-                    </div>
-                    <span className="text-[11px] font-semibold text-[#52525B] leading-snug">端末カメラ<br />起動</span>
+                    </span>
+                    {!cameraReady && (
+                      <span className="absolute inset-x-2 bottom-3 z-10 text-[10px] font-semibold text-[#FFFFFF]/85 text-center leading-tight">
+                        {cameraError ? '撮影する' : 'カメラ起動中'}
+                      </span>
+                    )}
                   </button>
-                </div>
 
-                {/* Staged Gallery Thumbnails */}
-                {galleryPool.length > 0 && (
-                  <div className="grid grid-cols-3 gap-2">
-                    {galleryPool.map((item) => {
-                      const selected = selectedIds.includes(item.id);
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => togglePoolSelect(item.id)}
-                          className={`aspect-square relative rounded-[16px] overflow-hidden transition smooth-tap ${
-                            selected ? 'ring-2 ring-[#111111]' : 'ring-1 ring-black/[0.06]'
+                  {/* Device / PC Downloads Gallery Thumbnails */}
+                  {deviceGalleryPhotos.map((photo) => {
+                    const poolId = `dev_${photo.id}`;
+                    const inPool = galleryPool.some((g) => g.id === poolId);
+                    const selected = selectedIds.includes(poolId);
+                    return (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        onClick={async () => {
+                          if (inPool) {
+                            togglePoolSelect(poolId);
+                            return;
+                          }
+                          if (remainingSlots === 0) {
+                            setSheetError(`メディアは最大${maxCount}件まで添付できます。`);
+                            return;
+                          }
+                          const file = await resolveDeviceGalleryFile(photo);
+                          if (!file) {
+                            setSheetError('画像の読み込みに失敗しました。');
+                            return;
+                          }
+                          void cacheDeviceGalleryFile(file);
+                          const dataUrl = await compressImageFileToDataUrl(file, 1600);
+                          const added: TutorAttachmentItem = {
+                            id: poolId,
+                            name: photo.fileName || 'photo.jpg',
+                            mimeType: photo.mimeType || 'image/jpeg',
+                            dataUrl,
+                            mediaType: 'image',
+                            sizeLabel: formatFileSizeLabel(file.size),
+                          };
+                          setGalleryPool((prev) => [added, ...prev].slice(0, 12));
+                          setSelectedIds((prev) =>
+                            prev.length < remainingSlots ? [...prev, poolId] : prev
+                          );
+                        }}
+                        className={`aspect-square relative rounded-[4px] overflow-hidden transition smooth-tap ${
+                          selected ? 'ring-2 ring-[#111111]' : 'bg-[#F4F4F5]'
+                        }`}
+                      >
+                        <Image
+                          src={photo.previewUrl}
+                          alt={photo.fileName}
+                          fill
+                          unoptimized
+                          sizes="140px"
+                          className="object-cover"
+                        />
+                        <span
+                          className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                            selected
+                              ? 'bg-[#111111] text-[#FFFFFF] ring-2 ring-[#FFFFFF]'
+                              : 'bg-[#111111]/25 ring-[1.5px] ring-[#FFFFFF]/90 text-transparent'
                           }`}
                         >
-                          {item.mediaType === 'image' ? (
-                            <Image
-                              src={item.dataUrl}
-                              alt={item.name}
-                              fill
-                              unoptimized
-                              sizes="120px"
-                              className="object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full bg-[#FAF9F6] flex flex-col items-center justify-center p-2 text-center">
-                              <AppIcon name="camera" className="w-5 h-5 text-[#111111]" />
-                              <span className="text-[9.5px] font-semibold text-[#52525B] truncate w-full mt-1">
-                                {item.name}
-                              </span>
-                            </div>
-                          )}
-                          <span
-                            className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${
-                              selected
-                                ? 'bg-[#111111] text-[#FFFFFF] ring-1 ring-[#FFFFFF]'
-                                : 'bg-[#111111]/30 ring-1 ring-[#FFFFFF]/80 text-transparent'
-                            }`}
-                          >
-                            ✓
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                          ✓
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  {/* Side-by-side Staged & Captured Gallery Thumbnails */}
+                  {galleryPool
+                    .filter((item) => !item.id.startsWith('dev_'))
+                    .map((item) => {
+                    const selected = selectedIds.includes(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => togglePoolSelect(item.id)}
+                        className={`aspect-square relative rounded-[4px] overflow-hidden transition smooth-tap ${
+                          selected ? 'ring-2 ring-[#111111]' : 'bg-[#F4F4F5]'
+                        }`}
+                      >
+                        {item.mediaType === 'image' ? (
+                          <Image
+                            src={item.dataUrl}
+                            alt={item.name}
+                            fill
+                            unoptimized
+                            sizes="140px"
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-[#FAF9F6] flex flex-col items-center justify-center p-2 text-center">
+                            <AppIcon name="camera" className="w-5 h-5 text-[#111111]" />
+                            <span className="text-[9.5px] font-semibold text-[#52525B] truncate w-full mt-1">
+                              {item.name}
+                            </span>
+                          </div>
+                        )}
+                        <span
+                          className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                            selected
+                              ? 'bg-[#111111] text-[#FFFFFF] ring-1 ring-[#FFFFFF]'
+                              : 'bg-[#111111]/30 ring-1 ring-[#FFFFFF]/80 text-transparent'
+                          }`}
+                        >
+                          ✓
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
             {activeTab === 'file' && (
-              <div className="space-y-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-between gap-3 text-left transition smooth-tap"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0">
-                      <AppIcon name="folder" className="w-5 h-5" />
+              <div className="flex flex-col gap-3 min-h-full">
+                <div className="rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] divide-y divide-[#EFEFEF] overflow-hidden shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                      <AppIcon name="folder" className="w-4 h-4" />
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[#111111]">端末からファイルを選ぶ</div>
-                      <div className="text-[10.5px] text-[#71717A] truncate">
-                        PDF・レジュメ・TXT・CSV・画像・動画 (12MBまで)
-                      </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-bold text-[#111111]">内部ストレージ・ファイル</div>
+                      <div className="text-[10.5px] text-[#71717A] truncate">PDF・資料・TXT・CSV (12MBまで)</div>
                     </div>
-                  </div>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[#71717A] shrink-0" />
-                </button>
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => audioInputRef.current?.click()}
-                  className="w-full p-3.5 rounded-2xl bg-[#FAFAFA] hover:bg-[#F4F4F5] border border-[#E4E4E7] flex items-center justify-between gap-3 text-left transition smooth-tap"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0">
-                      <AppIcon name="mic" className="w-5 h-5" />
+                  <button
+                    type="button"
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#F59E0B] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                      <AppIcon name="image" className="w-4 h-4" />
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[#111111]">録音・音声ファイルを添付</div>
-                      <div className="text-[10.5px] text-[#71717A] truncate">
-                        講義録音 (MP3 / M4A / WAV / WebM)
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-bold text-[#111111]">ギャラリー</div>
+                      <div className="text-[10.5px] text-[#71717A] truncate">写真・ノート画像を選ぶ</div>
+                    </div>
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => audioInputRef.current?.click()}
+                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#3B82F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                      <AppIcon name="mic" className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-bold text-[#111111]">録音・音声ファイル</div>
+                      <div className="text-[10.5px] text-[#71717A] truncate">MP3 / M4A / WAV / WebM</div>
+                    </div>
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                  </button>
+                </div>
+
+                {/* Telegram-style Recent Files Section filling remaining sheet space */}
+                <div className="flex-1 flex flex-col rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] p-3 space-y-2">
+                  <div className="text-[11.5px] font-bold text-[#2563EB] px-1">最近のファイル</div>
+                  {(() => {
+                    const recentList: RecentChatFileRecord[] = loadRecentChatFiles();
+                    if (recentList.length === 0) {
+                      return (
+                        <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
+                          <div className="w-10 h-10 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center text-[#A1A1AA] mb-2">
+                            <AppIcon name="folder" className="w-5 h-5" />
+                          </div>
+                          <div className="text-[12px] font-semibold text-[#52525B]">最近のファイルはありません</div>
+                          <div className="text-[10.5px] text-[#8E8E93] mt-0.5">選択したファイルがここに表示されます</div>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="divide-y divide-[#EFEFEF]">
+                        {recentList.map((rf) => {
+                          const badge = getFileExtensionBadge(rf.name);
+                          return (
+                            <button
+                              key={rf.id}
+                              type="button"
+                              onClick={() => {
+                                if (!rf.mediaUrl) {
+                                  fileInputRef.current?.click();
+                                  return;
+                                }
+                                onAddAttachments([
+                                  {
+                                    id: `rec_${Date.now()}`,
+                                    name: rf.name,
+                                    mimeType: rf.mimeType,
+                                    dataUrl: rf.mediaUrl,
+                                    mediaType:
+                                      rf.mediaType === 'text' || rf.mediaType === 'voice' ? 'file' : rf.mediaType,
+                                    sizeLabel: formatFileSizeLabel(rf.size),
+                                  },
+                                ]);
+                                onClose();
+                              }}
+                              className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[#FFFFFF]/80 rounded-xl transition smooth-tap"
+                            >
+                              <div
+                                className="w-10 h-10 rounded-xl flex items-center justify-center text-[10.5px] font-extrabold shrink-0"
+                                style={{ backgroundColor: badge.bg, color: badge.fg }}
+                              >
+                                {badge.label}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="text-[12.5px] font-bold text-[#111111] truncate">{rf.name}</div>
+                                <div className="font-num text-[10.5px] text-[#71717A]">
+                                  {formatFileSizeLabel(rf.size)}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
-                    </div>
-                  </div>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[#71717A] shrink-0" />
-                </button>
+                    );
+                  })()}
+                </div>
               </div>
             )}
 

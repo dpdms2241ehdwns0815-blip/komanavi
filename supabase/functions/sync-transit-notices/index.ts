@@ -323,8 +323,8 @@ Deno.serve(async (req: Request) => {
               userIds.map((uid: string) => ({
                 user_id: uid,
                 kind: 'system',
-                title: `【交通遅延】${alert.lineName}：${alert.status}`,
-                body: `${profile.stationLabel}周辺：${alert.detail}`,
+                title: `${alert.lineName} · ${alert.status}`,
+                body: (alert.detail || `${profile.stationLabel}周辺`).slice(0, 80),
                 target_tab: 0,
                 source_ref: `transit_${todayJst}_${alert.lineName}`,
               }))

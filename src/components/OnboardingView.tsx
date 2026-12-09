@@ -1,10 +1,15 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DOODLE_LIST, getGradeLabelsForUni } from '@/data/constants';
-import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
-import { ONBOARDING_FEATURED_UNIVERSITIES, getOnboardingUniversities, getSupportedUniversity } from '@/data/universities';
-import { getFacultiesForUniversity } from '@/data/universityFaculties';
+import React, { useCallback, useEffect, useState } from 'react';
+import Image from 'next/image';
+import { Capacitor } from '@capacitor/core';
+import {
+  ADMISSION_YEAR_OPTIONS,
+  deriveGradeFromAdmissionYear,
+  getOnboardingUniversities,
+  getSupportedUniversity,
+  getUniversitySchoolColor,
+} from '@/data/universities';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import {
   checkRealOsPermissions,
@@ -12,27 +17,28 @@ import {
   readClipboardOtp,
   requestAllSignupPermissions,
   requestRealOsPermission,
-  subscribeForegroundResume,
   type OsPermissionKey,
   type OsPermissionState,
 } from '@/lib/native';
 import {
   checkAccountDeletionCooldown,
+  confirmUniversityPasswordReset,
+  isDeletionCooldownExemptEmail,
+  isSessionAdmin,
   isValidAcademicEmail,
-  isMasterUniversityEmail,
-  MASTER_UNIVERSITY_EMAIL,
+  MIN_PASSWORD_LENGTH,
   OTP_LENGTH,
   OTP_RESEND_COOLDOWN_SEC,
-  recoverDeletedAccount,
   requestUniversityEmailOtp,
+  requestUniversityPasswordReset,
+  setUniversityAccountPassword,
+  signInWithUniversityPassword,
   verifyUniversityEmailOtp,
 } from '@/lib/komanaviService';
 import { LegalCenterModal } from '@/components/LegalCenterModal';
 import { ModalPortal } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWidget';
-import { UniversityLogo } from '@/components/UniversityLogo';
-import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type { AccountRoleMode, UniversityName } from '@/types/komanavi';
 
@@ -70,13 +76,135 @@ interface OnboardingViewProps {
   onToggleCalendar: () => void;
   onSetPermission?: (key: OsPermissionKey, allow: boolean) => void;
   onComplete: () => void;
+  onLoginSuccess?: () => void;
+  onAdminLoginSuccess?: () => void;
   onToast: (msg: string) => void;
+  initialAuthMode?: 'login' | 'signup';
+  initialSignupStep?: 1 | 2;
+  initialUniPreselected?: boolean;
+  initialAdmissionYear?: number;
+  authPrefillSeq?: number;
+  onRequestGuestMode?: () => void;
 }
 
+function PasswordEyeIcon({ visible }: { visible: boolean }) {
+  return visible ? (
+    <svg
+      className="w-4 h-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+      <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+      <line x1="2" y1="2" x2="22" y2="22" />
+    </svg>
+  ) : (
+    <svg
+      className="w-4 h-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+const PERMISSION_ITEMS = [
+  {
+    key: 'push' as const,
+    icon: 'bell' as const,
+    title: '通知',
+    desc: '休講・DM・1限開始前通知',
+  },
+  {
+    key: 'storage' as const,
+    icon: 'image' as const,
+    title: '写真・ファイル',
+    desc: '画像の添付・保存',
+  },
+  {
+    key: 'location' as const,
+    icon: 'pin' as const,
+    title: '位置情報',
+    desc: 'キャンパスマップ現在地確認',
+  },
+  {
+    key: 'camera' as const,
+    icon: 'camera' as const,
+    title: 'カメラ',
+    desc: 'QRコード・写真撮影',
+  },
+  {
+    key: 'microphone' as const,
+    icon: 'mic' as const,
+    title: 'マイク',
+    desc: 'ボイスメッセージ収録',
+  },
+];
+
 export function OnboardingView(props: OnboardingViewProps) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>(props.initialAuthMode ?? 'login');
+  const [signupStep, setSignupStep] = useState<1 | 2>(props.initialSignupStep ?? 1);
+
+  // Login state
+  const [loginEmail, setLoginEmail] = useState(props.email);
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  // Password reset modal state (in-app 6-digit OTP + new password)
+  const [forgotPwOpen, setForgotPwOpen] = useState(false);
+  const [forgotPwEmail, setForgotPwEmail] = useState('');
+  const [forgotPwSending, setForgotPwSending] = useState(false);
+  const [forgotPwError, setForgotPwError] = useState<string | null>(null);
+  const [forgotPwSent, setForgotPwSent] = useState(false);
+  const [forgotPwDeliveryMode, setForgotPwDeliveryMode] = useState<'edge-resend' | 'supabase-auth' | 'demo'>('edge-resend');
+  const [forgotPwCode, setForgotPwCode] = useState('');
+  const [forgotPwNewPassword, setForgotPwNewPassword] = useState('');
+  const [forgotPwConfirmPassword, setForgotPwConfirmPassword] = useState('');
+  const [showForgotPwNewPassword, setShowForgotPwNewPassword] = useState(false);
+  const [forgotPwConfirming, setForgotPwConfirming] = useState(false);
+  const [forgotPwResendLeft, setForgotPwResendLeft] = useState(0);
+  const [forgotPwTurnstileToken, setForgotPwTurnstileToken] = useState<string | null>(null);
+
+  // Signup Step 1 state (Admission Year & University)
+  const [admissionYear, setAdmissionYear] = useState<string>(String(props.initialAdmissionYear ?? 2026));
+  const [uniSelected, setUniSelected] = useState(Boolean(props.initialUniPreselected));
   const [uniQuery, setUniQuery] = useState('');
-  const [legalAgreed, setLegalAgreed] = useState(true);
+
+  useEffect(() => {
+    if (!props.authPrefillSeq) return;
+    if (props.initialAuthMode) setAuthMode(props.initialAuthMode);
+    if (props.initialSignupStep) setSignupStep(props.initialSignupStep);
+    if (typeof props.initialUniPreselected === 'boolean') setUniSelected(props.initialUniPreselected);
+    if (props.initialAdmissionYear) setAdmissionYear(String(props.initialAdmissionYear));
+  }, [
+    props.authPrefillSeq,
+    props.initialAuthMode,
+    props.initialSignupStep,
+    props.initialUniPreselected,
+    props.initialAdmissionYear,
+  ]);
+
+  // Signup Step 2 state (OTP Verification & Password & 18+ Consent)
+  const [signupPassword, setSignupPassword] = useState('');
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [completingSignup, setCompletingSignup] = useState(false);
+  const [signupError, setSignupError] = useState<string | null>(null);
   const [legalModalTab, setLegalModalTab] = useState<LegalDocTab | null>(null);
 
   const [otpSent, setOtpSent] = useState(false);
@@ -89,15 +217,11 @@ export function OnboardingView(props: OnboardingViewProps) {
   const [otp, setOtp] = useState('');
   const [resendLeft, setResendLeft] = useState(0);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [nicknameError, setNicknameError] = useState<string | null>(null);
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+  const [forgotPwTurnstileResetSignal, setForgotPwTurnstileResetSignal] = useState(0);
 
-  useEffect(() => {
-    if (resendLeft <= 0) return;
-    const t = setTimeout(() => setResendLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [resendLeft]);
-
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // Native OS Permissions helper state (available via optional drawer & auto-prompted on native completion)
+  const [permModalOpen, setPermModalOpen] = useState(false);
   const [osPermStates, setOsPermStates] = useState<Record<OsPermissionKey, OsPermissionState>>({
     location: 'prompt',
     push: 'prompt',
@@ -108,10 +232,43 @@ export function OnboardingView(props: OnboardingViewProps) {
     calendar: 'granted',
   });
   const [requestingPerm, setRequestingPerm] = useState<OsPermissionKey | 'all' | null>(null);
-  const autoRequestedStep4Ref = useRef(false);
 
-  useOverlayLock(step > 1, () => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : 1)), { blockSwipe: false });
-  useOverlayLock(pickerOpen, () => setPickerOpen(false));
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const t = setTimeout(() => setResendLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendLeft]);
+
+  useEffect(() => {
+    if (forgotPwResendLeft <= 0) return;
+    const t = setTimeout(() => setForgotPwResendLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [forgotPwResendLeft]);
+
+  const [isEmailExempt, setIsEmailExempt] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void isDeletionCooldownExemptEmail(props.email).then((exempt) => {
+      if (!cancelled) setIsEmailExempt(exempt);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.email]);
+
+  useOverlayLock(
+    authMode === 'signup',
+    () => {
+      if (signupStep === 2) {
+        setSignupStep(1);
+      } else {
+        setAuthMode('login');
+      }
+    },
+    { blockSwipe: false }
+  );
+  useOverlayLock(forgotPwOpen, () => setForgotPwOpen(false));
+  useOverlayLock(permModalOpen, () => setPermModalOpen(false));
   useOverlayLock(Boolean(legalModalTab), () => setLegalModalTab(null));
 
   const setAppPermValue = useCallback(
@@ -171,187 +328,17 @@ export function OnboardingView(props: OnboardingViewProps) {
   }, [syncOsStatesToApp]);
 
   useEffect(() => {
-    if (step !== 4) {
-      autoRequestedStep4Ref.current = false;
-      return;
-    }
+    if (!permModalOpen) return;
     let cancelled = false;
-    if (!autoRequestedStep4Ref.current) {
-      autoRequestedStep4Ref.current = true;
-      setRequestingPerm('all');
-      void requestAllSignupPermissions()
-        .then((states) => {
-          if (cancelled) return;
-          setOsPermStates(states);
-          syncOsStatesToApp(states);
-        })
-        .finally(() => {
-          if (!cancelled) setRequestingPerm(null);
-        });
-    } else {
-      void checkRealOsPermissions().then((states) => {
-        if (cancelled) return;
-        setOsPermStates(states);
-        syncOsStatesToApp(states);
-      });
-    }
-
-    const unsubResume = subscribeForegroundResume(() => {
-      void checkRealOsPermissions().then((states) => {
-        if (cancelled) return;
-        setOsPermStates(states);
-        syncOsStatesToApp(states);
-      });
+    void checkRealOsPermissions().then((states) => {
+      if (cancelled) return;
+      setOsPermStates(states);
+      syncOsStatesToApp(states);
     });
-
     return () => {
       cancelled = true;
-      unsubResume();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
-
-  const selectedUniversity = getSupportedUniversity(props.uni);
-  const universityDomain = selectedUniversity?.domain ?? '';
-  const visibleUnis = getOnboardingUniversities(uniQuery);
-  const curDoodle = DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0];
-  const gradeOptions = getGradeLabelsForUni(props.uni);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      if (typeof ev.target?.result === 'string') props.onUploadPhoto(ev.target.result);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleNextFromStep1 = () => {
-    if (!selectedUniversity) {
-      props.onToast('対応大学を選択してください');
-      return;
-    }
-    if (!legalAgreed) {
-      props.onToast('利用規約・プライバシー・著作権ポリシーに同意してください');
-      return;
-    }
-    setStep(2);
-  };
-
-  const verifyCodeFast = async (codeToVerify: string) => {
-    const digits = codeToVerify.replace(/\D/g, '').slice(0, OTP_LENGTH);
-    if (digits.length !== OTP_LENGTH) {
-      setOtpError(`${OTP_LENGTH}桁の認証コードを入力してください。`);
-      return;
-    }
-    if (otpVerifying) return;
-    setOtpVerifying(true);
-    setOtpError(null);
-    const verifyRes = await verifyUniversityEmailOtp(props.email.trim(), digits);
-    setOtpVerifying(false);
-    if (!verifyRes.ok) {
-      setOtpVerified(false);
-      setOtpError(verifyRes.error ?? '認証コードが違います。もう一度ご確認ください。');
-      return;
-    }
-    setOtpVerified(true);
-    props.onToast('認証コードが確認されました。「次へ」を押して進んでください');
-  };
-
-  const tryClipboardAutoPaste = async () => {
-    const res = await readClipboardOtp();
-    if (res.ok && res.code) {
-      const digits = res.code.replace(/\D/g, '').slice(0, OTP_LENGTH);
-      setOtp(digits);
-      setOtpVerified(false);
-      setOtpError(null);
-      props.onToast(`認証コード「${digits}」を貼り付けました`);
-    } else if (res.ok) {
-      props.onToast(`${OTP_LENGTH}桁コードをコピーしてから貼り付けてください`);
-    } else if (res.error) {
-      props.onToast(res.error);
-    }
-  };
-
-  const handleResendOtp = async () => {
-    if (!props.email.includes('@') || otpSending || resendLeft > 0) return;
-    setOtpSending(true);
-    setOtpVerified(false);
-    setOtpError(null);
-    const res = await requestUniversityEmailOtp(props.email.trim(), props.uni, turnstileToken);
-    setOtpSending(false);
-    if (!res.ok) {
-      setOtpError(res.error ?? '認証メールの送信に失敗しました。');
-      return;
-    }
-    setOtpSent(true);
-    setResendLeft(OTP_RESEND_COOLDOWN_SEC);
-    setOtp('');
-    setOtpDeliveryHint(
-      res.mode === 'master'
-        ? `マスターメール (${MASTER_UNIVERSITY_EMAIL}) 全大学対応モード · ${OTP_LENGTH}桁コードで認証できます`
-        : res.mode === 'demo'
-          ? '確認コードを送信しました'
-          : `${props.email.trim()} 宛に${OTP_LENGTH}桁コードを送信しました`
-    );
-    props.onToast('認証コードを再送信しました');
-  };
-
-  const handleVerifyStep2 = async () => {
-    if (!props.email.includes('@')) {
-      setOtpError('大学メールアドレスを入力してください。');
-      return;
-    }
-    if (otpVerified) {
-      setStep(3);
-      return;
-    }
-    if (!otpSent) {
-      if (otpSending) return;
-      // Optimistic UI: immediately reveal the 6-digit code entry view without waiting for network
-      setOtpSent(true);
-      setOtpVerified(false);
-      setResendLeft(OTP_RESEND_COOLDOWN_SEC);
-      setOtpError(null);
-      setCooldownDaysLeft(null);
-      setOtpSending(true);
-      setOtpDeliveryHint(`${props.email.trim()} 宛に${OTP_LENGTH}桁コードを送信しました`);
-
-      const cd = await checkAccountDeletionCooldown(props.email.trim());
-      if (cd.blocked) {
-        setOtpSending(false);
-        setCooldownDaysLeft(cd.daysLeft ?? 30);
-        setOtpError(`退会後30日間は新規再登録できません（残り${cd.daysLeft ?? 30}日）。既存アカウントを復旧する場合は下のボタンを押してください。`);
-        return;
-      }
-      const res = await requestUniversityEmailOtp(props.email.trim(), props.uni, turnstileToken);
-      setOtpSending(false);
-      if (!res.ok) {
-        setOtpError(res.error ?? '認証メールの送信に失敗しました。');
-        return;
-      }
-      setOtpDeliveryHint(
-        res.mode === 'master'
-          ? `マスターメール (${MASTER_UNIVERSITY_EMAIL}) 全大学対応モード · ${OTP_LENGTH}桁コードで認証できます`
-          : res.mode === 'demo'
-            ? '確認コードを送信しました'
-            : `${props.email.trim()} 宛に${OTP_LENGTH}桁コードを送信しました`
-      );
-      return;
-    }
-    await verifyCodeFast(otp);
-  };
-
-  const handleAutofillDemo = () => {
-    props.onChangeEmail(`qa.student${universityDomain}`);
-    setOtpSent(true);
-    setOtp('202704');
-    setOtpVerified(true);
-    setOtpError(null);
-    setOtpDeliveryHint('QAモック検証モードで認証をスキップしました。「次へ」で進めます');
-    props.onToast('QA検証モード: メール認証をスキップしました');
-  };
+  }, [permModalOpen, syncOsStatesToApp]);
 
   const getPermGranted = (k: OsPermissionKey): boolean => {
     if (k === 'location') return props.permLocation;
@@ -372,13 +359,10 @@ export function OnboardingView(props: OnboardingViewProps) {
       setAppPermValue('calendar', !appEnabled);
       return;
     }
-
-    // If OS already granted permission, toggling simply switches app preference cleanly without re-prompting OS
     if (osState === 'granted') {
       setAppPermValue(k, !appEnabled);
       return;
     }
-
     if (osState === 'denied') {
       const opened = await openNativeAppSettings();
       if (opened) {
@@ -387,7 +371,6 @@ export function OnboardingView(props: OnboardingViewProps) {
       }
     }
 
-    // Otherwise invoke the real OS/browser dialog directly in 1 tap (no double popup!)
     setRequestingPerm(k);
     const res = await requestRealOsPermission(k).finally(() => setRequestingPerm(null));
     setOsPermStates((prev) => ({ ...prev, [k]: res.state }));
@@ -399,691 +382,1240 @@ export function OnboardingView(props: OnboardingViewProps) {
     }
   };
 
+  const selectedUniversity = getSupportedUniversity(props.uni);
+  const universityDomain = selectedUniversity?.domain ?? '';
+  const visibleUnis = getOnboardingUniversities(uniQuery);
+  const isSearchingUni = Boolean(uniQuery.trim());
+  const parsedAdmissionYear = Number(admissionYear) || 2026;
+
+  // Login submit
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loginLoading) return;
+    if (isTurnstileConfigured() && !turnstileToken) {
+      setLoginError('セキュリティ確認（CAPTCHA）の完了をお待ちください。');
+      return;
+    }
+    setLoginError(null);
+    setLoginLoading(true);
+    const cleanEmail = loginEmail.trim().toLowerCase();
+    const res = await signInWithUniversityPassword(cleanEmail, loginPassword, turnstileToken);
+    setLoginLoading(false);
+    if (!res.ok) {
+      // Turnstile tokens are single-use; auto-reset immediately so retry has a fresh token
+      if (isTurnstileConfigured()) {
+        setTurnstileToken(null);
+        setTurnstileResetSignal((n) => n + 1);
+      }
+      setLoginError(res.error ?? 'ログインに失敗しました。');
+      return;
+    }
+    props.onChangeEmail(cleanEmail);
+    if (isSessionAdmin(res.session?.user) && props.onAdminLoginSuccess) {
+      props.onToast('管理者としてログインしました。管理コンソールへ移動します');
+      props.onAdminLoginSuccess();
+      return;
+    }
+    props.onToast('ログインしました');
+    if (props.onLoginSuccess) {
+      props.onLoginSuccess();
+    } else {
+      props.onComplete();
+    }
+  };
+
+  // Password reset submit (Step 1: Send 6-digit code, Step 2: Verify code & apply new password)
+  const triggerSendPasswordResetCode = async () => {
+    if (forgotPwSending || forgotPwResendLeft > 0) return;
+    if (!forgotPwSent && isTurnstileConfigured() && !forgotPwTurnstileToken) {
+      setForgotPwError('セキュリティ確認（CAPTCHA）の完了をお待ちください。');
+      return;
+    }
+    setForgotPwError(null);
+    setForgotPwSending(true);
+    const res = await requestUniversityPasswordReset(forgotPwEmail, forgotPwTurnstileToken);
+    setForgotPwSending(false);
+    if (!res.ok) {
+      if (isTurnstileConfigured()) {
+        setForgotPwTurnstileToken(null);
+        setForgotPwTurnstileResetSignal((n) => n + 1);
+      }
+      setForgotPwError(res.error ?? '再設定メールの送信に失敗しました。');
+      return;
+    }
+    setForgotPwDeliveryMode(res.mode ?? 'edge-resend');
+    setForgotPwSent(true);
+    setForgotPwResendLeft(OTP_RESEND_COOLDOWN_SEC);
+    props.onToast('パスワード再設定用の6桁コードを送信しました');
+  };
+
+  const handleSendPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (forgotPwSent) {
+      await handleConfirmPasswordReset();
+      return;
+    }
+    await triggerSendPasswordResetCode();
+  };
+
+  const handleConfirmPasswordReset = async () => {
+    if (forgotPwConfirming) return;
+    const cleanEmail = forgotPwEmail.trim().toLowerCase();
+    const digits = forgotPwCode.replace(/\D/g, '').slice(0, OTP_LENGTH);
+    if (digits.length !== OTP_LENGTH) {
+      setForgotPwError(`${OTP_LENGTH}桁の確認コードを入力してください。`);
+      return;
+    }
+    if (forgotPwNewPassword.length < MIN_PASSWORD_LENGTH) {
+      setForgotPwError(`新しいパスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。`);
+      return;
+    }
+    if (forgotPwNewPassword !== forgotPwConfirmPassword) {
+      setForgotPwError('確認用の新しいパスワードが一致しません。');
+      return;
+    }
+
+    setForgotPwError(null);
+    setForgotPwConfirming(true);
+    const resetRes = await confirmUniversityPasswordReset({
+      email: cleanEmail,
+      code: digits,
+      newPassword: forgotPwNewPassword,
+      mode: forgotPwDeliveryMode,
+    });
+    if (!resetRes.ok) {
+      setForgotPwConfirming(false);
+      setForgotPwError(resetRes.error ?? 'パスワードの変更に失敗しました。');
+      return;
+    }
+
+    const loginRes = await signInWithUniversityPassword(cleanEmail, forgotPwNewPassword);
+    setForgotPwConfirming(false);
+    setForgotPwOpen(false);
+    setLoginEmail(cleanEmail);
+    setLoginPassword('');
+    props.onChangeEmail(cleanEmail);
+
+    if (loginRes.ok) {
+      props.onToast('パスワードを変更してログインしました');
+      if (isSessionAdmin(loginRes.session?.user) && props.onAdminLoginSuccess) {
+        props.onAdminLoginSuccess();
+        return;
+      }
+      if (props.onLoginSuccess) {
+        props.onLoginSuccess();
+      } else {
+        props.onComplete();
+      }
+      return;
+    }
+
+    props.onToast('パスワードを変更しました。新しいパスワードでログインしてください');
+  };
+
+  // Signup Step 1 -> Step 2
+  const handleProceedToStep2 = () => {
+    if (!admissionYear || !uniSelected || !selectedUniversity) return;
+    const derivedGrade = deriveGradeFromAdmissionYear(parsedAdmissionYear, selectedUniversity.name);
+    props.onChangeYear(derivedGrade);
+    setSignupStep(2);
+  };
+
+  // Signup Step 2 OTP send
+  const handleSendSignupOtp = async () => {
+    const cleanEmail = props.email.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) {
+      setOtpError('大学メールアドレスを入力してください。');
+      return;
+    }
+    const isExempt = await isDeletionCooldownExemptEmail(cleanEmail);
+    if (!isExempt && !isValidAcademicEmail(cleanEmail, props.uni)) {
+      setOtpError(`末尾 ${universityDomain} の学生メールを入力してください。`);
+      return;
+    }
+    if (otpSending || resendLeft > 0) return;
+    if (isTurnstileConfigured() && !turnstileToken) {
+      setOtpError('セキュリティ確認（CAPTCHA）の完了をお待ちください。');
+      return;
+    }
+    setOtpSending(true);
+    setOtpError(null);
+    setCooldownDaysLeft(null);
+    setOtpVerified(false);
+
+    const cd = await checkAccountDeletionCooldown(cleanEmail);
+    if (cd.blocked) {
+      setOtpSending(false);
+      setCooldownDaysLeft(cd.daysLeft ?? 30);
+      setOtpError(
+        `退会後30日間は同じメールアドレスでの新規再登録はできません（残り${cd.daysLeft ?? 30}日）。`
+      );
+      return;
+    }
+
+    const res = await requestUniversityEmailOtp(cleanEmail, props.uni, turnstileToken);
+    setOtpSending(false);
+    // Turnstile tokens are single-use; immediately load a fresh token for resend or final signup
+    if (isTurnstileConfigured()) {
+      setTurnstileToken(null);
+      setTurnstileResetSignal((n) => n + 1);
+    }
+    if (!res.ok) {
+      setOtpError(res.error ?? '認証メールの送信に失敗しました。');
+      return;
+    }
+    setOtpSent(true);
+    setResendLeft(OTP_RESEND_COOLDOWN_SEC);
+    setOtp('');
+    setOtpDeliveryHint(
+      res.mode === 'demo'
+        ? '確認コードを送信しました'
+        : `${cleanEmail} 宛に${OTP_LENGTH}桁コードを送信しました`
+    );
+    props.onToast('認証コードを送信しました');
+  };
+
+  // Signup Step 2 OTP verify
+  const handleVerifySignupOtp = async () => {
+    const digits = otp.replace(/\D/g, '').slice(0, OTP_LENGTH);
+    if (digits.length !== OTP_LENGTH) {
+      setOtpError(`${OTP_LENGTH}桁の認証コードを入力してください。`);
+      return;
+    }
+    if (otpVerifying) return;
+    setOtpVerifying(true);
+    setOtpError(null);
+    const verifyRes = await verifyUniversityEmailOtp(props.email.trim(), digits);
+    setOtpVerifying(false);
+    if (!verifyRes.ok) {
+      setOtpVerified(false);
+      setOtpError(verifyRes.error ?? '認証コードが違います。もう一度ご確認ください。');
+      return;
+    }
+    setOtpVerified(true);
+    props.onToast('認証コードが確認されました');
+  };
+
+  const tryClipboardAutoPaste = async (target: 'signup' | 'reset' = 'signup') => {
+    const res = await readClipboardOtp();
+    if (res.ok && res.code) {
+      const digits = res.code.replace(/\D/g, '').slice(0, OTP_LENGTH);
+      if (target === 'reset') {
+        setForgotPwCode(digits);
+        setForgotPwError(null);
+      } else {
+        setOtp(digits);
+        setOtpVerified(false);
+        setOtpError(null);
+      }
+      props.onToast(`確認コード「${digits}」を貼り付けました`);
+    } else if (res.ok) {
+      props.onToast(`${OTP_LENGTH}桁コードをコピーしてから貼り付けてください`);
+    } else if (res.error) {
+      props.onToast(res.error);
+    }
+  };
+
+  // Signup completion
+  const canCompleteSignup =
+    otpVerified &&
+    signupPassword.length >= MIN_PASSWORD_LENGTH &&
+    consentChecked &&
+    !completingSignup;
+
+  const handleCompleteSignup = async () => {
+    if (!canCompleteSignup) return;
+    setSignupError(null);
+    setCompletingSignup(true);
+    const pwRes = await setUniversityAccountPassword(signupPassword, props.email, turnstileToken);
+    setCompletingSignup(false);
+    if (!pwRes.ok) {
+      if (isTurnstileConfigured()) {
+        setTurnstileToken(null);
+        setTurnstileResetSignal((n) => n + 1);
+      }
+      setSignupError(pwRes.error ?? 'パスワードの設定に失敗しました。');
+      return;
+    }
+    if (!props.year && selectedUniversity) {
+      props.onChangeYear(deriveGradeFromAdmissionYear(parsedAdmissionYear, selectedUniversity.name));
+    }
+    if (!props.nickname.trim()) {
+      props.onChangeNickname('コマナビ生');
+    }
+    if (Capacitor.isNativePlatform()) {
+      void runBatchPermissionRequest().catch(() => {
+        // Non-blocking native permission prompt fallback
+      });
+    }
+    props.onComplete();
+  };
+
   return (
-    <div className="h-full flex flex-col justify-between px-4 py-3.5 bg-surface-card anim-fade">
-      {/* Top Bar & Progress */}
-      <div className="shrink-0">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="font-brand-serif text-lg font-bold tracking-tight text-ink-primary">コマナビ</span>
-            <span className="font-num text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-soft text-brand-ink komanavi-step-label">
-              {step} / 4
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {step > 1 && (
-              <button
-                type="button"
-                onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : 1))}
-                className="px-2.5 py-1 rounded-full bg-surface-subtle border border-line-subtle text-xs font-semibold text-ink-primary inline-flex items-center gap-0.5 smooth-tap"
-              >
-                <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
-                <span>戻る</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-2.5 flex items-center gap-1.5">
-          {[1, 2, 3, 4].map((s) => (
-            <div
-              key={s}
-              className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
-                s <= step ? 'bg-brand komanavi-step-active' : 'bg-line-subtle komanavi-step-idle'
-              }`}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* STEP 1: University selection */}
-      {step === 1 && (
-        <div className="flex-1 min-h-0 flex flex-col justify-between py-3 anim-fade">
-          <div className="shrink-0 space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <h1 className="text-lg font-bold tracking-tight text-ink-primary">大学を選択</h1>
-              <span className="font-num text-xs font-medium text-ink-secondary">主要 {ONBOARDING_FEATURED_UNIVERSITIES.length}校</span>
+    <div className="h-full min-h-0 flex flex-col justify-between overflow-hidden px-4 pt-[clamp(0.75rem,2dvh,1.25rem)] pb-[max(clamp(0.75rem,2dvh,1.25rem),env(safe-area-inset-bottom,0px))] bg-[var(--kn-surface)] text-[var(--kn-text-primary)] anim-fade">
+      {/* ======================== LOGIN VIEW (DEFAULT) ======================== */}
+      {authMode === 'login' && (
+        <form onSubmit={(e) => void handleLoginSubmit(e)} className="h-full min-h-0 flex flex-col justify-between">
+          <div className="shrink-0 pt-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Image
+                  src="/assets/brand/komanavi-logo.jpg"
+                  alt="コマナビ公式ロゴ"
+                  width={32}
+                  height={32}
+                  unoptimized
+                  className="w-8 h-8 rounded-[10px] object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] shrink-0"
+                />
+                <span className="font-brand-serif text-[22px] font-bold tracking-tight text-[var(--kn-text-primary)]">
+                  コマナビ
+                </span>
+              </div>
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
+                在学生コミュニティ
+              </span>
             </div>
-            <div className="relative">
-              <AppIcon name="search" className="w-4 h-4 text-ink-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={uniQuery}
-                onChange={(e) => setUniQuery(e.target.value)}
-                placeholder="大学名・エリアで絞り込み（例: 早稲田 / 関西）"
-                className="w-full bg-surface-subtle border border-line-subtle rounded-2xl pl-9 pr-9 py-2.5 text-sm text-ink-primary placeholder:text-ink-secondary/75 focus:outline-none focus:bg-surface-card focus:border-brand transition-colors"
-              />
-              {uniQuery && (
-                <button
-                  type="button"
-                  aria-label="検索をクリア"
-                  onClick={() => setUniQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-ink-primary"
-                >
-                  <AppIcon name="close" className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {visibleUnis.length === 0 ? (
-            <p className="my-2 flex-1 px-4 py-6 text-center text-xs text-ink-secondary">
-              該当する大学が見つかりませんでした
-            </p>
-          ) : (
-            <div className="my-2.5 grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto no-scrollbar">
-              {visibleUnis.map((uMeta) => {
-                const u = uMeta.name;
-                const isSel = selectedUniversity?.id === uMeta.id;
-                return (
-                  <button
-                    key={uMeta.id}
-                    type="button"
-                    onClick={() => {
-                      props.onChangeUni(u);
-                      if (!isMasterUniversityEmail(props.email)) {
-                        props.onChangeEmail('');
-                      }
-                      setOtpSent(false);
-                      setOtpDeliveryHint(null);
-                      setOtpError(null);
-                    }}
-                    title={u}
-                    className={`px-2 py-2 rounded-2xl text-left flex items-center gap-2 min-h-[44px] transition-colors smooth-tap ${
-                      isSel
-                        ? 'border-[1.5px] border-brand bg-brand-soft font-bold text-ink-primary shadow-sm komanavi-uni-selected'
-                        : 'border border-line-subtle bg-surface-subtle/60 font-semibold text-ink-primary hover:bg-surface-card'
-                    }`}
-                  >
-                    <UniversityLogo uni={u} sizeClass="w-6 h-6 sm:w-7 sm:h-7 rounded-lg" />
-                    <span className="text-[11px] sm:text-xs leading-tight truncate">{uMeta.shortName}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="shrink-0 px-3 py-2.5 rounded-2xl bg-surface-subtle border border-line-subtle flex items-center justify-between gap-2">
-            <label className="flex items-center gap-2 min-w-0 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={legalAgreed}
-                onChange={(e) => setLegalAgreed(e.target.checked)}
-                className="w-4 h-4 accent-[#111111] shrink-0 rounded"
-              />
-              <span className="text-xs text-ink-primary truncate">利用規約・プライバシーに同意</span>
-            </label>
-            <button
-              type="button"
-              onClick={() => setLegalModalTab('terms')}
-              className="text-[10px] font-bold text-[#111111] underline underline-offset-2 shrink-0"
-            >
-              規約確認 ›
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 2: University Email Verification (Real OTP Dispatch + autoComplete one-time-code + Clipboard Auto-Paste) */}
-      {step === 2 && (
-        <div className="flex-1 pt-5 anim-fade space-y-5 overflow-y-auto no-scrollbar">
-          <div>
-            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[#111111]">大学メール認証</h1>
-            <p className="text-[12.5px] text-[#71717A] mt-0.5">
-              在籍大学を確認し、学生メールで本人認証します
+            <h1 className="text-[21px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] mt-5">
+              ログイン
+            </h1>
+            <p className="text-[12.5px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
+              登録済みの大学メールアドレスとパスワードでログインしてください
             </p>
           </div>
 
-          <div className="p-3.5 rounded-[20px] bg-[#FAF9F6] flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-3 min-w-0">
-              <UniversityLogo uni={props.uni} sizeClass="w-10 h-10" />
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-bold text-[#111111] truncate">{props.uni}</div>
-                <div className="font-num text-[11px] text-[#71717A] truncate">{universityDomain}</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="px-3 py-1.5 rounded-full bg-[#FFFFFF] shadow-xs text-[11px] font-semibold text-[#111111] shrink-0 smooth-tap"
-            >
-              変更
-            </button>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-[11.5px] font-semibold text-[#71717A]">
-              大学メールアドレス · {universityDomain}
-            </label>
-            <input
-              type="email"
-              value={props.email}
-              onBlur={() => {
-                const norm = props.email.trim().toLowerCase();
-                if (norm !== props.email) props.onChangeEmail(norm);
-              }}
-              onChange={(e) => {
-                props.onChangeEmail(e.target.value);
-                if (otpSent || otpVerified || otpError || otpDeliveryHint) {
-                  setOtpSent(false);
-                  setOtpVerified(false);
-                  setOtp('');
-                  setResendLeft(0);
-                  setOtpDeliveryHint(null);
-                  setOtpError(null);
-                }
-              }}
-              placeholder={`example${universityDomain}`}
-              className="w-full bg-[#F4F4F5] rounded-[16px] px-4 py-3 text-[13.5px] font-num text-[#111111] placeholder:text-[#71717A]/60 focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] transition"
-            />
-            {props.email.includes('@') &&
-              !isValidAcademicEmail(props.email, props.uni) && (
-                <div className="mt-1.5 text-[11px] font-medium text-[#92400E] bg-[#FEF9C3]/75 rounded-[12px] px-3 py-2">
-                  大学の学生メールアドレス（末尾 <span className="font-num font-bold">{universityDomain}</span>）をご入力ください。
-                </div>
-              )}
-            {isMasterUniversityEmail(props.email) && (
-              <div className="mt-2 p-3 rounded-[16px] bg-[#FAF9F6] flex items-center justify-between gap-2 anim-fade">
-                <span className="text-[11px] font-bold text-[#111111]">
-                  マスターメール認識（対応大学共通）
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOtpError(null);
-                    setOtpSent(true);
-                    setOtp('202704');
-                    setOtpVerified(true);
-                    props.onToast('マスターメール認証が完了しました。「次へ」で進めます');
-                  }}
-                  className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
-                >
-                  マスターキーで認証 ›
-                </button>
-              </div>
-            )}
-            {IS_DEMO_SEED_ENABLED && !otpVerified && (
-              <div className="mt-2 p-3 rounded-[16px] bg-[#ECFDF5] flex items-center justify-between gap-2 anim-fade">
-                <span className="text-[11px] font-bold text-[#065F46]">
-                  QA検証ビルド · メール認証をスキップ可
-                </span>
-                <button
-                  type="button"
-                  onClick={handleAutofillDemo}
-                  className="px-3 py-1.5 rounded-full bg-[#059669] text-[#FFFFFF] text-[10.5px] font-bold shrink-0 smooth-tap"
-                >
-                  QA即認証 ›
-                </button>
-              </div>
-            )}
-          </div>
-
-          {isTurnstileConfigured() && !otpSent && !isMasterUniversityEmail(props.email) && (
-            <TurnstileWidget
-              action="auth_otp"
-              theme="light"
-              onToken={setTurnstileToken}
-            />
-          )}
-
-          {otpDeliveryHint && (
-            <div className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] text-[11px] text-[#3F3F46]">
-              {otpDeliveryHint}
-            </div>
-          )}
-
-          {otpSent && (
-            <div className="space-y-2 anim-pop">
-              <div className="flex items-center justify-between">
-                <label className="block text-[11.5px] font-semibold text-[#111111]">認証コード · {OTP_LENGTH}桁</label>
-                <button
-                  type="button"
-                  onClick={() => void tryClipboardAutoPaste()}
-                  className="px-3 py-1 rounded-full bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[10.5px] font-semibold text-[#111111] inline-flex items-center gap-1 smooth-tap"
-                >
-                  <AppIcon name="clipboard" className="w-3 h-3" />
-                  <span>貼り付け</span>
-                </button>
-              </div>
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={OTP_LENGTH}
-                value={otp}
-                disabled={otpVerifying || otpVerified}
-                onChange={(e) => {
-                  const digits = e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH);
-                  setOtp(digits);
-                  setOtpVerified(false);
-                  if (otpError) setOtpError(null);
-                }}
-                placeholder={`${OTP_LENGTH}桁コードを入力`}
-                className={`w-full bg-[#F4F4F5] rounded-[16px] px-4 py-3 text-[16px] font-num font-bold tracking-[0.2em] focus:outline-none focus:bg-[#FFFFFF] transition ${
-                  otpError
-                    ? 'ring-[1.5px] ring-[#EF4444]'
-                    : otpVerified
-                      ? 'ring-[1.5px] ring-[#10B981] bg-[#ECFDF5]/40'
-                      : 'focus:ring-[1.5px] focus:ring-[#111111]'
-                }`}
-              />
-              <div className="flex items-center justify-between gap-2">
-                {otpVerifying ? (
-                  <span className="text-[11px] font-semibold text-[#10B981]">認証コードを確認中...</span>
-                ) : otpVerified ? (
-                  <span className="text-[11px] font-bold text-[#059669]">✓ 認証完了（「次へ」を押してください）</span>
-                ) : (
-                  <span className="text-[11px] text-[#71717A]">コード入力後に下の「認証」を押してください</span>
-                )}
-                {!otpVerified && (
-                  <button
-                    type="button"
-                    disabled={otpSending || resendLeft > 0}
-                    onClick={() => void handleResendOtp()}
-                    className="text-[11px] font-semibold text-[#71717A] hover:text-[#111111] underline underline-offset-2 disabled:opacity-40 disabled:no-underline font-num"
-                  >
-                    {otpSending ? '送信中...' : resendLeft > 0 ? `再送信まで ${resendLeft}秒` : '再送信'}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {otpError && (
-            <div
-              role="alert"
-              className="px-3.5 py-2.5 rounded-[14px] bg-[#FEF2F2] text-[11.5px] font-bold text-[#DC2626] space-y-2 anim-pop"
-            >
-              <div>{otpError}</div>
-              {cooldownDaysLeft !== null && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await recoverDeletedAccount(props.email.trim());
-                    setCooldownDaysLeft(null);
-                    setOtpError(null);
-                    props.onToast('アカウントを復旧しました。認証コードを送信してください');
-                  }}
-                  className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
-                >
-                  アカウントを復旧して続ける
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* STEP 3: Profile Setup (Apple Profile Setup Style) */}
-      {step === 3 && (
-        <div className="flex-1 pt-4 anim-fade overflow-y-auto no-scrollbar">
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[#111111]">プロフィール設定</h1>
-          <p className="text-[12.5px] text-[#71717A] mt-0.5">
-            お名前や普段お使いのニックネームを設定してください
-          </p>
-
-          <div className="mt-4 p-5 rounded-[24px] bg-[#FAF9F6] flex flex-col items-center">
-            <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-[84px] h-[84px]" />
-            <div className="mt-2.5 font-num text-[11.5px] font-semibold text-[#71717A]">
-              {props.customPhotoUrl ? 'アップロード写真 · 案内はNo.01雲が担当' : `No.${curDoodle.no} ${curDoodle.name}`}
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-              <button
-                type="button"
-                onClick={props.onRollRandomDoodle}
-                className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF] shadow-xs text-[#111111] text-[11.5px] font-semibold smooth-tap"
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-5 space-y-4">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="login-email-input"
+                className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
               >
-                ランダム
-              </button>
-              <button
-                type="button"
-                onClick={() => setPickerOpen(!pickerOpen)}
-                className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold smooth-tap transition ${
-                  pickerOpen ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] shadow-xs text-[#111111]'
-                }`}
-              >
-                アバター一覧 {pickerOpen ? '∧' : '∨'}
-              </button>
-              <label className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF] shadow-xs text-[#111111] text-[11.5px] font-semibold cursor-pointer smooth-tap">
-                写真を選択
-                <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+                大学メールアドレス
               </label>
-            </div>
-
-            {pickerOpen && (
-              <div className="mt-3.5 pt-3.5 border-t border-black/[0.06] w-full max-h-[180px] overflow-y-auto no-scrollbar pr-0.5 anim-pop">
-                <div className="grid grid-cols-5 gap-1.5">
-                  {DOODLE_LIST.map((d, idx) => {
-                    const isSel = !props.customPhotoUrl && props.doodleIdx === idx;
-                    return (
-                      <button
-                        key={d.no}
-                        type="button"
-                        onClick={() => props.onSelectDoodle(idx)}
-                        className={`p-1.5 rounded-[14px] flex flex-col items-center smooth-tap transition ${
-                          isSel ? 'bg-[#FFFFFF] ring-[1.5px] ring-[#111111] shadow-xs' : 'bg-[#FFFFFF]/70 hover:bg-[#FFFFFF]'
-                        }`}
-                      >
-                        <UserAvatar doodleIdx={idx} sizeClass="w-9 h-9" />
-                        <span className={`font-num text-[8px] mt-0.5 ${isSel ? 'font-bold text-[#111111]' : 'text-[#71717A]'}`}>
-                          No.{d.no}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 space-y-3.5">
-            <div>
-              <label className="block text-[11.5px] font-semibold text-[#71717A] mb-1">ニックネーム</label>
               <input
-                type="text"
-                maxLength={12}
-                value={props.nickname}
+                id="login-email-input"
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={loginEmail}
                 onChange={(e) => {
-                  props.onChangeNickname(e.target.value);
-                  if (nicknameError) setNicknameError(null);
+                  setLoginEmail(e.target.value);
+                  props.onChangeEmail(e.target.value);
+                  if (loginError) setLoginError(null);
                 }}
-                placeholder="お名前または普段のニックネームを入力"
-                className={`w-full bg-[#F4F4F5] rounded-[16px] px-4 py-3 text-[13.5px] font-semibold text-[#111111] placeholder:text-[#71717A]/70 focus:outline-none focus:bg-[#FFFFFF] transition ${
-                  nicknameError ? 'ring-[1.5px] ring-[#EF4444]' : 'focus:ring-[1.5px] focus:ring-[#111111]'
-                }`}
+                placeholder="name@ed.ritsumei.ac.jp"
+                className="kn-input w-full px-4 py-3 text-[13.5px] font-num rounded-2xl"
               />
-              {nicknameError && (
-                <p role="alert" className="text-[11px] font-bold text-[#EF4444] mt-1">
-                  {nicknameError}
-                </p>
-              )}
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11.5px] font-semibold text-[#71717A] mb-1">学部</label>
-                <select
-                  value={props.faculty}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="login-password-input"
+                className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+              >
+                パスワード
+              </label>
+              <div className="relative">
+                <input
+                  id="login-password-input"
+                  type={showLoginPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={loginPassword}
                   onChange={(e) => {
-                    props.onChangeFaculty(e.target.value);
-                    if (nicknameError) setNicknameError(null);
+                    setLoginPassword(e.target.value);
+                    if (loginError) setLoginError(null);
                   }}
-                  className={`w-full bg-[#F4F4F5] rounded-[16px] px-3.5 py-3 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] transition ${
-                    !props.faculty && nicknameError ? 'ring-[1.5px] ring-[#EF4444]' : 'focus:ring-[1.5px] focus:ring-[#111111]'
-                  } ${!props.faculty ? 'text-[#71717A]' : 'text-[#111111]'}`}
-                >
-                  <option value="" disabled hidden>
-                    選択してください
-                  </option>
-                  {getFacultiesForUniversity(props.uni).map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11.5px] font-semibold text-[#71717A] mb-1">
-                  {selectedUniversity?.region === '関西' ? '回生' : '学年'}
-                </label>
-                <select
-                  value={props.year}
-                  onChange={(e) => {
-                    props.onChangeYear(e.target.value);
-                    if (nicknameError) setNicknameError(null);
-                  }}
-                  className={`w-full bg-[#F4F4F5] rounded-[16px] px-3.5 py-3 text-[13px] font-semibold focus:outline-none focus:bg-[#FFFFFF] transition ${
-                    !props.year && nicknameError ? 'ring-[1.5px] ring-[#EF4444]' : 'focus:ring-[1.5px] focus:ring-[#111111]'
-                  } ${!props.year ? 'text-[#71717A]' : 'text-[#111111]'}`}
-                >
-                  <option value="" disabled hidden>
-                    選択してください
-                  </option>
-                  {gradeOptions.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {props.onChangeAccountRoleMode && (
-              <div className="space-y-1.5 pt-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-semibold text-[#71717A]">利用区分</span>
-                  <span className="text-[10.5px] text-[#A1A1AA]">後から変更するには再認証が必要です</span>
-                </div>
-                <div className="grid grid-cols-2 gap-1 p-1 rounded-[16px] bg-[#F4F4F5]">
-                  {[
-                    { id: 'student' as const, label: '在学生' },
-                    { id: 'obog' as const, label: 'OB・OG（卒業生）' },
-                  ].map((r) => {
-                    const active = (props.accountRoleMode ?? 'student') === r.id;
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => props.onChangeAccountRoleMode?.(r.id)}
-                        className={`py-2.5 px-3 rounded-[12px] text-[12px] font-bold transition ${
-                          active
-                            ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                            : 'text-[#71717A] hover:text-[#111111]'
-                        }`}
-                      >
-                        {r.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* STEP 4: Direct Native/OS Permission Setup (Apple Settings Grouped Inset List) */}
-      {step === 4 && (
-        <div className="flex-1 pt-4 anim-fade overflow-y-auto no-scrollbar">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[#111111]">アプリ権限設定</h1>
-              <p className="text-[12.5px] text-[#71717A] mt-0.5 leading-snug">
-                {requestingPerm === 'all'
-                  ? '端末権限を確認しています...'
-                  : '休講通知や写真保存に使う権限を許可してください'}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={Boolean(requestingPerm)}
-              onClick={() => void runBatchPermissionRequest()}
-              className="px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
-            >
-              {requestingPerm === 'all' ? '確認中...' : 'まとめて許可'}
-            </button>
-          </div>
-
-          <div className="mt-4 rounded-[22px] bg-[#FAF9F6] divide-y divide-black/[0.06] overflow-hidden">
-            {[
-              {
-                key: 'push' as const,
-                icon: 'bell' as const,
-                title: '通知',
-                desc: '休講・DM・1限開始前通知',
-                granted: props.permPush && osPermStates.push === 'granted',
-                osState: osPermStates.push,
-              },
-              {
-                key: 'storage' as const,
-                icon: 'image' as const,
-                title: 'ストレージ・写真',
-                desc: '時間割画像・ノート・プロフィール写真の読込と保存',
-                granted: Boolean(props.permStorage ?? osPermStates.storage === 'granted') && osPermStates.storage === 'granted',
-                osState: osPermStates.storage,
-              },
-              {
-                key: 'location' as const,
-                icon: 'pin' as const,
-                title: '位置情報',
-                desc: '利用中のみ学内エリア・現在地を判定',
-                granted: props.permLocation && osPermStates.location === 'granted',
-                osState: osPermStates.location,
-              },
-              {
-                key: 'camera' as const,
-                icon: 'camera' as const,
-                title: 'カメラ',
-                desc: 'QR友だち読取・時間割の撮影',
-                granted: props.permCamera && osPermStates.camera === 'granted',
-                osState: osPermStates.camera,
-              },
-              {
-                key: 'microphone' as const,
-                icon: 'mic' as const,
-                title: 'マイク',
-                desc: 'コマ友のボイス自己紹介録音',
-                granted: Boolean(props.permMicrophone ?? osPermStates.microphone === 'granted') && osPermStates.microphone === 'granted',
-                osState: osPermStates.microphone,
-              },
-              {
-                key: 'calendar' as const,
-                icon: 'calendar' as const,
-                title: 'カレンダー連携',
-                desc: '時間割をカレンダーに出力',
-                granted: props.permCalendar,
-                osState: 'granted' as OsPermissionState,
-              },
-            ].map((item) => {
-              const isBusy = requestingPerm === item.key || requestingPerm === 'all';
-              const isDenied = item.osState === 'denied';
-              return (
+                  placeholder="8文字以上のパスワード"
+                  className="kn-input w-full pl-4 pr-11 py-3 text-[13.5px] rounded-2xl"
+                />
                 <button
-                  key={item.key}
                   type="button"
-                  role="switch"
-                  aria-checked={item.granted}
-                  disabled={isBusy}
-                  onClick={() => void handleDirectPermissionToggle(item.key)}
-                  className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F4F4F5]/70 disabled:opacity-60 transition smooth-tap"
+                  aria-label={showLoginPassword ? 'パスワードを隠す' : 'パスワードを表示'}
+                  onClick={() => setShowLoginPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-[10px] bg-[#FFFFFF] shadow-xs flex items-center justify-center shrink-0 text-[#111111]">
-                      <AppIcon name={item.icon} className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[13.5px] font-bold text-[#111111] truncate">{item.title}</div>
-                      <div className="text-[11px] text-[#71717A] mt-0.5 truncate">{item.desc}</div>
-                    </div>
-                  </div>
-                  {isDenied ? (
-                    <span className="px-2.5 py-1 rounded-full bg-[#FEF2F2] text-[#DC2626] text-[10.5px] font-bold shrink-0">
-                      設定で許可
-                    </span>
-                  ) : (
-                    <span
-                      className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${
-                        item.granted ? 'bg-[#10B981]' : 'bg-[#E4E4E7]'
-                      }`}
-                    >
-                      <span
-                        className={`w-[22px] h-[22px] rounded-full bg-[#FFFFFF] shadow-[0_1px_3px_rgba(0,0,0,0.18)] transition-transform ${
-                          item.granted ? 'translate-x-[18px]' : 'translate-x-0'
-                        }`}
-                      />
-                    </span>
-                  )}
+                  <PasswordEyeIcon visible={showLoginPassword} />
                 </button>
-              );
-            })}
-          </div>
+              </div>
+            </div>
 
-          <div className="mt-3 flex items-center justify-between gap-2">
-            {(['push', 'storage', 'location', 'camera', 'microphone'] as const).some((k) => osPermStates[k] === 'denied') ? (
+            <div className="flex items-center justify-between gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={() => {
-                  void openNativeAppSettings().then((opened) => {
-                    if (!opened) props.onToast('端末またはブラウザの設定から権限を許可してください');
-                  });
+                  setForgotPwEmail(loginEmail);
+                  setForgotPwError(null);
+                  setForgotPwSent(false);
+                  setForgotPwCode('');
+                  setForgotPwNewPassword('');
+                  setForgotPwConfirmPassword('');
+                  setShowForgotPwNewPassword(false);
+                  setForgotPwResendLeft(0);
+                  setForgotPwTurnstileToken(null);
+                  setForgotPwOpen(true);
                 }}
-                className="text-xs font-bold text-ink-primary underline underline-offset-4 inline-flex items-center gap-0.5"
+                className="text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] underline underline-offset-4 smooth-tap"
               >
-                <span>端末の設定を開く</span>
-                <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
+                パスワードをお忘れですか？
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginError(null);
+                  setTurnstileToken(null);
+                  setSignupStep(1);
+                  setAuthMode('signup');
+                }}
+                className="text-[13px] font-bold text-[var(--kn-text-primary)] hover:opacity-80 px-2 py-1 rounded-lg smooth-tap"
+              >
+                新規登録
+              </button>
+            </div>
+
+            {isTurnstileConfigured() && (
+              <TurnstileWidget
+                action="auth_login"
+                theme="light"
+                resetSignal={turnstileResetSignal}
+                onToken={setTurnstileToken}
+              />
+            )}
+
+            {loginError && (
+              <p
+                role="alert"
+                className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)] break-words [word-break:normal] leading-relaxed"
+              >
+                {loginError}
+              </p>
+            )}
+          </div>
+
+          <div className="shrink-0 space-y-3 pt-2">
+            <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--kn-text-muted)]">
+              <button
+                type="button"
+                onClick={() => setLegalModalTab('terms')}
+                className="hover:text-[var(--kn-text-primary)] underline underline-offset-4"
+              >
+                利用規約
+              </button>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => setLegalModalTab('privacy')}
+                className="hover:text-[var(--kn-text-primary)] underline underline-offset-4"
+              >
+                プライバシーポリシー
+              </button>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => setLegalModalTab('safety')}
+                className="hover:text-[var(--kn-text-primary)] underline underline-offset-4"
+              >
+                お問い合わせ
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] disabled:opacity-50 smooth-tap"
+            >
+              {loginLoading ? 'ログイン中...' : 'ログイン'}
+            </button>
+
+            {props.onRequestGuestMode && (
+              <div className="text-center pt-0.5">
+                <button
+                  type="button"
+                  onClick={props.onRequestGuestMode}
+                  className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] px-2 py-1 rounded-lg smooth-tap"
+                >
+                  会員登録せずにゲストで試す
+                </button>
+              </div>
+            )}
+          </div>
+        </form>
+      )}
+
+      {/* ======================== SIGNUP VIEW (2 STEPS) ======================== */}
+      {authMode === 'signup' && (
+        <div className="h-full min-h-0 flex flex-col justify-between">
+          {/* Header & Step Progress */}
+          <div className="shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (signupStep === 2) {
+                    setSignupStep(1);
+                  } else {
+                    setAuthMode('login');
+                  }
+                }}
+                className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] py-1 smooth-tap"
+              >
+                <span aria-hidden="true">←</span>
+                <span>{signupStep === 1 ? 'ログインへ戻る' : '戻る'}</span>
+              </button>
+              <span className="font-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]">
+                {signupStep} / 2
+              </span>
+            </div>
+
+            <div className="mt-2.5 flex items-center gap-1.5">
+              {[1, 2].map((s) => (
+                <div
+                  key={s}
+                  className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
+                    s <= signupStep ? 'bg-[#111111]' : 'bg-[var(--kn-border-subtle)]'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* STEP 1 / 2: 入学年度 & 大学選択 */}
+          {signupStep === 1 && (
+            <div className="flex-1 min-h-0 flex flex-col py-4 gap-3.5 anim-fade">
+              <div className="shrink-0">
+                <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">新規登録 1 / 2</div>
+                <h1 className="text-[19px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] mt-0.5">
+                  大学・入学年度を選択
+                </h1>
+              </div>
+
+              {/* 1. 入学年度 */}
+              <div className="shrink-0 space-y-1.5">
+                <label
+                  htmlFor="signup-admission-year"
+                  className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                >
+                  入学年度
+                </label>
+                <select
+                  id="signup-admission-year"
+                  value={admissionYear}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setAdmissionYear(nextVal);
+                    const yr = Number(nextVal);
+                    if (yr && selectedUniversity) {
+                      props.onChangeYear(deriveGradeFromAdmissionYear(yr, selectedUniversity.name));
+                    }
+                  }}
+                  className="kn-input w-full px-3.5 py-2.5 text-[13.5px] font-semibold rounded-2xl"
+                >
+                  <option value="" disabled hidden>
+                    選択してください
+                  </option>
+                  {ADMISSION_YEAR_OPTIONS.map((yr) => (
+                    <option key={yr} value={String(yr)}>
+                      {yr}年度入学
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 2. 大学検索＆選択（6px スクールドット + タイポカード） */}
+              <div className="flex-1 min-h-0 flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-2 shrink-0">
+                  <label
+                    htmlFor="signup-uni-search"
+                    className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                  >
+                    大学
+                  </label>
+                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                    {isSearchingUni ? `検索結果 ${visibleUnis.length}校` : '全55校検索可'}
+                  </span>
+                </div>
+
+                <div className="relative shrink-0">
+                  <AppIcon
+                    name="search"
+                    className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    id="signup-uni-search"
+                    type="text"
+                    value={uniQuery}
+                    onChange={(e) => setUniQuery(e.target.value)}
+                    placeholder="大学名・エリアで検索"
+                    className="kn-input w-full pl-9 pr-8 py-2.5 text-[13px] rounded-2xl"
+                  />
+                  {uniQuery && (
+                    <button
+                      type="button"
+                      aria-label="検索をクリア"
+                      onClick={() => setUniQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]"
+                    >
+                      <AppIcon name="close" className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {visibleUnis.length === 0 ? (
+                  <p className="flex-1 px-4 py-6 text-center text-xs text-[var(--kn-text-secondary)]">
+                    該当する大学が見つかりませんでした
+                  </p>
+                ) : (
+                  <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+                    {visibleUnis.map((uMeta) => {
+                      const isSel = uniSelected && selectedUniversity?.id === uMeta.id;
+                      const dotColor = getUniversitySchoolColor(uMeta.id);
+                      const campusSummary = `${uMeta.region} · ${uMeta.campusNames.slice(0, 2).join('・')}`;
+                      return (
+                        <button
+                          key={uMeta.id}
+                          type="button"
+                          onClick={() => {
+                            props.onChangeUni(uMeta.name);
+                            props.onChangeEmail('');
+                            setUniSelected(true);
+                            setOtpSent(false);
+                            setOtpVerified(false);
+                            setOtp('');
+                            setOtpDeliveryHint(null);
+                            setOtpError(null);
+                            if (admissionYear) {
+                              props.onChangeYear(
+                                deriveGradeFromAdmissionYear(Number(admissionYear), uMeta.name)
+                              );
+                            }
+                          }}
+                          className={`w-full rounded-2xl px-3.5 py-2.5 text-left flex items-center justify-between gap-2.5 border transition-colors smooth-tap ${
+                            isSel
+                              ? 'border-[#059669] bg-[#ECFDF5]'
+                              : 'border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex items-center gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: dotColor }}
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">
+                                {uMeta.name}
+                              </div>
+                              <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
+                                {campusSummary}
+                              </div>
+                            </div>
+                          </div>
+                          {isSel && (
+                            <span className="text-[11px] font-bold text-[#047857] shrink-0">
+                              選択中
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2 / 2: 大学メール認証 & パスワード設定 & 18歳以上同意 */}
+          {signupStep === 2 && (
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-4 space-y-4 anim-fade">
+              <div>
+                <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">新規登録 2 / 2</div>
+                <h1 className="text-[19px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] mt-0.5">
+                  大学メール認証・パスワード設定
+                </h1>
+                <div className="mt-2.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] max-w-full">
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
+                  />
+                  <span className="text-[11.5px] font-semibold text-[var(--kn-text-primary)] truncate">
+                    {props.uni} ・ {admissionYear}年度
+                  </span>
+                </div>
+              </div>
+
+              {/* Email + Send OTP button */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="signup-email-input"
+                  className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                >
+                  大学メールアドレス（{universityDomain}）
+                </label>
+                <div className="flex items-stretch gap-2">
+                  <input
+                    id="signup-email-input"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={props.email}
+                    onBlur={() => {
+                      const norm = props.email.trim().toLowerCase();
+                      if (norm !== props.email) props.onChangeEmail(norm);
+                    }}
+                    onChange={(e) => {
+                      props.onChangeEmail(e.target.value);
+                      if (otpSent || otpVerified || otpError || otpDeliveryHint) {
+                        setOtpSent(false);
+                        setOtpVerified(false);
+                        setOtp('');
+                        setResendLeft(0);
+                        setOtpDeliveryHint(null);
+                        setOtpError(null);
+                      }
+                    }}
+                    placeholder={`example${universityDomain}`}
+                    className="kn-input min-w-0 flex-1 px-3.5 py-2.5 text-[13px] font-num rounded-2xl"
+                  />
+                  <button
+                    type="button"
+                    disabled={otpSending || resendLeft > 0}
+                    onClick={() => void handleSendSignupOtp()}
+                    className="px-3.5 py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+                  >
+                    {otpSending
+                      ? '送信中...'
+                      : resendLeft > 0
+                        ? `再送(${resendLeft}s)`
+                        : otpSent
+                          ? '再送信'
+                          : '認証コード送信'}
+                  </button>
+                </div>
+                {props.email.includes('@') && !isEmailExempt && !isValidAcademicEmail(props.email, props.uni) && (
+                  <p className="px-1 text-[11px] font-semibold text-[#B45309] break-words [word-break:normal]">
+                    末尾 <span className="font-num font-bold">{universityDomain}</span> の学生メールを入力してください。
+                  </p>
+                )}
+              </div>
+
+              {isTurnstileConfigured() && (
+                <TurnstileWidget
+                  action="auth_otp"
+                  theme="light"
+                  resetSignal={turnstileResetSignal}
+                  onToken={setTurnstileToken}
+                />
+              )}
+
+              {otpDeliveryHint && (
+                <div className="px-3 py-2 rounded-xl bg-[var(--kn-surface-subtle)] text-[11px] text-[var(--kn-text-secondary)]">
+                  {otpDeliveryHint}
+                </div>
+              )}
+
+              {/* OTP code verification */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="signup-otp-input"
+                    className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] inline-flex items-center gap-2"
+                  >
+                    <span>認証コード（{OTP_LENGTH}桁）</span>
+                    {otpVerified && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] text-[10.5px] font-bold">
+                        認証済み
+                      </span>
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void tryClipboardAutoPaste()}
+                    className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 smooth-tap"
+                  >
+                    <AppIcon name="clipboard" className="w-3 h-3" />
+                    <span>貼り付け</span>
+                  </button>
+                </div>
+                <div className="flex items-stretch gap-2">
+                  <input
+                    id="signup-otp-input"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={OTP_LENGTH}
+                    disabled={otpVerified}
+                    value={otp}
+                    onChange={(e) => {
+                      const nextCode = e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH);
+                      setOtp(nextCode);
+                      setOtpVerified(false);
+                      if (otpError) setOtpError(null);
+                    }}
+                    placeholder="000000"
+                    className="kn-input min-w-0 flex-1 px-3.5 py-2.5 text-[15px] font-num tracking-[0.28em] text-center font-bold rounded-2xl disabled:opacity-65"
+                  />
+                  <button
+                    type="button"
+                    disabled={otpVerifying || otpVerified || otp.length !== OTP_LENGTH}
+                    onClick={() => void handleVerifySignupOtp()}
+                    className={`px-4 py-2.5 rounded-2xl text-[12.5px] font-bold shrink-0 disabled:opacity-45 smooth-tap ${
+                      otpVerified
+                        ? 'bg-[#ECFDF5] text-[#047857] border border-[#059669]/30'
+                        : otp.length === OTP_LENGTH
+                          ? 'bg-[#059669] hover:bg-[#047857] text-[#FFFFFF]'
+                          : 'bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]'
+                    }`}
+                  >
+                    {otpVerified ? '完了' : otpVerifying ? '確認中...' : '確認'}
+                  </button>
+                </div>
+              </div>
+
+              {otpError && (
+                <div
+                  role="alert"
+                  className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] space-y-2 break-words [word-break:normal] leading-relaxed"
+                >
+                  <div>{otpError}</div>
+                  {cooldownDaysLeft !== null && (
+                    <p className="text-[10.5px] font-normal text-[var(--kn-text-secondary)]">
+                      退会から30日経過後に再度ご登録いただけます。やむを得ない事情がある場合は support@komanavi.app までお問い合わせください。
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Password Setting */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="signup-password-input"
+                  className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                >
+                  パスワード設定（{MIN_PASSWORD_LENGTH}文字以上）
+                </label>
+                <div className="relative">
+                  <input
+                    id="signup-password-input"
+                    type={showSignupPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={signupPassword}
+                    onChange={(e) => {
+                      setSignupPassword(e.target.value);
+                      if (signupError) setSignupError(null);
+                    }}
+                    placeholder="8文字以上のパスワードを設定"
+                    className="kn-input w-full pl-4 pr-11 py-2.5 text-[13.5px] rounded-2xl"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showSignupPassword ? 'パスワードを隠す' : 'パスワードを表示'}
+                    onClick={() => setShowSignupPassword((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                  >
+                    <PasswordEyeIcon visible={showSignupPassword} />
+                  </button>
+                </div>
+                {signupPassword.length > 0 && signupPassword.length < MIN_PASSWORD_LENGTH && (
+                  <p className="text-[11px] font-medium text-[var(--kn-status-danger)]">
+                    あと{MIN_PASSWORD_LENGTH - signupPassword.length}文字以上入力してください
+                  </p>
+                )}
+              </div>
+
+              {/* Mandatory Unchecked 18+ & Legal Consent Checkbox */}
+              <div className="space-y-1.5">
+                <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={consentChecked}
+                    onChange={(e) => setConsentChecked(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#059669] shrink-0 cursor-pointer"
+                  />
+                  <span className="text-[11.5px] font-semibold leading-snug text-[var(--kn-text-primary)]">
+                    私は18歳以上であり、利用規約およびプライバシーポリシーに同意します
+                  </span>
+                </label>
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-3 text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                    <button
+                      type="button"
+                      onClick={() => setLegalModalTab('terms')}
+                      className="underline underline-offset-4 hover:text-[var(--kn-text-primary)]"
+                    >
+                      利用規約
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLegalModalTab('privacy')}
+                      className="underline underline-offset-4 hover:text-[var(--kn-text-primary)]"
+                    >
+                      プライバシーポリシー
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPermModalOpen(true)}
+                    className="text-[11px] font-medium text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]"
+                  >
+                    端末権限設定 ›
+                  </button>
+                </div>
+              </div>
+
+              {signupError && (
+                <p
+                  role="alert"
+                  className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)] break-words [word-break:normal] leading-relaxed"
+                >
+                  {signupError}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Bottom Signup CTA */}
+          <div className="shrink-0 pt-2">
+            {signupStep === 1 ? (
+              <button
+                type="button"
+                disabled={!admissionYear || !uniSelected}
+                onClick={handleProceedToStep2}
+                className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] disabled:opacity-40 disabled:cursor-not-allowed smooth-tap"
+              >
+                次へ
               </button>
             ) : (
-              <span />
+              <button
+                type="button"
+                disabled={!canCompleteSignup}
+                onClick={() => void handleCompleteSignup()}
+                className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] disabled:opacity-40 disabled:cursor-not-allowed smooth-tap"
+              >
+                {completingSignup ? '登録中...' : '登録を完了する'}
+              </button>
             )}
-            <button
-              type="button"
-              onClick={() => setLegalModalTab('privacy')}
-              className="text-xs font-semibold text-ink-secondary hover:text-ink-primary underline underline-offset-4 inline-flex items-center gap-0.5"
-            >
-              <span>プライバシー方針</span>
-              <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
-            </button>
           </div>
         </div>
       )}
 
-      {/* Bottom Primary CTA */}
-      <div className="pt-2 shrink-0">
-        {step === 1 && (
-          <button
-            type="button"
-            onClick={handleNextFromStep1}
-            className="w-full py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold inline-flex items-center justify-center gap-1 smooth-tap"
+      {/* ======================== PASSWORD RESET MODAL ======================== */}
+      {forgotPwOpen && (
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reset-pw-title"
+            className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
           >
-            <span>{props.uni} で次へ</span>
-            <AppIcon name="chevronRight" className="w-4 h-4" />
-          </button>
-        )}
-        {step === 2 && (
-          <button
-            type="button"
-            disabled={otpVerifying}
-            onClick={handleVerifyStep2}
-            className="w-full py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold disabled:opacity-50 inline-flex items-center justify-center gap-1 smooth-tap"
+            <div onClick={() => setForgotPwOpen(false)} className="absolute inset-0 bg-black/45 anim-fade" />
+            <form
+              onSubmit={(e) => void handleSendPasswordReset(e)}
+              className="relative w-full max-w-[min(100%,360px)] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-3xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-fade"
+            >
+              <div className="flex items-start justify-between gap-2.5 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <h2 id="reset-pw-title" className="text-[16px] font-bold text-[var(--kn-text-primary)]">
+                    パスワード再設定
+                  </h2>
+                  <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed break-words [word-break:normal] whitespace-normal">
+                    {forgotPwSent
+                      ? 'メールに届いた6桁の確認コードと新しいパスワードを入力してください。'
+                      : 'ご登録の大学メールアドレス宛に6桁の確認コードを送信します。'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="閉じる"
+                  onClick={() => setForgotPwOpen(false)}
+                  className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {!forgotPwSent ? (
+                <>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="forgot-pw-email"
+                      className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                    >
+                      大学メールアドレス
+                    </label>
+                    <input
+                      id="forgot-pw-email"
+                      type="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={forgotPwEmail}
+                      onChange={(e) => {
+                        setForgotPwEmail(e.target.value);
+                        if (forgotPwError) setForgotPwError(null);
+                      }}
+                      placeholder="name@ed.ritsumei.ac.jp"
+                      className="kn-input w-full px-3.5 py-2.5 text-[13px] font-num rounded-2xl"
+                    />
+                  </div>
+
+                  {isTurnstileConfigured() && (
+                    <TurnstileWidget
+                      action="auth_otp"
+                      theme="light"
+                      resetSignal={forgotPwTurnstileResetSignal}
+                      onToken={setForgotPwTurnstileToken}
+                    />
+                  )}
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <div className="px-0.5 text-[11.5px] font-semibold text-[#047857] space-y-1">
+                    <div className="break-all">
+                      {forgotPwEmail.trim().toLowerCase()} 宛に6桁コードを送信しました
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForgotPwSent(false);
+                          setForgotPwCode('');
+                          setForgotPwError(null);
+                        }}
+                        className="text-[11px] font-bold underline underline-offset-2 text-[#065F46]"
+                      >
+                        メールアドレスを変更
+                      </button>
+                      <button
+                        type="button"
+                        disabled={forgotPwSending || forgotPwResendLeft > 0}
+                        onClick={() => void triggerSendPasswordResetCode()}
+                        className="text-[11px] font-bold underline underline-offset-2 text-[#065F46] disabled:opacity-50"
+                      >
+                        {forgotPwSending
+                          ? '送信中...'
+                          : forgotPwResendLeft > 0
+                            ? `再送 (${forgotPwResendLeft}s)`
+                            : 'コードを再送'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="forgot-pw-code"
+                        className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                      >
+                        確認コード（{OTP_LENGTH}桁）
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void tryClipboardAutoPaste('reset')}
+                        className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 smooth-tap"
+                      >
+                        <AppIcon name="clipboard" className="w-3 h-3" />
+                        <span>貼り付け</span>
+                      </button>
+                    </div>
+                    <input
+                      id="forgot-pw-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={OTP_LENGTH}
+                      value={forgotPwCode}
+                      onChange={(e) => {
+                        setForgotPwCode(e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH));
+                        if (forgotPwError) setForgotPwError(null);
+                      }}
+                      placeholder="000000"
+                      className="kn-input w-full px-3.5 py-2.5 text-[15px] font-num tracking-[0.28em] text-center font-bold rounded-2xl"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="forgot-pw-new"
+                      className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                    >
+                      新しいパスワード（{MIN_PASSWORD_LENGTH}文字以上）
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="forgot-pw-new"
+                        type={showForgotPwNewPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={forgotPwNewPassword}
+                        onChange={(e) => {
+                          setForgotPwNewPassword(e.target.value);
+                          if (forgotPwError) setForgotPwError(null);
+                        }}
+                        placeholder={`${MIN_PASSWORD_LENGTH}文字以上の新しいパスワード`}
+                        className="kn-input w-full pl-3.5 pr-11 py-2.5 text-[13px] rounded-2xl"
+                      />
+                      <button
+                        type="button"
+                        aria-label={showForgotPwNewPassword ? 'パスワードを隠す' : 'パスワードを表示'}
+                        onClick={() => setShowForgotPwNewPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                      >
+                        <PasswordEyeIcon visible={showForgotPwNewPassword} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="forgot-pw-confirm"
+                      className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                    >
+                      新しいパスワード（確認用）
+                    </label>
+                    <input
+                      id="forgot-pw-confirm"
+                      type={showForgotPwNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={forgotPwConfirmPassword}
+                      onChange={(e) => {
+                        setForgotPwConfirmPassword(e.target.value);
+                        if (forgotPwError) setForgotPwError(null);
+                      }}
+                      placeholder="もう一度入力してください"
+                      className="kn-input w-full px-3.5 py-2.5 text-[13px] rounded-2xl"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {forgotPwError && (
+                <p role="alert" className="text-[11.5px] font-semibold text-[var(--kn-status-danger)] break-words [word-break:normal] leading-relaxed">
+                  {forgotPwError}
+                </p>
+              )}
+
+              <div className="flex flex-col gap-2">
+                <button
+                  type="submit"
+                  disabled={forgotPwSent ? forgotPwConfirming : forgotPwSending}
+                  className="w-full py-3 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] disabled:opacity-50 smooth-tap"
+                >
+                  {forgotPwSent
+                    ? forgotPwConfirming
+                      ? '変更中...'
+                      : 'パスワードを変更してログイン'
+                    : forgotPwSending
+                      ? '送信中...'
+                      : '確認コードを送信'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForgotPwOpen(false)}
+                  className="w-full py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12.5px] font-semibold smooth-tap"
+                >
+                  閉じる
+                </button>
+              </div>
+            </form>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* ======================== OPTIONAL DEVICE PERMISSIONS MODAL ======================== */}
+      {permModalOpen && (
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="onboarding-perm-title"
+            className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
           >
-            <span>{!otpSent ? '認証コードを送信' : otpVerified ? '次へ' : otpVerifying ? '認証中...' : '認証する'}</span>
-          </button>
-        )}
-        {step === 3 && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!props.nickname.trim()) {
-                setNicknameError('お名前またはニックネームを入力してください');
-                return;
-              }
-              if (!props.faculty) {
-                setNicknameError('学部を選択してください');
-                return;
-              }
-              if (!props.year) {
-                setNicknameError(selectedUniversity?.region === '関西' ? '回生を選択してください' : '学年を選択してください');
-                return;
-              }
-              setNicknameError(null);
-              setStep(4);
-            }}
-            className="w-full py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold inline-flex items-center justify-center gap-1 smooth-tap"
-          >
-            <span>次へ（権限設定）</span>
-            <AppIcon name="chevronRight" className="w-4 h-4" />
-          </button>
-        )}
-        {step === 4 && (
-          <button
-            type="button"
-            onClick={props.onComplete}
-            className="w-full py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white text-sm font-bold smooth-tap"
-          >
-            コマナビをはじめる
-          </button>
-        )}
-      </div>
+            <div onClick={() => setPermModalOpen(false)} className="absolute inset-0 bg-black/45 anim-fade" />
+            <div className="relative w-full max-w-[min(100%,360px)] overflow-hidden rounded-3xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3.5 anim-fade">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <h2 id="onboarding-perm-title" className="text-[15.5px] font-bold text-[var(--kn-text-primary)]">
+                    アプリ権限設定
+                  </h2>
+                  <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5 break-words [word-break:normal] whitespace-normal">
+                    休講通知や写真保存に使う権限を確認・設定できます
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(requestingPerm)}
+                  onClick={() => void runBatchPermissionRequest()}
+                  className="px-3 py-1.5 rounded-full bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+                >
+                  {requestingPerm === 'all' ? '確認中...' : 'まとめて許可'}
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                {PERMISSION_ITEMS.map((item) => {
+                  const granted =
+                    item.key === 'push'
+                      ? props.permPush && osPermStates.push === 'granted'
+                      : item.key === 'storage'
+                        ? Boolean(props.permStorage) && osPermStates.storage === 'granted'
+                        : item.key === 'location'
+                          ? props.permLocation && osPermStates.location === 'granted'
+                          : item.key === 'camera'
+                            ? props.permCamera && osPermStates.camera === 'granted'
+                            : Boolean(props.permMicrophone) && osPermStates.microphone === 'granted';
+                  const isDenied = osPermStates[item.key] === 'denied';
+                  const isBusy = requestingPerm === item.key || requestingPerm === 'all';
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="switch"
+                      aria-checked={granted}
+                      disabled={isBusy}
+                      onClick={() => void handleDirectPermissionToggle(item.key)}
+                      className="w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--kn-surface-hover)] disabled:opacity-60 transition smooth-tap"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-xl bg-[var(--kn-surface)] flex items-center justify-center shrink-0 text-[var(--kn-text-primary)]">
+                          <AppIcon name={item.icon} className="w-3.5 h-3.5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">
+                            {item.title}
+                          </div>
+                          <div className="text-[10.5px] text-[var(--kn-text-secondary)] truncate">{item.desc}</div>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold shrink-0 px-2 py-0.5 rounded-full ${
+                          isDenied
+                            ? 'bg-[#FEF2F2] text-[var(--kn-status-danger)]'
+                            : granted
+                              ? 'bg-[#ECFDF5] text-[#047857]'
+                              : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
+                        }`}
+                      >
+                        {isDenied ? '設定で許可' : granted ? '許可済' : '未許可'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPermModalOpen(false)}
+                className="w-full py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12.5px] font-semibold smooth-tap"
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
 
       {legalModalTab && (
         <LegalCenterModal

@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
+import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import {
   getExpandableSheetFrameClass,
@@ -40,6 +42,7 @@ export function NotificationInboxModal({
 }: NotificationInboxModalProps) {
   const swipe = useExpandableSheet({ onClose });
   useOverlayLock(true, onClose);
+  const liveNowMs = useChatClockTick();
   const unreadCount = items.filter((i) => !i.read).length;
 
   return (
@@ -49,18 +52,18 @@ export function NotificationInboxModal({
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[82dvh] h-[82dvh] sm:h-[740px]')}
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[82dvh] h-[82dvh] sm:h-[740px]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={swipe.headerDragZoneRef}
             {...swipe.headerHandlers}
-            className="px-5 pt-2.5 pb-3 border-b border-black/[0.06] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="px-4 pt-2.5 pb-2.5 bg-[var(--kn-bg)] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-[16px] font-bold tracking-[-0.015em] text-[#111111]">{title}</h3>
-                <p className="text-[11px] text-[#71717A] mt-0.5">
+                <h3 className="text-[16px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)]">{title}</h3>
+                <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
                   未読 {unreadCount}件 · {subtitle ?? '返信・休講・お知らせ'}
                 </p>
               </div>
@@ -69,7 +72,7 @@ export function NotificationInboxModal({
                   <button
                     type="button"
                     onClick={onMarkAllRead}
-                    className="px-3 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold smooth-tap"
+                    className="px-3 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[10.5px] font-bold smooth-tap"
                   >
                     すべて既読
                   </button>
@@ -77,7 +80,7 @@ export function NotificationInboxModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#52525B] text-[12px] flex items-center justify-center"
+                  className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center transition-colors smooth-tap"
                 >
                   ✕
                 </button>
@@ -85,13 +88,13 @@ export function NotificationInboxModal({
             </div>
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-6 bg-[var(--kn-bg)]">
             {items.length === 0 ? (
-              <div className="m-5 py-14 text-center text-[12.5px] text-[#71717A] bg-[#FAF9F6] rounded-[20px]">
+              <div className="kn-section-card py-14 text-center text-[12.5px] text-[var(--kn-text-secondary)]">
                 新しい通知はありません
               </div>
             ) : (
-              <div className="divide-y divide-[#F1F1F3]">
+              <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                 {items.map((item) => {
                   const badge = KIND_BADGE[item.kind] ?? KIND_BADGE.system;
                   return (
@@ -99,30 +102,30 @@ export function NotificationInboxModal({
                       key={item.id}
                       type="button"
                       onClick={() => onSelectItem(item)}
-                      className={`w-full text-left px-5 py-3.5 transition space-y-1 ${
-                        item.read ? 'bg-[#FFFFFF] hover:bg-[#FAFAFA]' : 'bg-[#FAF9F6]'
+                      className={`w-full text-left px-4 py-3.5 transition-colors space-y-1 ${
+                        item.read ? 'bg-[var(--kn-surface)] hover:bg-[#FAFAFA]' : 'bg-[#F8F9FB]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${badge.cls}`}>
                           {badge.label}
                         </span>
-                        <span className="font-num text-[10.5px] text-[#71717A] flex items-center gap-1.5">
-                          {!item.read && <span className="w-1.5 h-1.5 rounded-full bg-[#111111]" />}
-                          {item.time}
+                        <span className="font-num text-[10.5px] text-[var(--kn-text-secondary)] flex items-center gap-1.5">
+                          {!item.read && <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)]" />}
+                          {formatNoticeRelativeDate(item.createdAtIso || item.time, { now: liveNowMs })}
                         </span>
                       </div>
-                      <div className="text-[13px] font-bold text-[#111111] flex items-center justify-between gap-2">
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between gap-2">
                         <span className="truncate">{item.title}</span>
                         {(item.targetPostId ||
                           item.targetThreadId ||
                           item.targetGroupId ||
                           typeof item.targetTab === 'number' ||
                           item.komaAction) && (
-                          <span className="text-[12px] font-semibold text-[#A1A1AA] shrink-0">›</span>
+                          <span className="text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">›</span>
                         )}
                       </div>
-                      <p className="text-[11.5px] text-[#52525B] leading-relaxed line-clamp-2">{item.body}</p>
+                      <p className="text-[11.5px] text-[var(--kn-text-secondary)] leading-relaxed line-clamp-2">{item.body}</p>
                     </button>
                   );
                 })}

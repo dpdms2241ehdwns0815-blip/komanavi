@@ -1,7 +1,14 @@
 'use client';
 
 import type React from 'react';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import {
+  SPRING_CURVE,
+  classifySwipeVector,
+  computeEdgeRubberBand,
+  computeSpringSnapDuration,
+  prefersReducedMotion,
+} from '@/lib/gesturePhysics';
 import { isOverlaySwipeBlocked } from '@/lib/overlayNavigation';
 
 interface UseChapterSwipeOptions {
@@ -20,15 +27,10 @@ interface SwipeGestureState {
   t0: number;
   pointerId: number | null;
   source: 'touch' | 'pointer' | null;
+  frameW: number;
   mapEdge?: boolean;
   hScrollEl?: HTMLElement | null;
 }
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-}
-
-const CHAPTER_TRANSITION = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
 
 const IDLE_SWIPE_STATE: SwipeGestureState = {
   mode: 'idle',
@@ -38,6 +40,7 @@ const IDLE_SWIPE_STATE: SwipeGestureState = {
   t0: 0,
   pointerId: null,
   source: null,
+  frameW: 360,
   mapEdge: false,
   hScrollEl: null,
 };
@@ -75,27 +78,54 @@ export function useChapterSwipe({
   const trackRef = useRef<HTMLDivElement | null>(null);
   const swipeState = useRef<SwipeGestureState>({ ...IDLE_SWIPE_STATE });
   const didSwipeDragRef = useRef(false);
+  const moveRafRef = useRef<number | null>(null);
+  const pendingTrackXRef = useRef<number | null>(null);
   const wheelSwipeRef = useRef<{ dx: number; lastTs: number; cooldownUntil: number }>({
     dx: 0,
     lastTs: 0,
     cooldownUntil: 0,
   });
 
-  const snapTrack = useCallback((idx: number, animate = true) => {
+  const cancelPendingMoveRaf = useCallback(() => {
+    if (moveRafRef.current !== null) {
+      window.cancelAnimationFrame(moveRafRef.current);
+      moveRafRef.current = null;
+    }
+    pendingTrackXRef.current = null;
+  }, []);
+
+  useEffect(() => () => cancelPendingMoveRaf(), [cancelPendingMoveRaf]);
+
+  const scheduleTrackTranslate = useCallback((pct: number) => {
+    pendingTrackXRef.current = pct;
+    if (moveRafRef.current !== null) return;
+    moveRafRef.current = window.requestAnimationFrame(() => {
+      moveRafRef.current = null;
+      const targetPct = pendingTrackXRef.current;
+      pendingTrackXRef.current = null;
+      if (targetPct !== null && trackRef.current) {
+        trackRef.current.style.transform = `translate3d(${targetPct}%, 0, 0)`;
+      }
+    });
+  }, []);
+
+  const snapTrack = useCallback((idx: number, animate = true, durationMs = 310) => {
+    cancelPendingMoveRaf();
     const track = trackRef.current;
     if (!track) return;
     const shouldAnimate = animate && !prefersReducedMotion();
+    const safeDur = Math.max(180, Math.min(360, Math.round(durationMs)));
     track.style.willChange = shouldAnimate ? 'transform' : '';
-    track.style.transition = shouldAnimate ? CHAPTER_TRANSITION : 'none';
+    track.style.transition = shouldAnimate ? `transform ${safeDur}ms ${SPRING_CURVE}` : 'none';
     track.style.transform = `translate3d(${-idx * 20}%, 0, 0)`;
     if (shouldAnimate) {
       window.setTimeout(() => {
         if (trackRef.current && swipeState.current.mode === 'idle') {
           trackRef.current.style.willChange = '';
         }
-      }, 360);
+      }, safeDur + 40);
     }
-  }, []);
+  }, [cancelPendingMoveRaf]);
 
   const resetSwipeGesture = useCallback(
     (fallbackChapter: number) => {
@@ -109,10 +139,10 @@ export function useChapterSwipe({
   );
 
   const switchChapter = useCallback(
-    (idx: number) => {
+    (idx: number, snapDurationMs = 310) => {
       const clamped = Math.max(0, Math.min(4, idx));
       setActiveChapter(clamped);
-      snapTrack(clamped, !tutorialLiveRef.current);
+      snapTrack(clamped, !tutorialLiveRef.current, snapDurationMs);
       if (!tutorialLiveRef.current) reloadLocalReadPreferences();
     },
     [setActiveChapter, snapTrack, tutorialLiveRef, reloadLocalReadPreferences]
@@ -170,6 +200,7 @@ export function useChapterSwipe({
           t0: Date.now(),
           pointerId: null,
           source: 'touch',
+          frameW: rect.width || viewportRef.current?.clientWidth || 360,
           mapEdge: isMapEdge,
           hScrollEl,
         };
@@ -189,13 +220,9 @@ export function useChapterSwipe({
         const deltaX = e.touches[0].clientX - st.sx;
         const deltaY = e.touches[0].clientY - st.sy;
         if (st.mode === 'pending') {
-          if (Math.abs(deltaX) < 10 && Math.abs(deltaY) < 10) return;
-          if (Math.abs(deltaY) > Math.abs(deltaX) * 1.15) {
-            st.mode = 'vertical';
-            st.hScrollEl = null;
-            return;
-          }
-          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+          const axis = classifySwipeVector(deltaX, deltaY, 10);
+          if (axis === 'pending') return;
+          if (axis === 'horizontal') {
             if (shouldYieldToInnerScroller(st.hScrollEl, deltaX)) {
               st.mode = 'vertical';
               st.hScrollEl = null;
@@ -214,12 +241,12 @@ export function useChapterSwipe({
             return;
           }
         }
-        if (st.mode === 'horizontal' && trackRef.current && viewportRef.current) {
+        if (st.mode === 'horizontal' && trackRef.current) {
           const rawDx = e.touches[0].clientX - st.sx;
-          st.dx = (activeChapter === 0 && rawDx > 0) || (activeChapter === 4 && rawDx < 0) ? rawDx * 0.28 : rawDx;
-          const frameW = viewportRef.current.clientWidth || 360;
-          const offsetPct = (st.dx / frameW) * 20;
-          trackRef.current.style.transform = `translate3d(${-activeChapter * 20 + offsetPct}%, 0, 0)`;
+          const isEdge = (activeChapter === 0 && rawDx > 0) || (activeChapter === 4 && rawDx < 0);
+          st.dx = isEdge ? computeEdgeRubberBand(rawDx, 68) : rawDx;
+          const offsetPct = (st.dx / (st.frameW || 360)) * 20;
+          scheduleTrackTranslate(-activeChapter * 20 + offsetPct);
         }
       },
       onTouchEnd: () => {
@@ -233,16 +260,18 @@ export function useChapterSwipe({
         }
         st.mode = 'idle';
         st.source = null;
-        const frameW = viewportRef.current?.clientWidth || 360;
-        const threshold = st.mapEdge ? Math.max(120, frameW * 0.42) : Math.max(48, frameW * 0.14);
+        const frameW = st.frameW || 360;
+        const threshold = st.mapEdge ? Math.max(110, frameW * 0.38) : Math.max(44, frameW * 0.14);
         const velocity = Math.abs(st.dx) / Math.max(1, Date.now() - st.t0);
-        const fastFlick = Math.abs(st.dx) >= (st.mapEdge ? 52 : 22) && velocity >= 0.28;
+        const fastFlick = Math.abs(st.dx) >= (st.mapEdge ? 48 : 20) && velocity >= 0.25;
+        const remainingPx = Math.max(60, frameW - Math.abs(st.dx));
+        const snapMs = computeSpringSnapDuration(remainingPx, velocity, 200, 340);
         if ((st.dx < -threshold || (st.dx < 0 && fastFlick)) && activeChapter < 4) {
-          switchChapter(activeChapter + 1);
+          switchChapter(activeChapter + 1, snapMs);
         } else if ((st.dx > threshold || (st.dx > 0 && fastFlick)) && activeChapter > 0) {
-          switchChapter(activeChapter - 1);
+          switchChapter(activeChapter - 1, snapMs);
         } else {
-          switchChapter(activeChapter);
+          switchChapter(activeChapter, snapMs);
         }
         st.mapEdge = false;
       },
@@ -273,6 +302,7 @@ export function useChapterSwipe({
           t0: Date.now(),
           pointerId: e.pointerId,
           source: 'pointer',
+          frameW: rect.width || viewportRef.current?.clientWidth || 360,
           mapEdge: isMapEdge,
           hScrollEl,
         };
@@ -296,13 +326,9 @@ export function useChapterSwipe({
         const deltaX = e.clientX - st.sx;
         const deltaY = e.clientY - st.sy;
         if (st.mode === 'pending') {
-          if (Math.abs(deltaX) < 10 && Math.abs(deltaY) < 10) return;
-          if (Math.abs(deltaY) > Math.abs(deltaX) * 1.15) {
-            st.mode = 'vertical';
-            st.hScrollEl = null;
-            return;
-          }
-          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+          const axis = classifySwipeVector(deltaX, deltaY, 10);
+          if (axis === 'pending') return;
+          if (axis === 'horizontal') {
             if (shouldYieldToInnerScroller(st.hScrollEl, deltaX)) {
               st.mode = 'vertical';
               st.hScrollEl = null;
@@ -322,12 +348,12 @@ export function useChapterSwipe({
             return;
           }
         }
-        if (st.mode === 'horizontal' && trackRef.current && viewportRef.current) {
+        if (st.mode === 'horizontal' && trackRef.current) {
           const rawDx = e.clientX - st.sx;
-          st.dx = (activeChapter === 0 && rawDx > 0) || (activeChapter === 4 && rawDx < 0) ? rawDx * 0.28 : rawDx;
-          const frameW = viewportRef.current.clientWidth || 360;
-          const offsetPct = (st.dx / frameW) * 20;
-          trackRef.current.style.transform = `translate3d(${-activeChapter * 20 + offsetPct}%, 0, 0)`;
+          const isEdge = (activeChapter === 0 && rawDx > 0) || (activeChapter === 4 && rawDx < 0);
+          st.dx = isEdge ? computeEdgeRubberBand(rawDx, 68) : rawDx;
+          const offsetPct = (st.dx / (st.frameW || 360)) * 20;
+          scheduleTrackTranslate(-activeChapter * 20 + offsetPct);
         }
       },
       onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
@@ -345,16 +371,18 @@ export function useChapterSwipe({
         setTimeout(() => {
           didSwipeDragRef.current = false;
         }, 80);
-        const frameW = viewportRef.current?.clientWidth || 360;
-        const threshold = st.mapEdge ? Math.max(120, frameW * 0.42) : Math.max(48, frameW * 0.14);
+        const frameW = st.frameW || 360;
+        const threshold = st.mapEdge ? Math.max(110, frameW * 0.38) : Math.max(44, frameW * 0.14);
         const velocity = Math.abs(st.dx) / Math.max(1, Date.now() - st.t0);
-        const fastFlick = Math.abs(st.dx) >= (st.mapEdge ? 52 : 22) && velocity >= 0.28;
+        const fastFlick = Math.abs(st.dx) >= (st.mapEdge ? 48 : 20) && velocity >= 0.25;
+        const remainingPx = Math.max(60, frameW - Math.abs(st.dx));
+        const snapMs = computeSpringSnapDuration(remainingPx, velocity, 200, 340);
         if ((st.dx < -threshold || (st.dx < 0 && fastFlick)) && activeChapter < 4) {
-          switchChapter(activeChapter + 1);
+          switchChapter(activeChapter + 1, snapMs);
         } else if ((st.dx > threshold || (st.dx > 0 && fastFlick)) && activeChapter > 0) {
-          switchChapter(activeChapter - 1);
+          switchChapter(activeChapter - 1, snapMs);
         } else {
-          switchChapter(activeChapter);
+          switchChapter(activeChapter, snapMs);
         }
         st.mapEdge = false;
       },
@@ -368,7 +396,7 @@ export function useChapterSwipe({
         switchChapter(activeChapter);
       },
     }),
-    [activeChapter, overlayBlocked, snapTrack, switchChapter]
+    [activeChapter, overlayBlocked, scheduleTrackTranslate, snapTrack, switchChapter]
   );
 
   return {

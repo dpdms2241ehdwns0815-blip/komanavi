@@ -467,3 +467,364 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   assert.equal(grpSrc.includes('常設グループ'), false, '常設グループ labels must be simplified to グループ');
   assert.ok(grpSrc.includes('グループの代表画像を設定してください'), 'Group cover image must be required');
 });
+
+test('10. Academic notice keyword filter, Realtime subscription, foreground push banner, and sync-cancel-notices coverage', async () => {
+  const { isImportantAcademicNotice } = await import('../../hooks/useLiveNoticeAlerts.ts');
+  const { computeNoticeNotificationId, notifyAcademicOrCourseNotice } = await import('../taskNotifications.ts');
+
+  assert.equal(isImportantAcademicNotice('【重要】春学期履修登録期間のお知らせ'), true);
+  assert.equal(isImportantAcademicNotice('台風接近に伴う全学休講措置について'), true);
+  assert.equal(isImportantAcademicNotice('奨学金・授業料免除申請の締切案内'), true);
+  assert.equal(isImportantAcademicNotice('図書館展示コーナーのご紹介'), false);
+
+  const idA = computeNoticeNotificationId('academic_notice_123');
+  const idB = computeNoticeNotificationId('academic_notice_456');
+  assert.ok(idA >= 20_000 && idA < 49_000);
+  assert.ok(idB >= 20_000 && idB < 49_000);
+  assert.notEqual(idA, idB);
+
+  const deliveredNonNative = await notifyAcademicOrCourseNotice({
+    sourceRef: 'academic_notice_123',
+    title: '【重要・大学お知らせ】履修登録締切',
+    body: '本日17時まで',
+    kind: 'academic_notice',
+    targetTab: 0,
+  });
+  assert.equal(deliveredNonNative, false);
+
+  const alertsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useLiveNoticeAlerts.ts'), 'utf8');
+  assert.ok(alertsSrc.includes("row.notice_type === 'academic'"));
+  assert.ok(alertsSrc.includes('notifyAcademicOrCourseNotice'));
+  assert.ok(alertsSrc.includes('onUniversityNoticeInserted'));
+
+  const uniServiceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/universityNoticeService.ts'), 'utf8');
+  assert.ok(uniServiceSrc.includes("table: 'university_notices'"));
+  assert.ok(uniServiceSrc.includes('isRealtimeInsert: true'));
+
+  const pushSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveLocationAndPush.ts'), 'utf8');
+  assert.ok(pushSrc.includes('pushNotificationReceived'));
+  assert.ok(pushSrc.includes('LocalNotifications.schedule'));
+  assert.ok(pushSrc.includes('resolveNativePushPermissionGranted'));
+
+  const syncFnSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/sync-cancel-notices/index.ts'), 'utf8');
+  assert.ok(syncFnSrc.includes('isAcademicNoticePushWorthy'), 'sync-cancel-notices must use shared isAcademicNoticePushWorthy filter');
+  const sharedFilterSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/_shared/academicNoticeFilter.ts'),
+    'utf8'
+  );
+  assert.ok(sharedFilterSrc.includes('履修') && sharedFilterSrc.includes('奨学金') && sharedFilterSrc.includes('成績'));
+
+  const sendPushSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/send-push-notification/index.ts'),
+    'utf8'
+  );
+  assert.ok(sendPushSrc.includes('academic_notice_enabled'), 'send-push-notification must gate on academic_notice_enabled');
+});
+
+test('11. PR/research/event notices are excluded from push, unified switch & relative dates work across seed and UI', async () => {
+  const { isAcademicNoticePushWorthy } = await import('../academicNoticeFilter.ts');
+  const { formatNoticeRelativeDate } = await import('../noticeDate.ts');
+  const { getInitialDemoNotices, getInitialDemoNotifications } = await import('../../data/seed.ts');
+
+  // Student-academic-impact notices MUST qualify for push/banner
+  for (const title of [
+    '【休講】憲法Ⅰ（火2）休講のお知らせ',
+    'データサイエンス入門 補講および教室変更について',
+    '【重要】春学期 履修登録の確認・修正期間について',
+    '秋学期 定期試験・追試験の時間割公開',
+    '2026年度 春学期 成績発表とGPA確認',
+    '日本学生支援機構 奨学金・授業料免除の申請案内',
+    '暴風警報・台風接近に伴う全学休校措置について',
+  ]) {
+    assert.equal(isAcademicNoticePushWorthy(title), true, `Academic notice must qualify for push: ${title}`);
+  }
+
+  // PR, research highlights, and general campus events MUST be excluded from push (stay in-app only)
+  for (const title of [
+    '〇〇教授の研究成果が国際学術誌に掲載されました',
+    '第15回国際シンポジウム・公開講演会開催のお知らせ',
+    'オープンキャンパス2026・進学説明会の参加者募集',
+    '図書館ギャラリー企画展「古典籍の世界」展示案内',
+    '体育会ラグビー部 優勝祝賀会と広報誌最新号公開',
+    '創立100周年記念事業クラウドファンディング開始',
+    '公開授業・研究発表イベント開催のご案内',
+  ]) {
+    assert.equal(isAcademicNoticePushWorthy(title), false, `PR/research/event notice must NOT trigger push: ${title}`);
+  }
+
+  // Real-time relative timestamp formatting (<1m たった今, 1m..59m N分前, 1h..23h N時間前, 24h+ 昨日 / 12月6日)
+  const localNow = new Date(2026, 11, 8, 20, 6, 0); // 2026-12-08 20:06 local
+  const thirtySecsAgo = new Date(localNow.getTime() - 30_000);
+  const sevenMinsAgo = new Date(localNow.getTime() - 7 * 60_000);
+  const sameDayEarly = new Date(2026, 11, 8, 0, 10, 0); // 19h 56m ago -> 19時間前
+  const yesterdayLate = new Date(2026, 11, 7, 23, 55, 0); // 20h 11m ago -> 20時間前
+  const yesterdayMid = new Date(2026, 11, 7, 10, 0, 0); // 34h ago -> 昨日
+  const twoDaysAgo = new Date(2026, 11, 6, 14, 0, 0); // 3rd day -> 12月6日
+  const threeDaysAgo = new Date(2026, 11, 5, 9, 0, 0); // 12月5日
+  const prevYearDay = new Date(2025, 11, 20, 12, 0, 0);
+
+  assert.equal(formatNoticeRelativeDate(thirtySecsAgo, { now: localNow }), 'たった今');
+  assert.equal(formatNoticeRelativeDate(sevenMinsAgo, { now: localNow }), '7分前');
+  assert.equal(formatNoticeRelativeDate(sameDayEarly, { now: localNow }), '19時間前');
+  assert.equal(formatNoticeRelativeDate(yesterdayLate, { now: localNow }), '20時間前');
+  assert.equal(formatNoticeRelativeDate(yesterdayMid, { now: localNow }), '昨日');
+  assert.equal(formatNoticeRelativeDate(twoDaysAgo, { now: localNow }), '12月6日');
+  assert.equal(formatNoticeRelativeDate(threeDaysAgo, { now: localNow }), '12月5日');
+  assert.equal(formatNoticeRelativeDate(prevYearDay, { now: localNow }), '2025/12/20');
+  assert.equal(formatNoticeRelativeDate('2026-12-08', { now: localNow }), '今日');
+  assert.equal(formatNoticeRelativeDate('2026-12-07', { now: localNow }), '昨日');
+  assert.equal(formatNoticeRelativeDate('2026-12-06', { now: localNow }), '12月6日');
+  assert.equal(formatNoticeRelativeDate(twoDaysAgo, { now: localNow, formatStyle: 'slash' }), '2026/12/06');
+
+  // QA seed notices & notifications verify real-time / yesterday / 3rd-day branching
+  const demoNotices = getInitialDemoNotices(localNow.getTime());
+  assert.ok(demoNotices.some((n) => n.time === 'たった今'));
+  assert.ok(demoNotices.some((n) => n.time === '昨日'));
+  assert.ok(demoNotices.some((n) => n.time === '12月6日'));
+
+  const demoNotifs = getInitialDemoNotifications(true, localNow.getTime());
+  assert.ok(demoNotifs.some((n) => n.time === 'たった今'));
+  assert.ok(demoNotifs.some((n) => n.time === '昨日'));
+  assert.ok(demoNotifs.some((n) => n.time === '12月6日'));
+
+  // All interactive notice/notification/message/feed surfaces subscribe to live clock ticks
+  for (const relPath of [
+    'src/components/NotificationInboxModal.tsx',
+    'src/components/HomeBoardChapter.tsx',
+    'src/components/MessagesChapter.tsx',
+    'src/components/koma/KomaInboxModal.tsx',
+    'src/components/koma/CampusInstagramFeed.tsx',
+    'src/components/RichChatThreadView.tsx',
+    'src/components/koma/CampusGroupsAndOpenChat.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
+    assert.ok(src.includes('useChatClockTick'), `${relPath} must use live useChatClockTick updates`);
+  }
+
+  // Unified MyPage switch present once without fragmented sub-toggles
+  const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  assert.ok(myPageSrc.includes('大学学事お知らせ通知'), 'MyPageOverlay must provide single unified academic notice switch');
+  assert.ok(myPageSrc.includes('onToggleAcademicNoticePush'));
+});
+
+test('12. Official academic notice DM messages carry bubble createdAtIso/HH:mm and filter pre-install notices in release', async () => {
+  const {
+    APP_INSTALL_ANCHOR_STORAGE_KEY,
+    ensureMandatoryUniversityNoticeThread,
+    formatNoticeRowToMessage,
+    getOrInitAppInstallAnchorIso,
+    isNoticeAtOrAfterAnchor,
+    setAppInstallAnchorIso,
+  } = await import('../universityNoticeService.ts');
+
+  const nowMs = new Date(2026, 11, 8, 15, 30, 0).getTime();
+  const anchorIso = new Date(2026, 11, 8, 12, 0, 0).toISOString();
+
+  // Before vs after install/signup anchor
+  assert.equal(isNoticeAtOrAfterAnchor(new Date(2026, 11, 8, 11, 59, 59).toISOString(), anchorIso), false);
+  assert.equal(isNoticeAtOrAfterAnchor(anchorIso, anchorIso), true);
+  assert.equal(isNoticeAtOrAfterAnchor(new Date(2026, 11, 8, 14, 5, 0).toISOString(), anchorIso), true);
+  assert.equal(isNoticeAtOrAfterAnchor(null, anchorIso), false);
+
+  // Storage helper persists first-install anchor cleanly
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+  };
+  const firstAnchor = getOrInitAppInstallAnchorIso(mockStorage, nowMs);
+  assert.equal(firstAnchor, new Date(nowMs).toISOString());
+  assert.equal(store.get(APP_INSTALL_ANCHOR_STORAGE_KEY), firstAnchor);
+  assert.equal(getOrInitAppInstallAnchorIso(mockStorage, nowMs + 60_000), firstAnchor);
+  const updated = setAppInstallAnchorIso(anchorIso, mockStorage);
+  assert.equal(updated, anchorIso);
+  assert.equal(getOrInitAppInstallAnchorIso(mockStorage, nowMs + 60_000), anchorIso);
+
+  // formatNoticeRowToMessage sets createdAtIso & real-time bubble labels (<1m たった今, 1m..59m N分前, 1h..23h N時間前, >=24h HH:mm)
+  const oldMsg = formatNoticeRowToMessage(
+    {
+      id: 'n_old',
+      university_id: 'ritsumei',
+      course_title: '2026年度 春学期 履修登録案内',
+      notice_type: 'academic',
+      target_date: '2026-12-08',
+      period: 0,
+      detail: '詳細',
+      source_url: 'https://www.ritsumei.ac.jp/',
+      created_at: new Date(2026, 11, 8, 14, 5, 0).toISOString(),
+    },
+    { now: nowMs }
+  );
+  assert.equal(oldMsg.createdAtIso, new Date(2026, 11, 8, 14, 5, 0).toISOString());
+  assert.equal(oldMsg.time, '1時間前');
+
+  const dayOldMsg = formatNoticeRowToMessage(
+    {
+      id: 'n_day_old',
+      university_id: 'ritsumei',
+      course_title: '昨日の通知',
+      notice_type: 'academic',
+      target_date: '2026-12-07',
+      period: 0,
+      detail: '詳細',
+      source_url: null,
+      created_at: new Date(2026, 11, 7, 14, 5, 0).toISOString(),
+    },
+    { now: nowMs }
+  );
+  assert.equal(dayOldMsg.time, '14:05');
+
+  const justNowMsg = formatNoticeRowToMessage(
+    {
+      id: 'n_just_now',
+      university_id: 'ritsumei',
+      course_title: '直前通知',
+      notice_type: 'cancelled',
+      target_date: '2026-12-08',
+      period: 2,
+      detail: '',
+      source_url: null,
+      created_at: new Date(nowMs - 20_000).toISOString(),
+    },
+    { now: nowMs }
+  );
+  assert.equal(justNowMsg.time, 'たった今');
+
+  const recentMsg = formatNoticeRowToMessage(
+    {
+      id: 'n_recent',
+      university_id: 'ritsumei',
+      course_title: '休講通知',
+      notice_type: 'cancelled',
+      target_date: '2026-12-08',
+      period: 2,
+      detail: '',
+      source_url: null,
+      created_at: new Date(nowMs - 5 * 60_000).toISOString(),
+    },
+    { now: nowMs }
+  );
+  assert.equal(recentMsg.time, '5分前');
+
+  const ensured = ensureMandatoryUniversityNoticeThread([], '立命館大学', false, { installAnchorIso: anchorIso });
+  const dm5Init = ensured.find((t) => t.id === 'dm5')?.messages[0];
+  assert.equal(dm5Init?.createdAtIso, anchorIso);
+
+  const uniServiceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/universityNoticeService.ts'), 'utf8');
+  assert.ok(uniServiceSrc.includes('isNoticeAtOrAfterAnchor(r.created_at, params.sinceIso)'));
+  const alertsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useLiveNoticeAlerts.ts'), 'utf8');
+  assert.ok(alertsSrc.includes('sinceIso: installAnchorIso'));
+  assert.ok(alertsSrc.includes('!isNoticeAtOrAfterAnchor(row.created_at || row.target_date, installAnchorIso)'));
+  assert.ok(alertsSrc.includes('!isNoticeAtOrAfterAnchor(n.publishedAtIso, installAnchorIso)'));
+});
+
+test('13. Schedule notice reflection excludes 【自動購読】 banners, parses room/makeup/cancel, and matches across plans', async () => {
+  const {
+    isActionableScheduleNoticeMessage,
+    parseScheduleNotice,
+    findScheduleNoticeMatchAcrossPlans,
+    buildScheduleNoticeCoursePatch,
+  } = await import('../scheduleNoticeParser.ts');
+
+  assert.equal(
+    isActionableScheduleNoticeMessage({
+      id: 'uni_notice_init_ritsumei',
+      from: 'them',
+      text: '【自動購読】立命館大学の休講・補講・履修日程などの公開学事情報を自動でお届けします。',
+    }),
+    false,
+    'System subscription intro banner must NEVER render 時間割に反映'
+  );
+  assert.equal(
+    isActionableScheduleNoticeMessage({
+      id: 'uni_official_upgrade_1',
+      from: 'them',
+      text: '【公式移行完了】公式認証アカウントによる直接配信に切り替わりました。休講情報も配信されます。',
+    }),
+    false
+  );
+  assert.equal(
+    isActionableScheduleNoticeMessage({
+      id: 'uni_notice_real_1',
+      from: 'them',
+      text: '【休講連絡】火曜2限「憲法Ⅰ」は休講です\nhttps://www.ritsumei.ac.jp/news/1',
+    }),
+    true
+  );
+
+  const parsedCancel = parseScheduleNotice('【休講連絡】火曜2限「憲法Ⅰ」は休講です\nhttps://www.ritsumei.ac.jp/news/1');
+  assert.equal(parsedCancel.action, 'cancelled');
+  assert.equal(parsedCancel.day, 1);
+  assert.equal(parsedCancel.period, 2);
+  assert.equal(parsedCancel.suggestedCourseName, '憲法I');
+
+  const parsedRoom = parseScheduleNotice('【教室変更】法学概論 存心館301→末川記念会館202\nhttps://www.ritsumei.ac.jp/news/2');
+  assert.equal(parsedRoom.action, 'room_change');
+  assert.equal(parsedRoom.extractedRoom, '末川記念会館202');
+
+  const samplePlans = {
+    A: [
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        day: 1,
+        period: 2,
+        name: '憲法Ⅰ',
+        room: '1号館101',
+        prof: '佐藤',
+        credits: 2,
+        colorIdx: 0,
+        grade: 'A',
+        absences: 0,
+        examInfo: '',
+        reviews: [],
+      },
+    ],
+    B: [
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        day: 3,
+        period: 4,
+        name: '法学概論',
+        room: '存心館301',
+        prof: '田中',
+        credits: 2,
+        colorIdx: 1,
+        grade: 'A',
+        absences: 0,
+        examInfo: '',
+        reviews: [],
+      },
+    ],
+    C: [],
+  };
+
+  const matchPlanB = findScheduleNoticeMatchAcrossPlans(
+    samplePlans,
+    'A',
+    '【教室変更】法学概論 存心館301→末川記念会館202'
+  );
+  assert.equal(matchPlanB?.planCode, 'B');
+  assert.equal(matchPlanB?.course.id, '22222222-2222-4222-8222-222222222222');
+
+  const roomPatch = buildScheduleNoticeCoursePatch({
+    course: samplePlans.B[0],
+    action: 'room_change',
+    roomInput: parsedRoom.extractedRoom ?? '',
+  });
+  assert.equal(roomPatch.room, '末川記念会館202');
+
+  const makeupPatch = buildScheduleNoticeCoursePatch({
+    course: samplePlans.A[0],
+    action: 'makeup',
+    roomInput: '以学館201',
+  });
+  assert.equal(makeupPatch.status, 'makeup');
+  assert.equal(makeupPatch.room, '以学館201');
+
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  assert.ok(pageSrc.includes('ScheduleNoticeApplyModal'));
+  assert.ok(pageSrc.includes('handleApplyScheduleNoticePayload'));
+  assert.ok(pageSrc.includes('addRemoteTimetableCourse(remotePlanId, updatedCourse)'));
+  const ttSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  assert.ok(ttSrc.includes("c.status === 'makeup'") && ttSrc.includes('補講'));
+});

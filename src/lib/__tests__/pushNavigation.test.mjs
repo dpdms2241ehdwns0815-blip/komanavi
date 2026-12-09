@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '../../..');
+
+const {
+  ENGAGEMENT_MILESTONES,
+  isEngagementMilestone,
+} = await import('../pushMilestones.ts');
+const {
+  consumePendingPushNavigation,
+  formatCompactPushPreview,
+  parsePushNavigatePayload,
+  queuePendingPushNavigation,
+  resolveTargetChapterForPush,
+  setActiveForegroundChatRoom,
+  shouldSuppressForegroundBanner,
+} = await import('../pushNavigation.ts');
+
+test('1. parsePushNavigatePayload preserves all deep-link identifiers and resolves target chapters', () => {
+  const postPayload = parsePushNavigatePayload(
+    {
+      type: 'post_comment',
+      targetTab: '0',
+      postId: '11111111-1111-4111-8111-111111111111',
+    },
+    '履修相談',
+    'コメント: 私も同じ授業です！'
+  );
+  assert.equal(postPayload.postId, '11111111-1111-4111-8111-111111111111');
+  assert.equal(resolveTargetChapterForPush(postPayload), 0);
+
+  const dmPayload = parsePushNavigatePayload({
+    type: 'dm',
+    roomId: '22222222-2222-4222-8222-222222222222',
+  });
+  assert.equal(dmPayload.roomId, '22222222-2222-4222-8222-222222222222');
+  assert.equal(resolveTargetChapterForPush(dmPayload), 2);
+
+  const komaDmPayload = parsePushNavigatePayload({
+    type: 'koma_dm',
+    threadId: '33333333-3333-4333-8333-333333333333',
+    profileId: '44444444-4444-4444-8444-444444444444',
+  });
+  assert.equal(komaDmPayload.threadId, '33333333-3333-4333-8333-333333333333');
+  assert.equal(resolveTargetChapterForPush(komaDmPayload), 4);
+
+  const feedCommentPayload = parsePushNavigatePayload({
+    type: 'feed_comment',
+    postId: '55555555-5555-4555-8555-555555555555',
+  });
+  assert.equal(feedCommentPayload.postId, '55555555-5555-4555-8555-555555555555');
+  assert.equal(resolveTargetChapterForPush(feedCommentPayload), 4);
+
+  const cancelPayload = parsePushNavigatePayload({ type: 'cancel_notice' });
+  assert.equal(resolveTargetChapterForPush(cancelPayload), 1);
+
+  const reminderPayload = parsePushNavigatePayload({ type: 'task_reminder', taskId: 't1' });
+  assert.equal(resolveTargetChapterForPush(reminderPayload), 1);
+});
+
+test('2. Cold-start queue buffers navigation taps and active-room suppression silences duplicate DM banners', () => {
+  consumePendingPushNavigation();
+  const cold = parsePushNavigatePayload({
+    type: 'dm',
+    targetTab: '2',
+    roomId: 'room-cold-1',
+  });
+  queuePendingPushNavigation(cold);
+  const drained = consumePendingPushNavigation();
+  assert.equal(drained?.roomId, 'room-cold-1');
+  assert.equal(consumePendingPushNavigation(), null);
+
+  setActiveForegroundChatRoom('room-cold-1');
+  assert.equal(shouldSuppressForegroundBanner(cold), true);
+  assert.equal(
+    shouldSuppressForegroundBanner(
+      parsePushNavigatePayload({ type: 'dm', roomId: 'room-other-2' })
+    ),
+    false
+  );
+  setActiveForegroundChatRoom(null);
+
+  const compact = formatCompactPushPreview('   はやと  \n ', '   今どこ？   ');
+  assert.equal(compact.title, 'はやと');
+  assert.equal(compact.body, '今どこ？');
+});
+
+test('3. Push listeners wire LocalNotifications taps, Instagram copy, collapse tags, and monochrome Android icon', () => {
+  const pushSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveLocationAndPush.ts'), 'utf8');
+  assert.ok(
+    pushSrc.includes('localNotificationActionPerformed'),
+    'Must bind localNotificationActionPerformed for foreground/local taps'
+  );
+  assert.ok(pushSrc.includes('pushNotificationActionPerformed'));
+  assert.ok(pushSrc.includes('queuePendingPushNavigation'));
+
+  const socialPushSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/dispatch-social-push/index.ts'),
+    'utf8'
+  );
+  assert.equal(socialPushSrc.includes('さんからメッセージ'), false, 'Verbose old DM push title must be removed');
+  assert.equal(socialPushSrc.includes('🔥'), false, 'Tacky fire emoji push prefix must be removed');
+  assert.ok(socialPushSrc.includes('ENGAGEMENT_MILESTONES'));
+  assert.ok(socialPushSrc.includes('post:${postId}:comment:${totalComments}'));
+  assert.ok(socialPushSrc.includes('post:${postId}:like:${totalLikes}'));
+  assert.ok(socialPushSrc.includes('feed:${postId}:comment:${totalFeedComments}'));
+
+  assert.deepEqual(ENGAGEMENT_MILESTONES, [5, 10, 25, 50, 100, 250, 500, 1000]);
+  assert.equal(isEngagementMilestone(1), false);
+  assert.equal(isEngagementMilestone(5), true);
+  assert.equal(isEngagementMilestone(10), true);
+  assert.equal(isEngagementMilestone(12), false);
+
+  const sendPushSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/send-push-notification/index.ts'),
+    'utf8'
+  );
+  assert.ok(sendPushSrc.includes('buildAndroidCollapseTag'));
+  assert.ok(sendPushSrc.includes('ic_stat_komanavi'));
+
+  assert.equal(
+    fs.existsSync(path.join(repoRoot, 'android/app/src/main/res/drawable/ic_stat_komanavi.xml')),
+    true
+  );
+});

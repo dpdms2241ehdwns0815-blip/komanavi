@@ -607,10 +607,10 @@ test('Campus Feed Supabase Linked Group Persistence & Red Indicator Integration'
   assert.ok(feedSrc.includes('w-1.5 h-1.5 rounded-full bg-[#EF4444]'));
 });
 
-test('Master Email Full Access & Campus Group Extras + Signals Server Sync Contracts', async () => {
-  const { shouldUseDemoSeeds } = await import('../../data/seed.ts');
-  assert.equal(shouldUseDemoSeeds(null, 'wootama0@protonmail.ch'), true, 'Master email without JWT gets full local demo access');
-  assert.equal(shouldUseDemoSeeds('uuid-master', 'wootama0@protonmail.ch'), false, 'Master email with live JWT uses live server data');
+test('Admin Role Guard & Campus Group Extras + Signals Server Sync Contracts', async () => {
+  const { IS_DEMO_SEED_ENABLED, shouldUseDemoSeeds } = await import('../../data/seed.ts');
+  assert.equal(shouldUseDemoSeeds(null, 'student@ed.ritsumei.ac.jp'), IS_DEMO_SEED_ENABLED, 'Release builds never inject demo seeds');
+  assert.equal(shouldUseDemoSeeds('uuid-admin', 'student@ed.ritsumei.ac.jp'), false, 'Live JWT session uses live server data');
 
   const sql = fs.readFileSync(
     path.join(repoRoot, 'supabase/migrations/20261207090000_master_full_access_and_group_extras.sql'),

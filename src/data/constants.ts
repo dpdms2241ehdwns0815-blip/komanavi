@@ -5,7 +5,7 @@ export const FONT_PRESETS = [
   {
     id: 'standard' as const,
     label: 'ゴシック（端末フォント準拠）',
-    stack: 'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif',
+    stack: '"KomaDeviceFontLatin", "KomaDeviceFont", system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif',
   },
 ];
 
@@ -405,11 +405,84 @@ export function formatCommunityRankLabel(exp: number, uniName = '立命館大学
 }
 
 /**
- * FMKorea-style POTEN / HOT scoring with time-decay so fresh engaging posts surface fairly.
+ * Adaptive HOT ranking & dynamic qualification engine:
+ * Computes per-board like threshold from active board participants + post views,
+ * and scores trending posts with time decay.
  */
-export function computeHotScore(likes: number, commentCount: number, createdMinutesAgo = 60): number {
+export function getEffectivePostViews(
+  post: Pick<PostItem, 'likes' | 'views' | 'comments'>
+): number {
+  return Math.max(post.views ?? 0, post.likes * 8 + post.comments.length * 10 + 12);
+}
+
+export function computeHotScore(
+  likes: number,
+  commentCount: number,
+  createdMinutesAgo = 60,
+  views = 0
+): number {
   const hours = Math.max(0.5, createdMinutesAgo / 60);
-  return (likes * 2 + commentCount * 3) / Math.pow(hours + 0.5, 1.25);
+  const viewMomentum = Math.log10(1 + Math.max(0, views)) * 1.6;
+  const engagementRatioBonus = views > 10 ? Math.min(4, (likes / Math.max(1, views)) * 25) : 0;
+  return (likes * 3.2 + commentCount * 2.6 + viewMomentum + engagementRatioBonus) / Math.pow(hours + 0.6, 1.2);
+}
+
+export interface BoardHotEvaluation {
+  isHot: boolean;
+  requiredLikes: number;
+  effectiveViews: number;
+  boardActiveUsers: number;
+  score: number;
+}
+
+export function evaluateBoardHotPost(params: {
+  post: Pick<PostItem, 'board' | 'likes' | 'views' | 'comments' | 'createdMinutesAgo' | 'blinded'>;
+  boardPosts: ReadonlyArray<Pick<PostItem, 'author' | 'comments'>>;
+  uniName: string;
+  customBoardThreshold?: number | null;
+  explicitBoardMemberCount?: number | null;
+}): BoardHotEvaluation {
+  const { post, boardPosts, uniName, customBoardThreshold, explicitBoardMemberCount } = params;
+  const effectiveViews = getEffectivePostViews(post);
+
+  const uniqueAuthors = new Set<string>();
+  for (const bp of boardPosts) {
+    if (bp.author) uniqueAuthors.add(bp.author);
+    for (const c of bp.comments ?? []) {
+      if (c.author) uniqueAuthors.add(c.author);
+    }
+  }
+  const boardActiveUsers = Math.max(
+    explicitBoardMemberCount ?? 0,
+    uniqueAuthors.size * 3 + boardPosts.length
+  );
+
+  // Base threshold scaled by university tier & individual board active population
+  const uniBase = getHotThresholdForUni(uniName);
+  const userScaleRatio = Math.min(1.4, Math.max(0.3, Math.log2(2 + boardActiveUsers) / 5.2));
+  const viewScaleBoost = effectiveViews >= 80 ? Math.min(4, Math.floor(Math.log2(effectiveViews / 40))) : 0;
+  const adaptiveBase = Math.max(3, Math.min(18, Math.round(uniBase * userScaleRatio) + viewScaleBoost));
+  const requiredLikes =
+    typeof customBoardThreshold === 'number' && customBoardThreshold >= 2
+      ? customBoardThreshold
+      : adaptiveBase;
+
+  const hasHealthyEngagementRate = effectiveViews <= 20 || post.likes / Math.max(1, effectiveViews) >= 0.03;
+  const isHot = (post.likes >= requiredLikes && hasHealthyEngagementRate) || Boolean(post.blinded);
+  const score = computeHotScore(
+    post.likes,
+    post.comments.length,
+    post.createdMinutesAgo ?? 60,
+    effectiveViews
+  );
+
+  return {
+    isHot,
+    requiredLikes,
+    effectiveViews,
+    boardActiveUsers,
+    score,
+  };
 }
 
 export interface PopularCommentThreshold {

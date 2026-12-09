@@ -18,10 +18,15 @@ export interface KomaAvatarLightboxProps {
   scene?: KomaPhotoItem['scene'];
   caption?: string;
   photos?: KomaPhotoItem[];
+  leadingAvatar?: boolean;
   photoIndex?: number;
   onChangePhotoIndex?: (nextIdx: number) => void;
   onClose: () => void;
 }
+
+type LightboxSlide =
+  | { kind: 'avatar'; customPhotoUrl?: string | null; doodleIdx?: number; caption?: string }
+  | { kind: 'photo'; photo: KomaPhotoItem };
 
 /**
  * Fullscreen lightbox for inspecting a KomaTomo profile photo, gallery photo, or character avatar.
@@ -35,6 +40,7 @@ export function KomaAvatarLightbox({
   scene,
   caption,
   photos,
+  leadingAvatar = false,
   photoIndex = 0,
   onChangePhotoIndex,
   onClose,
@@ -52,18 +58,42 @@ export function KomaAvatarLightbox({
     dy: number;
     t0: number;
     pointerId: number | null;
-  }>({ active: false, mode: null, sx: 0, sy: 0, dx: 0, dy: 0, t0: 0, pointerId: null });
+    suppressClick: boolean;
+  }>({ active: false, mode: null, sx: 0, sy: 0, dx: 0, dy: 0, t0: 0, pointerId: null, suppressClick: false });
 
   if (!open) return null;
 
-  const hasGallery = Boolean(photos && photos.length > 0);
-  const total = hasGallery ? photos!.length : 1;
+  const basePhotos = photos ?? [];
+  const slides: LightboxSlide[] =
+    basePhotos.length > 0
+      ? [
+          ...(leadingAvatar ? [{ kind: 'avatar' as const, customPhotoUrl, doodleIdx, caption }] : []),
+          ...basePhotos.map((photo) => ({ kind: 'photo' as const, photo })),
+        ]
+      : [];
+  const hasGallery = slides.length > 0;
+  const total = hasGallery ? slides.length : 1;
   const safeIdx = hasGallery ? ((photoIndex % total) + total) % total : 0;
-  const activeGalleryPhoto = hasGallery ? photos![safeIdx] : undefined;
+  const activeSlide = hasGallery ? slides[safeIdx] : undefined;
 
-  const resolvedCustomUrl = activeGalleryPhoto?.customUrl ?? customPhotoUrl ?? undefined;
-  const resolvedScene = activeGalleryPhoto?.scene ?? scene;
-  const resolvedCaption = activeGalleryPhoto?.caption ?? caption;
+  const resolvedCustomUrl =
+    activeSlide?.kind === 'photo'
+      ? (activeSlide.photo.customUrl ?? undefined)
+      : activeSlide?.kind === 'avatar'
+        ? (activeSlide.customPhotoUrl ?? undefined)
+        : (customPhotoUrl ?? undefined);
+  const resolvedScene =
+    activeSlide?.kind === 'photo'
+      ? activeSlide.photo.scene
+      : activeSlide?.kind === 'avatar'
+        ? undefined
+        : scene;
+  const resolvedCaption =
+    activeSlide?.kind === 'photo'
+      ? activeSlide.photo.caption
+      : activeSlide?.kind === 'avatar'
+        ? activeSlide.caption
+        : caption;
 
   const safeDoodleIdx =
     typeof doodleIdx === 'number' ? ((doodleIdx % DOODLE_LIST.length) + DOODLE_LIST.length) % DOODLE_LIST.length : 0;
@@ -85,7 +115,17 @@ export function KomaAvatarLightbox({
   };
 
   const beginSwipe = (x: number, y: number, pointerId: number | null) => {
-    swipeStateRef.current = { active: true, mode: 'pending', sx: x, sy: y, dx: 0, dy: 0, t0: Date.now(), pointerId };
+    swipeStateRef.current = {
+      active: true,
+      mode: 'pending',
+      sx: x,
+      sy: y,
+      dx: 0,
+      dy: 0,
+      t0: Date.now(),
+      pointerId,
+      suppressClick: false,
+    };
   };
 
   const moveSwipe = (x: number, y: number, pointerId: number | null) => {
@@ -94,12 +134,16 @@ export function KomaAvatarLightbox({
     const rawDx = x - st.sx;
     const rawDy = y - st.sy;
     if (st.mode === 'pending') {
-      if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
-      if (hasGallery && total > 1 && onChangePhotoIndex && Math.abs(rawDx) > Math.abs(rawDy) * 1.15) {
+      if (Math.hypot(rawDx, rawDy) < 8) return;
+      if (hasGallery && total > 1 && onChangePhotoIndex && Math.abs(rawDx) >= Math.abs(rawDy) * 0.92) {
         st.mode = 'horizontal';
+        st.suppressClick = true;
+        st.sx = x;
         st.t0 = Date.now();
-      } else if (rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15) {
+      } else if (rawDy > 0 && rawDy >= Math.abs(rawDx) * 0.85) {
         st.mode = 'vertical';
+        st.suppressClick = true;
+        st.sy = y;
         st.t0 = Date.now();
       } else {
         st.active = false;
@@ -108,15 +152,18 @@ export function KomaAvatarLightbox({
       }
     }
     if (st.mode === 'horizontal' && swipeTrackRef.current) {
-      const damped =
-        (safeIdx === 0 && rawDx > 0) || (safeIdx === total - 1 && rawDx < 0) ? rawDx * 0.3 : rawDx;
+      const dragDx = x - st.sx;
+      const isEdge = (safeIdx === 0 && dragDx > 0) || (safeIdx === total - 1 && dragDx < 0);
+      const damped = isEdge
+        ? (dragDx < 0 ? -1 : 1) * Math.round(56 * (1 - Math.exp(-(Math.abs(dragDx) * 0.42) / 56)))
+        : dragDx;
       st.dx = damped;
       const boxW = swipeTrackRef.current.parentElement?.clientWidth || 360;
       const slidePct = (damped / boxW) * (100 / total);
       swipeTrackRef.current.style.transition = 'none';
       swipeTrackRef.current.style.transform = `translate3d(${-safeIdx * (100 / total) + slidePct}%, 0, 0)`;
     } else if (st.mode === 'vertical' && lightboxWrapRef.current) {
-      st.dy = Math.max(0, rawDy);
+      st.dy = Math.max(0, y - st.sy);
       lightboxWrapRef.current.style.transition = 'none';
       lightboxWrapRef.current.style.transform = `translate3d(0, ${st.dy}px, 0)`;
       lightboxWrapRef.current.style.opacity = String(Math.max(0.35, 1 - st.dy / 380));
@@ -140,6 +187,9 @@ export function KomaAvatarLightbox({
       } else {
         resetLightboxGesture(true);
       }
+      window.setTimeout(() => {
+        swipeStateRef.current.suppressClick = false;
+      }, 240);
       return;
     }
     if (mode === 'horizontal' && hasGallery && total > 1 && onChangePhotoIndex) {
@@ -153,7 +203,27 @@ export function KomaAvatarLightbox({
       } else {
         resetLightboxGesture(true);
       }
+      window.setTimeout(() => {
+        swipeStateRef.current.suppressClick = false;
+      }, 240);
     }
+  };
+
+  const stopNavGesture = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  };
+
+  const stepPhoto = (e: React.MouseEvent, delta: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!onChangePhotoIndex || total <= 1) return;
+    swipeStateRef.current.active = false;
+    swipeStateRef.current.mode = null;
+    swipeStateRef.current.suppressClick = true;
+    window.setTimeout(() => {
+      swipeStateRef.current.suppressClick = false;
+    }, 260);
+    onChangePhotoIndex((safeIdx + delta + total) % total);
   };
 
   return (
@@ -162,7 +232,14 @@ export function KomaAvatarLightbox({
         role="dialog"
         aria-modal="true"
         aria-label={`${name}のプロフィール写真`}
-        onClick={onClose}
+        onClick={(e) => {
+          if (swipeStateRef.current.suppressClick) {
+            swipeStateRef.current.suppressClick = false;
+            return;
+          }
+          if (e.target !== e.currentTarget && e.target !== lightboxWrapRef.current) return;
+          onClose();
+        }}
         className="absolute inset-0 z-[80] bg-black/95 text-white flex flex-col justify-between anim-fade"
       >
         <div
@@ -216,7 +293,7 @@ export function KomaAvatarLightbox({
           className="relative flex-1 min-h-0 w-full flex items-center justify-center p-4 select-none overflow-hidden touch-none"
         >
           {hasGallery && total > 1 ? (
-            <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full max-w-[430px] max-h-[75dvh] overflow-hidden">
+            <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full max-w-full max-h-[75dvh] overflow-hidden">
               <div
                 ref={swipeTrackRef}
                 style={{
@@ -227,25 +304,52 @@ export function KomaAvatarLightbox({
                 }}
                 className="flex h-full"
               >
-                {photos!.map((ph, i) => (
+                {slides.map((sl, i) => (
                   <div
                     key={i}
                     style={{ width: `${100 / total}%` }}
                     className="relative h-full shrink-0 flex items-center justify-center px-1"
                   >
-                    {ph.customUrl ? (
+                    {sl.kind === 'avatar' ? (
+                      sl.customPhotoUrl ? (
+                        <div className="relative w-full h-full">
+                          <Image
+                            src={sl.customPhotoUrl}
+                            alt={sl.caption || `${name}のプロフィール写真`}
+                            fill
+                            sizes="100vw"
+                            className="object-contain pointer-events-none"
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center gap-3 pointer-events-none">
+                          <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
+                            <Image
+                              src={`/assets/doodles/doodle_${doodle.no}.png`}
+                              alt={`No.${doodle.no} ${doodle.name}`}
+                              width={260}
+                              height={260}
+                              className="w-full h-full object-contain select-none"
+                            />
+                          </div>
+                          <span className="px-3 py-1 rounded-full bg-white/15 text-white/90 text-[11.5px] font-semibold">
+                            代表プロフィール画像 · No.{doodle.no} {doodle.name}
+                          </span>
+                        </div>
+                      )
+                    ) : sl.photo.customUrl ? (
                       <div className="relative w-full h-full">
                         <Image
-                          src={ph.customUrl}
-                          alt={ph.caption || `${name}のプロフィール写真 ${i + 1}`}
+                          src={sl.photo.customUrl}
+                          alt={sl.photo.caption || `${name}のプロフィール写真 ${i + 1}`}
                           fill
                           sizes="100vw"
                           className="object-contain pointer-events-none"
                         />
                       </div>
                     ) : (
-                      <div className="relative aspect-[4/5] w-full max-w-[380px] rounded-3xl overflow-hidden border border-white/15 shadow-2xl">
-                        <EditorialPhoto scene={ph.scene} caption={ph.caption} />
+                      <div className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl">
+                        <EditorialPhoto scene={sl.photo.scene} caption={sl.photo.caption} />
                       </div>
                     )}
                   </div>
@@ -253,7 +357,7 @@ export function KomaAvatarLightbox({
               </div>
             </div>
           ) : resolvedCustomUrl ? (
-            <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full max-w-[430px] max-h-[75dvh]">
+            <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full max-w-full max-h-[75dvh]">
               <Image
                 src={resolvedCustomUrl}
                 alt={resolvedCaption || `${name}のプロフィール写真`}
@@ -265,7 +369,7 @@ export function KomaAvatarLightbox({
           ) : resolvedScene ? (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative aspect-[4/5] w-full max-w-[380px] rounded-3xl overflow-hidden border border-white/15 shadow-2xl"
+              className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl"
             >
               <EditorialPhoto scene={resolvedScene} caption={resolvedCaption} />
             </div>
@@ -291,40 +395,64 @@ export function KomaAvatarLightbox({
 
           {hasGallery && total > 1 && onChangePhotoIndex && (
             <>
-              <button
-                type="button"
-                aria-label="前の写真"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onChangePhotoIndex((safeIdx - 1 + total) % total);
-                }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center smooth-tap"
-              >
-                <AppIcon name="chevronLeft" className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                aria-label="次の写真"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onChangePhotoIndex((safeIdx + 1) % total);
-                }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center smooth-tap"
-              >
-                <AppIcon name="chevronRight" className="w-5 h-5" />
-              </button>
+              {(
+                [
+                  { delta: -1, label: '前の写真', icon: 'chevronLeft' as const, sideClass: 'left-2' },
+                  { delta: 1, label: '次の写真', icon: 'chevronRight' as const, sideClass: 'right-2' },
+                ] as const
+              ).map(({ delta, label, icon, sideClass }) => (
+                <div
+                  key={icon}
+                  onTouchStart={stopNavGesture}
+                  onTouchMove={stopNavGesture}
+                  onTouchEnd={stopNavGesture}
+                  onTouchCancel={stopNavGesture}
+                  onPointerDown={stopNavGesture}
+                  onPointerMove={stopNavGesture}
+                  onPointerUp={stopNavGesture}
+                  onPointerCancel={stopNavGesture}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`absolute ${sideClass} top-1/2 -translate-y-1/2 z-30 p-1`}
+                >
+                  <button
+                    type="button"
+                    aria-label={label}
+                    onClick={(e) => stepPhoto(e, delta)}
+                    className="w-10 h-10 rounded-full bg-black/65 hover:bg-black/80 ring-1 ring-white/15 text-white flex items-center justify-center smooth-tap"
+                  >
+                    <AppIcon name={icon} className="w-5 h-5 pointer-events-none" />
+                  </button>
+                </div>
+              ))}
             </>
           )}
         </div>
 
         <div
           onClick={(e) => e.stopPropagation()}
-          className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom,0px))] text-center shrink-0"
+          className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom,0px))] text-center shrink-0 space-y-2"
         >
+          {hasGallery && total > 1 && onChangePhotoIndex && (
+            <div className="flex items-center justify-center gap-1.5">
+              {slides.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={`${i + 1}枚目の写真`}
+                  onClick={() => onChangePhotoIndex(i)}
+                  className={`h-1.5 rounded-full transition-[width,background-color] ${
+                    i === safeIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
           {resolvedCaption ? (
             <p className="text-xs text-white/90">{resolvedCaption}</p>
           ) : (
-            <p className="text-[11px] text-white/55">背景をタップすると閉じます</p>
+            <p className="text-[11px] text-white/55">
+              {hasGallery && total > 1 ? '左右にスワイプで写真を切り替え · 背景タップで閉じる' : '背景をタップすると閉じます'}
+            </p>
           )}
         </div>
       </div>

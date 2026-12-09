@@ -22,17 +22,23 @@ test('AndroidManifest declares storage/media, notification, camera, microphone, 
   ]) {
     assert.ok(manifest.includes(perm), `AndroidManifest.xml must declare ${perm}`);
   }
+  assert.match(manifest, /com\.google\.firebase\.messaging\.default_notification_channel_id/);
+  assert.match(manifest, /android:value="komanavi_default"/);
 });
 
-test('MainActivity registers AppPermissionsPlugin without SafePushNotificationsPlugin guard and clears stale APK cache', () => {
+test('MainActivity registers AppPermissionsPlugin without SafePushNotificationsPlugin guard, creates komanavi_default channel, and clears stale APK cache', () => {
   const mainActivity = fs.readFileSync(
     path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
     'utf8'
   );
   const clearCacheIdx = mainActivity.indexOf('clearStaleCacheOnApkUpdate();');
+  const ensureChanIdx = mainActivity.indexOf('ensureDefaultNotificationChannel();');
   const appPermIdx = mainActivity.indexOf('this.initialPlugins.add(AppPermissionsPlugin.class)');
   const superCreateIdx = mainActivity.indexOf('super.onCreate(savedInstanceState)');
   assert.ok(clearCacheIdx !== -1 && clearCacheIdx < superCreateIdx, 'clearStaleCacheOnApkUpdate must run before super.onCreate');
+  assert.ok(ensureChanIdx !== -1 && ensureChanIdx < superCreateIdx, 'ensureDefaultNotificationChannel must run before super.onCreate');
+  assert.match(mainActivity, /"komanavi_default"/);
+  assert.match(mainActivity, /NotificationManager\.IMPORTANCE_HIGH/);
   assert.equal(mainActivity.includes('SafePushNotificationsPlugin'), false, 'SafePushNotificationsPlugin guard must be removed once google-services.json is configured');
   assert.ok(appPermIdx !== -1 && appPermIdx < superCreateIdx, 'AppPermissionsPlugin must be queued in initialPlugins before super.onCreate');
   assert.match(mainActivity, /PluginPermStates/);

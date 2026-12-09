@@ -1,8 +1,16 @@
 'use client';
 
 import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  formatCompactPushPreview,
+  parsePushNavigatePayload,
+  queuePendingPushNavigation,
+  shouldSuppressForegroundBanner,
+  type PushNavigatePayload,
+} from '@/lib/pushNavigation';
 
 export interface LiveLocationPingRow {
   user_id: string;
@@ -92,11 +100,89 @@ export async function fetchLiveCampusPings(
 let inFlightPushRegistration: Promise<void> | null = null;
 let registeredPushSignature: string | null = null;
 let pushRuntimeListenersBound = false;
+let academicNoticePushEnabled = true;
+
+/** Updates client-side foreground gate for the unified university academic notice toggle. */
+export function setAcademicNoticePushPreference(enabled: boolean): void {
+  academicNoticePushEnabled = Boolean(enabled);
+}
+
+function computeForegroundPushId(seed: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return 10_000 + ((hash >>> 0) % 9_500);
+}
+
+/** Checks OS notification permission directly so JS state drift cannot suppress push setup. */
+export async function resolveNativePushPermissionGranted(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    if (Capacitor.isPluginAvailable('PushNotifications')) {
+      const perm = await PushNotifications.checkPermissions();
+      if (perm?.receive === 'granted') return true;
+    }
+    if (Capacitor.isPluginAvailable('LocalNotifications')) {
+      const localPerm = await LocalNotifications.checkPermissions();
+      if (localPerm?.display === 'granted') return true;
+    }
+  } catch {
+    // Ignore permission probe errors
+  }
+  return false;
+}
+
+/** Ensures Android high-priority notification channel exists on native startup/resume. */
+export function ensureNativePushChannel(): void {
+  if (!Capacitor.isNativePlatform()) return;
+  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
+  ensureNativePushRuntimeListeners(platform);
+}
+
+function dispatchPushNavigationEvent(payload: PushNavigatePayload): void {
+  queuePendingPushNavigation(payload);
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<PushNavigatePayload>('komanavi-push-navigate', {
+      detail: payload,
+    })
+  );
+}
+
+function buildLocalNotificationExtra(payload: PushNavigatePayload): Record<string, string> {
+  const extra: Record<string, string> = {
+    kind: payload.kind,
+    type: payload.type,
+  };
+  if (typeof payload.targetTab === 'number') extra.targetTab = String(payload.targetTab);
+  if (payload.roomId) extra.roomId = payload.roomId;
+  if (payload.threadId) extra.threadId = payload.threadId;
+  if (payload.groupId) extra.groupId = payload.groupId;
+  if (payload.postId) extra.postId = payload.postId;
+  if (payload.ticketId) extra.ticketId = payload.ticketId;
+  if (payload.profileId) extra.profileId = payload.profileId;
+  if (payload.courseKey) extra.courseKey = payload.courseKey;
+  if (payload.taskId) extra.taskId = payload.taskId;
+  if (payload.status) extra.status = payload.status;
+  if (payload.sourceRef) extra.sourceRef = payload.sourceRef;
+  return extra;
+}
 
 function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
   if (pushRuntimeListenersBound || !Capacitor.isNativePlatform()) return;
-  if (!Capacitor.isPluginAvailable('PushNotifications')) return;
   pushRuntimeListenersBound = true;
+
+  if (Capacitor.isPluginAvailable('LocalNotifications')) {
+    void LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
+      const notif = action?.notification;
+      const payload = parsePushNavigatePayload(notif?.extra, notif?.title, notif?.body);
+      dispatchPushNavigationEvent(payload);
+    }).catch(() => undefined);
+  }
+
+  if (!Capacitor.isPluginAvailable('PushNotifications')) return;
 
   if (platform === 'android' && typeof PushNotifications.createChannel === 'function') {
     void PushNotifications.createChannel({
@@ -109,35 +195,59 @@ function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
   }
 
   void PushNotifications.addListener('pushNotificationReceived', (notification) => {
-    if (typeof window === 'undefined') return;
-    window.dispatchEvent(
-      new CustomEvent('komanavi-foreground-push', {
-        detail: {
-          title: notification?.title ?? 'コマナビ',
-          body: notification?.body ?? '',
-          kind: (notification?.data as { kind?: string } | undefined)?.kind ?? 'system',
-        },
-      })
+    const compact = formatCompactPushPreview(notification?.title, notification?.body);
+    const payload = parsePushNavigatePayload(
+      notification?.data,
+      compact.title,
+      compact.body
     );
+
+    if (shouldSuppressForegroundBanner(payload)) {
+      return;
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent<PushNavigatePayload>('komanavi-foreground-push', {
+          detail: payload,
+        })
+      );
+    }
+
+    // Android/iOS do not auto-display FCM banners in foreground; surface an OS local banner when permitted.
+    const isAcademicPush = payload.type === 'academic_notice' || payload.type === 'cancel_notice';
+    if (
+      Capacitor.isNativePlatform() &&
+      Capacitor.isPluginAvailable('LocalNotifications') &&
+      (!isAcademicPush || academicNoticePushEnabled) &&
+      (compact.title || compact.body)
+    ) {
+      const seed = `${notification?.id ?? ''}:${payload.type}:${compact.title}:${compact.body}`;
+      const extra = buildLocalNotificationExtra(payload);
+      void LocalNotifications.checkPermissions()
+        .then((perm) => {
+          if (perm?.display !== 'granted') return;
+          return LocalNotifications.schedule({
+            notifications: [
+              {
+                id: computeForegroundPushId(seed),
+                title: compact.title,
+                body: compact.body || '新しい通知があります',
+                channelId: 'komanavi_default',
+                schedule: { at: new Date(Date.now() + 250), allowWhileIdle: true },
+                extra,
+              },
+            ],
+          });
+        })
+        .catch(() => undefined);
+    }
   }).catch(() => undefined);
 
   void PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-    if (typeof window === 'undefined') return;
-    const raw = (action?.notification?.data ?? {}) as Record<string, unknown>;
-    const kind = typeof raw.kind === 'string' ? raw.kind : typeof raw.type === 'string' ? raw.type : 'system';
-    window.dispatchEvent(
-      new CustomEvent('komanavi-push-navigate', {
-        detail: {
-          kind,
-          type: typeof raw.type === 'string' ? raw.type : kind,
-          targetTab: raw.targetTab !== undefined ? Number(raw.targetTab) : undefined,
-          roomId: typeof raw.roomId === 'string' ? raw.roomId : undefined,
-          threadId: typeof raw.threadId === 'string' ? raw.threadId : undefined,
-          groupId: typeof raw.groupId === 'string' ? raw.groupId : undefined,
-          profileId: typeof raw.profileId === 'string' ? raw.profileId : undefined,
-        },
-      })
-    );
+    const notif = action?.notification;
+    const payload = parsePushNavigatePayload(notif?.data, notif?.title, notif?.body);
+    dispatchPushNavigationEvent(payload);
   }).catch(() => undefined);
 }
 
@@ -202,12 +312,15 @@ export async function registerNativePushToken(params: {
   userId: string;
   universityId: string;
   firstPeriodEnabled: boolean;
+  academicNoticeEnabled?: boolean;
 }): Promise<void> {
+  const academicEnabled = params.academicNoticeEnabled !== false;
+  academicNoticePushEnabled = academicEnabled;
   if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;
   if (!Capacitor.isPluginAvailable('PushNotifications')) return;
   if (!UUID_RE.test(params.userId)) return;
 
-  const signature = `${params.userId}:${params.universityId}:${params.firstPeriodEnabled}`;
+  const signature = `${params.userId}:${params.universityId}:${params.firstPeriodEnabled}:${academicEnabled}`;
   if (registeredPushSignature === signature) return;
   if (inFlightPushRegistration) {
     await inFlightPushRegistration;
@@ -253,6 +366,7 @@ export async function registerNativePushToken(params: {
               university_id: params.universityId,
               asiato_enabled: false,
               first_period_enabled: params.firstPeriodEnabled,
+              academic_notice_enabled: academicEnabled,
               dm_enabled: true,
               updated_at: new Date().toISOString(),
             },
@@ -260,22 +374,30 @@ export async function registerNativePushToken(params: {
           );
           if (!error) {
             registeredPushSignature = signature;
+          } else {
+            console.warn('[push] push_tokens upsert error:', error.message);
           }
-        } catch {
-          // Ignore network/storage failures during push upsert
+        } catch (err) {
+          console.warn('[push] push_tokens upsert exception:', err instanceof Error ? err.message : String(err));
         } finally {
           cleanup();
         }
       });
 
-      errListener = await PushNotifications.addListener('registrationError', () => {
+      errListener = await PushNotifications.addListener('registrationError', (err) => {
+        console.warn('[push] native registrationError:', err);
         cleanup();
       });
 
       timeoutId = setTimeout(cleanup, 30_000);
       await PushNotifications.register();
-    } catch {
-      // Ignore transient native push registration failures
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('FirebaseApp') || msg.includes('IllegalStateException')) {
+        // Android build without google-services.json: prevent repeated crash attempts
+        registeredPushSignature = signature;
+      }
+      console.warn('[push] PushNotifications.register skipped/failed:', msg);
     } finally {
       inFlightPushRegistration = null;
     }
@@ -287,7 +409,10 @@ export async function registerNativePushToken(params: {
 export async function syncPushPreferences(params: {
   userId: string;
   firstPeriodEnabled: boolean;
+  academicNoticeEnabled?: boolean;
 }): Promise<void> {
+  const academicEnabled = params.academicNoticeEnabled !== false;
+  academicNoticePushEnabled = academicEnabled;
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
   try {
     const { data: sess } = await supabase.auth.getSession();
@@ -297,6 +422,7 @@ export async function syncPushPreferences(params: {
       .update({
         asiato_enabled: false,
         first_period_enabled: params.firstPeriodEnabled,
+        academic_notice_enabled: academicEnabled,
         updated_at: new Date().toISOString(),
       })
       .eq('user_id', params.userId);

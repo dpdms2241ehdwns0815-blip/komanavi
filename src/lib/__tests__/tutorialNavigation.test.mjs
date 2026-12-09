@@ -32,3 +32,11 @@ test('tutorial timetable recovery opens the local course without persisting prac
   assert.match(page, /if \(!tutorialLiveRef\.current && sessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void deleteRemoteTimetableCourse/);
   assert.match(timetable, /const courseId = current\.onAddCourse\([\s\S]*?setDetailCourseId\(courseId\)/);
 });
+
+test('tutorial overlay prevents input swallow, layout thrash, and chapter-change cancel', () => {
+  const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
+  assert.match(overlay, /ev\.type === 'touchmove' && canTapTarget && el\.closest/);
+  assert.match(overlay, /if \(stepTargetChanged\) \{[\s\S]*?cancelPopOut\(\)/);
+  assert.match(overlay, /transform: `translate3d\(0, \$\{-clampedBottom\}px, 0\)`/);
+  assert.doesNotMatch(overlay, /transition:\s*'bottom /);
+});

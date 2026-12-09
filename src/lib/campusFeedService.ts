@@ -8,6 +8,7 @@ import type {
 } from '@/lib/campusFeed';
 import { getUniversityId } from '@/lib/komanaviService';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import { supabase } from '@/lib/supabase';
 
@@ -68,17 +69,7 @@ const VALID_CATEGORIES = new Set<CampusFeedCategory>([
 ]);
 
 export function formatFeedRelativeJa(iso?: string | null): string {
-  if (!iso) return 'たった今';
-  const parsed = Date.parse(iso);
-  if (!Number.isFinite(parsed)) return 'たった今';
-  const diffSec = Math.max(0, Math.floor((Date.now() - parsed) / 1000));
-  if (diffSec < 60) return 'たった今';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}分前`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}時間前`;
-  const d = new Date(parsed);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
+  return formatNoticeRelativeDate(iso);
 }
 
 export function mapRemoteFeedComment(row: FeedCommentRow): CampusFeedComment {
@@ -88,6 +79,7 @@ export function mapRemoteFeedComment(row: FeedCommentRow): CampusFeedComment {
     authorMeta: row.author_meta || '在学生',
     text: row.text,
     time: formatFeedRelativeJa(row.created_at),
+    createdAtIso: row.created_at,
   };
 }
 
@@ -130,6 +122,7 @@ export function mapRemoteFeedPost(row: FeedPostRow, universityName: string): Cam
     linkedGroupTitle: row.linked_group_title || undefined,
     tags: Array.isArray(row.tags) ? row.tags : [],
     createdAt: formatFeedRelativeJa(row.created_at),
+    createdAtIso: row.created_at,
     reportCount: row.report_count ?? 0,
     comments: Array.isArray(row.comments) ? row.comments.map(mapRemoteFeedComment) : [],
   };
@@ -301,7 +294,12 @@ export async function fetchLiveIcebreakerRequests(userId: string): Promise<Campu
         targetAuthorName: '在学生',
         purpose: String(r.purpose_tag).replace(/^[^\p{L}\p{N}]+/u, '') as IcebreakerPurposeTag,
         message: String(r.intro_message ?? ''),
-        status: r.status === 'accepted' ? 'accepted' : 'pending',
+        status:
+          r.status === 'accepted'
+            ? 'accepted'
+            : r.status === 'declined'
+              ? 'declined'
+              : 'pending',
         createdDateKey: iso.slice(0, 10),
         createdAt: iso,
       };

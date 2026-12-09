@@ -16,6 +16,7 @@ const listeners = new Set<() => void>();
 let fallbackBackHandler: (() => boolean) | null = null;
 let initialized = false;
 let suppressNextPopCount = 0;
+let sentinelSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
 function notifyListeners(): void {
   listeners.forEach((fn) => {
@@ -53,11 +54,15 @@ export function subscribeOverlayChange(fn: () => void): () => void {
 function syncWebHistorySentinel(): void {
   if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return;
   const hasAny = overlayStack.length > 0;
-  const isSentinelActive = Boolean(window.history.state && (window.history.state as { __komanaviOverlay?: boolean }).__komanaviOverlay);
+  const curState =
+    window.history.state && typeof window.history.state === 'object'
+      ? (window.history.state as Record<string, unknown>)
+      : {};
+  const isSentinelActive = Boolean(curState.__komanaviOverlay);
 
   if (hasAny && !isSentinelActive) {
     try {
-      window.history.pushState({ ...(window.history.state ?? {}), __komanaviOverlay: true }, '');
+      window.history.pushState({ ...curState, __komanaviOverlay: true }, '');
     } catch {
       // Ignore restricted history APIs
     }
@@ -69,6 +74,25 @@ function syncWebHistorySentinel(): void {
       suppressNextPopCount = Math.max(0, suppressNextPopCount - 1);
     }
   }
+}
+
+function scheduleWebHistorySentinelSync(): void {
+  if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return;
+  if (overlayStack.length > 0) {
+    // Push sentinel synchronously when an overlay is open so immediate Back is always captured
+    if (sentinelSyncTimer !== null) {
+      clearTimeout(sentinelSyncTimer);
+      sentinelSyncTimer = null;
+    }
+    syncWebHistorySentinel();
+    return;
+  }
+  // Defer history.back() by a macrotask so overlay-to-overlay transitions never pop history prematurely
+  if (sentinelSyncTimer !== null) return;
+  sentinelSyncTimer = setTimeout(() => {
+    sentinelSyncTimer = null;
+    syncWebHistorySentinel();
+  }, 0);
 }
 
 export function handleUnifiedBackPress(): boolean {
@@ -109,16 +133,15 @@ function ensureGlobalBackListeners(): void {
     window.addEventListener('popstate', () => {
       if (suppressNextPopCount > 0) {
         suppressNextPopCount -= 1;
+        if (overlayStack.length > 0) {
+          scheduleWebHistorySentinelSync();
+        }
         return;
       }
       if (overlayStack.length > 0) {
         const top = overlayStack[overlayStack.length - 1];
         if (top) top.close();
-        setTimeout(() => {
-          if (overlayStack.length > 0) {
-            syncWebHistorySentinel();
-          }
-        }, 0);
+        scheduleWebHistorySentinelSync();
         return;
       }
       if (fallbackBackHandler) {
@@ -165,7 +188,7 @@ export function useOverlayLock(
       blockSwipe,
     };
     overlayStack.push(entry);
-    syncWebHistorySentinel();
+    scheduleWebHistorySentinelSync();
     notifyListeners();
 
     return () => {
@@ -173,7 +196,7 @@ export function useOverlayLock(
       if (idx !== -1) {
         overlayStack.splice(idx, 1);
       }
-      syncWebHistorySentinel();
+      scheduleWebHistorySentinelSync();
       notifyListeners();
     };
   }, [isOpen, blockSwipe]);

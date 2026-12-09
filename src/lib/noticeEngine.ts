@@ -1,5 +1,7 @@
 import { getUniversityMeta } from '@/data/universities';
 import { resolveCampusForFaculty } from '@/data/universityFaculties';
+import { isAcademicNoticePushWorthy } from '@/lib/academicNoticeFilter';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { doesTransitMatchKeywordList } from '@/lib/transitFollowService';
 import type { NoticeItem, TimetableCourse, UniversityName } from '@/types/komanavi';
 
@@ -253,6 +255,23 @@ function isFreshTransitNotice(notice: NoticeItem, nowMs: number): boolean {
  *  - Live university official announcements (`university_notices` category='university' + academic cancel_notices)
  *  - Enrolled-course-matched notices (`university_notices` category='course' + `university_cancel_notices` matched against `enrolledCourses` + local course state alerts)
  */
+export function getJstDayKey(nowMs: number = Date.now()): string {
+  const shifted = new Date(nowMs + 9 * 3600 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function isSameJstDay(dateLike?: string | null, nowMs: number = Date.now()): boolean {
+  if (!dateLike) return true;
+  const trimmed = dateLike.trim();
+  if (!trimmed) return true;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed === getJstDayKey(nowMs);
+  }
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return true;
+  return getJstDayKey(ms) === getJstDayKey(nowMs);
+}
+
 export function composeEffectiveNotices(params: {
   uni: UniversityName;
   remoteNotices: NoticeItem[];
@@ -313,7 +332,9 @@ export function composeEffectiveNotices(params: {
         ? transitNormal
         : fallback.filter((n) => n.category === 'transit');
 
-  const uniNotices = remoteNotices.filter((n) => n.category === 'university' || n.category === 'circle');
+  const uniNotices = remoteNotices.filter(
+    (n) => (n.category === 'university' || n.category === 'circle') && isSameJstDay(n.publishedAtIso, nowMs)
+  );
 
   const enrolledRemoteCourseNotices: NoticeItem[] = [];
   for (const n of remoteNotices) {
@@ -341,29 +362,34 @@ export function composeEffectiveNotices(params: {
     if (matched && row.notice_type !== 'academic') {
       const action = inferNoticeAction(`${row.course_title} ${row.detail}`, row.notice_type);
       const actionLabel = action === 'cancelled' ? '休講' : action === 'makeup' ? '補講' : '教室変更';
+      const dateSource = row.created_at || row.target_date || null;
       cancelMatchedCourseNotices.push({
         id: `cancel_matched_${row.id}`,
         important: action === 'cancelled',
         category: 'course',
         tag: `履修中 · ${actionLabel}`,
         title: `【${actionLabel}】${row.course_title}`,
-        time: row.target_date || '最新',
+        time: formatNoticeRelativeDate(dateSource, { now: nowMs }),
         detail: row.detail || `${matched.name}に関する${actionLabel}連絡です。`,
         courseTitle: row.course_title,
         sourceUrl: row.source_url ?? null,
+        publishedAtIso: dateSource,
         matchedCourseId: matched.id,
         noticeAction: action,
       });
     } else if (row.notice_type === 'academic') {
+      const dateSource = row.created_at || row.target_date || null;
+      if (!isSameJstDay(dateSource, nowMs)) continue;
       cancelAcademicNotices.push({
         id: `cancel_academic_${row.id}`,
-        important: /(休校|警報|暴風|台風|締切|試験)/.test(`${row.course_title} ${row.detail}`),
+        important: isAcademicNoticePushWorthy(row.course_title, row.detail),
         category: 'university',
         tag: '大学公式',
         title: row.course_title,
-        time: row.target_date || '最新',
+        time: formatNoticeRelativeDate(dateSource, { now: nowMs }),
         detail: row.detail || row.course_title,
         sourceUrl: row.source_url ?? null,
+        publishedAtIso: dateSource,
       });
     }
   }

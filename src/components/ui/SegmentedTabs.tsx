@@ -26,23 +26,23 @@ export function SegmentedTabs<T extends string>({
 }: SegmentedTabsProps<T>) {
   return (
     <div
-      className={`grid gap-1 p-1 rounded-2xl bg-surface-subtle border border-line-subtle ${className}`}
+      className={`grid gap-1 p-1 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] ${className}`}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {options.map((opt) => {
         const active = value === opt.value;
         const activeCls =
           variant === 'brand'
-            ? 'bg-brand text-white shadow-sm'
-            : 'bg-surface-card text-ink-primary shadow-sm';
+            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-xs)]'
+            : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]';
         return (
           <button
             key={opt.value}
             type="button"
             data-tutorial-target={opt.tutorialTarget}
             onClick={() => onChange(opt.value)}
-            className={`py-1.5 px-2.5 rounded-xl text-xs font-semibold whitespace-nowrap text-center transition-colors smooth-tap ${
-              active ? activeCls : 'text-ink-secondary hover:text-ink-primary'
+            className={`py-1.5 px-2.5 rounded-[var(--kn-radius-sm)] text-[12px] leading-[1.35] font-bold min-w-0 truncate whitespace-nowrap text-center transition-colors smooth-tap ${
+              active ? activeCls : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
             }`}
           >
             {opt.label}

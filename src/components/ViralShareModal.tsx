@@ -6,6 +6,7 @@ import {
   buildViralCardSpec,
   VIRAL_CARD_IMAGE_SIZE,
   isIosDevice,
+  prewarmViralCardAssets,
   renderViralCardDataUrl,
   renderViralCardDataUrlAsync,
   saveOrShareViralCardSync,
@@ -31,6 +32,10 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
   const sheet = useExpandableSheet({ onClose });
 
   useOverlayLock(Boolean(input), onClose);
+
+  useEffect(() => {
+    prewarmViralCardAssets();
+  }, []);
 
   const spec = useMemo(() => (input ? buildViralCardSpec(input) : null), [input]);
 

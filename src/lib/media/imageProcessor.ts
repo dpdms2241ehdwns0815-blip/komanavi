@@ -35,9 +35,9 @@ export const MEDIA_TIER_SPEC: Record<MediaPurpose, PurposeTierPolicy> = {
   },
   board: {
     allowHd: true,
-    standard: { maxSide: 1200, initialQuality: 0.8, hardCapBytes: 204_800 }, // 200 KB
-    hd: { maxSide: 1920, initialQuality: 0.86, hardCapBytes: 512_000 }, // 500 KB
-    thumb: { maxSide: 320, initialQuality: 0.78, hardCapBytes: 40_960 }, // 40 KB
+    standard: { maxSide: 1200, initialQuality: 0.84, hardCapBytes: 220_000 }, // 220 KB
+    hd: { maxSide: 1920, initialQuality: 0.88, hardCapBytes: 512_000 }, // 500 KB
+    thumb: { maxSide: 960, initialQuality: 0.85, hardCapBytes: 140_000 }, // Crisp high-DPR feed thumbnail
   },
   chat: {
     allowHd: true,

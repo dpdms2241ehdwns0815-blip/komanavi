@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import Image from 'next/image';
 import { COURSE_CATEGORIES, pickDistinctDayColor } from '@/data/constants';
 import { INITIAL_COURSE_CATALOG, type CourseCatalogItem } from '@/data/courseCatalog';
+import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import { getSupportedUniversity } from '@/data/universities';
 import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import {
@@ -998,7 +999,10 @@ export function TimetableImportModal({
         ...(it.editedCourseCode ? { courseCode: it.editedCourseCode } : {}),
         ...(it.editedSyllabusUrl ? { syllabusUrl: it.editedSyllabusUrl } : {}),
         examInfo: it.selectedCandidate?.examInfo ?? basePayload.examInfo,
-        reviews: it.selectedCandidate?.sampleReview ? [it.selectedCandidate.sampleReview] : basePayload.reviews,
+        reviews:
+          IS_DEMO_SEED_ENABLED && it.selectedCandidate?.sampleReview
+            ? [it.selectedCandidate.sampleReview]
+            : basePayload.reviews,
       };
     });
     setSaving(true);
@@ -1040,7 +1044,7 @@ export function TimetableImportModal({
           className={`relative w-full bg-[#FFFFFF] border-[#E4E4E7] flex flex-col ${
             sheetState === 'fullscreen'
               ? 'max-w-full h-full max-h-full rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
-              : 'max-w-[430px] h-[84dvh] max-h-[85%] rounded-t-2xl border border-b-0'
+              : 'max-w-full h-[84dvh] max-h-[85%] rounded-t-2xl border border-b-0'
           } ${hasSheetInteracted ? '' : 'anim-up'}`}
         >
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">

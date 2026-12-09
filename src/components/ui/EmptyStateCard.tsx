@@ -8,6 +8,7 @@ interface EmptyStateCardProps {
   title: string;
   description?: string;
   action?: React.ReactNode;
+  borderless?: boolean;
   className?: string;
 }
 
@@ -17,20 +18,23 @@ export function EmptyStateCard({
   title,
   description,
   action,
+  borderless = false,
   className = '',
 }: EmptyStateCardProps) {
   return (
     <div
-      className={`py-10 px-4 text-center rounded-2xl bg-surface-card border border-line-subtle space-y-2 ${className}`}
+      className={`py-10 px-4 text-center rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] ${
+        borderless ? '' : 'border border-[var(--kn-border-subtle)]'
+      } space-y-2 ${className}`}
     >
       {icon && (
-        <div className="w-9 h-9 rounded-full bg-surface-subtle text-ink-secondary mx-auto flex items-center justify-center">
-          <AppIcon name={icon} className="w-4 h-4" />
+        <div className="w-10 h-10 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] mx-auto flex items-center justify-center">
+          <AppIcon name={icon} className="w-5 h-5" />
         </div>
       )}
-      <div className="text-sm font-semibold text-ink-primary">{title}</div>
-      {description && <p className="text-xs text-ink-secondary leading-relaxed">{description}</p>}
-      {action && <div className="pt-1">{action}</div>}
+      <div className="text-[14px] font-semibold text-[var(--kn-text-primary)]">{title}</div>
+      {description && <p className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.55]">{description}</p>}
+      {action && <div className="pt-1.5">{action}</div>}
     </div>
   );
 }

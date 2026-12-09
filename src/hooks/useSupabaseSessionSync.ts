@@ -1,8 +1,14 @@
 'use client';
 
 import type React from 'react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
+  IS_DEMO_SEED_ENABLED,
+  INITIAL_DM_THREADS,
+  INITIAL_FRIEND_NOTES,
+  INITIAL_KOMA_PROFILES,
+  INITIAL_KOMA_THREADS,
+  INITIAL_POSTS,
   filterOutDemoDmThreads,
   filterOutDemoFriendNotes,
   filterOutDemoKomaProfiles,
@@ -10,7 +16,8 @@ import {
   filterOutDemoPosts,
   stripDemoPinsFromCampusData,
 } from '@/data/seed';
-import { getActiveSession, subscribeAuthState, subscribeRemoteUpdates } from '@/lib/komanaviService';
+import { mergeQaDemoById } from '@/data/seedCore';
+import { getActiveSession, isSessionAdmin, subscribeAuthState, subscribeRemoteUpdates } from '@/lib/komanaviService';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { preserveMandatoryOfficialThread } from '@/lib/universityNoticeService';
 import type {
@@ -27,6 +34,7 @@ import type {
 
 interface UseSupabaseSessionSyncOptions {
   uni: UniversityName;
+  isGuest?: boolean;
   sessionUserId: string | null;
   uniRef: React.MutableRefObject<UniversityName>;
   officialAccountVerifiedRef: React.MutableRefObject<boolean>;
@@ -42,11 +50,13 @@ interface UseSupabaseSessionSyncOptions {
   setCampusData: React.Dispatch<React.SetStateAction<Record<CampusName, CampusMapData>>>;
   setRemoteSynced: React.Dispatch<React.SetStateAction<boolean>>;
   setRemotePlanIds: React.Dispatch<React.SetStateAction<Partial<Record<PlanCode, string>>>>;
+  setIsAdminUser?: (isAdmin: boolean) => void;
 }
 
 /** Handles Supabase Auth session bootstrap, auth state transitions, demo-seed stripping, and realtime sync. */
 export function useSupabaseSessionSync({
   uni,
+  isGuest = false,
   sessionUserId,
   uniRef,
   officialAccountVerifiedRef,
@@ -62,10 +72,16 @@ export function useSupabaseSessionSync({
   setCampusData,
   setRemoteSynced,
   setRemotePlanIds,
+  setIsAdminUser,
 }: UseSupabaseSessionSyncOptions): void {
   useEffect(() => {
     uniRef.current = uni;
   }, [uni, uniRef]);
+
+  const syncFromSupabaseRef = useRef(syncFromSupabase);
+  syncFromSupabaseRef.current = syncFromSupabase;
+  const setIsAdminUserRef = useRef(setIsAdminUser);
+  setIsAdminUserRef.current = setIsAdminUser;
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -74,9 +90,25 @@ export function useSupabaseSessionSync({
     }
     let active = true;
 
-    const applyAuthenticatedSession = (user: { id: string; email?: string | null }) => {
+    const applyAuthenticatedSession = (user: { id: string; email?: string | null; app_metadata?: Record<string, unknown> }) => {
       setSessionUserId(user.id);
+      setIsAdminUserRef.current?.(isSessionAdmin(user));
       if (user.email) setEmail(user.email);
+      if (IS_DEMO_SEED_ENABLED) {
+        setPosts((prev) => mergeQaDemoById(prev, INITIAL_POSTS));
+        setFriendNotes((prev) => mergeQaDemoById(prev, INITIAL_FRIEND_NOTES));
+        setDmThreads((prev) =>
+          preserveMandatoryOfficialThread({
+            filteredThreads: mergeQaDemoById(prev, INITIAL_DM_THREADS),
+            previousThreads: prev,
+            uni: uniRef.current,
+            officialVerified: officialAccountVerifiedRef.current,
+          })
+        );
+        setKomaProfiles((prev) => mergeQaDemoById(prev, INITIAL_KOMA_PROFILES));
+        setKomaThreads((prev) => mergeQaDemoById(prev, INITIAL_KOMA_THREADS));
+        return;
+      }
       setPosts(filterOutDemoPosts);
       setFriendNotes(filterOutDemoFriendNotes);
       setDmThreads((prev) =>
@@ -97,7 +129,7 @@ export function useSupabaseSessionSync({
         if (!active) return;
         if (session?.user) {
           applyAuthenticatedSession(session.user);
-          await syncFromSupabase(session.user.id, uniRef.current);
+          await syncFromSupabaseRef.current(session.user.id, uniRef.current);
         }
       })
       .catch(() => {
@@ -111,11 +143,12 @@ export function useSupabaseSessionSync({
       if (!active) return;
       if (session?.user) {
         applyAuthenticatedSession(session.user);
-        void syncFromSupabase(session.user.id, uniRef.current);
+        void syncFromSupabaseRef.current(session.user.id, uniRef.current);
       } else {
         setSessionUserId(null);
+        setIsAdminUserRef.current?.(false);
         setRemoteSynced(false);
-        setRemotePlanIds({});
+        setRemotePlanIds((prev) => (Object.keys(prev).length === 0 ? prev : {}));
       }
     });
 
@@ -124,7 +157,6 @@ export function useSupabaseSessionSync({
       unsub();
     };
   }, [
-    syncFromSupabase,
     uniRef,
     officialAccountVerifiedRef,
     setAuthBootSettled,
@@ -141,17 +173,17 @@ export function useSupabaseSessionSync({
   ]);
 
   useEffect(() => {
-    if (!sessionUserId || !isSupabaseConfigured) return;
+    if (!sessionUserId || isGuest || !isSupabaseConfigured) return;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const unsub = subscribeRemoteUpdates(uni, () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        void syncFromSupabase(sessionUserId, uni);
+        void syncFromSupabaseRef.current(sessionUserId, uni);
       }, 280);
     });
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       unsub();
     };
-  }, [sessionUserId, uni, syncFromSupabase]);
+  }, [sessionUserId, isGuest, uni]);
 }

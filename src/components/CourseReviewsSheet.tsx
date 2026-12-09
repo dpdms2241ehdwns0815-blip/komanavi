@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import {
   summarizeCourseReviewsFiveAxes,
@@ -57,12 +58,12 @@ export function StarRatingPickerModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4">
+      <div className="absolute inset-0 z-[70] flex items-end justify-center p-0">
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
-          className="relative w-full max-w-[400px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-5 space-y-3.5 shadow-2xl anim-up"
+          className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl border border-[#E4E4E7] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-3.5 shadow-2xl anim-up"
         >
           <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
           <div className="flex items-center justify-between gap-2">
@@ -212,12 +213,16 @@ export function AllCourseReviewsModal({
                 </span>
               </div>
               <div className="space-y-1.5">
-                {summaryItems.map((item) => (
-                  <div key={item.label} className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-0.5">
-                    <div className="text-[10.5px] font-bold text-[#111111]">{item.label}</div>
-                    <div className="text-[11px] text-[#3F3F46] leading-relaxed">{item.body}</div>
-                  </div>
-                ))}
+                {loadingSummary && summaryItems.length === 0 ? (
+                  <SkeletonLoader variant="reviewsSummary" />
+                ) : (
+                  summaryItems.map((item) => (
+                    <div key={item.label} className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-0.5">
+                      <div className="text-[10.5px] font-bold text-[#111111]">{item.label}</div>
+                      <div className="text-[11px] text-[#3F3F46] leading-relaxed">{item.body}</div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
 

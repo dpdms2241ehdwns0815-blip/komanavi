@@ -18,70 +18,21 @@ function calcDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: numb
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-function buildLocalFallbackPlaces(query: string, center: [number, number]): CampusPlaceResult[] {
-  const q = query.trim();
-  const presets = [
-    { offset: [0.0005, -0.0004], name: '正門付近', subtitle: 'キャンパス正門周辺' },
-    { offset: [-0.0007, 0.0008], name: '中央図書館前', subtitle: '学内ライブラリ前' },
-    { offset: [0.0014, 0.0012], name: 'キャンパス前カフェスポット', subtitle: '大学周辺・待ち合わせエリア' },
-    { offset: [-0.0016, -0.0011], name: '最寄りバス停・駅前ロータリー', subtitle: '大学アクセス周辺' },
-  ];
-
-  const matched = presets
-    .filter((p) => !q || p.name.includes(q) || p.subtitle.includes(q))
-    .map((p, idx) => {
-      const lat = Number((center[0] + p.offset[0]).toFixed(5));
-      const lng = Number((center[1] + p.offset[1]).toFixed(5));
-      return {
-        id: `local_${idx}`,
-        name: p.name,
-        subtitle: p.subtitle,
-        lat,
-        lng,
-        distanceMeters: calcDistanceMeters(center[0], center[1], lat, lng),
-      };
-    });
-
-  if (q && matched.length === 0) {
-    const lat = Number((center[0] + 0.0011).toFixed(5));
-    const lng = Number((center[1] + 0.0009).toFixed(5));
-    return [
-      {
-        id: `custom_spot`,
-        name: q,
-        subtitle: '大学周辺・ピン位置を地図で微調整できます',
-        lat,
-        lng,
-        distanceMeters: calcDistanceMeters(center[0], center[1], lat, lng),
-      },
-    ];
-  }
-
-  return matched;
-}
-
 /**
- * Free OpenStreetMap Nominatim search bounded to ~2.5km around campus center,
- * with instant campus landmark fallback if offline or zero remote hits.
+ * Worldwide OpenStreetMap Nominatim search with optional campus center distance labels.
+ * Never restricts results to a bounded local box and never fabricates Kyoto coordinates for global queries.
  */
 export async function searchCampusNearbyPlaces(
   query: string,
   center: [number, number]
 ): Promise<CampusPlaceResult[]> {
   const clean = query.trim();
-  if (!clean) return buildLocalFallbackPlaces('', center);
-
-  const deltaLat = 0.022; // ~2.4km
-  const deltaLng = 0.028;
-  const west = (center[1] - deltaLng).toFixed(5);
-  const east = (center[1] + deltaLng).toFixed(5);
-  const north = (center[0] + deltaLat).toFixed(5);
-  const south = (center[0] - deltaLat).toFixed(5);
+  if (!clean) return [];
 
   try {
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
       clean
-    )}&viewbox=${west},${north},${east},${south}&bounded=1&accept-language=ja&limit=8`;
+    )}&addressdetails=1&limit=8`;
     const resp = await fetch(url, {
       headers: { Accept: 'application/json' },
     });
@@ -92,8 +43,9 @@ export async function searchCampusNearbyPlaces(
         name?: string;
         lat: string;
         lon: string;
+        importance?: number;
       }[];
-      const mapped = rows
+      return rows
         .map((r) => {
           const lat = Number(r.lat);
           const lng = Number(r.lon);
@@ -107,27 +59,65 @@ export async function searchCampusNearbyPlaces(
             clean;
           const subtitle = (r.display_name ?? '')
             .split(',')
-            .slice(1, 3)
+            .slice(1, 4)
             .map((s) => s.trim())
             .filter(Boolean)
             .join(' · ');
           return {
             id: `osm_${r.place_id}`,
             name: shortName,
-            subtitle: subtitle || '学内・周辺スポット',
+            subtitle: subtitle || shortName,
             lat,
             lng,
             distanceMeters: calcDistanceMeters(center[0], center[1], lat, lng),
           } as CampusPlaceResult;
         })
-        .filter((x): x is CampusPlaceResult => Boolean(x))
-        .sort((a, b) => a.distanceMeters - b.distanceMeters);
-
-      if (mapped.length > 0) return mapped;
+        .filter((x): x is CampusPlaceResult => Boolean(x));
     }
   } catch {
-    // Offline or blocked network falls back cleanly below
+    // Offline fallback returns empty list cleanly
   }
 
-  return buildLocalFallbackPlaces(clean, center);
+  return [];
+}
+
+/**
+ * Worldwide OpenStreetMap Nominatim reverse geocoding for tapped map coordinates.
+ * Returns a concise human-readable spot label or null when offline / unavailable.
+ */
+export async function reverseGeocodeWorldwide(lat: number, lng: number): Promise<string | null> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+      lat.toFixed(6)
+    )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=18&addressdetails=1`;
+    const resp = await fetch(url, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      name?: string;
+      display_name?: string;
+      address?: Record<string, string | undefined>;
+    };
+    const named = data.name?.trim();
+    if (named) return named.slice(0, 48);
+    const addr = data.address ?? {};
+    const parts = [
+      addr.amenity || addr.building || addr.shop || addr.tourism || addr.leisure || addr.road,
+      addr.neighbourhood || addr.suburb || addr.city_district || addr.city || addr.town || addr.village,
+    ].filter((s): s is string => Boolean(s && s.trim()));
+    if (parts.length > 0) {
+      return parts.join(' ').trim().slice(0, 48);
+    }
+    const first = (data.display_name ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(' ');
+    return first ? first.slice(0, 48) : null;
+  } catch {
+    return null;
+  }
 }

@@ -14,12 +14,17 @@ import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-
 import {
   BASE_CORS_HEADERS,
   enforceRateLimitV10,
-  getJstDateString,
   isSafeAcademicUrl,
   jsonResponse,
   sanitizeForPrompt,
-  verifySupabaseUserJwt,
 } from "../_shared/security.ts";
+import {
+  ResolvedAiCaller,
+  enforceGuestTurnstile,
+  getEdgeQuotaCaps,
+  reserveAiQuotaOrReject,
+  resolveAiCallerContext,
+} from "../_shared/aiQuota.ts";
 import {
   BYOK_UPGRADE_MODELS,
   SERVER_DEFAULT_FLASH_MODELS,
@@ -32,10 +37,9 @@ import {
 
 const MODEL_NAME = Deno.env.get("GEMINI_TIPS_MODEL") ?? SERVER_DEFAULT_FLASH_MODELS[0];
 const TUTOR_MODEL_NAME = Deno.env.get("GEMINI_TUTOR_MODEL") ?? SERVER_DEFAULT_FLASH_MODELS[0];
-const DAILY_USER_LIMIT = 10;
 const RATE_LIMIT_PER_MIN = 10;
 const BYOK_COURSE_COOLDOWN_SEC = 180;
-const AI_DAILY_MAX_CALLS = Math.max(1, Number(Deno.env.get("AI_DAILY_MAX_CALLS") ?? "400") || 400);
+const AI_DAILY_MAX_CALLS = Math.max(1, Number(Deno.env.get("AI_DAILY_MAX_CALLS") ?? "1200") || 1200);
 const MAX_OUTPUT_TOKENS_JSON = 4096;
 const MAX_OUTPUT_TOKENS_TUTOR = 1536;
 const RAG_REVIEW_THRESHOLD = 5;
@@ -77,46 +81,16 @@ const FIXED_TUTOR_SYSTEM_PROMPT = [
 
 async function enforceAiCallQuotas(
   supabase: SupabaseClient,
-  userId: string,
-  feature: string,
-  isPrivileged = false
+  caller: Extract<ResolvedAiCaller, { ok: true }>,
+  feature: string
 ): Promise<Response | null> {
-  if (isPrivileged) return null;
+  const turnstileBlocked = await enforceGuestTurnstile(caller);
+  if (turnstileBlocked) return turnstileBlocked;
 
-  // 1. Global service-wide daily cap (AI_DAILY_MAX_CALLS=400)
-  const globalKey = `global:ai-daily:${getJstDateString()}`;
-  const globalBlocked = await enforceRateLimitV10(
-    supabase,
-    globalKey,
-    AI_DAILY_MAX_CALLS,
-    86400,
-    "本日のサービス全体のAI生成上限に達しました。自分の無料Geminiキーを設定すると回数制限なし・高精度分析が利用できます。"
-  );
-  if (globalBlocked) return globalBlocked;
-
-  // 2. Per-user daily free quota (10 calls/day)
-  try {
-    const { data: quota } = await supabase.rpc("consume_ai_daily_quota", {
-      p_user_key: userId,
-      p_feature: feature,
-      p_daily_limit: DAILY_USER_LIMIT,
-    });
-    if (quota && quota.allowed === false) {
-      return jsonResponse(
-        {
-          ok: false,
-          code: "DAILY_LIMIT_EXCEEDED",
-          remaining: 0,
-          limit: DAILY_USER_LIMIT,
-          error: `本日の無料AI上限（1日${DAILY_USER_LIMIT}回）に達しました。自分の無料Geminiキーを設定すると回数制限なし・高精度分析が利用できます。`,
-        },
-        429
-      );
-    }
-  } catch (err) {
-    console.warn("[Quota RPC Warning]", err);
-  }
-  return null;
+  const effectiveGlobalCap = AI_DAILY_MAX_CALLS;
+  const caps = { ...getEdgeQuotaCaps(), dailyBurstMax: effectiveGlobalCap };
+  const quotaRes = await reserveAiQuotaOrReject(supabase, caller, feature, caps);
+  return quotaRes.ok ? null : quotaRes.response;
 }
 
 async function callGeminiTutorText(
@@ -444,16 +418,16 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    // 1. Strict Supabase Auth JWT verification (401 on unauthenticated/anon requests)
-    const authRes = await verifySupabaseUserJwt(req, supabase);
-    if (!authRes.ok) return authRes.response;
-    const isPrivileged = Boolean(authRes.isInternalAdmin || authRes.isMaster);
+    // 1. Resolve authenticated member JWT OR explicit guest caller (`x-guest-device-id`)
+    const caller = await resolveAiCallerContext(req, supabase);
+    if (!caller.ok) return caller.response;
+    const isPrivileged = Boolean(caller.isPrivileged);
 
-    // 2. Atomic per-user rate limit: 10 requests / minute -> 429 (bypassed for master/internal admin)
+    // 2. Atomic per-actor rate limit: 10 requests / minute -> 429 (bypassed for master/internal admin)
     if (!isPrivileged) {
       const rlBlocked = await enforceRateLimitV10(
         supabase,
-        `rl:course-ai-tips:${authRes.userId}`,
+        `rl:course-ai-tips:${caller.actorKey}`,
         RATE_LIMIT_PER_MIN,
         60,
         "リクエストが集中しています（1分あたり10回まで）。少し待ってから再試行してください。"
@@ -463,8 +437,9 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => ({}));
 
-    // Only My AI Tutor (`mode === "tutor_prompt"`) uses user BYOK keys; all lecture summaries/tips strictly use server built-in API
-    const allowByok = body.mode === "tutor_prompt";
+    // Honor explicit BYOK header for tutor_prompt, exam_planner, and BYOK upgrade requests without falling back to paid server key
+    const allowByok =
+      body.mode === "tutor_prompt" || body.mode === "exam_planner" || Boolean(body.upgrade);
     const rawByokHeader = allowByok ? (req.headers.get("x-byok-gemini-key")?.trim() ?? "") : "";
     const hasByokKey = rawByokHeader.length > 0;
     if (hasByokKey && !isGeminiApiKeyLike(rawByokHeader)) {
@@ -472,7 +447,7 @@ Deno.serve(async (req: Request) => {
         {
           ok: false,
           errorCode: "BYOK_INVALID_KEY",
-          error: "Gemini APIキーの形式が無効です（AIza...）。設定画面でキーを確認してください。",
+          error: "Gemini APIキーの形式が無効です（AIza... / AQ....）。設定画面でキーを確認してください。",
         },
         401
       );
@@ -504,8 +479,11 @@ Deno.serve(async (req: Request) => {
         if (!geminiKey) {
           return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
         }
-        const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "ai-tutor", isPrivileged);
+        const quotaBlocked = await enforceAiCallQuotas(supabase, caller, "ai-tutor");
         if (quotaBlocked) return quotaBlocked;
+      } else {
+        const turnstileBlocked = await enforceGuestTurnstile(caller);
+        if (turnstileBlocked) return turnstileBlocked;
       }
       const fastTier = Boolean(body.fastTier);
       const maxOutputTokens =
@@ -556,8 +534,11 @@ Deno.serve(async (req: Request) => {
         if (!geminiKey) {
           return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
         }
-        const quotaBlocked = await enforceAiCallQuotas(supabase, authRes.userId, "exam-planner", isPrivileged);
+        const quotaBlocked = await enforceAiCallQuotas(supabase, caller, "exam-planner");
         if (quotaBlocked) return quotaBlocked;
+      } else {
+        const turnstileBlocked = await enforceGuestTurnstile(caller);
+        if (turnstileBlocked) return turnstileBlocked;
       }
       const { data: courses } = await supabase
         .from("courses")
@@ -612,26 +593,25 @@ Deno.serve(async (req: Request) => {
         if (!geminiKey) {
           return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
         }
-        const quotaBlocked = await enforceAiCallQuotas(
-          supabase,
-          authRes.userId,
-          "course-ai-tips",
-          isPrivileged
-        );
+        const quotaBlocked = await enforceAiCallQuotas(supabase, caller, "course-ai-tips");
         if (quotaBlocked) return quotaBlocked;
-      } else if (isUpgradeRequested && !isPrivileged) {
-        const metaKey = sanitizeForPrompt(
-          String((body.courseMeta as { courseTitle?: string }).courseTitle ?? "meta"),
-          40
-        );
-        const cooldownBlocked = await enforceRateLimitV10(
-          supabase,
-          `rl:byok-meta:${authRes.userId}:${metaKey}`,
-          1,
-          BYOK_COURSE_COOLDOWN_SEC,
-          "同じ講義の高精度再分析は3分に1回までです。少し待ってから再試行してください。"
-        );
-        if (cooldownBlocked) return cooldownBlocked;
+      } else {
+        const turnstileBlocked = await enforceGuestTurnstile(caller);
+        if (turnstileBlocked) return turnstileBlocked;
+        if (isUpgradeRequested && !isPrivileged) {
+          const metaKey = sanitizeForPrompt(
+            String((body.courseMeta as { courseTitle?: string }).courseTitle ?? "meta"),
+            40
+          );
+          const cooldownBlocked = await enforceRateLimitV10(
+            supabase,
+            `rl:byok-meta:${caller.actorKey}:${metaKey}`,
+            1,
+            BYOK_COURSE_COOLDOWN_SEC,
+            "同じ講義の高精度再分析は3分に1回までです。少し待ってから再試行してください。"
+          );
+          if (cooldownBlocked) return cooldownBlocked;
+        }
       }
       const meta = body.courseMeta as {
         universityName?: string;
@@ -750,7 +730,7 @@ Deno.serve(async (req: Request) => {
       if (!isPrivileged) {
         const upgradeCooldown = await enforceRateLimitV10(
           supabase,
-          `rl:byok-upgrade:${authRes.userId}:${courseId}`,
+          `rl:byok-upgrade:${caller.actorKey}:${courseId}`,
           1,
           BYOK_COURSE_COOLDOWN_SEC,
           "同じ講義の高精度再分析は3分に1回までです。少し待ってから再試行してください。"
@@ -762,7 +742,7 @@ Deno.serve(async (req: Request) => {
       !wasStaleCache &&
       (!needsRagUpgrade || (!hasByokKey && cachedTier === "TIER_2"))
     ) {
-      // Cache-First: return ready DB cache with 0 AI calls & 0 quota deduction
+      // Cache-First: return ready DB cache with 0 AI calls & 0 quota deduction (for both guests & members)
       return jsonResponse(
         {
           source: "cache",
@@ -782,14 +762,12 @@ Deno.serve(async (req: Request) => {
       if (!geminiKey) {
         return jsonResponse({ ok: false, error: "GEMINI_API_KEY is not configured" }, 500);
       }
-      // Enforce global daily cap (400/day) + per-user daily quota (5/day) only on server key path
-      const quotaBlocked = await enforceAiCallQuotas(
-        supabase,
-        authRes.userId,
-        "course-ai-tips",
-        isPrivileged
-      );
+      // Enforce unified monthly/daily/actor/guest-IP quotas only on non-cached server key path
+      const quotaBlocked = await enforceAiCallQuotas(supabase, caller, "course-ai-tips");
       if (quotaBlocked) return quotaBlocked;
+    } else {
+      const turnstileBlocked = await enforceGuestTurnstile(caller);
+      if (turnstileBlocked) return turnstileBlocked;
     }
 
     const { data: lockState } = await supabase.rpc("try_claim_ai_tip_generation", { p_course_id: courseId });

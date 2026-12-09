@@ -40,3 +40,63 @@ export function formatMeetupPreview(text: string): string {
   }
   return text;
 }
+
+export type ChatListMediaIcon = 'camera' | 'video' | 'mic' | 'paperclip' | 'pin';
+
+export interface ChatListMediaPreview {
+  icon: ChatListMediaIcon;
+  label: string;
+  text: string;
+}
+
+/** Resolve a unified media badge + clean preview text for photo, video, audio, file, and location messages. */
+export function getChatListMediaPreview(msg?: {
+  text?: string;
+  type?: string;
+  mediaType?: string;
+  fileName?: string;
+  voiceDurationSec?: number;
+} | null): ChatListMediaPreview | null {
+  if (!msg) return null;
+  const trimmed = (msg.text ?? '').trim();
+  const meetup = parseMeetupText(trimmed);
+
+  if (meetup || msg.mediaType === 'location' || trimmed.startsWith('[位置情報]') || trimmed.startsWith('[場所]')) {
+    const spotText = meetup
+      ? meetup.label
+      : trimmed.replace(/^\[(位置情報|場所)\]\s*(待ち合わせ場所:\s*)?/, '').trim() || '位置情報を共有しました';
+    return { icon: 'pin', label: '位置情報', text: spotText };
+  }
+
+  if (msg.type === 'onetime' || msg.mediaType === 'image' || trimmed.startsWith('[写真]')) {
+    const labelText =
+      trimmed && !trimmed.startsWith('[写真]') && trimmed !== 'メディアを送信しました'
+        ? trimmed
+        : '写真を送信しました';
+    return { icon: 'camera', label: '写真', text: labelText };
+  }
+
+  if (msg.mediaType === 'video' || trimmed.startsWith('[動画]')) {
+    const labelText =
+      trimmed && !trimmed.startsWith('[動画]') && trimmed !== 'メディアを送信しました'
+        ? trimmed
+        : '動画を送信しました';
+    return { icon: 'video', label: '動画', text: labelText };
+  }
+
+  if (msg.mediaType === 'audio' || trimmed.startsWith('[音声]') || trimmed.startsWith('[ボイス]')) {
+    return {
+      icon: 'mic',
+      label: 'ボイス',
+      text: msg.voiceDurationSec ? `ボイスメッセージ (${msg.voiceDurationSec}秒)` : '音声メッセージ',
+    };
+  }
+
+  if (msg.mediaType === 'file' || trimmed.startsWith('[ファイル]')) {
+    const fileLabel =
+      msg.fileName || trimmed.replace(/^\[ファイル\]\s*/, '').trim() || 'ファイルを送信しました';
+    return { icon: 'paperclip', label: 'ファイル', text: fileLabel };
+  }
+
+  return null;
+}

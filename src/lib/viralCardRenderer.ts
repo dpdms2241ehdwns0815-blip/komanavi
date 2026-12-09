@@ -6,6 +6,8 @@
  * - Zero async delays inside click handlers so Samsung Internet (Android) & iOS Safari preserve user-gesture downloads.
  */
 
+import { resolvePublicAppOrigin } from '@/lib/appUrl';
+
 interface AndroidFileSaverBridge {
   saveFile?: (options: {
     filename: string;
@@ -98,9 +100,12 @@ const SHOWCASE_ACCENTS = [
 ];
 
 export const KOMANAVI_UI_FONT_STACK =
-  'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif';
+  '"KomaDeviceFontLatin", "KomaDeviceFont", system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
-export const KOMANAVI_BRAND_SERIF_STACK = KOMANAVI_UI_FONT_STACK;
+export const KOMANAVI_MINCHO_FONT_STACK =
+  '"Noto Serif JP", "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif';
+
+export const KOMANAVI_BRAND_SERIF_STACK = KOMANAVI_MINCHO_FONT_STACK;
 
 export function getLiveUiFontFamily(): string {
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -112,10 +117,29 @@ export function getLiveUiFontFamily(): string {
   return KOMANAVI_UI_FONT_STACK;
 }
 
+export function getMinchoFontFamily(): string {
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const resolved = window
+      .getComputedStyle(document.documentElement)
+      .getPropertyValue('--font-mincho-family')
+      ?.trim();
+    if (resolved) return resolved;
+  }
+  return KOMANAVI_MINCHO_FONT_STACK;
+}
+
 export async function ensureUiFontsReady(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
-    await document.fonts.ready;
+    const minchoFont = getMinchoFontFamily();
+    await Promise.race([
+      Promise.all([
+        document.fonts.ready,
+        document.fonts.load(`700 32px ${minchoFont}`).catch(() => undefined),
+        document.fonts.load(`900 44px ${minchoFont}`).catch(() => undefined),
+      ]),
+      new Promise<void>((resolve) => setTimeout(resolve, 260)),
+    ]);
   } catch {
     // Fallback gracefully to system UI font
   }
@@ -127,6 +151,14 @@ let cachedTemplatePromise: Promise<HTMLImageElement | null> | null = null;
 let cachedTemplateEl: HTMLImageElement | null = null;
 let cachedCleanCrayonLayer: HTMLCanvasElement | null = null;
 let cachedPaperGrain: HTMLCanvasElement | null = null;
+
+/** Pre-warm logo, sketch frame template, and Google Mincho font early so share card generation feels instant */
+export function prewarmViralCardAssets(): void {
+  if (typeof window === 'undefined') return;
+  void loadBrandLogoImage();
+  void loadSketchTemplateImage();
+  void ensureUiFontsReady();
+}
 
 /** Share-card geometry: crayon frame enlarged around center and pulled up so content fills the card */
 // The capsule spans 211 pixels in the 927-pixel visual reference.
@@ -157,21 +189,23 @@ function drawTopRoundedRectPath(
 
 function drawEditorialPaperGrain(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   if (!cachedPaperGrain) {
+    // Seamless 256x256 cotton-paper tile (~22x faster initial synthesis vs full 1080x1350 scan)
+    const TILE = 256;
     const grain = document.createElement('canvas');
-    grain.width = 1080;
-    grain.height = 1350;
+    grain.width = TILE;
+    grain.height = TILE;
     const grainCtx = grain.getContext('2d');
     if (!grainCtx) return;
-    const pixels = grainCtx.createImageData(grain.width, grain.height);
+    const pixels = grainCtx.createImageData(TILE, TILE);
     let state = 72;
-    for (let y = 0; y < grain.height; y += 1) {
-      const laidWave = Math.sin(y * 0.48) * 3.5;
-      for (let x = 0; x < grain.width; x += 1) {
+    for (let y = 0; y < TILE; y += 1) {
+      const laidWave = Math.sin((y / TILE) * Math.PI * 16) * 3.5;
+      for (let x = 0; x < TILE; x += 1) {
         state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
         const fleck = state >>> 24;
         const coarse = ((x >> 1) * 37 + (y >> 1) * 53) & 31;
         const isDark = fleck < 126;
-        const idx = (y * grain.width + x) * 4;
+        const idx = (y * TILE + x) * 4;
         if (isDark) {
           pixels.data[idx] = 88;
           pixels.data[idx + 1] = 79;
@@ -187,14 +221,14 @@ function drawEditorialPaperGrain(ctx: CanvasRenderingContext2D, width: number, h
     }
     grainCtx.putImageData(pixels, 0, 0);
 
-    // Subtle organic cellulose paper fibers for tactile cotton-paper realism
+    // Subtle organic cellulose paper fibers wrapped across tile boundary
     grainCtx.save();
     grainCtx.lineCap = 'round';
-    for (let i = 0; i < 420; i += 1) {
+    for (let i = 0; i < 64; i += 1) {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      const fx = ((state >>> 16) / 65535) * grain.width;
+      const fx = ((state >>> 16) / 65535) * TILE;
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      const fy = ((state >>> 16) / 65535) * grain.height;
+      const fy = ((state >>> 16) / 65535) * TILE;
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
       const angle = ((state >>> 16) / 65535) * Math.PI * 2;
       const len = 4 + ((state >>> 8) & 7);
@@ -213,7 +247,15 @@ function drawEditorialPaperGrain(ctx: CanvasRenderingContext2D, width: number, h
     grainCtx.restore();
     cachedPaperGrain = grain;
   }
-  ctx.drawImage(cachedPaperGrain, 0, 0, width, height);
+  const pat = ctx.createPattern(cachedPaperGrain, 'repeat');
+  if (pat) {
+    ctx.save();
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  } else {
+    ctx.drawImage(cachedPaperGrain, 0, 0, width, height);
+  }
 }
 
 function getCleanCrayonLayerCanvas(tplImg: HTMLImageElement): HTMLCanvasElement | null {
@@ -371,12 +413,7 @@ export function buildViralShareUrl(
   extraParams: Record<string, string> = {},
   baseUrl?: string
 ): string {
-  const origin =
-    (baseUrl ||
-      (typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_APP_SHARE_BASE_URL : '') ||
-      (typeof window !== 'undefined' ? window.location.origin : '') ||
-      'https://komanavi.app'
-    ).replace(/\/+$/, '');
+  const origin = resolvePublicAppOrigin(baseUrl);
 
   const meta = LOOP_META[loopId];
   const params = new URLSearchParams();
@@ -625,32 +662,145 @@ export function drawEditorialScreenGrain(ctx: CanvasRenderingContext2D, width: n
   ctx.restore();
 }
 
+/**
+ * Ultra-HD colored-pencil / wax-crayon on paper lettering helper (Google Mincho fixed).
+ * Renders soft pastel paper-tooth under-wash + multi-pass graphite/colored-pencil strokes + organic tooth flecks
+ * so top labels (マイ時間割 / 成績サマリー / GPA / 大学名) look authentically hand-written on cotton paper.
+ */
+function drawColoredPencilText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  cy: number,
+  fontSize: number,
+  weight: 700 | 900,
+  opts?: {
+    inkColor?: string;
+    edgeColor?: string;
+    waxUnderlineColor?: string;
+    maxUnderlineWidth?: number;
+  }
+): { width: number; descent: number } {
+  const minchoFont = getMinchoFontFamily();
+  const fontSpec = `${weight} ${fontSize}px ${minchoFont}`;
+  ctx.save();
+  ctx.font = fontSpec;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  const metrics = ctx.measureText(text);
+  const measuredW = Math.max(
+    metrics.width,
+    2 * (metrics.actualBoundingBoxLeft || 0),
+    2 * (metrics.actualBoundingBoxRight || 0)
+  );
+  const descent = metrics.actualBoundingBoxDescent || fontSize * 0.42;
+
+  // Optional wax/colored-pencil underline swipe brushed smoothly behind glyphs
+  if (opts?.waxUnderlineColor) {
+    const uW = opts.maxUnderlineWidth ? Math.min(opts.maxUnderlineWidth, measuredW * 1.1) : measuredW * 1.08;
+    const x1 = cx - uW / 2;
+    const x2 = cx + uW / 2;
+    const baseY = cy + descent + 5;
+    ctx.save();
+    ctx.strokeStyle = opts.waxUnderlineColor;
+    ctx.lineWidth = Math.max(4, fontSize * 0.16);
+    ctx.globalAlpha = 0.42;
+    ctx.beginPath();
+    ctx.moveTo(x1, baseY + 1.2);
+    ctx.quadraticCurveTo(cx, baseY - 2.6, x2, baseY - 0.6);
+    ctx.stroke();
+
+    // Subtle secondary crayon highlight streak
+    ctx.lineWidth = Math.max(2.5, fontSize * 0.09);
+    ctx.globalAlpha = 0.28;
+    ctx.beginPath();
+    ctx.moveTo(x1 + uW * 0.12, baseY + 5);
+    ctx.quadraticCurveTo(cx + uW * 0.04, baseY + 2.8, x2 - uW * 0.04, baseY + 4.4);
+    ctx.stroke();
+
+    // Fine dry-paper grain stipple along the wax stroke (vector-crisp at 2x UHD)
+    ctx.fillStyle = opts.waxUnderlineColor;
+    for (let x = x1; x < x2; x += 3) {
+      const tooth = Math.sin(x * 2.35);
+      ctx.globalAlpha = 0.18 + Math.abs(tooth) * 0.28;
+      ctx.fillRect(x, baseY - 1 + tooth * 2.2, 1.5, 1.2);
+    }
+    ctx.restore();
+  }
+
+  const ink = opts?.inkColor ?? '#1C222B';
+  const edge = opts?.edgeColor ?? '#334155';
+
+  // Pass 1: Soft dry wax halo absorbed into paper tooth
+  ctx.fillStyle = edge;
+  ctx.globalAlpha = 0.24;
+  ctx.fillText(text, cx - 0.7, cy + 0.55);
+
+  // Pass 2: Main dense colored-pencil body
+  ctx.fillStyle = ink;
+  ctx.globalAlpha = 0.90;
+  ctx.fillText(text, cx, cy);
+
+  // Pass 3: Fine dry-pencil contour tooth pass for tactile edge grain
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = Math.max(0.75, fontSize * 0.022);
+  ctx.globalAlpha = 0.56;
+  ctx.strokeText(text, cx + 0.35, cy - 0.25);
+
+  // Pass 4: Paper-grain tooth highlights so dense pigment still shows subtle paper weave
+  ctx.fillStyle = '#FCFBF7';
+  const halfW = measuredW * 0.5;
+  const topY = cy - fontSize * 0.45;
+  const hSpan = fontSize * 0.9;
+  for (let gx = cx - halfW; gx <= cx + halfW; gx += 4.5) {
+    const wave = Math.sin(gx * 1.9 + cy * 0.7);
+    if (wave > 0.35) {
+      ctx.globalAlpha = 0.16;
+      ctx.fillRect(gx, topY + ((Math.abs(Math.cos(gx * 1.3)) * hSpan) % hSpan), 1.4, 1.2);
+    }
+  }
+
+  ctx.restore();
+  return { width: measuredW, descent };
+}
+
 export function drawEditorialPhoneHeader(
   ctx: CanvasRenderingContext2D,
   geometry: EditorialPhoneScreenGeometry,
   title: string,
   gpaLabel?: string
 ): void {
-  const { canvasW, screenInnerLeft, screenInnerRight, islandWidth, islandCenterY, uiFont } = geometry;
+  const { canvasW, screenInnerLeft, screenInnerRight, islandWidth, islandCenterY } = geometry;
   const islandLeft = canvasW / 2 - islandWidth / 2;
   const islandRight = canvasW / 2 + islandWidth / 2;
   const safeGap = canvasW * 0.012;
+  const minchoFont = getMinchoFontFamily();
   ctx.save();
-  ctx.fillStyle = '#111111';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const drawLabel = (label: string, left: number, right: number, fontSize: number) => {
+  const drawPencilLabel = (
+    label: string,
+    left: number,
+    right: number,
+    fontSize: number,
+    underlineColor: string
+  ) => {
     const available = right - left - safeGap * 2;
     if (available <= 0) return;
-    ctx.font = `700 ${fontSize}px ${uiFont}`;
+    ctx.font = `700 ${fontSize}px ${minchoFont}`;
     const measured = ctx.measureText(label);
     const width = Math.max(measured.width, 2 * (measured.actualBoundingBoxLeft || 0), 2 * (measured.actualBoundingBoxRight || 0));
     const fittedSize = fontSize * Math.min(1, available / (width || 1));
-    ctx.font = `700 ${fittedSize}px ${uiFont}`;
-    ctx.fillText(label, (left + right) / 2, islandCenterY);
+    drawColoredPencilText(ctx, label, (left + right) / 2, islandCenterY, fittedSize, 700, {
+      inkColor: '#1E293B',
+      edgeColor: '#475569',
+      waxUnderlineColor: underlineColor,
+      maxUnderlineWidth: available,
+    });
   };
-  drawLabel(title, screenInnerLeft, islandLeft, 30);
-  if (gpaLabel) drawLabel(gpaLabel, islandRight, screenInnerRight, 22);
+  drawPencilLabel(title, screenInnerLeft, islandLeft, 29, '#93C5FD');
+  if (gpaLabel) drawPencilLabel(gpaLabel, islandRight, screenInnerRight, 22, '#FDE047');
   ctx.restore();
 }
 
@@ -1110,54 +1260,51 @@ function drawEditorialUniTitle(
   H: number,
   innerW: number,
   universityName: string,
-  uiFont: string,
+  _uiFont: string,
   centerY?: number
 ): void {
   const uniTitle = (universityName || 'キャンパス').trim();
+  const minchoFont = getMinchoFontFamily();
   let uniFontSize = 44;
-  ctx.font = `700 ${uniFontSize}px ${uiFont}`;
+  ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
   while (uniFontSize > 26 && ctx.measureText(uniTitle).width > innerW - 12) {
     uniFontSize -= 2;
-    ctx.font = `700 ${uniFontSize}px ${uiFont}`;
+    ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
   }
-  ctx.fillStyle = '#111111';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
   const titleY = centerY ?? Math.round(H * 0.272);
-  ctx.fillText(uniTitle, W / 2, titleY);
+  drawColoredPencilText(ctx, uniTitle, W / 2, titleY, uniFontSize, 900, {
+    inkColor: '#171717',
+    edgeColor: '#44403C',
+    waxUnderlineColor: '#F2DC79',
+    maxUnderlineWidth: innerW - 12,
+  });
+
+  // Secondary mint colored-pencil accent swipe below the primary gold pencil underline
+  ctx.save();
+  ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
   const titleMetrics = ctx.measureText(uniTitle);
   const underlineWidth = Math.min(innerW - 12, titleMetrics.width * 1.12);
-  const underlineY = titleY + (titleMetrics.actualBoundingBoxDescent || uniFontSize * 0.42) + 6;
-  const left = (W - underlineWidth) / 2;
-  ctx.save();
+  const underlineY = titleY + (titleMetrics.actualBoundingBoxDescent || uniFontSize * 0.42) + 11;
+  const x1 = (W - underlineWidth) / 2 + underlineWidth * 0.25;
+  const x2 = (W - underlineWidth) / 2 + underlineWidth * 0.98;
   ctx.lineCap = 'round';
-  for (const stroke of [
-    { start: 0, end: 1, offset: 0, color: '#F2DC79', width: 7 },
-    { start: 0.25, end: 0.98, offset: 6, color: '#A8DDC8', width: 5 },
-  ]) {
-    const x1 = left + underlineWidth * stroke.start;
-    const x2 = left + underlineWidth * stroke.end;
-    const y = underlineY + stroke.offset;
-    ctx.strokeStyle = stroke.color;
-    ctx.lineWidth = stroke.width;
-    ctx.globalAlpha = 0.50;
-    ctx.beginPath();
-    ctx.moveTo(x1, y + 1.4);
-    ctx.quadraticCurveTo((x1 + x2) / 2, y - 3, x2, y - 0.8);
-    ctx.stroke();
-    for (let x = x1; x < x2; x += 2.5) {
-      const tooth = Math.sin(x * 2.45);
-      ctx.globalAlpha = 0.22 + Math.abs(tooth) * 0.35;
-      ctx.fillStyle = stroke.color;
-      ctx.fillRect(x, y - 1.2 + tooth * 2.4, 1.5, 1.3);
-    }
+  ctx.strokeStyle = '#A8DDC8';
+  ctx.lineWidth = 5;
+  ctx.globalAlpha = 0.50;
+  ctx.beginPath();
+  ctx.moveTo(x1, underlineY + 1.4);
+  ctx.quadraticCurveTo((x1 + x2) / 2, underlineY - 3, x2, underlineY - 0.8);
+  ctx.stroke();
+  for (let x = x1; x < x2; x += 2.5) {
+    const tooth = Math.sin(x * 2.45);
+    ctx.globalAlpha = 0.22 + Math.abs(tooth) * 0.35;
+    ctx.fillStyle = '#A8DDC8';
+    ctx.fillRect(x, underlineY - 1.2 + tooth * 2.4, 1.5, 1.3);
   }
   ctx.restore();
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'left';
 }
 
-/** Phone layer (transparent bg): sharp part fades out while a blurred copy blooms in the band, then dissolves */
+/** Phone layer (transparent bg): sharp top fast-copied; only lower fade band blurred for ~6x speed */
 function drawFadedPhoneLayer(
   ctx: CanvasRenderingContext2D,
   layer: HTMLCanvasElement,
@@ -1167,48 +1314,61 @@ function drawFadedPhoneLayer(
   startY: number,
   endY: number
 ): void {
+  const bandStart = Math.max(0, Math.floor((startY - 24) * scale));
+  const bandH = Math.max(1, layer.height - bandStart);
+  const bandTopCss = bandStart / scale;
+  const bandHCss = H - bandTopCss;
+
+  // Fast-copy untouched top area directly without allocation
+  if (bandStart > 0) {
+    ctx.drawImage(layer, 0, 0, layer.width, bandStart, 0, 0, W, bandTopCss);
+  }
+
   const sharp = document.createElement('canvas');
   sharp.width = layer.width;
-  sharp.height = layer.height;
+  sharp.height = bandH;
   const sCtx = sharp.getContext('2d');
   if (sCtx) {
-    sCtx.drawImage(layer, 0, 0);
+    sCtx.drawImage(layer, 0, bandStart, layer.width, bandH, 0, 0, sharp.width, sharp.height);
     sCtx.globalCompositeOperation = 'destination-in';
-    const m = sCtx.createLinearGradient(0, startY * scale, 0, endY * scale);
+    const m = sCtx.createLinearGradient(0, startY * scale - bandStart, 0, endY * scale - bandStart);
     m.addColorStop(0, 'rgba(0,0,0,1)');
     m.addColorStop(0.55, 'rgba(0,0,0,0.42)');
     m.addColorStop(1, 'rgba(0,0,0,0)');
     sCtx.fillStyle = m;
     sCtx.fillRect(0, 0, sharp.width, sharp.height);
-    ctx.drawImage(sharp, 0, 0, W, H);
-  } else {
-    ctx.drawImage(layer, 0, 0, W, H);
+    ctx.drawImage(sharp, 0, bandTopCss, W, bandHCss);
   }
 
   const blur = document.createElement('canvas');
   blur.width = layer.width;
-  blur.height = layer.height;
+  blur.height = bandH;
   const bCtx = blur.getContext('2d');
   if (bCtx) {
     bCtx.filter = `blur(${Math.round(9 * scale)}px)`;
-    bCtx.drawImage(layer, 0, 0);
+    bCtx.drawImage(layer, 0, bandStart, layer.width, bandH, 0, 0, blur.width, blur.height);
     bCtx.filter = 'none';
     bCtx.globalCompositeOperation = 'destination-in';
     const span = endY - startY;
-    const m = bCtx.createLinearGradient(0, (startY - span * 0.1) * scale, 0, (endY + span * 0.15) * scale);
+    const m = bCtx.createLinearGradient(
+      0,
+      (startY - span * 0.1) * scale - bandStart,
+      0,
+      (endY + span * 0.15) * scale - bandStart
+    );
     m.addColorStop(0, 'rgba(0,0,0,0)');
     m.addColorStop(0.3, 'rgba(0,0,0,0.78)');
     m.addColorStop(0.7, 'rgba(0,0,0,0.42)');
     m.addColorStop(1, 'rgba(0,0,0,0)');
     bCtx.fillStyle = m;
     bCtx.fillRect(0, 0, blur.width, blur.height);
-    ctx.drawImage(blur, 0, 0, W, H);
+    ctx.drawImage(blur, 0, bandTopCss, W, bandHCss);
     releaseCanvasBuffer(blur);
   }
   releaseCanvasBuffer(sharp);
 }
 
-/** Frame layer (white bg, drawn with multiply): blurred copy takes over in the band, then dissolves to white */
+/** Frame layer (white bg, drawn with multiply): fast top multiply; lower fade band only blurred */
 function drawFadedFrameLayer(
   ctx: CanvasRenderingContext2D,
   layer: HTMLCanvasElement,
@@ -1218,27 +1378,39 @@ function drawFadedFrameLayer(
   startY: number,
   endY: number
 ): void {
+  const bandStart = Math.max(0, Math.floor((startY - 24) * scale));
+  const bandH = Math.max(1, layer.height - bandStart);
+  const bandTopCss = bandStart / scale;
+  const bandHCss = H - bandTopCss;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  if (bandStart > 0) {
+    ctx.drawImage(layer, 0, 0, layer.width, bandStart, 0, 0, W, bandTopCss);
+  }
+  ctx.restore();
+
   const out = document.createElement('canvas');
   out.width = layer.width;
-  out.height = layer.height;
+  out.height = bandH;
   const oCtx = out.getContext('2d');
   if (!oCtx) return;
   oCtx.fillStyle = '#FFFFFF';
   oCtx.fillRect(0, 0, out.width, out.height);
-  oCtx.drawImage(layer, 0, 0);
+  oCtx.drawImage(layer, 0, bandStart, layer.width, bandH, 0, 0, out.width, out.height);
 
   const blur = document.createElement('canvas');
   blur.width = layer.width;
-  blur.height = layer.height;
+  blur.height = bandH;
   const bCtx = blur.getContext('2d');
   if (bCtx) {
     bCtx.fillStyle = '#FFFFFF';
     bCtx.fillRect(0, 0, blur.width, blur.height);
     bCtx.filter = `blur(${Math.round(9 * scale)}px)`;
-    bCtx.drawImage(layer, 0, 0);
+    bCtx.drawImage(layer, 0, bandStart, layer.width, bandH, 0, 0, blur.width, blur.height);
     bCtx.filter = 'none';
     bCtx.globalCompositeOperation = 'destination-in';
-    const m = bCtx.createLinearGradient(0, startY * scale, 0, (startY + (endY - startY) * 0.5) * scale);
+    const m = bCtx.createLinearGradient(0, startY * scale - bandStart, 0, (startY + (endY - startY) * 0.5) * scale - bandStart);
     m.addColorStop(0, 'rgba(0,0,0,0)');
     m.addColorStop(1, 'rgba(0,0,0,1)');
     bCtx.fillStyle = m;
@@ -1247,17 +1419,17 @@ function drawFadedFrameLayer(
     releaseCanvasBuffer(blur);
   }
 
-  const wash = oCtx.createLinearGradient(0, (startY + (endY - startY) * 0.35) * scale, 0, endY * scale);
+  const wash = oCtx.createLinearGradient(0, (startY + (endY - startY) * 0.35) * scale - bandStart, 0, endY * scale - bandStart);
   wash.addColorStop(0, 'rgba(255,255,255,0)');
   wash.addColorStop(1, 'rgba(255,255,255,1)');
   oCtx.fillStyle = wash;
   oCtx.fillRect(0, 0, out.width, out.height);
   oCtx.fillStyle = '#FFFFFF';
-  oCtx.fillRect(0, endY * scale, out.width, out.height - endY * scale);
+  oCtx.fillRect(0, Math.max(0, endY * scale - bandStart), out.width, out.height);
 
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
-  ctx.drawImage(out, 0, 0, W, H);
+  ctx.drawImage(out, 0, bandTopCss, W, bandHCss);
   ctx.restore();
   releaseCanvasBuffer(out);
 }
@@ -1362,7 +1534,7 @@ export function renderEditorialIphoneScene(opts: {
 }): string | null {
   if (typeof document === 'undefined') return null;
   const BASE_SCALE = 2;
-  const SCALE = resolveViralCardScale(BASE_SCALE, 3);
+  const SCALE = resolveViralCardScale(BASE_SCALE, 2);
   const { width: W, height: H } = VIRAL_CARD_IMAGE_SIZE;
   const canvas = opts.targetCanvas ?? document.createElement('canvas');
   canvas.width = W * SCALE;

@@ -66,3 +66,5 @@ data/batch_progress.json
 data/v13_canary_e2e_report.json
 data/r2_manifest.lock
 data/retry_queue.json.lock
+data/*.lock
+data/diagnostics/

@@ -115,7 +115,6 @@ export function KomaFeedCard({
         )}
 
         <div onClick={onOpenProfile} className="cursor-pointer space-y-2">
-          <p className="text-[12.5px] text-[#111111] leading-[1.6] line-clamp-2">{prof.specs.bio}</p>
           <div className="flex flex-wrap gap-1">
             {prof.purposeBadge && (
               <span className="crayon-purple-badge px-2 py-0.5 rounded-full text-[10px] font-bold">

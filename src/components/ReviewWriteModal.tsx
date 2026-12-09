@@ -337,9 +337,9 @@ export function ReviewWriteModal({
                 </div>
 
                 {errorMsg && (
-                  <div role="alert" className="p-2.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 text-[11px] font-bold text-[#EF4444] shrink-0">
+                  <p role="alert" className="px-1 text-[11.5px] font-semibold text-[#EF4444] shrink-0">
                     {errorMsg}
-                  </div>
+                  </p>
                 )}
 
                 <button

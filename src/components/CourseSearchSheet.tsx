@@ -21,7 +21,8 @@ import {
 } from '@/lib/aiModelPolicy';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { AppIcon } from '@/components/AppIcon';
-import { getUniversityId, isMasterUniversityEmail } from '@/lib/komanaviService';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
+import { getUniversityId } from '@/lib/komanaviService';
 import { getSupportedUniversity } from '@/data/universities';
 import {
   getCourseAiTipsV10,
@@ -82,6 +83,7 @@ interface CourseSearchSheetProps {
   byokApiKey?: string;
   currentUserId?: string | null;
   userEmail?: string;
+  isAdminUser?: boolean;
   onToast?: (msg: string) => void;
   onClose: () => void;
   onAddToTimetable: (course: Omit<TimetableCourse, 'id'>) => void;
@@ -114,6 +116,8 @@ interface CourseSearchSheetProps {
   ) => void;
   onOpenLegalReport?: (target: string) => void;
   onNavigateToAiSettings?: () => void;
+  isGuest?: boolean;
+  onRequireAuthGate?: (reasonText: string, title?: string) => void;
 }
 
 function StarRow({ score }: { score: number }) {
@@ -137,6 +141,7 @@ export function CourseSearchSheet({
   byokApiKey = '',
   currentUserId,
   userEmail = '',
+  isAdminUser = false,
   onToast,
   onClose,
   onAddToTimetable,
@@ -146,6 +151,8 @@ export function CourseSearchSheet({
   onUpdateCourseTips,
   onOpenLegalReport,
   onNavigateToAiSettings,
+  isGuest = false,
+  onRequireAuthGate,
 }: CourseSearchSheetProps) {
   const [query, setQuery] = useState(initialQuery);
   const deferredQuery = React.useDeferredValue(query);
@@ -298,10 +305,10 @@ export function CourseSearchSheet({
           en: `Course overview for ${v.title}.`,
         },
         sampleReview: '',
-        overallRating: Number(((v.rakutan_score || 70) / 20).toFixed(1)),
-        easinessRating: Number(((v.rakutan_score || 70) / 20).toFixed(1)),
-        fulfillmentRating: 4.3,
-        workloadRating: 4.2,
+        overallRating: v.rakutan_score ? Number((v.rakutan_score / 20).toFixed(1)) : 0,
+        easinessRating: v.rakutan_score ? Number((v.rakutan_score / 20).toFixed(1)) : 0,
+        fulfillmentRating: 0,
+        workloadRating: 0,
         attendancePolicy: v.structured_tags?.attendance_required === false ? '出席確認なし' : 'シラバス準拠',
         aiStudyTips: [],
         lastAiSyncedAt: v.has_ai_tips ? 'AI対策準備済' : '2026年度基準',
@@ -459,7 +466,7 @@ export function CourseSearchSheet({
   }, [byokApiKey]);
 
   const hasByokGeminiKey = Boolean(resolvedByokGeminiKey);
-  const isMasterUser = isMasterUniversityEmail(userEmail);
+  const isMasterUser = Boolean(isAdminUser);
 
   const resolvedActiveQualityTier: QualityTier = React.useMemo(() => {
     if (!activeCourse) return 'standard';
@@ -655,29 +662,31 @@ export function CourseSearchSheet({
     <>
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh] sm:h-[800px]')}
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh] sm:h-[800px]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+            swipe.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
+          }`}
         >
           <div
             ref={swipe.headerDragZoneRef}
             {...swipe.headerHandlers}
-            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className={`px-4 pt-2 ${activeCourse ? 'pb-3 border-b border-[var(--kn-border-subtle)]' : 'pb-2'} shrink-0 cursor-grab active:cursor-grabbing select-none`}
           >
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-ink-primary truncate">
+                <h3 className="kn-title truncate">
                   {activeCourse ? activeCourse.title : '講義・先生を探す'}
                 </h3>
                 {activeCourse ? (
-                  <div className="text-xs text-ink-secondary flex items-center gap-2 flex-wrap mt-0.5">
+                  <div className="text-[12px] text-[var(--kn-text-secondary)] flex items-center gap-2 flex-wrap mt-1">
                     <button
                       type="button"
                       onClick={() => setProfProfileName(activeCourse.professor)}
-                      className="font-semibold text-ink-primary underline underline-offset-2 hover:opacity-75 inline-flex items-center gap-0.5 smooth-tap"
+                      className="font-semibold text-[var(--kn-text-primary)] underline underline-offset-2 hover:opacity-75 inline-flex items-center gap-0.5 smooth-tap"
                     >
                       <span>{activeCourse.professor}</span>
                       <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
@@ -693,10 +702,10 @@ export function CourseSearchSheet({
                           onToast?.(`科目コード: ${activeCourse.courseCode}`);
                         }
                       }}
-                      className="font-num px-2 py-0.5 rounded-md bg-surface-subtle border border-line-subtle text-[11px] font-semibold text-ink-primary inline-flex items-center gap-1"
+                      className="font-num px-2 py-0.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 smooth-tap"
                     >
                       <span>{activeCourse.courseCode}</span>
-                      <AppIcon name="copy" className="w-3 h-3 text-ink-secondary" />
+                      <AppIcon name="copy" className="w-3 h-3 text-[var(--kn-text-secondary)]" />
                     </button>
                     {hasTimetableSlot && <button
                       type="button"
@@ -712,20 +721,20 @@ export function CourseSearchSheet({
                         });
                         window.open(url, '_blank', 'noopener,noreferrer');
                       }}
-                      className="px-2 py-0.5 rounded-md bg-surface-subtle border border-line-subtle text-[11px] font-semibold text-ink-primary hover:border-line-strong inline-flex items-center gap-1"
+                      className="px-2 py-0.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 transition-colors smooth-tap"
                     >
                       <AppIcon name="calendar" className="w-3 h-3" />
                       <span>カレンダー追加</span>
                     </button>}
                     {officialSyllabusUrl && (
-                      <a href={officialSyllabusUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-brand inline-flex items-center gap-0.5 hover:underline">
+                      <a href={officialSyllabusUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-0.5 hover:underline">
                         <span>公式シラバス</span>
                         <AppIcon name="externalLink" className="w-3 h-3" />
                       </a>
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-ink-secondary truncate mt-0.5">
+                  <p className="kn-meta truncate mt-0.5">
                     講義名・先生名・コードでシラバスと評価を検索
                   </p>
                 )}
@@ -737,7 +746,7 @@ export function CourseSearchSheet({
                       setSelectedCode(null);
                       setCrawlNotice(null);
                     }}
-                    className="px-2.5 py-1 rounded-full bg-surface-subtle border border-line-subtle text-xs font-semibold text-ink-primary inline-flex items-center gap-0.5"
+                    className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-0.5 transition-colors smooth-tap"
                   >
                     <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
                     <span>一覧</span>
@@ -746,104 +755,104 @@ export function CourseSearchSheet({
                 <button
                   onClick={onClose}
                   aria-label="閉じる"
-                  className="w-8 h-8 rounded-full bg-surface-subtle border border-line-subtle text-ink-secondary hover:text-ink-primary flex items-center justify-center"
+                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
               </div>
             </div>
-
-            {!activeCourse && (
-              <div className="mt-3 space-y-2">
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="講義名・教授名・コード・大学名 例: 松田 / 憲法 / 早稲田"
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12.5px] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
-                />
-                <div {...chipDrag.handlers} className="flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
-                  {([
-                    { id: 'none' as const, label: 'すべて', icon: null },
-                    { id: 'rakutan' as const, label: '楽単順', icon: 'sparkles' as const },
-                    { id: 'no_exam' as const, label: '試験なし', icon: 'note' as const },
-                    { id: 'online' as const, label: 'オンライン', icon: 'laptop' as const },
-                  ]).map((vf) => (
-                    <button
-                      key={vf.id}
-                      type="button"
-                      onClick={() => setV10Filter(vf.id)}
-                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border shrink-0 transition inline-flex items-center gap-1 ${
-                        v10Filter === vf.id
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
-                      }`}
-                    >
-                      {vf.icon && <AppIcon name={vf.icon} className="w-3 h-3" />}
-                      <span>{vf.label}</span>
-                    </button>
-                  ))}
-                  {['#六法持込可', '#出席重視'].map((tg) => (
-                    <button
-                      key={tg}
-                      onClick={() => setTagFilter((prev) => (prev === tg ? 'すべて' : tg))}
-                      className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border shrink-0 transition ${
-                        tagFilter === tg
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
-                      }`}
-                    >
-                      {tg}
-                    </button>
-                  ))}
-                  {v10Loading && <span className="text-[9.5px] text-[#71717A] shrink-0">検索中...</span>}
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="text-[10px] font-semibold text-[#71717A] shrink-0">並び替え</span>
-                  <div {...chipDrag.handlers} className="flex items-center gap-1 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
-                    {[
-                      { id: 'overall' as const, label: '総合★' },
-                      { id: 'rakutan' as const, label: '楽単★' },
-                      { id: 'fulfillment' as const, label: '充実★' },
-                      { id: 'reviews' as const, label: 'レビュー数' },
-                    ].map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setSortBy(s.id)}
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border shrink-0 ${
-                          sortBy === s.id
-                            ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                            : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
-                        }`}
-                      >
-                        {s.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
+          {!activeCourse && (
+            <div className="px-4 pt-1 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 space-y-2">
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="講義名・教授名・コード・大学名 例: 松田 / 憲法 / 早稲田"
+                className="kn-input w-full h-10 px-3.5 text-[13px]"
+              />
+              <div {...chipDrag.handlers} className="-mx-4 px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
+                {([
+                  { id: 'none' as const, label: 'すべて', icon: null },
+                  { id: 'rakutan' as const, label: '楽単順', icon: 'sparkles' as const },
+                  { id: 'no_exam' as const, label: '試験なし', icon: 'note' as const },
+                  { id: 'online' as const, label: 'オンライン', icon: 'laptop' as const },
+                ]).map((vf) => (
+                  <button
+                    key={vf.id}
+                    type="button"
+                    onClick={() => setV10Filter(vf.id)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors inline-flex items-center gap-1 smooth-tap ${
+                      v10Filter === vf.id
+                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)]'
+                    }`}
+                  >
+                    {vf.icon && <AppIcon name={vf.icon} className="w-3 h-3" />}
+                    <span>{vf.label}</span>
+                  </button>
+                ))}
+                {['#六法持込可', '#出席重視'].map((tg) => (
+                  <button
+                    key={tg}
+                    onClick={() => setTagFilter((prev) => (prev === tg ? 'すべて' : tg))}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors smooth-tap ${
+                      tagFilter === tg
+                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                    }`}
+                  >
+                    {tg}
+                  </button>
+                ))}
+                {v10Loading && <span className="text-[11px] text-[var(--kn-text-muted)] shrink-0">検索中...</span>}
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">並び替え</span>
+                <div {...chipDrag.handlers} className="flex items-center gap-1 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
+                  {[
+                    { id: 'overall' as const, label: '総合★' },
+                    { id: 'rakutan' as const, label: '楽単★' },
+                    { id: 'fulfillment' as const, label: '充実★' },
+                    { id: 'reviews' as const, label: 'レビュー数' },
+                  ].map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSortBy(s.id)}
+                      className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                        sortBy === s.id
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-3 safe-sheet-pb space-y-3 bg-[var(--kn-bg)]">
             {!activeCourse && (ownUniCatalog.length === 0 || usingCatalogFallback || manualOpen) && (
-              <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+              <div className="kn-section-card p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-[12px] font-bold text-[#111111] flex items-center gap-1.5">
-                      <AppIcon name="camera" className="w-3.5 h-3.5" />
-                      <span>時間割スクショ自動登録(OCR) / 授業手動登録</span>
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1.5">
+                      <AppIcon name="camera" className="w-4 h-4" />
+                      <span>時間割OCR / 授業手動登録</span>
                     </div>
-                    <p className="text-[10.5px] text-[#71717A] leading-relaxed mt-0.5">
+                    <p className="text-[11px] text-[var(--kn-text-secondary)] leading-relaxed mt-1">
                       {ownUniCatalog.length === 0
-                        ? '現在、検索できる講義データがありません。時間割の読み取りや手動登録をご利用ください。'
+                        ? '検索できる講義データがありません。読み取りや手動登録をご利用ください。'
                         : usingCatalogFallback
                           ? 'オフライン用の講義カタログが未取得です。手動登録も利用できます。'
                           : '曜日・時限を指定して授業を登録できます。'}
                     </p>
                     {officialSyllabusUrl && (
-                      <a href={officialSyllabusUrl} target="_blank" rel="noopener noreferrer" className="text-[10.5px] font-semibold underline">
+                      <a href={officialSyllabusUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[var(--kn-text-primary)] underline mt-1 inline-block">
                         公式シラバス ↗
                       </a>
                     )}
@@ -854,35 +863,35 @@ export function CourseSearchSheet({
                     <button
                       type="button"
                       onClick={onOpenTimetableImport}
-                      className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold inline-flex items-center gap-1.5 smooth-tap"
+                      className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center gap-1.5 smooth-tap"
                     >
                       <AppIcon name="camera" className="w-3.5 h-3.5" />
-                      <span>時間割スクショ自動登録(OCR)</span>
+                      <span>スクショ自動登録(OCR)</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setManualOpen((v) => !v)}
-                    className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[11px] font-bold hover:border-[#111111] transition inline-flex items-center gap-1.5 smooth-tap"
+                    className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold transition-colors inline-flex items-center gap-1.5 smooth-tap"
                   >
                     <AppIcon name="edit" className="w-3.5 h-3.5" />
                     <span>{manualOpen ? '手動登録を閉じる' : '授業手動登録'}</span>
                   </button>
                 </div>
                 {manualOpen && (
-                  <div className="pt-2 border-t border-[#E4E4E7] space-y-2">
+                  <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-2">
                     <input
                       type="text"
                       value={manualTitle}
                       onChange={(e) => setManualTitle(e.target.value)}
                       placeholder="授業名 例: マクロ経済学"
-                      className="w-full bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-1.5 text-[11.5px] focus:outline-none focus:border-[#111111]"
+                      className="w-full bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-3 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
                     />
                     <div className="grid grid-cols-3 gap-1.5">
                       <select
                         value={manualDay}
                         onChange={(e) => setManualDay(Number(e.target.value))}
-                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-1.5 text-[11px]"
+                        className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:outline-none"
                       >
                         {DAYS.slice(0, 6).map((d, idx) => (
                           <option key={d} value={idx}>
@@ -893,7 +902,7 @@ export function CourseSearchSheet({
                       <select
                         value={manualPeriod}
                         onChange={(e) => setManualPeriod(Number(e.target.value))}
-                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-1.5 text-[11px]"
+                        className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:outline-none"
                       >
                         {[1, 2, 3, 4, 5, 6].map((p) => (
                           <option key={p} value={p}>
@@ -908,7 +917,7 @@ export function CourseSearchSheet({
                         step={0.5}
                         value={manualCredits}
                         onChange={(e) => setManualCredits(Number(e.target.value) || 2)}
-                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-1.5 text-[11px]"
+                        className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none"
                         placeholder="単位"
                       />
                     </div>
@@ -918,14 +927,14 @@ export function CourseSearchSheet({
                         value={manualProf}
                         onChange={(e) => setManualProf(e.target.value)}
                         placeholder="担当教員 (任意)"
-                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px]"
+                        className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                       />
                       <input
                         type="text"
                         value={manualRoom}
                         onChange={(e) => setManualRoom(e.target.value)}
                         placeholder="教室 (任意)"
-                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[11px]"
+                        className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                       />
                     </div>
                     <button
@@ -953,7 +962,7 @@ export function CourseSearchSheet({
                         setManualRoom('');
                         setManualOpen(false);
                       }}
-                      className="w-full py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap"
+                      className="w-full h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
                     >
                       + Plan {activePlan} に手動追加
                     </button>
@@ -965,27 +974,31 @@ export function CourseSearchSheet({
               v10Loading && filtered.length === 0 ? (
                 <SkeletonLoader variant="search" />
               ) : filtered.length === 0 && matchingProfessors.length === 0 ? (
-                <div className="py-12 px-4 text-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7] space-y-2.5">
-                  <div>該当する講義・教授が見つかりませんでした</div>
-                  {(query.trim() || tagFilter !== 'すべて' || v10Filter !== 'none') && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuery('');
-                        setTagFilter('すべて');
-                        setV10Filter('none');
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
-                    >
-                      検索・絞り込みをリセット
-                    </button>
-                  )}
-                </div>
+                <EmptyStateCard
+                  borderless
+                  icon="search"
+                  title="該当する講義・教授が見つかりませんでした"
+                  action={
+                    (query.trim() || tagFilter !== 'すべて' || v10Filter !== 'none') ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuery('');
+                          setTagFilter('すべて');
+                          setV10Filter('none');
+                        }}
+                        className="kn-btn-primary px-4 py-2 text-[12px] smooth-tap"
+                      >
+                        検索・絞り込みをリセット
+                      </button>
+                    ) : undefined
+                  }
+                />
               ) : (
                 <>
                   {matchingProfessors.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-[10.5px] font-bold text-[#71717A] px-0.5">
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-1">
                         一致した教授プロフィール ({matchingProfessors.length}名)
                       </div>
                       {matchingProfessors.slice(0, 4).map((prof) => (
@@ -993,24 +1006,26 @@ export function CourseSearchSheet({
                           key={prof.professorName}
                           type="button"
                           onClick={() => setProfProfileName(prof.professorName)}
-                          className="w-full text-left p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] transition flex items-center justify-between gap-2 smooth-tap"
+                          className="kn-section-card w-full text-left p-3.5 hover:bg-[#FAFAFA] transition-colors flex items-center justify-between gap-2 smooth-tap"
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="crayon-purple-badge px-2 py-0.5 rounded-full text-[9px] font-bold">
-                                教授プロフィール
+                              <span className="crayon-purple-badge px-2 py-0.5 rounded-full text-[11px] font-bold">
+                                教授
                               </span>
-                              <span className="text-[13px] font-bold text-[#111111] truncate">
+                              <span className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">
                                 {prof.professorName}
                               </span>
                             </div>
-                            <div className="text-[10.5px] text-[#71717A] mt-0.5 truncate">
+                            <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
                               担当{prof.courses.length}科目 · レビュー{prof.totalReviews}件 · {prof.defaultStyleTags.slice(0, 2).join(' · ') || '全科目集計済'}
                             </div>
                           </div>
                           <div className="text-right shrink-0">
-                            <div className="font-num text-[12px] font-bold text-[#111111]">★ {prof.avgOverall.toFixed(1)}</div>
-                            <div className="text-[9.5px] font-semibold text-[#71717A]">授業一覧 ›</div>
+                            <div className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">
+                              {prof.avgOverall > 0 ? `★ ${prof.avgOverall.toFixed(1)}` : '未評価'}
+                            </div>
+                            <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">授業一覧 ›</div>
                           </div>
                         </button>
                       ))}
@@ -1022,18 +1037,18 @@ export function CourseSearchSheet({
                       key={item.courseCode}
                       data-tutorial-target={idx === 0 ? 'tutorial-course-card' : undefined}
                       onClick={() => setSelectedCode(item.courseCode)}
-                      className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] cursor-pointer hover:bg-[#FAFAFA] transition space-y-2 komanavi-list-item"
+                      className="kn-section-card p-4 cursor-pointer hover:bg-[#FAFAFA] transition-colors space-y-2 komanavi-list-item"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="crayon-blue-badge font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full">
+                            <span className="crayon-blue-badge font-num text-[11px] font-bold px-2 py-0.5 rounded-full">
                               {item.universityName} · {DAYS[item.day] && item.period > 0 ? `${DAYS[item.day]}${item.period}` : '時限未定'}
                             </span>
-                            <span className="font-num text-[10px] text-[#71717A]">{item.courseCode}</span>
+                            <span className="font-num text-[11px] text-[var(--kn-text-muted)]">{item.courseCode}</span>
                           </div>
-                          <div className="text-[14px] font-bold text-[#111111] mt-1">{item.title}</div>
-                          <div className="text-[11.5px] text-[#71717A]">
+                          <div className="kn-title mt-1.5">{item.title}</div>
+                          <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5">
                             担当:{' '}
                             <button
                               type="button"
@@ -1041,7 +1056,7 @@ export function CourseSearchSheet({
                                 e.stopPropagation();
                                 setProfProfileName(item.professor);
                               }}
-                              className="font-semibold text-[#111111] underline underline-offset-2 hover:opacity-75"
+                              className="font-semibold text-[var(--kn-text-primary)] underline underline-offset-2 hover:opacity-75"
                             >
                               {item.professor}
                             </button>{' '}
@@ -1049,26 +1064,30 @@ export function CourseSearchSheet({
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="font-num text-[12px] font-bold text-[#111111]">★ {item.overallRating.toFixed(1)}</div>
-                          <div className="font-num text-[9.5px] text-[#71717A]">楽単 {item.easinessRating.toFixed(1)}</div>
+                          <div className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">
+                            {item.overallRating > 0 ? `★ ${item.overallRating.toFixed(1)}` : '未評価'}
+                          </div>
+                          <div className="font-num text-[11px] text-[var(--kn-text-secondary)]">
+                            {item.easinessRating > 0 ? `楽単 ${item.easinessRating.toFixed(1)}` : `レビュー ${item.userReviews.length}件`}
+                          </div>
                         </div>
                       </div>
-                      <p className="text-[11.5px] text-[#71717A] line-clamp-2">{item.summary.jp}</p>
+                      <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 leading-[1.55]">{item.summary.jp}</p>
                       <div className="flex items-center justify-between gap-2 pt-1">
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {item.tags.slice(0, 3).map((t) => (
                             t.startsWith('#') ? (
-                              <span key={t} className="text-[10px] font-semibold text-[#2563EB]">
+                              <span key={t} className="text-[11px] font-semibold text-[#2563EB]">
                                 {t}
                               </span>
                             ) : (
-                              <span key={t} className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[9.5px]">
+                              <span key={t} className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[11px]">
                                 {t}
                               </span>
                             )
                           ))}
                         </div>
-                        <span className="text-[10.5px] font-bold text-[#111111] shrink-0">講義評価・対策 ›</span>
+                        <span className="text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">講義評価・対策 ›</span>
                       </div>
                     </div>
                   ))}
@@ -1076,7 +1095,7 @@ export function CourseSearchSheet({
                     <button
                       type="button"
                       onClick={() => setVisibleLimit((n) => n + 30)}
-                      className="w-full py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] text-[11.5px] font-bold text-[#111111] smooth-tap"
+                      className="kn-btn-secondary w-full py-2.5 text-[12px] smooth-tap"
                     >
                       さらに表示（残り {filtered.length - visibleLimit}件）
                     </button>
@@ -1084,20 +1103,20 @@ export function CourseSearchSheet({
                 </>
               )
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {/* Multi-Criteria Course Star Ratings + Clickable Professor Profile */}
-                <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                <div className="kn-section-card p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-[11.5px] font-bold text-[#111111]">講義 多面評価</span>
+                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">講義 多面評価</span>
                     <button
                       type="button"
                       onClick={() => setProfProfileName(activeCourse.professor)}
-                      className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
+                      className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)] transition-colors smooth-tap"
                     >
                       教授プロフィール: {activeCourse.professor} ›
                     </button>
                   </div>
-                  <div className="font-num text-[9.5px] text-[#71717A]">
+                  <div className="font-num text-[11px] text-[var(--kn-text-secondary)]">
                     {activeCourse.academicYear ?? '2026年度'}基準 · レビュー{activeCourse.userReviews.length}件 + AI要約 · {activeCourse.lastAiSyncedAt}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -1107,31 +1126,35 @@ export function CourseSearchSheet({
                       { label: '講義の充実度', val: activeCourse.fulfillmentRating },
                       { label: '課題の負担軽さ', val: activeCourse.workloadRating },
                     ].map((metric) => (
-                      <div key={metric.label} className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7]">
-                        <div className="text-[10px] text-[#71717A]">{metric.label}</div>
+                      <div key={metric.label} className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)]">
+                        <div className="text-[11px] text-[var(--kn-text-secondary)]">{metric.label}</div>
                         <div className="flex items-center justify-between mt-0.5">
                           <StarRow score={metric.val} />
-                          <span className="font-num text-[12px] font-bold text-[#111111]">{metric.val.toFixed(1)}</span>
+                          <span className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">
+                            {metric.val > 0 ? metric.val.toFixed(1) : '—'}
+                          </span>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <div className="text-[10.5px] text-[#71717A] pt-1">
-                    出席ポリシー: <span className="font-semibold text-[#111111]">{activeCourse.attendancePolicy}</span>
+                  <div className="text-[12px] text-[var(--kn-text-secondary)] pt-1">
+                    出席ポリシー: <span className="font-semibold text-[var(--kn-text-primary)]">{activeCourse.attendancePolicy}</span>
                   </div>
                 </div>
 
                 {/* Bilingual AI Summary (Japanese / English Only) */}
-                <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-bold text-[#111111]">シラバス AI 要約 · JP / EN</span>
-                    <div className="flex items-center gap-1 bg-[#F4F4F5] p-0.5 rounded-xl border border-[#E4E4E7]">
+                <div className="kn-section-card p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">シラバス AI 要約</span>
+                    <div className="flex items-center gap-0.5 bg-[var(--kn-surface-subtle)] p-0.5 rounded-[var(--kn-radius-sm)]">
                       {(['jp', 'en'] as const).map((l) => (
                         <button
                           key={l}
                           onClick={() => setLang(l)}
-                          className={`px-2 py-0.5 rounded-lg font-num text-[9.5px] font-bold uppercase ${
-                            lang === l ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
+                          className={`px-2.5 py-0.5 rounded-[var(--kn-radius-xs)] font-num text-[11px] font-bold uppercase transition-colors ${
+                            lang === l
+                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                           }`}
                         >
                           {l}
@@ -1139,22 +1162,22 @@ export function CourseSearchSheet({
                       ))}
                     </div>
                   </div>
-                  <p className="text-[12px] text-[#111111]/90 leading-[1.7] tracking-[0.015em]">{activeCourse.summary[lang]}</p>
-                  <div className="text-[10.5px] text-[#71717A] pt-1 border-t border-[#E4E4E7]">
+                  <p className="text-[13px] text-[var(--kn-text-primary)] leading-[1.68]">{activeCourse.summary[lang]}</p>
+                  <div className="text-[11px] text-[var(--kn-text-secondary)] pt-2 border-t border-[var(--kn-border-subtle)]">
                     評価基準: {activeCourse.evalBreakdown} · 試験: {activeCourse.examInfo}
                   </div>
                 </div>
 
                 {/* App-API 8-Item Course Evaluation & Past-Exam Prep (Always shows 1-4; Expandable 5-8 via もっと見る) */}
-                <div className="rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] overflow-hidden">
-                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div className="kn-section-card overflow-hidden">
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0 text-left flex-wrap">
-                      <span className="text-[11.5px] font-bold text-[#111111] whitespace-nowrap">過去問傾向・AI試験対策</span>
-                      <span className="crayon-neutral-badge font-num text-[9.5px] px-1.5 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
+                      <span className="text-[13px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap">過去問傾向・AI試験対策</span>
+                      <span className="crayon-neutral-badge font-num text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
                         {resolvedActiveTips.length || 8}項目
                       </span>
                       {resolvedActiveQualityTier === 'high' && (
-                        <span className="crayon-purple-badge text-[9.5px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
+                        <span className="crayon-purple-badge text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
                           高精度分析済み
                         </span>
                       )}
@@ -1164,16 +1187,16 @@ export function CourseSearchSheet({
                         type="button"
                         onClick={() => void handleRefreshAiSummary(activeCourse, true)}
                         disabled={crawling}
-                        className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                        className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors smooth-tap"
                       >
                         {crawling ? '生成中...' : '↻ 再取得'}
                       </button>
                     )}
                   </div>
-                  <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E4E4E7] space-y-2">
+                  <div className="px-4 pb-4 pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-2">
                     {crawlError && (
-                      <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
-                        <p className="text-[11px] font-semibold text-[#111111] leading-relaxed">
+                      <div className="p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-1.5">
+                        <p className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-relaxed">
                           {crawlError.message}
                         </p>
                         {(crawlError.code === 'DAILY_LIMIT_EXCEEDED' ||
@@ -1183,7 +1206,7 @@ export function CourseSearchSheet({
                             <button
                               type="button"
                               onClick={onNavigateToAiSettings}
-                              className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[10px] font-bold smooth-tap"
+                              className="px-3 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
                             >
                               無料Geminiキーを設定・確認する →
                             </button>
@@ -1191,14 +1214,14 @@ export function CourseSearchSheet({
                       </div>
                     )}
                     {activeCourse.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {activeCourse.tags.map((t) => (
                           t.startsWith('#') ? (
-                            <span key={t} className="text-[10px] font-semibold text-[#2563EB]">
+                            <span key={t} className="text-[11px] font-semibold text-[#2563EB]">
                               {t}
                             </span>
                           ) : (
-                            <span key={t} className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[9.5px] font-semibold">
+                            <span key={t} className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[11px] font-semibold">
                               {t}
                             </span>
                           )
@@ -1206,23 +1229,23 @@ export function CourseSearchSheet({
                       </div>
                     )}
                     {crawling && resolvedActiveTips.length < 8 ? (
-                      <div className="py-3 text-[11px] text-[#71717A]">
+                      <div className="py-3 text-[12px] text-[var(--kn-text-secondary)]">
                         8項目のAI試験対策を生成中...
                       </div>
                     ) : (
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {collectiveSignal && collectiveSignal.activeUpdateUnlocked && (
-                          <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-0.5">
-                            <div className="text-[10.5px] font-bold text-[#111111]">
+                          <div className="p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5">
+                            <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
                               今期受講生シグナル反映（匿名{collectiveSignal.signalCount}件集約）
                             </div>
                             {collectiveSignal.topTopics.length > 0 && (
-                              <div className="text-[10px] text-[#52525B]">
+                              <div className="text-[11px] text-[var(--kn-text-secondary)]">
                                 強調トピック: {collectiveSignal.topTopics.join('・')}
                               </div>
                             )}
                             {collectiveSignal.latestCarryInRule && (
-                              <div className="text-[10px] text-[#52525B]">
+                              <div className="text-[11px] text-[var(--kn-text-secondary)]">
                                 持込・実施ルール: {collectiveSignal.latestCarryInRule}
                               </div>
                             )}
@@ -1236,14 +1259,14 @@ export function CourseSearchSheet({
                           return (
                             <div
                               key={idx}
-                              className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-0.5"
+                              className="p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5"
                             >
                               {parsed.heading && (
-                                <div className="text-[11px] font-bold text-[#111111] leading-snug">
+                                <div className="text-[12px] font-bold text-[var(--kn-text-primary)] leading-snug">
                                   {parsed.heading}
                                 </div>
                               )}
-                              <div className="text-[11px] text-[#3F3F46] leading-[1.6]">
+                              <div className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.6]">
                                 {parsed.body}
                               </div>
                             </div>
@@ -1253,7 +1276,7 @@ export function CourseSearchSheet({
                           <button
                             type="button"
                             onClick={() => setExamTipsShowAll((v) => !v)}
-                            className="w-full py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
+                            className="w-full py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-bold text-[var(--kn-text-primary)] smooth-tap"
                           >
                             {examTipsShowAll
                               ? '5〜8項目を折りたたむ ∧'
@@ -1262,22 +1285,22 @@ export function CourseSearchSheet({
                         )}
                       </div>
                     )}
-                    <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-2">
-                      <div className="text-[9.5px] text-[#71717A] flex items-center gap-1.5 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
+                    <div className="pt-2 border-t border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] flex items-center gap-1.5 min-w-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)] shrink-0" />
                         <span className="truncate">{resolvedActiveNotice}</span>
                       </div>
                       {onOpenLegalReport && (
                         <button
                           type="button"
                           onClick={() => onOpenLegalReport(`${activeCourse.courseCode} ${activeCourse.title}`)}
-                          className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[9.5px] font-semibold text-[#71717A] hover:text-[#EF4444] whitespace-nowrap shrink-0"
+                          className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-status-danger)] whitespace-nowrap shrink-0"
                         >
                           誤情報申告
                         </button>
                       )}
                     </div>
-                    {crawlNotice && <div className="text-[10px] font-medium text-[#111111]">{crawlNotice}</div>}
+                    {crawlNotice && <div className="text-[11px] font-medium text-[var(--kn-text-primary)]">{crawlNotice}</div>}
                   </div>
                 </div>
 
@@ -1299,48 +1322,48 @@ export function CourseSearchSheet({
                 />
 
                 {/* Reviews + Multi-Criteria Rating Form */}
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-[11.5px] font-bold text-[#111111]">
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                       在学生レビュー・過去問メモ · {activeCourse.userReviews.length}件
                     </div>
                     {activeCourse.userReviews.length > 5 && (
                       <button
                         type="button"
                         onClick={() => setAllReviewsOpen(true)}
-                        className="text-[10.5px] font-bold text-[#111111] underline smooth-tap"
+                        className="text-[11px] font-bold text-[var(--kn-text-primary)] underline smooth-tap"
                       >
                         全{activeCourse.userReviews.length}件・AI要約 ›
                       </button>
                     )}
                   </div>
                   {inlineReviewSummary && (
-                    <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                    <div className="kn-section-card p-3.5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] font-bold text-[#111111]">在学生レビューAI要約</span>
-                        <span className="font-num text-[9px] text-[#71717A]">
+                        <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">在学生レビューAI要約</span>
+                        <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
                           投稿{inlineReviewSummary.reviewCount}件から集計
                         </span>
                       </div>
-                      <p className="text-[10.5px] font-semibold text-[#111111] leading-[1.55]">
+                      <p className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-[1.55]">
                         {inlineReviewSummary.headline}
                       </p>
-                      <div className="text-[10px] text-[#3F3F46] leading-[1.55]">
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.55]">
                         ・{inlineReviewSummary.examPoint}
                       </div>
-                      <div className="text-[10px] text-[#3F3F46] leading-[1.55]">
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.55]">
                         ・{inlineReviewSummary.attendancePoint}
                       </div>
                     </div>
                   )}
-                  {activeCourse.userReviews.slice(0, 5).map((rev) => {
+                  {activeCourse.userReviews.slice(0, isGuest ? 3 : 5).map((rev) => {
                     const isMine = Boolean(
                       onDeleteCourseReview && (rev.isMine || (currentUserId && rev.authorUserId === currentUserId))
                     );
                     return (
-                      <div key={rev.id} className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[10px] text-[#71717A] font-num">
-                          <span className="font-semibold text-[#111111] truncate">{rev.authorLabel}</span>
+                      <div key={rev.id} className="kn-section-card p-3.5 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)] font-num">
+                          <span className="font-semibold text-[var(--kn-text-primary)] truncate">{rev.authorLabel}</span>
                           <div className="flex items-center gap-2 shrink-0">
                             <span>
                               総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
@@ -1360,68 +1383,85 @@ export function CourseSearchSheet({
                                     },
                                   })
                                 }
-                                className="text-[#EF4444] font-bold underline"
+                                className="text-[var(--kn-status-danger)] font-bold underline"
                               >
                                 削除
                               </button>
                             )}
                           </div>
                         </div>
-                        <p className="text-[12px] text-[#111111] leading-relaxed">{rev.comment}</p>
+                        <p className="text-[13px] text-[var(--kn-text-primary)] leading-[1.58]">{rev.comment}</p>
                       </div>
                     );
                   })}
 
-                  {activeCourse.userReviews.length > 5 && (
+                  {activeCourse.userReviews.length > (isGuest ? 3 : 5) && (
                     <button
                       type="button"
-                      onClick={() => setAllReviewsOpen(true)}
-                      className="w-full py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] hover:border-[#111111] smooth-tap"
+                      onClick={() => {
+                        if (isGuest) {
+                          onRequireAuthGate?.(
+                            '全件の授業レビュー閲覧や過去問メモの確認は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                            '全件レビューは認証後に閲覧できます'
+                          );
+                          return;
+                        }
+                        setAllReviewsOpen(true);
+                      }}
+                      className="w-full py-2.5 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] transition-colors smooth-tap"
                     >
                       すべてのレビューを見る（全{activeCourse.userReviews.length}件）＆ AI 5項目要約 ›
                     </button>
                   )}
 
-                  <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+                  <div className="kn-section-card p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-[#111111]">授業評価・対策メモを投稿 · {STANDARD_REVIEW_MIN_CHARS}文字以上</span>
-                      <span className={`font-num text-[9.5px] font-semibold ${revComment.trim().length >= STANDARD_REVIEW_MIN_CHARS ? 'text-[#059669]' : 'text-[#71717A]'}`}>
+                      <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                        授業評価・対策メモを投稿 · {STANDARD_REVIEW_MIN_CHARS}文字以上
+                      </span>
+                      <span
+                        className={`font-num text-[11px] font-semibold ${
+                          revComment.trim().length >= STANDARD_REVIEW_MIN_CHARS
+                            ? 'text-[var(--kn-status-success)]'
+                            : 'text-[var(--kn-text-secondary)]'
+                        }`}
+                      >
                         {revComment.trim().length}/{STANDARD_REVIEW_MIN_CHARS}文字
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setStarPickerOpen(true)}
-                      className="w-full p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-left transition space-y-1.5 smooth-tap"
+                      className="w-full p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-left transition-colors space-y-2 smooth-tap"
                     >
-                      <div className="flex items-center justify-between text-[10px]">
-                        <span className="font-bold text-[#111111]">評価スコア設定</span>
-                        <span className="font-bold text-[#111111] underline">タップして星評価を変更 ›</span>
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-[var(--kn-text-primary)]">評価スコア設定</span>
+                        <span className="font-bold text-[var(--kn-text-primary)] underline">星評価を変更 ›</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5 font-num text-[10.5px]">
-                        <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
-                          <span className="text-[#71717A]">総合評価</span>
-                          <span className="font-bold text-[#111111]">★{revOverall}</span>
+                      <div className="grid grid-cols-2 gap-1.5 font-num text-[11px]">
+                        <div className="px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] flex items-center justify-between">
+                          <span className="text-[var(--kn-text-secondary)]">総合評価</span>
+                          <span className="font-bold text-[var(--kn-text-primary)]">★{revOverall}</span>
                         </div>
-                        <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
-                          <span className="text-[#71717A]">楽単度</span>
-                          <span className="font-bold text-[#111111]">★{revEasiness}</span>
+                        <div className="px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] flex items-center justify-between">
+                          <span className="text-[var(--kn-text-secondary)]">楽単度</span>
+                          <span className="font-bold text-[var(--kn-text-primary)]">★{revEasiness}</span>
                         </div>
-                        <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
-                          <span className="text-[#71717A]">講義充実</span>
-                          <span className="font-bold text-[#111111]">★{revFulfillment}</span>
+                        <div className="px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] flex items-center justify-between">
+                          <span className="text-[var(--kn-text-secondary)]">講義充実</span>
+                          <span className="font-bold text-[var(--kn-text-primary)]">★{revFulfillment}</span>
                         </div>
-                        <div className="px-2 py-1 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between">
-                          <span className="text-[#71717A]">課題の少なさ</span>
-                          <span className="font-bold text-[#111111]">★{revWorkload}</span>
+                        <div className="px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] flex items-center justify-between">
+                          <span className="text-[var(--kn-text-secondary)]">課題の少なさ</span>
+                          <span className="font-bold text-[var(--kn-text-primary)]">★{revWorkload}</span>
                         </div>
                       </div>
                     </button>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-2">
                       <select
                         value={revAttendance}
                         onChange={(e) => setRevAttendance(e.target.value)}
-                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[10.5px] font-semibold"
+                        className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none"
                       >
                         <option value="毎回確認">出席: 毎回確認</option>
                         <option value="時々確認">出席: 時々確認</option>
@@ -1433,7 +1473,7 @@ export function CourseSearchSheet({
                         value={revExamFormat}
                         onChange={(e) => setRevExamFormat(e.target.value)}
                         placeholder="試験形式 例: 六法持込可"
-                        className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2.5 py-1.5 text-[10.5px]"
+                        className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                       />
                     </div>
                     <textarea
@@ -1444,17 +1484,24 @@ export function CourseSearchSheet({
                         if (inlineModError) setInlineModError(null);
                       }}
                       placeholder={`出題傾向・教授の採点スタイルなど（${STANDARD_REVIEW_MIN_CHARS}文字以上）...`}
-                      className="w-full bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-3 py-2 text-[11.5px] focus:outline-none focus:border-[#111111] resize-none"
+                      className="w-full bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-3 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:ring-1 focus:ring-[var(--kn-border-focus)] resize-none"
                     />
                     {inlineModError && (
-                      <div className="px-2.5 py-1.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[10.5px] font-semibold text-[#B91C1C]">
+                      <p role="alert" className="px-1 text-[12px] font-semibold text-[#DC2626]">
                         {inlineModError}
-                      </div>
+                      </p>
                     )}
                     <button
                       type="button"
                       disabled={inlineChecking}
                       onClick={async () => {
+                        if (isGuest) {
+                          onRequireAuthGate?.(
+                            '授業レビュー・過去問メモの投稿は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                            'レビュー投稿は在学生認証が必要です'
+                          );
+                          return;
+                        }
                         setInlineModError(null);
                         setInlineChecking(true);
                         const check = await moderateCourseReview({
@@ -1489,7 +1536,7 @@ export function CourseSearchSheet({
                           },
                         });
                       }}
-                      className="w-full py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold disabled:opacity-60 smooth-tap"
+                      className="w-full h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:opacity-60 transition-colors smooth-tap"
                     >
                       {inlineChecking ? 'AI内容チェック中...' : '投稿する'}
                     </button>
@@ -1500,7 +1547,7 @@ export function CourseSearchSheet({
           </div>
 
           {activeCourse && (
-            <div className="p-4 border-t border-[#E4E4E7] bg-[#FFFFFF] shrink-0">
+            <div className="px-4 pt-3 safe-sheet-pb border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface-elevated)] shrink-0">
               <button
                 data-tutorial-target="tutorial-course-add-btn"
                 onClick={() => {
@@ -1530,7 +1577,7 @@ export function CourseSearchSheet({
                   });
                   onClose();
                 }}
-                className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold"
+                className="w-full h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold transition-colors smooth-tap"
               >
                 {hasTimetableSlot ? `Plan ${activePlan} · ${DAYS[activeCourse.day]}${activeCourse.period}限 に追加` : '曜日・時限を指定して追加'}
               </button>

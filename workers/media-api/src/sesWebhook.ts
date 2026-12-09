@@ -44,7 +44,11 @@ export async function parseSesSnsWebhookPayload(
 ): Promise<ParsedSesWebhookResult | ParsedSesWebhookError> {
   let envelope: Record<string, unknown>;
   try {
-    envelope = JSON.parse(rawBody) as Record<string, unknown>;
+    const parsed = JSON.parse(rawBody);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: 'INVALID_JSON' };
+    }
+    envelope = parsed as Record<string, unknown>;
   } catch {
     return { ok: false, status: 400, error: 'INVALID_JSON' };
   }
@@ -70,10 +74,14 @@ export async function parseSesSnsWebhookPayload(
 
   let sesEvent: Record<string, unknown>;
   try {
-    sesEvent =
+    const parsedMsg =
       typeof envelope.Message === 'string'
-        ? (JSON.parse(envelope.Message) as Record<string, unknown>)
-        : ((envelope.Message ?? {}) as Record<string, unknown>);
+        ? JSON.parse(envelope.Message)
+        : (envelope.Message ?? {});
+    if (!parsedMsg || typeof parsedMsg !== 'object' || Array.isArray(parsedMsg)) {
+      return { ok: false, status: 400, error: 'INVALID_SNS_MESSAGE_JSON' };
+    }
+    sesEvent = parsedMsg as Record<string, unknown>;
   } catch {
     return { ok: false, status: 400, error: 'INVALID_SNS_MESSAGE_JSON' };
   }
@@ -93,6 +101,7 @@ export async function parseSesSnsWebhookPayload(
     if (bounceType === 'Permanent') {
       const recipients = Array.isArray(bounce.bouncedRecipients) ? bounce.bouncedRecipients : [];
       for (const r of recipients) {
+        if (!r || typeof r !== 'object') continue;
         const rec = r as Record<string, unknown>;
         const rawEmail = String(rec.emailAddress ?? '').trim().toLowerCase();
         if (!rawEmail || !rawEmail.includes('@')) continue;
@@ -113,6 +122,7 @@ export async function parseSesSnsWebhookPayload(
     const occurredAt = String(complaint.timestamp ?? new Date().toISOString());
     const recipients = Array.isArray(complaint.complainedRecipients) ? complaint.complainedRecipients : [];
     for (const r of recipients) {
+      if (!r || typeof r !== 'object') continue;
       const rec = r as Record<string, unknown>;
       const rawEmail = String(rec.emailAddress ?? '').trim().toLowerCase();
       if (!rawEmail || !rawEmail.includes('@')) continue;

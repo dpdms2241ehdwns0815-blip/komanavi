@@ -27,6 +27,7 @@ import type {
   BucketKind,
   MediaApiEnv,
   MediaAssetRow,
+  MediaPurgeQueueRow,
   MediaPurpose,
   MediaQualityMode,
   PresignRequestBody,
@@ -60,14 +61,16 @@ export interface MediaStoreAdapter extends CleanupStoreAdapter {
   isThreadParticipant(threadId: string, userId: string): Promise<boolean>;
 }
 
+const DEFAULT_ALLOWED_ORIGINS = ['capacitor://localhost', 'https://localhost'] as const;
+
 function buildCorsHeaders(req: Request, env: MediaApiEnv): Record<string, string> {
   const origin = req.headers.get('Origin') ?? '';
-  const allowed = (env.ALLOWED_ORIGINS ?? '')
+  const configured = (env.ALLOWED_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const allowOrigin =
-    allowed.length === 0 || (origin && allowed.includes(origin)) ? origin || '*' : allowed[0];
+  const allowed = configured.length > 0 ? configured : [...DEFAULT_ALLOWED_ORIGINS];
+  const allowOrigin = origin && allowed.includes(origin) ? origin : allowed[0];
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -205,7 +208,11 @@ export function createSupabaseRestMediaStore(
   env: MediaApiEnv,
   fetcher: typeof fetch = fetch
 ): MediaStoreAdapter {
-  const baseUrl = env.SUPABASE_URL.replace(/\/+$/, '');
+  const rawBaseUrl = (env.SUPABASE_URL ?? '').trim();
+  if (!rawBaseUrl) {
+    throw new Error('SUPABASE_URL_MISSING');
+  }
+  const baseUrl = rawBaseUrl.replace(/\/+$/, '');
   const authHeaders = {
     apikey: env.SUPABASE_SERVICE_ROLE_KEY,
     Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -242,6 +249,9 @@ export function createSupabaseRestMediaStore(
         throw new Error(`SUPABASE_INSERT_MEDIA_FAILED:${resp.status}`);
       }
       const inserted = (await resp.json()) as MediaAssetRow[];
+      if (!Array.isArray(inserted) || !inserted[0]) {
+        throw new Error('SUPABASE_INSERT_MEDIA_EMPTY');
+      }
       return inserted[0];
     },
 
@@ -317,6 +327,25 @@ export function createSupabaseRestMediaStore(
       });
       if (!resp.ok) throw new Error(`MARK_PURGED_FAILED:${resp.status}`);
     },
+
+    async listQueuedAccountPurges(limit) {
+      const url =
+        `${baseUrl}/rest/v1/media_purge_queue` +
+        `?select=id,object_key,thumb_key,bucket_type,created_at&order=created_at.asc&limit=${limit}`;
+      const resp = await fetcher(url, { headers: authHeaders });
+      if (!resp.ok) return [];
+      return (await resp.json()) as MediaPurgeQueueRow[];
+    },
+
+    async deleteQueuedAccountPurges(ids) {
+      if (ids.length === 0) return;
+      const encoded = ids.map((id) => encodeURIComponent(id)).join(',');
+      const resp = await fetcher(`${baseUrl}/rest/v1/media_purge_queue?id=in.(${encoded})`, {
+        method: 'DELETE',
+        headers: authHeaders,
+      });
+      if (!resp.ok) throw new Error(`DELETE_PURGE_QUEUE_FAILED:${resp.status}`);
+    },
   };
 }
 
@@ -341,8 +370,12 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       return { ok: false, status: 401, error: 'MISSING_BEARER_TOKEN' };
     }
     const token = authHeader.slice(7).trim();
+    const rawSupabaseUrl = (env.SUPABASE_URL ?? '').trim();
     const expectedIssuer =
-      env.SUPABASE_JWT_ISSUER || `${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1`;
+      env.SUPABASE_JWT_ISSUER || (rawSupabaseUrl ? `${rawSupabaseUrl.replace(/\/+$/, '')}/auth/v1` : '');
+    if (!expectedIssuer) {
+      return { ok: false, status: 500, error: 'SUPABASE_ISSUER_NOT_CONFIGURED' };
+    }
     const verified = await verifySupabaseJwt({
       token,
       jwksUrl: env.SUPABASE_JWKS_URL,

@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '../../..');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    const base = path.join(repoRoot, 'src', specifier.slice(2));
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return nextResolve(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+test('deriveGradeFromAdmissionYear maps admission years to region-matched grade labels and school colors stay hex', async () => {
+  const { ADMISSION_YEAR_OPTIONS, deriveGradeFromAdmissionYear, getUniversitySchoolColor, UNIVERSITIES } =
+    await import('../../data/universities.ts');
+
+  assert.deepEqual([...ADMISSION_YEAR_OPTIONS], [2026, 2025, 2024, 2023, 2022, 2021, 2020]);
+
+  const refDate = new Date('2026-10-01T00:00:00Z');
+  assert.equal(deriveGradeFromAdmissionYear(2026, '立命館大学', refDate), '1回生');
+  assert.equal(deriveGradeFromAdmissionYear(2025, '立命館大学', refDate), '2回生');
+  assert.equal(deriveGradeFromAdmissionYear(2024, '立命館大学', refDate), '3回生');
+  assert.equal(deriveGradeFromAdmissionYear(2023, '立命館大学', refDate), '4回生');
+  assert.equal(deriveGradeFromAdmissionYear(2020, '立命館大学', refDate), '院生');
+
+  assert.equal(deriveGradeFromAdmissionYear(2026, '早稲田大学', refDate), '1年生');
+  assert.equal(deriveGradeFromAdmissionYear(2024, '東京大学', refDate), '3年生');
+
+  for (const u of UNIVERSITIES) {
+    assert.match(getUniversitySchoolColor(u.id), /^#[0-9A-Fa-f]{6}$/);
+  }
+});
+
+test('OnboardingView defaults to Login, splits Signup into 2 steps without student ID or monogram, and requires 18+ consent', () => {
+  const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+
+  assert.ok(onboardingSrc.includes("useState<'login' | 'signup'>(props.initialAuthMode ?? 'login')"));
+  assert.ok(onboardingSrc.includes('パスワードをお忘れですか？'));
+  assert.ok(onboardingSrc.includes('新規登録 1 / 2'));
+  assert.ok(onboardingSrc.includes('大学・入学年度を選択'));
+  assert.ok(onboardingSrc.includes('新規登録 2 / 2'));
+  assert.ok(onboardingSrc.includes('登録を完了する'));
+  assert.ok(onboardingSrc.includes('w-1.5 h-1.5 rounded-full'));
+  assert.ok(onboardingSrc.includes('const [consentChecked, setConsentChecked] = useState(false)'));
+  assert.equal(onboardingSrc.includes('UniversityLogo'), false, 'OnboardingView must not render UniversityLogo/monograms');
+  assert.equal(onboardingSrc.includes('学籍番号'), false, 'OnboardingView must never ask for personal student ID numbers');
+
+  assert.ok(serviceSrc.includes('signInWithPassword'));
+  assert.ok(serviceSrc.includes('resetPasswordForEmail'));
+  assert.ok(serviceSrc.includes('confirmUniversityPasswordReset'));
+  assert.ok(serviceSrc.includes("type: 'recovery'"));
+  assert.ok(serviceSrc.includes('updateUser({ password })'));
+
+  const resetTemplatePath = path.join(repoRoot, 'supabase/templates/auth-reset-password.html');
+  assert.ok(fs.existsSync(resetTemplatePath), 'auth-reset-password.html template must exist');
+  const resetTemplate = fs.readFileSync(resetTemplatePath, 'utf8');
+  assert.ok(resetTemplate.includes('{{ .Token }}'));
+  assert.ok(resetTemplate.includes('パスワード再設定'));
+  assert.equal(resetTemplate.includes('ConfirmationURL'), false, 'Reset email should use in-app OTP token, not external site links');
+
+  const edgeOtpSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/send-university-otp/index.ts'), 'utf8');
+  assert.ok(edgeOtpSrc.includes("'send_reset'") && edgeOtpSrc.includes("'confirm_reset'"));
+  assert.ok(edgeOtpSrc.includes('updateUserById'));
+});
+
+test('MessagesChapter removes left avatar only on official university notice row and renders full-width 2-line editorial layout', () => {
+  const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const branchMatch = msgSrc.match(/\{isUniOfficial \? \(([\s\S]*?)\) : \(\s*<>\s*<UserAvatar/);
+  assert.ok(branchMatch, 'isUniOfficial row branch must exist cleanly before UserAvatar branch');
+
+  const officialBranch = branchMatch[1];
+  assert.equal(officialBranch.includes('UniversityLogo'), false, 'Official notice list row must not render UniversityLogo');
+  assert.equal(officialBranch.includes('UserAvatar'), false, 'Official notice list row must not render UserAvatar');
+  assert.ok(officialBranch.includes('w-1.5 h-1.5 rounded-full shrink-0'));
+  assert.ok(officialBranch.includes('非公式・参考要約'));
+  assert.ok(officialBranch.includes('formatNoticeRelativeDate'));
+  assert.ok(officialBranch.includes('w-2 h-2 rounded-full bg-[#EF4444] shrink-0'));
+});
+
+test('admin login redirects via JWT app_metadata role and /admin + MyPage expose all 55 university switchers without hardcoded credentials', () => {
+  const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
+  const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+
+  assert.ok(onboardingSrc.includes('isSessionAdmin(res.session?.user)'));
+  assert.ok(onboardingSrc.includes('onAdminLoginSuccess'));
+  assert.ok(adminSrc.includes('全55大学スイッチャー'));
+  assert.ok(adminSrc.includes('openAppForUniversity'));
+  assert.ok(adminSrc.includes("activeTab === 'overview'"));
+  assert.ok(adminSrc.includes("'moderation'"));
+  assert.ok(adminSrc.includes("'tickets'"));
+  assert.ok(adminSrc.includes("'notices'"));
+  assert.ok(myPageSrc.includes('onAdminChangeUni'));
+  assert.ok(pageSrc.includes('komanavi_admin_preview_uni'));
+
+  for (const content of [onboardingSrc, adminSrc, myPageSrc, pageSrc]) {
+    assert.equal(content.includes('ehdwns0815'), false, 'Admin password must never be hardcoded in client code');
+    assert.equal(content.includes('wootama0'), false, 'Admin email must never be hardcoded in client code');
+  }
+});

@@ -9,6 +9,24 @@ interface SwipeToCloseOptions {
   allowHorizontalEdge?: boolean;
 }
 
+function isInsideScrollableHorizontal(target: EventTarget | null): boolean {
+  let cur = target instanceof Element ? target : null;
+  while (cur) {
+    if (
+      cur.hasAttribute('data-no-sheet-drag') ||
+      cur.classList.contains('leaflet-container') ||
+      cur.classList.contains('touch-pan-x')
+    ) {
+      return true;
+    }
+    if (cur.classList.contains('overflow-x-auto') && cur.scrollWidth > cur.clientWidth + 1) {
+      return true;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
 /**
  * Reusable downward-swipe-to-close handler for post details, modals, and bottom sheets.
  * Works with both touch (mobile) and mouse/pointer drag (desktop preview),
@@ -21,6 +39,8 @@ export function useSwipeToClose({
 }: SwipeToCloseOptions) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const moveRafRef = useRef<number | null>(null);
+  const pendingDragTransformRef = useRef<{ x: number; y: number } | null>(null);
   const dragRef = useRef<{
     active: boolean;
     mode: 'pulldown' | 'edgeswipe' | null;
@@ -29,6 +49,7 @@ export function useSwipeToClose({
     sy: number;
     dx: number;
     dy: number;
+    cachedLeft: number;
     startTime: number;
   }>({
     active: false,
@@ -38,12 +59,37 @@ export function useSwipeToClose({
     sy: 0,
     dx: 0,
     dy: 0,
+    cachedLeft: 0,
     startTime: 0,
   });
+
+  const cancelPendingSwipeRaf = useCallback(() => {
+    if (moveRafRef.current !== null) {
+      window.cancelAnimationFrame(moveRafRef.current);
+      moveRafRef.current = null;
+    }
+    pendingDragTransformRef.current = null;
+  }, []);
+
+  useEffect(() => () => cancelPendingSwipeRaf(), [cancelPendingSwipeRaf]);
+
+  const scheduleSheetDragTranslate = (x: number, y: number) => {
+    pendingDragTransformRef.current = { x, y };
+    if (moveRafRef.current !== null) return;
+    moveRafRef.current = window.requestAnimationFrame(() => {
+      moveRafRef.current = null;
+      const pt = pendingDragTransformRef.current;
+      pendingDragTransformRef.current = null;
+      if (pt && sheetRef.current) {
+        sheetRef.current.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
+      }
+    });
+  };
 
   const startDrag = (x: number, y: number, fromHandle: boolean) => {
     const el = sheetRef.current;
     if (!el) return;
+    cancelPendingSwipeRaf();
     const rect = el.getBoundingClientRect();
     const relX = x - rect.left;
     const atTop = (scrollRef.current?.scrollTop ?? 0) <= 2;
@@ -57,6 +103,7 @@ export function useSwipeToClose({
         sy: y,
         dx: 0,
         dy: 0,
+        cachedLeft: rect.left,
         startTime: Date.now(),
       };
       el.style.animation = 'none';
@@ -71,6 +118,7 @@ export function useSwipeToClose({
         sy: y,
         dx: 0,
         dy: 0,
+        cachedLeft: rect.left,
         startTime: Date.now(),
       };
     } else {
@@ -89,17 +137,19 @@ export function useSwipeToClose({
     const rawDy = y - d.sy;
 
     if (!d.locked) {
-      if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+      if (Math.hypot(rawDx, rawDy) < 9) return;
       const atTop = (scrollRef.current?.scrollTop ?? 0) <= 2;
-      if (atTop && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15) {
+      if (atTop && rawDy > 0 && rawDy >= Math.abs(rawDx) * 0.85) {
         d.mode = 'pulldown';
         d.locked = true;
+        d.sy = y;
         el.style.animation = 'none';
         el.style.transition = 'none';
         el.style.willChange = 'transform';
-      } else if (allowHorizontalEdge && rawDx > 0 && rawDx > Math.abs(rawDy) * 1.25 && d.sx - el.getBoundingClientRect().left < 40) {
+      } else if (allowHorizontalEdge && rawDx > 0 && rawDx >= Math.abs(rawDy) * 0.92 && d.sx - d.cachedLeft < 44) {
         d.mode = 'edgeswipe';
         d.locked = true;
+        d.sx = x;
         el.style.animation = 'none';
         el.style.transition = 'none';
         el.style.willChange = 'transform';
@@ -111,17 +161,18 @@ export function useSwipeToClose({
     }
 
     if (d.mode === 'pulldown') {
-      d.dy = Math.max(0, rawDy);
-      el.style.transform = `translate3d(0, ${d.dy}px, 0)`;
+      d.dy = Math.max(0, y - d.sy);
+      scheduleSheetDragTranslate(0, d.dy);
     } else {
-      d.dx = Math.max(0, rawDx);
-      el.style.transform = `translate3d(${d.dx}px, 0, 0)`;
+      d.dx = Math.max(0, x - d.sx);
+      scheduleSheetDragTranslate(d.dx, 0);
     }
   };
 
   const endDrag = () => {
     const el = sheetRef.current;
     const d = dragRef.current;
+    cancelPendingSwipeRaf();
     if (!el || !d.active) return;
 
     const mode = d.mode;
@@ -164,6 +215,7 @@ export function useSwipeToClose({
 
   const sheetHandlers = {
     onTouchStart: (e: React.TouchEvent) => {
+      if (isInsideScrollableHorizontal(e.target)) return;
       if (e.touches.length === 1 && !dragRef.current.active) {
         startDrag(e.touches[0].clientX, e.touches[0].clientY, false);
       }
@@ -178,7 +230,7 @@ export function useSwipeToClose({
     onMouseDown: (e: React.MouseEvent) => {
       if (e.button !== 0) return;
       const t = e.target as HTMLElement;
-      if (t.closest('button, input, textarea, select, a, [data-no-sheet-drag]')) return;
+      if (t.closest('button, input, textarea, select, a') || isInsideScrollableHorizontal(t)) return;
       if (!dragRef.current.active) {
         startDrag(e.clientX, e.clientY, false);
       }
@@ -234,7 +286,7 @@ export function getExpandableSheetOverlayClass(
   zIndexClass = 'z-50'
 ): string {
   return `absolute inset-0 ${zIndexClass} flex ${
-    isFullscreen ? 'items-stretch p-0' : 'items-end sm:p-3'
+    isFullscreen ? 'items-stretch p-0' : 'items-end p-0'
   } justify-center overflow-hidden`;
 }
 
@@ -247,7 +299,7 @@ export function getExpandableSheetFrameClass(
   if (isFullscreen) {
     return `relative w-full max-w-full h-full max-h-full bg-[#FFFFFF] rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden${anim}`;
   }
-  return `relative w-full max-w-[430px] ${defaultSizeClass} bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-b-0 border-[#E4E4E7] flex flex-col overflow-hidden${anim}`;
+  return `relative w-full max-w-full ${defaultSizeClass} bg-[#FFFFFF] rounded-t-3xl border border-b-0 border-[#E4E4E7] flex flex-col overflow-hidden${anim}`;
 }
 
 /**
@@ -273,6 +325,8 @@ export function useExpandableSheet({
   const pendingFlipOffsetRef = useRef<number | null>(null);
   const isClosingRef = useRef(false);
   const rafRef = useRef<number | null>(null);
+  const dragMoveRafRef = useRef<number | null>(null);
+  const pendingDragYRef = useRef<number | null>(null);
   const snapTimerRef = useRef<number | null>(null);
   const lastPointerToggleAtRef = useRef(0);
   const touchMoveCleanupRef = useRef<(() => void) | null>(null);
@@ -312,10 +366,28 @@ export function useExpandableSheet({
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    if (dragMoveRafRef.current !== null) {
+      window.cancelAnimationFrame(dragMoveRafRef.current);
+      dragMoveRafRef.current = null;
+    }
+    pendingDragYRef.current = null;
     if (snapTimerRef.current !== null) {
       window.clearTimeout(snapTimerRef.current);
       snapTimerRef.current = null;
     }
+  }, []);
+
+  const scheduleExpandableDragY = useCallback((nextY: number) => {
+    pendingDragYRef.current = nextY;
+    if (dragMoveRafRef.current !== null) return;
+    dragMoveRafRef.current = window.requestAnimationFrame(() => {
+      dragMoveRafRef.current = null;
+      const y = pendingDragYRef.current;
+      pendingDragYRef.current = null;
+      if (y !== null && sheetRef.current) {
+        sheetRef.current.style.transform = `translate3d(0, ${y}px, 0)`;
+      }
+    });
   }, []);
 
   useEffect(() => () => clearPendingAnimations(), [clearPendingAnimations]);
@@ -556,8 +628,7 @@ export function useExpandableSheet({
     }
 
     d.dy = nextY;
-    const el = sheetRef.current;
-    if (el) el.style.transform = `translate3d(0, ${nextY}px, 0)`;
+    scheduleExpandableDragY(nextY);
   };
 
   const finishHeaderDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
@@ -639,7 +710,7 @@ export function useExpandableSheet({
   const beginBodyDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
     if (isClosingRef.current || dragRef.current.active) return;
     if (headerDragZoneRef.current?.contains(target as Node)) return;
-    if (target instanceof Element && target.closest('[data-no-sheet-drag], .leaflet-container')) return;
+    if (isInsideScrollableHorizontal(target)) return;
     if (!isNestedScrollAtTop(target)) return;
 
     dragRef.current = {
@@ -668,15 +739,15 @@ export function useExpandableSheet({
     const rawDy = clientY - d.sy;
 
     if (!d.locked) {
-      if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+      if (Math.hypot(rawDx, rawDy) < 9) return;
       const scroller = scrollRef.current;
       const bodyCanExpandUp =
         sheetStateRef.current === 'default' &&
         rawDy < 0 &&
-        Math.abs(rawDy) > Math.abs(rawDx) * 1.15 &&
+        Math.abs(rawDy) >= Math.abs(rawDx) * 1.15 &&
         (!scroller || scroller.scrollHeight <= scroller.clientHeight + 4);
       const bodyCanPullDown =
-        isNestedScrollAtTop(target) && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15;
+        isNestedScrollAtTop(target) && rawDy > 0 && rawDy >= Math.abs(rawDx) * 1.15;
       if (bodyCanExpandUp || bodyCanPullDown) {
         const baseY =
           snapTimerRef.current !== null || rafRef.current !== null ? getCurrentTranslateY(el) : 0;
@@ -709,7 +780,7 @@ export function useExpandableSheet({
           : rawY;
     d.fingerDy = rawDy;
     d.dy = nextY;
-    el.style.transform = `translate3d(0, ${nextY}px, 0)`;
+    scheduleExpandableDragY(nextY);
   };
 
   const finishBodyDrag = () => {
@@ -792,7 +863,7 @@ export function useExpandableSheet({
       onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => {
         if (e.touches.length !== 1) return;
         const t = e.target as HTMLElement;
-        if (t.closest('input, textarea, select, [data-no-sheet-drag], .leaflet-container')) return;
+        if (t.closest('input, textarea, select') || isInsideScrollableHorizontal(t)) return;
         beginBodyDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
       },
       onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => {
@@ -811,7 +882,7 @@ export function useExpandableSheet({
       onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;
         const t = e.target as HTMLElement;
-        if (t.closest('button, input, textarea, select, a, label, [data-no-sheet-drag], .leaflet-container')) return;
+        if (t.closest('button, input, textarea, select, a, label') || isInsideScrollableHorizontal(t)) return;
         beginBodyDrag(e.clientX, e.clientY, e.target);
       },
       onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => {

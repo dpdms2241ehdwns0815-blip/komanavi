@@ -2,7 +2,19 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { SkeletonLoader } from '@/components/SkeletonLoader';
+import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
+import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
+import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/chatEmoji';
+import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { sliceProgressiveWindow } from '@/hooks/useProgressiveList';
+import { sortMessagesChronologically } from '@/lib/threadSort';
+import {
+  formatChatBubbleTime,
+  formatChatDateDividerLabel,
+  getChatDateBucketKey,
+} from '@/lib/chatTimestamp';
+import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
 import {
   CAMPUS_GROUP_CATEGORIES,
   MANNER_FEEDBACK_OPTIONS,
@@ -12,6 +24,7 @@ import {
   formatArchiveStatus,
   formatLastConversationLabel,
   getCircleBadgeClass,
+  isDemoCampusGroupId,
   isGroupAutoArchived,
   loadCampusGroups,
   loadClubExtrasMap,
@@ -66,9 +79,27 @@ import {
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
-import { generateQaGroupMemberReply } from '@/lib/qaLiveSimulation';
+import { IS_DEMO_SEED_ENABLED, mergeQaDemoById } from '@/data/seedCore';
+import {
+  computeReadDelayMs,
+  computeTypingDelayMs,
+  generateQaGroupMemberReply,
+  pickQaGroupPulseMessage,
+} from '@/lib/qaLiveSimulation';
+import {
+  TelegramAttachSheetModal,
+  type TelegramChatAttachmentPayload,
+} from '@/components/chat/TelegramAttachSheetModal';
+import { formatFileSizeLabel, getChatMediaSignedUrl, uploadChatMediaFile } from '@/lib/chatMediaService';
+import { parseMeetupText } from '@/lib/meetupMessage';
+import { isAndroidNativeApp, saveMediaUrlFile } from '@/lib/nativeFileSaver';
+import { resolvePublicAppOrigin } from '@/lib/appUrl';
 import type { UniversityName } from '@/types/komanavi';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const isRemoteGroupUuid = (groupId: string): boolean => UUID_PATTERN.test(groupId);
+const OPEN_CHAT_QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏', '🔥'] as const;
+const OPEN_CHAT_WAVE_BARS = [35, 65, 90, 50, 80, 40, 95, 70, 55, 85, 45, 75, 60, 40];
 
 const GROUP_CATEGORY_SHORT_LABEL: Record<CampusGroupCategory, string> = {
   '勉強・試験': '勉強',
@@ -83,6 +114,30 @@ const GROUP_CATEGORY_SHORT_LABEL: Record<CampusGroupCategory, string> = {
   '趣味・サークル': '趣味',
   '空きコマ': '空き',
 };
+
+/** 10 cute text-free pastel gradient & illustration default group cover icons */
+const GROUP_CUTE_DEFAULT_COVERS: string[] = [
+  // 1. Peach-Sky Pastel Clouds & Sparkles
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFE4E6"/><stop offset="55%" stop-color="#E0F2FE"/><stop offset="100%" stop-color="#DBEAFE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="242" cy="82" r="38" fill="#FEF08A" fill-opacity="0.78"/><circle cx="122" cy="186" r="46" fill="#FFFFFF" fill-opacity="0.9"/><circle cx="174" cy="168" r="54" fill="#FFFFFF" fill-opacity="0.92"/><circle cx="222" cy="192" r="40" fill="#FFFFFF" fill-opacity="0.88"/><rect x="92" y="176" width="156" height="56" rx="28" fill="#FFFFFF" fill-opacity="0.92"/><path d="M84 86l6 14 14 6-14 6-6 14-6-14-14-6 14-6z" fill="#FFFFFF" fill-opacity="0.95"/></svg>')}`,
+  // 2. Mint-Cream Gentle Hills & Sunbeams
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DCFCE7"/><stop offset="55%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#E0F2FE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="232" cy="90" r="42" fill="#FDE047" fill-opacity="0.72"/><path d="M0 232Q95 168 188 214T320 198V320H0Z" fill="#A7F3D0" fill-opacity="0.72"/><path d="M0 264Q120 212 220 248T320 236V320H0Z" fill="#FFFFFF" fill-opacity="0.76"/><circle cx="88" cy="112" r="18" fill="#FFFFFF" fill-opacity="0.65"/></svg>')}`,
+  // 3. Lavender-Blush Floating Glass Orbs
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#EDE9FE"/><stop offset="50%" stop-color="#FCE7F3"/><stop offset="100%" stop-color="#FFEDD5"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="110" cy="134" r="64" fill="#FFFFFF" fill-opacity="0.58"/><circle cx="212" cy="186" r="70" fill="#FBCFE8" fill-opacity="0.55"/><circle cx="188" cy="96" r="34" fill="#DDD6FE" fill-opacity="0.75"/><circle cx="122" cy="218" r="24" fill="#FFFFFF" fill-opacity="0.68"/></svg>')}`,
+  // 4. Sage-Matcha Cozy Curves
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="100%" stop-color="#D1FAE5"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="160" r="88" fill="#FFFFFF" fill-opacity="0.55"/><path d="M108 192C108 134 158 98 214 106C212 162 168 206 108 192Z" fill="#6EE7B7" fill-opacity="0.7"/><circle cx="96" cy="98" r="16" fill="#FDE68A" fill-opacity="0.85"/><circle cx="236" cy="222" r="22" fill="#A7F3D0" fill-opacity="0.75"/></svg>')}`,
+  // 5. Sunset Coral & Serene Waves
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FDE68A"/><stop offset="55%" stop-color="#FECDD3"/><stop offset="100%" stop-color="#DDD6FE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="148" r="56" fill="#FFFFFF" fill-opacity="0.72"/><path d="M0 218Q80 192 160 218T320 218V320H0Z" fill="#93C5FD" fill-opacity="0.52"/><path d="M0 248Q90 224 180 248T320 244V320H0Z" fill="#FFFFFF" fill-opacity="0.68"/></svg>')}`,
+  // 6. Baby Blue Moonlight & Twinkles
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DBEAFE"/><stop offset="100%" stop-color="#E0E7FF"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><path d="M188 86A66 66 0 1 0 242 194A54 54 0 1 1 188 86Z" fill="#FEF08A" fill-opacity="0.92"/><path d="M98 118l7 16 16 7-16 7-7 16-7-16-16-7 16-7z" fill="#FFFFFF" fill-opacity="0.92"/><circle cx="238" cy="108" r="10" fill="#FFFFFF" fill-opacity="0.85"/><circle cx="96" cy="230" r="14" fill="#FFFFFF" fill-opacity="0.7"/></svg>')}`,
+  // 7. Butter-Cream Petal Bloom
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FEFCE8"/><stop offset="100%" stop-color="#FEF08A"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><g fill="#FFFFFF" fill-opacity="0.88"><circle cx="160" cy="112" r="34"/><circle cx="206" cy="146" r="34"/><circle cx="188" cy="198" r="34"/><circle cx="132" cy="198" r="34"/><circle cx="114" cy="146" r="34"/></g><circle cx="160" cy="160" r="28" fill="#FBBF24" fill-opacity="0.85"/></svg>')}`,
+  // 8. Sakura Mist & Floating Petals
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFF1F2"/><stop offset="100%" stop-color="#FBCFE8"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><ellipse cx="122" cy="126" rx="28" ry="18" transform="rotate(-28 122 126)" fill="#FFFFFF" fill-opacity="0.86"/><ellipse cx="198" cy="142" rx="32" ry="20" transform="rotate(24 198 142)" fill="#FFFFFF" fill-opacity="0.82"/><ellipse cx="156" cy="204" rx="30" ry="18" transform="rotate(-12 156 204)" fill="#F9A8D4" fill-opacity="0.58"/><circle cx="238" cy="84" r="18" fill="#FFFFFF" fill-opacity="0.65"/></svg>')}`,
+  // 9. Periwinkle Aurora & Diamond Prism
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E0E7FF"/><stop offset="50%" stop-color="#C7D2FE"/><stop offset="100%" stop-color="#E0F2FE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="160" r="96" fill="#FFFFFF" fill-opacity="0.34"/><polygon points="160,78 228,160 160,242 92,160" fill="#FFFFFF" fill-opacity="0.72"/><polygon points="160,108 202,160 160,212 118,160" fill="#A5B4FC" fill-opacity="0.45"/></svg>')}`,
+  // 10. Warm Oatmilk & Soft Caramel Rings
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FAF6F0"/><stop offset="100%" stop-color="#FDE6D2"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="160" r="82" fill="#FFFFFF" fill-opacity="0.72"/><circle cx="160" cy="160" r="56" fill="#FED7AA" fill-opacity="0.56"/><circle cx="160" cy="160" r="30" fill="#FFFFFF" fill-opacity="0.88"/><circle cx="88" cy="86" r="14" fill="#FFFFFF" fill-opacity="0.75"/></svg>')}`,
+];
 
 function GroupAvatarTile({
   memberNames,
@@ -208,12 +263,13 @@ function ParticipantAvatarStrip({
 
 export function getPastelMannerTempBadgeClass(_score: number): string {
   // Clean editorial monochrome ink typography across all activity levels (no loud blue/red badges)
-  return 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]';
+  return 'bg-[var(--kn-surface-subtle)] border-transparent text-[var(--kn-text-primary)]';
 }
 
 interface CampusGroupsAndOpenChatProps {
   uni: UniversityName;
   userId?: string | null;
+  isGuest?: boolean;
   isMasterUser?: boolean;
   practice?: boolean;
   myName: string;
@@ -226,6 +282,7 @@ interface CampusGroupsAndOpenChatProps {
   komaProfiles?: KomaProfile[];
   externalOpenCreateSignal?: number;
   externalOpenRoomId?: string | null;
+  externalOpenRoomMode?: 'chat' | 'detail';
   externalCloseModalsSignal?: number;
   onClearExternalRoomId?: () => void;
   onRegisterRefresh?: (fn: (() => Promise<void>) | null) => void;
@@ -234,9 +291,214 @@ interface CampusGroupsAndOpenChatProps {
   onToast?: (msg: string) => void;
 }
 
+interface OpenChatComposerProps {
+  myDoodleIdx: number;
+  myAvatarUrl: string | null;
+  saving: boolean;
+  recording: boolean;
+  recordSec: number;
+  tgAttachTab: 'gallery' | 'file' | 'location' | null;
+  focusRef: React.MutableRefObject<(() => void) | null>;
+  onOpenAttachTab: (tab: 'gallery' | 'file' | 'location') => void;
+  onStartVoiceRecording: () => void;
+  onStopVoiceRecording: (send: boolean) => void;
+  onSend: (cleanText: string, clearIfUnchanged: () => void) => void;
+}
+
+const OpenChatComposer = React.memo(function OpenChatComposer({
+  saving,
+  recording,
+  recordSec,
+  tgAttachTab,
+  focusRef,
+  onOpenAttachTab,
+  onStartVoiceRecording,
+  onStopVoiceRecording,
+  onSend,
+}: OpenChatComposerProps) {
+  const [chatDraft, setChatDraft] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const emojiTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    focusRef.current = () => {
+      textareaRef.current?.focus();
+    };
+    return () => {
+      focusRef.current = null;
+    };
+  }, [focusRef]);
+
+  useEffect(() => {
+    if (!textareaRef.current) return;
+    textareaRef.current.style.height = 'auto';
+    textareaRef.current.style.height = `${Math.min(110, textareaRef.current.scrollHeight)}px`;
+  }, [chatDraft]);
+
+  const submit = () => {
+    const clean = chatDraft.trim();
+    if (!clean) return;
+    onSend(clean, () => {
+      setChatDraft((current) => (current.trim() === clean ? '' : current));
+      setEmojiOpen(false);
+    });
+  };
+
+  return (
+    <>
+      <ChatEmojiPicker
+        open={emojiOpen}
+        onClose={() => setEmojiOpen(false)}
+        onSelectEmoji={(em) => {
+          onSend(em, () => {});
+          setEmojiOpen(false);
+        }}
+        triggerRef={emojiTriggerRef}
+        className="mb-1.5"
+      />
+
+      {recording ? (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-full bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)]">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#111111] animate-pulse" />
+            <span className="font-num text-[12px] font-bold text-[#111111]">録音中 {recordSec}s</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onStopVoiceRecording(false)}
+              className="px-3 py-1 rounded-full bg-[#F4F4F5] text-[11px] font-semibold text-[#71717A]"
+            >
+              キャンセル
+            </button>
+            <button
+              type="button"
+              onClick={() => onStopVoiceRecording(true)}
+              className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center"
+            >
+              ↑
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[28px] bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)]">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              setEmojiOpen(false);
+              onOpenAttachTab('gallery');
+            }}
+            aria-label="写真・カメラ"
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              tgAttachTab === 'gallery' ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#111111]'
+            }`}
+          >
+            <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              setEmojiOpen(false);
+              onOpenAttachTab('file');
+            }}
+            aria-label="ファイルを添付"
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              tgAttachTab === 'file' ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#111111]'
+            }`}
+          >
+            <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              setEmojiOpen(false);
+              onOpenAttachTab('location');
+            }}
+            aria-label="位置情報を共有"
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              tgAttachTab === 'location' ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#111111]'
+            }`}
+          >
+            <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+          </button>
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={chatDraft}
+            onFocus={() => setEmojiOpen(false)}
+            onChange={(e) => setChatDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            placeholder="メッセージ..."
+            className="flex-1 bg-transparent px-1.5 py-1.5 text-[13.5px] leading-[1.4] text-[#111111] placeholder:text-[#8E8E93] outline-none resize-none max-h-[110px]"
+          />
+          <button
+            ref={emojiTriggerRef}
+            type="button"
+            aria-label="絵文字を開く"
+            onClick={() => setEmojiOpen((v) => !v)}
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap ${
+              emojiOpen ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A] hover:bg-[#F4F4F5]'
+            }`}
+          >
+            <svg className="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+              <line x1="9" y1="9" x2="9.01" y2="9" />
+              <line x1="15" y1="9" x2="15.01" y2="9" />
+            </svg>
+          </button>
+          {chatDraft.trim() ? (
+            <button
+              type="button"
+              onClick={submit}
+              disabled={saving}
+              aria-label="送信"
+              className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center shrink-0 smooth-tap disabled:opacity-40"
+            >
+              ↑
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onStartVoiceRecording}
+              aria-label="ボイスメッセージ"
+              className="w-8 h-8 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 smooth-tap"
+            >
+              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" y1="19" x2="12" y2="23" />
+                <line x1="8" y1="23" x2="16" y2="23" />
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+});
+
 export function CampusGroupsAndOpenChat({
   uni,
   userId,
+  isGuest = false,
   isMasterUser = false,
   practice = false,
   myName,
@@ -249,6 +511,7 @@ export function CampusGroupsAndOpenChat({
   komaProfiles = [],
   externalOpenCreateSignal = 0,
   externalOpenRoomId = null,
+  externalOpenRoomMode = 'detail',
   externalCloseModalsSignal = 0,
   onClearExternalRoomId,
   onRegisterRefresh,
@@ -257,14 +520,15 @@ export function CampusGroupsAndOpenChat({
   onToast,
 }: CampusGroupsAndOpenChatProps) {
   const remoteUserId = !practice && supabase ? userId : null;
-  const canUseLocalDemoGroups = isMasterUser || (IS_DEMO_SEED_ENABLED && !remoteUserId);
+  const canUseLocalDemoGroups = IS_DEMO_SEED_ENABLED && !isGuest;
+  const [qaTypingGroupPeers, setQaTypingGroupPeers] = useState<Record<string, string>>({});
   const [localGroups, setLocalGroups] = useState<CampusGroupRoom[]>(() => {
     if (practice) return buildDefaultCampusGroups(uni);
+    const stored = loadCampusGroups(uni, canUseLocalDemoGroups);
     if (canUseLocalDemoGroups) {
-      const stored = loadCampusGroups(uni);
-      return stored.length > 0 ? stored : buildDefaultCampusGroups(uni);
+      return mergeQaDemoById(stored, buildDefaultCampusGroups(uni));
     }
-    return [];
+    return stored.filter((group) => !isDemoCampusGroupId(group.id) && (group.joined || group.isHost));
   });
   const [remoteGroups, setRemoteGroups] = useState<CampusGroupRoom[]>([]);
   const [remoteMessages, setRemoteMessages] = useState<{ groupId: string; messages: CampusOpenChatMessage[] } | null>(null);
@@ -325,6 +589,33 @@ export function CampusGroupsAndOpenChat({
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState('');
   const [openChatVisibleLimit, setOpenChatVisibleLimit] = useState(50);
+  const [tgAttachTab, setTgAttachTab] = useState<'gallery' | 'file' | 'location' | null>(null);
+  const [openChatRecording, setOpenChatRecording] = useState(false);
+  const [openChatRecordSec, setOpenChatRecordSec] = useState(0);
+  const [openChatReplyTarget, setOpenChatReplyTarget] = useState<CampusOpenChatMessage | null>(null);
+  const [openChatContextMenuMsgId, setOpenChatContextMenuMsgId] = useState<string | null>(null);
+  useOverlayLock(Boolean(openChatContextMenuMsgId), () => setOpenChatContextMenuMsgId(null));
+  useDismissOnOutside(
+    Boolean(openChatContextMenuMsgId),
+    () => setOpenChatContextMenuMsgId(null),
+    { ignoreSelectors: ['[data-openchat-context-menu]'], dismissOnScroll: true }
+  );
+  const [openChatViewerMedia, setOpenChatViewerMedia] = useState<{
+    url?: string;
+    fileName?: string;
+    mimeType?: string;
+  } | null>(null);
+  const [openChatPlayingVoiceId, setOpenChatPlayingVoiceId] = useState<string | null>(null);
+  const [openChatVoiceSpeed, setOpenChatVoiceSpeed] = useState<1 | 1.5>(1);
+  const [openChatMeetupPin, setOpenChatMeetupPin] = useState<{ label: string; lat: number; lng: number } | null>(null);
+  const openChatComposerFocusRef = useRef<(() => void) | null>(null);
+  const openChatMediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const openChatAudioChunksRef = useRef<BlobPart[]>([]);
+  const openChatRecordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const openChatAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const openChatTapRef = useRef<{ id: string; time: number } | null>(null);
+  const openChatLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openChatLongPressTriggeredRef = useRef(false);
   const [chatToolModal, setChatToolModal] = useState<'schedule' | 'lightning' | 'poll' | 'notice' | null>(null);
   const [toolSchTitle, setToolSchTitle] = useState('');
   const [toolSchMonth, setToolSchMonth] = useState('12月');
@@ -339,7 +630,6 @@ export function CampusGroupsAndOpenChat({
   const [clubExtrasMap, setClubExtrasMap] = useState<Record<string, ClubExtrasData>>(() =>
     practice ? {} : loadClubExtrasMap(uni)
   );
-  const [chatDraft, setChatDraft] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [showMannerPicker, setShowMannerPicker] = useState(false);
   const [showCoverSettings, setShowCoverSettings] = useState(false);
@@ -358,13 +648,22 @@ export function CampusGroupsAndOpenChat({
   const [newPolicy, setNewPolicy] = useState<CampusGroupGenderPolicy>('mixed_3plus');
   const [newMaxMembers, setNewMaxMembers] = useState<number>(6);
   const [newUnlimited, setNewUnlimited] = useState<boolean>(false);
-  const [newCoverImageUrl, setNewCoverImageUrl] = useState<string | null>(null);
+  const [newCoverImageUrl, setNewCoverImageUrl] = useState<string | null>(
+    GROUP_CUTE_DEFAULT_COVERS[0]
+  );
   const [coverUploading, setCoverUploading] = useState(false);
   const [roomCoverUploading, setRoomCoverUploading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatNowMs = useChatClockTick();
   const catDrag = useHorizontalDragScroll();
   const subFilterDrag = useHorizontalDragScroll();
+  const createCoverDrag = useHorizontalDragScroll();
+  const createCatDrag = useHorizontalDragScroll();
+  const joinedDrag = useHorizontalDragScroll();
+  const chatToolDrag = useHorizontalDragScroll();
+  const inviteChipDrag = useHorizontalDragScroll();
   const createSheet = useExpandableSheet({ onClose: () => setCreateOpen(false) });
   const chatToolSheet = useExpandableSheet({ onClose: () => setChatToolModal(null) });
   const [pendingConfirm, setPendingConfirm] = useState<{
@@ -377,22 +676,127 @@ export function CampusGroupsAndOpenChat({
 
   useEffect(() => {
     if (practice) return;
-    const stored = loadCampusGroups(uni);
+    const stored = loadCampusGroups(uni, canUseLocalDemoGroups);
     if (canUseLocalDemoGroups) {
-      setLocalGroups(stored.length > 0 ? stored : buildDefaultCampusGroups(uni));
+      setLocalGroups(mergeQaDemoById(stored, buildDefaultCampusGroups(uni)));
     } else {
-      setLocalGroups(stored.map((group) => ({ ...group, archived: true, joined: false })));
+      setLocalGroups(stored.filter((group) => !isDemoCampusGroupId(group.id) && (group.joined || group.isHost)));
     }
   }, [canUseLocalDemoGroups, practice, uni]);
+
+  useEffect(() => {
+    if (!canUseLocalDemoGroups || practice || typeof window === 'undefined') return;
+    const timers: number[] = [];
+    const onGroupPulse = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ stepSeed?: number }>).detail;
+      const stepSeed = typeof detail?.stepSeed === 'number' ? detail.stepSeed : Math.floor(Math.random() * 100);
+      setLocalGroups((prev) => {
+        const candidates = prev.filter((g) => !isRemoteGroupUuid(g.id) && !g.archived);
+        if (candidates.length === 0) return prev;
+        const picked =
+          (activeRoomId ? candidates.find((g) => g.id === activeRoomId) : null) ??
+          candidates[stepSeed % candidates.length];
+        const roomMembers =
+          picked.members && picked.members.length > 0
+            ? picked.members.map((m) => ({ name: m.name, campusMeta: m.campusMeta }))
+            : picked.memberNames.map((n) => ({ name: n.replace(/（.*$/, '').trim(), campusMeta: '在学生' }));
+        const lastSender = picked.messages[picked.messages.length - 1]?.senderName;
+        const sim = pickQaGroupPulseMessage(picked.title, roomMembers, stepSeed, lastSender ? [lastSender] : []);
+        const senderLabel = sim.senderName || 'はるか';
+        if (picked.id === activeRoomId) {
+          setQaTypingGroupPeers((tPrev) => ({ ...tPrev, [picked.id]: senderLabel }));
+          const typingMs = computeTypingDelayMs(sim.text);
+          const deliverTimer = window.setTimeout(() => {
+            setQaTypingGroupPeers((tPrev) => {
+              const next = { ...tPrev };
+              delete next[picked.id];
+              return next;
+            });
+            setLocalGroups((latest) => {
+              const updated = latest.map((g) =>
+                g.id === picked.id
+                  ? {
+                      ...g,
+                      messages: [
+                        ...g.messages,
+                        {
+                          id: `msg_qa_pulse_${Date.now()}`,
+                          senderName: senderLabel,
+                          senderMeta: sim.senderMeta || '在学生',
+                          text: sim.text,
+                          time: 'たった今',
+                          createdAtIso: new Date().toISOString(),
+                        },
+                      ],
+                    }
+                  : g
+              );
+              saveCampusGroups(uni, updated, canUseLocalDemoGroups);
+              return updated;
+            });
+          }, typingMs);
+          timers.push(deliverTimer);
+          return prev;
+        }
+        const updated = prev.map((g) =>
+          g.id === picked.id
+            ? {
+                ...g,
+                messages: [
+                  ...g.messages,
+                  {
+                    id: `msg_qa_pulse_${Date.now()}`,
+                    senderName: senderLabel,
+                    senderMeta: sim.senderMeta || '在学生',
+                    text: sim.text,
+                    time: 'たった今',
+                    createdAtIso: new Date().toISOString(),
+                  },
+                ],
+              }
+            : g
+        );
+        saveCampusGroups(uni, updated, canUseLocalDemoGroups);
+        return updated;
+      });
+    };
+    window.addEventListener('komanavi-qa-group-pulse', onGroupPulse as EventListener);
+    return () => {
+      window.removeEventListener('komanavi-qa-group-pulse', onGroupPulse as EventListener);
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [activeRoomId, canUseLocalDemoGroups, practice, uni]);
+
+  useEffect(() => {
+    setTgAttachTab(null);
+    setOpenChatReplyTarget(null);
+    setOpenChatContextMenuMsgId(null);
+    setOpenChatViewerMedia(null);
+    setOpenChatMeetupPin(null);
+    openChatAudioElRef.current?.pause();
+    setOpenChatPlayingVoiceId(null);
+  }, [activeRoomId]);
+
+  useEffect(() => {
+    return () => {
+      if (openChatRecordTimerRef.current) clearInterval(openChatRecordTimerRef.current);
+      if (openChatLongPressTimerRef.current) clearTimeout(openChatLongPressTimerRef.current);
+      openChatAudioElRef.current?.pause();
+      if (openChatMediaRecorderRef.current && openChatMediaRecorderRef.current.state !== 'inactive') {
+        openChatMediaRecorderRef.current.stop();
+        openChatMediaRecorderRef.current.stream.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
 
   const manualRefreshGroups = async () => {
     if (!remoteUserId) {
       if (!practice) {
-        const stored = loadCampusGroups(uni);
+        const stored = loadCampusGroups(uni, canUseLocalDemoGroups);
         if (canUseLocalDemoGroups) {
-          setLocalGroups(stored.length > 0 ? stored : buildDefaultCampusGroups(uni));
+          setLocalGroups(mergeQaDemoById(stored, buildDefaultCampusGroups(uni)));
         } else {
-          setLocalGroups(stored.map((group) => ({ ...group, archived: true, joined: false })));
+          setLocalGroups(stored.filter((group) => !isDemoCampusGroupId(group.id) && (group.joined || group.isHost)));
         }
       }
       return;
@@ -528,9 +932,18 @@ export function CampusGroupsAndOpenChat({
 
   useEffect(() => {
     if (!externalOpenRoomId) return;
+    const openResolvedRoom = (room: CampusGroupRoom) => {
+      const merged = mergeClubExtras(room, clubExtrasMap[room.id]);
+      if (externalOpenRoomMode === 'chat' && merged.joined) {
+        setDetailRoomId(null);
+        setActiveRoomId(room.id);
+      } else {
+        setDetailRoomId(room.id);
+      }
+    };
     const localHit = localGroups.find((g) => g.id === externalOpenRoomId);
     if (localHit) {
-      setDetailRoomId(localHit.id);
+      openResolvedRoom(localHit);
       onClearExternalRoomId?.();
       return;
     }
@@ -541,7 +954,7 @@ export function CampusGroupsAndOpenChat({
       if (previewHit) {
         if (canUseLocalDemoGroups) {
           setLocalGroups((prev) => (prev.some((g) => g.id === previewHit.id) ? prev : [previewHit, ...prev]));
-          setDetailRoomId(previewHit.id);
+          openResolvedRoom(previewHit);
         } else {
           onToast?.('大学アカウントにログインすると関連グループチャットに参加できます');
         }
@@ -561,7 +974,7 @@ export function CampusGroupsAndOpenChat({
         onToast?.('この募集は見つかりませんでした。');
       } else {
         setRemoteGroups((previous) => previous.some((item) => item.id === room.id) ? previous : [...previous, room]);
-        setDetailRoomId(room.id);
+        openResolvedRoom(room);
       }
       onClearExternalRoomId?.();
     }).catch((error: unknown) => {
@@ -571,17 +984,24 @@ export function CampusGroupsAndOpenChat({
       }
     });
     return () => controller.abort();
-  }, [canUseLocalDemoGroups, externalOpenRoomId, localGroups, onClearExternalRoomId, onToast, remoteUserId, uni]);
+  }, [canUseLocalDemoGroups, clubExtrasMap, externalOpenRoomId, externalOpenRoomMode, localGroups, onClearExternalRoomId, onToast, remoteUserId, uni]);
 
   useOverlayLock(Boolean(managerRoomId), () => setManagerRoomId(null));
   useOverlayLock(Boolean(activeRoomId), () => setActiveRoomId(null));
+  useOverlayLock(chatDrawerOpen, () => setChatDrawerOpen(false));
+  useOverlayLock(showCoverSettings, () => setShowCoverSettings(false));
+  useOverlayLock(showMannerPicker, () => setShowMannerPicker(false));
+  useOverlayLock(chatSearchOpen, () => setChatSearchOpen(false));
+  useOverlayLock(Boolean(chatToolModal), () => setChatToolModal(null));
+  useOverlayLock(Boolean(openChatViewerMedia), () => setOpenChatViewerMedia(null));
+  useOverlayLock(Boolean(openChatMeetupPin), () => setOpenChatMeetupPin(null));
   useOverlayLock(Boolean(detailRoomId), () => setDetailRoomId(null));
   useOverlayLock(createOpen, () => setCreateOpen(false));
 
   const persist = (next: CampusGroupRoom[]) => {
     setLocalGroups(next);
     if (!practice) {
-      saveCampusGroups(uni, next);
+      saveCampusGroups(uni, next, canUseLocalDemoGroups);
     }
   };
   const groups = [...remoteGroups, ...localGroups].map((room) =>
@@ -602,36 +1022,36 @@ export function CampusGroupsAndOpenChat({
     if (!baseRoom) return;
     const current = clubExtrasMap[groupId] ?? {};
     const nextEntry = updater(current, baseRoom);
-    const isRemoteUuid = Boolean(remoteUserId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(groupId));
+    const isRemoteUuid = Boolean(remoteUserId && isRemoteGroupUuid(groupId));
 
-    if (isRemoteUuid) {
-      const { myClubProfile, interestedByMe, interestCount, ...sharedPatch } = nextEntry;
-      const personalEntry: ClubExtrasData = {
-        ...(myClubProfile !== undefined ? { myClubProfile } : {}),
-        ...(interestedByMe !== undefined ? { interestedByMe } : {}),
-        ...(interestCount !== undefined ? { interestCount } : {}),
-      };
-      setClubExtrasMap((prev) => {
-        const nextMap = { ...prev, [groupId]: personalEntry };
-        if (!practice) saveClubExtrasMap(uni, nextMap);
-        return nextMap;
-      });
-      if (Object.keys(sharedPatch).length > 0) {
-        setRemoteGroups((prev) =>
-          prev.map((r) => (r.id === groupId ? mergeClubExtras(r, sharedPatch) : r))
-        );
-        void updateCampusGroup('update_extras', groupId, sharedPatch as Record<string, unknown>).catch(() => {
-          // Non-fatal: periodic fetchCampusGroups reconciles remote state
-        });
-      }
-      return;
-    }
-
+    // Persist joinedOverride, myClubProfile, reactions/extraMessages, etc. locally across reloads
     setClubExtrasMap((prev) => {
       const nextMap = { ...prev, [groupId]: nextEntry };
       if (!practice) saveClubExtrasMap(uni, nextMap);
       return nextMap;
     });
+
+    if (isRemoteUuid) {
+      const {
+        myClubProfile: _myClubProfile,
+        interestedByMe: _interestedByMe,
+        interestCount: _interestCount,
+        joinedOverride: _joinedOverride,
+        ...sharedPatch
+      } = nextEntry;
+      void _myClubProfile;
+      void _interestedByMe;
+      void _interestCount;
+      void _joinedOverride;
+      if (Object.keys(sharedPatch).length > 0) {
+        setRemoteGroups((prev) =>
+          prev.map((r) => (r.id === groupId ? mergeClubExtras(r, sharedPatch) : r))
+        );
+        void updateCampusGroup('update_extras', groupId, sharedPatch as Record<string, unknown>).catch(() => {
+          // Non-fatal: local clubExtrasMap retains state & next sync reconciles remote state
+        });
+      }
+    }
   };
 
   const isClubManager = (room: CampusGroupRoom | null): boolean => {
@@ -649,6 +1069,12 @@ export function CampusGroupsAndOpenChat({
 
   const activeRoomKey = activeRoom?.id ?? null;
   const activeRoomMsgCount = activeRoom?.messages.length ?? 0;
+  const {
+    floatingDateLabel,
+    floatingDateVisible,
+    handleChatScroll,
+    handleChatTouchMove,
+  } = useChatFloatingDate(chatScrollRef, `${activeRoomKey ?? ''}::${chatSearchQuery}`);
   const [activeRoomWallpaper, setActiveRoomWallpaper] = useState<string | null>(null);
   const roomWallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const wallpaperScope = (userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -789,7 +1215,7 @@ export function CampusGroupsAndOpenChat({
   };
 
   const handleSafetyCheckIn = (roomId: string) => {
-    if (remoteUserId) {
+    if (remoteUserId && isRemoteGroupUuid(roomId)) {
       void performRemoteAction('check_in', roomId, { message_id: crypto.randomUUID() }, () => onToast?.('安全チェックインを記録しました'));
       return;
     }
@@ -818,7 +1244,7 @@ export function CampusGroupsAndOpenChat({
   const handleRateManner = (roomId: string, feedbackId: MannerFeedbackId) => {
     void hapticLight();
     const opt = MANNER_FEEDBACK_OPTIONS.find((o) => o.id === feedbackId);
-    if (remoteUserId) {
+    if (remoteUserId && isRemoteGroupUuid(roomId)) {
       void performRemoteAction('rate', roomId, { feedback_code: feedbackId }, () => {
         setShowMannerPicker(false);
         onToast?.(`匿名フィードバック「${opt?.label || ''}」を反映しました`);
@@ -892,6 +1318,7 @@ export function CampusGroupsAndOpenChat({
 
       return {
         ...prev,
+        joinedOverride: true,
         members: nextMembers,
         extraMessages: welcomeMsgs,
         removedMemberNames: (prev.removedMemberNames ?? []).filter((n) => n !== memberTag && n !== nick),
@@ -903,12 +1330,15 @@ export function CampusGroupsAndOpenChat({
       };
     });
 
-    if (!remoteUserId) {
-      const next = groups.map((g) =>
+    if (!remoteUserId || !isRemoteGroupUuid(room.id)) {
+      const existsInGroups = groups.some((g) => g.id === room.id);
+      const source = existsInGroups ? groups : [room, ...groups];
+      const next = source.map((g) =>
         g.id === room.id
           ? {
               ...g,
               joined: true,
+              archived: false,
               memberNames: g.memberNames.includes(memberTag)
                 ? g.memberNames
                 : [...g.memberNames, memberTag],
@@ -953,7 +1383,7 @@ export function CampusGroupsAndOpenChat({
       return;
     }
 
-    if (remoteUserId) {
+    if (remoteUserId && isRemoteGroupUuid(room.id)) {
       void performRemoteAction('join', room.id, undefined, () => {
         applyJoinClubUpdates(room);
         setDetailRoomId(null);
@@ -1385,10 +1815,7 @@ export function CampusGroupsAndOpenChat({
   };
 
   const copyGroupInviteLink = async (room: CampusGroupRoom) => {
-    const shareUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${window.location.pathname}?group=${encodeURIComponent(room.id)}`
-        : `?group=${encodeURIComponent(room.id)}`;
+    const shareUrl = `${resolvePublicAppOrigin()}/?group=${encodeURIComponent(room.id)}`;
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareUrl);
@@ -1422,6 +1849,7 @@ export function CampusGroupsAndOpenChat({
     const nick = targetRoom?.myClubProfile?.nickname || myName.trim() || 'あなた';
     updateClubExtras(roomId, (prev, base) => ({
       ...prev,
+      joinedOverride: false,
       members: (prev.members ?? base.members ?? []).filter((m) => m.name !== nick),
       extraMessages: [
         ...(prev.extraMessages ?? []),
@@ -1435,7 +1863,7 @@ export function CampusGroupsAndOpenChat({
         },
       ],
     }));
-    if (remoteUserId) {
+    if (remoteUserId && isRemoteGroupUuid(roomId)) {
       void performRemoteAction('leave', roomId, undefined, () => {
         setActiveRoomId(null);
         setDetailRoomId(null);
@@ -1458,73 +1886,356 @@ export function CampusGroupsAndOpenChat({
     onToast?.('グループから退出しました');
   };
 
-  const handleSendOpenChat = () => {
-    if (!activeRoom?.joined || isGroupAutoArchived(activeRoom)) return;
-    const clean = chatDraft.trim();
-    if (!clean) return;
+  const getOpenChatReplyPreview = (target?: CampusOpenChatMessage | null): string | undefined => {
+    if (!target) return undefined;
+    const cleanText = target.text?.trim();
+    if (cleanText && cleanText !== 'メディアを送信しました') return cleanText;
+    if (target.fileName) return `[ファイル] ${target.fileName}`;
+    if (target.mediaType === 'image') return '写真への返信';
+    if (target.mediaType === 'video') return '動画への返信';
+    if (target.mediaType === 'voice' || target.mediaType === 'audio') return 'ボイスメッセージ';
+    if (target.mediaType === 'file') return '添付ファイル';
+    return undefined;
+  };
+
+  const appendRichOpenChatMessage = (
+    room: CampusGroupRoom,
+    msgFields: Omit<CampusOpenChatMessage, 'id' | 'senderName' | 'senderMeta' | 'time' | 'createdAtIso' | 'isMe'>
+  ) => {
+    const sender = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const nextMessage: CampusOpenChatMessage = {
+      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      senderName: sender,
+      senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
+      time: 'たった今',
+      createdAtIso: new Date().toISOString(),
+      isMe: true,
+      ...msgFields,
+    };
+    const isRichPayload = Boolean(
+      (msgFields.mediaType && msgFields.mediaType !== 'text') || msgFields.replyToId
+    );
+
+    if (remoteUserId && isRemoteGroupUuid(room.id) && isRichPayload) {
+      updateClubExtras(room.id, (prev) => ({
+        ...prev,
+        extraMessages: [...(prev.extraMessages ?? []), nextMessage],
+      }));
+      return;
+    }
+
+    const next = groups.map((g) =>
+      g.id === room.id
+        ? {
+            ...g,
+            joined: true,
+            messages: [...g.messages, nextMessage],
+          }
+        : g
+    );
+    persistLocalOnly(next);
+  };
+
+  const handleSendOpenChat = (clean: string, clearIfUnchanged: () => void) => {
+    if (!activeRoom?.joined || isGroupAutoArchived(activeRoom) || !clean) return;
     const safety = detectCommunitySafetyViolation(clean);
     if (!safety.ok && safety.severity === 'block') {
       onToast?.(safety.message || '利用規約に反する表現のため送信できません');
       return;
     }
-    if (remoteUserId) {
-      void performRemoteAction('send', activeRoom.id, { body: clean, message_id: crypto.randomUUID() }, () => {
-        setChatDraft((current) => current.trim() === clean ? '' : current);
-      });
+    const reply = openChatReplyTarget;
+    if (remoteUserId && isRemoteGroupUuid(activeRoom.id) && !reply) {
+      void performRemoteAction('send', activeRoom.id, { body: clean, message_id: crypto.randomUUID() }, clearIfUnchanged);
       return;
     }
     const sender = activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた';
-    const next = groups.map((g) =>
-      g.id === activeRoom.id
-        ? {
-            ...g,
-            joined: true,
-            messages: [
-              ...g.messages,
-              {
-                id: `msg_${Date.now()}`,
-                senderName: sender,
-                senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
-                text: clean,
-                time: 'たった今',
-                createdAtIso: new Date().toISOString(),
-                isMe: true,
-              },
-            ],
-          }
-        : g
-    );
-    const targetRoomId = activeRoom.id;
-    const roomMembers = activeRoom.members ?? activeRoom.memberNames.map((n) => ({ name: n.replace(/（.*$/, '').trim(), campusMeta: '在学生' }));
-    persistLocalOnly(next);
-    setChatDraft('');
-    if (IS_DEMO_SEED_ENABLED && !practice) {
+    appendRichOpenChatMessage(activeRoom, {
+      text: clean,
+      replyToId: reply?.id,
+      replyPreview: getOpenChatReplyPreview(reply),
+    });
+    setOpenChatReplyTarget(null);
+    clearIfUnchanged();
+    if (!isRemoteGroupUuid(activeRoom.id) && canUseLocalDemoGroups && !practice) {
+      const targetRoomId = activeRoom.id;
+      const roomMembers = activeRoom.members ?? activeRoom.memberNames.map((n) => ({ name: n.replace(/（.*$/, '').trim(), campusMeta: '在学生' }));
+      const recentHistory = activeRoom.messages.slice(-5).map((m) => ({
+        from: m.senderName,
+        senderName: m.senderName,
+        text: m.text,
+      }));
+      const sim1 = generateQaGroupMemberReply(roomMembers, sender, clean, recentHistory);
+      const responder1 = sim1.senderName || 'はるか';
+      const readMs = computeReadDelayMs(clean);
+      const typingMs = computeTypingDelayMs(sim1.text);
       window.setTimeout(() => {
-        const sim = generateQaGroupMemberReply(roomMembers, sender, clean);
-        setLocalGroups((prev) => {
-          const updated = prev.map((g) =>
-            g.id === targetRoomId
-              ? {
-                  ...g,
-                  messages: [
-                    ...g.messages,
-                    {
-                      id: `msg_qa_${Date.now()}`,
-                      senderName: sim.senderName || 'はるか',
-                      senderMeta: sim.senderMeta || '在学生',
-                      text: sim.text,
-                      time: 'たった今',
-                      createdAtIso: new Date().toISOString(),
-                    },
-                  ],
-                }
-              : g
-          );
-          if (!practice) saveCampusGroups(uni, updated);
-          return updated;
-        });
-      }, 1500);
+        setQaTypingGroupPeers((tPrev) => ({ ...tPrev, [targetRoomId]: responder1 }));
+        window.setTimeout(() => {
+          setQaTypingGroupPeers((tPrev) => {
+            const next = { ...tPrev };
+            delete next[targetRoomId];
+            return next;
+          });
+          setLocalGroups((prev) => {
+            const updated = prev.map((g) =>
+              g.id === targetRoomId
+                ? {
+                    ...g,
+                    messages: [
+                      ...g.messages,
+                      {
+                        id: `msg_qa_${Date.now()}`,
+                        senderName: responder1,
+                        senderMeta: sim1.senderMeta || '在学生',
+                        text: sim1.text,
+                        time: 'たった今',
+                        createdAtIso: new Date().toISOString(),
+                      },
+                    ],
+                  }
+                : g
+            );
+            if (!practice) saveCampusGroups(uni, updated, canUseLocalDemoGroups);
+            return updated;
+          });
+
+          // ~35% chance a second AI member chimes in after reading responder1
+          if (roomMembers.length >= 2 && Math.random() < 0.35) {
+            const sim2 = generateQaGroupMemberReply(roomMembers, sender, sim1.text, [
+              ...recentHistory,
+              { from: responder1, senderName: responder1, text: sim1.text },
+            ]);
+            const responder2 = sim2.senderName || 'けんた';
+            if (responder2 !== responder1) {
+              const gap2 = 900 + Math.round(Math.random() * 1100);
+              const typeMs2 = computeTypingDelayMs(sim2.text);
+              window.setTimeout(() => {
+                setQaTypingGroupPeers((tPrev) => ({ ...tPrev, [targetRoomId]: responder2 }));
+                window.setTimeout(() => {
+                  setQaTypingGroupPeers((tPrev) => {
+                    const next = { ...tPrev };
+                    delete next[targetRoomId];
+                    return next;
+                  });
+                  setLocalGroups((prev) => {
+                    const updated = prev.map((g) =>
+                      g.id === targetRoomId
+                        ? {
+                            ...g,
+                            messages: [
+                              ...g.messages,
+                              {
+                                id: `msg_qa2_${Date.now()}`,
+                                senderName: responder2,
+                                senderMeta: sim2.senderMeta || '在学生',
+                                text: sim2.text,
+                                time: 'たった今',
+                                createdAtIso: new Date().toISOString(),
+                              },
+                            ],
+                          }
+                        : g
+                    );
+                    if (!practice) saveCampusGroups(uni, updated, canUseLocalDemoGroups);
+                    return updated;
+                  });
+                }, typeMs2);
+              }, gap2);
+            }
+          }
+        }, typingMs);
+      }, readMs);
     }
+  };
+
+  const handleSendOpenChatAttachment = (payload: TelegramChatAttachmentPayload) => {
+    if (!activeRoom?.joined || isGroupAutoArchived(activeRoom)) return;
+    const reply = openChatReplyTarget;
+    if (
+      remoteUserId &&
+      isRemoteGroupUuid(activeRoom.id) &&
+      payload.mediaType === 'text' &&
+      !reply
+    ) {
+      void performRemoteAction(
+        'send',
+        activeRoom.id,
+        { body: payload.text, message_id: crypto.randomUUID() },
+        () => setTgAttachTab(null)
+      );
+      return;
+    }
+    appendRichOpenChatMessage(activeRoom, {
+      text: payload.text,
+      mediaType: payload.mediaType,
+      mediaUrl: payload.mediaUrl,
+      fileName: payload.fileName,
+      fileSize: payload.fileSize,
+      mimeType: payload.mimeType,
+      voiceDurationSec: payload.voiceDurationSec,
+      replyToId: reply?.id,
+      replyPreview: getOpenChatReplyPreview(reply),
+    });
+    setOpenChatReplyTarget(null);
+    setTgAttachTab(null);
+  };
+
+  const startOpenChatVoiceRecording = async () => {
+    void hapticLight();
+    setOpenChatRecording(true);
+    setOpenChatRecordSec(0);
+    openChatAudioChunksRef.current = [];
+    if (openChatRecordTimerRef.current) clearInterval(openChatRecordTimerRef.current);
+    openChatRecordTimerRef.current = setInterval(() => {
+      setOpenChatRecordSec((s) => s + 1);
+    }, 1000);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const rec = new MediaRecorder(stream);
+        rec.ondataavailable = (ev) => {
+          if (ev.data.size > 0) openChatAudioChunksRef.current.push(ev.data);
+        };
+        rec.start();
+        openChatMediaRecorderRef.current = rec;
+      }
+    } catch {
+      // Safe timer-only fallback if browser mic permission is unavailable
+    }
+  };
+
+  const stopOpenChatVoiceRecording = async (send: boolean) => {
+    if (openChatRecordTimerRef.current) {
+      clearInterval(openChatRecordTimerRef.current);
+      openChatRecordTimerRef.current = null;
+    }
+    const dur = Math.max(1, openChatRecordSec);
+    setOpenChatRecording(false);
+    setOpenChatRecordSec(0);
+
+    const rec = openChatMediaRecorderRef.current;
+    openChatMediaRecorderRef.current = null;
+    if (rec && rec.state !== 'inactive') {
+      await new Promise<void>((resolve) => {
+        rec.onstop = () => resolve();
+        rec.stop();
+        rec.stream.getTracks().forEach((t) => t.stop());
+      });
+    }
+
+    if (!send || !activeRoom) return;
+    const blob =
+      openChatAudioChunksRef.current.length > 0
+        ? new Blob(openChatAudioChunksRef.current, { type: 'audio/webm' })
+        : null;
+    let mediaUrl: string | undefined;
+    if (blob) {
+      const up = await uploadChatMediaFile({
+        threadId: `group_${activeRoom.id}`,
+        userId: remoteUserId,
+        file: blob,
+        fileName: `voice_${Date.now()}.webm`,
+        mimeType: 'audio/webm',
+      });
+      if (up.ok) mediaUrl = up.previewUrl;
+    }
+    handleSendOpenChatAttachment({
+      text: `ボイスメッセージ (${dur}秒)`,
+      mediaType: 'voice',
+      mediaUrl,
+      voiceDurationSec: dur,
+    });
+  };
+
+  const openOpenChatMediaBubble = async (msg: CampusOpenChatMessage) => {
+    void hapticLight();
+    const resolvedUrl = msg.mediaUrl ? await getChatMediaSignedUrl(msg.mediaUrl) : undefined;
+    setOpenChatViewerMedia({
+      url: resolvedUrl,
+      fileName: msg.fileName,
+      mimeType: msg.mimeType,
+    });
+  };
+
+  const toggleOpenChatVoicePlay = async (msg: CampusOpenChatMessage) => {
+    if (openChatPlayingVoiceId === msg.id) {
+      openChatAudioElRef.current?.pause();
+      setOpenChatPlayingVoiceId(null);
+      return;
+    }
+    openChatAudioElRef.current?.pause();
+    setOpenChatPlayingVoiceId(msg.id);
+    if (msg.mediaUrl) {
+      const url = await getChatMediaSignedUrl(msg.mediaUrl);
+      const audio = new Audio(url);
+      audio.playbackRate = openChatVoiceSpeed;
+      audio.onended = () => setOpenChatPlayingVoiceId(null);
+      openChatAudioElRef.current = audio;
+      void audio.play().catch(() => setOpenChatPlayingVoiceId(null));
+    } else {
+      window.setTimeout(
+        () => setOpenChatPlayingVoiceId((cur) => (cur === msg.id ? null : cur)),
+        (msg.voiceDurationSec ?? 3) * 1000
+      );
+    }
+  };
+
+  const toggleOpenChatReaction = (msgId: string, emoji: string) => {
+    if (!activeRoom) return;
+    void hapticLight();
+    const target = activeRoom.messages.find((m) => m.id === msgId);
+    if (!target) return;
+    const prevMine = target.myReaction;
+    const baseReactions = { ...(target.reactions ?? {}) };
+    if (prevMine) {
+      const dec = (baseReactions[prevMine] ?? 1) - 1;
+      if (dec <= 0) delete baseReactions[prevMine];
+      else baseReactions[prevMine] = dec;
+    }
+    let nextMine: string | undefined;
+    if (prevMine !== emoji) {
+      baseReactions[emoji] = (baseReactions[emoji] ?? 0) + 1;
+      nextMine = emoji;
+    }
+    const patchMsg = (m: CampusOpenChatMessage): CampusOpenChatMessage =>
+      m.id === msgId ? { ...m, reactions: baseReactions, myReaction: nextMine } : m;
+
+    if (isRemoteGroupUuid(activeRoom.id)) {
+      updateClubExtras(activeRoom.id, (prev) => ({
+        ...prev,
+        extraMessages: (prev.extraMessages ?? []).map(patchMsg),
+      }));
+      setRemoteMessages((prev) =>
+        prev && prev.groupId === activeRoom.id
+          ? { ...prev, messages: prev.messages.map(patchMsg) }
+          : prev
+      );
+    } else {
+      const next = groups.map((g) =>
+        g.id === activeRoom.id ? { ...g, messages: g.messages.map(patchMsg) } : g
+      );
+      persistLocalOnly(next);
+    }
+    setOpenChatContextMenuMsgId(null);
+  };
+
+  const pinOpenChatMessageAsAnnouncement = (msg: CampusOpenChatMessage) => {
+    if (!activeRoom) return;
+    if (!isClubManager(activeRoom)) {
+      setOpenChatContextMenuMsgId(null);
+      onToast?.('お知らせの固定はマネージャーのみ行えます');
+      return;
+    }
+    const cleanNotice = (
+      (msg.text && msg.text !== 'メディアを送信しました' ? msg.text : getOpenChatReplyPreview(msg)) ||
+      'お知らせ'
+    ).slice(0, 200);
+    updateClubExtras(activeRoom.id, (prev) => ({
+      ...prev,
+      pinnedAnnouncement: cleanNotice,
+    }));
+    setOpenChatContextMenuMsgId(null);
+    onToast?.('お知らせに固定しました');
   };
 
   const handleCreateGroup = () => {
@@ -1559,6 +2270,7 @@ export function CampusGroupsAndOpenChat({
         ? { label: cleanBadgeLabel, tone: newCircleBadgeTone }
         : null;
     const initialExtras: ClubExtrasData = {
+      joinedOverride: true,
       isPersistentClub: true,
       targetConditionLabel: newTargetCondition.trim() || '全学部 · 1〜4回生歓迎',
       joinApprovalRequired: newApprovalRequired,
@@ -1583,7 +2295,7 @@ export function CampusGroupsAndOpenChat({
       setNewCircleBadgeEnabled(false);
       setNewCircleBadgeLabel('新歓中');
       setNewCircleBadgeTone('green');
-      setNewCoverImageUrl(null);
+      setNewCoverImageUrl(GROUP_CUTE_DEFAULT_COVERS[0]);
       setDetailRoomId(groupId);
       onToast?.(newUnlimited ? '定員無制限のグループを作成しました' : 'グループを作成しました');
     };
@@ -1687,31 +2399,31 @@ export function CampusGroupsAndOpenChat({
   const joinedRooms = groups.filter((g) => g.joined);
 
   return (
-    <div ref={rootRef} className="bg-[#F2F4F6] min-h-full pb-8">
-      {/* KomaNavi Identity Header: Apple Frosted Search + Clean Obsidian CTA & Underline Tabs */}
+    <div ref={rootRef} className="bg-[var(--kn-bg)] min-h-full w-full max-w-full overflow-x-hidden pb-8">
+      {/* Apple iOS Native Floating Search + Single-Tier Pill Controls */}
       <div
-        className={`sticky top-0 z-30 glass-bar border-b border-black/[0.06] transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
+        className={`sticky top-0 z-30 bg-[var(--kn-bg)] transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
           toolsHidden ? '-translate-y-full' : ''
         }`}
       >
-        <div className="px-4 pt-2.5 pb-2 flex items-center gap-2">
+        <div className="px-3.5 pt-1 pb-2 flex items-center gap-2">
           <div className="flex-1 min-w-0 relative flex items-center">
-            <AppIcon name="search" className="w-3.5 h-3.5 text-[#8E8E93] absolute left-3.5 pointer-events-none" />
+            <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3.5 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="グループ・場所を検索"
-              className="w-full pl-9 pr-8 py-1.5 rounded-full bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] text-[12px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
+              className="w-full pl-9 pr-8 py-2 rounded-full bg-[var(--kn-surface)] border border-transparent focus:border-[var(--kn-border-focus)] text-[12.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 aria-label="検索クリア"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 w-4 h-4 rounded-full bg-[#D4D4D8] text-[#111111] text-[9px] flex items-center justify-center"
+                className="absolute right-2.5 w-4 h-4 rounded-full bg-[var(--kn-border-strong)] text-[var(--kn-text-primary)] flex items-center justify-center"
               >
-                ✕
+                <AppIcon name="close" className="w-2.5 h-2.5" />
               </button>
             )}
           </div>
@@ -1721,9 +2433,10 @@ export function CampusGroupsAndOpenChat({
             disabled={!practice && !remoteUserId && !canUseLocalDemoGroups}
             onClick={() => {
               setFormError(null);
+              setNewCoverImageUrl((prev) => prev || GROUP_CUTE_DEFAULT_COVERS[0]);
               setCreateOpen(true);
             }}
-            className="px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 smooth-tap"
+            className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 transition-colors smooth-tap"
           >
             + 作成
           </button>
@@ -1731,7 +2444,7 @@ export function CampusGroupsAndOpenChat({
 
         <div
           {...catDrag.handlers}
-          className="px-4 border-b border-black/[0.04] flex items-center gap-4 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+          className="px-3.5 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
         >
           {(['すべて', ...CAMPUS_GROUP_CATEGORIES] as const).map((cat) => {
             const active = catFilter === cat;
@@ -1740,16 +2453,13 @@ export function CampusGroupsAndOpenChat({
                 key={cat}
                 type="button"
                 onClick={() => setCatFilter(cat)}
-                className={`relative py-2 text-[12px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
+                className={`px-3 py-1 rounded-full text-[12px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
                   active
-                    ? 'font-bold text-[#111111]'
-                    : 'font-medium text-[#71717A] hover:text-[#111111]'
+                    ? 'crayon-blue-badge font-bold shadow-[var(--kn-shadow-xs)]'
+                    : 'bg-[var(--kn-surface)] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 {cat}
-                {active && (
-                  <span className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#111111]" />
-                )}
               </button>
             );
           })}
@@ -1757,51 +2467,56 @@ export function CampusGroupsAndOpenChat({
 
         <div
           {...subFilterDrag.handlers}
-          className="px-4 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+          className="px-3.5 pb-2 flex items-center overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
         >
-          {(
-            [
-              { id: 'all', label: 'おすすめ' },
-              { id: 'open', label: '募集中のみ' },
-              { id: 'joined', label: `参加中${joinedRooms.length > 0 ? ` ${joinedRooms.length}` : ''}` },
-            ] as const
-          ).map((item) => {
-            const active = quickFilter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setQuickFilter(item.id)}
-                className={`px-3 py-1 rounded-full text-[11px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
-                  active
-                    ? 'bg-[#111111]/[0.08] font-bold text-[#111111]'
-                    : 'bg-transparent font-medium text-[#71717A] hover:text-[#111111]'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[#E5E8EC]">
+            {(
+              [
+                { id: 'all', label: 'おすすめ' },
+                { id: 'open', label: '募集中のみ' },
+                { id: 'joined', label: `参加中${joinedRooms.length > 0 ? ` ${joinedRooms.length}` : ''}` },
+              ] as const
+            ).map((item) => {
+              const active = quickFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setQuickFilter(item.id)}
+                  className={`px-3 py-1 rounded-full text-[11.5px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
+                    active
+                      ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                      : 'bg-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* Status & Error Banners */}
-      {actionError && !activeRoom && <p role="alert" className="px-4 pt-2.5 text-xs text-red-700">{actionError}</p>}
+      {actionError && !activeRoom && <p role="alert" className="px-4 pt-2.5 text-xs text-[var(--kn-status-danger)]">{actionError}</p>}
       {groupError ? (
-        <div role="status" className="mx-3.5 mt-3 px-4 py-3 rounded-[18px] bg-[#FFFFFF] flex items-center justify-between gap-2 text-xs text-[#52525B]">
+        <div role="status" className="mx-3.5 mt-3 px-4 py-3 kn-section-card flex items-center justify-between gap-2 text-xs text-[var(--kn-text-secondary)]">
           <p>{groupError}</p>
-          <button type="button" onClick={() => setRefreshKey((key) => key + 1)} className="font-bold text-[#111111] underline shrink-0">再試行</button>
+          <button type="button" onClick={() => setRefreshKey((key) => key + 1)} className="font-bold text-[var(--kn-text-primary)] underline shrink-0">再試行</button>
         </div>
       ) : null}
 
       {/* Joined Group Chats Quick Access Strip */}
       {joinedRooms.length > 0 && !normalizedQuery && quickFilter === 'all' && (
-        <div className="mx-3.5 mt-3 px-4 py-3.5 rounded-[22px] bg-[#FFFFFF] space-y-2.5">
+        <div className="mx-3.5 mt-3 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
           <div className="flex items-center justify-between">
-            <span className="text-[12.5px] font-bold text-[#111111]">参加中のグループ</span>
+            <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
             <span className="font-num text-[11.5px] font-bold text-[#2563EB]">{joinedRooms.length}</span>
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-pan-x">
+          <div
+            {...joinedDrag.handlers}
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+          >
             {joinedRooms.map((room) => (
               <button
                 key={`joined-${room.id}`}
@@ -1810,7 +2525,7 @@ export function CampusGroupsAndOpenChat({
                   void hapticLight();
                   setActiveRoomId(room.id);
                 }}
-                className="pl-1.5 pr-3 py-1 rounded-full bg-[#FAF9F6] hover:bg-[#F4F4F5] active:scale-[0.98] flex items-center gap-2 shrink-0 max-w-[210px] transition smooth-tap"
+                className="pl-1.5 pr-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:scale-[0.98] flex items-center gap-2 shrink-0 max-w-[290px] transition-colors smooth-tap"
               >
                 <GroupAvatarTile
                   memberNames={room.memberNames}
@@ -1822,49 +2537,38 @@ export function CampusGroupsAndOpenChat({
                   compact
                   showBadge={false}
                 />
-                <span className="text-[12px] font-semibold text-[#111111] truncate">{room.title}</span>
+                <span className="text-[12px] font-semibold text-[var(--kn-text-primary)] truncate">{room.title}</span>
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {/* Main Editorial Inset Grouped Surface (Apple x Setlog x IG) */}
-      <div className="mx-3.5 mt-3 rounded-[24px] bg-[#FFFFFF] overflow-hidden">
-        <div className="px-4 pt-4 pb-2.5 flex items-center justify-between gap-2">
+      {/* Main Editorial Inset Grouped Surface */}
+      <div className="mx-3.5 mt-3 kn-section-card overflow-hidden">
+        <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h2 className="text-[14px] font-bold text-[#111111] tracking-tight truncate">
+            <h2 className="text-[14px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
               {catFilter === 'すべて' ? 'グループ一覧' : catFilter}
             </h2>
-            <span className="font-num text-[12px] font-bold text-[#71717A]">
+            <span className="font-num text-[12px] font-bold text-[var(--kn-text-secondary)]">
               {visibleGroups.length}
             </span>
           </div>
           {isGuestPreview && (
-            <span className="text-[11px] text-[#71717A] truncate">ログイン後に参加可</span>
+            <span className="text-[11px] text-[var(--kn-text-secondary)] truncate">ログイン後に参加可</span>
           )}
         </div>
 
         {remoteUserId && !loaded ? (
-          <div role="status" aria-label="グループを読み込み中" className="divide-y divide-[#F1F1F3]">
-            {[0, 1, 2].map((idx) => (
-              <div key={idx} className="px-4 py-4 flex items-start gap-3.5 animate-pulse">
-                <div className="w-14 h-14 rounded-[18px] bg-[#F4F4F5] shrink-0" />
-                <div className="flex-1 space-y-2 py-0.5">
-                  <div className="h-3.5 w-3/4 rounded-full bg-[#F4F4F5]" />
-                  <div className="h-3 w-full rounded-full bg-[#F4F4F5]" />
-                  <div className="h-2.5 w-1/2 rounded-full bg-[#F4F4F5]" />
-                </div>
-              </div>
-            ))}
-          </div>
+          <SkeletonLoader variant="groups" />
         ) : visibleGroups.length === 0 ? (
           <div className="px-6 py-12 text-center space-y-2.5">
-            <div className="w-11 h-11 rounded-2xl bg-[#F4F4F5] mx-auto flex items-center justify-center text-[#71717A]">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-muted)]">
               <AppIcon name="users" className="w-5 h-5" />
             </div>
-            <div className="text-[14px] font-bold text-[#111111]">該当するグループがありません</div>
-            <p className="text-[12px] text-[#71717A] leading-relaxed">
+            <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">該当するグループがありません</div>
+            <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
               検索条件を変えるか、新しいグループを作成できます
             </p>
             {(normalizedQuery || quickFilter !== 'all' || catFilter !== 'すべて') && (
@@ -1875,24 +2579,25 @@ export function CampusGroupsAndOpenChat({
                   setQuickFilter('all');
                   setCatFilter('すべて');
                 }}
-                className="mt-1 py-1 text-[12px] font-bold text-[#111111] underline smooth-tap"
+                className="mt-1 py-1 text-[12px] font-bold text-[var(--kn-text-primary)] underline smooth-tap"
               >
                 フィルターをリセット
               </button>
             )}
           </div>
         ) : (
-          <div className="divide-y divide-[#F1F1F3]">
+          <div className="divide-y divide-[var(--kn-border-subtle)]">
             {visibleGroups.map(({ group: room, matchedTags }) => {
               const isPreviewRow = isGuestPreview && rankedGroups.length === 0;
-              const lastMsg = room.messages[room.messages.length - 1];
               const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
               const isFull = !unlimited && room.memberNames.length >= room.maxMembers && !room.joined;
               const archived = isGroupAutoArchived(room);
               const openScheduleCount = (room.schedules ?? []).filter((s) => s.status === 'open').length;
-              const previewText = lastMsg
-                ? `${lastMsg.senderName === 'システム' ? '' : `${lastMsg.senderName}: `}${lastMsg.text}`
-                : room.description;
+              const descriptionText =
+                room.description?.trim() ||
+                room.aiSummaryHeadline?.trim() ||
+                room.scheduleLabel ||
+                '';
               return (
                 <article
                   key={room.id}
@@ -1904,7 +2609,7 @@ export function CampusGroupsAndOpenChat({
                     }
                     handleJoinAndOpen(room);
                   }}
-                  className="px-4 py-4 bg-[#FFFFFF] hover:bg-[#FAF9F6] active:bg-[#F4F4F5] transition-colors cursor-pointer flex items-start gap-3.5 smooth-tap komanavi-list-item"
+                  className="px-3.5 sm:px-4 py-3.5 sm:py-4 bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] transition-colors cursor-pointer flex items-start gap-3 sm:gap-3.5 smooth-tap komanavi-list-item"
                 >
                   <GroupAvatarTile
                     memberNames={room.memberNames}
@@ -1917,48 +2622,50 @@ export function CampusGroupsAndOpenChat({
 
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-start justify-between gap-2 min-w-0">
-                      <h3 className="text-[14.5px] font-bold text-[#111111] leading-[1.35] line-clamp-1 break-words">
+                      <h3 className="text-[14px] sm:text-[14.5px] font-bold text-[var(--kn-text-primary)] leading-[1.35] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">
                         {room.title}
                       </h3>
-                      <span className="font-num text-[11px] font-medium text-[#71717A] shrink-0 pt-0.5">
-                        {formatLastConversationLabel(room)}
+                      <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] shrink-0 pt-0.5">
+                        {formatLastConversationLabel(room, chatNowMs)}
                       </span>
                     </div>
 
-                    <p className="text-[12.5px] text-[#52525B] leading-[1.45] line-clamp-1">
-                      {previewText}
-                    </p>
+                    {descriptionText && (
+                      <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.45] line-clamp-1 break-words [overflow-wrap:anywhere] [word-break:normal]">
+                        {descriptionText}
+                      </p>
+                    )}
 
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                    <div className="flex items-center justify-between gap-2 pt-0.5 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
                         {room.recruitmentClosed ? (
-                          <span className="px-2 py-0.5 rounded-md bg-[#F4F4F5] text-[#71717A] text-[10.5px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[11px] font-semibold">
                             募集停止
                           </span>
                         ) : room.joined ? (
-                          <span className="px-2 py-0.5 rounded-md bg-[#ECFDF5] text-[#047857] text-[10.5px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-md bg-[#ECFDF5] text-[#047857] text-[11px] font-semibold">
                             参加中
                           </span>
                         ) : isFull ? (
-                          <span className="px-2 py-0.5 rounded-md bg-[#FEF2F2] text-[#B91C1C] text-[10.5px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-md bg-[#FEF2F2] text-[#B91C1C] text-[11px] font-semibold">
                             満員
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-md bg-[#111111]/[0.06] text-[#111111] text-[10.5px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-md bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-semibold">
                             募集中
                           </span>
                         )}
                         {room.circleBadge?.label && (
-                          <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 rounded-md text-[10px] font-semibold truncate max-w-[90px]`}>
+                          <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 rounded-md text-[11px] font-semibold max-w-full break-words [word-break:normal]`}>
                             {room.circleBadge.label}
                           </span>
                         )}
-                        <span className="font-num text-[11px] font-medium text-[#71717A] truncate">
+                        <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] break-words [word-break:normal] min-w-0">
                           {room.campusSpot} · {unlimited ? `${room.memberNames.length}名` : `${room.memberNames.length}/${room.maxMembers}名`}
                           {openScheduleCount > 0 ? ` · 予定${openScheduleCount}` : ''}
                         </span>
                         {matchedTags.length > 0 && (
-                          <span className="text-[10.5px] font-semibold text-[#2563EB]">
+                          <span className="text-[11px] font-semibold text-[#2563EB]">
                             #{matchedTags[0]}
                           </span>
                         )}
@@ -1973,7 +2680,7 @@ export function CampusGroupsAndOpenChat({
                               void hapticLight();
                               setActiveRoomId(room.id);
                             }}
-                            className="px-3 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
+                            className="crayon-green-badge px-3 py-1 rounded-full text-[11px] font-bold hover:opacity-85 transition-opacity smooth-tap"
                           >
                             トーク
                           </button>
@@ -1986,7 +2693,7 @@ export function CampusGroupsAndOpenChat({
                                 requestShareGroupCard(room);
                               }}
                               aria-label="招待共有"
-                              className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#52525B] hover:text-[#111111] flex items-center justify-center smooth-tap"
+                              className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
                             >
                               <AppIcon name="share" className="w-3.5 h-3.5" />
                             </button>
@@ -1995,14 +2702,14 @@ export function CampusGroupsAndOpenChat({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="flex items-center justify-between gap-2 pt-0.5 min-w-0">
                       <ParticipantAvatarStrip
                         memberNames={room.memberNames}
                         myName={myName}
                         myDoodleIdx={myDoodleIdx}
                         myAvatarUrl={myAvatarUrl}
                       />
-                      <span className="text-[11px] text-[#8B95A1] truncate">{room.scheduleLabel}</span>
+                      <span className="text-[11px] text-[var(--kn-text-muted)] text-right leading-[1.35] break-words [word-break:normal] min-w-0">{room.scheduleLabel}</span>
                     </div>
                   </div>
                 </article>
@@ -2016,7 +2723,7 @@ export function CampusGroupsAndOpenChat({
       {createOpen && (
         <ModalPortal>
           <div ref={createSheet.overlayRef} className={getExpandableSheetOverlayClass(createSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setCreateOpen(false)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+            <div onClick={() => setCreateOpen(false)} className="absolute inset-0 bg-black/35 anim-fade" />
             <div
               ref={createSheet.sheetRef}
               {...createSheet.bodyHandlers}
@@ -2025,20 +2732,21 @@ export function CampusGroupsAndOpenChat({
               <div
                 ref={createSheet.headerDragZoneRef}
                 {...createSheet.headerHandlers}
-                className="px-4 pt-2.5 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-4 pt-2.5 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={createSheet.grabberProps} isFullscreen={createSheet.isFullscreen} />
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-[14.5px] font-bold text-[#111111]">グループを作成</h3>
-                    <p className="text-[10px] text-[#71717A]">メンバー同士で日程や集合を自由に立てられるグループを作成します</p>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">グループを作成</h3>
+                    <p className="text-[11px] text-[var(--kn-text-secondary)]">日程・集合を自由に立てられるグループ</p>
                   </div>
                   <button
                     type="button"
+                    aria-label="閉じる"
                     onClick={() => setCreateOpen(false)}
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                   >
-                    ✕
+                    <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -2051,7 +2759,7 @@ export function CampusGroupsAndOpenChat({
                 {/* KakaoTalk / Karrot Style Centered Cover Hero */}
                 <div className="flex flex-col items-center gap-2.5 pt-1 shrink-0">
                   <div className="relative">
-                    <div className="w-20 h-20 rounded-[26px] overflow-hidden ring-1 ring-black/[0.08] bg-[#FAF9F6] flex items-center justify-center shadow-[0_4px_14px_rgba(17,17,17,0.06)]">
+                    <div className="w-20 h-20 rounded-[26px] overflow-hidden border border-[var(--kn-border-subtle)] bg-[var(--kn-surface-subtle)] flex items-center justify-center">
                       <GroupAvatarTile
                         memberNames={[myDisplayTag]}
                         category={newCat}
@@ -2063,7 +2771,7 @@ export function CampusGroupsAndOpenChat({
                     </div>
                     <label
                       aria-label={newCoverImageUrl ? '代表画像を変更' : '代表画像を設定'}
-                      className="absolute -right-1.5 -bottom-1.5 w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shadow-md cursor-pointer smooth-tap"
+                      className="absolute -right-1.5 -bottom-1.5 w-8 h-8 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shadow-[var(--kn-shadow-sm)] cursor-pointer smooth-tap"
                     >
                       <AppIcon name="camera" className="w-4 h-4" />
                       <input
@@ -2075,33 +2783,44 @@ export function CampusGroupsAndOpenChat({
                       />
                     </label>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-[#71717A]">
-                      {coverUploading
-                        ? 'アップロード中...'
-                        : newCoverImageUrl
-                          ? '代表画像を設定しました'
-                          : 'グループ画像（必須）'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const badge = GROUP_CATEGORY_SHORT_LABEL[newCat] ?? '交流';
-                        const titleLabel = (newTitle.trim() || badge).slice(0, 10);
-                        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DBEAFE"/><stop offset="50%" stop-color="#EDE9FE"/><stop offset="100%" stop-color="#FEF3C7"/></linearGradient></defs><rect width="320" height="320" rx="48" fill="url(#g)"/><circle cx="240" cy="80" r="44" fill="#FFFFFF" fill-opacity="0.55"/><circle cx="76" cy="244" r="34" fill="#FFFFFF" fill-opacity="0.45"/><text x="160" y="152" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="36" fill="#1E293B">${badge}</text><text x="160" y="196" text-anchor="middle" font-family="sans-serif" font-weight="600" font-size="18" fill="#475569">${titleLabel.replace(/[<>&"']/g, '')}</text></svg>`;
-                        setNewCoverImageUrl(`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`);
-                        setFormError(null);
-                        onToast?.('テーマカバーを設定しました');
-                      }}
-                      className="px-2.5 py-0.5 rounded-full bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[10.5px] font-semibold text-[#111111] smooth-tap"
+                  <div className="w-full min-w-0 space-y-2">
+                    <div className="flex items-center justify-center gap-2 text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                      <span>{coverUploading ? 'アップロード中...' : 'デフォルトカバーまたは写真を選択'}</span>
+                    </div>
+                    <div
+                      {...createCoverDrag.handlers}
+                      className="w-full min-w-0 flex items-center gap-2 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing px-1.5 py-1.5"
                     >
-                      自動カバー作成
-                    </button>
+                      {GROUP_CUTE_DEFAULT_COVERS.map((presetUrl, idx) => {
+                        const selected = newCoverImageUrl === presetUrl;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            aria-label={`デフォルトカバー ${idx + 1}`}
+                            onClick={() => {
+                              setNewCoverImageUrl(presetUrl);
+                              setFormError(null);
+                            }}
+                            className={`relative w-11 h-11 rounded-[14px] overflow-hidden shrink-0 transition smooth-tap ${
+                              selected
+                                ? 'ring-[2px] ring-[var(--kn-brand)] ring-offset-2 scale-105'
+                                : 'opacity-75 hover:opacity-100 ring-1 ring-[var(--kn-border-subtle)]'
+                            }`}
+                          >
+                            <Image src={presetUrl} alt="" fill unoptimized sizes="44px" className="object-cover" />
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
                 {/* Single-Row Category Selector */}
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 shrink-0">
+                <div
+                  {...createCatDrag.handlers}
+                  className="w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5 shrink-0"
+                >
                   {CAMPUS_GROUP_CATEGORIES.map((c) => (
                     <button
                       key={c}
@@ -2109,8 +2828,8 @@ export function CampusGroupsAndOpenChat({
                       onClick={() => setNewCat(c)}
                       className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 transition smooth-tap ${
                         newCat === c
-                          ? 'bg-[#111111] text-[#FFFFFF] shadow-xs'
-                          : 'bg-[#FAF9F6] text-[#52525B] hover:bg-[#F4F4F5]'
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                       }`}
                     >
                       {c}
@@ -2120,7 +2839,7 @@ export function CampusGroupsAndOpenChat({
 
                 {/* Clean Title + Description Canvas */}
                 <div
-                  className={`rounded-[22px] bg-[#FAF9F6] divide-y divide-black/[0.05] overflow-hidden focus-within:ring-[1.5px] focus-within:ring-[#111111] transition flex flex-col ${
+                  className={`rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
                     createSheet.isFullscreen ? 'flex-1 min-h-[200px]' : 'shrink-0'
                   }`}
                 >
@@ -2130,7 +2849,7 @@ export function CampusGroupsAndOpenChat({
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     placeholder="グループ名（4〜48字 · 例: 放課後TOEIC会）"
-                    className={`w-full bg-transparent px-4 font-bold text-[#111111] placeholder:text-[#A1A1AA] outline-none shrink-0 ${
+                    className={`w-full bg-transparent px-4 font-bold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none shrink-0 ${
                       createSheet.isFullscreen ? 'py-4 text-[16px]' : 'py-3.5 text-[14.5px]'
                     }`}
                   />
@@ -2140,52 +2859,52 @@ export function CampusGroupsAndOpenChat({
                     value={newDesc}
                     onChange={(e) => setNewDesc(e.target.value)}
                     placeholder="どんな活動をするか紹介を書こう（8〜260字 · 恋愛・勧誘は禁止）"
-                    className={`w-full bg-transparent px-4 py-3 text-[#111111] placeholder:text-[#A1A1AA] leading-[1.65] outline-none resize-none ${
+                    className={`w-full bg-transparent px-4 py-3 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.65] outline-none resize-none ${
                       createSheet.isFullscreen ? 'flex-1 min-h-[130px] text-[14.5px]' : 'text-[13px]'
                     }`}
                   />
                 </div>
 
-                {/* Karrot / iOS Grouped Settings Card */}
-                <div className="rounded-[22px] bg-[#FAF9F6] divide-y divide-black/[0.05] overflow-hidden shrink-0">
-                  <div className="grid grid-cols-2 divide-x divide-black/[0.05]">
+                {/* Grouped Settings Card */}
+                <div className="rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
+                  <div className="grid grid-cols-2 divide-x divide-[var(--kn-border-subtle)]">
                     <div className="px-4 py-3 space-y-0.5">
-                      <span className="block text-[10px] font-semibold text-[#71717A]">活動場所</span>
+                      <span className="block text-[11px] font-semibold text-[var(--kn-text-secondary)]">活動場所</span>
                       <input
                         type="text"
                         value={newSpot}
                         onChange={(e) => setNewSpot(e.target.value)}
                         placeholder="例: 中央図書館"
-                        className="w-full bg-transparent text-[12.5px] font-semibold text-[#111111] placeholder:text-[#A1A1AA] outline-none"
+                        className="w-full bg-transparent text-[12.5px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
                       />
                     </div>
                     <div className="px-4 py-3 space-y-0.5">
-                      <span className="block text-[10px] font-semibold text-[#71717A]">時間帯</span>
+                      <span className="block text-[11px] font-semibold text-[var(--kn-text-secondary)]">時間帯</span>
                       <input
                         type="text"
                         value={newSchedule}
                         onChange={(e) => setNewSchedule(e.target.value)}
                         placeholder={myFreeSlotLabels[0] ? `${myFreeSlotLabels[0]} 空きコマ` : '平日 昼休み'}
-                        className="w-full bg-transparent text-[12.5px] font-semibold text-[#111111] placeholder:text-[#A1A1AA] outline-none"
+                        className="w-full bg-transparent text-[12.5px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
                       />
                     </div>
                   </div>
 
                   <div className="px-4 py-3 flex items-center gap-3">
-                    <span className="text-[12px] font-semibold text-[#52525B] shrink-0">対象</span>
+                    <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)] shrink-0">対象</span>
                     <input
                       type="text"
                       maxLength={40}
                       value={newTargetCondition}
                       onChange={(e) => setNewTargetCondition(e.target.value)}
                       placeholder="例: 全学部 · 1〜4回生歓迎"
-                      className="flex-1 bg-transparent text-[12.5px] font-medium text-[#111111] placeholder:text-[#A1A1AA] text-right outline-none"
+                      className="flex-1 bg-transparent text-[12.5px] font-medium text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] text-right outline-none"
                     />
                   </div>
 
                   <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-semibold text-[#52525B]">参加構成</span>
-                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-[11px] bg-black/[0.05]">
+                    <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">参加構成</span>
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-[11px] bg-[var(--kn-surface-hover)]">
                       <button
                         type="button"
                         onClick={() => {
@@ -2194,8 +2913,8 @@ export function CampusGroupsAndOpenChat({
                         }}
                         className={`px-3 py-1 rounded-[9px] text-[11px] font-bold transition ${
                           newPolicy === 'mixed_3plus'
-                            ? 'bg-[#FFFFFF] text-[#111111] shadow-xs'
-                            : 'text-[#71717A]'
+                            ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                            : 'text-[var(--kn-text-secondary)]'
                         }`}
                       >
                         男女混合
@@ -2205,8 +2924,8 @@ export function CampusGroupsAndOpenChat({
                         onClick={() => setNewPolicy('same_gender')}
                         className={`px-3 py-1 rounded-[9px] text-[11px] font-bold transition ${
                           newPolicy === 'same_gender'
-                            ? 'bg-[#FFFFFF] text-[#111111] shadow-xs'
-                            : 'text-[#71717A]'
+                            ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                            : 'text-[var(--kn-text-secondary)]'
                         }`}
                       >
                         同性限定
@@ -2217,7 +2936,7 @@ export function CampusGroupsAndOpenChat({
                   <div className="px-4 py-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <div className="text-[12px] font-semibold text-[#52525B]">募集定員（無制限）</div>
+                        <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">募集定員（無制限）</div>
                       </div>
                       <button
                         type="button"
@@ -2226,10 +2945,10 @@ export function CampusGroupsAndOpenChat({
                         aria-label="定員を無制限にする"
                         onClick={() => setNewUnlimited((v) => !v)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                          newUnlimited ? 'bg-[#111111] justify-end' : 'bg-[#D4D4D8] justify-start'
+                          newUnlimited ? 'bg-[var(--kn-brand)] justify-end' : 'bg-[var(--kn-border-strong)] justify-start'
                         }`}
                       >
-                        <span className="w-5 h-5 rounded-full bg-[#FFFFFF] shadow-xs" />
+                        <span className="w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)]" />
                       </button>
                     </div>
                     {!newUnlimited && (
@@ -2242,15 +2961,15 @@ export function CampusGroupsAndOpenChat({
                               onClick={() => setNewMaxMembers(cap)}
                               className={`px-2.5 py-1 rounded-full font-num text-[11px] font-bold transition ${
                                 newMaxMembers === cap
-                                  ? 'bg-[#111111] text-[#FFFFFF]'
-                                  : 'bg-[#FFFFFF] text-[#52525B]'
+                                  ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                  : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
                               }`}
                             >
                               {cap}名
                             </button>
                           ))}
                         </div>
-                        <div className="flex items-center gap-1 shrink-0 bg-[#FFFFFF] rounded-full px-2.5 py-1">
+                        <div className="flex items-center gap-1 shrink-0 bg-[var(--kn-surface)] rounded-full px-2.5 py-1 border border-[var(--kn-border-subtle)]">
                           <input
                             type="number"
                             min={newPolicy === 'mixed_3plus' ? MIN_MIXED_GENDER_GROUP_MEMBERS : 2}
@@ -2260,9 +2979,9 @@ export function CampusGroupsAndOpenChat({
                               setNewMaxMembers(Number.isFinite(parsed) ? parsed : MIN_MIXED_GENDER_GROUP_MEMBERS);
                             }}
                             aria-label="募集人数を直接入力"
-                            className="w-10 bg-transparent font-num text-[11.5px] font-bold text-center outline-none"
+                            className="w-10 bg-transparent font-num text-[11.5px] font-bold text-[var(--kn-text-primary)] text-center outline-none"
                           />
-                          <span className="text-[11px] font-semibold text-[#71717A]">名</span>
+                          <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">名</span>
                         </div>
                       </div>
                     )}
@@ -2270,8 +2989,8 @@ export function CampusGroupsAndOpenChat({
 
                   <div className="px-4 py-3 flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-[12px] font-semibold text-[#111111]">参加承認制</div>
-                      <div className="text-[10.5px] text-[#71717A]">
+                      <div className="text-[12px] font-semibold text-[var(--kn-text-primary)]">参加承認制</div>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)]">
                         {newApprovalRequired ? 'マネージャー承認後に入室できます' : '誰でもすぐ参加できます'}
                       </div>
                     </div>
@@ -2282,10 +3001,10 @@ export function CampusGroupsAndOpenChat({
                       aria-label="参加承認制を切り替え"
                       onClick={() => setNewApprovalRequired((v) => !v)}
                       className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                        newApprovalRequired ? 'bg-[#111111] justify-end' : 'bg-[#D4D4D8] justify-start'
+                        newApprovalRequired ? 'bg-[var(--kn-brand)] justify-end' : 'bg-[var(--kn-border-strong)] justify-start'
                       }`}
                     >
-                      <span className="w-5 h-5 rounded-full bg-[#FFFFFF] shadow-xs" />
+                      <span className="w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)]" />
                     </button>
                   </div>
                 </div>
@@ -2302,16 +3021,16 @@ export function CampusGroupsAndOpenChat({
                 </div>
 
                 {formError && (
-                  <div className="px-3.5 py-2.5 rounded-[14px] bg-[#FEF2F2] text-[11.5px] font-semibold text-[#DC2626] shrink-0">
+                  <p role="alert" className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] shrink-0">
                     {formError}
-                  </div>
+                  </p>
                 )}
 
                 <button
                   type="button"
                   onClick={handleCreateGroup}
                   disabled={saving || coverUploading}
-                  className="mt-auto shrink-0 w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(17,17,17,0.12)] disabled:opacity-45 smooth-tap"
+                  className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-45 smooth-tap"
                 >
                   {saving ? '保存中…' : coverUploading ? '画像をアップロード中…' : practice ? '練習用チャットを作成' : 'グループを公開する'}
                 </button>
@@ -2415,8 +3134,8 @@ export function CampusGroupsAndOpenChat({
             }`}
           >
             {/* Header with Clean Club Info + Search + Menu Drawer — KakaoTalk Continuous Top */}
-            <div className="px-4 py-3 border-b border-black/[0.06] flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="px-2.5 sm:px-4 py-2.5 sm:py-3 border-b border-black/[0.06] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full max-w-full">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                 <button
                   type="button"
                   aria-label="一覧に戻る"
@@ -2434,7 +3153,7 @@ export function CampusGroupsAndOpenChat({
                 <button
                   type="button"
                   onClick={() => setDetailRoomId(activeRoom.id)}
-                  className="flex items-center gap-2.5 min-w-0 text-left smooth-tap"
+                  className="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0 text-left smooth-tap"
                 >
                   <GroupAvatarTile
                     memberNames={activeRoom.memberNames}
@@ -2446,16 +3165,18 @@ export function CampusGroupsAndOpenChat({
                     compact
                     showBadge={false}
                   />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[14.5px] font-bold text-[#111111] truncate">{activeRoom.title}</span>
-                      <span className="font-num text-[11.5px] font-semibold text-[#2563EB] shrink-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start gap-1.5 min-w-0">
+                      <span className="text-[13.5px] sm:text-[14.5px] font-bold text-[#111111] leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">
+                        {activeRoom.title}
+                      </span>
+                      <span className="font-num text-[11px] sm:text-[11.5px] font-semibold text-[#2563EB] shrink-0 pt-0.5">
                         {activeRoom.isUnlimited || activeRoom.maxMembers === 0
                           ? `${activeRoom.memberNames.length}`
                           : `${activeRoom.memberNames.length}/${activeRoom.maxMembers}`}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#71717A] truncate mt-0.5">
+                    <div className="text-[11px] text-[#71717A] leading-[1.35] line-clamp-1 break-words [overflow-wrap:anywhere] [word-break:normal] mt-0.5">
                       {activeRoom.campusSpot || activeRoom.category}
                     </div>
                   </div>
@@ -2517,7 +3238,7 @@ export function CampusGroupsAndOpenChat({
               </div>
             )}
 
-            {/* Top Action Strip: 日程 · 投票 · お知らせ — Seamless over Continuous Canvas */}
+            {/* Top Action Strip: 日程 · 投票 · お知らせ — Crisp White Badges over Continuous Canvas */}
             <div className="px-4 py-2 border-b border-black/[0.05] space-y-2 shrink-0">
               {activeRoom.pinnedAnnouncement && (
                 <button
@@ -2530,17 +3251,20 @@ export function CampusGroupsAndOpenChat({
                       setDetailRoomId(activeRoom.id);
                     }
                   }}
-                  className="w-full px-3.5 py-2 rounded-[14px] bg-[#FFFFFF]/88 hover:bg-[#FFFFFF] shadow-[0_1px_4px_rgba(17,17,17,0.05)] flex items-center gap-2 text-left transition smooth-tap"
+                  className="w-full px-3.5 py-2 rounded-[14px] bg-[#FFFFFF] hover:bg-[#FAFAFA] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] flex items-start gap-2 text-left transition smooth-tap"
                 >
-                  <AppIcon name="bell" className="w-3.5 h-3.5 text-[#111111] shrink-0" />
-                  <span className="text-[11.5px] font-semibold text-[#111111] truncate flex-1">
+                  <AppIcon name="bell" className="w-3.5 h-3.5 text-[#111111] shrink-0 mt-0.5" />
+                  <span className="text-[11.5px] font-semibold text-[#111111] leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">
                     {activeRoom.pinnedAnnouncement}
                   </span>
-                  <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
+                  <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0 mt-0.5" />
                 </button>
               )}
 
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+              <div
+                {...chatToolDrag.handlers}
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing pt-0.5"
+              >
                 <button
                   type="button"
                   disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)}
@@ -2549,9 +3273,9 @@ export function CampusGroupsAndOpenChat({
                     setToolSchLoc('');
                     setChatToolModal('schedule');
                   }}
-                  className="px-3 py-1.5 rounded-full bg-[#FFFFFF]/85 hover:bg-[#FFFFFF] shadow-[0_1px_3px_rgba(17,17,17,0.05)] text-[11px] font-semibold text-[#111111] shrink-0 inline-flex items-center gap-1.5 disabled:opacity-40 transition smooth-tap"
+                  className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#FAFAFA] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] text-[11px] font-semibold text-[#111111] shrink-0 inline-flex items-center gap-1.5 disabled:opacity-40 transition smooth-tap"
                 >
-                  <AppIcon name="calendar" className="w-3.5 h-3.5 text-[#52525B]" />
+                  <AppIcon name="calendar" className="w-3.5 h-3.5 text-[#111111]" />
                   <span>日程</span>
                 </button>
                 <button
@@ -2562,9 +3286,9 @@ export function CampusGroupsAndOpenChat({
                     setToolPollOpts(['', '', '']);
                     setChatToolModal('poll');
                   }}
-                  className="px-3 py-1.5 rounded-full bg-[#FFFFFF]/85 hover:bg-[#FFFFFF] shadow-[0_1px_3px_rgba(17,17,17,0.05)] text-[11px] font-semibold text-[#111111] shrink-0 inline-flex items-center gap-1.5 disabled:opacity-40 transition smooth-tap"
+                  className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#FAFAFA] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] text-[11px] font-semibold text-[#111111] shrink-0 inline-flex items-center gap-1.5 disabled:opacity-40 transition smooth-tap"
                 >
-                  <AppIcon name="clipboard" className="w-3.5 h-3.5 text-[#52525B]" />
+                  <AppIcon name="clipboard" className="w-3.5 h-3.5 text-[#111111]" />
                   <span>投票</span>
                 </button>
                 {isClubManager(activeRoom) && (
@@ -2574,9 +3298,9 @@ export function CampusGroupsAndOpenChat({
                       setToolNoticeDraft(activeRoom.pinnedAnnouncement ?? '');
                       setChatToolModal('notice');
                     }}
-                    className="px-3 py-1.5 rounded-full bg-[#FFFFFF]/85 hover:bg-[#FFFFFF] shadow-[0_1px_3px_rgba(17,17,17,0.05)] text-[11px] font-semibold text-[#111111] shrink-0 inline-flex items-center gap-1.5 transition smooth-tap"
+                    className="px-3.5 py-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#FAFAFA] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] text-[11px] font-semibold text-[#111111] shrink-0 inline-flex items-center gap-1.5 transition smooth-tap"
                   >
-                    <AppIcon name="bell" className="w-3.5 h-3.5 text-[#52525B]" />
+                    <AppIcon name="bell" className="w-3.5 h-3.5 text-[#111111]" />
                     <span>お知らせ</span>
                   </button>
                 )}
@@ -2584,7 +3308,15 @@ export function CampusGroupsAndOpenChat({
             </div>
 
             {/* Message Canvas — Transparent over Continuous Background */}
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5 bg-transparent">
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
+              <div
+                ref={chatScrollRef}
+                onScroll={handleChatScroll}
+                onTouchMove={handleChatTouchMove}
+                onClick={() => setOpenChatContextMenuMsgId(null)}
+                className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5 bg-transparent"
+              >
               <div className="flex justify-center">
                 <span className="px-3 py-1 rounded-full bg-[#111111]/[0.05] text-[10.5px] font-medium text-[#71717A]">
                   メンバー同士で日程や投票を作成できます
@@ -2592,7 +3324,9 @@ export function CampusGroupsAndOpenChat({
               </div>
               {(() => {
                 const q = chatSearchQuery.trim().toLowerCase();
-                const baseMsgs = activeRoom.messages.filter((m) => m.msgType !== 'bot_welcome');
+                const baseMsgs = sortMessagesChronologically(
+                  activeRoom.messages.filter((m) => m.msgType !== 'bot_welcome')
+                );
                 const filteredMsgs = q
                   ? baseMsgs.filter(
                       (m) =>
@@ -2624,16 +3358,31 @@ export function CampusGroupsAndOpenChat({
                         </button>
                       </div>
                     )}
-                    {windowed.visibleItems.map((msg) => {
+                    {windowed.visibleItems.map((msg, msgIdx) => {
+                  const msgDateBucket = getChatDateBucketKey(msg.createdAtIso, msg.time, { now: chatNowMs });
+                  const prevGroupMsg = msgIdx > 0 ? windowed.visibleItems[msgIdx - 1] : undefined;
+                  const prevGroupBucket = prevGroupMsg
+                    ? getChatDateBucketKey(prevGroupMsg.createdAtIso, prevGroupMsg.time, { now: chatNowMs })
+                    : null;
+                  const showDateDivider = msgDateBucket !== prevGroupBucket;
+                  const dateLabel = formatChatDateDividerLabel(msg.createdAtIso, msg.time, { now: chatNowMs });
+                  const bubbleTimeLabel = formatChatBubbleTime(msg.createdAtIso, msg.time, { now: chatNowMs });
+
+                  const renderDateDividerIfNeeded = () =>
+                    showDateDivider ? <ChatInlineDateDivider label={dateLabel} /> : null;
+
                   const isSystemNotice =
                     msg.msgType === 'system' ||
                     msg.senderName === 'システム' ||
                     msg.senderName === '安全チェックイン';
                   if (isSystemNotice) {
                     return (
-                      <div key={msg.id} className="flex justify-center">
-                        <div className="max-w-[90%] px-3.5 py-1.5 rounded-full bg-[#111111]/[0.08] text-[11px] font-medium text-[#3F3F46] text-center">
-                          {msg.text}
+                      <div key={msg.id} data-chat-date-label={dateLabel}>
+                        {renderDateDividerIfNeeded()}
+                        <div className="flex justify-center">
+                          <div className="max-w-[90%] px-3.5 py-1.5 rounded-full bg-[#111111]/[0.08] text-[11px] font-medium text-[#3F3F46] text-center">
+                            {msg.text}
+                          </div>
                         </div>
                       </div>
                     );
@@ -2647,14 +3396,16 @@ export function CampusGroupsAndOpenChat({
                       const ended = sch.status === 'ended';
                       const full = !joinedSch && sch.participants.length >= sch.maxParticipants;
                       return (
-                        <div key={msg.id} className="flex justify-center">
-                          <div className="w-full max-w-[330px] rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] p-3.5 space-y-2.5 shadow-sm">
+                        <div key={msg.id} data-chat-date-label={dateLabel}>
+                          {renderDateDividerIfNeeded()}
+                          <div className="flex justify-center">
+                          <div className="w-full max-w-[min(92%,460px)] rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] p-3.5 space-y-2.5 shadow-sm">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[10px] font-bold shadow-2xs">
                                 <AppIcon name={sch.kind === 'lightning' ? 'zap' : 'calendar'} className="w-3 h-3" />
                                 <span>{sch.kind === 'lightning' ? '突発集合' : 'グループ日程'}</span>
                               </span>
-                              <span className="font-num text-[10px] text-[#71717A]">{msg.time}</span>
+                              <span className="font-num tabular-nums text-[10px] text-[#71717A]">{bubbleTimeLabel}</span>
                             </div>
                             <div>
                               <div className="text-[13.5px] font-bold text-[#111111]">{sch.title}</div>
@@ -2686,6 +3437,7 @@ export function CampusGroupsAndOpenChat({
                               </button>
                             </div>
                           </div>
+                          </div>
                         </div>
                       );
                     }
@@ -2697,10 +3449,12 @@ export function CampusGroupsAndOpenChat({
                       const voter = (activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた').trim();
                       const totalVotes = poll.options.reduce((acc, o) => acc + o.voters.length, 0);
                       return (
-                        <div key={msg.id} className="flex justify-center">
-                          <div className="w-full max-w-[330px] rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] p-3.5 space-y-2.5 shadow-sm">
+                        <div key={msg.id} data-chat-date-label={dateLabel}>
+                          {renderDateDividerIfNeeded()}
+                          <div className="flex justify-center">
+                          <div className="w-full max-w-[min(92%,460px)] rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] p-3.5 space-y-2.5 shadow-sm">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#111111] text-[10px] font-bold">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] text-[10px] font-bold shadow-2xs">
                                 <AppIcon name="clipboard" className="w-3 h-3" />
                                 <span>グループ投票 · {poll.creatorName}</span>
                               </span>
@@ -2740,6 +3494,7 @@ export function CampusGroupsAndOpenChat({
                               })}
                             </div>
                           </div>
+                          </div>
                         </div>
                       );
                     }
@@ -2747,15 +3502,18 @@ export function CampusGroupsAndOpenChat({
 
                   if (msg.msgType === 'notice_card') {
                     return (
-                      <div key={msg.id} className="flex justify-center">
-                        <div className="w-full max-w-[330px] rounded-2xl bg-[#FFFFFF] border border-[#111111] p-3.5 space-y-1.5 shadow-sm">
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#111111]">
-                            <AppIcon name="bell" className="w-3.5 h-3.5" />
-                            <span>マネージャーお知らせ</span>
+                      <div key={msg.id} data-chat-date-label={dateLabel}>
+                        {renderDateDividerIfNeeded()}
+                        <div className="flex justify-center">
+                          <div className="w-full max-w-[min(92%,460px)] rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] p-3.5 space-y-2 shadow-sm">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-bold text-[#111111] shadow-2xs">
+                              <AppIcon name="bell" className="w-3 h-3" />
+                              <span>マネージャーお知らせ</span>
+                            </span>
+                            <p className="text-[12.5px] text-[#111111] leading-relaxed whitespace-pre-line">
+                              {msg.text}
+                            </p>
                           </div>
-                          <p className="text-[12.5px] text-[#111111] leading-relaxed whitespace-pre-line">
-                            {msg.text}
-                          </p>
                         </div>
                       </div>
                     );
@@ -2767,14 +3525,452 @@ export function CampusGroupsAndOpenChat({
                     myDoodleIdx,
                     msg.isMe ? myAvatarUrl : null
                   );
+                  const rxEntries = Object.entries(msg.reactions ?? {}).filter(([, count]) => count > 0);
+                  const startLongPress = () => {
+                    openChatLongPressTriggeredRef.current = false;
+                    if (openChatLongPressTimerRef.current) clearTimeout(openChatLongPressTimerRef.current);
+                    openChatLongPressTimerRef.current = setTimeout(() => {
+                      openChatLongPressTriggeredRef.current = true;
+                      void hapticLight();
+                      setOpenChatContextMenuMsgId((cur) => (cur === msg.id ? null : msg.id));
+                    }, 450);
+                  };
+                  const cancelLongPress = () => {
+                    if (openChatLongPressTimerRef.current) {
+                      clearTimeout(openChatLongPressTimerRef.current);
+                      openChatLongPressTimerRef.current = null;
+                    }
+                  };
+                  const handleBubbleTap = () => {
+                    if (openChatLongPressTriggeredRef.current) {
+                      openChatLongPressTriggeredRef.current = false;
+                      return;
+                    }
+                    if (openChatContextMenuMsgId) {
+                      setOpenChatContextMenuMsgId(null);
+                      return;
+                    }
+                    const now = Date.now();
+                    if (
+                      openChatTapRef.current &&
+                      openChatTapRef.current.id === msg.id &&
+                      now - openChatTapRef.current.time < 280
+                    ) {
+                      openChatTapRef.current = null;
+                      toggleOpenChatReaction(msg.id, '❤️');
+                      return;
+                    }
+                    openChatTapRef.current = { id: msg.id, time: now };
+                  };
+                  const renderBubbleBody = (darkBg: boolean) => {
+                    if (msg.mediaType === 'image') {
+                      return msg.mediaUrl ? (
+                        <div className="space-y-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void openOpenChatMediaBubble(msg);
+                            }}
+                            className="relative w-[min(64vw,300px)] max-w-full rounded-[18px] overflow-hidden border border-[#E4E4E7] bg-[#FFFFFF] block smooth-tap"
+                          >
+                            <Image
+                              src={msg.mediaUrl}
+                              alt={msg.fileName || '添付写真'}
+                              width={220}
+                              height={260}
+                              unoptimized
+                              className="w-full h-auto max-h-[260px] object-cover"
+                            />
+                          </button>
+                          {msg.text && !msg.text.startsWith('[写真]') && msg.text !== 'メディアを送信しました' && (
+                            <div
+                              className={`px-3.5 py-2 rounded-[18px] text-[13px] leading-snug break-words whitespace-pre-wrap ${
+                                darkBg ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] text-[#111111]'
+                              }`}
+                            >
+                              {msg.text}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div
+                          className={`px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] shadow-[var(--kn-shadow-xs)] ${
+                            darkBg
+                              ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF]'
+                              : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
+                          }`}
+                        >
+                          {msg.text || '[写真]'}
+                        </div>
+                      );
+                    }
+                    if (msg.mediaType === 'video') {
+                      return (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="rounded-2xl overflow-hidden border border-[#E4E4E7] bg-[#09090B] w-[min(66vw,320px)] max-w-full"
+                        >
+                          {msg.mediaUrl ? (
+                            <video
+                              src={msg.mediaUrl}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="w-full max-h-[260px] object-contain bg-[#09090B]"
+                            />
+                          ) : null}
+                          <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[10px]">
+                            <span className="font-semibold text-[#111111] truncate">{msg.fileName || '動画'}</span>
+                            {msg.mediaUrl && (
+                              <a
+                                href={msg.mediaUrl}
+                                download={msg.fileName || 'video.mp4'}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isAndroidNativeApp() && msg.mediaUrl) {
+                                    e.preventDefault();
+                                    void saveMediaUrlFile({
+                                      url: msg.mediaUrl,
+                                      filename: msg.fileName || 'video.mp4',
+                                      mimeType: msg.mimeType || 'video/mp4',
+                                      showNativeToast: true,
+                                    });
+                                  }
+                                }}
+                                className="font-bold text-[#111111] underline shrink-0"
+                              >
+                                保存
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+                    if (msg.mediaType === 'audio') {
+                      return (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className={`p-2.5 rounded-2xl border space-y-1.5 w-[min(68vw,320px)] max-w-full ${
+                            darkBg
+                              ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                              : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                            <span className="font-bold truncate inline-flex items-center gap-1">
+                              <AppIcon name="mic" className="w-3.5 h-3.5" />
+                              <span>{msg.fileName || '音声ファイル'}</span>
+                            </span>
+                            <span className={`font-num text-[9.5px] shrink-0 ${darkBg ? 'text-[#FFFFFF]/70' : 'text-[#71717A]'}`}>
+                              {formatFileSizeLabel(msg.fileSize)}
+                            </span>
+                          </div>
+                          {msg.mediaUrl && (
+                            <audio src={msg.mediaUrl} controls preload="metadata" className="w-full h-8" />
+                          )}
+                        </div>
+                      );
+                    }
+                    if (msg.mediaType === 'file') {
+                      return (
+                        <a
+                          href={msg.mediaUrl || '#'}
+                          download={msg.fileName || 'attachment'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (!msg.mediaUrl) {
+                              e.preventDefault();
+                              return;
+                            }
+                            const isDirectUrl =
+                              msg.mediaUrl.startsWith('blob:') ||
+                              msg.mediaUrl.startsWith('data:') ||
+                              msg.mediaUrl.startsWith('http');
+                            if (isAndroidNativeApp()) {
+                              e.preventDefault();
+                              const resolved = isDirectUrl ? msg.mediaUrl : await getChatMediaSignedUrl(msg.mediaUrl);
+                              await saveMediaUrlFile({
+                                url: resolved,
+                                filename: msg.fileName || 'attachment',
+                                mimeType: msg.mimeType,
+                                showNativeToast: true,
+                              });
+                              return;
+                            }
+                            if (!isDirectUrl) {
+                              e.preventDefault();
+                              const url = await getChatMediaSignedUrl(msg.mediaUrl);
+                              window.open(url, '_blank', 'noopener,noreferrer');
+                            }
+                          }}
+                          className={`px-4 py-2.5 rounded-[22px] flex items-center gap-2.5 text-left smooth-tap shadow-[var(--kn-shadow-xs)] ${
+                            darkBg
+                              ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF]'
+                              : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
+                          }`}
+                        >
+                          <span className="w-8 h-8 rounded-xl bg-[#F4F4F5] text-[#111111] flex items-center justify-center shrink-0">
+                            <AppIcon name="folder" className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[12px] font-bold truncate max-w-[170px]">{msg.fileName || '添付ファイル'}</div>
+                            <div className={`font-num text-[10px] ${darkBg ? 'text-[#FFFFFF]/70' : 'text-[#71717A]'}`}>
+                              {formatFileSizeLabel(msg.fileSize)} · タップで開く
+                            </div>
+                          </div>
+                        </a>
+                      );
+                    }
+                    if (msg.mediaType === 'voice') {
+                      return (
+                        <div
+                          className={`px-3.5 py-2.5 rounded-[22px] flex items-center gap-2.5 shadow-[var(--kn-shadow-xs)] ${
+                            darkBg
+                              ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF]'
+                              : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void toggleOpenChatVoicePlay(msg);
+                            }}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                              darkBg ? 'bg-[#FFFFFF] text-[#111111]' : 'bg-[#111111] text-[#FFFFFF]'
+                            }`}
+                          >
+                            <AppIcon name={openChatPlayingVoiceId === msg.id ? 'pause' : 'play'} className="w-3 h-3" />
+                          </button>
+                          <div className="flex items-center gap-[2px] h-5">
+                            {OPEN_CHAT_WAVE_BARS.map((h, idx) => (
+                              <span
+                                key={idx}
+                                className={`w-[2.5px] rounded-full ${
+                                  darkBg ? 'bg-[#FFFFFF]/80' : 'bg-[#111111]/75'
+                                }`}
+                                style={{
+                                  height: `${Math.max(
+                                    25,
+                                    openChatPlayingVoiceId === msg.id ? ((h + idx * 17) % 90) + 10 : h
+                                  )}%`,
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <span className="font-num text-[10px] shrink-0">{msg.voiceDurationSec ?? 5}s</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const next = openChatVoiceSpeed === 1 ? 1.5 : 1;
+                              setOpenChatVoiceSpeed(next);
+                              if (openChatAudioElRef.current) openChatAudioElRef.current.playbackRate = next;
+                            }}
+                            className={`px-1.5 py-0.5 rounded-full font-num text-[9.5px] font-bold ${
+                              darkBg ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#111111]'
+                            }`}
+                          >
+                            {openChatVoiceSpeed}x
+                          </button>
+                        </div>
+                      );
+                    }
+                    const meetup = parseMeetupText(msg.text);
+                    if (meetup) {
+                      return (
+                        <div
+                          className={`px-4 py-3 rounded-[22px] space-y-2 w-[min(66vw,310px)] min-w-[180px] max-w-full shadow-[var(--kn-shadow-xs)] ${
+                            darkBg
+                              ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF]'
+                              : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
+                            <span className={`text-[10px] font-bold ${darkBg ? 'text-[#A1A1AA]' : 'text-[#71717A]'}`}>
+                              待ち合わせ場所
+                            </span>
+                          </div>
+                          <div className="text-[13px] font-bold leading-snug break-words">{meetup.label}</div>
+                          {typeof meetup.lat === 'number' && typeof meetup.lng === 'number' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenChatMeetupPin({
+                                  label: meetup.label,
+                                  lat: meetup.lat!,
+                                  lng: meetup.lng!,
+                                });
+                              }}
+                              className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition smooth-tap ${
+                                darkBg
+                                  ? 'bg-[#FFFFFF] text-[#111111]'
+                                  : 'bg-[#F4F4F5] text-[#111111] border border-[#E4E4E7]'
+                              }`}
+                            >
+                              <AppIcon name="map" className="w-3.5 h-3.5" />
+                              <span>ピン位置を確認</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    }
+                    const standaloneEmoji = isStandaloneEmojiMessage(msg.text);
+                    if (standaloneEmoji.isEmojiOnly) {
+                      return (
+                        <div
+                          className={`px-1 py-0.5 native-emoji select-none ${getStandaloneEmojiSizeClass(
+                            standaloneEmoji.count
+                          )} ${darkBg ? 'text-right' : 'text-left'}`}
+                        >
+                          {msg.text.trim()}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        className={`min-w-0 max-w-full px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] break-words whitespace-pre-wrap ${
+                          darkBg
+                            ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF] shadow-[var(--kn-shadow-xs)]'
+                            : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111] shadow-[var(--kn-shadow-xs)]'
+                        }`}
+                      >
+                        {msg.text.split(/(https?:\/\/[^\s]+)/g).map((part, pIdx) =>
+                          /^https?:\/\/[^\s]+$/i.test(part) ? (
+                            <a
+                              key={pIdx}
+                              href={part}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className={`underline font-semibold break-all ${
+                                darkBg ? 'text-[#93C5FD]' : 'text-[#2563EB]'
+                              }`}
+                            >
+                              {part}
+                            </a>
+                          ) : (
+                            <React.Fragment key={pIdx}>{part}</React.Fragment>
+                          )
+                        )}
+                      </div>
+                    );
+                  };
+                  const renderReactionChips = (alignEnd: boolean) =>
+                    rxEntries.length > 0 ? (
+                      <div className={`flex flex-wrap gap-1 mt-1 ${alignEnd ? 'justify-end' : 'justify-start'}`}>
+                        {rxEntries.map(([em, count]) => {
+                          const active = msg.myReaction === em;
+                          return (
+                            <button
+                              key={em}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleOpenChatReaction(msg.id, em);
+                              }}
+                              className={`px-2 py-0.5 rounded-full text-[13px] leading-none font-num shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1 transition ${
+                                active
+                                  ? 'bg-[#111111] text-[#FFFFFF] ring-1 ring-[#111111]'
+                                  : 'bg-[#FFFFFF] text-[#111111] ring-1 ring-black/[0.06]'
+                              }`}
+                            >
+                              <span className="native-emoji">{em}</span>
+                              {count > 1 ? <span className="text-[10.5px] font-bold">{count}</span> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null;
+                  const renderLongPressMenu = (alignEnd: boolean) =>
+                    openChatContextMenuMsgId === msg.id ? (
+                      <div
+                        data-openchat-context-menu="true"
+                        onClick={(e) => e.stopPropagation()}
+                        className={`mb-1.5 px-2.5 py-1.5 rounded-2xl bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)] ring-1 ring-black/[0.06] flex flex-wrap items-center gap-1 max-w-[92%] z-20 anim-pop ${
+                          alignEnd ? 'self-end' : 'self-start'
+                        }`}
+                      >
+                        {OPEN_CHAT_QUICK_REACTIONS.map((em) => {
+                          const active = msg.myReaction === em;
+                          return (
+                            <button
+                              key={em}
+                              type="button"
+                              aria-label={`リアクション ${em}`}
+                              onClick={() => toggleOpenChatReaction(msg.id, em)}
+                              className={`native-emoji w-7 h-7 flex items-center justify-center hover:scale-125 transition-transform rounded-full text-[17px] leading-none ${
+                                active ? 'bg-[#111111]/10 ring-1 ring-[#111111]' : ''
+                              }`}
+                            >
+                              {em}
+                            </button>
+                          );
+                        })}
+                        <span className="w-[1px] h-4 bg-[#E4E4E7] mx-0.5" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenChatReplyTarget(msg);
+                            setOpenChatContextMenuMsgId(null);
+                            openChatComposerFocusRef.current?.();
+                          }}
+                          className="text-[10.5px] font-bold text-[#111111] px-2.5 py-1 rounded-full bg-[#F4F4F5]"
+                        >
+                          返信
+                        </button>
+                        {isClubManager(activeRoom) && (
+                          <button
+                            type="button"
+                            onClick={() => pinOpenChatMessageAsAnnouncement(msg)}
+                            className="text-[10.5px] font-bold text-[#111111] px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7]"
+                          >
+                            お知らせ
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard?.writeText(msg.text || '').catch(() => undefined);
+                            setOpenChatContextMenuMsgId(null);
+                            onToast?.('コピーしました');
+                          }}
+                          className="text-[10.5px] font-bold text-[#71717A] px-2 py-1 rounded-full bg-[#F4F4F5]"
+                        >
+                          コピー
+                        </button>
+                      </div>
+                    ) : null;
+
                   if (msg.isMe) {
                     return (
-                      <div key={msg.id} className="flex flex-col items-end">
-                        <div className="flex items-end gap-1.5 max-w-[78%] min-w-0 flex-row-reverse">
-                          <div className="min-w-0 max-w-full px-4 py-2.5 rounded-[22px] rounded-tr-[6px] bg-[#111111] text-[#FFFFFF] text-[13.5px] leading-[1.55] shadow-[0_2px_10px_rgba(17,17,17,0.12)] break-words whitespace-pre-wrap">
-                            {msg.text}
+                      <div key={msg.id} data-chat-date-label={dateLabel} className="flex flex-col items-end">
+                        {renderDateDividerIfNeeded()}
+                        {renderLongPressMenu(true)}
+                        <div
+                          onPointerDown={startLongPress}
+                          onPointerUp={cancelLongPress}
+                          onPointerCancel={cancelLongPress}
+                          onClick={handleBubbleTap}
+                          className="flex flex-col items-end max-w-[78%] min-w-0 select-none"
+                        >
+                          {msg.replyPreview && (
+                            <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-[#27272A] border-[#FFFFFF]/60 text-[#E4E4E7] text-[10.5px] truncate max-w-full">
+                              {msg.replyPreview}
+                            </div>
+                          )}
+                          <div className="flex items-end gap-1.5 min-w-0 flex-row-reverse">
+                            {renderBubbleBody(true)}
+                            <span className="font-num tabular-nums text-[10px] text-[#52525B] shrink-0 pb-0.5">{bubbleTimeLabel}</span>
                           </div>
-                          <span className="font-num text-[10px] text-[#52525B] shrink-0 pb-0.5">{msg.time}</span>
+                          {renderReactionChips(true)}
                         </div>
                       </div>
                     );
@@ -2784,36 +3980,50 @@ export function CampusGroupsAndOpenChat({
                     ? msg.senderMeta.replace(/^(マネージャー|副マネージャー)\s*·\s*/, '').trim()
                     : '';
                   return (
-                    <div key={msg.id} className="flex items-start gap-2.5 min-w-0">
-                      <UserAvatar
-                        doodleIdx={msgAv.doodleIdx}
-                        customPhotoUrl={msgAv.photoUrl}
-                        sizeClass="w-8 h-8 mt-0.5"
-                      />
-                      <div className="flex-1 min-w-0 flex flex-col items-start">
-                        <div className="flex items-center gap-1.5 mb-1 flex-wrap min-w-0">
-                          <span className="text-[11.5px] font-bold text-[#111111] truncate max-w-[140px]">
-                            {msg.senderName}
-                          </span>
-                          {senderMember?.role === 'manager' && (
-                            <span className="crayon-amber-badge px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0">
-                              マネージャー
+                    <div key={msg.id} data-chat-date-label={dateLabel} className="flex flex-col items-start">
+                      {renderDateDividerIfNeeded()}
+                      {renderLongPressMenu(false)}
+                      <div className="flex items-start gap-2.5 min-w-0 w-full">
+                        <UserAvatar
+                          doodleIdx={msgAv.doodleIdx}
+                          customPhotoUrl={msgAv.photoUrl}
+                          sizeClass="w-8 h-8 mt-0.5"
+                        />
+                        <div
+                          onPointerDown={startLongPress}
+                          onPointerUp={cancelLongPress}
+                          onPointerCancel={cancelLongPress}
+                          onClick={handleBubbleTap}
+                          className="flex-1 min-w-0 flex flex-col items-start select-none"
+                        >
+                          <div className="flex items-center gap-1.5 mb-1 flex-wrap min-w-0">
+                            <span className="text-[11.5px] font-bold text-[#111111] truncate max-w-[140px]">
+                              {msg.senderName}
                             </span>
-                          )}
-                          {senderMember?.role === 'sub_manager' && (
-                            <span className="crayon-blue-badge px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0">
-                              副マネージャー
-                            </span>
-                          )}
-                          {cleanedSenderMeta && (
-                            <span className="text-[10.5px] text-[#52525B] truncate">{cleanedSenderMeta}</span>
-                          )}
-                        </div>
-                        <div className="flex items-end gap-1.5 max-w-[78%] min-w-0">
-                          <div className="min-w-0 max-w-full px-4 py-2.5 rounded-[22px] rounded-tl-[6px] bg-[#FFFFFF] text-[#111111] text-[13.5px] leading-[1.55] shadow-[0_2px_10px_rgba(17,17,17,0.06)] break-words whitespace-pre-wrap">
-                            {msg.text}
+                            {senderMember?.role === 'manager' && (
+                              <span className="crayon-amber-badge px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0">
+                                マネージャー
+                              </span>
+                            )}
+                            {senderMember?.role === 'sub_manager' && (
+                              <span className="crayon-blue-badge px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0">
+                                副マネージャー
+                              </span>
+                            )}
+                            {cleanedSenderMeta && (
+                              <span className="text-[10.5px] text-[#52525B] truncate">{cleanedSenderMeta}</span>
+                            )}
                           </div>
-                          <span className="font-num text-[10px] text-[#52525B] shrink-0 pb-0.5">{msg.time}</span>
+                          {msg.replyPreview && (
+                            <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-[#F4F4F5] border-[#111111] text-[#71717A] text-[10.5px] truncate max-w-[78%]">
+                              {msg.replyPreview}
+                            </div>
+                          )}
+                          <div className="flex items-end gap-1.5 max-w-[78%] min-w-0">
+                            {renderBubbleBody(false)}
+                            <span className="font-num tabular-nums text-[10px] text-[#52525B] shrink-0 pb-0.5">{bubbleTimeLabel}</span>
+                          </div>
+                          {renderReactionChips(false)}
                         </div>
                       </div>
                     </div>
@@ -2822,8 +4032,43 @@ export function CampusGroupsAndOpenChat({
                   </>
                 );
               })()}
+              {qaTypingGroupPeers[activeRoom.id] && (
+                <div className="flex items-start gap-2 anim-fade">
+                  <div className="px-3.5 py-2 rounded-[18px] rounded-tl-[6px] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(17,17,17,0.06)] text-[11px] text-[#71717A] inline-flex items-center gap-1.5">
+                    <span className="font-semibold text-[#111111]">{qaTypingGroupPeers[activeRoom.id]}</span>
+                    <span>が入力中</span>
+                    <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                      <span className="w-1 h-1 rounded-full bg-[#71717A] animate-bounce [animation-delay:-0.25s]" />
+                      <span className="w-1 h-1 rounded-full bg-[#71717A] animate-bounce [animation-delay:-0.12s]" />
+                      <span className="w-1 h-1 rounded-full bg-[#71717A] animate-bounce" />
+                    </span>
+                  </div>
+                </div>
+              )}
               <div ref={chatEndRef} />
+              </div>
             </div>
+
+            {openChatReplyTarget && (
+              <div className="mx-3 mb-1 px-3.5 py-2 rounded-[18px] bg-[#FFFFFF]/95 shadow-[var(--kn-shadow-xs)] flex items-center justify-between gap-2 shrink-0 anim-fade">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-[#111111]">
+                    {openChatReplyTarget.senderName} に返信
+                  </div>
+                  <div className="text-[11px] text-[#71717A] truncate">
+                    {getOpenChatReplyPreview(openChatReplyTarget) || openChatReplyTarget.text}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="返信を取り消す"
+                  onClick={() => setOpenChatReplyTarget(null)}
+                  className="text-xs text-[#71717A] px-1.5"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
             {/* Bottom Composer — Seamless Floating Pill over Continuous Background */}
             <div className="px-3 pt-1.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] space-y-2 shrink-0">
@@ -2840,42 +4085,168 @@ export function CampusGroupsAndOpenChat({
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => handleDirectJoin(activeRoom)}
-                  className="w-full py-3 rounded-full bg-[#111111] text-white text-xs font-bold shadow-[0_4px_14px_rgba(17,17,17,0.14)]"
+                  onClick={() =>
+                    setPendingConfirm({
+                      title: 'グループに参加しますか？',
+                      message: `「${activeRoom.title}」に参加するとメンバーとのトーク・位置・メディア共有ができます。`,
+                      confirmLabel: '参加する',
+                      onConfirm: () => {
+                        setPendingConfirm(null);
+                        handleDirectJoin(activeRoom);
+                      },
+                    })
+                  }
+                  className="w-full py-3 rounded-full bg-[#111111] text-white text-xs font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
                 >
                   グループに参加してチャットを開く
                 </button>
               ) : (
-                <div className="flex items-center gap-2 px-2 py-1.5 rounded-full bg-[#FFFFFF] shadow-[0_2px_12px_rgba(17,17,17,0.08)]">
-                  <UserAvatar
-                    doodleIdx={myDoodleIdx}
-                    customPhotoUrl={myAvatarUrl}
-                    sizeClass="w-8 h-8 shrink-0"
-                  />
-                  <input
-                    type="text"
-                    value={chatDraft}
-                    onChange={(e) => setChatDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        handleSendOpenChat();
-                      }
-                    }}
-                    placeholder="メッセージを入力..."
-                    className="flex-1 bg-transparent px-2 py-1.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSendOpenChat}
-                    disabled={saving || !chatDraft.trim()}
-                    className="px-4 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-xs font-bold shrink-0 disabled:opacity-35 smooth-tap"
-                  >
-                    送信
-                  </button>
-                </div>
+                <OpenChatComposer
+                  key={activeRoom.id}
+                  myDoodleIdx={myDoodleIdx}
+                  myAvatarUrl={myAvatarUrl}
+                  saving={saving}
+                  recording={openChatRecording}
+                  recordSec={openChatRecordSec}
+                  tgAttachTab={tgAttachTab}
+                  focusRef={openChatComposerFocusRef}
+                  onOpenAttachTab={(tab) => {
+                    setTgAttachTab((cur) => (cur === tab ? null : tab));
+                  }}
+                  onStartVoiceRecording={() => void startOpenChatVoiceRecording()}
+                  onStopVoiceRecording={(sendVoice) => void stopOpenChatVoiceRecording(sendVoice)}
+                  onSend={handleSendOpenChat}
+                />
               )}
             </div>
+
+            {activeRoom.joined && !isGroupAutoArchived(activeRoom) && (
+              <TelegramAttachSheetModal
+                openTab={tgAttachTab}
+                threadId={`group_${activeRoom.id}`}
+                userId={remoteUserId}
+                recentImages={activeRoom.messages
+                  .filter((m) => m.mediaType === 'image' && Boolean(m.mediaUrl))
+                  .map((m) => ({
+                    id: m.id,
+                    url: m.mediaUrl!,
+                    fileName: m.fileName,
+                  }))}
+                recentFiles={activeRoom.messages
+                  .filter(
+                    (m) =>
+                      Boolean(m.mediaUrl) &&
+                      (m.mediaType === 'file' || m.mediaType === 'audio' || m.mediaType === 'video')
+                  )
+                  .map((m) => ({
+                    id: m.id,
+                    name: m.fileName || '添付ファイル',
+                    size: m.fileSize ?? 0,
+                    mimeType: m.mimeType || 'application/octet-stream',
+                    mediaType: m.mediaType || 'file',
+                    mediaUrl: m.mediaUrl,
+                  }))}
+                onChangeTab={setTgAttachTab}
+                onSendAttachment={handleSendOpenChatAttachment}
+                onStartVoiceRecording={() => void startOpenChatVoiceRecording()}
+                onToast={onToast}
+              />
+            )}
+
+            {openChatViewerMedia?.url && (
+              <div
+                onClick={() => setOpenChatViewerMedia(null)}
+                className="fixed inset-0 z-[90] bg-[#09090B]/95 flex flex-col items-center justify-center p-4 anim-fade"
+              >
+                <div className="w-full max-w-full flex items-center justify-between pb-3">
+                  <span className="text-[12px] font-semibold text-[#FFFFFF]/80 truncate">
+                    {openChatViewerMedia.fileName || '画像'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isAndroidNativeApp()) {
+                          void saveMediaUrlFile({
+                            url: openChatViewerMedia.url!,
+                            filename: openChatViewerMedia.fileName || 'image.jpg',
+                            mimeType: openChatViewerMedia.mimeType || 'image/jpeg',
+                            showNativeToast: true,
+                          });
+                        } else {
+                          const a = document.createElement('a');
+                          a.href = openChatViewerMedia.url!;
+                          a.download = openChatViewerMedia.fileName || 'image.jpg';
+                          a.click();
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-[11px] font-bold"
+                    >
+                      保存
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpenChatViewerMedia(null)}
+                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-xs font-bold flex items-center justify-center"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative w-full max-w-full flex-1 max-h-[75dvh] rounded-2xl overflow-hidden"
+                >
+                  <Image
+                    src={openChatViewerMedia.url}
+                    alt={openChatViewerMedia.fileName || '画像'}
+                    fill
+                    unoptimized
+                    className="object-contain"
+                  />
+                </div>
+              </div>
+            )}
+
+            {openChatMeetupPin && (
+              <div
+                onClick={() => setOpenChatMeetupPin(null)}
+                className="fixed inset-0 z-[85] bg-[#111111]/40 flex items-center justify-center p-5 anim-fade"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-[330px] rounded-[24px] bg-[#FFFFFF] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3 anim-pop"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#111111]">
+                      <AppIcon name="pin" className="w-4 h-4" />
+                      <span>待ち合わせ場所</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpenChatMeetupPin(null)}
+                      className="w-7 h-7 rounded-full bg-[#F4F4F5] text-xs text-[#52525B] flex items-center justify-center"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="text-[14px] font-bold text-[#111111]">{openChatMeetupPin.label}</div>
+                  <div className="font-num text-[11px] text-[#71717A]">
+                    {openChatMeetupPin.lat.toFixed(5)}, {openChatMeetupPin.lng.toFixed(5)}
+                  </div>
+                  <a
+                    href={`https://maps.google.com/?q=${openChatMeetupPin.lat},${openChatMeetupPin.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <AppIcon name="map" className="w-4 h-4" />
+                    <span>Googleマップで開く</span>
+                  </a>
+                </div>
+              </div>
+            )}
 
             {/* Chat Room Slide-Over Drawer (☰ / Swipe): Always mounted inside activeRoom for 120fps GPU slide */}
             <div
@@ -2973,34 +4344,35 @@ export function CampusGroupsAndOpenChat({
                   transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
                   willChange: 'transform',
                 }}
-                className="relative z-10 w-[84%] max-w-[320px] h-full bg-[#FFFFFF] flex flex-col shadow-2xl"
+                className="relative z-10 w-[84%] max-w-[320px] h-full bg-[var(--kn-surface)] flex flex-col shadow-[var(--kn-shadow-sheet)]"
               >
-                <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
-                  <span className="text-[16px] font-bold text-[#111111] tracking-tight">グループメニュー</span>
+                <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0 border-b border-[var(--kn-border-subtle)]">
+                  <span className="text-[16px] font-bold text-[var(--kn-text-primary)] tracking-tight">グループメニュー</span>
                   <button
                     type="button"
+                    aria-label="閉じる"
                     onClick={() => {
                       setChatDrawerOpen(false);
                       setGroupInviteOpen(false);
                     }}
-                    className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center"
+                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-2 space-y-5">
-                  <div className="divide-y divide-[#F1F1F3]">
+                  <div className="divide-y divide-[var(--kn-border-subtle)]">
                     <button
                       type="button"
                       onClick={() => {
                         setChatDrawerOpen(false);
                         setDetailRoomId(activeRoom.id);
                       }}
-                      className="w-full py-3.5 text-[14px] font-semibold text-[#111111] flex items-center justify-between smooth-tap"
+                      className="w-full py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
                     >
                       <span>グループ詳細</span>
-                      <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA]" />
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                     </button>
 
                     {activeRoom.joined && !isGroupAutoArchived(activeRoom) && (
@@ -3011,10 +4383,10 @@ export function CampusGroupsAndOpenChat({
                           setGroupInviteSelectedIds([]);
                           setGroupInviteOpen((v) => !v);
                         }}
-                        className="w-full py-3.5 text-[14px] font-semibold text-[#111111] flex items-center justify-between smooth-tap"
+                        className="w-full py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
                       >
                         <span>友だちを招待</span>
-                        <AppIcon name={groupInviteOpen ? 'chevronDown' : 'chevronRight'} className="w-4 h-4 text-[#A1A1AA]" />
+                        <AppIcon name={groupInviteOpen ? 'chevronDown' : 'chevronRight'} className="w-4 h-4 text-[var(--kn-text-muted)]" />
                       </button>
                     )}
 
@@ -3028,19 +4400,22 @@ export function CampusGroupsAndOpenChat({
                       );
                       const selectedInv = komaProfiles.filter((p) => groupInviteSelectedIds.includes(p.id));
                       return (
-                        <div className="p-3.5 my-2 rounded-[18px] bg-[#FAF9F6] space-y-2.5 anim-fade">
+                        <div className="p-3.5 my-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-2.5 anim-fade">
                           <div className="relative flex items-center">
-                            <AppIcon name="search" className="w-3.5 h-3.5 text-[#8E8E93] absolute left-3 pointer-events-none" />
+                            <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3 pointer-events-none" />
                             <input
                               type="text"
                               value={groupInviteQuery}
                               onChange={(e) => setGroupInviteQuery(e.target.value)}
                               placeholder="友だちを検索"
-                              className="w-full rounded-[12px] bg-[#FFFFFF] pl-8 pr-3 py-2 text-[12.5px] text-[#111111] outline-none focus:ring-1.5 focus:ring-[#111111]"
+                              className="w-full rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] pl-8 pr-3 py-2 text-[12.5px] text-[var(--kn-text-primary)] outline-none focus:border-[var(--kn-border-focus)]"
                             />
                           </div>
                           {selectedInv.length > 0 && (
-                            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                            <div
+                              {...inviteChipDrag.handlers}
+                              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing pb-0.5"
+                            >
                               {selectedInv.map((s) => (
                                 <button
                                   key={s.id}
@@ -3048,7 +4423,7 @@ export function CampusGroupsAndOpenChat({
                                   onClick={() =>
                                     setGroupInviteSelectedIds((prev) => prev.filter((id) => id !== s.id))
                                   }
-                                  className="inline-flex items-center gap-1 pl-1 pr-2.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-semibold shrink-0"
+                                  className="inline-flex items-center gap-1 pl-1 pr-2.5 py-0.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold shrink-0"
                                 >
                                   <UserAvatar doodleIdx={s.doodleIdx} sizeClass="w-4 h-4" />
                                   <span className="truncate max-w-[68px]">{s.name}</span>
@@ -3057,9 +4432,9 @@ export function CampusGroupsAndOpenChat({
                               ))}
                             </div>
                           )}
-                          <div className="max-h-[45dvh] overflow-y-auto divide-y divide-[#F1F1F3] rounded-[14px] bg-[#FFFFFF]">
+                          <div className="max-h-[45dvh] overflow-y-auto divide-y divide-[var(--kn-border-subtle)] rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)]">
                             {invCandidates.length === 0 ? (
-                              <div className="py-5 text-center text-[12px] text-[#71717A]">
+                              <div className="py-5 text-center text-[12px] text-[var(--kn-text-secondary)]">
                                 招待できるメンバーが見つかりません
                               </div>
                             ) : (
@@ -3076,20 +4451,20 @@ export function CampusGroupsAndOpenChat({
                                           : [...prev, cand.id]
                                       )
                                     }
-                                    className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF9F6]"
+                                    className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--kn-surface-subtle)]"
                                   >
                                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                       <UserAvatar doodleIdx={cand.doodleIdx} sizeClass="w-8 h-8" />
                                       <div className="min-w-0">
-                                        <div className="text-[12.5px] font-bold text-[#111111] truncate">{cand.name}</div>
-                                        <div className="text-[10.5px] text-[#71717A] truncate">{cand.sub}</div>
+                                        <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">{cand.name}</div>
+                                        <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">{cand.sub}</div>
                                       </div>
                                     </div>
                                     <span
                                       className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition ${
                                         checked
-                                          ? 'bg-[#111111] text-[#FFFFFF]'
-                                          : 'bg-[#F4F4F5] text-transparent'
+                                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                          : 'bg-[var(--kn-surface-subtle)] text-transparent'
                                       }`}
                                     >
                                       ✓
@@ -3137,7 +4512,7 @@ export function CampusGroupsAndOpenChat({
                               setGroupInviteOpen(false);
                               onToast?.(`${selectedInv.length}名をグループに招待しました`);
                             }}
-                            className="w-full py-2.5 rounded-[14px] bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold disabled:bg-[#F4F4F5] disabled:text-[#A1A1AA] smooth-tap"
+                            className="w-full py-2.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold disabled:bg-[var(--kn-surface-hover)] disabled:text-[var(--kn-text-muted)] smooth-tap"
                           >
                             {selectedInv.length > 0
                               ? `${selectedInv.length}名を招待する`
@@ -3155,13 +4530,13 @@ export function CampusGroupsAndOpenChat({
                           setChatDrawerOpen(false);
                           onShareToFeed(activeRoom);
                         }}
-                        className="w-full py-3.5 text-[14px] font-semibold text-[#111111] flex items-center justify-between smooth-tap"
+                        className="w-full py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
                       >
                         <span className="inline-flex items-center gap-2">
-                          <AppIcon name="share" className="w-4 h-4 text-[#111111]" />
+                          <AppIcon name="share" className="w-4 h-4 text-[var(--kn-text-primary)]" />
                           <span>フィードに共有</span>
                         </span>
-                        <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA]" />
+                        <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                       </button>
                     )}
 
@@ -3172,18 +4547,18 @@ export function CampusGroupsAndOpenChat({
                           setChatDrawerOpen(false);
                           setManagerRoomId(activeRoom.id);
                         }}
-                        className="w-full py-3.5 text-[14px] font-semibold text-[#111111] flex items-center justify-between smooth-tap"
+                        className="w-full py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
                       >
                         <span className="inline-flex items-center gap-2">
                           <span>マネージャー管理</span>
                         </span>
                         <span className="inline-flex items-center gap-2">
                           {(activeRoom.pendingRequests?.length ?? 0) > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#EF4444] text-[#FFFFFF] font-num text-[10.5px] font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-status-danger)] text-white font-num text-[11px] font-bold">
                               申請 {activeRoom.pendingRequests?.length}
                             </span>
                           )}
-                          <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA]" />
+                          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                         </span>
                       </button>
                     )}
@@ -3191,7 +4566,7 @@ export function CampusGroupsAndOpenChat({
 
                   {/* Quick Shortcuts Grid — Always Even 2-Col Pairs */}
                   <div className="space-y-2">
-                    <div className="text-[12px] font-semibold text-[#71717A]">ショートカット</div>
+                    <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">ショートカット</div>
                     <input
                       ref={roomWallpaperInputRef}
                       type="file"
@@ -3220,10 +4595,10 @@ export function CampusGroupsAndOpenChat({
                             type="button"
                             disabled={Boolean(activeRoom.ratedByMe)}
                             onClick={() => setShowMannerPicker((v) => !v)}
-                            className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] hover:bg-[#F4F4F5] text-[12px] font-semibold text-[#111111] disabled:opacity-45 text-left flex items-center justify-between transition smooth-tap"
+                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-45 text-left flex items-center justify-between transition smooth-tap"
                           >
                             <span className="truncate">{activeRoom.ratedByMe ? 'マナー評価済' : 'マナー評価'}</span>
-                            <AppIcon name="star" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                            <AppIcon name="star" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                           </button>
                         );
                       }
@@ -3232,10 +4607,10 @@ export function CampusGroupsAndOpenChat({
                           key="wallpaper"
                           type="button"
                           onClick={() => roomWallpaperInputRef.current?.click()}
-                          className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] hover:bg-[#F4F4F5] text-[12px] font-semibold text-[#111111] text-left flex items-center justify-between transition smooth-tap"
+                          className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] text-left flex items-center justify-between transition smooth-tap"
                         >
                           <span className="truncate">{activeRoomWallpaper ? '背景画像を変更' : '背景を設定'}</span>
-                          <AppIcon name="image" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                          <AppIcon name="image" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                         </button>
                       );
                       if (activeRoomWallpaper) {
@@ -3248,10 +4623,10 @@ export function CampusGroupsAndOpenChat({
                               setActiveRoomWallpaper(null);
                               onToast?.('パステルブルーのクレヨン背景に戻しました');
                             }}
-                            className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] hover:bg-[#F4F4F5] text-[12px] font-semibold text-[#52525B] text-left flex items-center justify-between transition smooth-tap"
+                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] text-left flex items-center justify-between transition smooth-tap"
                           >
                             <span className="truncate">背景を標準に戻す</span>
-                            <AppIcon name="palette" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                            <AppIcon name="palette" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                           </button>
                         );
                       }
@@ -3259,10 +4634,10 @@ export function CampusGroupsAndOpenChat({
                         tileButtons.push(
                           <label
                             key="cover"
-                            className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] hover:bg-[#F4F4F5] text-[12px] font-semibold text-[#111111] cursor-pointer flex items-center justify-between transition smooth-tap"
+                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] cursor-pointer flex items-center justify-between transition smooth-tap"
                           >
                             <span className="truncate">{roomCoverUploading ? '変更中...' : '代表画像を変更'}</span>
-                            <AppIcon name="camera" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                            <AppIcon name="camera" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                             <input
                               type="file"
                               accept="image/*"
@@ -3283,10 +4658,10 @@ export function CampusGroupsAndOpenChat({
                             key="share-link"
                             type="button"
                             onClick={() => requestShareGroupCard(activeRoom)}
-                            className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] hover:bg-[#F4F4F5] text-[12px] font-semibold text-[#111111] text-left flex items-center justify-between transition smooth-tap"
+                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] text-left flex items-center justify-between transition smooth-tap"
                           >
                             <span className="truncate">招待リンク共有</span>
-                            <AppIcon name="link" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                            <AppIcon name="link" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                           </button>
                         );
                       }
@@ -3295,10 +4670,10 @@ export function CampusGroupsAndOpenChat({
                           key="copy-url"
                           type="button"
                           onClick={() => void copyGroupInviteLink(activeRoom)}
-                          className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] hover:bg-[#F4F4F5] text-[12px] font-semibold text-[#111111] text-left flex items-center justify-between transition smooth-tap"
+                          className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] text-left flex items-center justify-between transition smooth-tap"
                         >
                           <span className="truncate">URLコピー</span>
-                          <AppIcon name="clipboard" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                          <AppIcon name="clipboard" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                         </button>
                       );
                       if (tileButtons.length % 2 === 1) {
@@ -3310,10 +4685,10 @@ export function CampusGroupsAndOpenChat({
                               setChatDrawerOpen(false);
                               setChatSearchOpen(true);
                             }}
-                            className="px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] hover:bg-[#F4F4F5] text-[12px] font-semibold text-[#111111] text-left flex items-center justify-between transition smooth-tap"
+                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] text-left flex items-center justify-between transition smooth-tap"
                           >
                             <span className="truncate">トーク内検索</span>
-                            <AppIcon name="search" className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                            <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                           </button>
                         );
                       }
@@ -3329,8 +4704,8 @@ export function CampusGroupsAndOpenChat({
                             onClick={() => handleRateManner(activeRoom.id, opt.id)}
                             className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold transition ${
                               opt.positive
-                                ? 'bg-[#111111]/[0.08] text-[#111111]'
-                                : 'bg-[#F4F4F5] text-[#52525B]'
+                                ? 'bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
+                                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                             }`}
                           >
                             {opt.label}
@@ -3343,22 +4718,22 @@ export function CampusGroupsAndOpenChat({
                   {/* Schedules Snapshot */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-semibold text-[#71717A]">今後の予定</span>
-                      <span className="font-num text-[11.5px] font-semibold text-[#71717A]">
+                      <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">今後の予定</span>
+                      <span className="font-num text-[11.5px] font-semibold text-[var(--kn-text-secondary)]">
                         {(activeRoom.schedules ?? []).filter((s) => s.status === 'open').length}件
                       </span>
                     </div>
                     {(activeRoom.schedules ?? []).filter((s) => s.status === 'open').length === 0 ? (
-                      <p className="text-[12px] text-[#71717A]">募集中の予定はありません</p>
+                      <p className="text-[12px] text-[var(--kn-text-secondary)]">募集中の予定はありません</p>
                     ) : (
                       <div className="space-y-2">
                         {(activeRoom.schedules ?? [])
                           .filter((s) => s.status === 'open')
                           .slice(0, 3)
                           .map((s) => (
-                            <div key={s.id} className="p-3 rounded-[16px] bg-[#FAF9F6] text-[12px]">
-                              <div className="font-bold text-[#111111] truncate">{s.title}</div>
-                              <div className="text-[#71717A] mt-0.5 text-[11.5px]">
+                            <div key={s.id} className="p-3 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px]">
+                              <div className="font-bold text-[var(--kn-text-primary)] truncate">{s.title}</div>
+                              <div className="text-[var(--kn-text-secondary)] mt-0.5 text-[11.5px]">
                                 {s.dateMonth}{s.dateDay}日({s.dateWeekday}) {s.timeLabel} · {s.participants.length}/{s.maxParticipants}名
                               </div>
                             </div>
@@ -3444,21 +4819,21 @@ export function CampusGroupsAndOpenChat({
               <div ref={chatToolSheet.overlayRef} className={getExpandableSheetOverlayClass(chatToolSheet.isFullscreen, 'z-30')}>
                 <div
                   onClick={() => setChatToolModal(null)}
-                  className="absolute inset-0 bg-[#111111]/40 anim-fade"
+                  className="absolute inset-0 bg-black/40 anim-fade"
                 />
                 <div
                   ref={chatToolSheet.sheetRef}
                   {...chatToolSheet.bodyHandlers}
-                  className={`${getExpandableSheetFrameClass(chatToolSheet.isFullscreen, chatToolSheet.hasSheetInteracted, 'max-h-[86dvh]')} shadow-2xl`}
+                  className={`${getExpandableSheetFrameClass(chatToolSheet.isFullscreen, chatToolSheet.hasSheetInteracted, 'max-h-[86dvh]')} shadow-[var(--kn-shadow-sheet)]`}
                 >
                   <div
                     ref={chatToolSheet.headerDragZoneRef}
                     {...chatToolSheet.headerHandlers}
-                    className="px-5 pt-2.5 pb-3 shrink-0 cursor-grab active:cursor-grabbing select-none"
+                    className="px-5 pt-2.5 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
                   >
                     <SheetGrabberBar grabberProps={chatToolSheet.grabberProps} isFullscreen={chatToolSheet.isFullscreen} />
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-[17px] font-bold text-[#111111] tracking-tight">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-[16px] font-bold text-[var(--kn-text-primary)] tracking-tight">
                         {chatToolModal === 'lightning'
                           ? '突発集合を立てる'
                           : chatToolModal === 'schedule'
@@ -3471,8 +4846,9 @@ export function CampusGroupsAndOpenChat({
                       </h4>
                       <button
                         type="button"
+                        aria-label="閉じる"
                         onClick={() => setChatToolModal(null)}
-                        className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center"
+                        className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
                       >
                         <AppIcon name="close" className="w-4 h-4" />
                       </button>
@@ -3480,8 +4856,8 @@ export function CampusGroupsAndOpenChat({
                   </div>
                   <div
                     ref={chatToolSheet.scrollRef}
-                    className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-5 flex flex-col gap-4 ${
-                      chatToolSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : ''
+                    className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-4 flex flex-col gap-4 ${
+                      chatToolSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'safe-sheet-pb'
                     }`}
                   >
 
@@ -3528,7 +4904,7 @@ export function CampusGroupsAndOpenChat({
                           );
                           setChatToolModal(null);
                         }}
-                        className="mt-auto shrink-0 w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14.5px] font-bold disabled:bg-[#F4F4F5] disabled:text-[#A1A1AA] smooth-tap"
+                        className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14.5px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[var(--kn-text-muted)] smooth-tap"
                       >
                         トークに投稿して募集する
                       </button>
@@ -3543,7 +4919,7 @@ export function CampusGroupsAndOpenChat({
                         value={toolPollQ}
                         onChange={(e) => setToolPollQ(e.target.value)}
                         placeholder="投票の質問（例: 来週の勉強会、何曜がいいですか？）"
-                        className={`w-full rounded-[16px] bg-[#FAF9F6] px-4 font-semibold placeholder:text-[#A1A1AA] outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] transition ${
+                        className={`w-full rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-4 font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] transition ${
                           chatToolSheet.isFullscreen ? 'py-3.5 text-[15px]' : 'py-2.5 text-[13px]'
                         }`}
                       />
@@ -3567,7 +4943,7 @@ export function CampusGroupsAndOpenChat({
                                     ? '選択肢 3（例: オンライン）'
                                     : `選択肢 ${idx + 1}`
                             }
-                            className={`w-full rounded-[14px] bg-[#FAF9F6] px-3.5 placeholder:text-[#A1A1AA] outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] transition ${
+                            className={`w-full rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-3.5 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] transition ${
                               chatToolSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[12.5px]'
                             }`}
                           />
@@ -3576,7 +4952,7 @@ export function CampusGroupsAndOpenChat({
                           <button
                             type="button"
                             onClick={() => setToolPollOpts((prev) => [...prev, ''])}
-                            className="text-[12px] font-bold text-[#111111] hover:underline px-1"
+                            className="text-[12px] font-bold text-[var(--kn-text-primary)] hover:underline px-1"
                           >
                             ＋ 選択肢を追加
                           </button>
@@ -3589,7 +4965,7 @@ export function CampusGroupsAndOpenChat({
                           handleCreatePoll(activeRoom, toolPollQ, toolPollOpts);
                           setChatToolModal(null);
                         }}
-                        className="mt-auto shrink-0 w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold disabled:opacity-40 smooth-tap"
+                        className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 smooth-tap"
                       >
                         投票をトークに送信
                       </button>
@@ -3605,7 +4981,7 @@ export function CampusGroupsAndOpenChat({
                           value={toolNoticeDraft}
                           onChange={(e) => setToolNoticeDraft(e.target.value)}
                           placeholder="トーク上部に固定するマネージャーお知らせを入力..."
-                          className={`w-full rounded-[18px] bg-[#FAF9F6] p-4 outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] resize-none transition ${
+                          className={`w-full rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] p-4 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] resize-none transition ${
                             chatToolSheet.isFullscreen ? 'flex-1 min-h-[200px] text-[15px] leading-relaxed' : 'text-[13px]'
                           }`}
                         />
@@ -3626,20 +5002,20 @@ export function CampusGroupsAndOpenChat({
                             });
                             setChatToolModal(null);
                           }}
-                          className="mt-auto shrink-0 w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold smooth-tap"
+                          className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
                         >
                           お知らせを固定保存する
                         </button>
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <div className="p-3.5 rounded-xl bg-[#F4F4F5] text-[12.5px] text-[#111111] leading-relaxed whitespace-pre-wrap break-words">
+                        <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12.5px] text-[var(--kn-text-primary)] leading-relaxed whitespace-pre-wrap break-words">
                           {activeRoom.pinnedAnnouncement?.trim() || '現在、固定されたお知らせはありません。'}
                         </div>
                         <button
                           type="button"
                           onClick={() => setChatToolModal(null)}
-                          className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                          className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold smooth-tap"
                         >
                           閉じる
                         </button>

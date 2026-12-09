@@ -11,7 +11,8 @@ export type CampusFeedCategory =
   | 'カフェ・学食'
   | '勉強・ゼミ'
   | '就活・資格'
-  | 'サークル・趣味';
+  | 'サークル・趣味'
+  | '交流';
 
 export type IcebreakerPurposeTag =
   | '学食・ランチ'
@@ -29,6 +30,7 @@ export const CAMPUS_FEED_CATEGORIES: CampusFeedCategory[] = [
   '勉強・ゼミ',
   '就活・資格',
   'サークル・趣味',
+  '交流',
 ];
 
 export const ICEBREAKER_PURPOSE_TAGS: IcebreakerPurposeTag[] = [
@@ -48,6 +50,7 @@ export interface CampusFeedComment {
   authorMeta: string;
   text: string;
   time: string;
+  createdAtIso?: string;
   parentCommentId?: string;
   replyToAuthorName?: string;
 }
@@ -75,6 +78,7 @@ export interface CampusFeedPost {
   linkedGroupTitle?: string;
   tags: string[];
   createdAt: string;
+  createdAtIso?: string;
   bookmarked?: boolean;
   hiddenByMe?: boolean;
   reportCount?: number;
@@ -87,9 +91,20 @@ export interface CampusIcebreakerRequest {
   targetAuthorName: string;
   purpose: IcebreakerPurposeTag;
   message: string;
-  status: 'pending' | 'accepted';
+  status: 'pending' | 'accepted' | 'declined';
+  declinedAt?: string;
   createdDateKey: string;
   createdAt: string;
+}
+
+const ICEBREAKER_VALID_MS = 3 * 24 * 60 * 60 * 1000;
+const ICEBREAKER_REJECT_BLOCK_MS = 30 * 24 * 60 * 60 * 1000;
+
+function formatCooldownRemainingJa(remainingMs: number): string {
+  const days = Math.floor(Math.max(0, remainingMs) / 86_400_000);
+  if (days >= 1) return `あと${days}日`;
+  const hours = Math.max(1, Math.ceil(Math.max(0, remainingMs) / 3_600_000));
+  return `あと${hours}時間`;
 }
 
 const FEED_SAFETY_RULES: Array<{ re: RegExp; message: string }> = [
@@ -172,14 +187,50 @@ export function validateIcebreakerRequest(input: {
     return { ok: false, code: 'SAFETY_POLICY_VIOLATION', error: safety.error };
   }
 
-  const hasPending = input.existingRequests.some(
-    (r) => r.targetAuthorId === input.targetAuthorId && r.status === 'pending'
-  );
+  const nowMs = Date.now();
+  const declinedForTarget = input.existingRequests.find((r) => {
+    if (r.targetAuthorId !== input.targetAuthorId || r.status !== 'declined') return false;
+    const ts = Date.parse(r.declinedAt || r.createdAt || '');
+    return !Number.isFinite(ts) || nowMs - ts < ICEBREAKER_REJECT_BLOCK_MS;
+  });
+  if (declinedForTarget) {
+    const ts = Date.parse(declinedForTarget.declinedAt || declinedForTarget.createdAt || '');
+    const remaining = Number.isFinite(ts) ? ts + ICEBREAKER_REJECT_BLOCK_MS - nowMs : ICEBREAKER_REJECT_BLOCK_MS;
+    return {
+      ok: false,
+      code: 'REJECT_COOLDOWN_30D',
+      error: `相手に辞退されたため1ヶ月間は再申請できません（${formatCooldownRemainingJa(remaining)}）。`,
+    };
+  }
+
+  const hasPending = input.existingRequests.some((r) => {
+    if (r.targetAuthorId !== input.targetAuthorId) return false;
+    if (r.status === 'pending') {
+      const ts = Date.parse(r.createdAt || '');
+      return !Number.isFinite(ts) || nowMs - ts < ICEBREAKER_VALID_MS;
+    }
+    return false;
+  });
   if (hasPending) {
     return {
       ok: false,
       code: 'DUPLICATE_PENDING_REQUEST',
-      error: 'この相手には承認待ちのトークリクエストが送信済みです（返信・承認後に続けて話せます）。',
+      error: 'この相手には有効期限3日間のトークリクエストを送信済みです（承認されるか3日経過後に再送可能）。',
+    };
+  }
+
+  const recentlySent = input.existingRequests.find((r) => {
+    if (r.targetAuthorId !== input.targetAuthorId || r.status === 'accepted') return false;
+    const ts = Date.parse(r.createdAt || '');
+    return Number.isFinite(ts) && nowMs - ts < ICEBREAKER_VALID_MS;
+  });
+  if (recentlySent) {
+    const ts = Date.parse(recentlySent.createdAt || '');
+    const remaining = ts + ICEBREAKER_VALID_MS - nowMs;
+    return {
+      ok: false,
+      code: 'SENT_COOLDOWN_3D',
+      error: `同じ相手へのリクエストは3日間に1回までです（${formatCooldownRemainingJa(remaining)}）。`,
     };
   }
 
@@ -205,7 +256,7 @@ export function buildDefaultCampusFeedPosts(universityName: string): CampusFeedP
       authorName: 'れん',
       authorFaculty: '情報理工学部',
       authorYear: '2回生',
-      authorDoodleIdx: 11,
+      authorDoodleIdx: 34,
       authorBio: 'フィルムカメラと珈琲と深夜コーディングが好きです。放課後に散歩スナップ撮ってます。',
       authorLifeStyle: '学食・カフェでのんびり派',
       authorTemp: 37.6,

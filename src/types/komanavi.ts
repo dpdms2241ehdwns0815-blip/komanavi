@@ -38,7 +38,6 @@ export interface UniversityMaster {
   id: string;
   name: string;
   nameEn?: string;
-  nameKo?: string;
   shortName: string;
   domain: string;
   mono: string;
@@ -83,6 +82,7 @@ export interface AppNotificationItem {
   title: string;
   body: string;
   time: string;
+  createdAtIso?: string | null;
   read: boolean;
   targetTab?: number;
   targetPostId?: string;
@@ -103,11 +103,31 @@ export interface DoodleAsset {
   name: string;
 }
 
+export interface BoardMemberRequest {
+  userId: string;
+  name: string;
+  faculty?: string;
+  requestedAt: string;
+}
+
 export interface BoardDirectoryItem {
   id: string;
   name: string;
   minor: boolean;
   fav: boolean;
+  slug?: string;
+  description?: string;
+  category?: string;
+  visibility?: 'public' | 'private';
+  memberOnly?: boolean;
+  privateMemberView?: boolean;
+  managerId?: string;
+  managerName?: string;
+  subManagerIds?: string[];
+  memberIds?: string[];
+  pendingMemberRequests?: BoardMemberRequest[];
+  createdAt?: string;
+  nameEditedOnce?: boolean;
 }
 
 export interface NoticeItem {
@@ -132,6 +152,7 @@ export interface PostComment {
   authorRankBadge?: string;
   text: string;
   time: string;
+  createdAtIso?: string;
   isOp?: boolean;
   isMine?: boolean;
   anonNum?: number;
@@ -139,6 +160,17 @@ export interface PostComment {
   upvotes?: number;
   downvotes?: number;
   myVote?: 'up' | 'down' | null;
+}
+
+export interface BoardPostImage {
+  assetId?: string;
+  url: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
+  mode?: 'standard' | 'hd';
+  objectKey?: string;
+  thumbKey?: string;
 }
 
 export interface PostItem {
@@ -151,9 +183,12 @@ export interface PostItem {
   isMine?: boolean;
   myAnonIndex?: number;
   time: string;
+  createdAtIso?: string;
   createdMinutesAgo?: number;
   title: string;
   body: string;
+  images?: BoardPostImage[];
+  embedUrl?: string | null;
   likes: number;
   liked: boolean;
   views?: number;
@@ -163,7 +198,11 @@ export interface PostItem {
   hidden: boolean;
   fleaStatus?: '募集中' | '取引中' | '手渡し完了';
   fleaSpot?: string;
+  fleaSpotCoords?: { lat: number; lng: number } | null;
   comments: PostComment[];
+  commentCount?: number;
+  guestPreviewOnly?: boolean;
+  guestHasImage?: boolean;
 }
 
 export interface TimetableCourse {
@@ -205,6 +244,7 @@ export interface FriendNote {
   doodleIdx: number;
   text: string;
   remaining: number;
+  expiresAt?: string;
   unread: boolean;
   friendsOnly?: boolean;
 }
@@ -258,6 +298,7 @@ export interface DmThread {
   doodleIdx: number;
   unread: boolean;
   time: string;
+  lastMessageAt?: number | string;
   officialTier?: OfficialVerificationTier;
   officialRole?: string;
   circleBadge?: CircleBadgeConfig | null;

@@ -5,6 +5,7 @@ import type { CampusGroupRoom } from '@/lib/campusGroups';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
+import { useOverlayLock } from '@/lib/overlayNavigation';
 
 export interface ClubJoinProfileInput {
   nickname: string;
@@ -43,6 +44,8 @@ export function ClubJoinSetupModal({
   const [preferredTime, setPreferredTime] = useState('いつでも');
   const [greetingAnswer, setGreetingAnswer] = useState('');
   const [confirmDrawerOpen, setConfirmDrawerOpen] = useState(false);
+  useOverlayLock(true, onCancel);
+  useOverlayLock(confirmDrawerOpen, () => setConfirmDrawerOpen(false));
 
   const cleanNick = nickname.trim() || defaultName || 'あなた';
 
@@ -174,7 +177,7 @@ export function ClubJoinSetupModal({
               onClick={() => setConfirmDrawerOpen(false)}
               className="absolute inset-0 bg-[#111111]/45 anim-fade"
             />
-            <div className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-4 anim-up shadow-xl">
+            <div className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-4 anim-up shadow-xl">
               <div className="text-center space-y-1.5 pt-1">
                 <h3 className="text-[16.5px] font-bold text-[#111111] leading-snug">
                   マネージャーにのみ在学区分と

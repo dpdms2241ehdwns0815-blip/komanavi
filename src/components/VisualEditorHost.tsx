@@ -67,17 +67,17 @@ interface StepperControlProps {
 }
 
 const BORDER_PRESET_COLORS = [
-  { label: '검정', hex: '#111111' },
-  { label: '연회색', hex: '#E4E4E7' },
-  { label: '진회색', hex: '#71717A' },
-  { label: '파랑', hex: '#2563EB' },
-  { label: '빨강', hex: '#EF4444' },
-  { label: '초록', hex: '#10B981' },
-  { label: '주황', hex: '#F59E0B' },
+  { label: '黒', hex: '#111111' },
+  { label: '薄グレー', hex: '#E4E4E7' },
+  { label: '濃グレー', hex: '#71717A' },
+  { label: '青', hex: '#2563EB' },
+  { label: '赤', hex: '#EF4444' },
+  { label: '緑', hex: '#10B981' },
+  { label: 'オレンジ', hex: '#F59E0B' },
 ];
 
 /**
- * Reusable Photoshop-like slider + 1px [-] [+] stepper row in Korean.
+ * Reusable slider + 1px [-] [+] stepper row in Japanese.
  */
 function PixelStepperControl({
   label,
@@ -105,12 +105,12 @@ function PixelStepperControl({
               }}
               className="px-1.5 py-0.5 text-[10px] rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-white transition-colors"
             >
-              자동
+              自動
             </button>
           )}
           <button
             type="button"
-            aria-label={`${label} 1px 줄이기`}
+            aria-label={`${label} 1px 減らす`}
             onClick={() => {
               onChangeStart();
               onChange(Math.max(min, clamped - 1));
@@ -120,11 +120,11 @@ function PixelStepperControl({
             -
           </button>
           <span className="min-w-[46px] text-center font-mono text-[11px] text-[#F4F4F5] bg-[#18181B] px-1.5 py-0.5 rounded border border-[#27272A]">
-            {isAuto ? `자동(${clamped})` : `${clamped}${unit}`}
+            {isAuto ? `自動(${clamped})` : `${clamped}${unit}`}
           </span>
           <button
             type="button"
-            aria-label={`${label} 1px 늘리기`}
+            aria-label={`${label} 1px 増やす`}
             onClick={() => {
               onChangeStart();
               onChange(Math.min(max, clamped + 1));
@@ -707,7 +707,7 @@ function VisualEditorOverlay() {
     });
 
     setSelectedUid(cloneUid);
-    showStatus('ok', '선택한 요소를 복제했습니다. 복제된 요소를 바로 수정할 수 있어요.');
+    showStatus('ok', '選択した要素を複製しました。続けて編集できます。');
     bumpVersion();
   }, [selectedRecord, bumpVersion, showStatus]);
 
@@ -722,7 +722,7 @@ function VisualEditorOverlay() {
     selectedRecord.hidden = true;
     selectedRecord.el.style.display = 'none';
     setSelectedUid(null);
-    showStatus('ok', '선택한 요소를 숨겼습니다. 실수했다면 실행 취소(Ctrl+Z)를 누르세요.');
+    showStatus('ok', '選択した要素を非表示にしました（元に戻す: Ctrl+Z）。');
     bumpVersion();
   }, [selectedRecord, bumpVersion, showStatus]);
 
@@ -815,7 +815,7 @@ function VisualEditorOverlay() {
   const handleSaveToSource = useCallback(async () => {
     const operations = buildPendingOperations();
     if (operations.length === 0) {
-      showStatus('warn', '아직 변경된 내용이 없습니다.');
+      showStatus('warn', '変更内容がありません。');
       return;
     }
 
@@ -833,7 +833,7 @@ function VisualEditorOverlay() {
         const msg =
           data?.warnings?.[0] ||
           data?.error ||
-          '일부 요소를 소스코드에 자동 매칭하지 못했습니다.';
+          '一部要素をソースコードへ自動反映できませんでした。';
         showStatus('err', msg);
         return;
       }
@@ -850,14 +850,14 @@ function VisualEditorOverlay() {
       const filesText = Array.isArray(data.appliedFiles) ? data.appliedFiles.join(', ') : 'src/';
       const warnSuffix =
         Array.isArray(data.warnings) && data.warnings.length > 0
-          ? ` (일부 건너뜀: ${data.warnings[0]})`
+          ? ` (一部スキップ: ${data.warnings[0]})`
           : '';
-      showStatus('ok', `실제 코드 저장 완료: ${filesText}${warnSuffix}`);
+      showStatus('ok', `コード保存完了: ${filesText}${warnSuffix}`);
     } catch {
       setApiConnected(false);
       showStatus(
         'err',
-        '로컬 개발 API(포트 3210)에 연결할 수 없습니다. 터미널에서 pnpm dev가 실행 중인지 확인해 주세요.'
+        'ローカル開発API (ポート3210) に接続できません。pnpm dev が起動中か確認してください。'
       );
     } finally {
       setSaving(false);
@@ -872,7 +872,7 @@ function VisualEditorOverlay() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showStatus('err', data?.error || '이전 저장 복원에 실패했습니다.');
+        showStatus('err', data?.error || '直前の保存の復元に失敗しました。');
         return;
       }
       setCanRevertLastSave(Boolean(data.canRevertLastSave));
@@ -882,9 +882,9 @@ function VisualEditorOverlay() {
       undoStackRef.current = [];
       setSelectedUid(null);
       bumpVersion();
-      showStatus('ok', '방금 저장한 변경사항을 이전 코드로 복구했습니다.');
+      showStatus('ok', '直前に保存した変更を元に戻しました。');
     } catch {
-      showStatus('err', '로컬 개발 API 연결에 실패했습니다.');
+      showStatus('err', 'ローカル開発APIへの接続に失敗しました。');
     } finally {
       setSaving(false);
     }
@@ -1040,28 +1040,28 @@ function VisualEditorOverlay() {
             className="w-full min-h-[44px] bg-[#FFFFFF] text-[#111111] rounded px-2 py-1 outline-none resize-y"
           />
           <div className="flex items-center justify-between gap-2 mt-1 text-[10px] text-[#D4D4D8] px-0.5">
-            <span>Enter = 줄바꿈</span>
+            <span>Enter = 改行</span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setInlineEditor(null)}
                 className="px-2 py-0.5 rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#D4D4D8]"
               >
-                취소
+                キャンセル
               </button>
               <button
                 type="button"
                 onClick={() => commitInlineEditor()}
                 className="px-2 py-0.5 rounded bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold"
               >
-                적용
+                適用
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Photoshop-style Korean Inspector Panel in Right Outer Margin */}
+      {/* Inspector Panel in Right Outer Margin */}
       {editMode && selectedRecord && computedValues && (
         <aside
           data-visual-editor-ui="true"
@@ -1081,13 +1081,13 @@ function VisualEditorOverlay() {
           <div className="px-3.5 py-2.5 border-b border-[#27272A] bg-[#09090B]/70 flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[12.5px] font-bold text-white">화면 편집 패널</span>
+                <span className="text-[12.5px] font-bold text-white">画面編集パネル</span>
                 <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#2563EB]/20 text-[#93C5FD] border border-[#2563EB]/40">
                   {computedValues.label}
                 </span>
                 {selectedRecord.isClone && (
                   <span className="px-1.5 py-0.5 text-[10px] rounded bg-[#10B981]/20 text-[#6EE7B7]">
-                    복제본
+                    複製
                   </span>
                 )}
               </div>
@@ -1103,10 +1103,10 @@ function VisualEditorOverlay() {
                 />
                 <span>
                   {apiConnected === true
-                    ? '로컬 코드 저장 연결됨'
+                    ? 'ローカル保存API接続済'
                     : apiConnected === false
-                      ? '저장 서버 미연결 (포트 3210)'
-                      : '연결 확인 중...'}
+                      ? '保存API未接続 (3210番ポート)'
+                      : '接続確認中...'}
                 </span>
               </div>
             </div>
@@ -1115,7 +1115,7 @@ function VisualEditorOverlay() {
               onClick={() => setSelectedUid(null)}
               className="px-2 py-1 text-[11px] rounded-lg bg-[#27272A] hover:bg-[#3F3F46] text-[#D4D4D8] shrink-0"
             >
-              닫기
+              閉じる
             </button>
           </div>
 
@@ -1126,14 +1126,14 @@ function VisualEditorOverlay() {
               onClick={handleDuplicateSelected}
               className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-[#27272A] hover:bg-[#3F3F46] text-white border border-[#3F3F46]"
             >
-              복제
+              複製
             </button>
             <button
               type="button"
               onClick={handleHideSelected}
               className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-[#27272A] hover:bg-[#7F1D1D] text-white border border-[#3F3F46]"
             >
-              숨기기
+              非表示
             </button>
             <button
               type="button"
@@ -1145,7 +1145,7 @@ function VisualEditorOverlay() {
                   : 'bg-[#18181B] text-[#52525B] border-[#27272A] cursor-not-allowed'
               }`}
             >
-              실행 취소 (Ctrl+Z){undoCount > 0 ? ` · ${undoCount}` : ''}
+              元に戻す (Ctrl+Z){undoCount > 0 ? ` · ${undoCount}` : ''}
             </button>
             <button
               type="button"
@@ -1157,7 +1157,7 @@ function VisualEditorOverlay() {
                   : 'bg-[#27272A] text-[#71717A] cursor-not-allowed'
               }`}
             >
-              {saving ? '저장 중...' : `저장${pendingOpsCount > 0 ? ` (${pendingOpsCount})` : ''}`}
+              {saving ? '保存中...' : `保存${pendingOpsCount > 0 ? ` (${pendingOpsCount})` : ''}`}
             </button>
           </div>
 
@@ -1184,22 +1184,22 @@ function VisualEditorOverlay() {
                 onClick={() => setShowHiddenDrawer((v) => !v)}
                 className="w-full flex items-center justify-between text-[#FDE68A]"
               >
-                <span>숨긴 요소 {hiddenRecords.length}개</span>
-                <span>{showHiddenDrawer ? '접기' : '목록 보기'}</span>
+                <span>非表示要素 {hiddenRecords.length}件</span>
+                <span>{showHiddenDrawer ? '閉じる' : '一覧を見る'}</span>
               </button>
               {showHiddenDrawer && (
                 <div className="mt-1.5 space-y-1 max-h-24 overflow-y-auto">
                   {hiddenRecords.map((hr) => (
                     <div key={hr.uid} className="flex items-center justify-between gap-2 bg-[#18181B] px-2 py-1 rounded">
                       <span className="truncate text-[#E4E4E7]">
-                        {getKoreanElementLabel(hr.el)} · {(hr.baseline.initialText || '영역').slice(0, 16)}
+                        {getKoreanElementLabel(hr.el)} · {(hr.baseline.initialText || '要素').slice(0, 16)}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleRestoreHidden(hr.uid)}
                         className="px-1.5 py-0.5 text-[10px] rounded bg-[#2563EB] text-white shrink-0"
                       >
-                        다시 보이기
+                        再表示
                       </button>
                     </div>
                   ))}
@@ -1213,18 +1213,18 @@ function VisualEditorOverlay() {
             {/* Section 1: Text & Line Breaks */}
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h4 className="text-[11.5px] font-bold text-[#93C5FD]">글자 · 줄바꿈</h4>
-                <span className="text-[10px] text-[#A1A1AA]">화면 더블클릭 가능</span>
+                <h4 className="text-[11.5px] font-bold text-[#93C5FD]">テキスト · 改行</h4>
+                <span className="text-[10px] text-[#A1A1AA]">画面ダブルクリック可</span>
               </div>
               <textarea
                 value={computedValues.text}
                 onChange={(e) => handlePanelTextChange(e.target.value)}
                 rows={Math.max(2, Math.min(5, computedValues.text.split('\n').length))}
-                placeholder="여기에 글자를 입력하고 Enter로 줄바꿈하세요"
+                placeholder="テキストを入力してEnterで改行"
                 className="w-full rounded-lg bg-[#09090B] border border-[#3F3F46] px-2.5 py-1.5 text-[12px] text-white focus:border-[#3B82F6] outline-none resize-y"
               />
               <PixelStepperControl
-                label="글자 크기"
+                label="文字サイズ"
                 value={computedValues.fontSize}
                 min={10}
                 max={42}
@@ -1232,7 +1232,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ fontSize: `${v}px` })}
               />
               <PixelStepperControl
-                label="줄 간격"
+                label="行間"
                 value={computedValues.lineHeight}
                 min={12}
                 max={64}
@@ -1240,12 +1240,12 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ lineHeight: `${v}px` })}
               />
               <div className="space-y-1">
-                <span className="text-[11px] text-[#D4D4D8]">줄바꿈 방식</span>
+                <span className="text-[11px] text-[#D4D4D8]">改行モード</span>
                 <div className="grid grid-cols-3 gap-1">
                   {[
-                    { id: 'default', label: '기본', ws: 'normal', wb: 'normal' },
-                    { id: 'keep', label: '단어 줄바꿈', ws: 'pre-line', wb: 'keep-all' },
-                    { id: 'nowrap', label: '한 줄 고정', ws: 'nowrap', wb: 'normal' },
+                    { id: 'default', label: '標準', ws: 'normal', wb: 'normal' },
+                    { id: 'keep', label: '文節折返し', ws: 'pre-line', wb: 'keep-all' },
+                    { id: 'nowrap', label: '1行固定', ws: 'nowrap', wb: 'normal' },
                   ].map((mode) => {
                     const active =
                       mode.id === 'nowrap'
@@ -1279,9 +1279,9 @@ function VisualEditorOverlay() {
 
             {/* Section 2: Size */}
             <section className="space-y-2.5">
-              <h4 className="text-[11.5px] font-bold text-[#93C5FD]">크기 (가로 / 세로)</h4>
+              <h4 className="text-[11.5px] font-bold text-[#93C5FD]">サイズ (幅 / 高さ)</h4>
               <PixelStepperControl
-                label="가로 크기"
+                label="幅"
                 value={computedValues.width}
                 min={20}
                 max={430}
@@ -1291,7 +1291,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ width: `${v}px` })}
               />
               <PixelStepperControl
-                label="세로 크기"
+                label="高さ"
                 value={computedValues.height}
                 min={16}
                 max={400}
@@ -1306,9 +1306,9 @@ function VisualEditorOverlay() {
 
             {/* Section 3: Inner Padding */}
             <section className="space-y-2.5">
-              <h4 className="text-[11.5px] font-bold text-[#93C5FD]">안쪽 여백 (상하좌우)</h4>
+              <h4 className="text-[11.5px] font-bold text-[#93C5FD]">内側余白 (上下左右)</h4>
               <PixelStepperControl
-                label="안쪽 위쪽 여백"
+                label="上パディング"
                 value={computedValues.paddingTop}
                 min={0}
                 max={80}
@@ -1316,7 +1316,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ paddingTop: `${v}px` })}
               />
               <PixelStepperControl
-                label="안쪽 아래쪽 여백"
+                label="下パディング"
                 value={computedValues.paddingBottom}
                 min={0}
                 max={80}
@@ -1324,7 +1324,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ paddingBottom: `${v}px` })}
               />
               <PixelStepperControl
-                label="안쪽 왼쪽 여백"
+                label="左パディング"
                 value={computedValues.paddingLeft}
                 min={0}
                 max={80}
@@ -1332,7 +1332,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ paddingLeft: `${v}px` })}
               />
               <PixelStepperControl
-                label="안쪽 오른쪽 여백"
+                label="右パディング"
                 value={computedValues.paddingRight}
                 min={0}
                 max={80}
@@ -1345,9 +1345,9 @@ function VisualEditorOverlay() {
 
             {/* Section 4: Outer Margin */}
             <section className="space-y-2.5">
-              <h4 className="text-[11.5px] font-bold text-[#93C5FD]">바깥 간격 (상하좌우)</h4>
+              <h4 className="text-[11.5px] font-bold text-[#93C5FD]">外側余白 (上下左右)</h4>
               <PixelStepperControl
-                label="바깥 위쪽 간격"
+                label="上マージン"
                 value={computedValues.marginTop}
                 min={-40}
                 max={80}
@@ -1355,7 +1355,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ marginTop: `${v}px` })}
               />
               <PixelStepperControl
-                label="바깥 아래쪽 간격"
+                label="下マージン"
                 value={computedValues.marginBottom}
                 min={-40}
                 max={80}
@@ -1363,7 +1363,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ marginBottom: `${v}px` })}
               />
               <PixelStepperControl
-                label="바깥 왼쪽 간격"
+                label="左マージン"
                 value={computedValues.marginLeft}
                 min={-40}
                 max={80}
@@ -1371,7 +1371,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ marginLeft: `${v}px` })}
               />
               <PixelStepperControl
-                label="바깥 오른쪽 간격"
+                label="右マージン"
                 value={computedValues.marginRight}
                 min={-40}
                 max={80}
@@ -1384,9 +1384,9 @@ function VisualEditorOverlay() {
 
             {/* Section 5: Border Radius & Border */}
             <section className="space-y-2.5 pb-2">
-              <h4 className="text-[11.5px] font-bold text-[#93C5FD]">모서리 둥글기 · 테두리</h4>
+              <h4 className="text-[11.5px] font-bold text-[#93C5FD]">角丸 · 枠線</h4>
               <PixelStepperControl
-                label="모서리 둥글기"
+                label="角丸半径"
                 value={computedValues.borderRadius}
                 min={0}
                 max={50}
@@ -1394,7 +1394,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ borderRadius: `${v}px` })}
               />
               <PixelStepperControl
-                label="테두리 두께"
+                label="枠線の太さ"
                 value={computedValues.borderWidth}
                 min={0}
                 max={12}
@@ -1403,11 +1403,11 @@ function VisualEditorOverlay() {
               />
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11.5px]">
-                  <span className="text-[#E4E4E7] font-medium">테두리 색상</span>
+                  <span className="text-[#E4E4E7] font-medium">枠線カラー</span>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
-                      aria-label="테두리 색상 선택"
+                      aria-label="枠線カラーを選択"
                       value={computedValues.borderColor}
                       onPointerDown={beginDiscreteStyleChange}
                       onChange={(e) => updateSelectedStyle({ borderColor: e.target.value })}
@@ -1445,14 +1445,14 @@ function VisualEditorOverlay() {
           {/* Optional Revert Last Disk Save Footer */}
           {canRevertLastSave && (
             <div className="px-3.5 py-2 border-t border-[#27272A] bg-[#09090B]/70 flex items-center justify-between text-[10.5px] shrink-0">
-              <span className="text-[#A1A1AA]">방금 파일에 저장됨</span>
+              <span className="text-[#A1A1AA]">ファイルに保存済み</span>
               <button
                 type="button"
                 disabled={saving}
                 onClick={handleRevertLastSave}
                 className="px-2 py-1 rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#FDE68A] font-medium"
               >
-                방금 저장 되돌리기
+                直前の保存を元に戻す
               </button>
             </div>
           )}
@@ -1473,10 +1473,10 @@ function VisualEditorOverlay() {
           className="max-w-[300px] bg-[#18181B]/95 text-[#F4F4F5] border border-[#3F3F46] rounded-xl px-3.5 py-2.5 shadow-xl space-y-2"
         >
           <div className="text-[11.5px] leading-relaxed">
-            <strong className="text-[#93C5FD] block mb-0.5">편집 모드 켜짐 (앱 동작 일시정지)</strong>
-            모바일 화면에서 고칠 버튼이나 글자를 <strong>클릭</strong>하세요.
+            <strong className="text-[#93C5FD] block mb-0.5">編集モード ON（操作一時停止）</strong>
+            画面上のボタンや文字を<strong>クリック</strong>してください。
             <br />
-            글자를 <strong>더블클릭</strong>하면 바로 타이핑할 수 있습니다.
+            文字を<strong>ダブルクリック</strong>すると直接編集できます。
           </div>
           {(pendingOpsCount > 0 || undoCount > 0 || hiddenRecords.length > 0 || canRevertLastSave) && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#27272A]">
@@ -1486,7 +1486,7 @@ function VisualEditorOverlay() {
                   onClick={handleUndo}
                   className="px-2 py-1 text-[10.5px] rounded bg-[#27272A] hover:bg-[#3F3F46] text-white"
                 >
-                  실행 취소 ({undoCount})
+                  元に戻す ({undoCount})
                 </button>
               )}
               {hiddenRecords.length > 0 && (
@@ -1495,7 +1495,7 @@ function VisualEditorOverlay() {
                   onClick={() => handleRestoreHidden(hiddenRecords[hiddenRecords.length - 1].uid)}
                   className="px-2 py-1 text-[10.5px] rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#FDE68A]"
                 >
-                  숨긴 요소 복구
+                  非表示要素を復元
                 </button>
               )}
               {pendingOpsCount > 0 && (
@@ -1505,7 +1505,7 @@ function VisualEditorOverlay() {
                   onClick={handleSaveToSource}
                   className="ml-auto px-2.5 py-1 text-[11px] font-bold rounded bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
                 >
-                  {saving ? '저장 중...' : `저장 (${pendingOpsCount})`}
+                  {saving ? '保存中...' : `保存 (${pendingOpsCount})`}
                 </button>
               )}
               {pendingOpsCount === 0 && canRevertLastSave && (
@@ -1515,7 +1515,7 @@ function VisualEditorOverlay() {
                   onClick={handleRevertLastSave}
                   className="px-2 py-1 text-[10.5px] rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#FDE68A]"
                 >
-                  방금 저장 되돌리기
+                  直前の保存を元に戻す
                 </button>
               )}
             </div>
@@ -1536,7 +1536,7 @@ function VisualEditorOverlay() {
         </div>
       )}
 
-      {/* Bottom-Right Fixed Toggle Pill: 편집 모드 ON/OFF */}
+      {/* Bottom-Right Fixed Toggle Pill: 編集モード ON/OFF */}
       <button
         type="button"
         data-visual-editor-ui="true"
@@ -1568,7 +1568,7 @@ function VisualEditorOverlay() {
             editMode ? 'bg-[#4ADE80] animate-pulse' : 'bg-[#71717A]'
           }`}
         />
-        <span>{editMode ? '편집 모드 ON' : '편집 모드 OFF'}</span>
+        <span>{editMode ? '編集モード ON' : '編集モード OFF'}</span>
         {editMode && pendingOpsCount > 0 && (
           <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10.5px]">
             {pendingOpsCount}

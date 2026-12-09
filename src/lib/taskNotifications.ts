@@ -6,6 +6,52 @@ const TASK_NOTIF_ID_MIN = 100_000;
 const TASK_NOTIF_ID_RANGE = 1_900_000_000;
 const ATTENDANCE_NOTIF_ID_MIN = 50_000;
 const ATTENDANCE_NOTIF_ID_RANGE = 49_000;
+const NOTICE_NOTIF_ID_MIN = 20_000;
+const NOTICE_NOTIF_ID_RANGE = 29_000;
+
+/** Maps a string notice sourceRef to a stable notification ID outside 101, attendance, and task IDs. */
+export function computeNoticeNotificationId(sourceRef: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < sourceRef.length; i += 1) {
+    hash ^= sourceRef.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return NOTICE_NOTIF_ID_MIN + ((hash >>> 0) % NOTICE_NOTIF_ID_RANGE);
+}
+
+/** Dispatches a native OS notification for an incoming live academic/course/transit notice when permitted. */
+export async function notifyAcademicOrCourseNotice(params: {
+  sourceRef: string;
+  title: string;
+  body: string;
+  kind: 'academic_notice' | 'cancel_notice' | 'transit_notice';
+  targetTab: number;
+}): Promise<boolean> {
+  if (!isNativeNotificationAvailable()) return false;
+  const notifId = computeNoticeNotificationId(params.sourceRef);
+  try {
+    const status = await LocalNotifications.checkPermissions();
+    if (status.display !== 'granted') return false;
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: notifId,
+          title: params.title.slice(0, 120),
+          body: params.body.slice(0, 240),
+          channelId: 'komanavi_default',
+          schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true },
+          extra: {
+            type: params.kind,
+            targetTab: String(params.targetTab),
+          },
+        },
+      ],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Maps a string course key to a stable notification ID isolated from ID 101 and task IDs. */
 export function computeAttendanceAlertNotificationId(courseKey: string): number {
@@ -25,13 +71,13 @@ export function buildAttendanceRiskMessage(
   const cleanName = courseName.trim() || '履修講義';
   if (evaluation.status === 'danger') {
     return {
-      title: `【落単危険】${cleanName}`,
-      body: `欠席換算が上限（${evaluation.effectiveAbsences}/${evaluation.maxAbsences}回）に到達しました。出席・救済措置を確認してください。`,
+      title: `落単危険 · ${cleanName}`,
+      body: `欠席換算 ${evaluation.effectiveAbsences}/${evaluation.maxAbsences}回（上限到達）`,
     };
   }
   return {
-    title: `【欠席警戒・あと1回】${cleanName}`,
-    body: `欠席換算が${evaluation.effectiveAbsences}/${evaluation.maxAbsences}回です。あと1回の欠席で落単ラインに到達します。`,
+    title: `欠席警戒 · ${cleanName}`,
+    body: `欠席換算 ${evaluation.effectiveAbsences}/${evaluation.maxAbsences}回（あと1回で上限）`,
   };
 }
 
@@ -134,10 +180,13 @@ export async function syncTaskReminderNotification(task: CourseTaskItem): Promis
       notifications: [
         {
           id: notifId,
-          title: `【${task.type} · ${offsetLabel}】${task.courseName || '講義タスク'}`,
+          title: `${task.courseName || task.type}（あと${offsetLabel}）`,
           body: `${task.title} の締切が近づいています`,
+          channelId: 'komanavi_default',
           schedule: { at: triggerAt, allowWhileIdle: true },
           extra: {
+            type: 'task_reminder',
+            targetTab: '1',
             taskId: task.id,
             courseKey: task.courseKey,
           },

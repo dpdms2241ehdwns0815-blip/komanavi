@@ -48,7 +48,7 @@ export async function moderateCourseReview(params: {
 
   if (params.byokApiKey?.trim()) {
     const aiRes = await generateWithPreferredAi({
-      forceAppBuiltIn: true,
+      userApiKey: params.byokApiKey.trim(),
       systemPrompt:
         '大学の授業レビュー監視として、健全な授業レビューなら "OK"、スパム・誹謗中傷・無関係なら "NG: 理由(25字以内)" とだけ回答してください。',
       userPrompt: clean,

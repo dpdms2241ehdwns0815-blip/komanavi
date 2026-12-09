@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    const base = path.join(repoRoot, 'src', specifier.slice(2));
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return nextResolve(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
+  PULL_MAX_PX,
+  PULL_THRESHOLD_PX,
+  classifySwipeVector,
+  computeEdgeRubberBand,
+  computeRubberBandPull,
+  computeSpringSnapDuration,
+  shouldArmPullToRefresh,
+} = await import('../gesturePhysics.ts');
+
+test('1. Pull-to-refresh rubber-band damping scales smoothly and fast downward flicks arm reliably', () => {
+  assert.equal(computeRubberBandPull(0), 0);
+  assert.equal(computeRubberBandPull(-20), 0);
+  const mid = computeRubberBandPull(80);
+  const deep = computeRubberBandPull(300);
+  assert.ok(mid > 20 && mid < deep);
+  assert.ok(deep < PULL_MAX_PX);
+  // Slow pull crossing ~140px finger travel reliably passes PULL_THRESHOLD_PX
+  assert.ok(computeRubberBandPull(140) >= PULL_THRESHOLD_PX);
+
+  // Fast downward flick (~65px in 70ms -> avgVy ~0.93 px/ms) must arm even below 133px damped pull
+  assert.equal(
+    shouldArmPullToRefresh({
+      effectiveDy: 65,
+      dampedPx: computeRubberBandPull(65),
+      elapsedMs: 70,
+      peakVelocityY: 1.1,
+      currentlyArmed: false,
+    }),
+    true
+  );
+
+  // Tiny jitter or slow short pull (<42px, slow) must NOT accidentally trigger refresh
+  assert.equal(
+    shouldArmPullToRefresh({
+      effectiveDy: 30,
+      dampedPx: computeRubberBandPull(30),
+      elapsedMs: 220,
+      peakVelocityY: 0.2,
+      currentlyArmed: false,
+    }),
+    false
+  );
+
+  // Once armed via fast flick, holding still (>24px) keeps it armed until lift-off; pulling back up un-arms
+  assert.equal(
+    shouldArmPullToRefresh({
+      effectiveDy: 55,
+      dampedPx: computeRubberBandPull(55),
+      elapsedMs: 650,
+      peakVelocityY: 0,
+      currentlyArmed: true,
+    }),
+    true
+  );
+  assert.equal(
+    shouldArmPullToRefresh({
+      effectiveDy: 12,
+      dampedPx: computeRubberBandPull(12),
+      elapsedMs: 400,
+      peakVelocityY: 0,
+      currentlyArmed: true,
+    }),
+    false
+  );
+});
+
+test('2. Edge rubber-band and vector classifier never swallow natural diagonal thumb arcs', () => {
+  assert.equal(classifySwipeVector(4, 3, 10), 'pending');
+  // Previously dx=11, dy=10 dropped into vertical kill limbo — now classifies decisively without stall
+  assert.equal(classifySwipeVector(11, 10, 10), 'horizontal');
+  assert.equal(classifySwipeVector(-12, 9, 10), 'horizontal');
+  assert.equal(classifySwipeVector(5, 16, 10), 'vertical');
+
+  assert.ok(computeEdgeRubberBand(120, 64) > 0 && computeEdgeRubberBand(120, 64) < 64);
+  assert.ok(computeEdgeRubberBand(-120, 64) < 0 && computeEdgeRubberBand(-120, 64) > -64);
+
+  const slowDur = computeSpringSnapDuration(300, 0.1, 200, 340);
+  const flickDur = computeSpringSnapDuration(180, 1.4, 200, 340);
+  assert.ok(flickDur < slowDur && flickDur >= 200 && slowDur <= 340);
+});
+
+test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-false touch lock, and fast-swipe preservation', () => {
+  const ptrSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/usePullToRefresh.tsx'), 'utf8');
+  assert.ok(ptrSrc.includes('passive: false'), 'Native passive:false touchmove lock is required on WebView');
+  assert.ok(ptrSrc.includes('awaitingTop'), 'Pull-to-refresh must smoothly engage when momentum scroll reaches top mid-gesture');
+  assert.ok(ptrSrc.includes('cancelPull'), 'Horizontal swipes must cleanly cancel pending pulls');
+  assert.ok(ptrSrc.includes('shouldArmPullToRefresh'), 'Pull-to-refresh must use fast-flick velocity arming');
+  assert.ok(ptrSrc.includes('changedTouches'), 'Touch release must capture final fast-flick lift coordinates');
+  assert.ok(ptrSrc.includes('moveRef.current('), 'Native touchmove listener must evaluate lock before checking st.lock === pull');
+
+  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.ok(homeSrc.includes('homePull.contentRef') && homeSrc.includes('roomPull.contentRef'));
+  assert.ok(homeSrc.includes('homePull.indicatorRef') && homeSrc.includes('roomPull.indicatorRef'));
+  const homePtrIdx = homeSrc.indexOf('indicatorRef={homePull.indicatorRef}');
+  const homeContentIdx = homeSrc.indexOf('ref={homePull.contentRef}');
+  const homeHeaderIdx = homeSrc.indexOf('/* Home Header */');
+  assert.ok(homePtrIdx !== -1 && homeContentIdx > homePtrIdx && homeHeaderIdx > homeContentIdx, 'Home PullToRefresh must pull from very top including AppHeader');
+
+  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaPtrIdx = komaSrc.indexOf('indicatorRef={komaPull.indicatorRef}');
+  const komaContentIdx = komaSrc.indexOf('ref={komaPull.contentRef}');
+  const komaHeaderIdx = komaSrc.indexOf('title="コマ友"');
+  assert.ok(komaPtrIdx !== -1 && komaContentIdx > komaPtrIdx && komaHeaderIdx > komaContentIdx, 'KomaTomo PullToRefresh must pull from very top including AppHeader');
+});
+
+test('4. Android WebView device system font plugin & CSS sans-serif stack are cleanly wired without Gothic override', () => {
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
+  const sansLine = cssSrc.match(/--font-sans:\s*([^;]+);/)?.[1] ?? '';
+  assert.equal(sansLine.includes('Noto Sans JP'), false, 'Static Noto Sans JP must not override Android system sans-serif');
+  assert.ok(sansLine.includes('"KomaDeviceFont"') && cssSrc.includes('html[data-native-platform="android"]'));
+
+  const constantsSrc = fs.readFileSync(path.join(repoRoot, 'src/data/constants.ts'), 'utf8');
+  assert.equal(constantsSrc.includes('Noto Sans JP'), false);
+
+  const mainActivity = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
+    'utf8'
+  );
+  assert.ok(mainActivity.includes('DeviceFontPlugin.class'));
+  assert.ok(mainActivity.includes('OVER_SCROLL_NEVER'));
+  assert.ok(mainActivity.includes('setSansSerifFontFamily("sans-serif")'));
+
+  const fontPlugin = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/DeviceFontPlugin.java'),
+    'utf8'
+  );
+  assert.ok(fontPlugin.includes('TextRunShaper.shapeTextRun'));
+  assert.ok(fontPlugin.includes('@CapacitorPlugin(name = "DeviceFont")'));
+  assert.ok(fontPlugin.includes('font.getBuffer()'), 'Must extract Font ByteBuffer for FlipFont / asset-backed Galaxy fonts');
+  assert.ok(fontPlugin.includes('extractStandaloneFromTtc'), 'Must unwrap TTC collections into standalone TTF/OTF');
+  assert.ok(fontPlugin.includes('tryResolveSamsungFlipFont'), 'Must support Samsung FlipFont settings/APK fallback');
+  assert.ok(fontPlugin.includes('getDeviceFontDataUrl'), 'Must expose data-URL fallback for WebView font loading');
+
+  const nativeFontTs = fs.readFileSync(path.join(repoRoot, 'src/lib/nativeDeviceFont.ts'), 'utf8');
+  assert.ok(nativeFontTs.includes('Capacitor.convertFileSrc'));
+  assert.ok(nativeFontTs.includes('syncAndroidDeviceSystemFont'));
+  assert.ok(nativeFontTs.includes('getDeviceFontDataUrl'));
+});

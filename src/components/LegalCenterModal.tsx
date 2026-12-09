@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LEGAL_DOCUMENTS, type LegalDocTab } from '@/data/legalDocuments';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -24,9 +25,11 @@ interface LegalCenterModalProps {
 const TABS: { id: LegalDocTab; label: string }[] = [
   { id: 'terms', label: '利用規約' },
   { id: 'privacy', label: 'プライバシー' },
+  { id: 'tokushoho', label: '特商法・返金' },
   { id: 'copyright', label: '著作権・商標' },
   { id: 'safety', label: '安全ガイド' },
   { id: 'official', label: '大学公式窓口' },
+  { id: 'oss', label: 'OSSライセンス' },
 ];
 
 export function LegalCenterModal({
@@ -43,81 +46,7 @@ export function LegalCenterModal({
   const [contactEmail, setContactEmail] = useState('');
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const swipe = useExpandableSheet({ onClose });
-  const tabBarRef = useRef<HTMLDivElement | null>(null);
-  const tabDragRef = useRef<{
-    active: boolean;
-    startX: number;
-    scrollLeft: number;
-    moved: boolean;
-  }>({ active: false, startX: 0, scrollLeft: 0, moved: false });
-  const dragCleanupRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    return () => {
-      dragCleanupRef.current?.();
-      dragCleanupRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const el = tabBarRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (el.scrollWidth <= el.clientWidth) return;
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
-        e.preventDefault();
-        el.scrollLeft += e.deltaY;
-      }
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, []);
-
-  const handleTabBarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'touch' || e.button !== 0) return;
-    const el = tabBarRef.current;
-    if (!el) return;
-    dragCleanupRef.current?.();
-    tabDragRef.current = {
-      active: true,
-      startX: e.clientX,
-      scrollLeft: el.scrollLeft,
-      moved: false,
-    };
-
-    const onPointerMove = (moveEvent: PointerEvent) => {
-      const drag = tabDragRef.current;
-      const bar = tabBarRef.current;
-      if (!drag.active || !bar) return;
-      const dx = moveEvent.clientX - drag.startX;
-      if (Math.abs(dx) > 4) drag.moved = true;
-      if (drag.moved) {
-        bar.scrollLeft = drag.scrollLeft - dx;
-      }
-    };
-
-    const cleanup = () => {
-      tabDragRef.current.active = false;
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerEnd);
-      window.removeEventListener('pointercancel', onPointerEnd);
-      dragCleanupRef.current = null;
-    };
-
-    const onPointerEnd = () => {
-      cleanup();
-      if (tabDragRef.current.moved) {
-        setTimeout(() => {
-          tabDragRef.current.moved = false;
-        }, 0);
-      }
-    };
-
-    dragCleanupRef.current = cleanup;
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerEnd);
-    window.addEventListener('pointercancel', onPointerEnd);
-  };
+  const tabDrag = useHorizontalDragScroll();
 
   useEffect(() => {
     setTab(initialTab);
@@ -157,7 +86,7 @@ export function LegalCenterModal({
           <div
             ref={swipe.headerDragZoneRef}
             {...swipe.headerHandlers}
-            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="px-4 pt-3 pb-2 shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
@@ -173,22 +102,13 @@ export function LegalCenterModal({
                 ✕
               </button>
             </div>
+          </div>
 
+          {/* Horizontal Tab Pills kept outside headerDragZoneRef so touch-action: none never blocks touch swiping */}
+          <div className="px-4 pb-3 pt-1 border-b border-[#E4E4E7] shrink-0">
             <div
-              ref={tabBarRef}
-              data-no-sheet-drag="true"
-              onPointerDown={handleTabBarPointerDown}
-              onTouchStart={(e) => e.stopPropagation()}
-              onTouchMove={(e) => e.stopPropagation()}
-              onClickCapture={(e) => {
-                if (tabDragRef.current.moved) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  tabDragRef.current.moved = false;
-                }
-              }}
-              style={{ touchAction: 'pan-x', WebkitOverflowScrolling: 'touch' }}
-              className="mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar select-none cursor-grab active:cursor-grabbing pr-2"
+              {...tabDrag.handlers}
+              className="-mx-4 px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar select-none cursor-grab active:cursor-grabbing"
             >
               {TABS.map((t) => (
                 <button

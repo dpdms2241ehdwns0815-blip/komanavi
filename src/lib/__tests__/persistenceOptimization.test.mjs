@@ -28,10 +28,14 @@ const {
   flushCachedStorageWrites,
   invalidateCachedStoragePrefix,
   readCachedJson,
+  readCachedString,
+  removeCachedStorageKey,
   resetLocalJsonCacheForTests,
   writeCachedJson,
+  writeCachedString,
 } = await import('../localJsonCache.ts');
-const { sliceProgressiveWindow } = await import('../../hooks/useProgressiveList.ts');
+const { computeVirtualWindow, sliceProgressiveWindow } = await import('../../hooks/useProgressiveList.ts');
+const { INTERACTIVE_TUTORIAL_STEP_META } = await import('../../data/tutorialStepMeta.ts');
 
 test('savePersistedState writes full snapshot once per scoped key and loadPersistedState preserves boot & legacy fallback', () => {
   const backing = new Map();
@@ -142,6 +146,22 @@ test('localJsonCache serves repeated reads from memory, flushes debounced writes
     invalidateCachedStoragePrefix('komanavi_');
     backing.set('komanavi_cache_probe', JSON.stringify({ count: 99 }));
     assert.deepEqual(readCachedJson('komanavi_cache_probe', { count: 0 }), { count: 99 });
+
+    // Stored "null" or mismatched JSON types must safely fall back when fallback is non-null object/array
+    backing.set('komanavi_null_obj_probe', 'null');
+    backing.set('komanavi_null_arr_probe', 'null');
+    backing.set('komanavi_wrong_obj_probe', '[]');
+    backing.set('komanavi_null_nullable_probe', 'null');
+    assert.deepEqual(readCachedJson('komanavi_null_obj_probe', { pinned: [] }), { pinned: [] });
+    assert.deepEqual(readCachedJson('komanavi_null_arr_probe', []), []);
+    assert.deepEqual(readCachedJson('komanavi_wrong_obj_probe', {}), {});
+    assert.equal(readCachedJson('komanavi_null_nullable_probe', null), null);
+
+    // Missing key cached as sentinel serves each caller's own fallback type cleanly without re-reading storage
+    const beforeMissingGets = getCount;
+    assert.equal(readCachedJson('komanavi_missing_probe', null), null);
+    assert.deepEqual(readCachedJson('komanavi_missing_probe', { pinned: [] }), { pinned: [] });
+    assert.equal(getCount, beforeMissingGets + 1);
   } finally {
     resetLocalJsonCacheForTests();
     globalThis.window = prevWindow;
@@ -185,4 +205,129 @@ test('all 5 chapter components use memoWithStableCallbacks and dead apple-splash
   const iconsDir = path.join(repoRoot, 'public/assets/icons');
   const splashFiles = fs.readdirSync(iconsDir).filter((f) => f.startsWith('apple-splash-'));
   assert.equal(splashFiles.length, 0, 'unreferenced apple-splash PNGs must remain removed');
+});
+
+test('localJsonCache cached string helpers serve memory hits and flush debounced writes', () => {
+  const prevWindow = globalThis.window;
+  const backing = new Map();
+  let getCount = 0;
+  let setCount = 0;
+  globalThis.window = {
+    localStorage: {
+      getItem(k) {
+        getCount += 1;
+        return backing.has(k) ? backing.get(k) : null;
+      },
+      setItem(k, v) {
+        setCount += 1;
+        backing.set(k, String(v));
+      },
+      removeItem(k) {
+        backing.delete(k);
+      },
+    },
+    addEventListener() {},
+  };
+  try {
+    resetLocalJsonCacheForTests();
+    backing.set('komanavi_draft_key', 'hello draft');
+    assert.equal(readCachedString('komanavi_draft_key'), 'hello draft');
+    assert.equal(readCachedString('komanavi_draft_key'), 'hello draft');
+    assert.equal(getCount, 1);
+
+    writeCachedString('komanavi_draft_key', 'typing...', { debounceMs: 350 });
+    writeCachedString('komanavi_draft_key', 'typing finished', { debounceMs: 350 });
+    assert.equal(setCount, 0);
+    assert.equal(readCachedString('komanavi_draft_key'), 'typing finished');
+
+    flushCachedStorageWrites();
+    assert.equal(setCount, 1);
+    assert.equal(backing.get('komanavi_draft_key'), 'typing finished');
+
+    removeCachedStorageKey('komanavi_draft_key');
+    assert.equal(backing.has('komanavi_draft_key'), false);
+    assert.equal(readCachedString('komanavi_draft_key', 'empty'), 'empty');
+  } finally {
+    resetLocalJsonCacheForTests();
+    globalThis.window = prevWindow;
+  }
+});
+
+test('computeVirtualWindow skips spacers below threshold and bounds DOM window for 500+ item lists', () => {
+  const small = computeVirtualWindow({
+    totalCount: 25,
+    scrollTop: 500,
+    viewportHeight: 800,
+    minItemsToVirtualize: 35,
+  });
+  assert.equal(small.isVirtualized, false);
+  assert.equal(small.startIndex, 0);
+  assert.equal(small.endIndex, 25);
+
+  const heights = Array.from({ length: 500 }, (_, i) => (i % 3 === 0 ? 120 : 80));
+  const large = computeVirtualWindow({
+    totalCount: 500,
+    itemHeights: heights,
+    scrollTop: 10000,
+    viewportHeight: 800,
+    overscanPx: 400,
+    minItemsToVirtualize: 35,
+  });
+  assert.equal(large.isVirtualized, true);
+  assert.ok(large.startIndex > 50, 'must unmount rows far above viewport');
+  assert.ok(large.endIndex < 450, 'must unmount rows far below viewport');
+  assert.ok(large.endIndex - large.startIndex < 40, 'mounted node count must stay strictly bounded');
+  assert.ok(large.topSpacerPx > 0 && large.bottomSpacerPx > 0);
+});
+
+test('tutorialStepMeta stays 1:1 with TutorialOverlay and lazy chunks isolate TutorialOverlay/seed/composers', () => {
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  assert.ok(!pageSrc.includes("from '@/data/seed'"), 'page.tsx must not statically import heavy seed arrays');
+  assert.ok(!pageSrc.includes("from '@/components/TutorialOverlay'"), 'page.tsx must lazy-load TutorialOverlay via next/dynamic');
+
+  const overlaySrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
+  const start = overlaySrc.indexOf('export const INTERACTIVE_TUTORIAL_STEPS');
+  const end = overlaySrc.indexOf('export const KOMA_POST_ONBOARDING_STEPS');
+  const sec = overlaySrc.slice(start, end);
+  const overlayIds = Array.from(sec.matchAll(/\n  \{\r?\n    id: '([^']+)'/g), (m) => m[1]);
+  assert.deepEqual(
+    INTERACTIVE_TUTORIAL_STEP_META.map((s) => s.id),
+    overlayIds,
+    'INTERACTIVE_TUTORIAL_STEP_META ids must stay in exact 1:1 parity with TutorialOverlay.tsx'
+  );
+
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  assert.ok(richChatSrc.includes('const RichChatComposer = React.memo('), 'RichChatThreadView composer must stay isolated');
+  const groupChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  assert.ok(groupChatSrc.includes('const OpenChatComposer = React.memo('), 'OpenChat composer must stay isolated');
+});
+
+test('offline university catalog uses compressed .json.gz, no static seed leak in page hooks, and CSS skips GPU filter keyframes', async () => {
+  const { gzipSync } = await import('node:zlib');
+  const { parseMaybeGzipJson } = await import('../catalog/catalogCache.ts');
+
+  const idxPath = path.join(repoRoot, 'public/data/universities/index.json');
+  const idx = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
+  const entries = Object.values(idx.universities ?? {});
+  assert.ok(entries.length >= 50, 'index.json must cover all universities');
+  for (const entry of entries) {
+    assert.ok(entry.file.endsWith('.json.gz'), `expected .json.gz in index.json: ${entry.file}`);
+    const full = path.join(repoRoot, 'public', entry.file.replace(/^\/+/, ''));
+    assert.equal(fs.existsSync(full), true, `missing compressed catalog file: ${full}`);
+  }
+
+  const syncSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/universityDbSync.ts'), 'utf8');
+  assert.ok(syncSrc.includes('parseMaybeGzipJson'), 'universityDbSync must decode .json.gz payloads');
+
+  const gzBytes = gzipSync(Buffer.from(JSON.stringify({ universityId: 'ritsumei', courses: [{ code: 'CS1' }] })));
+  const decoded = await parseMaybeGzipJson(new Response(gzBytes));
+  assert.equal(decoded.universityId, 'ritsumei');
+  assert.equal(decoded.courses[0].code, 'CS1');
+
+  const qaHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useQaAmbientSimulation.ts'), 'utf8');
+  assert.ok(!qaHookSrc.includes("from '@/data/seed'"), 'useQaAmbientSimulation must import seedCore, not heavy seed');
+
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
+  assert.equal(cssSrc.includes('drop-shadow('), false, 'infinite twinkle animations must stay transform/opacity only');
+  assert.ok(cssSrc.includes('.komanavi-chapter-slide'), 'chapter slides must define CSS layout/paint containment');
 });

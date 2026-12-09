@@ -6,6 +6,7 @@ import { getSupportedUniversity } from '@/data/universities';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { AppIcon } from '@/components/AppIcon';
 import { compressImageFileToDataUrl, type ParsedCourseDraft } from '@/lib/timetableParser';
+import { buildGuestAiHeaders } from '@/lib/guestSession';
 import type { CourseCategory, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 export const OCR_CROWDSOURCED_UNI_IDS = [
@@ -99,6 +100,7 @@ export function TimetableOcrUploader({
         return;
       }
       const imageDataUrl = await compressImageFileToDataUrl(file, 1600);
+      const guestHeaders = await buildGuestAiHeaders({ client: supabase, requireTurnstile: true });
       const { data, error } = await supabase.functions.invoke('timetable-ocr-import', {
         body: {
           imageDataUrl,
@@ -106,6 +108,7 @@ export function TimetableOcrUploader({
           academicYear,
           userKey: userKey || undefined,
         },
+        ...(Object.keys(guestHeaders).length > 0 ? { headers: guestHeaders } : {}),
       });
 
       if (error || !data?.ok) {
@@ -213,9 +216,9 @@ export function TimetableOcrUploader({
       </label>
 
       {errorMsg && (
-        <div role="alert" className="px-3 py-2 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/35 text-[11px] font-bold text-[#EF4444]">
+        <p role="alert" className="px-1 text-[11.5px] font-semibold text-[#EF4444]">
           {errorMsg}
-        </div>
+        </p>
       )}
 
       {extracted.length > 0 && (

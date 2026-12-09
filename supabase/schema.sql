@@ -473,13 +473,13 @@ create table if not exists public.messages (
 
 create index if not exists idx_messages_room_created on public.messages(room_id, created_at desc);
 
--- 60-Minute Status Notes & Unread Sparkling Ring Read Tracking
+-- 12-Hour Status Notes & Unread Sparkling Ring Read Tracking
 create table if not exists public.status_notes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users(id) on delete cascade,
   university_id text not null references public.universities(id),
   body text not null check (char_length(body) between 1 and 24),
-  expires_at timestamptz not null default (now() + interval '60 minutes'),
+  expires_at timestamptz not null default (now() + interval '12 hours'),
   created_at timestamptz not null default now()
 );
 

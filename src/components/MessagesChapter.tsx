@@ -3,9 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { UNIVERSAL_STATUS_NOTE_PRESETS } from '@/data/constants';
+import { getUniversitySchoolColor } from '@/data/universities';
 import { AppIcon } from '@/components/AppIcon';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
+import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
 
@@ -13,10 +15,15 @@ const RichChatThreadView = dynamic(
   () => import('@/components/RichChatThreadView').then((m) => m.RichChatThreadView),
   { ssr: false }
 );
-import { UniversityLogo } from '@/components/UniversityLogo';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { formatMeetupPreview } from '@/lib/meetupMessage';
+import { formatMeetupPreview, getChatListMediaPreview } from '@/lib/meetupMessage';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
+import {
+  computeStatusNoteRemainingDetails,
+  formatStatusNoteRemainingLabel,
+} from '@/lib/statusNoteTimer';
+import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { loadDmThreadPrefs, saveDmThreadPrefs, type DmThreadPrefs } from '@/lib/unreadState';
 import { getThreadLastMessageTimestamp, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
 import {
@@ -28,7 +35,7 @@ import {
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { getCircleBadgeClass } from '@/lib/campusGroups';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
-import { useProgressiveList } from '@/hooks/useProgressiveList';
+import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import type {
   ChatMessage,
@@ -37,7 +44,6 @@ import type {
   DmThreadMember,
   FriendNote,
   KomaProfile,
-  MsgFilter,
   UniversityName,
 } from '@/types/komanavi';
 
@@ -53,8 +59,10 @@ interface MessagesChapterProps {
   myCustomPhotoUrl: string | null;
   myNote: string;
   myNoteRemaining: number;
+  myNoteExpiresAt?: string | null;
   friendNotes: FriendNote[];
   dmThreads: DmThread[];
+  isLoadingThreads?: boolean;
   komaProfiles?: KomaProfile[];
   myCourseNames?: string[];
   mapCenter?: [number, number];
@@ -92,116 +100,147 @@ interface MessagesChapterProps {
   onJumpToMap: () => void;
   onRefresh?: () => Promise<void>;
   onToast?: (msg: string) => void;
+  typingThreadIds?: Record<string, boolean>;
+  unreadPendingThreadIds?: Record<string, boolean>;
+  isGuest?: boolean;
+  onRequireAuthGate?: (reasonText: string, title?: string) => void;
 }
 
 /**
- * Monochrome Obsidian Black countdown gauge for <=10 minute expiring notes.
- * Sparkle white halo is turned off cleanly once <=10m so the black gauge stands out crisply.
+ * Smooth pastel coral-peach-lemon gradient countdown gauge for <=10 minute expiring notes.
+ * Sparkle ring is turned off cleanly once <=10m so the pastel expiry arc stands out softly.
  */
-function getExpiringGaugeStroke(remaining: number): string {
-  if (remaining <= 3) return '#111111';
-  if (remaining <= 6) return '#27272A';
-  return '#3F3F46';
-}
-
 function AvatarWithCountdownRing({
   remaining,
+  remainingMs,
   unread,
   children,
 }: {
   remaining: number;
+  remainingMs?: number;
   unread: boolean;
   children: React.ReactNode;
 }) {
+  const expGradId = React.useId();
   const isExpiringSoon = remaining > 0 && remaining <= 10;
-  // Disable sparkle ring once remaining <= 10m; show refined Obsidian Black countdown ring instead
+  // Disable sparkle ring once remaining <= 10m; show soft pastel crayon countdown arc instead
   const showSparkle = unread && !isExpiringSoon;
-  const radius = 29;
+  const radius = 28.5;
   const circumference = 2 * Math.PI * radius;
-  const ratio = Math.max(0.06, Math.min(1, remaining / 10));
+  const ratio =
+    typeof remainingMs === 'number' && remainingMs > 0
+      ? Math.max(0.04, Math.min(1, remainingMs / (10 * 60_000)))
+      : Math.max(0.06, Math.min(1, remaining / 10));
   const strokeOffset = circumference * (1 - ratio);
-  const strokeColor = getExpiringGaugeStroke(remaining);
 
   return (
-    <div className="relative w-[62px] h-[62px] flex items-center justify-center">
+    <div className="relative w-[60px] h-[60px] flex items-center justify-center shrink-0">
       {isExpiringSoon && (
         <svg
           className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none z-10"
-          viewBox="0 0 64 64"
+          viewBox="0 0 62 62"
           aria-label={`残り${remaining}分で消滅`}
         >
+          <defs>
+            <linearGradient id={expGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FDA4AF" />
+              <stop offset="52%" stopColor="#FDBA74" />
+              <stop offset="100%" stopColor="#FDE047" />
+            </linearGradient>
+          </defs>
           <circle
-            cx="32"
-            cy="32"
+            cx="31"
+            cy="31"
             r={radius}
             fill="none"
-            stroke="#E4E4E7"
-            strokeWidth="2.4"
+            stroke="#E5E8EC"
+            strokeWidth="2.5"
           />
           <circle
-            cx="32"
-            cy="32"
+            cx="31"
+            cy="31"
             r={radius}
             fill="none"
-            stroke={strokeColor}
-            strokeWidth="3.1"
+            stroke={`url(#${expGradId})`}
+            strokeWidth="3.2"
             strokeLinecap="round"
             strokeDasharray={circumference}
             strokeDashoffset={strokeOffset}
-            style={{ transition: 'stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.35s ease' }}
+            style={{ transition: 'stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1)' }}
           />
         </svg>
       )}
 
-      <div
-        className={`relative w-14 h-14 rounded-full p-[3.5px] transition-colors ${
-          showSparkle ? 'note-ring-sparkle' : isExpiringSoon ? 'bg-[#FFFFFF]' : 'border border-[#E4E4E7] bg-[#FFFFFF]'
-        }`}
-      >
-        {children}
+      <div className="relative w-[55px] h-[55px] rounded-full p-[3px] flex items-center justify-center">
+        {showSparkle ? (
+          <span
+            aria-hidden="true"
+            className="note-ring-sparkle note-ring-spin absolute inset-0 rounded-full pointer-events-none"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={`absolute inset-0 rounded-full pointer-events-none transition-colors ${
+              isExpiringSoon ? 'bg-[var(--kn-surface)]' : 'border border-[var(--kn-border-subtle)] bg-[var(--kn-surface)]'
+            }`}
+          />
+        )}
+        <div className="relative z-10 w-full h-full rounded-full bg-[var(--kn-surface)] p-[1.5px] overflow-hidden flex items-center justify-center">
+          {children}
+        </div>
       </div>
 
       {showSparkle && (
         <>
           <svg
-            className="note-twinkle-1 absolute -top-0.5 right-0 w-4 h-4 text-[#111111] pointer-events-none z-20"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-          </svg>
-          <svg
-            className="note-twinkle-white-1 absolute top-[11px] -right-[2px] w-[11px] h-[11px] pointer-events-none z-20"
+            className="note-twinkle-1 absolute bottom-[6px] -left-[3px] w-3.5 h-3.5 pointer-events-none z-20"
             viewBox="0 0 24 24"
             aria-hidden="true"
           >
             <path
               d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"
-              fill="#FFFFFF"
-              stroke="#111111"
-              strokeWidth="1.45"
+              fill="#FACC15"
+              stroke="#EAB308"
+              strokeWidth="0.9"
               strokeLinejoin="round"
             />
           </svg>
           <svg
-            className="note-twinkle-2 absolute bottom-0 left-0 w-3 h-3 text-[#111111] pointer-events-none z-20"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-          </svg>
-          <svg
-            className="note-twinkle-white-2 absolute bottom-[10.5px] -left-[2px] w-[9.5px] h-[9.5px] pointer-events-none z-20"
+            className="note-twinkle-white-1 absolute bottom-[18px] -left-[4px] w-[10px] h-[10px] pointer-events-none z-20"
             viewBox="0 0 24 24"
             aria-hidden="true"
           >
             <path
               d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"
               fill="#FFFFFF"
-              stroke="#111111"
-              strokeWidth="1.5"
+              stroke="#FACC15"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <svg
+            className="note-twinkle-2 absolute bottom-[4px] -right-[2px] w-3 h-3 pointer-events-none z-20"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"
+              fill="#FFFFFF"
+              stroke="#FACC15"
+              strokeWidth="1.25"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <svg
+            className="note-twinkle-white-2 absolute bottom-[15px] -right-[3px] w-[9px] h-[9px] pointer-events-none z-20"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"
+              fill="#FDE047"
+              stroke="#EAB308"
+              strokeWidth="1.1"
               strokeLinejoin="round"
             />
           </svg>
@@ -212,8 +251,9 @@ function AvatarWithCountdownRing({
 }
 
 function MessagesChapterInner(props: MessagesChapterProps) {
-  const [filter, setFilter] = useState<MsgFilter>('すべて');
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const chatNowMs = useChatClockTick();
+  const [subMinuteNowMs, setSubMinuteNowMs] = useState(0);
+  const noteNowMs = Math.max(chatNowMs, subMinuteNowMs);
   const [threadPrefs, setThreadPrefs] = useState<DmThreadPrefs>(() => loadDmThreadPrefs(props.userId));
 
   useEffect(() => {
@@ -242,6 +282,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState(props.myNote);
   const [viewingNote, setViewingNote] = useState<FriendNote | null>(null);
+  const [notePopOrigin, setNotePopOrigin] = useState<{ dx: number; dy: number }>({ dx: 0, dy: -140 });
   const [noteReply, setNoteReply] = useState('');
   const [chatInput, setChatInput] = useState('');
 
@@ -267,11 +308,10 @@ function MessagesChapterInner(props: MessagesChapterProps) {
 
   const editNoteSheet = useExpandableSheet({ onClose: () => setEditingNote(false) });
   const portalSheet = useExpandableSheet({ onClose: () => setOfficialPortalOpen(false) });
-  const viewNoteSheet = useExpandableSheet({ onClose: () => setViewingNote(null) });
   const partnerProfileSheet = useExpandableSheet({ onClose: () => setPartnerProfileOpen(false) });
   const composeSheet = useExpandableSheet({ onClose: () => setComposeOpen(false) });
   const notesDrag = useHorizontalDragScroll();
-  const filterDrag = useHorizontalDragScroll();
+  const inviteChipsDrag = useHorizontalDragScroll();
   const [threadMenuId, setThreadMenuId] = useState<string | null>(null);
   const locallyDeletedIds = threadPrefs.deleted;
 
@@ -302,6 +342,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
 
   useOverlayLock(editingNote, () => setEditingNote(false));
   useOverlayLock(officialPortalOpen, () => setOfficialPortalOpen(false));
+  useOverlayLock(partnerProfileOpen, () => setPartnerProfileOpen(false));
   useOverlayLock(composeOpen, () => setComposeOpen(false));
   useOverlayLock(Boolean(viewingNote), () => setViewingNote(null));
   useOverlayLock(Boolean(threadMenuId), () => setThreadMenuId(null));
@@ -319,35 +360,84 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     return () => window.removeEventListener('komanavi-tutorial-recover', onRecover);
   }, [props]);
 
-  const filters: MsgFilter[] = ['すべて', '友だち', 'サークル', '公式・通知'];
+  const hasReadableUnread = (t: DmThread) => {
+    const last = t.messages[t.messages.length - 1];
+    return Boolean(t.unread && !threadPrefs.muted.includes(t.id) && last && last.text.trim().length > 0);
+  };
   const filtered = sortThreadsPinnedFirstNewest(
     props.dmThreads.filter(
-      (t) =>
-        (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id)) &&
-        (filter === 'すべて' || t.category === filter) &&
-        (!unreadOnly || (t.unread && !threadPrefs.muted.includes(t.id)))
+      (t) => t.category === '公式・通知' || !locallyDeletedIds.includes(t.id)
     ),
-    threadPrefs.pinned
+    threadPrefs.pinned,
+    chatNowMs
   );
   const {
-    visibleItems: renderedThreads,
+    visibleItems: progressiveThreads,
     hasMore: hasMoreThreads,
     sentinelRef: threadsSentinelRef,
   } = useProgressiveList(filtered, {
     initialCount: 30,
     step: 25,
     direction: 'forward',
-    resetKey: `${filter}::${unreadOnly ? '1' : '0'}`,
+    resetKey: 'all',
   });
-  const unreadCount = props.dmThreads.filter(
-    (t) => t.unread && !threadPrefs.muted.includes(t.id) && (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id))
-  ).length;
+  const {
+    listWrapperRef: threadsWrapperRef,
+    virtualItems: renderedThreads,
+    startIndex: threadsStartIdx,
+    topSpacerPx: threadsTopSpacerPx,
+    bottomSpacerPx: threadsBottomSpacerPx,
+    measureRowRef: measureThreadRowRef,
+  } = useVirtualListWindow(progressiveThreads, {
+    estimatedHeight: 72,
+    minItemsToVirtualize: 35,
+    resetKey: 'all',
+  });
   const activeThread = props.activeThreadId
     ? props.dmThreads.find((t) => t.id === props.activeThreadId) ?? null
     : null;
 
-  // Scope: only mutual / DM friends' notes are displayed
-  const visibleFriendNotes = props.friendNotes.filter((n) => n.friendsOnly !== false);
+  const myNoteDetails = computeStatusNoteRemainingDetails(
+    props.myNoteExpiresAt,
+    props.myNote ? props.myNoteRemaining : 0,
+    noteNowMs
+  );
+  const hasActiveMyNote = Boolean(props.myNote) && !myNoteDetails.expired;
+
+  // Scope: only mutual / DM friends' active notes are displayed
+  const visibleFriendNotes = props.friendNotes.filter((n) => {
+    if (n.friendsOnly === false) return false;
+    return !computeStatusNoteRemainingDetails(n.expiresAt, n.remaining, noteNowMs).expired;
+  });
+
+  const hasSubMinuteNote =
+    (hasActiveMyNote && myNoteDetails.hasDeadline && myNoteDetails.remainingMs <= 65_000) ||
+    visibleFriendNotes.some((n) => {
+      const d = computeStatusNoteRemainingDetails(n.expiresAt, n.remaining, noteNowMs);
+      return d.hasDeadline && !d.expired && d.remainingMs <= 65_000;
+    });
+
+  useEffect(() => {
+    if (!hasSubMinuteNote) return;
+    setSubMinuteNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setSubMinuteNowMs(Date.now());
+    }, 1_000);
+    return () => window.clearInterval(timer);
+  }, [hasSubMinuteNote]);
+
+  const activeViewingNote = viewingNote
+    ? props.friendNotes.find((n) => n.id === viewingNote.id) ?? viewingNote
+    : null;
+  const activeViewingNoteExpired = activeViewingNote
+    ? computeStatusNoteRemainingDetails(activeViewingNote.expiresAt, activeViewingNote.remaining, noteNowMs).expired
+    : false;
+
+  useEffect(() => {
+    if (viewingNote && activeViewingNoteExpired) {
+      setViewingNote(null);
+    }
+  }, [viewingNote, activeViewingNoteExpired]);
 
   const isThreadVerified = (th: DmThread) =>
     th.officialTier === 'official_verified' ||
@@ -405,155 +495,229 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     },
   });
 
+  if (props.isGuest) {
+    return (
+      <div className="relative w-full max-w-full min-h-full bg-[var(--kn-bg)] flex flex-col pb-16">
+        <AppHeader variant="canvas" title="メッセージ" />
+        <div className="flex-1 flex items-center justify-center px-4 py-10">
+          <div className="w-full max-w-[340px] kn-section-card p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
+              <AppIcon name="lock" className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-[16px] font-bold text-[var(--kn-text-primary)]">
+                メッセージは在学生限定です
+              </h2>
+              <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
+                大学メール（<span className="font-num font-semibold">.ac.jp</span>
+                ）の認証を完了すると、同じ大学の友だちとのDM・グループトーク・待ち合わせ位置共有がすぐ利用できます。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                props.onRequireAuthGate?.(
+                  '大学メール（.ac.jp）認証で、同じ大学の仲間とのDM・グループトーク・公式学事通知のリアルタイム受信が解放されます。',
+                  'メッセージを始めるには在学生認証が必要です'
+                )
+              }
+              className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] smooth-tap"
+            >
+              30秒で会員登録する
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      ref={msgRootRef}
+      ref={(el) => {
+        msgRootRef.current = el;
+        msgPull.containerRef(el);
+      }}
       {...msgPull.handlers}
-      className="relative w-full max-w-full overflow-x-hidden pb-16 min-h-full"
+      className="relative w-full max-w-full overflow-x-hidden pb-16 min-h-full bg-[var(--kn-bg)]"
     >
-      <PullToRefreshIndicator pullPx={msgPull.pullPx} refreshing={msgPull.refreshing} armed={msgPull.armed} />
-      <div style={msgPull.contentStyle} className={msgPull.contentClassName}>
+      <PullToRefreshIndicator
+        indicatorRef={msgPull.indicatorRef}
+        pullPx={msgPull.pullPx}
+        refreshing={msgPull.refreshing}
+        armed={msgPull.armed}
+      />
+      <div ref={msgPull.contentRef} style={msgPull.contentStyle} className={msgPull.contentClassName}>
       <AppHeader
+        variant="canvas"
         title="メッセージ"
         right={
           <button
             type="button"
             onClick={() => setComposeOpen(true)}
-            className="px-3 py-1.5 rounded-full bg-brand text-white text-[11px] font-bold smooth-tap inline-flex items-center gap-1"
+            className="px-3.5 py-1.5 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors"
           >
             <span>+ 新規トーク</span>
           </button>
         }
       />
 
-      {/* Notes Tray with Unread White Sparkle + <=10m Shrinking Countdown Gauge */}
-      <div
-        {...notesDrag.handlers}
-        className="px-4 pt-3.5 pb-3 border-b border-line-subtle flex items-start gap-3 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
-      >
-        <button
-          data-tutorial-target="tutorial-my-note"
-          onClick={() => {
-            setNoteDraft(props.myNote);
-            setEditingNote(true);
-          }}
-          className="w-[74px] shrink-0 flex flex-col items-center text-center smooth-tap"
+      {/* Notes Tray — Floating Pure-White Island */}
+      <div className="mx-3.5 mt-1 kn-section-card relative overflow-hidden">
+        <div
+          {...notesDrag.handlers}
+          className="pl-4 pr-7 pt-3.5 pb-3.5 flex items-start gap-2.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
         >
-          <div className="px-2 py-1 rounded-2xl bg-surface-card border border-line-subtle text-[11px] font-medium text-ink-primary truncate max-w-[74px] mb-1.5 shadow-sm">
-            {props.myNote || '+ メモ'}
-          </div>
-          <AvatarWithCountdownRing remaining={props.myNote ? props.myNoteRemaining : 0} unread={false}>
-            <div className="relative w-full h-full">
-              <UserAvatar doodleIdx={props.myDoodleIdx} customPhotoUrl={props.myCustomPhotoUrl} sizeClass="w-full h-full" />
-              <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-brand text-white text-xs font-bold flex items-center justify-center border-2 border-surface-card">
-                +
+          <button
+            type="button"
+            data-tutorial-target="tutorial-my-note"
+            onClick={() => {
+              setNoteDraft(hasActiveMyNote ? props.myNote : '');
+              setEditingNote(true);
+            }}
+            className="w-[64px] shrink-0 flex flex-col items-center text-center smooth-tap"
+          >
+            <div className="relative flex items-center justify-center">
+              <AvatarWithCountdownRing
+                remaining={hasActiveMyNote ? myNoteDetails.remainingMin : 0}
+                remainingMs={hasActiveMyNote && myNoteDetails.hasDeadline ? myNoteDetails.remainingMs : undefined}
+                unread={false}
+              >
+                <div className="relative w-full h-full">
+                  <UserAvatar doodleIdx={props.myDoodleIdx} customPhotoUrl={props.myCustomPhotoUrl} sizeClass="w-full h-full" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-primary)] text-[12px] font-bold flex items-center justify-center border border-[var(--kn-border-strong)] shadow-[var(--kn-shadow-xs)]">
+                    +
+                  </span>
+                </div>
+              </AvatarWithCountdownRing>
+              <span
+                className={`absolute -top-2 -right-2 z-30 max-w-[62px] px-2 py-[2.5px] rounded-2xl rounded-bl-[4px] border text-[11px] leading-[1.2] truncate shadow-[var(--kn-shadow-xs)] ${
+                  hasActiveMyNote
+                    ? 'bg-[var(--kn-surface)] border-[var(--kn-border-strong)] font-semibold text-[var(--kn-text-primary)]'
+                    : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] font-medium text-[var(--kn-text-secondary)]'
+                }`}
+              >
+                {hasActiveMyNote ? props.myNote : '+ メモ'}
               </span>
             </div>
-          </AvatarWithCountdownRing>
-          <span className="text-[11px] font-bold text-ink-primary mt-1.5 truncate w-full">自分のメモ</span>
-          <span
-            className={`font-num text-[11px] font-medium ${
-              props.myNote && props.myNoteRemaining <= 10 ? 'text-brand font-bold' : 'text-ink-secondary'
-            }`}
-          >
-            {props.myNote ? `残り${props.myNoteRemaining}m` : '追加'}
-          </span>
-        </button>
-
-        {visibleFriendNotes.map((fn) => {
-          const isSoon = fn.remaining > 0 && fn.remaining <= 10;
-          return (
-            <button
-              key={fn.id}
-              onClick={() => {
-                if (fn.unread) props.onMarkNoteRead(fn.id);
-                setViewingNote({ ...fn, unread: false });
-                setNoteReply('');
-              }}
-              className="w-[74px] shrink-0 flex flex-col items-center text-center smooth-tap"
-            >
-              <div
-                className={`px-2 py-1 rounded-2xl border text-[11px] truncate max-w-[74px] mb-1.5 shadow-sm ${
-                  fn.unread && !isSoon
-                    ? 'bg-surface-card border-line-strong font-semibold text-ink-primary'
-                    : 'bg-surface-subtle border-line-subtle font-medium text-ink-secondary'
-                }`}
-              >
-                {fn.text}
-              </div>
-              <AvatarWithCountdownRing remaining={fn.remaining} unread={fn.unread}>
-                <UserAvatar doodleIdx={fn.doodleIdx} sizeClass="w-full h-full" />
-              </AvatarWithCountdownRing>
-              <span className={`text-[11px] mt-1.5 truncate w-full ${fn.unread && !isSoon ? 'font-bold text-ink-primary' : 'font-medium text-ink-secondary'}`}>
-                {fn.name}
-              </span>
-              <span
-                className={`font-num text-[11px] ${
-                  isSoon ? 'px-1.5 rounded-full bg-brand-soft text-brand-ink font-bold mt-0.5' : 'text-ink-secondary'
-                }`}
-              >
-                {isSoon ? `残${fn.remaining}m` : `残り${fn.remaining}m`}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Category Filters */}
-      <div {...filterDrag.handlers} className="px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
-        {filters.map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-colors smooth-tap ${
-              filter === f
-                ? 'bg-brand text-white'
-                : 'bg-surface-subtle border border-line-subtle text-ink-secondary hover:text-ink-primary'
-            }`}
-          >
-            {f}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setUnreadOnly((v) => !v)}
-          className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border smooth-tap inline-flex items-center gap-1 ${
-            unreadOnly
-              ? 'bg-brand border-brand text-white'
-              : 'bg-surface-card border-line-subtle text-ink-secondary'
-          }`}
-        >
-          <span>未読</span>
-          {unreadCount > 0 && (
-            <span className="font-num text-[11px] font-bold text-current">
-              ({unreadCount})
+            <span className="text-[11px] font-semibold text-[var(--kn-text-primary)] leading-tight mt-1.5 truncate w-full">
+              自分のメモ
             </span>
-          )}
-        </button>
+            {hasActiveMyNote && (
+              <span
+                className={`font-num text-[11px] leading-none mt-0.5 ${
+                  myNoteDetails.remainingMin <= 10
+                    ? 'px-1.5 py-[2px] rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-semibold'
+                    : 'text-[var(--kn-text-muted)] font-medium'
+                }`}
+              >
+                {formatStatusNoteRemainingLabel(props.myNoteExpiresAt, props.myNoteRemaining, noteNowMs, { compactSoon: true })}
+              </span>
+            )}
+          </button>
+
+          {visibleFriendNotes.map((fn) => {
+            const fnDetails = computeStatusNoteRemainingDetails(fn.expiresAt, fn.remaining, noteNowMs);
+            const isSoon = fnDetails.remainingMin > 0 && fnDetails.remainingMin <= 10;
+            return (
+              <button
+                type="button"
+                key={fn.id}
+                aria-label={`${fn.name}のメモを見る`}
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const originX = rect.left + rect.width / 2;
+                  const originY = rect.top + rect.height / 2;
+                  const vw = typeof window !== 'undefined' ? window.innerWidth : 360;
+                  const vh = typeof window !== 'undefined' ? window.innerHeight : 760;
+                  setNotePopOrigin({
+                    dx: Math.round(originX - vw / 2),
+                    dy: Math.round(originY - vh / 2),
+                  });
+                  if (fn.unread) props.onMarkNoteRead(fn.id);
+                  setViewingNote({ ...fn, remaining: fnDetails.remainingMin, unread: false });
+                  setNoteReply('');
+                }}
+                className="w-[64px] shrink-0 flex flex-col items-center text-center smooth-tap"
+              >
+                <div className="relative flex items-center justify-center">
+                  <AvatarWithCountdownRing
+                    remaining={fnDetails.remainingMin}
+                    remainingMs={fnDetails.hasDeadline ? fnDetails.remainingMs : undefined}
+                    unread={fn.unread}
+                  >
+                    <UserAvatar doodleIdx={fn.doodleIdx} sizeClass="w-full h-full" />
+                  </AvatarWithCountdownRing>
+                  <span
+                    className={`absolute -top-2 -right-2 z-30 max-w-[62px] px-2 py-[2.5px] rounded-2xl rounded-bl-[4px] border text-[11px] leading-[1.2] truncate shadow-[var(--kn-shadow-xs)] ${
+                      fn.unread && !isSoon
+                        ? 'bg-[var(--kn-surface)] border-[var(--kn-border-strong)] font-semibold text-[var(--kn-text-primary)]'
+                        : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] font-medium text-[var(--kn-text-secondary)]'
+                    }`}
+                  >
+                    {fn.text}
+                  </span>
+                </div>
+                <span className={`text-[11px] leading-tight mt-1.5 truncate w-full ${fn.unread && !isSoon ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-secondary)]'}`}>
+                  {fn.name}
+                </span>
+                <span
+                  className={`font-num text-[11px] leading-none mt-0.5 ${
+                    isSoon
+                      ? 'px-1.5 py-[2px] rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-semibold'
+                      : 'text-[var(--kn-text-muted)]'
+                  }`}
+                >
+                  {formatStatusNoteRemainingLabel(fn.expiresAt, fn.remaining, noteNowMs, { compactSoon: true })}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {/* Subtle right-edge fade so overflowing items trail off cleanly at 360px */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 top-0 bottom-0 w-7 bg-gradient-to-l from-[var(--kn-surface)] to-transparent z-10"
+        />
       </div>
 
-      {/* DM Thread List */}
-      <div className="divide-y divide-line-subtle">
+      {/* DM Thread List — Floating Pure-White Island */}
+      <div className="mx-3.5 mt-3 kn-section-card overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="px-4 py-6">
-            <EmptyStateCard
-              icon="message"
-              title={unreadOnly ? '未読メッセージはありません' : 'メッセージはありません'}
-            />
-          </div>
+          props.isLoadingThreads || msgPull.refreshing ? (
+            <SkeletonLoader variant="messagesRows" />
+          ) : (
+            <div className="px-4 py-6">
+              <EmptyStateCard
+                borderless
+                icon="message"
+                title="メッセージはありません"
+              />
+            </div>
+          )
         ) : (
-        <>
+        <div
+          ref={threadsWrapperRef}
+          className="divide-y divide-[var(--kn-border-subtle)]"
+          style={
+            threadsTopSpacerPx > 0 || threadsBottomSpacerPx > 0
+              ? { paddingTop: threadsTopSpacerPx, paddingBottom: threadsBottomSpacerPx }
+              : undefined
+          }
+        >
         {renderedThreads.map((th, idx) => {
+          const absIdx = threadsStartIdx + idx;
           const lastMsg = th.messages[th.messages.length - 1];
           const isUniOfficial = th.category === '公式・通知';
           const verified = isThreadVerified(th);
           const displayName = isUniOfficial ? `${props.uni} 学事お知らせ` : th.name;
           const isPinned = threadPrefs.pinned.includes(th.id);
           const isMuted = threadPrefs.muted.includes(th.id);
+          const showUnreadDot = hasReadableUnread(th);
           return (
             <div
               key={th.id}
-              data-tutorial-target={idx === 0 ? 'tutorial-dm-first-thread' : undefined}
+              ref={measureThreadRowRef(absIdx)}
+              data-tutorial-target={absIdx === 0 ? 'tutorial-dm-first-thread' : undefined}
               onPointerDown={() => {
                 threadLongPressedRef.current = false;
                 if (threadHoldTimerRef.current) clearTimeout(threadHoldTimerRef.current);
@@ -591,31 +755,81 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 }
                 props.onOpenThread(th.id);
               }}
-              className={`px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-[#FAFAFA] transition select-none ${
-                isPinned ? 'bg-[#FAFAFA]/70' : ''
-              }`}
+              className={`px-4 py-3.5 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none ${
+                isUniOfficial ? 'block space-y-1.5' : 'flex items-center gap-3.5'
+              } ${isPinned ? 'bg-[#F8F9FB]' : ''}`}
             >
               {isUniOfficial ? (
-                <UniversityLogo uni={props.uni} sizeClass="w-12 h-12 rounded-full" />
+                <>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {isPinned && (
+                        <span className="text-[var(--kn-text-primary)] shrink-0 inline-flex" title="固定表示中">
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M12 17v5" />
+                            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                          </svg>
+                        </span>
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
+                      />
+                      <span className="text-[12.5px] font-semibold text-[var(--kn-text-primary)] truncate">
+                        {displayName}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--kn-bg)] text-[var(--kn-text-secondary)] shrink-0">
+                        {verified ? '公式認証 ✓' : '非公式・参考要約'}
+                      </span>
+                      {isMuted && (
+                        <span className="text-[var(--kn-text-muted)] shrink-0 inline-flex" title="通知オフ">
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5" />
+                            <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
+                            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                            <path d="m2 2 20 20" />
+                          </svg>
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
+                      {formatNoticeRelativeDate(
+                        lastMsg?.createdAtIso ?? th.lastMessageAt ?? lastMsg?.time ?? th.time,
+                        { now: chatNowMs }
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2.5 min-w-0">
+                    <p
+                      className={`text-[13px] text-[var(--kn-text-primary)] truncate flex-1 ${
+                        showUnreadDot ? 'font-semibold' : 'font-medium'
+                      }`}
+                    >
+                      {lastMsg ? formatMeetupPreview(lastMsg.text) : ''}
+                    </p>
+                    {showUnreadDot && <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読" />}
+                  </div>
+                </>
               ) : (
-                <UserAvatar doodleIdx={th.doodleIdx} sizeClass="w-12 h-12" />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
+                <>
+              <UserAvatar doodleIdx={th.doodleIdx} sizeClass="w-12 h-12 shrink-0" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
                     {isPinned && (
-                      <span className="text-[#111111] shrink-0 inline-flex" title="固定表示中">
+                      <span className="text-[var(--kn-text-primary)] shrink-0 inline-flex" title="固定表示中">
                         <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M12 17v5" />
                           <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
                         </svg>
                       </span>
                     )}
-                    <span className={`text-[13.5px] truncate ${th.unread ? 'font-bold text-[#111111]' : 'font-semibold text-[#111111]'}`}>
+                    <span className={`text-[14px] leading-[1.35] truncate ${showUnreadDot ? 'font-bold text-[var(--kn-text-primary)]' : 'font-semibold text-[var(--kn-text-primary)]'}`}>
                       {displayName}
                     </span>
                     {isMuted && (
-                      <span className="text-[#71717A] shrink-0 inline-flex" title="通知オフ">
+                      <span className="text-[var(--kn-text-muted)] shrink-0 inline-flex" title="通知オフ">
                         <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5" />
                           <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
@@ -624,46 +838,77 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         </svg>
                       </span>
                     )}
-                    {isUniOfficial ? (
+                    {th.circleBadge?.label ? (
                       <span
-                        className={`text-[9.5px] shrink-0 ${
-                          verified
-                            ? 'font-bold text-[#111111]'
-                            : 'font-medium text-[#71717A]'
-                        }`}
-                      >
-                        {verified ? '公式認証 ✓' : '非公式・参考要約'}
-                      </span>
-                    ) : th.circleBadge?.label ? (
-                      <span
-                        className={`${getCircleBadgeClass(th.circleBadge.tone)} px-2 py-0.5 rounded-full text-[9.5px] font-bold shrink-0`}
+                        className={`${getCircleBadgeClass(th.circleBadge.tone)} px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0`}
                       >
                         {th.circleBadge.label}
                       </span>
                     ) : (
                       th.category !== '友だち' && (
-                        <span className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[9.5px] font-semibold shrink-0">
+                        <span className="crayon-neutral-badge px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0">
                           {th.category}
                         </span>
                       )
                     )}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span className="font-num text-[10px] text-[#71717A]">{th.time}</span>
-                  </div>
+                  <span className="font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
+                    {formatNoticeRelativeDate(
+                      lastMsg?.createdAtIso ?? th.lastMessageAt ?? lastMsg?.time ?? th.time,
+                      { now: chatNowMs }
+                    )}
+                  </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 mt-0.5">
-                  <p className={`text-[12px] truncate ${th.unread && !isMuted ? 'font-semibold text-[#111111]' : 'text-[#71717A]'}`}>
-                    {lastMsg ? formatMeetupPreview(lastMsg.text) : ''}
-                  </p>
-                  {th.unread && !isMuted && <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読" />}
+                <div className="flex items-center justify-between gap-2.5 min-w-0">
+                  {(() => {
+                    const mediaBadge = getChatListMediaPreview(lastMsg);
+                    if (mediaBadge) {
+                      return (
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <span
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                              showUnreadDot
+                                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                            }`}
+                          >
+                            <AppIcon name={mediaBadge.icon} className="w-3 h-3" />
+                            <span>{mediaBadge.label}</span>
+                          </span>
+                          <span
+                            className={`text-[12.5px] leading-[1.45] truncate min-w-0 ${
+                              showUnreadDot
+                                ? 'font-semibold text-[var(--kn-text-primary)]'
+                                : 'text-[var(--kn-text-secondary)]'
+                            }`}
+                          >
+                            {mediaBadge.text}
+                          </span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <p
+                        className={`text-[12.5px] leading-[1.45] truncate min-w-0 flex-1 ${
+                          showUnreadDot
+                            ? 'font-semibold text-[var(--kn-text-primary)]'
+                            : 'text-[var(--kn-text-secondary)]'
+                        }`}
+                      >
+                        {lastMsg ? formatMeetupPreview(lastMsg.text) : ''}
+                      </p>
+                    );
+                  })()}
+                  {showUnreadDot && <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読" />}
                 </div>
               </div>
+                </>
+              )}
             </div>
           );
         })}
         {hasMoreThreads && <div ref={threadsSentinelRef} className="h-6" aria-hidden="true" />}
-        </>
+        </div>
         )}
       </div>
       </div>
@@ -684,17 +929,25 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={editNoteSheet.grabberProps} isFullscreen={editNoteSheet.isFullscreen} />
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[15px] font-bold text-[#111111]">自分のメモ</h3>
-                  <button onClick={() => setEditingNote(false)} className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]">
-                    ✕
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">自分のメモ</h3>
+                    <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">12時間で自動非表示</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={() => setEditingNote(false)}
+                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
               </div>
               <div
                 ref={editNoteSheet.scrollRef}
                 className={`flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col gap-4 ${
-                  editNoteSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : ''
+                  editNoteSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'safe-sheet-pb'
                 }`}
               >
                 <div className={editNoteSheet.isFullscreen ? 'space-y-4 pt-2' : 'space-y-3'}>
@@ -704,7 +957,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     value={noteDraft}
                     onChange={(e) => setNoteDraft(e.target.value)}
                     placeholder="今の気分や居場所をひとこと · 20文字以内"
-                    className={`w-full bg-[#FAF9F6] rounded-[18px] px-4 font-semibold focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] transition ${
+                    className={`w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-2xl px-4 font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] transition-colors ${
                       editNoteSheet.isFullscreen ? 'py-4 text-[16px]' : 'py-3 text-[13.5px]'
                     }`}
                   />
@@ -714,7 +967,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         key={pr}
                         type="button"
                         onClick={() => setNoteDraft(pr)}
-                        className={`rounded-full bg-[#FAF9F6] text-[#111111] font-medium hover:bg-[#F4F4F5] smooth-tap ${
+                        className={`rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] font-medium hover:bg-[var(--kn-surface-hover)] smooth-tap ${
                           editNoteSheet.isFullscreen ? 'px-3.5 py-2 text-[13px]' : 'px-3 py-1.5 text-[11.5px]'
                         }`}
                       >
@@ -724,13 +977,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   </div>
                 </div>
                 <div className="mt-auto pt-2 flex items-center gap-2 shrink-0">
-                  {props.myNote && (
+                  {hasActiveMyNote && (
                     <button
                       onClick={() => {
                         props.onUpdateMyNote('');
                         setEditingNote(false);
                       }}
-                      className="px-4 h-[50px] rounded-[16px] bg-[#F4F4F5] text-[13px] font-semibold text-[#71717A] smooth-tap"
+                      className="px-4 h-[48px] rounded-2xl bg-[var(--kn-surface-subtle)] text-[13px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
                     >
                       削除
                     </button>
@@ -740,7 +993,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       props.onUpdateMyNote(noteDraft.trim());
                       setEditingNote(false);
                     }}
-                    className="flex-1 h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(17,17,17,0.12)] smooth-tap"
+                    className="flex-1 h-[48px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
                   >
                     メモをシェアする
                   </button>
@@ -768,7 +1021,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               messages: activeThread.messages,
             }
           : {
-              id: 'draft_pending',
+              id: `draft_pending_${draftThread!.category === 'サークル' ? 'circle' : 'dm'}_${encodeURIComponent((draftThread!.name || 'chat').trim())}`,
               category: draftThread!.category,
               name: draftThread!.name,
               sub: draftThread!.sub,
@@ -828,6 +1081,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             <div className="absolute inset-0 z-40 flex items-center justify-center">
               <div className="relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide">
                 <RichChatThreadView
+                  key={currentView.id}
                   threadId={currentView.id}
                   userId={props.userId}
                   mapCenter={props.mapCenter}
@@ -844,9 +1098,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       : currentView.sub
                   }
                   partnerAvatar={
-                    currentView.category === '公式・通知' ? (
-                      <UniversityLogo uni={props.uni} sizeClass="w-8 h-8 rounded-full" />
-                    ) : (
+                    currentView.category === '公式・通知' ? null : (
                       <UserAvatar doodleIdx={currentView.doodleIdx} sizeClass="w-8 h-8" />
                     )
                   }
@@ -866,6 +1118,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   }
                   isGroupRoom={isGroupRoom}
                   isRoomManager={isRoomManager}
+                  isReadOnlyChannel={currentView.category === '公式・通知'}
+                  readOnlyNoticeText="このチャンネルは配信専用です（ユーザーからのメッセージ送信はできません）"
                   myMemberName={myNick}
                   members={resolvedMembers}
                   canRename={currentView.category !== '公式・通知' && (!isGroupRoom || isRoomManager)}
@@ -1007,6 +1261,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     from: m.from,
                     text: m.text,
                     time: m.time,
+                    createdAtIso: m.createdAtIso,
                     mediaType: m.mediaType,
                     mediaUrl: m.mediaUrl,
                     scene: m.scene,
@@ -1022,6 +1277,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     reactions: m.reactions,
                   }))}
                   onSendMessage={(msg) => {
+                    if (currentView.category === '公式・通知') return;
                     const cleanText = (msg.text || '').trim();
                     const hasAttachment = Boolean(msg.mediaUrl || msg.fileName);
                     const sendText = cleanText || (hasAttachment ? 'メディアを送信しました' : '');
@@ -1060,6 +1316,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   onApplyNoticeToTimetable={
                     currentView.category === '公式・通知' ? props.onApplyCancelNoticeToTimetable : undefined
                   }
+                  externalPartnerTyping={Boolean(props.typingThreadIds?.[currentView.id])}
+                  lastOutgoingRead={!props.unreadPendingThreadIds?.[currentView.id]}
                 />
               </div>
             </div>
@@ -1112,7 +1370,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         <p className="text-[11px] font-semibold text-[#71717A]">
                           {`${matchedProf.faculty ?? '学部'} · ${matchedProf.ageOrYear}`}
                         </p>
-                        <p className="text-[12.5px] text-[#111111] leading-relaxed">{matchedProf.specs.bio}</p>
                         {(() => {
                           const partnerCourses = matchedProf.commonCourses ?? [];
                           const sharedClasses = (props.myCourseNames ?? []).filter((c) =>
@@ -1134,24 +1391,12 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                           );
                         })()}
                         {matchedProf.freeMatch.length > 0 && (
-                          <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
-                            <div className="text-[10.5px] font-bold text-[#71717A]">共通の空きコマ</div>
-                            <div className="flex flex-wrap gap-1">
-                              {matchedProf.freeMatch.map((slot) => (
-                                <span key={slot} className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10.5px] font-semibold">
-                                  {slot}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        {matchedProf.konomiCards.length > 0 && (
-                          <div className="space-y-1.5">
-                            <div className="text-[10.5px] font-bold text-[#71717A]">興味・趣味タグ</div>
+                          <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-2">
+                            <div className="text-[11px] font-bold text-[var(--kn-text-secondary)]">共通の空きコマ</div>
                             <div className="flex flex-wrap gap-1.5">
-                              {matchedProf.konomiCards.map((card) => (
-                                <span key={card} className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] font-semibold text-[#111111]">
-                                  {card}
+                              {matchedProf.freeMatch.map((slot) => (
+                                <span key={slot} className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)]">
+                                  {slot}
                                 </span>
                               ))}
                             </div>
@@ -1189,12 +1434,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               >
                 <SheetGrabberBar grabberProps={portalSheet.grabberProps} isFullscreen={portalSheet.isFullscreen} />
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <UniversityLogo uni={props.uni} sizeClass="w-8 h-8" />
-                    <div>
-                      <h3 className="text-[14.5px] font-bold text-[#111111]">大学公式アカウント連携申請</h3>
-                      <p className="text-[10.5px] text-[#71717A]">{props.uni} 教務・学生支援・広報室向け</p>
-                    </div>
+                  <div className="min-w-0">
+                    <h3 className="text-[14.5px] font-bold text-[#111111]">大学公式アカウント連携申請</h3>
+                    <p className="text-[10.5px] text-[#71717A]">{props.uni} 教務・学生支援・広報室向け</p>
                   </div>
                   <button
                     onClick={() => setOfficialPortalOpen(false)}
@@ -1254,83 +1496,81 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         </ModalPortal>
       )}
 
-      {/* Friend Note Viewer Modal */}
-      {viewingNote && (
+      {/* Friend Note Centered Pop-From-Origin Modal */}
+      {activeViewingNote && !activeViewingNoteExpired && (
         <ModalPortal>
-          <div ref={viewNoteSheet.overlayRef} className={getExpandableSheetOverlayClass(viewNoteSheet.isFullscreen, 'z-40')}>
-            <div onClick={() => setViewingNote(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+          <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
             <div
-              ref={viewNoteSheet.sheetRef}
-              {...viewNoteSheet.bodyHandlers}
-              className={getExpandableSheetFrameClass(viewNoteSheet.isFullscreen, viewNoteSheet.hasSheetInteracted, 'max-h-[75dvh]')}
+              onClick={() => setViewingNote(null)}
+              className="absolute inset-0 bg-black/35 anim-fade"
+            />
+            <div
+              key={activeViewingNote.id}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${activeViewingNote.name}のメモ`}
+              style={
+                {
+                  '--note-pop-dx': `${notePopOrigin.dx}px`,
+                  '--note-pop-dy': `${notePopOrigin.dy}px`,
+                } as React.CSSProperties
+              }
+              className="relative z-10 w-full max-w-[328px] rounded-[28px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sheet)] overflow-hidden anim-note-pop"
             >
-              <div
-                ref={viewNoteSheet.headerDragZoneRef}
-                {...viewNoteSheet.headerHandlers}
-                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
-              >
-                <SheetGrabberBar grabberProps={viewNoteSheet.grabberProps} isFullscreen={viewNoteSheet.isFullscreen} />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <UserAvatar doodleIdx={viewingNote.doodleIdx} sizeClass="w-10 h-10" />
-                    <div>
-                      <div className="text-[14px] font-bold text-[#111111]">{viewingNote.name}のメモ</div>
-                      <div className="font-num text-[10px] text-[#71717A]">
-                        残り {viewingNote.remaining}分 · 既読
-                      </div>
+              <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2.5 border-b border-[var(--kn-border-subtle)]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UserAvatar doodleIdx={activeViewingNote.doodleIdx} sizeClass="w-9 h-9 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[14.5px] font-bold text-[var(--kn-text-primary)] truncate">
+                      {activeViewingNote.name}のメモ
+                    </div>
+                    <div className="font-num text-[11px] text-[var(--kn-text-muted)] mt-0.5">
+                      {formatStatusNoteRemainingLabel(activeViewingNote.expiresAt, activeViewingNote.remaining, noteNowMs, { unitStyle: 'ja' })} · 既読
                     </div>
                   </div>
-                  <button
-                    onClick={() => setViewingNote(null)}
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
-                  >
-                    ✕
-                  </button>
                 </div>
-              </div>
-              <div
-                ref={viewNoteSheet.scrollRef}
-                className={`flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col gap-4 ${
-                  viewNoteSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : ''
-                }`}
-              >
-                <div
-                  className={`rounded-2xl bg-[#FAF9F6] font-semibold text-[#111111] text-center flex items-center justify-center ${
-                    viewNoteSheet.isFullscreen ? 'flex-1 p-6 text-[18px] leading-relaxed' : 'p-4 text-[13.5px]'
-                  }`}
+                <button
+                  type="button"
+                  aria-label="閉じる"
+                  onClick={() => setViewingNote(null)}
+                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                 >
-                  “{viewingNote.text}”
+                  <AppIcon name="close" className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 flex flex-col gap-3.5">
+                <div className="rounded-2xl bg-[var(--kn-surface-subtle)] px-4 py-6 text-[16px] font-bold text-[var(--kn-text-primary)] text-center leading-relaxed break-words">
+                  “{activeViewingNote.text}”
                 </div>
-                <div className="mt-auto flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={noteReply}
                     onChange={(e) => setNoteReply(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && noteReply.trim()) {
-                        props.onSendDm(viewingNote.threadId, `メモ「${viewingNote.text}」へ返信: ${noteReply.trim()}`);
-                        const tid = viewingNote.threadId;
+                        props.onSendDm(activeViewingNote.threadId, `メモ「${activeViewingNote.text}」へ返信: ${noteReply.trim()}`);
+                        const tid = activeViewingNote.threadId;
+                        setNoteReply('');
                         setViewingNote(null);
                         props.onOpenThread(tid);
                       }
                     }}
-                    placeholder={`${viewingNote.name}にメモへ返信...`}
-                    className={`flex-1 bg-[#F4F4F5] rounded-full px-4 focus:outline-none focus:bg-[#FFFFFF] focus:ring-[1.5px] focus:ring-[#111111] ${
-                      viewNoteSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[12.5px]'
-                    }`}
+                    placeholder={`${activeViewingNote.name}に返信...`}
+                    className="flex-1 min-w-0 h-10 bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-full px-3.5 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] transition-colors"
                   />
                   <button
+                    type="button"
                     onClick={() => {
-                      const tid = viewingNote.threadId;
+                      const tid = activeViewingNote.threadId;
                       if (noteReply.trim()) {
-                        props.onSendDm(tid, `メモ「${viewingNote.text}」へ返信: ${noteReply.trim()}`);
+                        props.onSendDm(tid, `メモ「${activeViewingNote.text}」へ返信: ${noteReply.trim()}`);
+                        setNoteReply('');
                       }
                       setViewingNote(null);
                       props.onOpenThread(tid);
                     }}
-                    className={`px-4 rounded-full bg-[#111111] text-[#FFFFFF] font-bold shrink-0 smooth-tap ${
-                      viewNoteSheet.isFullscreen ? 'py-3 text-[13px]' : 'py-2.5 text-[11.5px]'
-                    }`}
+                    className="h-10 px-4 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
                   >
                     {noteReply.trim() ? '返信' : 'DM開く'}
                   </button>
@@ -1349,12 +1589,12 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         const menuTitle = menuThread.category === '公式・通知' ? `${props.uni} 教務・学事通知` : menuThread.name;
         return (
           <ModalPortal>
-            <div className="absolute inset-0 z-50 flex items-end justify-center sm:p-4">
+            <div className="absolute inset-0 z-50 flex items-end justify-center p-0">
               <div onClick={() => setThreadMenuId(null)} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
               <div
                 ref={threadMenuSwipe.sheetRef}
                 {...threadMenuSwipe.sheetHandlers}
-                className="relative w-full max-w-[430px] bg-[#FFFFFF] rounded-t-3xl sm:rounded-3xl border border-[#E4E4E7] p-4 pb-6 space-y-2 anim-up"
+                className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl border border-b-0 border-[#E4E4E7] p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-2 anim-up"
               >
                 <div {...threadMenuSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-1 cursor-grab" />
                 <div className="px-1 pb-1 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
@@ -1538,7 +1778,10 @@ function MessagesChapterInner(props: MessagesChapterProps) {
 
                   {/* Selected Chips */}
                   {selectedCandidates.length > 0 && (
-                    <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <div
+                      {...inviteChipsDrag.handlers}
+                      className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing pb-0.5"
+                    >
                       {selectedCandidates.map((sel) => (
                         <button
                           key={sel.id}
@@ -1584,13 +1827,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   </div>
 
                   {filteredCandidates.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center text-[13px] text-[#71717A] bg-[#FAF9F6] rounded-[20px]">
+                    <div className="flex-1 flex items-center justify-center text-[13px] text-[var(--kn-text-secondary)] bg-[var(--kn-surface-subtle)] rounded-2xl">
                       一致する友だちが見つかりません
                     </div>
                   ) : (
                     <div
                       ref={composeSheet.scrollRef}
-                      className="flex-1 min-h-0 divide-y divide-[#F1F1F3] bg-[#FFFFFF] overflow-y-auto no-scrollbar"
+                      className="flex-1 min-h-0 divide-y divide-[var(--kn-border-subtle)] bg-[var(--kn-surface)] overflow-y-auto no-scrollbar"
                     >
                       {filteredCandidates.slice(0, 60).map((prof) => {
                         const checked = selectedInviteIds.includes(prof.id);
@@ -1599,7 +1842,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                             key={prof.id}
                             type="button"
                             onClick={() => toggleInviteId(prof.id)}
-                            className="w-full py-3 flex items-center justify-between gap-3 hover:bg-[#FAF9F6] text-left transition-colors"
+                            className="w-full py-3 flex items-center justify-between gap-3 hover:bg-[var(--kn-surface-subtle)] text-left transition-colors"
                           >
                             <div className="flex items-center gap-3 min-w-0 flex-1">
                               <UserAvatar doodleIdx={prof.doodleIdx} sizeClass="w-10 h-10" />

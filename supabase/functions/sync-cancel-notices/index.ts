@@ -6,6 +6,7 @@
 // Deploy: npx supabase functions deploy sync-cancel-notices --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { isAcademicNoticePushWorthy } from '../_shared/academicNoticeFilter.ts';
 import { insertFreshInAppNotificationsAndDispatchPush } from '../_shared/pushDispatch.ts';
 import {
   BASE_CORS_HEADERS,
@@ -137,7 +138,7 @@ function classifyTitle(title: string): ExtractedNotice['noticeType'] | null {
   if (title.includes('休講')) return 'cancelled';
   if (title.includes('補講')) return 'makeup';
   if (title.includes('教室変更')) return 'room_change';
-  if (/(履修|定期試験|期末試験|休校|警報|暴風|台風|学事|奨学金|教務|授業|カリキュラム|シラバス|学年暦|感染症|オンライン授業)/.test(title)) {
+  if (isAcademicNoticePushWorthy(title)) {
     return 'academic';
   }
   return null;
@@ -623,8 +624,8 @@ Deno.serve(async (req: Request) => {
                 notifRows.push({
                   user_id: row.userId,
                   kind: 'cancel',
-                  title: `【履修中・${actionLabel}】${row.courseName}`,
-                  body: item.title,
+                  title: `${actionLabel} · ${row.courseName}`,
+                  body: item.title.slice(0, 80),
                   target_tab: 1,
                   source_ref: `cancel_notice_${upsertedRow.id}`,
                 });
@@ -648,7 +649,7 @@ Deno.serve(async (req: Request) => {
         }
 
         if (item.isOfficialHighlight && !existingHomeTitles.has(item.title)) {
-          const isImportant = /(休講|休校|警報|暴風|台風|締切|試験)/.test(item.title);
+          const isImportant = isAcademicNoticePushWorthy(item.title, item.detail);
           const { error: homeErr } = await admin.from('university_notices').insert({
             university_id: feed.universityId,
             category: 'university',
@@ -665,8 +666,8 @@ Deno.serve(async (req: Request) => {
               const academicRows = uniEnrolledUserIds.map((uid) => ({
                 user_id: uid,
                 kind: 'system',
-                title: `【重要・大学お知らせ】${item.title.slice(0, 80)}`,
-                body: item.detail || item.title,
+                title: '大学のお知らせ',
+                body: item.title.slice(0, 80),
                 target_tab: 0,
                 source_ref: `academic_${today}_${feed.universityId}_${cleanRefKey}`,
               }));

@@ -1,34 +1,83 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { UNIVERSITIES, UNIVERSITY_CAP_DEFAULTS, getUniversitySchoolColor } from '@/data/universities';
 import {
-  APP_COMMERCIAL_CONFIG,
-  isAdsEnabled,
-  isCommercialMode,
-  isIapEnabled,
-  isReviewBoostEnabled,
-} from '@/config/appMode';
-import { LEGAL_DOCUMENTS } from '@/data/legalDocuments';
-import { UNIVERSITIES } from '@/data/universities';
-import {
+  adminClearDeletionCooldown,
+  checkAccountDeletionCooldown,
   fetchSupportTickets,
-  finalizeAdminKomaIdWithPurge,
-  getAdminIdSignedUrl,
-  isMasterUniversityEmail,
+  formatSupabaseAuthErrorJa,
+  isSessionAdmin,
   updateSupportTicketStatus,
 } from '@/lib/komanaviService';
+import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWidget';
 import {
-  computeIdentityCooldownHash,
-  loadKomaVerificationRecord,
-  recordLocalIdCooldownHash,
-  saveKomaVerificationRecord,
-} from '@/lib/komaVerification';
+  SPRING_CURVE,
+  classifySwipeVector,
+  computeEdgeRubberBand,
+  computeSpringSnapDuration,
+  prefersReducedMotion,
+} from '@/lib/gesturePhysics';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { SupportTicketItem } from '@/types/komanavi';
 
-type AdminTab = 'id_verify' | 'moderation' | 'tickets' | 'ocr_review' | 'notices' | 'commercial';
+type AdminTab = 'overview' | 'moderation' | 'tickets' | 'notices';
+
+const ADMIN_TABS: ReadonlyArray<{ id: AdminTab; label: string }> = [
+  { id: 'overview', label: '概要・会員' },
+  { id: 'moderation', label: '通報・投稿管理' },
+  { id: 'tickets', label: 'お問い合わせ' },
+  { id: 'notices', label: 'お知らせ・監視' },
+];
+
+interface AdminOverviewMetrics {
+  usersCount: number;
+  recent24hUsersCount: number;
+  selectedUniUsersCount: number;
+  postsCount: number;
+  openTicketsCount: number;
+  pendingReportsCount: number;
+}
+
+interface AdminUserRow {
+  id: string;
+  university_id: string;
+  nickname: string;
+  faculty: string | null;
+  grade: string | null;
+  exp_points: number | null;
+  created_at: string;
+}
+
+interface CrawlHealthRow {
+  id: string;
+  university_id: string;
+  academic_year: string;
+  status: string;
+  crawled_count: number;
+  synced_count: number;
+  error_summary: string | null;
+  created_at: string;
+}
+
+interface CircuitBreakerRow {
+  university_id: string;
+  state: 'CLOSED' | 'OPEN' | 'HALF_OPEN';
+  consecutive_failures: number;
+  opened_until: string | null;
+  last_error: string | null;
+}
+
+interface SecurityAuditRow {
+  id: string;
+  event_type: string;
+  target_type: string | null;
+  target_id: string | null;
+  created_at: string;
+}
 
 interface AdminNoticeRow {
   id: string;
@@ -54,20 +103,6 @@ interface AdminCancelNoticeRow {
   created_at: string;
 }
 
-interface IdVerificationRow {
-  id: string;
-  user_id: string;
-  university_name: string | null;
-  declared_birth_date?: string | null;
-  ai_status: 'ai_passed' | 'manual_review' | 'rejected' | 'verified';
-  ai_reason: string | null;
-  detected_university: string | null;
-  age_verified: boolean;
-  storage_path?: string | null;
-  isLocalDemo?: boolean;
-  created_at: string;
-}
-
 interface TakedownReportRow {
   id: string;
   university_id: string | null;
@@ -81,6 +116,7 @@ interface TakedownReportRow {
 
 interface ReportedPostRow {
   id: string;
+  university_id?: string | null;
   title: string;
   body: string;
   author_id: string | null;
@@ -97,67 +133,115 @@ interface StrikeProfileRow {
   posting_restricted_until: string | null;
 }
 
-interface OcrSubmissionCourse {
-  course_code?: string;
-  title?: string;
-  professor_name?: string;
-  day?: number;
-  period?: number;
-  room?: string;
-  semester?: string;
-  credits?: number;
-}
+const NOTICE_TEMPLATES: Array<{
+  label: string;
+  category: 'transit' | 'university' | 'course' | 'cancel_notice';
+  cancelType?: 'cancelled' | 'makeup' | 'room_change';
+  important?: boolean;
+  title: string;
+  body: string;
+  courseTitle?: string;
+}> = [
+  {
+    label: '列車遅延',
+    category: 'transit',
+    important: true,
+    title: 'JR・私鉄 列車遅延情報',
+    body: '通学路線で一部運転見合わせ・遅延が発生しています。最新の運行状況をご確認ください。',
+  },
+  {
+    label: '休講連絡',
+    category: 'cancel_notice',
+    cancelType: 'cancelled',
+    courseTitle: '憲法Ⅰ',
+    title: '',
+    body: '担当教員の都合により本日の講義は休講となりました。補講日程は追って連絡します。',
+  },
+  {
+    label: '補講案内',
+    category: 'cancel_notice',
+    cancelType: 'makeup',
+    courseTitle: 'データ構造とアルゴリズム',
+    title: '',
+    body: '土曜日3限にて補講を実施します。履修者は出席確認を行ってください。',
+  },
+  {
+    label: '教室変更',
+    category: 'cancel_notice',
+    cancelType: 'room_change',
+    courseTitle: '英語プレゼンテーション',
+    title: '',
+    body: '本日の講義室はB棟302教室へ変更となりました。',
+  },
+  {
+    label: '履修締切',
+    category: 'university',
+    important: true,
+    title: '履修登録・修正期間の締切案内',
+    body: '今学期の履修登録確定・修正期限が近づいています。時間割と単位上限（CAP）をご確認ください。',
+  },
+];
 
-interface OcrSubmissionRow {
-  id: string;
-  submitter_id: string | null;
-  university_id: string;
-  academic_year: number;
-  courses: OcrSubmissionCourse[];
-  status: 'pending' | 'accepted' | 'rejected';
-  created_at: string;
+function getUniNameFromId(uniId: string): string {
+  return UNIVERSITIES.find((u) => u.id === uniId)?.name ?? uniId;
 }
-
-const OCR_DAY_LABELS = ['月', '火', '水', '木', '金', '土'] as const;
 
 export default function AdminDashboardPage() {
+  const router = useRouter();
   const [authorizedEmail, setAuthorizedEmail] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [loginEmailInput, setLoginEmailInput] = useState('');
   const [loginPasswordInput, setLoginPasswordInput] = useState('');
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [adminTurnstileToken, setAdminTurnstileToken] = useState<string | null>(null);
+  const [adminTurnstileReset, setAdminTurnstileReset] = useState(0);
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('id_verify');
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [tabIdx, setTabIdx] = useState(0);
+  const activeTab: AdminTab = ADMIN_TABS[tabIdx]?.id ?? 'overview';
+
+  const [selectedAdminUniId, setSelectedAdminUniId] = useState<string>('ritsumei');
+  const [uniPickerOpen, setUniPickerOpen] = useState(false);
+  const [uniPickerSearch, setUniPickerSearch] = useState('');
+  const [uniSearchQuery, setUniSearchQuery] = useState('');
+  const [uniRegionFilter, setUniRegionFilter] = useState<string>('ALL');
+
+  const [overviewMetrics, setOverviewMetrics] = useState<AdminOverviewMetrics>({
+    usersCount: 0,
+    recent24hUsersCount: 0,
+    selectedUniUsersCount: 0,
+    postsCount: 0,
+    openTicketsCount: 0,
+    pendingReportsCount: 0,
+  });
+  const [uniUserCounts, setUniUserCounts] = useState<Record<string, number>>({});
+  const [uniNoticeCounts, setUniNoticeCounts] = useState<Record<string, number>>({});
+  const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
+  const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [userFilterAllUnis, setUserFilterAllUnis] = useState(false);
+  const [crawlLogs, setCrawlLogs] = useState<CrawlHealthRow[]>([]);
+  const [circuitBreakers, setCircuitBreakers] = useState<CircuitBreakerRow[]>([]);
+  const [auditLogs, setAuditLogs] = useState<SecurityAuditRow[]>([]);
+  const [cooldownEmailInput, setCooldownEmailInput] = useState('');
+  const [cooldownLookupResult, setCooldownLookupResult] = useState<string | null>(null);
+  const [cooldownBusy, setCooldownBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // ① ID Queue
-  const [idRows, setIdRows] = useState<IdVerificationRow[]>([]);
-  const [idFilter, setIdFilter] = useState<'all' | 'manual_review' | 'ai_passed'>('all');
-  const [previewUrls, setPreviewUrls] = useState<Record<string, string | null>>({});
-  const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
-  const [recentPurgeHashes, setRecentPurgeHashes] = useState<
-    { id: string; uni: string; decision: 'verified' | 'rejected'; hash: string; at: string }[]
-  >([]);
-
-  // ② Moderation & Strikes
+  // Moderation, Post Search & Strikes
   const [reportFilter, setReportFilter] = useState<'pending' | 'resolved' | 'rejected'>('pending');
   const [takedownRows, setTakedownRows] = useState<TakedownReportRow[]>([]);
   const [flaggedPosts, setFlaggedPosts] = useState<ReportedPostRow[]>([]);
+  const [allPostsSearch, setAllPostsSearch] = useState('');
+  const [searchedPosts, setSearchedPosts] = useState<ReportedPostRow[]>([]);
   const [strikeProfiles, setStrikeProfiles] = useState<StrikeProfileRow[]>([]);
 
-  // ③ Tickets
+  // Support Tickets
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [ticketFilter, setTicketFilter] = useState<'all' | SupportTicketItem['status']>('all');
   const [ticketNotes, setTicketNotes] = useState<Record<string, string>>({});
 
-  // ④ OCR Submissions
-  const [ocrRows, setOcrRows] = useState<OcrSubmissionRow[]>([]);
-  const [ocrFilter, setOcrFilter] = useState<'pending' | 'accepted' | 'rejected' | 'all'>('pending');
-  const [updatingOcrId, setUpdatingOcrId] = useState<string | null>(null);
-
-  // ⑤ Live Notices (Transit / University / Course / Cancel)
+  // Live Notices
   const [noticeRows, setNoticeRows] = useState<AdminNoticeRow[]>([]);
   const [cancelNoticeRows, setCancelNoticeRows] = useState<AdminCancelNoticeRow[]>([]);
   const [noticeUniId, setNoticeUniId] = useState<string>('ritsumei');
@@ -171,15 +255,83 @@ export default function AdminDashboardPage() {
   const [publishingNotice, setPublishingNotice] = useState(false);
   const [hasLiveJwt, setHasLiveJwt] = useState(false);
 
+  // Horizontal Swipe Gesture Refs (4 tabs -> 25% per slide)
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const tabPillsRef = useRef<HTMLDivElement | null>(null);
+  const tabPillBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const pillDragRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    startX: number;
+    startScrollLeft: number;
+    moved: boolean;
+  }>({ active: false, pointerId: null, startX: 0, startScrollLeft: 0, moved: false });
+  const didSwipeDragRef = useRef(false);
+  const wheelSwipeRef = useRef<{ dx: number; lastTs: number; cooldownUntil: number }>({
+    dx: 0,
+    lastTs: 0,
+    cooldownUntil: 0,
+  });
+  const swipeRef = useRef<{
+    active: boolean;
+    mode: 'idle' | 'pending' | 'horizontal' | 'vertical';
+    source: 'touch' | 'pointer' | null;
+    pointerId: number | null;
+    sx: number;
+    sy: number;
+    dx: number;
+    t0: number;
+    frameW: number;
+  }>({
+    active: false,
+    mode: 'idle',
+    source: null,
+    pointerId: null,
+    sx: 0,
+    sy: 0,
+    dx: 0,
+    t0: 0,
+    frameW: 360,
+  });
+
+  const switchTab = useCallback((next: AdminTab | number, durationMs = 300) => {
+    const idx = typeof next === 'number' ? next : ADMIN_TABS.findIndex((t) => t.id === next);
+    const clamped = Math.max(0, Math.min(ADMIN_TABS.length - 1, idx));
+    setTabIdx(clamped);
+    if (trackRef.current) {
+      const safeDur = Math.max(180, Math.min(360, Math.round(durationMs)));
+      trackRef.current.style.transition = prefersReducedMotion() ? 'none' : `transform ${safeDur}ms ${SPRING_CURVE}`;
+      trackRef.current.style.transform = `translate3d(${-clamped * 25}%, 0, 0)`;
+    }
+  }, []);
+
+  useEffect(() => {
+    const btn = tabPillBtnRefs.current[tabIdx];
+    if (btn) {
+      btn.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
+    }
+  }, [tabIdx]);
+
+  const showSuccess = useCallback((text: string) => {
+    setFeedback({ type: 'success', text });
+  }, []);
+
+  const showError = useCallback((text: string) => {
+    setFeedback({ type: 'error', text });
+  }, []);
+
   useEffect(() => {
     const checkMasterSession = async () => {
       try {
-        if (!isSupabaseConfigured || !supabase) {
-          return;
-        }
+        if (!isSupabaseConfigured || !supabase) return;
         const { data, error } = await supabase.auth.getUser();
         const email = data.user?.email ?? '';
-        if (!error && email && isMasterUniversityEmail(email)) {
+        if (!error && email && isSessionAdmin(data.user)) {
           setAuthorizedEmail(email);
           setHasLiveJwt(true);
         }
@@ -190,63 +342,104 @@ export default function AdminDashboardPage() {
     void checkMasterSession();
   }, []);
 
-  const loadIdQueue = useCallback(async () => {
-    const localRec = loadKomaVerificationRecord('local-student');
-    const localFallback: IdVerificationRow[] =
-      localRec.adminStatus === 'pending_admin' ||
-      localRec.aiStatus === 'ai_passed' ||
-      localRec.aiStatus === 'manual_review'
-        ? [
-            {
-              id: 'local_local-student',
-              user_id: 'local-student',
-              university_name: localRec.detectedUniversity || '立命館大学',
-              declared_birth_date: localRec.extractedBirthDate ?? '2005-04-01',
-              ai_status: localRec.aiStatus === 'ai_passed' ? 'ai_passed' : 'manual_review',
-              ai_reason:
-                localRec.reason || '端末ローカル申請（AI一次審査済 · 承認時に原本を即時削除しハッシュのみ保持）',
-              detected_university: localRec.detectedUniversity ?? null,
-              age_verified: true,
-              isLocalDemo: true,
-              created_at: localRec.submittedAt || new Date().toISOString(),
-            },
-          ]
-        : [];
-
-    if (!isSupabaseConfigured || !supabase) {
-      setIdRows(localFallback);
-      return;
-    }
+  const loadOverviewAndUsers = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('koma_id_verifications')
-        .select(
-          'id, user_id, university_name, declared_birth_date, ai_status, ai_reason, detected_university, age_verified, storage_path, created_at'
-        )
-        .in('ai_status', ['ai_passed', 'manual_review'])
+      const yesterdayIso = new Date(Date.now() - 24 * 3600_000).toISOString();
+      let uQuery = supabase
+        .from('users')
+        .select('id, university_id, nickname, faculty, grade, exp_points, created_at')
         .order('created_at', { ascending: false })
         .limit(80);
-      if (error || !data || data.length === 0) {
-        setIdRows(localFallback);
-      } else {
-        setIdRows(data as IdVerificationRow[]);
+      if (!userFilterAllUnis) {
+        uQuery = uQuery.eq('university_id', selectedAdminUniId);
       }
+      if (userSearchQuery.trim()) {
+        uQuery = uQuery.ilike('nickname', `%${userSearchQuery.trim()}%`);
+      }
+
+      const [
+        usersHead,
+        recentUsersHead,
+        selectedUniHead,
+        postsHead,
+        ticketsHead,
+        reportsHead,
+        userRowsRes,
+        noticeRowsRes,
+        uRes,
+      ] = await Promise.all([
+        supabase.from('users').select('id', { count: 'exact', head: true }),
+        supabase.from('users').select('id', { count: 'exact', head: true }).gte('created_at', yesterdayIso),
+        supabase.from('users').select('id', { count: 'exact', head: true }).eq('university_id', selectedAdminUniId),
+        supabase.from('posts').select('id', { count: 'exact', head: true }),
+        supabase.from('user_support_tickets').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+        supabase.from('content_takedown_reports').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('users').select('university_id').limit(2000),
+        supabase.from('university_notices').select('university_id').limit(2000),
+        uQuery,
+      ]);
+
+      const uCounts: Record<string, number> = {};
+      for (const r of (userRowsRes.data ?? []) as Array<{ university_id?: string | null }>) {
+        if (r.university_id) uCounts[r.university_id] = (uCounts[r.university_id] ?? 0) + 1;
+      }
+      setUniUserCounts(uCounts);
+
+      const nCounts: Record<string, number> = {};
+      for (const r of (noticeRowsRes.data ?? []) as Array<{ university_id?: string | null }>) {
+        if (r.university_id) nCounts[r.university_id] = (nCounts[r.university_id] ?? 0) + 1;
+      }
+      setUniNoticeCounts(nCounts);
+
+      const totalCount =
+        typeof usersHead.count === 'number'
+          ? usersHead.count
+          : Object.values(uCounts).reduce((sum, n) => sum + n, 0);
+      const selectedCount =
+        typeof selectedUniHead.count === 'number'
+          ? selectedUniHead.count
+          : uCounts[selectedAdminUniId] ?? 0;
+
+      setOverviewMetrics({
+        usersCount: totalCount,
+        recent24hUsersCount: recentUsersHead.count ?? 0,
+        selectedUniUsersCount: selectedCount,
+        postsCount: postsHead.count ?? 0,
+        openTicketsCount: ticketsHead.count ?? 0,
+        pendingReportsCount: reportsHead.count ?? 0,
+      });
+      setAdminUsers((uRes.data as AdminUserRow[] | null) ?? []);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedAdminUniId, userFilterAllUnis, userSearchQuery]);
 
   const loadModeration = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
       setTakedownRows([]);
       setFlaggedPosts([]);
+      setSearchedPosts([]);
       setStrikeProfiles([]);
       return;
     }
     setLoading(true);
     try {
-      const [tdRes, postRes, profRes] = await Promise.all([
+      let postSearchQuery = supabase
+        .from('posts')
+        .select('id, university_id, title, body, author_id, report_count, is_blinded, created_at')
+        .eq('university_id', selectedAdminUniId)
+        .order('created_at', { ascending: false })
+        .limit(40);
+      const cleanPostSearch = allPostsSearch.trim();
+      if (cleanPostSearch) {
+        postSearchQuery = postSearchQuery.or(
+          `title.ilike.%${cleanPostSearch}%,body.ilike.%${cleanPostSearch}%`
+        );
+      }
+
+      const [tdRes, postRes, searchRes, profRes] = await Promise.all([
         supabase
           .from('content_takedown_reports')
           .select('id, university_id, category, target_ref, detail, contact_email, status, created_at')
@@ -255,10 +448,11 @@ export default function AdminDashboardPage() {
           .limit(50),
         supabase
           .from('posts')
-          .select('id, title, body, author_id, report_count, is_blinded, created_at')
+          .select('id, university_id, title, body, author_id, report_count, is_blinded, created_at')
           .or('is_blinded.eq.true,report_count.gte.1')
           .order('report_count', { ascending: false })
           .limit(40),
+        postSearchQuery,
         supabase
           .from('student_profiles')
           .select('user_id, nickname, university_id, strike_count, posting_restricted_until')
@@ -266,6 +460,7 @@ export default function AdminDashboardPage() {
           .order('strike_count', { ascending: false })
           .limit(40),
       ]);
+
       const mappedTd: TakedownReportRow[] = ((tdRes.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
         id: String(r.id),
         university_id: r.university_id ? String(r.university_id) : null,
@@ -273,16 +468,17 @@ export default function AdminDashboardPage() {
         target: String(r.target_ref ?? r.target ?? ''),
         detail: String(r.detail ?? ''),
         contact_email: r.contact_email ? String(r.contact_email) : null,
-        status: (String(r.status ?? 'pending') as TakedownReportRow['status']),
+        status: String(r.status ?? 'pending') as TakedownReportRow['status'],
         created_at: String(r.created_at ?? new Date().toISOString()),
       }));
       setTakedownRows(mappedTd);
       setFlaggedPosts((postRes.data as ReportedPostRow[] | null) ?? []);
+      setSearchedPosts((searchRes.data as ReportedPostRow[] | null) ?? []);
       setStrikeProfiles((profRes.data as StrikeProfileRow[] | null) ?? []);
     } finally {
       setLoading(false);
     }
-  }, [reportFilter]);
+  }, [reportFilter, selectedAdminUniId, allPostsSearch]);
 
   const loadTickets = useCallback(async () => {
     setLoading(true);
@@ -294,46 +490,7 @@ export default function AdminDashboardPage() {
     }
   }, []);
 
-  const loadOcrSubmissions = useCallback(async () => {
-    if (!isSupabaseConfigured || !supabase) {
-      setOcrRows([]);
-      return;
-    }
-    setLoading(true);
-    try {
-      let query = supabase
-        .from('timetable_ocr_submissions')
-        .select('id, submitter_id, university_id, academic_year, courses, status, created_at')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (ocrFilter !== 'all') {
-        query = query.eq('status', ocrFilter);
-      }
-      const { data, error } = await query;
-      if (error) {
-        setFeedback(`OCR投稿の取得に失敗しました: ${error.message}`);
-        setOcrRows([]);
-        return;
-      }
-      const mapped = ((data ?? []) as Array<Record<string, unknown>>).map((row): OcrSubmissionRow => ({
-        id: String(row.id),
-        submitter_id: row.submitter_id ? String(row.submitter_id) : null,
-        university_id: String(row.university_id ?? ''),
-        academic_year: Number(row.academic_year) || new Date().getFullYear(),
-        courses: Array.isArray(row.courses) ? (row.courses as OcrSubmissionCourse[]) : [],
-        status:
-          row.status === 'accepted' || row.status === 'rejected'
-            ? row.status
-            : 'pending',
-        created_at: String(row.created_at ?? new Date().toISOString()),
-      }));
-      setOcrRows(mapped);
-    } finally {
-      setLoading(false);
-    }
-  }, [ocrFilter]);
-
-  const loadNotices = useCallback(async () => {
+  const loadNoticesAndSystem = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
       setNoticeRows([]);
       setCancelNoticeRows([]);
@@ -355,23 +512,99 @@ export default function AdminDashboardPage() {
         nQuery = nQuery.eq('university_id', noticeUniId);
         cQuery = cQuery.eq('university_id', noticeUniId);
       }
-      const [nRes, cRes] = await Promise.all([nQuery, cQuery]);
+      const [nRes, cRes, crawlRes, cbRes, auditRes] = await Promise.all([
+        nQuery,
+        cQuery,
+        supabase
+          .from('crawl_health_logs')
+          .select('id, university_id, academic_year, status, crawled_count, synced_count, error_summary, created_at')
+          .order('created_at', { ascending: false })
+          .limit(25),
+        supabase
+          .from('university_circuit_breakers')
+          .select('university_id, state, consecutive_failures, opened_until, last_error')
+          .order('consecutive_failures', { ascending: false })
+          .limit(30),
+        supabase
+          .from('security_audit_logs')
+          .select('id, event_type, target_type, target_id, created_at')
+          .order('created_at', { ascending: false })
+          .limit(25),
+      ]);
+      if (nRes.error) showError(`お知らせの取得に失敗しました: ${nRes.error.message}`);
       setNoticeRows((nRes.data as AdminNoticeRow[] | null) ?? []);
       setCancelNoticeRows((cRes.data as AdminCancelNoticeRow[] | null) ?? []);
+      setCrawlLogs((crawlRes.data as CrawlHealthRow[] | null) ?? []);
+      setCircuitBreakers((cbRes.data as CircuitBreakerRow[] | null) ?? []);
+      setAuditLogs((auditRes.data as SecurityAuditRow[] | null) ?? []);
     } finally {
       setLoading(false);
     }
-  }, [noticeUniId]);
+  }, [noticeUniId, showError]);
+
+  const refreshAllSections = useCallback(async () => {
+    await Promise.all([
+      loadOverviewAndUsers(),
+      loadModeration(),
+      loadTickets(),
+      loadNoticesAndSystem(),
+    ]);
+    showSuccess('最新データに同期しました。');
+  }, [loadOverviewAndUsers, loadModeration, loadTickets, loadNoticesAndSystem, showSuccess]);
+
+  const openAppForUniversity = (uniId: string) => {
+    const cleanId = uniId || 'ritsumei';
+    try {
+      window.sessionStorage.setItem('komanavi_admin_preview_uni', cleanId);
+    } catch {
+      // Ignore sessionStorage block
+    }
+    router.push(`/?admin_uni=${encodeURIComponent(cleanId)}`);
+  };
+
+  const handleResetCircuitBreaker = async (uniId: string) => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase
+      .from('university_circuit_breakers')
+      .update({ state: 'CLOSED', consecutive_failures: 0, opened_until: null, last_error: null })
+      .eq('university_id', uniId);
+    if (error) {
+      showError(`ブレーカー解除に失敗しました: ${error.message}`);
+      return;
+    }
+    setCircuitBreakers((prev) =>
+      prev.map((c) =>
+        c.university_id === uniId ? { ...c, state: 'CLOSED', consecutive_failures: 0, opened_until: null, last_error: null } : c
+      )
+    );
+    showSuccess(`${uniId} のサーキットブレーカーを CLOSED にリセットしました。`);
+  };
+
+  const handleSignOutAdmin = async () => {
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
+    setAuthorizedEmail(null);
+    setHasLiveJwt(false);
+    setLoginPasswordInput('');
+  };
 
   useEffect(() => {
     if (!authorizedEmail) return;
     setFeedback(null);
-    if (activeTab === 'id_verify') void loadIdQueue();
+    if (activeTab === 'overview') void loadOverviewAndUsers();
     else if (activeTab === 'moderation') void loadModeration();
     else if (activeTab === 'tickets') void loadTickets();
-    else if (activeTab === 'ocr_review') void loadOcrSubmissions();
-    else if (activeTab === 'notices') void loadNotices();
-  }, [authorizedEmail, activeTab, loadIdQueue, loadModeration, loadTickets, loadOcrSubmissions, loadNotices]);
+    else if (activeTab === 'notices') void loadNoticesAndSystem();
+  }, [
+    authorizedEmail,
+    activeTab,
+    selectedAdminUniId,
+    loadOverviewAndUsers,
+    loadModeration,
+    loadTickets,
+    loadNoticesAndSystem,
+  ]);
 
   const handleMasterSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -386,17 +619,34 @@ export default function AdminDashboardPage() {
       setAuthMessage('メールアドレスとパスワードを入力してください。');
       return;
     }
+    if (isTurnstileConfigured() && !adminTurnstileToken) {
+      setAuthMessage('セキュリティ確認（CAPTCHA）の完了をお待ちください。');
+      return;
+    }
     setAuthBusy(true);
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: trimmed,
         password,
+        ...(adminTurnstileToken ? { options: { captchaToken: adminTurnstileToken } } : {}),
       });
-      if (error || !data.user?.email || !isMasterUniversityEmail(data.user.email)) {
+      if (error) {
+        if (isTurnstileConfigured()) {
+          setAdminTurnstileToken(null);
+          setAdminTurnstileReset((n) => n + 1);
+        }
+        setAuthMessage(formatSupabaseAuthErrorJa(error.message, 'メールアドレスまたはパスワードが正しくありません。'));
+        return;
+      }
+      if (!data.user?.email || !isSessionAdmin(data.user)) {
         if (data.user) {
           await supabase.auth.signOut().catch(() => {});
         }
-        setAuthMessage('権限がありません / 認証に失敗しました。');
+        if (isTurnstileConfigured()) {
+          setAdminTurnstileToken(null);
+          setAdminTurnstileReset((n) => n + 1);
+        }
+        setAuthMessage('管理者権限がありません。');
         return;
       }
       setAuthorizedEmail(data.user.email);
@@ -406,99 +656,86 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleLoadSignedPreview = async (row: IdVerificationRow) => {
-    if (!row.storage_path) return;
-    setLoadingPreviewId(row.id);
-    const url = await getAdminIdSignedUrl(row.storage_path);
-    setLoadingPreviewId(null);
-    setPreviewUrls((prev) => ({ ...prev, [row.id]: url }));
-  };
-
-  const handleFinalizeId = async (row: IdVerificationRow, decision: 'verified' | 'rejected') => {
-    const hash = await computeIdentityCooldownHash({
-      universityName: row.university_name || row.detected_university || 'unknown',
-      birthDate: row.declared_birth_date || '1999-01-01',
-      userId: row.user_id,
-    });
-
-    if (!row.isLocalDemo) {
-      await finalizeAdminKomaIdWithPurge({
-        verificationId: row.id,
-        decision,
-        storagePath: row.storage_path,
-        identityHash: hash,
-      });
-    }
-
-    recordLocalIdCooldownHash(hash);
-    const existing = loadKomaVerificationRecord(row.user_id);
-    const purgedAt = new Date().toISOString();
-    saveKomaVerificationRecord(row.user_id, {
-      ...existing,
-      aiStatus: decision === 'verified' ? 'ai_passed' : 'rejected',
-      adminStatus: decision === 'verified' ? 'approved' : 'rejected',
-      cooldownHash: hash,
-      purgedAt,
-      reason:
-        decision === 'verified'
-          ? '運営事務局により承認されました（提出画像は即時破棄済）'
-          : '運営事務局により差し戻しとなりました（提出画像は即時破棄済）',
-    });
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('komanavi-verify-updated', {
-          detail: { userId: row.user_id, decision },
-        })
-      );
-    }
-
-    setPreviewUrls((prev) => {
-      const next = { ...prev };
-      delete next[row.id];
-      return next;
-    });
-    setIdRows((prev) => prev.filter((r) => r.id !== row.id));
-    setRecentPurgeHashes((prev) => [
-      {
-        id: row.id,
-        uni: row.university_name || row.detected_university || '不明大学',
-        decision,
-        hash,
-        at: new Date().toLocaleTimeString('ja-JP'),
-      },
-      ...prev.slice(0, 7),
-    ]);
-    setFeedback(
-      `${decision === 'verified' ? '承認' : '否認'}を完了しました。原本画像は即時永久削除され、SHA-256ハッシュ（${hash.slice(0, 14)}…）のみ30日間クールダウン記録に保存しました。`
-    );
-  };
-
   const handleTakedownDecision = async (id: string, nextStatus: 'resolved' | 'rejected') => {
     if (!isSupabaseConfigured || !supabase) return;
-    await supabase
+    const { error } = await supabase
       .from('content_takedown_reports')
       .update({ status: nextStatus, resolved_at: new Date().toISOString() })
       .eq('id', id);
+    if (error) {
+      showError(`権利申告の更新に失敗しました: ${error.message}`);
+      return;
+    }
     setTakedownRows((prev) => prev.filter((r) => r.id !== id));
-    setFeedback(nextStatus === 'resolved' ? '権利申告を対応済みにしました。' : '権利申告を却下しました。');
+    showSuccess(nextStatus === 'resolved' ? '権利申告を対応済みにしました。' : '権利申告を却下しました。');
   };
 
   const handleTogglePostBlind = async (postId: string, nextBlind: boolean) => {
     if (!isSupabaseConfigured || !supabase) return;
-    await supabase.from('posts').update({ is_blinded: nextBlind }).eq('id', postId);
+    const { error } = await supabase.from('posts').update({ is_blinded: nextBlind }).eq('id', postId);
+    if (error) {
+      showError(`投稿状態の更新に失敗しました: ${error.message}`);
+      return;
+    }
     setFlaggedPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, is_blinded: nextBlind } : p)));
-    setFeedback(nextBlind ? '投稿を非表示（ブラインド）にしました。' : '投稿のブラインドを解除しました。');
+    setSearchedPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, is_blinded: nextBlind } : p)));
+    showSuccess(nextBlind ? '投稿を非表示（ブラインド）にしました。' : '投稿のブラインドを解除しました。');
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase.from('posts').delete().eq('id', postId);
+    if (error) {
+      showError(`投稿削除に失敗しました: ${error.message}`);
+      return;
+    }
+    setFlaggedPosts((prev) => prev.filter((p) => p.id !== postId));
+    setSearchedPosts((prev) => prev.filter((p) => p.id !== postId));
+    showSuccess('該当投稿をデータベースから削除しました。');
+  };
+
+  const handleAddUserStrike = async (userId: string) => {
+    if (!isSupabaseConfigured || !supabase || !userId) return;
+    const { data: existing, error: fetchErr } = await supabase
+      .from('student_profiles')
+      .select('strike_count')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (fetchErr) {
+      showError(`警告情報の取得に失敗しました: ${fetchErr.message}`);
+      return;
+    }
+    const nextCount = Number(existing?.strike_count ?? 0) + 1;
+    const restrictedUntil =
+      nextCount >= 3 ? new Date(Date.now() + 7 * 86400_000).toISOString() : null;
+    const { error: upErr } = await supabase
+      .from('student_profiles')
+      .update({ strike_count: nextCount, ...(restrictedUntil ? { posting_restricted_until: restrictedUntil } : {}) })
+      .eq('user_id', userId);
+    if (upErr) {
+      showError(`警告ストライク付与に失敗しました: ${upErr.message}`);
+      return;
+    }
+    await loadModeration();
+    showSuccess(
+      nextCount >= 3
+        ? `警告ストライクを付与しました（合計 ${nextCount}回 · 7日間投稿制限適用）。`
+        : `警告ストライクを付与しました（合計 ${nextCount}回）。`
+    );
   };
 
   const handleResetStrikes = async (userId: string) => {
     if (!isSupabaseConfigured || !supabase) return;
-    await supabase
+    const { error } = await supabase
       .from('student_profiles')
       .update({ strike_count: 0, posting_restricted_until: null })
       .eq('user_id', userId);
+    if (error) {
+      showError(`ストライク解除に失敗しました: ${error.message}`);
+      return;
+    }
     setStrikeProfiles((prev) => prev.filter((u) => u.user_id !== userId));
-    setFeedback('ユーザーの警告ストライクを解除しました。');
+    showSuccess('ユーザーの警告ストライクを解除しました。');
   };
 
   const handleUpdateTicket = async (
@@ -516,41 +753,14 @@ export default function AdminDashboardPage() {
         t.id === ticketId ? { ...t, status: nextStatus, adminNote: note || t.adminNote } : t
       )
     );
-    setFeedback('問い合わせステータスを更新しました。');
-  };
-
-  const handleOcrDecision = async (submissionId: string, nextStatus: 'accepted' | 'rejected') => {
-    if (!isSupabaseConfigured || !supabase) return;
-    setUpdatingOcrId(submissionId);
-    try {
-      const { error } = await supabase
-        .from('timetable_ocr_submissions')
-        .update({ status: nextStatus })
-        .eq('id', submissionId);
-      if (error) {
-        setFeedback(`OCR審査の更新に失敗しました: ${error.message}`);
-        return;
-      }
-      setOcrRows((prev) =>
-        ocrFilter === 'pending'
-          ? prev.filter((row) => row.id !== submissionId)
-          : prev.map((row) => (row.id === submissionId ? { ...row, status: nextStatus } : row))
-      );
-      setFeedback(
-        nextStatus === 'accepted'
-          ? 'OCR時間割投稿を承認（カタログ候補として受理）しました。'
-          : 'OCR時間割投稿を却下しました。'
-      );
-    } finally {
-      setUpdatingOcrId(null);
-    }
+    showSuccess('問い合わせステータスを更新しました。');
   };
 
   const handlePublishNotice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isSupabaseConfigured || !supabase) return;
     if (!hasLiveJwt) {
-      setFeedback('Supabase Authの管理者JWTセッションが必要です。右上の「Supabase再認証」からパスワードログインしてください。');
+      showError('Supabase Authの管理者JWTセッションが必要です。');
       return;
     }
     if (!noticeTitle.trim() && noticeCategory !== 'cancel_notice') return;
@@ -575,10 +785,10 @@ export default function AdminDashboardPage() {
           .from('university_cancel_notices')
           .upsert(rows, { onConflict: 'university_id,course_title,target_date,period' });
         if (error) {
-          setFeedback(`休講・補講通知の配信に失敗しました: ${error.message}`);
+          showError(`休講・補講通知の配信に失敗しました: ${error.message}`);
           return;
         }
-        setFeedback(`${targetIds.length}校へ休講・補講通知（${noticeCourseTitle.trim()}）を配信しました。`);
+        showSuccess(`${targetIds.length}校へ休講・補講通知（${noticeCourseTitle.trim()}）を配信しました。`);
       } else {
         const rows = targetIds.map((uid) => ({
           university_id: uid,
@@ -591,17 +801,17 @@ export default function AdminDashboardPage() {
         }));
         const { error } = await supabase.from('university_notices').insert(rows);
         if (error) {
-          setFeedback(`お知らせの配信に失敗しました: ${error.message}`);
+          showError(`お知らせの配信に失敗しました: ${error.message}`);
           return;
         }
-        setFeedback(`${targetIds.length}校へお知らせ（${noticeCategory}）を配信しました。`);
+        showSuccess(`${targetIds.length}校へお知らせ（${noticeCategory}）を配信しました。`);
       }
 
       setNoticeTitle('');
       setNoticeBody('');
       setNoticeCourseTitle('');
       setNoticeSourceUrl('');
-      await loadNotices();
+      await loadNoticesAndSystem();
     } finally {
       setPublishingNotice(false);
     }
@@ -611,142 +821,307 @@ export default function AdminDashboardPage() {
     if (!isSupabaseConfigured || !supabase) return;
     const { error } = await supabase.from('university_notices').delete().eq('id', id);
     if (error) {
-      setFeedback(`削除に失敗しました: ${error.message}`);
+      showError(`削除に失敗しました: ${error.message}`);
       return;
     }
     setNoticeRows((prev) => prev.filter((r) => r.id !== id));
-    setFeedback('お知らせを削除しました。');
+    showSuccess('お知らせを削除しました。');
   };
 
   const handleDeleteCancelNotice = async (id: string) => {
     if (!isSupabaseConfigured || !supabase) return;
     const { error } = await supabase.from('university_cancel_notices').delete().eq('id', id);
     if (error) {
-      setFeedback(`削除に失敗しました: ${error.message}`);
+      showError(`削除に失敗しました: ${error.message}`);
       return;
     }
     setCancelNoticeRows((prev) => prev.filter((r) => r.id !== id));
-    setFeedback('休講・学事通知を削除しました。');
+    showSuccess('休講・学事通知を削除しました。');
   };
-
-  const filteredIdRows = useMemo(() => {
-    if (idFilter === 'all') return idRows;
-    return idRows.filter((r) => r.ai_status === idFilter);
-  }, [idRows, idFilter]);
 
   const filteredTickets = useMemo(() => {
     if (ticketFilter === 'all') return tickets;
     return tickets.filter((t) => t.status === ticketFilter);
   }, [tickets, ticketFilter]);
 
-  const commercialReady = isCommercialMode();
-  const hasIosAdmob = Boolean(process.env.NEXT_PUBLIC_ADMOB_IOS_BANNER_ID);
-  const hasAndAdmob = Boolean(process.env.NEXT_PUBLIC_ADMOB_ANDROID_BANNER_ID);
-  const hasIosRc = Boolean(process.env.NEXT_PUBLIC_REVENUECAT_IOS_KEY);
-  const hasAndRc = Boolean(process.env.NEXT_PUBLIC_REVENUECAT_ANDROID_KEY);
-  const legalTabsReady = Object.keys(LEGAL_DOCUMENTS).length >= 5;
+  const uniPickerList = useMemo(() => {
+    const q = uniPickerSearch.trim().toLowerCase();
+    if (!q) return UNIVERSITIES;
+    return UNIVERSITIES.filter((u) =>
+      [u.id, u.name, u.shortName, u.region, ...u.campusNames].some((v) => v.toLowerCase().includes(q))
+    );
+  }, [uniPickerSearch]);
 
-  const preflightItems = [
-    {
-      label: 'リリースモード切替 (src/config/appMode.ts)',
-      detail: `commercialEnabled = ${String(APP_COMMERCIAL_CONFIG.commercialEnabled)}`,
-      status: commercialReady ? '商用ON' : 'MVP待機中（広告・課金非表示）',
-      ok: commercialReady,
-    },
-    {
-      label: 'AdMob / RevenueCat / ReviewBoost 連携フラグ',
-      detail: `Ads=${String(isAdsEnabled())} / IAP=${String(isIapEnabled())} / Boost=${String(isReviewBoostEnabled())}`,
-      status: commercialReady ? '稼働準備済' : 'MVPセーフモード',
-      ok: true,
-    },
-    {
-      label: 'AdMob 本番広告ユニットID (.env)',
-      detail: `iOS: ${hasIosAdmob ? '設定済' : 'テストID使用'} / Android: ${hasAndAdmob ? '設定済' : 'テストID使用'}`,
-      status: hasIosAdmob && hasAndAdmob ? '設定済' : '要リリース前確認',
-      ok: hasIosAdmob && hasAndAdmob,
-    },
-    {
-      label: 'RevenueCat ストア課金APIキー (.env)',
-      detail: `iOS: ${hasIosRc ? '設定済' : '未設定'} / Android: ${hasAndRc ? '設定済' : '未設定'}`,
-      status: hasIosRc && hasAndRc ? '設定済' : 'ストア申請前設定',
-      ok: hasIosRc && hasAndRc,
-    },
-    {
-      label: '特商法・利用規約・プライバシーポリシー',
-      detail: `${Object.keys(LEGAL_DOCUMENTS).length}法務ドキュメント格納済`,
-      status: legalTabsReady ? '準備完了' : '要確認',
-      ok: legalTabsReady,
-    },
-    {
-      label: '身分証原本即時パージ・SHA-256 30日冷却',
-      detail: '承認/否認直後にStorage原本を完全削除しハッシュのみ保持',
-      status: '厳格保護稼働中',
-      ok: true,
-    },
-  ];
+  const selectGlobalUniversity = (uniId: string) => {
+    setSelectedAdminUniId(uniId);
+    setNoticeUniId(uniId);
+    setUniPickerOpen(false);
+    setUniPickerSearch('');
+  };
+
+  // Shared 4-tab horizontal swipe engine (Touch + Pointer/Mouse + Wheel)
+  const beginSwipe = (source: 'touch' | 'pointer', clientX: number, clientY: number, target: HTMLElement | null, pointerId: number | null) => {
+    if (uniPickerOpen) return;
+    if (target?.closest('input, textarea, select, option, [data-no-admin-swipe="true"]')) return;
+    const hScroller = target?.closest('.overflow-x-auto') as HTMLElement | null;
+    if (hScroller && hScroller.scrollWidth > hScroller.clientWidth + 4) return;
+    swipeRef.current = {
+      active: true,
+      mode: 'pending',
+      source,
+      pointerId,
+      sx: clientX,
+      sy: clientY,
+      dx: 0,
+      t0: Date.now(),
+      frameW: viewportRef.current?.clientWidth || window.innerWidth || 360,
+    };
+  };
+
+  const moveSwipe = useCallback((clientX: number, clientY: number) => {
+    const st = swipeRef.current;
+    if (!st.active) return;
+    const dx = clientX - st.sx;
+    const dy = clientY - st.sy;
+    if (st.mode === 'pending') {
+      const axis = classifySwipeVector(dx, dy, 8);
+      if (axis === 'pending') return;
+      if (axis === 'horizontal') {
+        st.mode = 'horizontal';
+        st.sx = clientX;
+        st.t0 = Date.now();
+        if (st.source === 'pointer') didSwipeDragRef.current = true;
+        if (trackRef.current) {
+          trackRef.current.style.transition = 'none';
+          trackRef.current.style.willChange = 'transform';
+        }
+      } else {
+        st.mode = 'vertical';
+        st.active = false;
+        return;
+      }
+    }
+    if (st.mode !== 'horizontal') return;
+    const rawDx = clientX - st.sx;
+    const isEdge = (tabIdx === 0 && rawDx > 0) || (tabIdx === ADMIN_TABS.length - 1 && rawDx < 0);
+    st.dx = isEdge ? computeEdgeRubberBand(rawDx, 68) : rawDx;
+    if (trackRef.current) {
+      const pctDelta = (st.dx / Math.max(1, st.frameW)) * 25;
+      trackRef.current.style.transition = 'none';
+      trackRef.current.style.transform = `translate3d(${-tabIdx * 25 + pctDelta}%, 0, 0)`;
+    }
+  }, [tabIdx]);
+
+  const endSwipe = useCallback((cancelled = false) => {
+    const st = swipeRef.current;
+    if (!st.active) return;
+    const wasH = st.mode === 'horizontal';
+    const wasPointer = st.source === 'pointer';
+    st.active = false;
+    st.mode = 'idle';
+    st.source = null;
+    st.pointerId = null;
+    if (!wasH) {
+      if (wasPointer) didSwipeDragRef.current = false;
+      return;
+    }
+    if (wasPointer) {
+      window.setTimeout(() => {
+        didSwipeDragRef.current = false;
+      }, 80);
+    }
+    if (cancelled) {
+      switchTab(tabIdx);
+      return;
+    }
+    const frameW = Math.max(1, st.frameW || 360);
+    const dt = Math.max(1, Date.now() - st.t0);
+    const velocity = Math.abs(st.dx) / dt;
+    const threshold = Math.max(42, frameW * 0.14);
+    const fastFlick = Math.abs(st.dx) >= 20 && velocity >= 0.25;
+    const remainingPx = Math.max(60, frameW - Math.abs(st.dx));
+    const snapMs = computeSpringSnapDuration(remainingPx, velocity, 200, 340);
+    if ((st.dx < -threshold || (st.dx < 0 && fastFlick)) && tabIdx < ADMIN_TABS.length - 1) {
+      switchTab(tabIdx + 1, snapMs);
+    } else if ((st.dx > threshold || (st.dx > 0 && fastFlick)) && tabIdx > 0) {
+      switchTab(tabIdx - 1, snapMs);
+    } else {
+      switchTab(tabIdx, snapMs);
+    }
+  }, [switchTab, tabIdx]);
+
+  useEffect(() => {
+    const onWinPointerMove = (e: PointerEvent) => {
+      const st = swipeRef.current;
+      if (st.active && st.source === 'pointer' && st.pointerId === e.pointerId) {
+        moveSwipe(e.clientX, e.clientY);
+      }
+      const p = pillDragRef.current;
+      if (p.active && p.pointerId === e.pointerId && tabPillsRef.current) {
+        const dx = e.clientX - p.startX;
+        if (Math.abs(dx) > 5) p.moved = true;
+        tabPillsRef.current.scrollLeft = p.startScrollLeft - dx;
+      }
+    };
+    const onWinPointerUp = (e: PointerEvent) => {
+      const st = swipeRef.current;
+      if (st.active && st.source === 'pointer' && st.pointerId === e.pointerId) {
+        endSwipe(e.type === 'pointercancel');
+      }
+      const p = pillDragRef.current;
+      if (p.active && p.pointerId === e.pointerId) {
+        p.active = false;
+        p.pointerId = null;
+        if (p.moved) {
+          window.setTimeout(() => {
+            pillDragRef.current.moved = false;
+          }, 80);
+        }
+      }
+    };
+    window.addEventListener('pointermove', onWinPointerMove);
+    window.addEventListener('pointerup', onWinPointerUp);
+    window.addEventListener('pointercancel', onWinPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onWinPointerMove);
+      window.removeEventListener('pointerup', onWinPointerUp);
+      window.removeEventListener('pointercancel', onWinPointerUp);
+    };
+  }, [moveSwipe, endSwipe]);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    beginSwipe('touch', t.clientX, t.clientY, e.target as HTMLElement | null, null);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (swipeRef.current.source !== 'touch' || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    moveSwipe(t.clientX, t.clientY);
+  };
+
+  const handleTouchEnd = () => {
+    if (swipeRef.current.source !== 'touch') return;
+    endSwipe(false);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    beginSwipe('pointer', e.clientX, e.clientY, e.target as HTMLElement | null, e.pointerId);
+  };
+
+  const handleViewportWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (uniPickerOpen) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, option, [data-no-admin-swipe="true"]')) return;
+    const hScroller = target?.closest('.overflow-x-auto') as HTMLElement | null;
+    if (hScroller && hScroller.scrollWidth > hScroller.clientWidth + 4) return;
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.25 || Math.abs(e.deltaX) < 6) return;
+    const now = Date.now();
+    const w = wheelSwipeRef.current;
+    if (now < w.cooldownUntil) return;
+    if (now - w.lastTs > 260) w.dx = 0;
+    w.lastTs = now;
+    w.dx += e.deltaX;
+    if (Math.abs(w.dx) >= 48) {
+      const dir = w.dx > 0 ? 1 : -1;
+      w.dx = 0;
+      w.cooldownUntil = now + 420;
+      switchTab(tabIdx + dir);
+    }
+  };
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-[#F4F4F5] flex items-center justify-center text-[#71717A] text-sm">
-        管理者認証を確認中...
+      <div className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-[var(--kn-bg)] flex items-center justify-center p-6 text-[var(--kn-text-secondary)] text-sm">
+        <div className="flex flex-col items-center gap-3">
+          <Image
+            src="/assets/brand/komanavi-logo.jpg"
+            alt="コマナビ公式ロゴ"
+            width={48}
+            height={48}
+            unoptimized
+            className="w-12 h-12 rounded-2xl object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)]"
+          />
+          <span>管理者認証を確認中...</span>
+        </div>
       </div>
     );
   }
 
   if (!authorizedEmail) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-7 shadow-sm space-y-5">
-          <div className="space-y-1">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold">
-              KOMANAVI ADMIN CONSOLE
-            </span>
-            <h1 className="text-xl font-bold text-[#111111] pt-1">運営マスター専用ログイン</h1>
-            <p className="text-xs text-[#71717A] leading-relaxed">
-              一般学生画面からは分離された PC 管理コンソールです。運営マスターアカウントで認証してください。
-            </p>
+      <div className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden overscroll-y-contain bg-[var(--kn-bg)] flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-md bg-[var(--kn-surface)] rounded-[24px] p-6 sm:p-7 shadow-[var(--kn-shadow-sm)] space-y-5">
+          <div className="flex items-start gap-3.5">
+            <Image
+              src="/assets/brand/komanavi-logo.jpg"
+              alt="コマナビ公式ロゴ"
+              width={48}
+              height={48}
+              unoptimized
+              className="w-12 h-12 rounded-[16px] object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] shrink-0"
+            />
+            <div className="min-w-0 space-y-1">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold">
+                KOMANAVI ADMIN
+              </span>
+              <h1 className="text-xl font-bold text-[var(--kn-text-primary)] pt-0.5">運営マスター専用ログイン</h1>
+              <p className="text-xs text-[var(--kn-text-secondary)] leading-relaxed break-words [word-break:normal]">
+                一般学生画面からは分離された管理コンソールです。運営アカウントで認証してください。
+              </p>
+            </div>
           </div>
 
           <form onSubmit={(e) => void handleMasterSignIn(e)} className="space-y-3">
             <div>
-              <label className="block text-[11px] font-bold text-[#52525B] mb-1">マスターメールアドレス</label>
+              <label className="block text-[11px] font-bold text-[var(--kn-text-secondary)] mb-1">マスターメールアドレス</label>
               <input
                 type="email"
                 required
                 value={loginEmailInput}
                 onChange={(e) => setLoginEmailInput(e.target.value)}
                 placeholder="admin@example.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm outline-none focus:border-[#111111]"
+                className="kn-input w-full px-3.5 py-2.5 rounded-xl text-sm font-num"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-[#52525B] mb-1">パスワード</label>
+              <label className="block text-[11px] font-bold text-[var(--kn-text-secondary)] mb-1">パスワード</label>
               <input
                 type="password"
                 required
                 value={loginPasswordInput}
                 onChange={(e) => setLoginPasswordInput(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-sm outline-none focus:border-[#111111]"
+                className="kn-input w-full px-3.5 py-2.5 rounded-xl text-sm"
               />
             </div>
+            {isTurnstileConfigured() && (
+              <TurnstileWidget
+                action="auth_login"
+                theme="light"
+                resetSignal={adminTurnstileReset}
+                onToken={setAdminTurnstileToken}
+              />
+            )}
             {authMessage && (
-              <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-xs font-bold">
+              <p role="alert" className="px-1 text-xs font-semibold text-[#DC2626] break-words [word-break:normal] leading-relaxed">
                 {authMessage}
-              </div>
+              </p>
             )}
             <button
               type="submit"
               disabled={authBusy}
-              className="w-full py-2.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-sm font-bold hover:opacity-90 disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-[#111111] text-[#FFFFFF] text-sm font-bold hover:opacity-90 disabled:opacity-50"
             >
               {authBusy ? '認証中...' : '管理コンソールへ入室'}
             </button>
           </form>
 
-          <div className="pt-2 border-t border-[#E4E4E7] flex justify-between items-center text-xs text-[#71717A]">
-            <Link href="/" className="underline hover:text-[#111111]">
-              ← コマナビ一般画面へ戻る
+          <div className="pt-3 border-t border-[var(--kn-border-subtle)] flex justify-between items-center text-xs text-[var(--kn-text-muted)]">
+            <Link href="/" className="underline hover:text-[var(--kn-text-primary)]">
+              ← コマナビへ戻る
             </Link>
             <span>Access Restricted</span>
           </div>
@@ -756,255 +1131,551 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F4F5] text-[#111111]">
-      {/* Wide Desktop Header */}
-      <header className="bg-[#FFFFFF] border-b border-[#E4E4E7] sticky top-0 z-20">
-        <div className="max-w-[1280px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#111111] text-[#FFFFFF] flex items-center justify-center font-bold text-sm">
-              K
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold text-[#111111]">KomaNavi 運営マスターコンソール (/admin)</h1>
-                <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857] text-[10px] font-bold">
-                  原本即時破棄ポリシー適用済
-                </span>
+    <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[var(--kn-bg)] text-[var(--kn-text-primary)]">
+      {/* Compact Sticky Header with Back Navigation & Logo */}
+      <header className="shrink-0 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] z-30">
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 pt-[max(0.65rem,env(safe-area-inset-top,0px))] pb-2.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                aria-label="コマナビへ戻る"
+                onClick={() => router.push('/')}
+                className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] shrink-0"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+              <Image
+                src="/assets/brand/komanavi-logo.jpg"
+                alt="コマナビ公式ロゴ"
+                width={34}
+                height={34}
+                unoptimized
+                className="w-8.5 h-8.5 rounded-[11px] object-cover border border-[var(--kn-border-subtle)] shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <h1 className="text-[14.5px] sm:text-base font-bold tracking-tight text-[var(--kn-text-primary)] truncate">
+                    運営マスター
+                  </h1>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                      hasLiveJwt ? 'bg-[#ECFDF5] text-[#047857]' : 'bg-[#FEF3C7] text-[#92400E]'
+                    }`}
+                  >
+                    {hasLiveJwt ? '認証済' : '再認証'}
+                  </span>
+                </div>
+                <p className="text-[10.5px] font-mono text-[var(--kn-text-muted)] truncate">{authorizedEmail}</p>
               </div>
-              <p className="text-xs text-[#71717A]">
-                ログイン中: <span className="font-mono font-bold text-[#111111]">{authorizedEmail}</span>
-              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void refreshAllSections()}
+                className="px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)]"
+              >
+                更新
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSignOutAdmin()}
+                className="px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]"
+              >
+                ログアウト
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {isSupabaseConfigured && !hasLiveJwt && (
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginEmailInput(authorizedEmail || '');
-                  setAuthorizedEmail(null);
-                }}
-                className="px-3.5 py-2 rounded-xl bg-[#FEF3C7] border border-[#F59E0B] text-xs font-bold text-[#92400E] hover:bg-[#FDE68A]"
-              >
-                Supabase再認証（JWT未取得）
-              </button>
-            )}
-            <Link
-              href="/"
-              className="px-3.5 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-bold text-[#111111] hover:border-[#111111]"
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="全55大学スイッチャー"
+              value={selectedAdminUniId}
+              onChange={(e) => selectGlobalUniversity(e.target.value)}
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] text-xs font-bold text-[var(--kn-text-primary)] outline-none"
             >
-              学生アプリ (/ ) を開く
-            </Link>
+              {UNIVERSITIES.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}（{u.region}）
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setUniPickerOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-xs font-bold text-[var(--kn-text-primary)] shrink-0"
+            >
+              検索
+            </button>
+            <button
+              type="button"
+              onClick={() => openAppForUniversity(selectedAdminUniId)}
+              className="px-3.5 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold hover:opacity-90 shrink-0"
+            >
+              アプリへ ›
+            </button>
           </div>
+        </div>
+
+        {/* 4 Swipeable Tab Pills */}
+        <div
+          ref={tabPillsRef}
+          style={{ touchAction: 'pan-x' }}
+          onPointerDown={(e) => {
+            if (e.pointerType === 'touch' || e.button !== 0 || !tabPillsRef.current) return;
+            pillDragRef.current = {
+              active: true,
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startScrollLeft: tabPillsRef.current.scrollLeft,
+              moved: false,
+            };
+          }}
+          onClickCapture={(e) => {
+            if (pillDragRef.current.moved) {
+              e.preventDefault();
+              e.stopPropagation();
+              pillDragRef.current.moved = false;
+            }
+          }}
+          onWheel={(e) => {
+            const el = tabPillsRef.current;
+            if (!el || el.scrollWidth <= el.clientWidth + 2) return;
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              el.scrollLeft += e.deltaY;
+            }
+          }}
+          className="max-w-[1280px] mx-auto px-3 sm:px-6 pb-2.5 flex items-center gap-1.5 overflow-x-auto overscroll-x-contain no-scrollbar select-none cursor-grab active:cursor-grabbing"
+        >
+          {ADMIN_TABS.map((t, idx) => {
+            const active = tabIdx === idx;
+            const badge =
+              t.id === 'overview'
+                ? `${overviewMetrics.usersCount}`
+                : t.id === 'moderation'
+                  ? `${takedownRows.length + flaggedPosts.length}`
+                  : t.id === 'tickets'
+                    ? `${tickets.filter((x) => x.status === 'open').length}`
+                    : `${noticeRows.length + cancelNoticeRows.length}`;
+            return (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  tabPillBtnRefs.current[idx] = el;
+                }}
+                type="button"
+                onClick={() => switchTab(idx)}
+                className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                  active
+                    ? 'bg-[#111111] text-[#FFFFFF]'
+                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                }`}
+              >
+                <span>{t.label}</span>
+                <span
+                  className={`font-num px-1.5 py-0.5 rounded-full text-[10px] leading-none ${
+                    active ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]' : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
+                  }`}
+                >
+                  {badge}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </header>
 
-      <main className="max-w-[1280px] mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Navigation + KPI Sidebar */}
-        <aside className="lg:col-span-3 space-y-4">
-          <nav className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-2 space-y-1">
-            {[
-              { id: 'id_verify' as const, label: '① 身分証・本人確認審査', badge: `${idRows.length}件` },
-              { id: 'moderation' as const, label: '② 通報・ブラインド・警告管理', badge: `${takedownRows.length + flaggedPosts.length}` },
-              { id: 'tickets' as const, label: '③ お問い合わせ・バグ報告', badge: `${tickets.filter((t) => t.status === 'open').length}件` },
-              { id: 'ocr_review' as const, label: '④ OCR時間割投稿審査', badge: `${ocrRows.filter((r) => r.status === 'pending').length}件` },
-              { id: 'notices' as const, label: '⑤ お知らせ配信（交通・大学・休講）', badge: `${noticeRows.length + cancelNoticeRows.length}件` },
-              { id: 'commercial' as const, label: '⑥ 商用化チェック・法務', badge: commercialReady ? 'ON' : 'MVP' },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-xs font-bold transition ${
-                  activeTab === item.id
-                    ? 'bg-[#111111] text-[#FFFFFF]'
-                    : 'text-[#52525B] hover:bg-[#F4F4F5]'
-                }`}
-              >
-                <span>{item.label}</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] ${
-                    activeTab === item.id ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#71717A]'
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-4 space-y-2">
-            <div className="text-xs font-bold text-[#111111]">直近の原本破棄・ハッシュ監査ログ</div>
-            {recentPurgeHashes.length === 0 ? (
-              <p className="text-[11px] text-[#71717A]">
-                審査（承認・否認）を行うと原本画像は Storage から即時に完全削除され、SHA-256 ハッシュのみここに記録されます。
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                {recentPurgeHashes.map((log) => (
-                  <div key={`${log.id}-${log.at}`} className="p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10px] space-y-0.5">
-                    <div className="flex items-center justify-between font-bold">
-                      <span>{log.uni}</span>
-                      <span className={log.decision === 'verified' ? 'text-[#059669]' : 'text-[#DC2626]'}>
-                        {log.decision === 'verified' ? '承認・破棄済' : '否認・破棄済'}
-                      </span>
-                    </div>
-                    <div className="font-mono text-[#71717A] truncate">SHA256: {log.hash}</div>
-                  </div>
-                ))}
-              </div>
-            )}
+      {feedback && (
+        <div className="shrink-0 max-w-[1280px] w-full mx-auto px-3 sm:px-6 pt-2.5">
+          <div
+            role="status"
+            className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 ${
+              feedback.type === 'error' ? 'bg-[#FEF2F2] text-[#DC2626]' : 'bg-[#ECFDF5] text-[#047857]'
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button type="button" onClick={() => setFeedback(null)} className="text-[11px] underline shrink-0">
+              閉じる
+            </button>
           </div>
-        </aside>
+        </div>
+      )}
 
-        {/* Right Main Content Panel */}
-        <section className="lg:col-span-9 space-y-4">
-          {feedback && (
-            <div className="p-3.5 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-xs font-bold">
-              {feedback}
-            </div>
-          )}
-
-          {activeTab === 'id_verify' && (
-            <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E4E4E7]">
-                <div>
-                  <h2 className="text-base font-bold text-[#111111]">本人確認待機キュー（AI 1次判定 + 要目視確認）</h2>
-                  <p className="text-xs text-[#71717A]">
-                    承認または否認を実行した瞬間、Storage（koma-id-verify）の原本画像は即時永久削除され、単方向 SHA-256 ハッシュのみ30日間の再申請制御用に保持されます。
-                  </p>
+      {/* Horizontal Swipe Viewport (4 Slides) */}
+      <main
+        ref={viewportRef}
+        style={{ touchAction: 'pan-y' }}
+        onScroll={(e) => {
+          if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
+        }}
+        onClickCapture={(e) => {
+          if (didSwipeDragRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            didSwipeDragRef.current = false;
+          }
+        }}
+        onWheel={handleViewportWheel}
+        onPointerDown={handlePointerDown}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => endSwipe(true)}
+        className="flex-1 min-h-0 overflow-hidden relative"
+      >
+        <div
+          ref={trackRef}
+          style={{
+            display: 'flex',
+            width: '400%',
+            height: '100%',
+            transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: `translate3d(${-tabIdx * 25}%, 0, 0)`,
+          }}
+        >
+          {/* SLIDE 0: OVERVIEW & LIVE REGISTERED MEMBERS */}
+          <section style={{ touchAction: 'pan-y' }} className="w-[25%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
+            <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-4 pb-16 space-y-4">
+              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--kn-border-subtle)]">
+                  <div>
+                    <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)]">登録会員数 &amp; プラットフォーム概要</h2>
+                    <p className="text-xs text-[var(--kn-text-secondary)]">
+                      Supabase（users）の実登録数をリアルタイム集計しています
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadOverviewAndUsers()}
+                    className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] text-xs font-bold text-[var(--kn-text-primary)]"
+                  >
+                    {loading ? '集計中...' : '再集計'}
+                  </button>
                 </div>
-                <div className="flex gap-1.5">
-                  {[
-                    { id: 'all' as const, label: `すべて (${idRows.length})` },
-                    { id: 'manual_review' as const, label: '曖昧・要目視のみ' },
-                    { id: 'ai_passed' as const, label: 'AI一次通過' },
-                  ].map((f) => (
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                  <div className="p-3.5 rounded-[18px] bg-[#111111] text-[#FFFFFF] space-y-1">
+                    <div className="text-[11px] opacity-75 font-semibold">総登録会員数</div>
+                    <div className="text-xl font-bold font-num">{overviewMetrics.usersCount.toLocaleString()}名</div>
+                    <div className="text-[10px] opacity-75">直近24h +{overviewMetrics.recent24hUsersCount}名</div>
+                  </div>
+                  <div className="p-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] space-y-1">
+                    <div className="text-[11px] text-[var(--kn-text-secondary)] font-semibold truncate">
+                      {getUniNameFromId(selectedAdminUniId)}
+                    </div>
+                    <div className="text-xl font-bold font-num text-[var(--kn-text-primary)]">
+                      {overviewMetrics.selectedUniUsersCount.toLocaleString()}名
+                    </div>
+                    <div className="text-[10px] text-[var(--kn-text-muted)]">選択大学会員</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => switchTab(1)}
+                    className="p-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-left space-y-1"
+                  >
+                    <div className="text-[11px] text-[var(--kn-text-secondary)] font-semibold">総投稿数</div>
+                    <div className="text-xl font-bold font-num">{overviewMetrics.postsCount.toLocaleString()}</div>
+                    <div className="text-[10px] text-[var(--kn-text-muted)]">投稿管理へ ›</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchTab(1)}
+                    className="p-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-left space-y-1"
+                  >
+                    <div className="text-[11px] text-[var(--kn-text-secondary)] font-semibold">未処理通報</div>
+                    <div className="text-xl font-bold font-num">{overviewMetrics.pendingReportsCount}件</div>
+                    <div className="text-[10px] text-[var(--kn-text-muted)]">確認する ›</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchTab(2)}
+                    className="p-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-left space-y-1"
+                  >
+                    <div className="text-[11px] text-[var(--kn-text-secondary)] font-semibold">未対応問合</div>
+                    <div className="text-xl font-bold font-num">{overviewMetrics.openTicketsCount}件</div>
+                    <div className="text-[10px] text-[var(--kn-text-muted)]">回答する ›</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchTab(3)}
+                    className="p-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-left space-y-1"
+                  >
+                    <div className="text-[11px] text-[var(--kn-text-secondary)] font-semibold">対応大学</div>
+                    <div className="text-xl font-bold font-num">{UNIVERSITIES.length}校</div>
+                    <div className="text-[10px] text-[var(--kn-text-muted)]">お知らせ配信 ›</div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Registered Members Table */}
+              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--kn-text-primary)]">
+                      登録会員一覧（{userFilterAllUnis ? '全55大学' : getUniNameFromId(selectedAdminUniId)}）
+                    </h3>
+                    <p className="text-[11px] text-[var(--kn-text-secondary)]">実登録プロフィール一覧・警告管理</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     <button
-                      key={f.id}
                       type="button"
-                      onClick={() => setIdFilter(f.id)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
-                        idFilter === f.id
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
+                      onClick={() => setUserFilterAllUnis((v) => !v)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${
+                        userFilterAllUnis
+                          ? 'bg-[#111111] text-[#FFFFFF]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                       }`}
                     >
-                      {f.label}
+                      {userFilterAllUnis ? '全大学表示中' : '選択大学のみ'}
+                    </button>
+                    <input
+                      type="text"
+                      value={userSearchQuery}
+                      onChange={(e) => setUserSearchQuery(e.target.value)}
+                      placeholder="ニックネーム検索"
+                      className="kn-input flex-1 sm:w-44 rounded-xl px-3 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void loadOverviewAndUsers()}
+                      className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold shrink-0"
+                    >
+                      検索
+                    </button>
+                  </div>
+                </div>
+
+                {adminUsers.length === 0 ? (
+                  <p className="text-xs text-[var(--kn-text-muted)] py-4 text-center">該当する会員データがありません。</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[var(--kn-border-subtle)] text-[var(--kn-text-muted)]">
+                          <th className="py-2 pr-3">大学</th>
+                          <th className="py-2 pr-3">ニックネーム</th>
+                          <th className="py-2 pr-3">学部・学年</th>
+                          <th className="py-2 pr-3">EXP</th>
+                          <th className="py-2 pr-3">登録日</th>
+                          <th className="py-2 text-right">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--kn-border-subtle)]">
+                        {adminUsers.map((u) => (
+                          <tr key={u.id}>
+                            <td className="py-2.5 pr-3 font-medium text-[var(--kn-text-secondary)]">{getUniNameFromId(u.university_id)}</td>
+                            <td className="py-2.5 pr-3 font-bold">{u.nickname || '未設定'}</td>
+                            <td className="py-2.5 pr-3 text-[var(--kn-text-secondary)]">
+                              {[u.faculty, u.grade].filter(Boolean).join(' · ') || '-'}
+                            </td>
+                            <td className="py-2.5 pr-3 font-num">{u.exp_points ?? 0}</td>
+                            <td className="py-2.5 pr-3 font-num text-[var(--kn-text-muted)]">{u.created_at?.slice(0, 10)}</td>
+                            <td className="py-2.5 text-right whitespace-nowrap space-x-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleAddUserStrike(u.id)}
+                                className="px-2 py-1 rounded-lg bg-[#FEF3C7] text-[#92400E] text-[10.5px] font-bold"
+                              >
+                                警告+1
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openAppForUniversity(u.university_id)}
+                                className="px-2 py-1 rounded-lg bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[10.5px] font-bold"
+                              >
+                                開く
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* All 55 Universities Selector */}
+              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[var(--kn-text-primary)]">全55大学別 会員数 &amp; クイック切替</h3>
+                  <input
+                    type="text"
+                    value={uniSearchQuery}
+                    onChange={(e) => setUniSearchQuery(e.target.value)}
+                    placeholder="大学名・地域で絞り込み"
+                    className="kn-input w-full sm:w-56 rounded-xl px-3 py-1.5 text-xs"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['ALL', '関東', '関西', '北海道・東北', '中部・北陸', '中国・四国', '九州・沖縄'] as const).map((region) => (
+                    <button
+                      key={region}
+                      type="button"
+                      onClick={() => setUniRegionFilter(region)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                        uniRegionFilter === region
+                          ? 'bg-[#111111] text-[#FFFFFF]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                      }`}
+                    >
+                      {region === 'ALL' ? `全地域 (${UNIVERSITIES.length})` : region}
                     </button>
                   ))}
                 </div>
-              </div>
-
-              {loading ? (
-                <div className="py-12 text-center text-sm text-[#71717A]">読み込み中...</div>
-              ) : filteredIdRows.length === 0 ? (
-                <div className="py-14 text-center rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
-                  <div className="text-sm font-bold text-[#111111]">現在待機中の本人確認リクエストはありません</div>
-                  <p className="text-xs text-[#71717A]">新規提出があるとAI 1次結果とともに一覧表示されます。</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {UNIVERSITIES.filter((u) => {
+                    if (uniRegionFilter !== 'ALL' && u.region !== uniRegionFilter) return false;
+                    const q = uniSearchQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return [u.id, u.name, u.shortName, u.domain, u.region, ...u.campusNames].some((v) =>
+                      v.toLowerCase().includes(q)
+                    );
+                  }).map((u) => {
+                    const isActive = selectedAdminUniId === u.id;
+                    const userCnt = uniUserCounts[u.id] ?? 0;
+                    const noticeCnt = uniNoticeCounts[u.id] ?? 0;
+                    const capLimit = UNIVERSITY_CAP_DEFAULTS[u.id] ?? 24;
+                    return (
+                      <div
+                        key={u.id}
+                        className={`p-3.5 rounded-[18px] flex items-center justify-between gap-2 ${
+                          isActive ? 'bg-[var(--kn-surface)] ring-2 ring-[#111111]' : 'bg-[var(--kn-surface-subtle)]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: getUniversitySchoolColor(u.id) }}
+                            />
+                            <span className="text-[13.5px] font-bold truncate">{u.name}</span>
+                          </div>
+                          <div className="text-[11px] text-[var(--kn-text-secondary)] font-num mt-0.5">
+                            会員 <span className="font-bold text-[var(--kn-text-primary)]">{userCnt}名</span> · 通知 {noticeCnt} · CAP {capLimit}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => selectGlobalUniversity(u.id)}
+                            className="px-2.5 py-1.5 rounded-xl bg-[var(--kn-surface)] text-[11px] font-bold"
+                          >
+                            {isActive ? '選択中' : '選択'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openAppForUniversity(u.id)}
+                            className="px-2.5 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold"
+                          >
+                            開く ›
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredIdRows.map((row) => (
-                    <div key={row.id} className="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex flex-col justify-between gap-3">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
+              </div>
+            </div>
+          </section>
+
+          {/* SLIDE 1: MODERATION, POST SEARCH, STRIKES & COOLDOWN */}
+          <section style={{ touchAction: 'pan-y' }} className="w-[25%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
+            <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-4 pb-16 space-y-4">
+              {/* Post Search & Direct Moderation */}
+              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
+                  <div>
+                    <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)]">
+                      投稿検索 &amp; モデレーション（{getUniNameFromId(selectedAdminUniId)}）
+                    </h2>
+                    <p className="text-xs text-[var(--kn-text-secondary)]">非表示（ブラインド）・削除・警告付与を即時実行</p>
+                  </div>
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <input
+                      type="text"
+                      value={allPostsSearch}
+                      onChange={(e) => setAllPostsSearch(e.target.value)}
+                      placeholder="タイトル・本文で検索..."
+                      className="kn-input flex-1 sm:w-52 px-3 py-1.5 rounded-xl text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void loadModeration()}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold shrink-0"
+                    >
+                      検索
+                    </button>
+                  </div>
+                </div>
+
+                {searchedPosts.length === 0 ? (
+                  <p className="text-xs text-[var(--kn-text-muted)] py-4 text-center">該当する投稿はありません。</p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {searchedPosts.map((p) => (
+                      <div key={p.id} className="p-3.5 rounded-[16px] bg-[var(--kn-surface-subtle)] space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-[var(--kn-text-muted)]">
+                            {p.university_id ? getUniNameFromId(p.university_id) : '不明'}
+                          </span>
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              row.ai_status === 'ai_passed'
-                                ? 'bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]'
-                                : 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]'
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              p.is_blinded ? 'bg-[#FEF2F2] text-[#DC2626]' : 'bg-[#ECFDF5] text-[#047857]'
                             }`}
                           >
-                            {row.ai_status === 'ai_passed' ? 'AI 1次判定: 通過' : 'AI 1次判定: 要目視確認'}
-                          </span>
-                          <span className="font-mono text-[10.5px] text-[#71717A]">
-                            {new Date(row.created_at).toLocaleString('ja-JP')}
+                            {p.is_blinded ? 'ブラインド中' : `公開中 · 通報${p.report_count}`}
                           </span>
                         </div>
-
-                        <div className="text-sm font-bold text-[#111111]">
-                          申請大学: {row.university_name || '未指定'} · 判定大学: {row.detected_university || '確認中'}
+                        <div className="text-xs font-bold truncate">{p.title}</div>
+                        <p className="text-[11.5px] text-[var(--kn-text-secondary)] line-clamp-2">{p.body}</p>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleTogglePostBlind(p.id, !p.is_blinded)}
+                            className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[11px] font-bold"
+                          >
+                            {p.is_blinded ? '表示に戻す' : 'ブラインド'}
+                          </button>
+                          {p.author_id && (
+                            <button
+                              type="button"
+                              onClick={() => void handleAddUserStrike(p.author_id!)}
+                              className="px-2.5 py-1 rounded-lg bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold"
+                            >
+                              警告 +1
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleDeletePost(p.id)}
+                            className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#DC2626] text-[11px] font-bold"
+                          >
+                            完全削除
+                          </button>
                         </div>
-                        <div className="text-xs text-[#52525B]">
-                          申告生年月日: {row.declared_birth_date || '未入力'} ·{' '}
-                          <span className={row.age_verified ? 'text-[#059669] font-bold' : 'text-[#DC2626] font-bold'}>
-                            {row.age_verified ? '18歳以上確認済' : '年齢確認要'}
-                          </span>
-                        </div>
-                        {row.ai_reason && (
-                          <p className="text-xs text-[#52525B] bg-[#FFFFFF] p-2.5 rounded-xl border border-[#E4E4E7]">
-                            AI判定所見: {row.ai_reason}
-                          </p>
-                        )}
-
-                        {row.storage_path && (
-                          <div>
-                            {previewUrls[row.id] ? (
-                              <Image
-                                src={previewUrls[row.id]!}
-                                alt="本人確認書類プレビュー"
-                                width={640}
-                                height={420}
-                                unoptimized
-                                className="w-full h-auto max-h-[210px] object-contain rounded-xl bg-[#FFFFFF] border border-[#E4E4E7]"
-                              />
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={loadingPreviewId === row.id}
-                                onClick={() => void handleLoadSignedPreview(row)}
-                                className="w-full py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-xs font-bold text-[#111111] hover:border-[#111111]"
-                              >
-                                {loadingPreviewId === row.id ? '署名URL生成中...' : '署名付きURLで原本画像を表示（180秒有効）'}
-                              </button>
-                            )}
-                          </div>
-                        )}
                       </div>
-
-                      <div className="flex gap-2 pt-2 border-t border-[#E4E4E7]">
-                        <button
-                          type="button"
-                          onClick={() => void handleFinalizeId(row, 'verified')}
-                          className="flex-1 py-2.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold hover:opacity-90"
-                        >
-                          承認して原本即時削除
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleFinalizeId(row, 'rejected')}
-                          className="flex-1 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#FECACA] text-[#DC2626] text-xs font-bold hover:bg-[#FEF2F2]"
-                        >
-                          否認して原本即時削除
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'moderation' && (
-            <div className="space-y-4">
-              <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E4E4E7]">
-                  <div>
-                    <h2 className="text-base font-bold text-[#111111]">権利侵害・削除申告キュー</h2>
-                    <p className="text-xs text-[#71717A]">著作権・プライバシー申告の対応状況</p>
+                    ))}
                   </div>
+                )}
+              </div>
+
+              {/* Takedown Queue */}
+              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
+                  <h3 className="text-sm font-bold">権利侵害・削除申告キュー</h3>
                   <div className="flex gap-1.5">
                     {(['pending', 'resolved', 'rejected'] as const).map((st) => (
                       <button
                         key={st}
                         type="button"
                         onClick={() => setReportFilter(st)}
-                        className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                        className={`px-3 py-1 rounded-full text-xs font-bold ${
                           reportFilter === st
-                            ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                            : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
+                            ? 'bg-[#111111] text-[#FFFFFF]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                         }`}
                       >
                         {st === 'pending' ? '未対応' : st === 'resolved' ? '対応済' : '却下済'}
@@ -1013,17 +1684,17 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
                 {takedownRows.length === 0 ? (
-                  <p className="text-xs text-[#71717A] py-4">該当する申告はありません。</p>
+                  <p className="text-xs text-[var(--kn-text-muted)] py-3">該当する申告はありません。</p>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {takedownRows.map((row) => (
-                      <div key={row.id} className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                      <div key={row.id} className="p-3.5 rounded-[16px] bg-[var(--kn-surface-subtle)] space-y-2">
                         <div className="flex justify-between text-xs">
                           <span className="font-bold">{row.category}</span>
-                          <span className="text-[#71717A]">{new Date(row.created_at).toLocaleDateString('ja-JP')}</span>
+                          <span className="text-[var(--kn-text-muted)]">{new Date(row.created_at).toLocaleDateString('ja-JP')}</span>
                         </div>
-                        <div className="text-xs font-bold text-[#111111]">{row.target}</div>
-                        <p className="text-xs text-[#52525B] whitespace-pre-line">{row.detail}</p>
+                        <div className="text-xs font-bold">{row.target}</div>
+                        <p className="text-xs text-[var(--kn-text-secondary)] whitespace-pre-line">{row.detail}</p>
                         {reportFilter === 'pending' && (
                           <div className="flex gap-2 pt-1">
                             <button
@@ -1036,7 +1707,7 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => void handleTakedownDecision(row.id, 'rejected')}
-                              className="flex-1 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-xs font-bold"
+                              className="flex-1 py-1.5 rounded-lg bg-[var(--kn-surface)] text-xs font-bold"
                             >
                               問題なし
                             </button>
@@ -1048,313 +1719,293 @@ export default function AdminDashboardPage() {
                 )}
               </div>
 
+              {/* Reported Posts, Strikes & 30d Cooldown */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-3">
-                  <h3 className="text-sm font-bold text-[#111111]">通報・自動ブラインド投稿（3件以上で自動非表示）</h3>
+                <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3">
+                  <h3 className="text-sm font-bold">通報累積・自動ブラインド投稿</h3>
                   {flaggedPosts.length === 0 ? (
-                    <p className="text-xs text-[#71717A]">通報累積投稿はありません。</p>
+                    <p className="text-xs text-[var(--kn-text-muted)]">通報累積投稿はありません。</p>
                   ) : (
                     flaggedPosts.map((p) => (
-                      <div key={p.id} className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                      <div key={p.id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-[#111111] truncate">{p.title}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#DC2626] font-bold">
+                          <span className="font-bold truncate">{p.title}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#DC2626] font-bold shrink-0">
                             通報 {p.report_count}件
                           </span>
                         </div>
-                        <p className="text-xs text-[#52525B] line-clamp-2">{p.body}</p>
-                        <div className="flex items-center justify-between pt-1">
-                          <span className="text-[11px] font-bold">
-                            状態: {p.is_blinded ? 'ブラインド非表示中' : '表示中'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleTogglePostBlind(p.id, !p.is_blinded)}
-                            className="px-3 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[11px] font-bold"
-                          >
-                            {p.is_blinded ? 'ブラインド解除' : '強制非表示'}
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-3">
-                  <h3 className="text-sm font-bold text-[#111111]">警告ストライク累積ユーザー（3回で投稿制限）</h3>
-                  {strikeProfiles.length === 0 ? (
-                    <p className="text-xs text-[#71717A]">警告対象ユーザーはいません。</p>
-                  ) : (
-                    strikeProfiles.map((u) => (
-                      <div key={u.user_id} className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-xs font-bold text-[#111111]">{u.nickname || u.user_id.slice(0, 8)}</div>
-                          <div className="text-[11px] text-[#DC2626] font-bold">
-                            累積ストライク: {u.strike_count} / 3
-                            {u.posting_restricted_until ? '（7日間投稿停止中）' : ''}
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] font-bold">{p.is_blinded ? 'ブラインド中' : '表示中'}</span>
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleTogglePostBlind(p.id, !p.is_blinded)}
+                              className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[11px] font-bold"
+                            >
+                              {p.is_blinded ? '解除' : '非表示'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeletePost(p.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#DC2626] text-[11px] font-bold"
+                            >
+                              削除
+                            </button>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => void handleResetStrikes(u.user_id)}
-                          className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-xs font-bold hover:border-[#111111]"
-                        >
-                          制限解除
-                        </button>
                       </div>
                     ))
                   )}
                 </div>
-              </div>
-            </div>
-          )}
 
-          {activeTab === 'tickets' && (
-            <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E4E4E7]">
-                <div>
-                  <h2 className="text-base font-bold text-[#111111]">ユーザー問い合わせ・バグ報告一覧</h2>
-                  <p className="text-xs text-[#71717A]">マイページ「お問い合わせ・バグ報告」から送信されたチケットを管理します。</p>
-                </div>
-                <div className="flex gap-1.5">
-                  {(['all', 'open', 'in_progress', 'resolved'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setTicketFilter(st)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                        ticketFilter === st
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
-                      }`}
-                    >
-                      {st === 'all' ? 'すべて' : st === 'open' ? '未対応' : st === 'in_progress' ? '調査中' : '完了'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {filteredTickets.length === 0 ? (
-                <div className="py-12 text-center text-xs text-[#71717A] bg-[#FAFAFA] rounded-xl border border-[#E4E4E7]">
-                  表示するチケットはありません
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {filteredTickets.map((t) => (
-                    <div key={t.id} className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold">
-                            {t.category}
-                          </span>
-                          <span className="text-sm font-bold text-[#111111]">{t.subject}</span>
-                        </div>
-                        <span className="text-[11px] text-[#71717A]">
-                          {t.email || '匿名'} · {new Date(t.createdAt).toLocaleString('ja-JP')}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#52525B] whitespace-pre-line">{t.detail}</p>
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <input
-                          type="text"
-                          value={ticketNotes[t.id] ?? t.adminNote ?? ''}
-                          onChange={(e) => setTicketNotes((prev) => ({ ...prev, [t.id]: e.target.value }))}
-                          placeholder="運営対応メモ・返信内容..."
-                          className="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void handleUpdateTicket(t.id, 'in_progress')}
-                          className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-xs font-bold"
-                        >
-                          調査中
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleUpdateTicket(t.id, 'resolved')}
-                          className="px-3 py-1.5 rounded-lg bg-[#111111] text-[#FFFFFF] text-xs font-bold"
-                        >
-                          対応完了
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'ocr_review' && (
-            <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E4E4E7]">
-                <div>
-                  <h2 className="text-base font-bold text-[#111111]">OCR時間割投稿の審査・承認キュー</h2>
-                  <p className="text-xs text-[#71717A]">
-                    ユーザーから送信された時間割スクショ解析候補を確認し、カタログ反映候補として承認（accepted）または却下（rejected）します。
-                  </p>
-                </div>
-                <div className="flex gap-1.5">
-                  {(['pending', 'accepted', 'rejected', 'all'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setOcrFilter(st)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                        ocrFilter === st
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
-                      }`}
-                    >
-                      {st === 'pending' ? '審査待ち' : st === 'accepted' ? '承認済' : st === 'rejected' ? '却下' : 'すべて'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {loading ? (
-                <div className="py-10 text-center text-xs text-[#71717A]">OCR投稿データを読み込み中...</div>
-              ) : ocrRows.length === 0 ? (
-                <div className="py-12 text-center text-xs text-[#71717A] bg-[#FAFAFA] rounded-xl border border-[#E4E4E7]">
-                  該当するOCR時間割投稿はありません
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {ocrRows.map((row) => (
-                    <div key={row.id} className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold">
-                            {row.university_id}
-                          </span>
-                          <span className="text-xs font-bold text-[#111111]">
-                            {row.academic_year}年度 · {row.courses.length}科目
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                              row.status === 'accepted'
-                                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                                : row.status === 'rejected'
-                                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626]'
-                                  : 'bg-[#FEF9C3] border-[#FDE047] text-[#854D0E]'
-                            }`}
-                          >
-                            {row.status === 'accepted' ? '承認済' : row.status === 'rejected' ? '却下' : '審査待ち'}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-[#71717A]">
-                          {row.submitter_id ? `${row.submitter_id.slice(0, 8)}…` : '管理者'} ·{' '}
-                          {new Date(row.created_at).toLocaleString('ja-JP')}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
-                        {row.courses.slice(0, 12).map((course, idx) => {
-                          const dayLabel =
-                            typeof course.day === 'number' ? OCR_DAY_LABELS[course.day] ?? '月' : '?';
-                          const periodLabel = typeof course.period === 'number' ? `${course.period}限` : '';
-                          return (
-                            <div
-                              key={`${row.id}-${course.course_code ?? idx}-${idx}`}
-                              className="px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-between gap-2 text-[11px]"
-                            >
-                              <div className="min-w-0">
-                                <div className="font-bold text-[#111111] truncate">
-                                  {dayLabel}{periodLabel} {course.title || '無題講義'}
-                                </div>
-                                <div className="text-[10px] text-[#71717A] truncate">
-                                  {[course.professor_name, course.room, course.course_code].filter(Boolean).join(' · ') || '詳細未入力'}
-                                </div>
-                              </div>
-                              {typeof course.credits === 'number' && (
-                                <span className="shrink-0 text-[10px] font-bold text-[#52525B]">
-                                  {course.credits}単位
-                                </span>
-                              )}
+                <div className="space-y-4">
+                  <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3">
+                    <h3 className="text-sm font-bold">警告ストライクユーザー</h3>
+                    {strikeProfiles.length === 0 ? (
+                      <p className="text-xs text-[var(--kn-text-muted)]">警告対象ユーザーはいません。</p>
+                    ) : (
+                      strikeProfiles.map((u) => (
+                        <div key={u.user_id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold truncate">{u.nickname || u.user_id.slice(0, 8)}</div>
+                            <div className="text-[11px] text-[#DC2626] font-bold">
+                              ストライク {u.strike_count}/3 {u.posting_restricted_until ? '（7日制限中）' : ''}
                             </div>
-                          );
-                        })}
-                      </div>
-                      {row.courses.length > 12 && (
-                        <div className="text-[11px] text-[#71717A]">ほか {row.courses.length - 12}科目</div>
-                      )}
+                          </div>
+                          <div className="flex gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void handleAddUserStrike(u.user_id)}
+                              className="px-2.5 py-1 rounded-lg bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold"
+                            >
+                              +1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleResetStrikes(u.user_id)}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-xs font-bold"
+                            >
+                              解除
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
 
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {row.status !== 'accepted' && (
-                          <button
-                            type="button"
-                            disabled={updatingOcrId === row.id}
-                            onClick={() => void handleOcrDecision(row.id, 'accepted')}
-                            className="px-4 py-1.5 rounded-lg bg-[#111111] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
-                          >
-                            承認して受理
-                          </button>
-                        )}
-                        {row.status !== 'rejected' && (
-                          <button
-                            type="button"
-                            disabled={updatingOcrId === row.id}
-                            onClick={() => void handleOcrDecision(row.id, 'rejected')}
-                            className="px-4 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-xs font-bold text-[#DC2626] hover:border-[#DC2626] disabled:opacity-50"
-                          >
-                            却下する
-                          </button>
-                        )}
-                      </div>
+                  <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-2.5">
+                    <h3 className="text-sm font-bold">退会30日再登録制限の照会・解除</h3>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="email"
+                        value={cooldownEmailInput}
+                        onChange={(e) => setCooldownEmailInput(e.target.value)}
+                        placeholder="対象メールアドレス"
+                        className="kn-input flex-1 min-w-[180px] rounded-xl px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={cooldownBusy || !cooldownEmailInput.includes('@')}
+                        onClick={() => {
+                          setCooldownBusy(true);
+                          void checkAccountDeletionCooldown(cooldownEmailInput.trim())
+                            .then((st) => {
+                              setCooldownLookupResult(
+                                st.blocked
+                                  ? `制限中: 残り約${st.daysLeft ?? 30}日`
+                                  : '制限なし（登録可能または免除対象）'
+                              );
+                            })
+                            .finally(() => setCooldownBusy(false));
+                        }}
+                        className="px-3 py-2 rounded-xl bg-[var(--kn-surface-subtle)] text-xs font-bold disabled:opacity-50"
+                      >
+                        照会
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cooldownBusy || !cooldownEmailInput.includes('@')}
+                        onClick={() => {
+                          setCooldownBusy(true);
+                          void adminClearDeletionCooldown(cooldownEmailInput.trim())
+                            .then((res) => {
+                              setCooldownLookupResult(
+                                res.ok
+                                  ? res.cleared
+                                    ? '30日間制限を解除しました。'
+                                    : '該当する制限記録はありませんでした。'
+                                  : `解除エラー: ${res.error ?? '権限エラー'}`
+                              );
+                            })
+                            .finally(() => setCooldownBusy(false));
+                        }}
+                        className="px-3 py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
+                      >
+                        解除
+                      </button>
                     </div>
-                  ))}
+                    {cooldownLookupResult && (
+                      <p className="text-xs font-semibold bg-[var(--kn-surface-subtle)] rounded-xl px-3 py-2">
+                        {cooldownLookupResult}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
-          )}
+          </section>
 
-          {activeTab === 'notices' && (
-            <div className="space-y-4">
-              <form onSubmit={handlePublishNotice} className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E4E4E7]">
+          {/* SLIDE 2: SUPPORT TICKETS */}
+          <section style={{ touchAction: 'pan-y' }} className="w-[25%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
+            <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-4 pb-16">
+              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--kn-border-subtle)]">
                   <div>
-                    <h2 className="text-base font-bold text-[#111111]">大学公式・周辺交通・講義/休講お知らせ配信</h2>
-                    <p className="text-xs text-[#71717A]">
-                      配信すると対象大学のホーム上段お知らせ・教務通知DM（Realtime）・受講者マッチングへ即座に反映されます。
+                    <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)]">ユーザー問い合わせ・バグ報告</h2>
+                    <p className="text-xs text-[var(--kn-text-secondary)]">マイページから送信されたチケットを管理します</p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['all', 'open', 'in_progress', 'resolved', 'closed'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setTicketFilter(st)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold ${
+                          ticketFilter === st
+                            ? 'bg-[#111111] text-[#FFFFFF]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                        }`}
+                      >
+                        {st === 'all' ? 'すべて' : st === 'open' ? '未対応' : st === 'in_progress' ? '調査中' : st === 'resolved' ? '完了' : 'クローズ'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filteredTickets.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-[var(--kn-text-muted)] bg-[var(--kn-surface-subtle)] rounded-[18px]">
+                    表示するチケットはありません
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredTickets.map((t) => (
+                      <div key={t.id} className="p-4 rounded-[18px] bg-[var(--kn-surface-subtle)] space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0">
+                              {t.category}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[10px] font-bold text-[var(--kn-text-secondary)] shrink-0">
+                              {t.status}
+                            </span>
+                            <span className="text-sm font-bold truncate">{t.subject}</span>
+                          </div>
+                          <span className="text-[11px] text-[var(--kn-text-muted)]">
+                            {t.email || '匿名'} · {new Date(t.createdAt).toLocaleString('ja-JP')}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--kn-text-secondary)] whitespace-pre-line">{t.detail}</p>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <input
+                            type="text"
+                            value={ticketNotes[t.id] ?? t.adminNote ?? ''}
+                            onChange={(e) => setTicketNotes((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                            placeholder="運営メモ・返信内容..."
+                            className="kn-input flex-1 min-w-[200px] px-3 py-1.5 rounded-xl text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleUpdateTicket(t.id, 'in_progress')}
+                            className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] text-xs font-bold"
+                          >
+                            調査中
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleUpdateTicket(t.id, 'resolved')}
+                            className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold"
+                          >
+                            完了
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleUpdateTicket(t.id, 'closed')}
+                            className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] text-[var(--kn-text-muted)] text-xs font-semibold"
+                          >
+                            クローズ
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* SLIDE 3: NOTICES BROADCAST + SYSTEM / CRAWLER HEALTH */}
+          <section style={{ touchAction: 'pan-y' }} className="w-[25%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
+            <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-4 pb-16 space-y-4">
+              <form onSubmit={handlePublishNotice} className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
+                  <div>
+                    <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)]">大学公式・交通・休講お知らせ配信</h2>
+                    <p className="text-xs text-[var(--kn-text-secondary)]">
+                      配信するとホーム上段お知らせと教務・学事通知チャンネルへ即時反映されます
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadNotices()}
-                    className="px-3 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-bold hover:border-[#111111]"
-                  >
-                    再読込
-                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-[var(--kn-text-muted)] mr-1">テンプレート:</span>
+                  {NOTICE_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => {
+                        setNoticeCategory(tpl.category);
+                        if (tpl.cancelType) setNoticeCancelType(tpl.cancelType);
+                        setNoticeImportant(Boolean(tpl.important));
+                        setNoticeCourseTitle(tpl.courseTitle ?? '');
+                        setNoticeTitle(tpl.title);
+                        setNoticeBody(tpl.body);
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">対象大学</label>
+                    <label className="block text-[11px] font-bold text-[var(--kn-text-secondary)] mb-1">対象大学</label>
                     <select
                       value={noticeUniId}
                       onChange={(e) => setNoticeUniId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-semibold"
+                      className="kn-input w-full px-3 py-2 rounded-xl text-xs font-semibold"
                     >
-                      <option value="ALL">全55大学（一斉配信）</option>
+                      <option value="ALL">全55大学へ一斉配信</option>
                       {UNIVERSITIES.map((u) => (
                         <option key={u.id} value={u.id}>
-                          {u.name} ({u.id})
+                          {u.name}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">お知らせ種別</label>
+                    <label className="block text-[11px] font-bold text-[var(--kn-text-secondary)] mb-1">種別</label>
                     <select
                       value={noticeCategory}
                       onChange={(e) =>
                         setNoticeCategory(e.target.value as 'transit' | 'university' | 'course' | 'cancel_notice')
                       }
-                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-semibold"
+                      className="kn-input w-full px-3 py-2 rounded-xl text-xs font-semibold"
                     >
                       <option value="university">大学公式（ホーム＋教務通知）</option>
-                      <option value="transit">周辺交通情報（電車・バス遅延）</option>
-                      <option value="course">履修中講義お知らせ（科目名一致で表示）</option>
-                      <option value="cancel_notice">休講・補講・教室変更（Realtime DM＋時間割連動）</option>
+                      <option value="transit">周辺交通情報</option>
+                      <option value="course">履修中講義お知らせ</option>
+                      <option value="cancel_notice">休講・補講・教室変更（時間割連動）</option>
                     </select>
                   </div>
                   <div className="flex items-end pb-1">
@@ -1362,76 +2013,62 @@ export default function AdminDashboardPage() {
                       <select
                         value={noticeCancelType}
                         onChange={(e) => setNoticeCancelType(e.target.value as 'cancelled' | 'makeup' | 'room_change')}
-                        className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs font-semibold"
+                        className="kn-input w-full px-3 py-2 rounded-xl text-xs font-semibold"
                       >
                         <option value="cancelled">休講連絡</option>
                         <option value="makeup">補講連絡</option>
                         <option value="room_change">教室変更</option>
                       </select>
                     ) : (
-                      <label className="flex items-center gap-2 text-xs font-bold text-[#111111] cursor-pointer">
+                      <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                         <input
                           type="checkbox"
                           checked={noticeImportant}
                           onChange={(e) => setNoticeImportant(e.target.checked)}
                         />
-                        重要アラートとして強調（赤バッジ＋アプリ内通知）
+                        重要アラートとして強調
                       </label>
                     )}
                   </div>
                 </div>
 
                 {(noticeCategory === 'course' || noticeCategory === 'cancel_notice') && (
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">
-                      対象講義名（学生の時間割の科目名と自動照合されます）
-                    </label>
-                    <input
-                      type="text"
-                      value={noticeCourseTitle}
-                      onChange={(e) => setNoticeCourseTitle(e.target.value)}
-                      placeholder="例: 憲法Ⅰ / データ構造とアルゴリズム"
-                      required={noticeCategory === 'cancel_notice'}
-                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    value={noticeCourseTitle}
+                    onChange={(e) => setNoticeCourseTitle(e.target.value)}
+                    placeholder="対象講義名（例: 憲法Ⅰ）"
+                    required={noticeCategory === 'cancel_notice'}
+                    className="kn-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
                 )}
 
                 {noticeCategory !== 'cancel_notice' && (
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">タイトル</label>
-                    <input
-                      type="text"
-                      value={noticeTitle}
-                      onChange={(e) => setNoticeTitle(e.target.value)}
-                      placeholder="例: JR嵯峨野線 列車遅延（約15分遅れ）"
-                      required
-                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    value={noticeTitle}
+                    onChange={(e) => setNoticeTitle(e.target.value)}
+                    placeholder="タイトル（例: JR嵯峨野線 列車遅延）"
+                    required
+                    className="kn-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
                 )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">詳細本文</label>
-                    <textarea
-                      value={noticeBody}
-                      onChange={(e) => setNoticeBody(e.target.value)}
-                      rows={2}
-                      placeholder="学生に表示される詳細メッセージ..."
-                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#52525B] mb-1">出典URL（任意）</label>
-                    <input
-                      type="url"
-                      value={noticeSourceUrl}
-                      onChange={(e) => setNoticeSourceUrl(e.target.value)}
-                      placeholder="https://..."
-                      className="w-full px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-xs outline-none focus:border-[#111111]"
-                    />
-                  </div>
+                  <textarea
+                    value={noticeBody}
+                    onChange={(e) => setNoticeBody(e.target.value)}
+                    rows={2}
+                    placeholder="詳細メッセージ..."
+                    className="kn-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                  <input
+                    type="url"
+                    value={noticeSourceUrl}
+                    onChange={(e) => setNoticeSourceUrl(e.target.value)}
+                    placeholder="出典URL（任意）"
+                    className="kn-input w-full px-3 py-2 rounded-xl text-xs self-start"
+                  />
                 </div>
 
                 <button
@@ -1444,16 +2081,16 @@ export default function AdminDashboardPage() {
               </form>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-2.5">
-                  <h3 className="text-sm font-bold text-[#111111]">配信済みホームお知らせ ({noticeRows.length})</h3>
+                <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-2.5">
+                  <h3 className="text-sm font-bold">配信済みホームお知らせ ({noticeRows.length})</h3>
                   {noticeRows.length === 0 ? (
-                    <p className="text-xs text-[#71717A]">該当大学のお知らせはありません。</p>
+                    <p className="text-xs text-[var(--kn-text-muted)]">お知らせはありません。</p>
                   ) : (
                     noticeRows.map((n) => (
-                      <div key={n.id} className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
+                      <div key={n.id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-bold text-[#111111]">
-                            [{n.university_id}] {n.category} {n.is_important ? '· 重要' : ''}
+                          <span className="font-bold">
+                            [{getUniNameFromId(n.university_id)}] {n.category}
                           </span>
                           <button
                             type="button"
@@ -1463,23 +2100,22 @@ export default function AdminDashboardPage() {
                             削除
                           </button>
                         </div>
-                        <div className="text-xs font-bold text-[#111111]">{n.title}</div>
-                        <div className="text-[11px] text-[#52525B] line-clamp-2">{n.body}</div>
+                        <div className="text-xs font-bold">{n.title}</div>
                       </div>
                     ))
                   )}
                 </div>
 
-                <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-2.5">
-                  <h3 className="text-sm font-bold text-[#111111]">配信済み休講・学事通知 ({cancelNoticeRows.length})</h3>
+                <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-2.5">
+                  <h3 className="text-sm font-bold">配信済み休講・学事通知 ({cancelNoticeRows.length})</h3>
                   {cancelNoticeRows.length === 0 ? (
-                    <p className="text-xs text-[#71717A]">該当大学の休講・学事通知はありません。</p>
+                    <p className="text-xs text-[var(--kn-text-muted)]">休講・学事通知はありません。</p>
                   ) : (
                     cancelNoticeRows.map((c) => (
-                      <div key={c.id} className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
+                      <div key={c.id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-bold text-[#111111]">
-                            [{c.university_id}] {c.notice_type} · {c.target_date}
+                          <span className="font-bold">
+                            [{getUniNameFromId(c.university_id)}] {c.notice_type} · {c.target_date}
                           </span>
                           <button
                             type="button"
@@ -1489,47 +2125,133 @@ export default function AdminDashboardPage() {
                             削除
                           </button>
                         </div>
-                        <div className="text-xs font-bold text-[#111111]">{c.course_title}</div>
-                        {c.detail && <div className="text-[11px] text-[#52525B] line-clamp-2">{c.detail}</div>}
+                        <div className="text-xs font-bold">{c.course_title}</div>
                       </div>
                     ))
                   )}
                 </div>
               </div>
-            </div>
-          )}
 
-          {activeTab === 'commercial' && (
-            <div className="bg-[#FFFFFF] rounded-2xl border border-[#E4E4E7] p-5 space-y-3">
-              <div className="pb-2 border-b border-[#E4E4E7]">
-                <h2 className="text-base font-bold text-[#111111]">商用化リリースチェック (AdMob / RevenueCat / 法務)</h2>
-                <p className="text-xs text-[#71717A]">
-                  現在は MVP モード（<code>commercialEnabled: false</code>）として全広告・有料アイテムを非表示運用しています。
-                </p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {preflightItems.map((item) => (
-                  <div key={item.label} className="p-4 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#111111]">{item.label}</div>
-                      <div className="text-[11px] text-[#71717A] mt-0.5 truncate">{item.detail}</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3">
+                  <h3 className="text-sm font-bold">大学クローラ・サーキットブレーカー</h3>
+                  {circuitBreakers.length === 0 ? (
+                    <p className="text-xs text-[var(--kn-text-muted)]">記録されたブレーカー状態はありません。</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {circuitBreakers.map((cb) => (
+                        <div key={cb.university_id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-bold">
+                              {cb.university_id} · <span className="font-mono">{cb.state}</span>
+                            </div>
+                            <div className="text-[11px] text-[var(--kn-text-muted)] truncate">
+                              連続失敗: {cb.consecutive_failures} {cb.last_error ? `| ${cb.last_error}` : ''}
+                            </div>
+                          </div>
+                          {cb.state !== 'CLOSED' && (
+                            <button
+                              type="button"
+                              onClick={() => void handleResetCircuitBreaker(cb.university_id)}
+                              className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
+                            >
+                              解除
+                            </button>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 border ${
-                        item.ok
-                          ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                          : 'bg-[#FEF9C3] border-[#FDE047] text-[#854D0E]'
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                  </div>
-                ))}
+                  )}
+                </div>
+
+                <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3">
+                  <h3 className="text-sm font-bold">クロール・監査ログ</h3>
+                  {crawlLogs.length === 0 && auditLogs.length === 0 ? (
+                    <p className="text-xs text-[var(--kn-text-muted)]">記録されたログはまだありません。</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {crawlLogs.slice(0, 10).map((log) => (
+                        <div key={log.id} className="p-2.5 rounded-[14px] bg-[var(--kn-surface-subtle)] text-[11px] flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold">{log.university_id} ({log.academic_year}) · {log.status}</div>
+                            <div className="text-[var(--kn-text-muted)] truncate">
+                              取得 {log.crawled_count} / 同期 {log.synced_count}
+                            </div>
+                          </div>
+                          <span className="font-num text-[10px] text-[var(--kn-text-muted)] shrink-0">
+                            {log.created_at.slice(5, 16).replace('T', ' ')}
+                          </span>
+                        </div>
+                      ))}
+                      {auditLogs.slice(0, 10).map((a) => (
+                        <div key={a.id} className="p-2.5 rounded-[14px] bg-[var(--kn-surface-subtle)] text-[10.5px] flex items-center justify-between gap-2">
+                          <span className="font-mono font-semibold truncate">[AUDIT] {a.event_type}</span>
+                          <span className="font-num text-[var(--kn-text-muted)] shrink-0">{a.created_at.slice(5, 16).replace('T', ' ')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          )}
-        </section>
+          </section>
+        </div>
       </main>
+
+      {/* Searchable 55-University Quick Picker Modal */}
+      {uniPickerOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45">
+          <div onClick={() => setUniPickerOpen(false)} className="absolute inset-0" />
+          <div className="relative w-full max-w-md max-h-[82dvh] rounded-[24px] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-[var(--kn-border-subtle)] space-y-2.5 shrink-0">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold">大学を検索・切替</h3>
+                <button
+                  type="button"
+                  onClick={() => setUniPickerOpen(false)}
+                  className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-xs font-bold flex items-center justify-center"
+                >
+                  ✕
+                </button>
+              </div>
+              <input
+                type="text"
+                autoFocus
+                value={uniPickerSearch}
+                onChange={(e) => setUniPickerSearch(e.target.value)}
+                placeholder="大学名・略称・エリアで検索..."
+                className="kn-input w-full px-3.5 py-2 rounded-xl text-xs"
+              />
+            </div>
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
+              {uniPickerList.map((u) => {
+                const active = selectedAdminUniId === u.id;
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => selectGlobalUniversity(u.id)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-left text-xs flex items-center justify-between gap-2 ${
+                      active
+                        ? 'bg-[#111111] text-[#FFFFFF] font-bold'
+                        : 'hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+                    }`}
+                  >
+                    <span className="truncate flex items-center gap-2">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: getUniversitySchoolColor(u.id) }}
+                      />
+                      <span className="truncate">{u.name}</span>
+                    </span>
+                    <span className="text-[10px] opacity-75 shrink-0">{u.region}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

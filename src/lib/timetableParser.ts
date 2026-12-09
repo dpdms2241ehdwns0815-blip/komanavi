@@ -1,6 +1,7 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { buildGuestAiHeaders } from './guestSession';
 import type { ByokAiProvider, CourseCategory, TimetableCourse } from '@/types/komanavi';
 
 export interface TimetableImagePreprocessPerf {
@@ -499,12 +500,14 @@ export async function extractTimetableFromDataUrl(
   const client = supabase;
   if (isSupabaseConfigured && client) {
     try {
+      const guestHeaders = await buildGuestAiHeaders({ client, requireTurnstile: true });
       const { data, error } = await withRequestTimeout(35_000, (signal) =>
         client.functions.invoke('parse-timetable', {
           body: {
             imageDataUrl,
             ...(options?.userEmail ? { userEmail: options.userEmail } : {}),
           },
+          ...(Object.keys(guestHeaders).length > 0 ? { headers: guestHeaders } : {}),
           signal,
         }));
       if (!error && data?.ok && Array.isArray(data?.courses) && data.courses.length > 0) {

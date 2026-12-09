@@ -1,4 +1,5 @@
 import { withRequestTimeout } from '@/lib/requestTimeout';
+import { resolvePublicAppOrigin } from '@/lib/appUrl';
 import { invalidateCachedStoragePrefix } from '@/lib/localJsonCache';
 import type { Session } from '@supabase/supabase-js';
 import {
@@ -13,6 +14,8 @@ import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { getSupportedUniversity, getUniversityCatalogAliasIds, matchesUniversityEmail, normalizeUniversityCatalogId, UNIVERSITIES } from '@/data/universities';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
+import { formatChatBubbleTime } from '@/lib/chatTimestamp';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
@@ -25,10 +28,12 @@ import {
   encodeRemoteChatBody,
   encodeRemoteCircleBadge,
 } from '@/lib/chatMessageEnvelope';
+import { encodeFleaSpotFallback, normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
 import type {
   AccountRoleMode,
   AppNotificationItem,
   BoardDirectoryItem,
+  BoardPostImage,
   ByokAiProvider,
   CampusMapData,
   CampusName,
@@ -83,6 +88,7 @@ export interface PersistedAppState {
   permMicrophone?: boolean;
   permCalendar?: boolean;
   firstPeriodReminder?: boolean;
+  academicNoticePush?: boolean;
   mapRadiusMeters?: MapRadiusMeters;
   fontId: FontPresetId;
   themeMode?: ThemeMode;
@@ -102,6 +108,7 @@ export interface PersistedAppState {
   accountRoleVerifiedAt?: string;
   myNote: string;
   myNoteRemaining: number;
+  myNoteExpiresAt?: string | null;
   readNoteIds?: string[];
   tutorialSeen?: boolean;
   dismissedTips?: string[];
@@ -234,35 +241,11 @@ function mapNoticeCategory(category: string, isImportant: boolean): string {
 }
 
 function formatRelativeJa(iso?: string | null): string {
-  if (!iso) return 'たった今';
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (diffSec < 60) return 'たった今';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}分前`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}時間前`;
-  const d = new Date(iso);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}
-
-function formatClockJa(iso?: string | null): string {
-  if (!iso) return 'たった今';
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return formatNoticeRelativeDate(iso);
 }
 
 function formatNoticeTimestampJa(iso?: string | null): string {
-  if (!iso) return '最新';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '最新';
-  const jstDate = new Date(d.getTime() + 9 * 3600_000);
-  const jstNow = new Date(Date.now() + 9 * 3600_000);
-  const clock = `${String(jstDate.getUTCHours()).padStart(2, '0')}:${String(jstDate.getUTCMinutes()).padStart(2, '0')}`;
-  const isToday =
-    jstDate.getUTCFullYear() === jstNow.getUTCFullYear() &&
-    jstDate.getUTCMonth() === jstNow.getUTCMonth() &&
-    jstDate.getUTCDate() === jstNow.getUTCDate();
-  return isToday ? clock : `${jstDate.getUTCMonth() + 1}/${jstDate.getUTCDate()} ${clock}`;
+  return formatNoticeRelativeDate(iso);
 }
 
 export async function getActiveSession(): Promise<Session | null> {
@@ -279,36 +262,93 @@ export function subscribeAuthState(cb: (session: Session | null) => void): () =>
   return () => data.subscription.unsubscribe();
 }
 
-export const MASTER_UNIVERSITY_EMAIL = 'wootama0@protonmail.ch';
-export const EXPERIMENTAL_TEST_EMAIL = 'spotifyuu121@protonmail.ch';
-
 /** Must match Supabase Auth > Email > OTP length. */
 export const OTP_LENGTH = 6;
 /** Resend cooldown (seconds), aligned with Supabase `max_frequency` (1m). */
 export const OTP_RESEND_COOLDOWN_SEC = 60;
 
-export function isMasterUniversityEmail(email: string): boolean {
-  return email.trim().toLowerCase() === MASTER_UNIVERSITY_EMAIL;
+export function isSessionAdmin(
+  user?: { app_metadata?: Record<string, unknown> | null } | null
+): boolean {
+  return user?.app_metadata?.role === 'admin';
 }
 
-export function isExperimentalTestEmail(email: string): boolean {
-  return email.trim().toLowerCase() === EXPERIMENTAL_TEST_EMAIL;
+export function isQaAllowlistedEmail(email: string): boolean {
+  const clean = email.trim().toLowerCase();
+  if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return false;
+  const raw = (process.env.NEXT_PUBLIC_QA_ALLOWLIST_EMAILS ?? '').trim();
+  if (!raw) return false;
+  const entries = raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  for (const entry of entries) {
+    if (entry.startsWith('@')) {
+      if (clean.endsWith(entry)) return true;
+    } else if (clean === entry) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function isValidAcademicEmail(email: string, university?: string): boolean {
+  if (isQaAllowlistedEmail(email)) return true;
   if (university !== undefined && !getSupportedUniversity(university)) return false;
-  return isMasterUniversityEmail(email) || isExperimentalTestEmail(email) || matchesUniversityEmail(email, university);
+  return matchesUniversityEmail(email, university);
 }
 
-function formatSupabaseOtpError(message: string, isMaster: boolean): string {
-  const lower = message.toLowerCase();
+export const MIN_PASSWORD_LENGTH = 8;
+
+/**
+ * Translate raw Supabase Auth, Cloudflare Turnstile / CAPTCHA, SMTP, and network errors
+ * into clean Japanese messages so technical English strings never surface in the UI.
+ */
+export function formatSupabaseAuthErrorJa(
+  message: string,
+  fallback = '認証処理中にエラーが発生しました。時間をおいて再度お試しください。'
+): string {
+  const trimmed = (message ?? '').trim();
+  if (!trimmed) return fallback;
+  const lower = trimmed.toLowerCase();
+
+  if (
+    lower.includes('captcha') ||
+    lower.includes('captcha_token') ||
+    lower.includes('turnstile') ||
+    lower.includes('request disallowed')
+  ) {
+    return 'セキュリティ確認（CAPTCHA）の認証が完了していないため処理できませんでした。画面の認証チェックを完了するか、時間をおいて再度お試しください。';
+  }
+  if (lower.includes('invalid login credentials') || lower.includes('invalid_credentials')) {
+    return 'メールアドレスまたはパスワードが正しくありません。';
+  }
+  if (lower.includes('email not confirmed') || lower.includes('confirm your email')) {
+    return 'メール認証が完了していません。新規登録から認証を行ってください。';
+  }
+  if (lower.includes('user already registered') || lower.includes('already exists') || lower.includes('already been registered')) {
+    return 'このメールアドレスはすでに登録されています。ログインをお試しください。';
+  }
+  if (lower.includes('user not found')) {
+    return '該当するアカウントが見つかりませんでした。';
+  }
   if (
     lower.includes('rate limit') ||
     lower.includes('over_email_send_rate_limit') ||
     lower.includes('only request this after') ||
+    lower.includes('too many requests') ||
     lower.includes('429')
   ) {
-    return 'メール送信の間隔が短すぎます。1分ほど待ってから再送信してください。';
+    return '試行回数が上限に達したか、送信間隔が短すぎます。1分ほど待ってから再度お試しください。';
+  }
+  if (lower.includes('same password') || lower.includes('different from the old')) {
+    return '現在と同じパスワードは設定できません。別のパスワードを入力してください。';
+  }
+  if (lower.includes('weak password') || lower.includes('should be at least') || lower.includes('password should be')) {
+    return `パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。`;
+  }
+  if (lower.includes('token has expired') || lower.includes('invalid token') || (lower.includes('otp') && lower.includes('expired'))) {
+    return '認証コードの有効期限が切れているか正しくありません。コードを再送信してください。';
   }
   if (
     lower.includes('535') ||
@@ -317,39 +357,154 @@ function formatSupabaseOtpError(message: string, isMaster: boolean): string {
     lower.includes('smtp') ||
     lower.includes('unexpected_failure')
   ) {
-    return isMaster
-      ? 'メール送信（SMTP認証）に失敗しました。SupabaseのSMTP設定・Gmailアプリパスワードをご確認ください（「マスターキーで即認証」も利用可能です）。'
-      : 'メール送信（SMTP認証）に失敗しました。SupabaseのSMTP設定・Gmailアプリパスワードをご確認ください。';
+    return 'メール送信（SMTP認証）に失敗しました。時間をおいて再度お試しください。';
   }
-  return message;
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('network') ||
+    lower.includes('load failed') ||
+    lower.includes('timeout') ||
+    lower.includes('aborted')
+  ) {
+    return '通信に失敗しました。インターネット接続をご確認のうえ、再度お試しください。';
+  }
+  if (lower.includes('signups not allowed') || lower.includes('signup is disabled')) {
+    return '現在、新規登録が一時的に停止されています。';
+  }
+  if (lower.includes('unable to validate email address') || lower.includes('invalid email')) {
+    return 'メールアドレスの形式が正しくありません。';
+  }
+  if (!/[\u3040-\u30ff\u4e00-\u9faf]/.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
 }
 
-let lastOtpDeliveryMode: 'edge-resend' | 'supabase-auth' | 'demo' | 'master' = 'supabase-auth';
+function formatSupabaseOtpError(message: string): string {
+  return formatSupabaseAuthErrorJa(message, '認証メールの送信に失敗しました。時間をおいて再度お試しください。');
+}
+
+let lastOtpDeliveryMode: 'edge-resend' | 'supabase-auth' | 'demo' = 'supabase-auth';
+
+async function readEdgeFunctionErrorPayload(
+  fnErr: unknown
+): Promise<{ ok?: boolean; error?: string; code?: string } | null> {
+  try {
+    const ctx = (fnErr as { context?: Response } | null)?.context;
+    if (!ctx || typeof ctx.clone !== 'function') return null;
+    const parsed = (await ctx.clone().json()) as { ok?: boolean; error?: string; code?: string };
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function requestUniversityEmailOtp(
   email: string,
   universityName?: string,
   captchaToken?: string | null
-): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo' | 'master'; error?: string }> {
+): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo'; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
-  const isMaster = isMasterUniversityEmail(cleanEmail);
-  if (!isValidAcademicEmail(cleanEmail, universityName)) {
+  const isExempt = (await isDeletionCooldownExemptEmail(cleanEmail)) || isQaAllowlistedEmail(cleanEmail);
+  if (!isExempt && !isValidAcademicEmail(cleanEmail, universityName)) {
     return { ok: false, error: '対象の大学メールアドレス（.ac.jp 等）を入力してください。' };
   }
+  const cooldown = await checkAccountDeletionCooldown(cleanEmail);
+  if (cooldown.blocked) {
+    return {
+      ok: false,
+      error: `退会後30日間は同じメールアドレスでの新規再登録はできません（残り${cooldown.daysLeft ?? 30}日）。`,
+    };
+  }
   if (!isSupabaseConfigured || !supabase) {
-    lastOtpDeliveryMode = isMaster ? 'master' : 'demo';
-    return { ok: true, mode: lastOtpDeliveryMode };
+    if (IS_DEMO_SEED_ENABLED && process.env.NODE_ENV !== 'production') {
+      lastOtpDeliveryMode = 'demo';
+      return { ok: true, mode: 'demo' };
+    }
+    return { ok: false, error: '認証サーバーが未設定です。' };
   }
-  const { error } = await supabase.auth.signInWithOtp({
-    email: cleanEmail,
-    options: {
-      shouldCreateUser: true,
-      ...(captchaToken ? { captchaToken } : {}),
-    },
-  });
-  if (error) {
-    return { ok: false, error: formatSupabaseOtpError(error.message, isMaster) };
+
+  try {
+    const { data: fnData, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
+      body: {
+        action: 'send',
+        email: cleanEmail,
+        universityName,
+        ...(captchaToken ? { turnstileToken: captchaToken } : {}),
+      },
+    });
+    if (fnData && typeof fnData === 'object') {
+      const payload = fnData as { ok?: boolean; delivery?: string; error?: string; code?: string };
+      if (payload.ok === false) {
+        if (isExempt && payload.code === 'INVALID_DOMAIN') {
+          const { error: otpFallbackErr } = await supabase.auth.signInWithOtp({
+            email: cleanEmail,
+            options: {
+              shouldCreateUser: true,
+              ...(captchaToken ? { captchaToken } : {}),
+            },
+          });
+          if (otpFallbackErr) {
+            return { ok: false, error: formatSupabaseOtpError(otpFallbackErr.message) };
+          }
+          lastOtpDeliveryMode = 'supabase-auth';
+          return { ok: true, mode: 'supabase-auth' };
+        }
+        return {
+          ok: false,
+          error: payload.error
+            ? formatSupabaseAuthErrorJa(payload.error, '認証メールの送信に失敗しました。')
+            : '認証メールの送信に失敗しました。',
+        };
+      }
+      if (payload.ok === true) {
+        lastOtpDeliveryMode = payload.delivery === 'resend' ? 'edge-resend' : 'supabase-auth';
+        return { ok: true, mode: lastOtpDeliveryMode };
+      }
+    }
+    if (fnErr) {
+      const errPayload = await readEdgeFunctionErrorPayload(fnErr);
+      if (
+        errPayload &&
+        !(isExempt && errPayload.code === 'INVALID_DOMAIN') &&
+        (errPayload.ok === false || errPayload.error || errPayload.code)
+      ) {
+        return {
+          ok: false,
+          error: errPayload.error
+            ? formatSupabaseAuthErrorJa(errPayload.error, '認証リクエストが拒否されました。')
+            : '認証リクエストが拒否されました。',
+        };
+      }
+      // Fall back to Supabase Auth native OTP when Edge Function is unreachable or QA-exempt domain needs direct OTP
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          shouldCreateUser: true,
+          ...(captchaToken ? { captchaToken } : {}),
+        },
+      });
+      if (error) {
+        return { ok: false, error: formatSupabaseOtpError(error.message) };
+      }
+      lastOtpDeliveryMode = 'supabase-auth';
+      return { ok: true, mode: 'supabase-auth' };
+    }
+  } catch {
+    const { error } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: {
+        shouldCreateUser: true,
+        ...(captchaToken ? { captchaToken } : {}),
+      },
+    });
+    if (error) {
+      return { ok: false, error: formatSupabaseOtpError(error.message) };
+    }
+    lastOtpDeliveryMode = 'supabase-auth';
+    return { ok: true, mode: 'supabase-auth' };
   }
+
   lastOtpDeliveryMode = 'supabase-auth';
   return { ok: true, mode: 'supabase-auth' };
 }
@@ -359,19 +514,15 @@ export async function verifyUniversityEmailOtp(
   token: string
 ): Promise<{ ok: boolean; session?: Session | null; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
-  const isMaster = isMasterUniversityEmail(cleanEmail);
   const cleanCode = token.replace(/\D/g, '').slice(0, OTP_LENGTH);
   if (cleanCode.length !== OTP_LENGTH) {
     return { ok: false, error: `${OTP_LENGTH}桁の認証コードを入力してください。` };
   }
   if (!isSupabaseConfigured || !supabase) {
-    if ((process.env.NODE_ENV !== 'production' || IS_DEMO_SEED_ENABLED || isMaster) && (isMaster || cleanCode === '202704' || cleanCode === '123456')) {
+    if (process.env.NODE_ENV !== 'production' && IS_DEMO_SEED_ENABLED) {
       return { ok: true, session: null };
     }
     return { ok: false, error: '認証サーバーが未設定のため認証できません。' };
-  }
-  if (IS_DEMO_SEED_ENABLED && (cleanCode === '202704' || cleanCode === '123456')) {
-    return { ok: true, session: null };
   }
 
   if (lastOtpDeliveryMode === 'edge-resend') {
@@ -383,7 +534,21 @@ export async function verifyUniversityEmailOtp(
         return { ok: true, session: null };
       }
       if (fnData && fnData.ok === false) {
-        return { ok: false, error: fnData.error ?? '認証コードが違います。もう一度ご確認ください。' };
+        return {
+          ok: false,
+          error: fnData.error
+            ? formatSupabaseAuthErrorJa(String(fnData.error), '認証コードが違います。もう一度ご確認ください。')
+            : '認証コードが違います。もう一度ご確認ください。',
+        };
+      }
+      if (fnErr) {
+        const errPayload = await readEdgeFunctionErrorPayload(fnErr);
+        return {
+          ok: false,
+          error: errPayload?.error
+            ? formatSupabaseAuthErrorJa(errPayload.error, '認証コードが違います。もう一度ご確認ください。')
+            : '認証コードが違います。もう一度ご確認ください。',
+        };
       }
     } catch {
       return { ok: false, error: '認証サーバーに接続できませんでした。もう一度お試しください。' };
@@ -406,6 +571,201 @@ export async function signOutSupabase(): Promise<void> {
   await supabase.auth.signOut();
 }
 
+function formatSupabasePasswordError(message: string): string {
+  return formatSupabaseAuthErrorJa(message);
+}
+
+export async function signInWithUniversityPassword(
+  email: string,
+  password: string,
+  captchaToken?: string | null
+): Promise<{ ok: boolean; session?: Session | null; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, error: '大学メールアドレスを正しく入力してください。' };
+  }
+  if (!password) {
+    return { ok: false, error: 'パスワードを入力してください。' };
+  }
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: '認証サーバーに接続できません。時間をおいて再度お試しください。' };
+  }
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password,
+    ...(captchaToken ? { options: { captchaToken } } : {}),
+  });
+  if (error) {
+    return { ok: false, error: formatSupabasePasswordError(error.message) };
+  }
+  return { ok: true, session: data.session ?? null };
+}
+
+export async function requestUniversityPasswordReset(
+  email: string,
+  captchaToken?: string | null
+): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo'; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, error: '登録済みの大学メールアドレスを入力してください。' };
+  }
+  if (!isSupabaseConfigured || !supabase) {
+    if (IS_DEMO_SEED_ENABLED && process.env.NODE_ENV !== 'production') {
+      return { ok: true, mode: 'demo' };
+    }
+    return { ok: false, error: '認証サーバーが未設定です。' };
+  }
+
+  try {
+    const { data: fnData, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
+      body: {
+        action: 'send_reset',
+        email: cleanEmail,
+        ...(captchaToken ? { turnstileToken: captchaToken } : {}),
+      },
+    });
+    if (fnData && typeof fnData === 'object') {
+      const payload = fnData as { ok?: boolean; delivery?: string; error?: string };
+      if (payload.ok === false) {
+        return { ok: false, error: payload.error ?? '再設定メールの送信に失敗しました。' };
+      }
+      if (payload.ok === true) {
+        return {
+          ok: true,
+          mode: payload.delivery === 'resend' ? 'edge-resend' : 'supabase-auth',
+        };
+      }
+    }
+    if (fnErr) {
+      const errPayload = await readEdgeFunctionErrorPayload(fnErr);
+      if (errPayload?.error) {
+        return { ok: false, error: errPayload.error };
+      }
+    }
+  } catch {
+    // Fall through to Supabase Auth recovery email only when Edge Function is unreachable
+  }
+
+  const redirectTo = resolvePublicAppOrigin();
+  const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+    redirectTo,
+    ...(captchaToken ? { captchaToken } : {}),
+  });
+  if (error) {
+    return { ok: false, error: formatSupabasePasswordError(error.message) };
+  }
+  return { ok: true, mode: 'supabase-auth' };
+}
+
+export async function confirmUniversityPasswordReset(params: {
+  email: string;
+  code: string;
+  newPassword: string;
+  mode?: 'edge-resend' | 'supabase-auth' | 'demo';
+}): Promise<{ ok: boolean; error?: string }> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanCode = params.code.replace(/\D/g, '').slice(0, OTP_LENGTH);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, error: '大学メールアドレスを正しく入力してください。' };
+  }
+  if (cleanCode.length !== OTP_LENGTH) {
+    return { ok: false, error: `${OTP_LENGTH}桁の確認コードを入力してください。` };
+  }
+  if (params.newPassword.length < MIN_PASSWORD_LENGTH) {
+    return { ok: false, error: `パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。` };
+  }
+  if (!isSupabaseConfigured || !supabase) {
+    if (IS_DEMO_SEED_ENABLED && process.env.NODE_ENV !== 'production') {
+      return { ok: true };
+    }
+    return { ok: false, error: '認証サーバーが未設定です。' };
+  }
+
+  if (params.mode !== 'supabase-auth') {
+    try {
+      const { data: fnData, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
+        body: {
+          action: 'confirm_reset',
+          email: cleanEmail,
+          code: cleanCode,
+          newPassword: params.newPassword,
+        },
+      });
+      if (fnData && typeof fnData === 'object') {
+        const payload = fnData as { ok?: boolean; error?: string };
+        if (payload.ok === true) {
+          return { ok: true };
+        }
+        return { ok: false, error: payload.error ?? 'パスワードの変更に失敗しました。' };
+      }
+      if (fnErr) {
+        const errPayload = await readEdgeFunctionErrorPayload(fnErr);
+        if (errPayload?.error) {
+          return { ok: false, error: errPayload.error };
+        }
+      }
+    } catch {
+      return { ok: false, error: '認証サーバーに接続できませんでした。もう一度お試しください。' };
+    }
+  }
+
+  const { error: otpErr } = await supabase.auth.verifyOtp({
+    email: cleanEmail,
+    token: cleanCode,
+    type: 'recovery',
+  });
+  if (otpErr) {
+    return { ok: false, error: '確認コードが違います。もう一度ご確認ください。' };
+  }
+
+  const { error: pwErr } = await supabase.auth.updateUser({ password: params.newPassword });
+  if (pwErr) {
+    return { ok: false, error: formatSupabasePasswordError(pwErr.message) };
+  }
+  return { ok: true };
+}
+
+export async function setUniversityAccountPassword(
+  password: string,
+  fallbackEmail?: string,
+  captchaToken?: string | null
+): Promise<{ ok: boolean; session?: Session | null; error?: string }> {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { ok: false, error: `パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。` };
+  }
+  if (!isSupabaseConfigured || !supabase) {
+    if (IS_DEMO_SEED_ENABLED && process.env.NODE_ENV !== 'production') {
+      return { ok: true, session: null };
+    }
+    return { ok: false, error: '認証サーバーが未設定のためパスワードを保存できません。' };
+  }
+
+  const { data: sessData } = await supabase.auth.getSession();
+  if (sessData.session?.user) {
+    const { data, error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      return { ok: false, error: formatSupabasePasswordError(error.message) };
+    }
+    void data;
+    return { ok: true, session: sessData.session };
+  }
+
+  const cleanEmail = fallbackEmail?.trim().toLowerCase();
+  if (cleanEmail) {
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+      ...(captchaToken ? { options: { captchaToken } } : {}),
+    });
+    if (error) {
+      return { ok: false, error: formatSupabasePasswordError(error.message) };
+    }
+    return { ok: true, session: data.session ?? null };
+  }
+
+  return { ok: false, error: '認証セッションを確認できません。認証コードを再度確認してください。' };
+}
+
 export async function upsertRemoteProfile(params: {
   uni: UniversityName;
   nickname: string;
@@ -426,7 +786,7 @@ export async function upsertRemoteProfile(params: {
     p_location_sharing: params.permLocation,
     p_push_enabled: params.permPush,
   });
-  return error ? { ok: false, error: error.message } : { ok: true };
+  return error ? { ok: false, error: formatSupabaseAuthErrorJa(error.message, 'プロフィールの保存に失敗しました。') } : { ok: true };
 }
 
 export async function updateRemoteUserSettings(
@@ -445,14 +805,51 @@ export async function updateRemoteUserSettings(
   await supabase.from('users').update(patch).eq('id', userId);
 }
 
+export async function fetchPublicUsersByIds(
+  userIds: string[]
+): Promise<Array<{ id: string; nickname: string; faculty?: string | null; grade?: string | null; doodle_no?: number | null; exp_points?: number | null }>> {
+  if (!isSupabaseConfigured || !supabase || userIds.length === 0) return [];
+  const { data, error } = await supabase.rpc('get_same_university_public_profiles', {
+    p_user_ids: userIds,
+  });
+  if (!error && Array.isArray(data)) {
+    return data as Array<{
+      id: string;
+      nickname: string;
+      faculty?: string | null;
+      grade?: string | null;
+      doodle_no?: number | null;
+      exp_points?: number | null;
+    }>;
+  }
+  return [];
+}
+
 export async function deleteRemoteUserAccount(userId: string, email?: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
-  try {
-    await supabase.rpc('delete_my_account_immediately_v10', {
-      p_email: email || null,
-    });
-  } catch {
-    await supabase.from('users').delete().eq('id', userId);
+
+  // Purge user-owned Supabase Storage objects (voice intros & ID verify docs) BEFORE auth row deletion
+  for (const bucket of ['koma-voice-intros', 'koma-id-verify'] as const) {
+    try {
+      const { data: listed } = await supabase.storage.from(bucket).list(userId, { limit: 100 });
+      if (listed && listed.length > 0) {
+        const paths = listed.map((item) => `${userId}/${item.name}`);
+        await supabase.storage.from(bucket).remove(paths);
+      }
+    } catch {
+      // Best-effort storage cleanup before account deletion
+    }
+  }
+
+  const { error: rpcError } = await supabase.rpc('delete_my_account_immediately_v10', {
+    p_email: email || null,
+  });
+  if (rpcError) {
+    console.warn('[account] delete_my_account_immediately_v10 RPC failed, falling back to users.delete:', rpcError.message);
+    const { error: deleteError } = await supabase.from('users').delete().eq('id', userId);
+    if (deleteError) {
+      throw new Error(`ACCOUNT_DELETE_FAILED: ${deleteError.message}`);
+    }
   }
   await supabase.auth.signOut();
 }
@@ -511,7 +908,7 @@ export async function fetchRemoteWorkspace(
     catalogUniversity ? supabase
       .from('courses')
       .select(
-        'id, course_code, title, professor, campus_code, room, day_of_week, period, credits, eval_breakdown, ai_summary_ko, ai_summary_en, ai_tags, exam_info'
+        'id, course_code, title, professor, campus_code, room, day_of_week, period, credits, eval_breakdown, ai_summary_en, ai_tags, exam_info'
       )
       .eq('university_id', uniId)
       .eq('semester', getCurrentSemester()) : Promise.resolve({ data: null }),
@@ -543,7 +940,7 @@ export async function fetchRemoteWorkspace(
       id: b.id,
       name: b.name,
       minor: Boolean(b.is_minor),
-      fav: favEntry ? Boolean(favEntry.is_favorite) : !b.is_minor && b.sort_order <= 3,
+      fav: favEntry ? Boolean(favEntry.is_favorite) : false,
     };
   });
 
@@ -572,22 +969,44 @@ export async function fetchRemoteWorkspace(
   if (postsRes.error) {
     const viewPostsRes = await supabase
       .from('v_posts_masked')
-      .select('id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, like_count, report_count, is_blinded, created_at')
+      .select('id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, images, embed_url, like_count, report_count, is_blinded, created_at')
       .eq('university_id', uniId)
       .eq('is_blinded', false)
       .order('created_at', { ascending: false })
       .limit(50);
-    if (viewPostsRes.error) {
-      const fallbackPostsRes = await supabase
-        .from('posts')
-        .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+    if (!viewPostsRes.error) {
+      rawPosts = (viewPostsRes.data ?? []) as MaskedPostRowInput[];
+    } else {
+      const legacyViewPostsRes = await supabase
+        .from('v_posts_masked')
+        .select('id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, like_count, report_count, is_blinded, created_at')
         .eq('university_id', uniId)
         .eq('is_blinded', false)
         .order('created_at', { ascending: false })
         .limit(50);
-      rawPosts = (fallbackPostsRes.data ?? []) as MaskedPostRowInput[];
-    } else {
-      rawPosts = (viewPostsRes.data ?? []) as MaskedPostRowInput[];
+      if (!legacyViewPostsRes.error) {
+        rawPosts = (legacyViewPostsRes.data ?? []) as MaskedPostRowInput[];
+      } else {
+        const fallbackPostsRes = await supabase
+          .from('posts')
+          .select('id, board_id, author_id, is_anonymous, title, body, images, embed_url, like_count, report_count, is_blinded, created_at')
+          .eq('university_id', uniId)
+          .eq('is_blinded', false)
+          .order('created_at', { ascending: false })
+          .limit(50);
+        if (!fallbackPostsRes.error) {
+          rawPosts = (fallbackPostsRes.data ?? []) as MaskedPostRowInput[];
+        } else {
+          const legacyFallbackPostsRes = await supabase
+            .from('posts')
+            .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
+            .eq('university_id', uniId)
+            .eq('is_blinded', false)
+            .order('created_at', { ascending: false })
+            .limit(50);
+          rawPosts = (legacyFallbackPostsRes.data ?? []) as MaskedPostRowInput[];
+        }
+      }
     }
   }
   const postIds = rawPosts.map((p) => p.id);
@@ -621,12 +1040,9 @@ export async function fetchRemoteWorkspace(
 
   const authorMap = new Map<string, AuthorProfileLookup>();
   if (authorIds.length > 0) {
-    const { data: authorsData } = await supabase
-      .from('users')
-      .select('id, nickname, exp_points')
-      .in('id', authorIds);
-    for (const a of authorsData ?? []) {
-      authorMap.set(a.id, { nickname: a.nickname, exp: a.exp_points });
+    const authorsData = await fetchPublicUsersByIds(authorIds);
+    for (const a of authorsData) {
+      authorMap.set(a.id, { nickname: a.nickname, exp: a.exp_points ?? 0 });
     }
   }
 
@@ -680,13 +1096,14 @@ export async function fetchRemoteWorkspace(
             tags: c.ai_tags ?? [],
             summary: {
               jp: evalObj.jp ?? `${c.title} · ${c.professor}の講義です。`,
-              ko: c.ai_summary_ko ?? `${c.title} · ${c.professor}`,
               en: c.ai_summary_en ?? `Course summary for ${c.title}.`,
             },
-            sampleReview: '在学生レビューを募集中です。',
+            sampleReview: IS_DEMO_SEED_ENABLED ? '在学生レビューを募集中です。' : '',
           };
         })
-      : RITSUMEI_SYLLABUS;
+      : IS_DEMO_SEED_ENABLED
+        ? RITSUMEI_SYLLABUS
+        : [];
 
   const planIds: Partial<Record<PlanCode, string>> = {};
   const plans: Record<PlanCode, TimetableCourse[]> = { A: [], B: [], C: [] };
@@ -762,7 +1179,7 @@ export async function fetchRemoteWorkspace(
       from: m.sender_id === userId ? 'me' : 'them',
       text: decoded.text,
       ...decoded.extra,
-      time: formatClockJa(m.created_at),
+      time: formatChatBubbleTime(m.created_at),
       createdAtIso: m.created_at,
     });
     msgsByRoom.set(m.room_id, list);
@@ -775,6 +1192,7 @@ export async function fetchRemoteWorkspace(
       const cat: DmThread['category'] =
         r.room_type === 'circle' ? 'サークル' : r.room_type === 'notice' ? '公式・通知' : '友だち';
       const circleBadge = decodeRemoteCircleBadge(r.circle_badge);
+      const lastMsgIso = msgs.length > 0 ? msgs[msgs.length - 1].createdAtIso ?? r.created_at : r.created_at;
       return {
         id: r.id,
         category: cat,
@@ -782,7 +1200,8 @@ export async function fetchRemoteWorkspace(
         sub: circleBadge?.label ?? (cat === 'サークル' ? 'サークル・グループ' : cat),
         doodleIdx: (idx * 5) % 35,
         unread: false,
-        time: msgs.length > 0 ? msgs[msgs.length - 1].time : formatClockJa(r.created_at),
+        time: formatNoticeRelativeDate(lastMsgIso),
+        lastMessageAt: lastMsgIso,
         circleBadge,
         messages: msgs,
       };
@@ -850,11 +1269,12 @@ export async function fetchRemoteWorkspace(
 export async function createRemoteMinorBoard(
   uni: UniversityName,
   userId: string,
-  name: string
+  name: string,
+  customSlug?: string
 ): Promise<BoardDirectoryItem | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   const uniId = getUniversityId(uni);
-  const slug = `m-${Date.now().toString(36)}`;
+  const slug = customSlug?.trim() || `m-${Date.now().toString(36)}`;
   const { data, error } = await supabase
     .from('boards')
     .insert({
@@ -897,21 +1317,89 @@ export async function createRemotePost(params: {
   isAnonymous: boolean;
   title: string;
   body: string;
+  images?: BoardPostImage[];
+  embedUrl?: string | null;
+  fleaStatus?: '募集中' | '取引中' | '手渡し完了';
+  fleaSpot?: string;
+  fleaSpotCoords?: { lat: number; lng: number } | null;
 }): Promise<{ id: string } | null> {
   if (!isSupabaseConfigured || !supabase) return null;
-  const { data, error } = await supabase
+  const basePayload = {
+    university_id: getUniversityId(params.uni),
+    board_id: params.boardId,
+    author_id: params.userId,
+    is_anonymous: params.isAnonymous,
+    title: params.title,
+    body: params.body,
+    like_count: 0,
+  };
+  const hasMedia = (params.images && params.images.length > 0) || Boolean(params.embedUrl);
+  const normCoords = params.fleaSpotCoords
+    ? normalizeWorldCoordinates(params.fleaSpotCoords.lat, params.fleaSpotCoords.lng)
+    : null;
+  const hasFleaSpot = Boolean(params.fleaSpot?.trim() || normCoords);
+  const fleaSpotLabel = (params.fleaSpot ?? '').trim() || (normCoords ? 'マップ指定の手渡し場所' : '');
+
+  const fullPayload = {
+    ...basePayload,
+    ...(hasMedia
+      ? {
+          images: params.images ?? [],
+          embed_url: params.embedUrl ?? null,
+        }
+      : {}),
+    ...(hasFleaSpot
+      ? {
+          flea_status: params.fleaStatus ?? '募集中',
+          flea_spot: fleaSpotLabel,
+          ...(normCoords ? { flea_lat: normCoords.lat, flea_lng: normCoords.lng } : {}),
+        }
+      : {}),
+  };
+
+  let { data, error } = await supabase
     .from('posts')
-    .insert({
-      university_id: getUniversityId(params.uni),
-      board_id: params.boardId,
-      author_id: params.userId,
-      is_anonymous: params.isAnonymous,
-      title: params.title,
-      body: params.body,
-      like_count: 0,
-    })
+    .insert(fullPayload)
     .select('id')
     .single();
+
+  // Graceful fallback if DB migration for `flea_lat`/`flea_lng` or `images`/`embed_url` has not yet been applied
+  if (error && (error.code === '42703' || error.code === 'PGRST204' || /flea_lat|flea_lng|images|embed_url/i.test(error.message ?? ''))) {
+    const missingMediaCols = /images|embed_url/i.test(error.message ?? '');
+    const encodedSpotPayload = {
+      ...basePayload,
+      ...(!missingMediaCols && hasMedia
+        ? {
+            images: params.images ?? [],
+            embed_url: params.embedUrl ?? null,
+          }
+        : {}),
+      ...(hasFleaSpot
+        ? {
+            flea_status: params.fleaStatus ?? '募集中',
+            flea_spot: encodeFleaSpotFallback(fleaSpotLabel, normCoords),
+          }
+        : {}),
+    };
+    const retry = await supabase
+      .from('posts')
+      .insert(encodedSpotPayload)
+      .select('id')
+      .single();
+    data = retry.data;
+    error = retry.error;
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const bareRetry = await supabase
+        .from('posts')
+        .insert(basePayload)
+        .select('id')
+        .single();
+      data = bareRetry.data;
+      error = bareRetry.error;
+    }
+  }
+
   if (error || !data) return null;
 
   return { id: data.id };
@@ -1102,6 +1590,53 @@ export async function replaceRemoteTimetablePlanAtomic(params: {
     };
   } catch {
     return { ok: false, error: errorMessage };
+  }
+}
+
+export async function ensureRemoteTimetablePlanId(params: {
+  userId: string;
+  uni: UniversityName;
+  planCode: PlanCode;
+}): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase || !params.userId) return null;
+  const semester = getCurrentSemester();
+  const uniId = getUniversityId(params.uni);
+  try {
+    const { data: existing } = await supabase
+      .from('timetable_plans')
+      .select('id')
+      .eq('user_id', params.userId)
+      .eq('semester', semester)
+      .eq('plan_code', params.planCode)
+      .maybeSingle();
+    if (existing?.id) return String(existing.id);
+
+    const { data: created, error } = await supabase
+      .from('timetable_plans')
+      .upsert(
+        {
+          user_id: params.userId,
+          university_id: uniId,
+          semester,
+          plan_code: params.planCode,
+          is_primary: params.planCode === 'A',
+        },
+        { onConflict: 'user_id,semester,plan_code' }
+      )
+      .select('id')
+      .single();
+    if (!error && created?.id) return String(created.id);
+
+    const { data: retry } = await supabase
+      .from('timetable_plans')
+      .select('id')
+      .eq('user_id', params.userId)
+      .eq('semester', semester)
+      .eq('plan_code', params.planCode)
+      .maybeSingle();
+    return retry?.id ? String(retry.id) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -1314,6 +1849,15 @@ export async function finalizeAdminKomaIdWithPurge(params: {
 
 const SUPPORT_TICKETS_LOCAL_KEY = 'komanavi_support_tickets_v1';
 
+export const SUPPORT_REPORT_RECIPIENTS = [
+  'support@komanavi.app',
+] as const;
+
+export function buildSupportMailtoHref(subject: string, detail: string): string {
+  const to = SUPPORT_REPORT_RECIPIENTS.join(',');
+  return `mailto:${to}?subject=${encodeURIComponent(subject.trim())}&body=${encodeURIComponent(detail.trim())}`;
+}
+
 export async function submitSupportTicket(params: {
   userId?: string | null;
   uni?: string | null;
@@ -1321,8 +1865,8 @@ export async function submitSupportTicket(params: {
   category: SupportTicketItem['category'];
   subject: string;
   detail: string;
-}): Promise<SupportTicketItem> {
-  const localItem: SupportTicketItem = {
+}): Promise<SupportTicketItem & { emailDispatched: boolean }> {
+  const localItem: SupportTicketItem & { emailDispatched: boolean } = {
     id: `tkt_${Date.now()}`,
     userId: params.userId ?? null,
     universityId: params.uni ? getUniversityId(params.uni) : null,
@@ -1333,6 +1877,7 @@ export async function submitSupportTicket(params: {
     status: 'open',
     adminNote: null,
     createdAt: new Date().toISOString(),
+    emailDispatched: false,
   };
 
   if (typeof window !== 'undefined') {
@@ -1365,6 +1910,27 @@ export async function submitSupportTicket(params: {
       }
     } catch {
       // local copy retained
+    }
+
+    try {
+      const { data: mailRes } = await supabase.functions.invoke<{ ok?: boolean }>(
+        'send-support-ticket-email',
+        {
+          body: {
+            ticketId: localItem.id,
+            category: localItem.category,
+            uni: localItem.universityId,
+            email: localItem.email,
+            subject: localItem.subject,
+            detail: localItem.detail,
+          },
+        }
+      );
+      if (mailRes?.ok) {
+        localItem.emailDispatched = true;
+      }
+    } catch {
+      // fallback to mailto launcher below if server email relay is unavailable
     }
   }
   return localItem;
@@ -1506,12 +2072,14 @@ function mapInAppNotificationRow(row: Record<string, unknown>): AppNotificationI
   const targetPostId = sourceRef.match(/^post:([0-9a-f-]{36}|[^:]+)/i)?.[1];
   const targetThreadId = sourceRef.match(/^dm:([0-9a-f-]{36}|[^:]+)/i)?.[1];
   const targetGroupId = sourceRef.match(/^group:([0-9a-f-]{36}|[^:]+)/i)?.[1];
+  const createdAtIso = row.created_at ? String(row.created_at) : null;
   return {
     id: String(row.id),
     kind,
     title: String(row.title ?? ''),
     body: String(row.body ?? ''),
-    time: formatRelativeJa(row.created_at ? String(row.created_at) : null),
+    time: formatNoticeRelativeDate(createdAtIso),
+    createdAtIso,
     read: Boolean(row.is_read),
     targetTab: typeof row.target_tab === 'number' ? row.target_tab : undefined,
     targetPostId,
@@ -1899,11 +2467,11 @@ export function mapLiveCoursesToCatalogItems(
           `${universityName} ${c.faculty_name ?? ''}（${c.semester}）の公開シラバスデータです。`,
         en: `${universityName} ${c.title} (${c.academic_year} ${c.semester})`,
       },
-      sampleReview: rawTips?.sample_review ?? '公開シラバス同期済',
-      overallRating: Number(c.overall_rating ?? 4.2),
-      easinessRating: Number(c.easiness_rating ?? 4.0),
-      fulfillmentRating: Number(c.fulfillment_rating ?? 4.3),
-      workloadRating: Number(c.workload_rating ?? 3.8),
+      sampleReview: rawTips?.sample_review ?? '',
+      overallRating: Number(c.overall_rating ?? 0),
+      easinessRating: Number(c.easiness_rating ?? 0),
+      fulfillmentRating: Number(c.fulfillment_rating ?? 0),
+      workloadRating: Number(c.workload_rating ?? 0),
       attendancePolicy: coerceCourseTextField(c.attendance_policy, '公開シラバス準拠'),
       aiStudyTips: readyTips,
       aiModelUsed: rawTips?.model_name,
@@ -1921,6 +2489,16 @@ export function mapLiveCoursesToCatalogItems(
 const DELETION_COOLDOWN_KEY = 'komanavi_deleted_cooldowns_v1';
 const COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
+/**
+ * Irreversible SHA-256 digests of master admin & designated general QA accounts
+ * exempted from the 30-day post-deletion re-registration cooldown.
+ */
+const COOLDOWN_EXEMPT_EMAIL_HASHES = new Set([
+  '29f47bb9c3f4768fc15e46498005ae5b3dc861db9a569ff65f2121529eacde02',
+  'aff53cd01d1745e73e069e814d82fe0072cbc5f8bae81f5388354459815f417c',
+  '44a90d2e2250d0839f9b9ab3ad897679c8da3e51cfdd7116470ee3081fa160a4',
+]);
+
 async function hashEmailSha256(email: string): Promise<string> {
   const norm = email.trim().toLowerCase();
   if (typeof crypto !== 'undefined' && crypto.subtle) {
@@ -1932,8 +2510,16 @@ async function hashEmailSha256(email: string): Promise<string> {
   return norm;
 }
 
+export async function isDeletionCooldownExemptEmail(email: string): Promise<boolean> {
+  const clean = email.trim().toLowerCase();
+  if (!clean.includes('@')) return false;
+  const emailHash = await hashEmailSha256(clean);
+  return COOLDOWN_EXEMPT_EMAIL_HASHES.has(emailHash);
+}
+
 export async function recordAccountDeletionCooldown(email: string): Promise<void> {
   if (!email.includes('@')) return;
+  if (await isDeletionCooldownExemptEmail(email)) return;
   const emailHash = await hashEmailSha256(email);
   const now = Date.now();
   const recoverableUntil = new Date(now + COOLDOWN_MS).toISOString();
@@ -1948,19 +2534,6 @@ export async function recordAccountDeletionCooldown(email: string): Promise<void
       // Ignore storage failure
     }
   }
-
-  if (isSupabaseConfigured && supabase) {
-    try {
-      await supabase.from('deleted_account_cooldowns').upsert({
-        email_hash: emailHash,
-        deleted_at: new Date(now).toISOString(),
-        recoverable_until: recoverableUntil,
-        recovered_at: null,
-      });
-    } catch {
-      // Ignore if migration not yet pushed
-    }
-  }
 }
 
 export async function checkAccountDeletionCooldown(email: string): Promise<{
@@ -1968,30 +2541,36 @@ export async function checkAccountDeletionCooldown(email: string): Promise<{
   recoverableUntil?: string;
   daysLeft?: number;
 }> {
-  if (!email.includes('@') || isMasterUniversityEmail(email)) return { blocked: false };
+  if (!email.includes('@')) return { blocked: false };
   const emailHash = await hashEmailSha256(email);
+  if (COOLDOWN_EXEMPT_EMAIL_HASHES.has(emailHash)) {
+    return { blocked: false };
+  }
+
   let untilIso: string | null = null;
 
-  if (typeof window !== 'undefined') {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data } = await supabase.rpc('check_deletion_cooldown_v1', {
+        p_email_hash: emailHash,
+      });
+      if (data && typeof data === 'object') {
+        const res = data as { blocked?: boolean; exempt?: boolean; recoverable_until?: string; days_left?: number };
+        if (res.exempt) return { blocked: false };
+        if (res.blocked && res.recoverable_until) {
+          untilIso = String(res.recoverable_until);
+        }
+      }
+    } catch {
+      // Fall back to local cache if offline
+    }
+  }
+
+  if (!untilIso && typeof window !== 'undefined') {
     try {
       const raw = window.localStorage.getItem(DELETION_COOLDOWN_KEY);
       const map: Record<string, string> = raw ? JSON.parse(raw) : {};
       if (map[emailHash]) untilIso = map[emailHash];
-    } catch {
-      // Ignore
-    }
-  }
-
-  if (!untilIso && isSupabaseConfigured && supabase) {
-    try {
-      const { data } = await supabase
-        .from('deleted_account_cooldowns')
-        .select('recoverable_until, recovered_at')
-        .eq('email_hash', emailHash)
-        .maybeSingle();
-      if (data && !data.recovered_at && data.recoverable_until) {
-        untilIso = String(data.recoverable_until);
-      }
     } catch {
       // Ignore
     }
@@ -2007,9 +2586,12 @@ export async function checkAccountDeletionCooldown(email: string): Promise<{
   };
 }
 
-export async function recoverDeletedAccount(email: string): Promise<boolean> {
-  if (!email.includes('@')) return false;
-  const emailHash = await hashEmailSha256(email);
+export async function adminClearDeletionCooldown(
+  email: string
+): Promise<{ ok: boolean; cleared?: boolean; error?: string }> {
+  const clean = email.trim().toLowerCase();
+  if (!clean.includes('@')) return { ok: false, error: '有効なメールアドレスを入力してください。' };
+  const emailHash = await hashEmailSha256(clean);
 
   if (typeof window !== 'undefined') {
     try {
@@ -2022,15 +2604,19 @@ export async function recoverDeletedAccount(email: string): Promise<boolean> {
     }
   }
 
-  if (isSupabaseConfigured && supabase) {
-    try {
-      await supabase
-        .from('deleted_account_cooldowns')
-        .update({ recovered_at: new Date().toISOString() })
-        .eq('email_hash', emailHash);
-    } catch {
-      // Ignore
-    }
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: true, cleared: true };
   }
-  return true;
+  const { data, error } = await supabase.rpc('admin_clear_deletion_cooldown_v1', {
+    p_email: clean,
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  const payload = (data ?? {}) as { ok?: boolean; cleared?: boolean; error?: string };
+  return {
+    ok: Boolean(payload.ok),
+    cleared: Boolean(payload.cleared),
+    error: payload.error,
+  };
 }

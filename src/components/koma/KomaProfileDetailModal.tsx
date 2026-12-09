@@ -1,13 +1,11 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { KONOMI_CARD_CATALOG } from '@/data/constants';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
 import { StarConnectSvg } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
-import { ExpandableBioText } from '@/components/koma/ExpandableBioText';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -15,18 +13,17 @@ import {
 } from '@/lib/useSwipeToClose';
 import type { KomaProfile } from '@/types/komanavi';
 
-const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
-
 interface KomaProfileDetailModalProps {
   profile: KomaProfile;
-  myKonomiCards: string[];
+  myKonomiCards?: string[];
   photoIndex: number;
   isMessagingApproved: boolean;
   playingVoiceProfId: string | null;
   commonCourses: string[];
-  sharedOfficialCards: string[];
+  sharedOfficialCards?: string[];
   metaLine: string;
   hasBlockCallback: boolean;
+  requestCooldownMessage?: string | null;
   onChangePhotoIndex: (nextIdx: number) => void;
   onToggleVoicePlay: (profId: string, url?: string) => void;
   onRequestLike: (prof: KomaProfile) => void;
@@ -39,14 +36,13 @@ interface KomaProfileDetailModalProps {
 
 export function KomaProfileDetailModal({
   profile,
-  myKonomiCards,
   photoIndex,
   isMessagingApproved,
   playingVoiceProfId,
   commonCourses,
-  sharedOfficialCards,
   metaLine,
   hasBlockCallback,
+  requestCooldownMessage,
   onChangePhotoIndex,
   onToggleVoicePlay,
   onRequestLike,
@@ -83,6 +79,26 @@ export function KomaProfileDetailModal({
   const total = profile.photos.length;
   const idx = ((photoIndex % Math.max(1, total)) + Math.max(1, total)) % Math.max(1, total);
   const avatarPhoto = profile.photos.find((p) => Boolean(p?.customUrl)) ?? profile.photos[0];
+  const hasUploadedPhotos = profile.photos.some(
+    (p) => Boolean(p?.customUrl) && !p.customUrl?.startsWith('/assets/doodles/')
+  );
+  const firstCaption = profile.photos.find((p) => Boolean(p?.caption?.trim()))?.caption?.trim() ?? '';
+  const isMeaningfulSpec = (val?: string) => {
+    const t = (val ?? '').trim();
+    return Boolean(t) && t !== '非公開' && t !== '未設定' && t !== '土日休み';
+  };
+  const formattedFocusAreas = (profile.specs.holiday ?? '')
+    .split(/\s*\|\|\s*/)
+    .map((s) => s.trim())
+    .filter((s) => isMeaningfulSpec(s))
+    .join('・');
+  const campusProfileRows: Array<[string, string]> = [
+    ['目的', profile.purposeBadge ?? '学内交流'],
+    ...(isMeaningfulSpec(profile.specs.birthplace) ? [['出身地', profile.specs.birthplace] as [string, string]] : []),
+    ...(formattedFocusAreas ? [['関心領域', formattedFocusAreas] as [string, string]] : []),
+    ...(isMeaningfulSpec(profile.specs.replyPace) ? [['スタイル', profile.specs.replyPace] as [string, string]] : []),
+    ...(isMeaningfulSpec(profile.specs.meetPref) ? [['交流スタンス', profile.specs.meetPref] as [string, string]] : []),
+  ];
 
   const snapDetailPhotoTrack = (targetIdx: number, animate = true) => {
     const track = detailPhotoTrackRef.current;
@@ -95,428 +111,426 @@ export function KomaProfileDetailModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-40')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-black/35 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[88dvh] sm:h-[780px]')}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[86dvh] sm:h-[760px]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={sheet.headerDragZoneRef}
             {...sheet.headerHandlers}
-            className="pt-2.5 pb-2.5 px-4 border-b border-[#E4E4E7] bg-[#FFFFFF] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="pt-2.5 pb-2.5 px-4 bg-[var(--kn-bg)] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <button
-                  type="button"
-                  aria-label={`${profile.name}のプロフィール写真を見る`}
-                  onClick={() => setAvatarLightboxMode('avatar')}
-                  className="rounded-full shrink-0 cursor-pointer smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
-                >
-                  <KomaPhotoAvatar
-                    photo={avatarPhoto}
-                    doodleIdx={profile.doodleIdx}
-                    name={profile.name}
-                    sizeClass="w-8 h-8"
-                  />
-                </button>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                    <span className="text-[13.5px] font-bold text-[#111111] truncate">{profile.name}</span>
-                    {profile.isObOg && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[9px] font-bold shrink-0">
-                        OB/OG
+            <div className="flex items-center justify-between gap-2.5">
+              {hasUploadedPhotos ? (
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    aria-label={`${profile.name}のプロフィール写真を見る`}
+                    onClick={() => setAvatarLightboxMode('avatar')}
+                    className="rounded-full shrink-0 cursor-pointer smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--kn-border-focus)]"
+                  >
+                    <KomaPhotoAvatar
+                      photo={avatarPhoto}
+                      doodleIdx={profile.doodleIdx}
+                      name={profile.name}
+                      sizeClass="w-9 h-9"
+                    />
+                  </button>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
+                        {profile.name}
                       </span>
-                    )}
-                    {profile.purposeBadge && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[9px] font-bold text-[#111111] whitespace-nowrap shrink-0">
-                        {profile.purposeBadge}
-                      </span>
-                    )}
+                      {profile.isObOg && (
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[10.5px] font-bold shrink-0">
+                          OB/OG
+                        </span>
+                      )}
+                      {profile.purposeBadge && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface)] text-[11px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap shrink-0">
+                          {profile.purposeBadge}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate mt-0.5">{metaLine}</div>
                   </div>
-                  <div className="text-[10px] text-[#71717A] truncate">{metaLine}</div>
                 </div>
-              </div>
+              ) : (
+                <span className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight pl-0.5">
+                  プロフィール
+                </span>
+              )}
               <div className="flex items-center gap-1.5 shrink-0">
                 {hasBlockCallback && (
                   <button
                     type="button"
                     onClick={() => onRequestBlock(profile)}
-                    className="px-2 py-1 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] text-[10px] font-semibold text-[#71717A] hover:border-[#EF4444] hover:text-[#EF4444] whitespace-nowrap"
+                    className="px-3 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[#FEF2F2] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-status-danger)] whitespace-nowrap transition-colors smooth-tap"
                   >
-                    ブロック・通報
+                    通報
                   </button>
                 )}
                 <button
+                  type="button"
+                  aria-label="閉じる"
                   onClick={onClose}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] whitespace-nowrap shrink-0"
+                  className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
-                  ✕
+                  <AppIcon name="close" className="w-4 h-4" />
                 </button>
               </div>
             </div>
           </div>
 
-          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-4 space-y-4">
-            <div
-              data-no-chapter-swipe={total > 1 ? 'strict' : undefined}
-              onTouchStart={(e) => {
-                if (total <= 1 || e.touches.length !== 1) return;
-                detailPhotoSwipeRef.current = {
-                  active: true,
-                  locked: false,
-                  sx: e.touches[0].clientX,
-                  sy: e.touches[0].clientY,
-                  dx: 0,
-                  t0: Date.now(),
-                  swiped: false,
-                  pointerId: null,
-                  source: 'touch',
-                };
-              }}
-              onTouchMove={(e) => {
-                const st = detailPhotoSwipeRef.current;
-                if (!st.active || st.source !== 'touch' || total <= 1 || e.touches.length !== 1) return;
-                const rawDx = e.touches[0].clientX - st.sx;
-                const rawDy = e.touches[0].clientY - st.sy;
-                if (!st.locked) {
-                  if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
-                  if (Math.abs(rawDx) > Math.abs(rawDy) * 1.15) {
-                    st.locked = true;
-                    st.swiped = true;
-                    st.t0 = Date.now();
-                    e.stopPropagation();
-                  } else {
-                    st.active = false;
-                    return;
-                  }
-                }
-                e.stopPropagation();
-                const damped = (idx === 0 && rawDx > 0) || (idx === total - 1 && rawDx < 0) ? rawDx * 0.28 : rawDx;
-                st.dx = damped;
-                const track = detailPhotoTrackRef.current;
-                if (track) {
-                  const boxW = track.parentElement?.clientWidth || 340;
-                  const pct = (damped / boxW) * (100 / total);
-                  track.style.transition = 'none';
-                  track.style.transform = `translate3d(${-idx * (100 / total) + pct}%, 0, 0)`;
-                }
-              }}
-              onTouchEnd={() => {
-                const st = detailPhotoSwipeRef.current;
-                if (!st.active || st.source !== 'touch') return;
-                const wasLocked = st.locked;
-                const dx = st.dx;
-                const velocity = Math.abs(dx) / Math.max(1, Date.now() - st.t0);
-                st.active = false;
-                st.locked = false;
-                st.source = null;
-                if (wasLocked && total > 1) {
-                  const boxW = detailPhotoTrackRef.current?.parentElement?.clientWidth || 340;
-                  const threshold = Math.max(40, boxW * 0.16);
-                  const fastFlick = Math.abs(dx) >= 24 && velocity >= 0.34;
-                  if ((dx < -threshold || (dx < 0 && fastFlick)) && idx < total - 1) {
-                    snapDetailPhotoTrack(idx + 1, true);
-                    onChangePhotoIndex(idx + 1);
-                  } else if ((dx > threshold || (dx > 0 && fastFlick)) && idx > 0) {
-                    snapDetailPhotoTrack(idx - 1, true);
-                    onChangePhotoIndex(idx - 1);
-                  } else {
-                    snapDetailPhotoTrack(idx, true);
-                  }
-                  setTimeout(() => {
-                    detailPhotoSwipeRef.current.swiped = false;
-                  }, 70);
-                } else {
-                  detailPhotoSwipeRef.current.swiped = false;
-                }
-              }}
-              onTouchCancel={() => {
-                detailPhotoSwipeRef.current.active = false;
-                detailPhotoSwipeRef.current.locked = false;
-                detailPhotoSwipeRef.current.swiped = false;
-                snapDetailPhotoTrack(idx, true);
-              }}
-              onPointerDown={(e) => {
-                if (e.pointerType === 'touch' || e.button !== 0 || total <= 1) return;
-                detailPhotoSwipeRef.current = {
-                  active: true,
-                  locked: false,
-                  sx: e.clientX,
-                  sy: e.clientY,
-                  dx: 0,
-                  t0: Date.now(),
-                  swiped: false,
-                  pointerId: e.pointerId,
-                  source: 'pointer',
-                };
-              }}
-              onPointerMove={(e) => {
-                const st = detailPhotoSwipeRef.current;
-                if (!st.active || st.source !== 'pointer' || st.pointerId !== e.pointerId || total <= 1) return;
-                const rawDx = e.clientX - st.sx;
-                const rawDy = e.clientY - st.sy;
-                if (!st.locked) {
-                  if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
-                  if (Math.abs(rawDx) > Math.abs(rawDy) * 1.15) {
-                    st.locked = true;
-                    st.swiped = true;
-                    st.t0 = Date.now();
-                    e.stopPropagation();
-                  } else {
-                    st.active = false;
-                    return;
-                  }
-                }
-                e.stopPropagation();
-                const damped = (idx === 0 && rawDx > 0) || (idx === total - 1 && rawDx < 0) ? rawDx * 0.28 : rawDx;
-                st.dx = damped;
-                const track = detailPhotoTrackRef.current;
-                if (track) {
-                  const boxW = track.parentElement?.clientWidth || 340;
-                  const pct = (damped / boxW) * (100 / total);
-                  track.style.transition = 'none';
-                  track.style.transform = `translate3d(${-idx * (100 / total) + pct}%, 0, 0)`;
-                }
-              }}
-              onPointerUp={(e) => {
-                const st = detailPhotoSwipeRef.current;
-                if (!st.active || st.source !== 'pointer' || st.pointerId !== e.pointerId) return;
-                const wasLocked = st.locked;
-                const dx = st.dx;
-                const velocity = Math.abs(dx) / Math.max(1, Date.now() - st.t0);
-                st.active = false;
-                st.locked = false;
-                st.pointerId = null;
-                st.source = null;
-                if (wasLocked && total > 1) {
-                  const boxW = detailPhotoTrackRef.current?.parentElement?.clientWidth || 340;
-                  const threshold = Math.max(40, boxW * 0.16);
-                  const fastFlick = Math.abs(dx) >= 24 && velocity >= 0.34;
-                  if ((dx < -threshold || (dx < 0 && fastFlick)) && idx < total - 1) {
-                    snapDetailPhotoTrack(idx + 1, true);
-                    onChangePhotoIndex(idx + 1);
-                  } else if ((dx > threshold || (dx > 0 && fastFlick)) && idx > 0) {
-                    snapDetailPhotoTrack(idx - 1, true);
-                    onChangePhotoIndex(idx - 1);
-                  } else {
-                    snapDetailPhotoTrack(idx, true);
-                  }
-                  setTimeout(() => {
-                    detailPhotoSwipeRef.current.swiped = false;
-                  }, 70);
-                } else {
-                  detailPhotoSwipeRef.current.swiped = false;
-                }
-              }}
-              onPointerCancel={() => {
-                detailPhotoSwipeRef.current.active = false;
-                detailPhotoSwipeRef.current.locked = false;
-                detailPhotoSwipeRef.current.swiped = false;
-                detailPhotoSwipeRef.current.pointerId = null;
-                snapDetailPhotoTrack(idx, true);
-              }}
-              onClick={(e) => {
-                if (detailPhotoSwipeRef.current.swiped) {
-                  detailPhotoSwipeRef.current.swiped = false;
-                  return;
-                }
-                if (total <= 1) {
-                  setAvatarLightboxMode('gallery');
-                  return;
-                }
-                const rect = e.currentTarget.getBoundingClientRect();
-                const relX = (e.clientX - rect.left) / rect.width;
-                onChangePhotoIndex(relX < 0.45 ? (idx - 1 + total) % total : (idx + 1) % total);
-              }}
-              className="relative aspect-[4/5] w-full rounded-3xl overflow-hidden border border-[#E4E4E7] cursor-pointer select-none touch-pan-y"
-            >
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-5 space-y-3.5 bg-[var(--kn-bg)]">
+            {hasUploadedPhotos ? (
               <div
-                ref={detailPhotoTrackRef}
-                style={{
-                  width: `${Math.max(1, total) * 100}%`,
-                  transform: `translate3d(${-idx * (100 / Math.max(1, total))}%, 0, 0)`,
-                  transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
-                  willChange: total > 1 ? 'transform' : undefined,
+                data-no-chapter-swipe={total > 1 ? 'strict' : undefined}
+                onTouchStart={(e) => {
+                  if (total <= 1 || e.touches.length !== 1) return;
+                  detailPhotoSwipeRef.current = {
+                    active: true,
+                    locked: false,
+                    sx: e.touches[0].clientX,
+                    sy: e.touches[0].clientY,
+                    dx: 0,
+                    t0: Date.now(),
+                    swiped: false,
+                    pointerId: null,
+                    source: 'touch',
+                  };
                 }}
-                className="flex h-full"
-              >
-                {profile.photos.map((ph, i) => (
-                  <div
-                    key={i}
-                    style={{ width: `${100 / Math.max(1, total)}%` }}
-                    className="relative h-full shrink-0"
-                  >
-                    <EditorialPhoto scene={ph.scene} caption={ph.caption} customUrl={ph.customUrl} />
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                aria-label="写真を拡大表示"
-                onClick={(e) => {
+                onTouchMove={(e) => {
+                  const st = detailPhotoSwipeRef.current;
+                  if (!st.active || st.source !== 'touch' || total <= 1 || e.touches.length !== 1) return;
+                  const rawDx = e.touches[0].clientX - st.sx;
+                  const rawDy = e.touches[0].clientY - st.sy;
+                  if (!st.locked) {
+                    if (Math.hypot(rawDx, rawDy) < 8) return;
+                    if (Math.abs(rawDx) >= Math.abs(rawDy) * 0.92) {
+                      st.locked = true;
+                      st.swiped = true;
+                      st.sx = e.touches[0].clientX;
+                      st.t0 = Date.now();
+                      e.stopPropagation();
+                    } else {
+                      st.active = false;
+                      return;
+                    }
+                  }
                   e.stopPropagation();
-                  setAvatarLightboxMode('gallery');
+                  const dragDx = e.touches[0].clientX - st.sx;
+                  const isEdge = (idx === 0 && dragDx > 0) || (idx === total - 1 && dragDx < 0);
+                  const damped = isEdge
+                    ? (dragDx < 0 ? -1 : 1) * Math.round(52 * (1 - Math.exp(-(Math.abs(dragDx) * 0.44) / 52)))
+                    : dragDx;
+                  st.dx = damped;
+                  const track = detailPhotoTrackRef.current;
+                  if (track) {
+                    const boxW = track.parentElement?.clientWidth || 340;
+                    const pct = (damped / boxW) * (100 / total);
+                    track.style.transition = 'none';
+                    track.style.transform = `translate3d(${-idx * (100 / total) + pct}%, 0, 0)`;
+                  }
                 }}
-                className="absolute bottom-3 right-3 z-10 w-8 h-8 rounded-full bg-[#111111]/55 hover:bg-[#111111]/75 text-[#FFFFFF] flex items-center justify-center smooth-tap"
+                onTouchEnd={() => {
+                  const st = detailPhotoSwipeRef.current;
+                  if (!st.active || st.source !== 'touch') return;
+                  const wasLocked = st.locked;
+                  const dx = st.dx;
+                  const velocity = Math.abs(dx) / Math.max(1, Date.now() - st.t0);
+                  st.active = false;
+                  st.locked = false;
+                  st.source = null;
+                  if (wasLocked && total > 1) {
+                    const boxW = detailPhotoTrackRef.current?.parentElement?.clientWidth || 340;
+                    const threshold = Math.max(40, boxW * 0.16);
+                    const fastFlick = Math.abs(dx) >= 24 && velocity >= 0.34;
+                    if ((dx < -threshold || (dx < 0 && fastFlick)) && idx < total - 1) {
+                      snapDetailPhotoTrack(idx + 1, true);
+                      onChangePhotoIndex(idx + 1);
+                    } else if ((dx > threshold || (dx > 0 && fastFlick)) && idx > 0) {
+                      snapDetailPhotoTrack(idx - 1, true);
+                      onChangePhotoIndex(idx - 1);
+                    } else {
+                      snapDetailPhotoTrack(idx, true);
+                    }
+                    setTimeout(() => {
+                      detailPhotoSwipeRef.current.swiped = false;
+                    }, 70);
+                  } else {
+                    detailPhotoSwipeRef.current.swiped = false;
+                  }
+                }}
+                onTouchCancel={() => {
+                  detailPhotoSwipeRef.current.active = false;
+                  detailPhotoSwipeRef.current.locked = false;
+                  detailPhotoSwipeRef.current.swiped = false;
+                  snapDetailPhotoTrack(idx, true);
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'touch' || e.button !== 0 || total <= 1) return;
+                  detailPhotoSwipeRef.current = {
+                    active: true,
+                    locked: false,
+                    sx: e.clientX,
+                    sy: e.clientY,
+                    dx: 0,
+                    t0: Date.now(),
+                    swiped: false,
+                    pointerId: e.pointerId,
+                    source: 'pointer',
+                  };
+                }}
+                onPointerMove={(e) => {
+                  const st = detailPhotoSwipeRef.current;
+                  if (!st.active || st.source !== 'pointer' || st.pointerId !== e.pointerId || total <= 1) return;
+                  const rawDx = e.clientX - st.sx;
+                  const rawDy = e.clientY - st.sy;
+                  if (!st.locked) {
+                    if (Math.hypot(rawDx, rawDy) < 8) return;
+                    if (Math.abs(rawDx) >= Math.abs(rawDy) * 0.92) {
+                      st.locked = true;
+                      st.swiped = true;
+                      st.sx = e.clientX;
+                      st.t0 = Date.now();
+                      e.stopPropagation();
+                    } else {
+                      st.active = false;
+                      return;
+                    }
+                  }
+                  e.stopPropagation();
+                  const dragDx = e.clientX - st.sx;
+                  const isEdge = (idx === 0 && dragDx > 0) || (idx === total - 1 && dragDx < 0);
+                  const damped = isEdge
+                    ? (dragDx < 0 ? -1 : 1) * Math.round(52 * (1 - Math.exp(-(Math.abs(dragDx) * 0.44) / 52)))
+                    : dragDx;
+                  st.dx = damped;
+                  const track = detailPhotoTrackRef.current;
+                  if (track) {
+                    const boxW = track.parentElement?.clientWidth || 340;
+                    const pct = (damped / boxW) * (100 / total);
+                    track.style.transition = 'none';
+                    track.style.transform = `translate3d(${-idx * (100 / total) + pct}%, 0, 0)`;
+                  }
+                }}
+                onPointerUp={(e) => {
+                  const st = detailPhotoSwipeRef.current;
+                  if (!st.active || st.source !== 'pointer' || st.pointerId !== e.pointerId) return;
+                  const wasLocked = st.locked;
+                  const dx = st.dx;
+                  const velocity = Math.abs(dx) / Math.max(1, Date.now() - st.t0);
+                  st.active = false;
+                  st.locked = false;
+                  st.pointerId = null;
+                  st.source = null;
+                  if (wasLocked && total > 1) {
+                    const boxW = detailPhotoTrackRef.current?.parentElement?.clientWidth || 340;
+                    const threshold = Math.max(40, boxW * 0.16);
+                    const fastFlick = Math.abs(dx) >= 24 && velocity >= 0.34;
+                    if ((dx < -threshold || (dx < 0 && fastFlick)) && idx < total - 1) {
+                      snapDetailPhotoTrack(idx + 1, true);
+                      onChangePhotoIndex(idx + 1);
+                    } else if ((dx > threshold || (dx > 0 && fastFlick)) && idx > 0) {
+                      snapDetailPhotoTrack(idx - 1, true);
+                      onChangePhotoIndex(idx - 1);
+                    } else {
+                      snapDetailPhotoTrack(idx, true);
+                    }
+                    setTimeout(() => {
+                      detailPhotoSwipeRef.current.swiped = false;
+                    }, 70);
+                  } else {
+                    detailPhotoSwipeRef.current.swiped = false;
+                  }
+                }}
+                onPointerCancel={() => {
+                  detailPhotoSwipeRef.current.active = false;
+                  detailPhotoSwipeRef.current.locked = false;
+                  detailPhotoSwipeRef.current.swiped = false;
+                  detailPhotoSwipeRef.current.pointerId = null;
+                  snapDetailPhotoTrack(idx, true);
+                }}
+                onClick={(e) => {
+                  if (detailPhotoSwipeRef.current.swiped) {
+                    detailPhotoSwipeRef.current.swiped = false;
+                    return;
+                  }
+                  if (total <= 1) {
+                    setAvatarLightboxMode('gallery');
+                    return;
+                  }
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const relX = (e.clientX - rect.left) / rect.width;
+                  onChangePhotoIndex(relX < 0.45 ? (idx - 1 + total) % total : (idx + 1) % total);
+                }}
+                className="relative aspect-[4/5] w-full rounded-[24px] overflow-hidden bg-[var(--kn-surface)] cursor-pointer select-none touch-pan-y"
               >
-                <AppIcon name="search" className="w-3.5 h-3.5" />
-              </button>
-              {total > 1 && (
-                <>
-                  <div className="absolute top-3 inset-x-3 flex gap-1.5 z-10 pointer-events-none">
+                <div
+                  ref={detailPhotoTrackRef}
+                  style={{
+                    width: `${Math.max(1, total) * 100}%`,
+                    transform: `translate3d(${-idx * (100 / Math.max(1, total))}%, 0, 0)`,
+                    transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    willChange: total > 1 ? 'transform' : undefined,
+                  }}
+                  className="flex h-full"
+                >
+                  {profile.photos.map((ph, i) => (
+                    <div
+                      key={i}
+                      style={{ width: `${100 / Math.max(1, total)}%` }}
+                      className="relative h-full shrink-0"
+                    >
+                      <EditorialPhoto scene={ph.scene} caption={ph.caption} customUrl={ph.customUrl} />
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  aria-label="写真を拡大表示"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setAvatarLightboxMode('gallery');
+                  }}
+                  className="absolute bottom-3 right-3 z-10 w-8 h-8 rounded-full bg-black/60 hover:bg-black/75 text-white flex items-center justify-center smooth-tap"
+                >
+                  <AppIcon name="search" className="w-3.5 h-3.5" />
+                </button>
+                {total > 1 && (
+                  <div className="absolute top-3 inset-x-3.5 flex gap-1.5 z-10 pointer-events-none">
                     {profile.photos.map((_, i) => (
                       <span
                         key={i}
-                        className={`h-1 flex-1 rounded-full transition ${i === idx ? 'bg-[#111111]' : 'bg-[#FFFFFF]/75'}`}
+                        className={`h-1 flex-1 rounded-full transition-colors ${i === idx ? 'bg-white shadow-sm' : 'bg-white/45'}`}
                       />
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    aria-label="前の写真"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onChangePhotoIndex((idx - 1 + total) % total);
-                    }}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#111111]/35 text-[#FFFFFF] flex items-center justify-center text-[13px] z-10"
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="次の写真"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onChangePhotoIndex((idx + 1) % total);
-                    }}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#111111]/35 text-[#FFFFFF] flex items-center justify-center text-[13px] z-10"
-                  >
-                    ›
-                  </button>
-                </>
-              )}
-            </div>
+                )}
+              </div>
+            ) : (
+              /* Apple iOS Contacts-Style Compact Identity Hero Island (when no real photo uploaded) */
+              <div className="kn-section-card p-5 flex flex-col items-center text-center">
+                <button
+                  type="button"
+                  aria-label={`${profile.name}のプロフィール写真を見る`}
+                  onClick={() => setAvatarLightboxMode('avatar')}
+                  className="rounded-full shrink-0 cursor-pointer smooth-tap ring-1 ring-black/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--kn-border-focus)]"
+                >
+                  <KomaPhotoAvatar
+                    photo={avatarPhoto}
+                    doodleIdx={profile.doodleIdx}
+                    name={profile.name}
+                    sizeClass="w-20 h-20"
+                  />
+                </button>
+                <div className="mt-3 flex items-center justify-center gap-1.5 flex-wrap">
+                  <h3 className="text-[18px] font-bold text-[var(--kn-text-primary)] tracking-tight">
+                    {profile.name}
+                  </h3>
+                  {profile.isObOg && (
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[10.5px] font-bold">
+                      OB/OG
+                    </span>
+                  )}
+                </div>
+                <p className="text-[12.5px] text-[var(--kn-text-secondary)] mt-0.5">{metaLine}</p>
+                <div className="mt-3 flex items-center justify-center gap-1.5 flex-wrap">
+                  {profile.purposeBadge && (
+                    <span className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11.5px] font-semibold text-[var(--kn-text-primary)]">
+                      {profile.purposeBadge}
+                    </span>
+                  )}
+                  {firstCaption && (
+                    <span className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11.5px] font-medium text-[var(--kn-text-secondary)]">
+                      {firstCaption}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {commonCourses.length > 0 && (
-              <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#71717A]">共通の履修授業</span>
-                  <span className="font-num text-[10px] font-bold text-[#111111]">{commonCourses.length}科目</span>
+              <div className="space-y-1.5">
+                <div className="px-1 flex items-center justify-between">
+                  <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">共通の履修授業</span>
+                  <span className="font-num text-[11px] font-semibold text-[var(--kn-text-muted)]">{commonCourses.length}科目</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {commonCourses.map((c) => (
-                    <span key={c} className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[11px] font-semibold text-[#111111]">
-                      {c}
-                    </span>
+                <div className="kn-section-card p-4">
+                  <div className="flex flex-wrap gap-1.5">
+                    {commonCourses.map((c) => (
+                      <span key={c} className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-primary)]">
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {campusProfileRows.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="px-1 text-[12px] font-semibold text-[var(--kn-text-secondary)]">
+                  基本プロフィール
+                </div>
+                <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                  {campusProfileRows.map(([k, v]) => (
+                    <div key={k} className="px-4 py-3.5 flex items-baseline justify-between gap-4">
+                      <span className="text-[13px] text-[var(--kn-text-secondary)] shrink-0">{k}</span>
+                      <span className="text-[13px] font-semibold text-[var(--kn-text-primary)] text-right min-w-0 break-words">
+                        {v}
+                      </span>
+                    </div>
                   ))}
                 </div>
               </div>
             )}
 
-            <div className="p-3.5 rounded-2xl bg-[#FAF9F6] border border-[#E4E4E7] space-y-1.5">
-              <div className="text-[11px] font-bold text-[#71717A]">自己紹介</div>
-              <ExpandableBioText
-                text={profile.specs.bio}
-                maxChars={150}
-                className="text-[12.5px] text-[#111111] leading-relaxed whitespace-pre-wrap"
-              />
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-bold text-[#71717A]">興味・趣味タグ</span>
-                <span className="font-num text-[10px] font-bold text-[#111111]">共通 {sharedOfficialCards.length}枚</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {profile.konomiCards
-                  .filter((c) => OFFICIAL_CARD_SET.has(c))
-                  .map((card) => {
-                    const isShared = myKonomiCards.includes(card);
-                    return (
-                      <span
-                        key={card}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-                          isShared
-                            ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                            : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#111111]'
-                        }`}
-                      >
-                        {isShared ? `★ ${card}` : card}
-                      </span>
-                    );
-                  })}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[#E4E4E7] overflow-hidden bg-[#FFFFFF]">
-              <div className="px-3.5 py-2 bg-[#FAFAFA] border-b border-[#E4E4E7] text-[11px] font-bold text-[#71717A]">
-                基本プロフィール
-              </div>
-              <div className="grid grid-cols-2 gap-[1px] bg-[#E4E4E7]">
-                {[
-                  ['目的', profile.purposeBadge ?? '友だち探し'],
-                  ['身長', profile.specs.height],
-                  ['出身地', profile.specs.birthplace],
-                  ['血液型', profile.specs.bloodType],
-                  ['MBTI', profile.specs.mbti],
-                  ['お酒', profile.specs.alcohol],
-                  ['タバコ', profile.specs.smoking],
-                  ['休日', profile.specs.holiday],
-                  ['連絡頻度', profile.specs.replyPace],
-                  ['会うまでの希望', profile.specs.meetPref],
-                ].map(([k, v]) => (
-                  <div key={k} className="px-3 py-2 bg-[#FFFFFF]">
-                    <div className="text-[9.5px] text-[#71717A]">{k}</div>
-                    <div className="text-[11.5px] font-semibold text-[#111111] mt-0.5 truncate">{v}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              {profile.qa.map((item, i) => (
-                <div key={i} className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7]">
-                  <div className="text-[10.5px] font-bold text-[#71717A]">Q{i + 1}. {item.q}</div>
-                  <div className="text-[12.5px] text-[#111111] mt-1 leading-relaxed">{item.a}</div>
-                </div>
-              ))}
-            </div>
-
             {profile.voiceIntroUrl && (
-              <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[11px] font-bold text-[#111111]">ボイス自己紹介</div>
-                  {profile.voiceIntroDurationSec && (
-                    <div className="font-num text-[9.5px] text-[#71717A]">{profile.voiceIntroDurationSec}秒クリップ</div>
-                  )}
+              <div className="kn-section-card p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-2xl bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[var(--kn-text-primary)] shrink-0">
+                    <AppIcon name="mic" className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">ボイス自己紹介</div>
+                    {profile.voiceIntroDurationSec && (
+                      <div className="font-num text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
+                        {profile.voiceIntroDurationSec}秒クリップ
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onToggleVoicePlay(profile.id, profile.voiceIntroUrl)}
-                  className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold inline-flex items-center gap-1 smooth-tap"
+                  className="px-3.5 h-8 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold inline-flex items-center gap-1.5 shrink-0 smooth-tap"
                 >
                   <AppIcon name={playingVoiceProfId === profile.id ? 'pause' : 'play'} className="w-3 h-3" />
-                  <span>{playingVoiceProfId === profile.id ? '停止' : '再生する'}</span>
+                  <span>{playingVoiceProfId === profile.id ? '停止' : '再生'}</span>
                 </button>
               </div>
             )}
           </div>
 
-          <div className="px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-2 shrink-0">
+          <div className="px-3.5 pt-2.5 safe-sheet-pb sm:pb-3.5 bg-[var(--kn-bg)] flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onRequestLike(profile)}
-              className={`flex-1 py-3 px-3 rounded-2xl border text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap smooth-tap ${
-                profile.liked
-                  ? 'bg-[#FFFFFF] border-[#111111] text-[#111111]'
-                  : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#111111]'
+              className={`flex-1 min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors smooth-tap ${
+                requestCooldownMessage
+                  ? 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)] opacity-70'
+                  : profile.liked
+                    ? 'bg-[var(--kn-surface)] ring-1 ring-inset ring-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
+                    : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
               }`}
             >
-              <StarConnectSvg filled={profile.liked} className={`w-3.5 h-3.5 ${profile.liked ? 'text-[#111111]' : ''}`} />
-              <span>{profile.liked ? 'リクエスト済' : 'つながり申請'}</span>
+              <StarConnectSvg filled={profile.liked} className={`w-3.5 h-3.5 shrink-0 ${profile.liked ? 'text-[var(--kn-text-primary)]' : ''}`} />
+              <span className="truncate">{requestCooldownMessage ? '申請制限中' : profile.liked ? 'リクエスト済' : 'つながり申請'}</span>
             </button>
             {profile.matched ? (
               <button
@@ -528,14 +542,14 @@ export function KomaProfileDetailModal({
                   }
                   onOpenChat(profile);
                 }}
-                className={`flex-1 py-3 px-3 rounded-2xl text-[12.5px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1 smooth-tap ${
+                className={`flex-1 min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
                   isMessagingApproved
-                    ? 'bg-[#111111] text-[#FFFFFF]'
-                    : 'bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A]'
+                    ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                    : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
                 }`}
               >
-                {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5" />}
-                <span>{isMessagingApproved ? 'メッセージを送る' : '事務局承認待ち'}</span>
+                {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
+                <span className="truncate">{isMessagingApproved ? 'メッセージを送る' : '事務局承認待ち'}</span>
               </button>
             ) : (
               <button
@@ -547,14 +561,14 @@ export function KomaProfileDetailModal({
                   }
                   onOpenMsgLike(profile);
                 }}
-                className={`flex-[1.35] py-3 px-3 rounded-2xl border text-[12px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1 smooth-tap ${
+                className={`flex-[1.25] min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
                   isMessagingApproved
-                    ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                    : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A]'
+                    ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                    : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
                 }`}
               >
-                {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5" />}
-                <span>{isMessagingApproved ? 'メッセージ付きリクエスト' : 'メッセージ付き申請'}</span>
+                {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
+                <span className="truncate">{isMessagingApproved ? 'メッセージ付き申請' : '事務局承認待ち'}</span>
               </button>
             )}
           </div>

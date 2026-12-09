@@ -2,6 +2,11 @@
 
 import type React from 'react';
 import { useEffect } from 'react';
+import {
+  IS_DEMO_SEED_ENABLED,
+  mergeQaDemoById,
+  shouldPreserveQaDemoData,
+} from '@/data/seedCore';
 import { getUniversityId } from '@/lib/komanaviService';
 import {
   fetchBlockedAuthorsRemote,
@@ -18,6 +23,7 @@ import type { FriendNote, KomaProfile, KomaThread, PostItem, UniversityName } fr
 interface UseUniversityLiveSocialOptions {
   uni: UniversityName;
   onboarded: boolean;
+  isGuest?: boolean;
   sessionUserId: string | null;
   email: string;
   komaWatermarksRef: React.MutableRefObject<Record<string, RoomReadWatermark>>;
@@ -34,6 +40,7 @@ interface UseUniversityLiveSocialOptions {
 export function useUniversityLiveSocial({
   uni,
   onboarded,
+  isGuest = false,
   sessionUserId,
   email,
   komaWatermarksRef,
@@ -46,10 +53,15 @@ export function useUniversityLiveSocial({
   setBlockedAuthors,
 }: UseUniversityLiveSocialOptions): void {
   useEffect(() => {
-    if (!isSupabaseConfigured || !onboarded) return;
+    // Pure guest mode must never establish Supabase Realtime channels or member social RPCs
+    if (!isSupabaseConfigured || !onboarded || isGuest || !sessionUserId) return;
     let cancelled = false;
+    const preserveQaDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, isGuest);
     const activeUniId = getUniversityId(uni);
-    const activeUid = sessionUserId || email || 'local-student';
+    const activeUid = sessionUserId;
+    let qaSeedPromise: Promise<typeof import('@/data/seed') | null> = preserveQaDemo
+      ? import('@/data/seed')
+      : Promise.resolve(null);
 
     const applyKomaThreads = (threads: KomaThread[]) => {
       setKomaThreads(
@@ -64,15 +76,32 @@ export function useUniversityLiveSocial({
     };
 
     const refreshLiveSocial = async () => {
-      const [livePosts, liveKoma, liveNotes, liveThreads, liveBlocks] = await Promise.all([
-        fetchLiveBoardPosts(activeUniId),
-        fetchLiveKomaProfiles(activeUniId, activeUid),
-        fetchLiveFriendNotes(activeUniId),
-        fetchLiveKomaThreads(activeUniId, activeUid),
-        fetchBlockedAuthorsRemote(activeUid),
+      const [[livePosts, liveKoma, liveNotes, liveThreads, liveBlocks], seedMod] = await Promise.all([
+        Promise.all([
+          fetchLiveBoardPosts(activeUniId),
+          fetchLiveKomaProfiles(activeUniId, activeUid),
+          fetchLiveFriendNotes(activeUniId),
+          fetchLiveKomaThreads(activeUniId, activeUid),
+          fetchBlockedAuthorsRemote(activeUid),
+        ]),
+        qaSeedPromise,
       ]);
       if (cancelled) return;
-      if (sessionUserId) {
+      if (preserveQaDemo && seedMod) {
+        setPosts((prev) => mergeQaDemoById(livePosts, prev.length > 0 ? prev : seedMod.INITIAL_POSTS));
+        setKomaProfiles((prev) => mergeQaDemoById(liveKoma, prev.length > 0 ? prev : seedMod.INITIAL_KOMA_PROFILES));
+        setFriendNotes((prev) => mergeQaDemoById(liveNotes, prev.length > 0 ? prev : seedMod.INITIAL_FRIEND_NOTES));
+        setKomaThreads((prev) => {
+          const merged = mergeQaDemoById(liveThreads, prev.length > 0 ? prev : seedMod.INITIAL_KOMA_THREADS);
+          return reconcileThreadReadState({
+            threads: merged,
+            watermarks: komaWatermarksRef.current,
+            deletedIds: komaPrefsRef.current.deleted,
+            mutedIds: komaPrefsRef.current.muted,
+            blockedIds: blockedAuthorsRef.current,
+          });
+        });
+      } else if (sessionUserId) {
         setPosts(livePosts);
         setKomaProfiles(liveKoma);
         setFriendNotes(liveNotes);
@@ -91,18 +120,42 @@ export function useUniversityLiveSocial({
       universityId: activeUniId,
       myUserId: activeUid,
       onBoardChanged: () => {
-        void fetchLiveBoardPosts(activeUniId).then((list) => {
-          if (!cancelled && (sessionUserId || list.length > 0)) setPosts(list);
+        void Promise.all([fetchLiveBoardPosts(activeUniId), qaSeedPromise]).then(([list, seedMod]) => {
+          if (cancelled) return;
+          if (preserveQaDemo && seedMod) {
+            setPosts((prev) => mergeQaDemoById(list, prev.length > 0 ? prev : seedMod.INITIAL_POSTS));
+          } else if (sessionUserId || list.length > 0) {
+            setPosts(list);
+          }
         });
       },
       onNoteChanged: () => {
-        void fetchLiveFriendNotes(activeUniId).then((list) => {
-          if (!cancelled && (sessionUserId || list.length > 0)) setFriendNotes(list);
+        void Promise.all([fetchLiveFriendNotes(activeUniId), qaSeedPromise]).then(([list, seedMod]) => {
+          if (cancelled) return;
+          if (preserveQaDemo && seedMod) {
+            setFriendNotes((prev) => mergeQaDemoById(list, prev.length > 0 ? prev : seedMod.INITIAL_FRIEND_NOTES));
+          } else if (sessionUserId || list.length > 0) {
+            setFriendNotes(list);
+          }
         });
       },
       onKomaThreadChanged: () => {
-        void fetchLiveKomaThreads(activeUniId, activeUid).then((liveThreads) => {
-          if (cancelled || (!sessionUserId && liveThreads.length === 0)) return;
+        void Promise.all([fetchLiveKomaThreads(activeUniId, activeUid), qaSeedPromise]).then(([liveThreads, seedMod]) => {
+          if (cancelled) return;
+          if (preserveQaDemo && seedMod) {
+            setKomaThreads((prev) => {
+              const merged = mergeQaDemoById(liveThreads, prev.length > 0 ? prev : seedMod.INITIAL_KOMA_THREADS);
+              return reconcileThreadReadState({
+                threads: merged,
+                watermarks: komaWatermarksRef.current,
+                deletedIds: komaPrefsRef.current.deleted,
+                mutedIds: komaPrefsRef.current.muted,
+                blockedIds: blockedAuthorsRef.current,
+              });
+            });
+            return;
+          }
+          if (!sessionUserId && liveThreads.length === 0) return;
           applyKomaThreads(liveThreads);
         });
       },
@@ -115,6 +168,7 @@ export function useUniversityLiveSocial({
   }, [
     uni,
     onboarded,
+    isGuest,
     sessionUserId,
     email,
     komaWatermarksRef,

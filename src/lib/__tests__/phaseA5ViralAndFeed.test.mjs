@@ -1,31 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    const base = path.join(repoRoot, 'src', specifier.slice(2));
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return nextResolve(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
   VIRAL_LOOP_IDS,
   buildViralCardSpec,
   buildViralShareUrl,
-} from '../viralCardRenderer.ts';
-import {
+} = await import('../viralCardRenderer.ts');
+const {
   MAX_DAILY_ICEBREAKERS,
   validateCampusFeedPostDraft,
   validateIcebreakerRequest,
-} from '../campusFeed.ts';
-import {
+} = await import('../campusFeed.ts');
+const {
   MIN_HOST_MANNER_TEMP,
   applyMannerFeedback,
   buildDefaultCampusGroups,
   canHostCampusGroup,
   isGroupAutoArchived,
   rankCampusGroupsForStudent,
-} from '../campusGroups.ts';
-import { parseSesSnsWebhookPayload } from '../../../workers/media-api/src/sesWebhook.ts';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '..', '..', '..');
+} = await import('../campusGroups.ts');
+const { parseSesSnsWebhookPayload } = await import('../../../workers/media-api/src/sesWebhook.ts');
 
 test('Phase A5 Viral Engine builds all 6 zero-cost viral loop cards and deep links (#1, #4, #5, #6, #8, #9)', () => {
   assert.equal(VIRAL_LOOP_IDS.length, 6);
@@ -235,9 +249,9 @@ test('Amazon SES SNS Webhook validates TopicArn, suppresses Permanent Bounces & 
   assert.equal(complaint.suppressions[0].reason, 'complaint');
 });
 
-test('7-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), University Hometown Default, Chat Reply Cleanliness, BYOK Tutor & Phase A5 SQL invariants hold', () => {
+test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), University Hometown Default, Chat Reply Cleanliness, BYOK Tutor & Phase A5 SQL invariants hold', () => {
   const wizard = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaOnboardingWizard.tsx'), 'utf8');
-  assert.ok(wizard.includes('const TOTAL_WIZARD_STEPS = 7;'));
+  assert.ok(wizard.includes('const TOTAL_WIZARD_STEPS = 5;'));
   assert.equal(wizard.includes('KONOMI_CARD_CATALOG'), false, 'Konomi card step must be removed from onboarding');
   assert.equal(wizard.includes('キャンパス Q&amp;A'), false, 'Q&A step must be removed from onboarding');
   assert.equal(wizard.includes('任意'), false, 'Onboarding must have zero optional (任意) fields');
@@ -264,7 +278,7 @@ test('7-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(tutorialOverlay.includes('tutorial-next-bounce'), 'Tutorial must keep Next button indicator');
   assert.ok(tutorialOverlay.includes('home_board_sort') && tutorialOverlay.includes('SequentialLineReveal') && tutorialOverlay.includes('onBlockPointerOrClick') && tutorialOverlay.includes('tutorial-import-sample-read'), 'Tutorial must keep guided input and a separate sample reading action');
   assert.equal(tutorialOverlay.includes('tutorial-spotlight-morph'), false, 'Slide/morph transition must be completely removed');
-  assert.ok(tutorialOverlay.includes("behavior: 'instant'"), 'Tutorial scroll alignment must avoid waiting for animated scrolling');
+  assert.ok(tutorialOverlay.includes("behavior: 'smooth'"), 'Tutorial scroll alignment must use smooth animated scrolling');
   assert.ok(tutorialOverlay.includes('KOMA_POST_ONBOARDING_STEPS'), 'Post-onboarding KomaTomo interactive tour must exist');
   assert.equal(tutorialOverlay.includes('bg-[#FFFFFF]/96'), false, 'Tutorial popups must be solid opaque white');
 
@@ -275,7 +289,10 @@ test('7-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(wizard.includes("id: 'overseas'") && wizard.includes('中国') && wizard.includes('韓国') && wizard.includes('アメリカ') && wizard.includes('ベトナム') && wizard.includes('オーストラリア'), 'Step 5 must include dedicated Overseas area button with 10 countries');
   assert.equal(wizard.includes('bg-[#ECFDF5]'), false, 'Wizard completion/auth badges must not use green');
   assert.equal(wizard.includes('bg-[#E0F2FE]'), false, 'Wizard completion/auth badges must not use sky-blue');
-  assert.ok(wizard.includes('ExpandableBioText'), 'Step 10 must truncate bio at 150 chars with read more');
+  const profileModal = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaProfileDetailModal.tsx'), 'utf8');
+  const expandableBio = fs.readFileSync(path.join(repoRoot, 'src/components/koma/ExpandableBioText.tsx'), 'utf8');
+  assert.equal(profileModal.includes('ExpandableBioText'), false, 'KomaTomo profile detail must omit 自己紹介 bio section');
+  assert.ok(expandableBio.includes('maxChars = 150'), 'ExpandableBioText utility retains maxChars = 150');
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.equal(pageSrc.includes('global-touch-ripple'), false, 'Unwanted global touch circle ripple must be removed');

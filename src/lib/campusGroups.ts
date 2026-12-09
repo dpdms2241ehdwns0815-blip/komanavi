@@ -57,6 +57,16 @@ export interface CampusOpenChatMessage {
   msgType?: CampusOpenChatMsgType;
   refId?: string;
   actionLabel?: string;
+  reactions?: Record<string, number>;
+  myReaction?: string;
+  replyToId?: string;
+  replyPreview?: string;
+  mediaType?: 'text' | 'image' | 'video' | 'audio' | 'file' | 'voice';
+  mediaUrl?: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+  voiceDurationSec?: number;
 }
 
 export type ClubMemberRole = 'manager' | 'sub_manager' | 'member';
@@ -204,6 +214,7 @@ export interface ClubExtrasData {
   polls?: ClubPoll[];
   extraMessages?: CampusOpenChatMessage[];
   removedMemberNames?: string[];
+  joinedOverride?: boolean;
   myClubProfile?: {
     nickname: string;
     intro: string;
@@ -902,7 +913,9 @@ export function formatLastConversationLabel(
 ): string {
   const lastMsg = room.messages[room.messages.length - 1];
   const formatDiffMs = (diffMs: number): string => {
-    const mins = Math.max(1, Math.floor(diffMs / 60_000));
+    const safeMs = Math.max(0, diffMs);
+    if (safeMs < 60_000) return 'たった今';
+    const mins = Math.floor(safeMs / 60_000);
     if (mins < 60) return `${mins}分前`;
     const hours = Math.floor(mins / 60);
     if (hours < 24) return `${hours}時間前`;
@@ -913,12 +926,12 @@ export function formatLastConversationLabel(
   if (lastMsg?.createdAtIso) {
     const ms = Date.parse(lastMsg.createdAtIso);
     if (Number.isFinite(ms)) {
-      return formatDiffMs(Math.max(60_000, nowMs - ms));
+      return formatDiffMs(nowMs - ms);
     }
   }
 
   const rawTime = (lastMsg?.time ?? '').trim();
-  if (rawTime === 'たった今') return '1分前';
+  if (rawTime === 'たった今' || rawTime === '今') return 'たった今';
   const minMatch = /^(\d+)\s*分前$/.exec(rawTime);
   if (minMatch) return `${Math.max(1, Number(minMatch[1]))}分前`;
   const hrMatch = /^(\d+)\s*時間前$/.exec(rawTime);
@@ -933,14 +946,14 @@ export function formatLastConversationLabel(
     d.setHours(Number(hmMatch[1]), Number(hmMatch[2]), 0, 0);
     let diff = nowMs - d.getTime();
     if (diff < 0) diff += 24 * 60 * 60 * 1000;
-    return formatDiffMs(Math.max(60_000, diff));
+    return formatDiffMs(diff);
   }
 
   const createdMs = Date.parse(room.createdAt);
   if (Number.isFinite(createdMs)) {
-    return formatDiffMs(Math.max(60_000, nowMs - createdMs));
+    return formatDiffMs(nowMs - createdMs);
   }
-  return '1分前';
+  return 'たった今';
 }
 
 export function normalizeActivityScore(raw: number): number {
@@ -953,7 +966,7 @@ export function normalizeActivityScore(raw: number): number {
   return Math.max(1, Math.min(100, Math.round(raw)));
 }
 
-export function loadCampusGroups(universityName: string): CampusGroupRoom[] {
+export function loadCampusGroups(universityName: string, allowDemo: boolean = false): CampusGroupRoom[] {
   if (typeof window === 'undefined') return [];
   const key = `komanavi_campus_groups_v1_${universityName}`;
   try {
@@ -961,20 +974,31 @@ export function loadCampusGroups(universityName: string): CampusGroupRoom[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as CampusGroupRoom[];
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((g) => g && typeof g.id === 'string' && /^cg_\d+$/.test(g.id) && Array.isArray(g.messages) && Array.isArray(g.memberNames)).map((g) => ({
-      ...g,
-      hostTrustTemp: normalizeActivityScore(g.hostTrustTemp),
-    }));
+    return parsed
+      .filter(
+        (g) =>
+          g &&
+          typeof g.id === 'string' &&
+          (/^cg_\d+$/.test(g.id) || (allowDemo && isDemoCampusGroupId(g.id))) &&
+          Array.isArray(g.messages) &&
+          Array.isArray(g.memberNames)
+      )
+      .map((g) => ({
+        ...g,
+        hostTrustTemp: normalizeActivityScore(g.hostTrustTemp),
+      }));
   } catch {
     return [];
   }
 }
 
-export function saveCampusGroups(universityName: string, rooms: CampusGroupRoom[]): void {
+export function saveCampusGroups(universityName: string, rooms: CampusGroupRoom[], allowDemo: boolean = false): void {
   if (typeof window === 'undefined') return;
   const key = `komanavi_campus_groups_v1_${universityName}`;
   try {
-    const localOnly = rooms.filter((g) => /^cg_\d+$/.test(g.id)).slice(0, 40);
+    const localOnly = rooms
+      .filter((g) => /^cg_\d+$/.test(g.id) || (allowDemo && isDemoCampusGroupId(g.id)))
+      .slice(0, 40);
     window.localStorage.setItem(key, JSON.stringify(localOnly));
   } catch {
     // ignore storage quota errors
@@ -1090,6 +1114,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
 
   return {
     ...room,
+    joined: extras?.joinedOverride !== undefined ? extras.joinedOverride : room.joined,
     title: extras?.titleOverride ?? room.title,
     description: extras?.descriptionOverride ?? room.description,
     campusSpot: extras?.campusSpotOverride ?? room.campusSpot,
@@ -1179,5 +1204,21 @@ export function rankCampusGroupsForStudent(
       return { group, matchedFreeSlots, matchedTags, score };
     })
     .sort((a, b) => b.score - a.score);
+}
+
+export const DEMO_CAMPUS_GROUP_IDS = new Set([
+  'cg_study_lib',
+  'cg_career_es',
+  'cg_lunch_cafe',
+  'cg_hobby_photo',
+  'cg_free_boardgame',
+  'cg_run_sports',
+  'cg_lang_exchange',
+  'cg_dev_create',
+  'cg_campus_exchange',
+]);
+
+export function isDemoCampusGroupId(groupId: string): boolean {
+  return DEMO_CAMPUS_GROUP_IDS.has(groupId) || groupId.startsWith('qa_pulse_');
 }
 

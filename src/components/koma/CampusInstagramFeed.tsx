@@ -2,7 +2,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import { useProgressiveList } from '@/hooks/useProgressiveList';
+import { SkeletonLoader } from '@/components/SkeletonLoader';
+import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
+import { formatNoticeRelativeDate } from '@/lib/noticeDate';
+import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import {
   CAMPUS_FEED_CATEGORIES,
   ICEBREAKER_PURPOSE_TAGS,
@@ -21,7 +24,12 @@ import {
   type IcebreakerPurposeTag,
   type PhotoFilterPreset,
 } from '@/lib/campusFeed';
-import { generateQaFeedComment } from '@/lib/qaLiveSimulation';
+import {
+  QA_PULSE_FEED_TEMPLATES,
+  computeBoardReplyDelayMs,
+  generateQaFeedComment,
+} from '@/lib/qaLiveSimulation';
+import { mergeQaDemoById } from '@/data/seedCore';
 import {
   addLiveCampusFeedComment,
   applyPersonalFeedPrefs,
@@ -41,6 +49,7 @@ import { hapticLight } from '@/lib/haptics';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { AppIcon, KOMA_PURPOSE_ICON_MAP, type AppIconName } from '@/components/AppIcon';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { UserAvatar } from '@/components/UserAvatar';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
 import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
@@ -51,30 +60,41 @@ import {
   getExpandableSheetOverlayClass,
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
-import { ExpandableBioText } from '@/components/koma/ExpandableBioText';
-import type { KomaPurposeBadge, UniversityName } from '@/types/komanavi';
+import type { KomaPhotoItem, KomaProfile, KomaPurposeBadge, UniversityName } from '@/types/komanavi';
 
 interface CampusInstagramFeedProps {
+  isActive?: boolean;
   uni: UniversityName;
   userId: string;
+  isGuest?: boolean;
   isMasterUser?: boolean;
   myName: string;
   myFaculty: string;
   myYear: string;
   myDoodleIdx?: number;
   myAvatarUrl?: string | null;
+  myPhotos?: KomaPhotoItem[];
+  myGender?: string;
+  myShowFaculty?: boolean;
+  myShowGrade?: boolean;
+  myAge?: string;
+  myBirthplace?: string;
   myBio?: string;
   myLifeStyle?: string;
   myPurposeBadge?: KomaPurposeBadge;
   myFocusAreas?: string[];
   myInterestTags?: string[];
+  myVoiceIntro?: { url: string; duration: number } | null;
+  komaProfiles?: KomaProfile[];
   externalOpenMyProfileSignal?: number;
   externalOpenComposerSignal?: number;
   externalCloseModalsSignal?: number;
   externalShareGroup?: { id: string; title: string; category: string } | null;
+  externalOpenFeedPostId?: string | null;
   onConsumedExternalProfile?: () => void;
   onConsumedExternalComposer?: () => void;
   onConsumedExternalShareGroup?: () => void;
+  onConsumedExternalFeedPost?: () => void;
   onRegisterRefresh?: (fn: (() => Promise<void>) | null) => void;
   onOpenProfileSettings?: () => void;
   onOpenLinkedGroup?: (groupId: string) => void;
@@ -99,12 +119,14 @@ function FeedCommentsThread({
   myName,
   myDoodleIdx,
   myAvatarUrl,
+  nowMs,
   onReply,
 }: {
   post: CampusFeedPost;
   myName: string;
   myDoodleIdx: number;
   myAvatarUrl: string | null;
+  nowMs?: number;
   onReply: (commentId: string, parentId: string, authorName: string) => void;
 }) {
   if (post.comments.length === 0) {
@@ -138,9 +160,11 @@ function FeedCommentsThread({
         />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[12px] font-bold text-[#111111] truncate">{c.authorName}</span>
-            <span className="text-[10.5px] text-[#71717A] shrink-0">{c.authorMeta}</span>
-            <span className="text-[10.5px] text-[#A1A1AA] ml-auto shrink-0">{c.time}</span>
+            <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">{c.authorName}</span>
+            <span className="text-[11px] text-[var(--kn-text-secondary)] shrink-0">{c.authorMeta}</span>
+            <span className="text-[11px] text-[var(--kn-text-muted)] ml-auto shrink-0">
+              {formatNoticeRelativeDate(c.createdAtIso || c.time, { now: nowMs })}
+            </span>
           </div>
           <p className="text-[12.5px] text-[#27272A] leading-relaxed break-words mt-0.5">
             {c.replyToAuthorName && (
@@ -213,11 +237,11 @@ function KomaEditorialVisual({
     const total = photos.length;
     const safeIdx = Math.max(0, Math.min(total - 1, slideIdx));
 
-    const snapTrack = (targetIdx: number, animate = true) => {
+    const snapTrack = (targetIdx: number, animate = true, durationMs = 300) => {
       const track = trackRef.current;
       if (!track || total <= 1) return;
       const reduced = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-      track.style.transition = animate && !reduced ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      track.style.transition = animate && !reduced ? `transform ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)` : 'none';
       track.style.transform = `translate3d(${-targetIdx * (100 / total)}%, 0, 0)`;
     };
 
@@ -232,10 +256,11 @@ function KomaEditorialVisual({
       const rawDx = x - st.sx;
       const rawDy = y - st.sy;
       if (!st.locked) {
-        if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
-        if (Math.abs(rawDx) > Math.abs(rawDy) * 1.15) {
+        if (Math.hypot(rawDx, rawDy) < 8) return;
+        if (Math.abs(rawDx) >= Math.abs(rawDy) * 0.92) {
           st.locked = true;
           st.swiped = true;
+          st.sx = x;
           st.t0 = Date.now();
           stopProp();
         } else {
@@ -244,7 +269,11 @@ function KomaEditorialVisual({
         }
       }
       stopProp();
-      const damped = (safeIdx === 0 && rawDx > 0) || (safeIdx === total - 1 && rawDx < 0) ? rawDx * 0.28 : rawDx;
+      const dragDx = x - st.sx;
+      const isEdge = (safeIdx === 0 && dragDx > 0) || (safeIdx === total - 1 && dragDx < 0);
+      const damped = isEdge
+        ? (dragDx < 0 ? -1 : 1) * Math.round(52 * (1 - Math.exp(-(Math.abs(dragDx) * 0.44) / 52)))
+        : dragDx;
       st.dx = damped;
       const track = trackRef.current;
       if (track) {
@@ -267,16 +296,17 @@ function KomaEditorialVisual({
       st.source = null;
       if (wasLocked) {
         const boxW = trackRef.current?.parentElement?.clientWidth || 360;
-        const threshold = Math.max(42, boxW * 0.16);
-        const fastFlick = Math.abs(dx) >= 24 && velocity >= 0.34;
+        const threshold = Math.max(40, boxW * 0.16);
+        const fastFlick = Math.abs(dx) >= 20 && velocity >= 0.28;
+        const snapMs = Math.round(Math.max(200, Math.min(320, 320 - Math.min(2.0, velocity) * 65)));
         if ((dx < -threshold || (dx < 0 && fastFlick)) && safeIdx < total - 1) {
-          snapTrack(safeIdx + 1, true);
+          snapTrack(safeIdx + 1, true, snapMs);
           onChangeSlide(safeIdx + 1);
         } else if ((dx > threshold || (dx > 0 && fastFlick)) && safeIdx > 0) {
-          snapTrack(safeIdx - 1, true);
+          snapTrack(safeIdx - 1, true, snapMs);
           onChangeSlide(safeIdx - 1);
         } else {
-          snapTrack(safeIdx, true);
+          snapTrack(safeIdx, true, snapMs);
         }
         window.setTimeout(() => {
           swipeRef.current.swiped = false;
@@ -289,6 +319,7 @@ function KomaEditorialVisual({
     return (
       <div
         data-no-chapter-swipe={total > 1 ? 'strict' : undefined}
+        style={total > 1 ? { touchAction: 'pan-y' } : undefined}
         onTouchStart={(e) => {
           if (e.touches.length === 1) startSwipe(e.touches[0].clientX, e.touches[0].clientY, null, 'touch');
         }}
@@ -368,11 +399,13 @@ function KomaEditorialVisual({
               <button
                 type="button"
                 aria-label="前の写真"
+                onTouchStart={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
                   onChangeSlide(safeIdx - 1);
                 }}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#FFFFFF]/90 text-[#111111] flex items-center justify-center shadow"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-[#FFFFFF]/90 text-[#111111] flex items-center justify-center shadow"
               >
                 <AppIcon name="chevronLeft" className="w-4 h-4" />
               </button>
@@ -381,11 +414,13 @@ function KomaEditorialVisual({
               <button
                 type="button"
                 aria-label="次の写真"
+                onTouchStart={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
                   onChangeSlide(safeIdx + 1);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#FFFFFF]/90 text-[#111111] flex items-center justify-center shadow"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-[#FFFFFF]/90 text-[#111111] flex items-center justify-center shadow"
               >
                 <AppIcon name="chevronRight" className="w-4 h-4" />
               </button>
@@ -416,45 +451,68 @@ interface KomaProfileTarget {
   year: string;
   doodleIdx: number;
   avatarUrl?: string | null;
+  photos?: KomaPhotoItem[];
+  gender?: string;
+  showFaculty?: boolean;
+  showGrade?: boolean;
+  age?: string;
+  birthplace?: string;
   bio: string;
   lifeStyle?: string;
   purposeBadge?: string;
   tags: string[];
+  focusAreas?: string[];
+  voiceIntroUrl?: string | null;
+  voiceIntroDurationSec?: number;
   isMe: boolean;
 }
 
 export function CampusInstagramFeed({
+  isActive = true,
   uni,
   userId,
+  isGuest = false,
   isMasterUser = false,
   myName,
   myFaculty,
   myYear,
   myDoodleIdx = 0,
   myAvatarUrl = null,
-  myBio = '',
+  myPhotos = [],
+  myGender = '',
+  myShowFaculty = true,
+  myShowGrade = true,
+  myAge = '',
+  myBirthplace = '',
   myLifeStyle = '',
   myPurposeBadge,
   myFocusAreas = [],
-  myInterestTags = [],
+  myVoiceIntro = null,
+  komaProfiles = [],
   externalOpenMyProfileSignal = 0,
   externalOpenComposerSignal = 0,
   externalCloseModalsSignal = 0,
   externalShareGroup = null,
+  externalOpenFeedPostId = null,
   onConsumedExternalProfile,
   onConsumedExternalComposer,
   onConsumedExternalShareGroup,
+  onConsumedExternalFeedPost,
   onRegisterRefresh,
   onOpenProfileSettings,
   onOpenLinkedGroup,
   onStartPurposeChat,
   onToast,
 }: CampusInstagramFeedProps) {
+  const feedNowMs = useChatClockTick();
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
   const isRemoteFeed = Boolean(isSupabaseConfigured && supabase && isUuid);
-  const allowLocalDemoFeed = Boolean(isMasterUser) || isDemoFeedEnabled();
-  const [posts, setPosts] = useState<CampusFeedPost[]>(() => (isRemoteFeed ? [] : loadCampusFeedPosts(uni, allowLocalDemoFeed)));
-  const [feedLoaded, setFeedLoaded] = useState<boolean>(() => !isRemoteFeed);
+  const allowLocalDemoFeed = isDemoFeedEnabled();
+  const preserveQaDemoFeed = allowLocalDemoFeed && !isGuest;
+  const [posts, setPosts] = useState<CampusFeedPost[]>(() =>
+    preserveQaDemoFeed ? loadCampusFeedPosts(uni, true) : isRemoteFeed ? [] : loadCampusFeedPosts(uni, false)
+  );
+  const [feedLoaded, setFeedLoaded] = useState<boolean>(() => !isRemoteFeed || preserveQaDemoFeed);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const publishingRef = useRef(false);
@@ -494,7 +552,7 @@ export function CampusInstagramFeed({
 
   const loadFeedPosts = async (signal?: AbortSignal) => {
     if (!isRemoteFeed) {
-      setPosts(loadCampusFeedPosts(uni, allowLocalDemoFeed));
+      setPosts(loadCampusFeedPosts(uni, preserveQaDemoFeed));
       setFeedError(null);
       setFeedLoaded(true);
       return;
@@ -507,10 +565,18 @@ export function CampusInstagramFeed({
         ...p,
         comments: hydrateCommentsWithReplies(p.comments),
       }));
-      setPosts(merged);
+      if (preserveQaDemoFeed) {
+        const localDemo = loadCampusFeedPosts(uni, true);
+        setPosts(mergeQaDemoById(merged, localDemo));
+      } else {
+        setPosts(merged);
+      }
       setFeedError(null);
     } catch (error) {
       if (!signal?.aborted) {
+        if (preserveQaDemoFeed) {
+          setPosts((prev) => (prev.length > 0 ? prev : loadCampusFeedPosts(uni, true)));
+        }
         setFeedError(campusFeedError(error));
       }
     } finally {
@@ -519,6 +585,79 @@ export function CampusInstagramFeed({
       }
     }
   };
+
+  useEffect(() => {
+    if (!preserveQaDemoFeed || typeof window === 'undefined') return;
+    const onFeedPulse = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ type?: 'new_post' | 'new_comment'; templateIdx?: number }>).detail;
+      const idx = typeof detail?.templateIdx === 'number' ? detail.templateIdx : 0;
+      const tpl = QA_PULSE_FEED_TEMPLATES[idx % QA_PULSE_FEED_TEMPLATES.length];
+      if (!tpl) return;
+      if (detail?.type === 'new_post') {
+        setPosts((prev) => {
+          if (prev.slice(0, 6).some((p) => p.caption === tpl.caption)) return prev;
+          const nextPost: CampusFeedPost = {
+            id: `feed_qa_${Date.now()}`,
+            universityName: uni,
+            authorId: tpl.author.id,
+            authorName: tpl.author.name,
+            authorFaculty: tpl.author.faculty,
+            authorYear: tpl.author.grade,
+            authorDoodleIdx: tpl.author.doodleIdx,
+            authorBio: `${tpl.author.campusSpot}によくいます`,
+            authorLifeStyle: '空きコマカフェ・もくもく派',
+            authorTemp: 37.2,
+            category: tpl.category,
+            caption: tpl.caption,
+            photoScene: tpl.photoScene,
+            spotLabel: tpl.spotLabel,
+            tags: tpl.tags,
+            createdAt: 'たった今',
+            createdAtIso: new Date().toISOString(),
+            comments: [],
+          };
+          const updated = [nextPost, ...prev];
+          saveCampusFeedPosts(uni, updated);
+          return updated;
+        });
+      } else {
+        setPosts((prev) => {
+          if (prev.length === 0) return prev;
+          const pickIdx = Math.floor(Math.random() * Math.min(prev.length, 6));
+          const target = prev[pickIdx];
+          if (!target) return prev;
+          const sim = generateQaFeedComment(
+            target.caption,
+            target.authorId === userId,
+            target.authorName,
+            target.comments
+          );
+          const updated = prev.map((p, i) =>
+            i === pickIdx
+              ? {
+                  ...p,
+                  comments: [
+                    ...p.comments,
+                    {
+                      id: `fc_qa_pulse_${Date.now()}`,
+                      authorName: sim.authorName,
+                      authorMeta: sim.authorMeta,
+                      text: sim.text,
+                      time: 'たった今',
+                      createdAtIso: new Date().toISOString(),
+                    },
+                  ],
+                }
+              : p
+          );
+          saveCampusFeedPosts(uni, updated);
+          return updated;
+        });
+      }
+    };
+    window.addEventListener('komanavi-qa-feed-pulse', onFeedPulse as EventListener);
+    return () => window.removeEventListener('komanavi-qa-feed-pulse', onFeedPulse as EventListener);
+  }, [preserveQaDemoFeed, uni, userId]);
 
   const manualRefreshRef = useRef<() => Promise<void>>(async () => {});
   manualRefreshRef.current = async () => {
@@ -535,11 +674,14 @@ export function CampusInstagramFeed({
   const [catFilter, setCatFilter] = useState<'すべて' | '保存済み' | CampusFeedCategory>('すべて');
   const feedRef = useRef<HTMLDivElement>(null);
   const [toolsHidden, setToolsHidden] = useState(false);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
   useEffect(() => {
     const scroller = feedRef.current?.closest('[data-campus-feed-scroll]');
     if (!scroller) return;
     let anchor = scroller.scrollTop;
     const onScroll = () => {
+      if (!isActiveRef.current) return;
       const position = scroller.scrollTop;
       if (position <= 8) {
         setToolsHidden(false);
@@ -597,9 +739,83 @@ export function CampusInstagramFeed({
 
   // KomaTomo Editorial Profile Sheet
   const [profileTarget, setProfileTarget] = useState<KomaProfileTarget | null>(null);
+  const [profileAvatarPhotoIdx, setProfileAvatarPhotoIdx] = useState(0);
+  const [profileVoicePlaying, setProfileVoicePlaying] = useState(false);
+  const profileAudioRef = useRef<HTMLAudioElement | null>(null);
+  const stopProfileVoice = () => {
+    if (profileAudioRef.current) {
+      profileAudioRef.current.pause();
+      profileAudioRef.current = null;
+    }
+    setProfileVoicePlaying(false);
+  };
+  useEffect(() => () => stopProfileVoice(), []);
+  const toggleProfileVoice = (url?: string | null) => {
+    if (!url) return;
+    if (profileVoicePlaying && profileAudioRef.current) {
+      stopProfileVoice();
+      return;
+    }
+    stopProfileVoice();
+    const audio = new Audio(url);
+    profileAudioRef.current = audio;
+    audio.onended = () => {
+      profileAudioRef.current = null;
+      setProfileVoicePlaying(false);
+    };
+    audio.onerror = () => {
+      profileAudioRef.current = null;
+      setProfileVoicePlaying(false);
+    };
+    setProfileVoicePlaying(true);
+    void audio.play().catch(() => {
+      stopProfileVoice();
+    });
+  };
+  const resolvedProfileTarget = useMemo<KomaProfileTarget | null>(() => {
+    if (!profileTarget) return null;
+    if (!profileTarget.isMe) return profileTarget;
+    return {
+      ...profileTarget,
+      name: myName.trim() || 'あなた',
+      faculty: myFaculty || '在学生',
+      year: myYear || '',
+      doodleIdx: myDoodleIdx,
+      avatarUrl: myPhotos[0]?.customUrl ?? myAvatarUrl,
+      photos: myPhotos,
+      gender: myGender,
+      showFaculty: myShowFaculty,
+      showGrade: myShowGrade,
+      age: myAge,
+      birthplace: myBirthplace,
+      bio: '',
+      lifeStyle: myLifeStyle,
+      purposeBadge: myPurposeBadge,
+      tags: myFocusAreas.slice(0, 3),
+      focusAreas: myFocusAreas,
+      voiceIntroUrl: myVoiceIntro?.url ?? null,
+      voiceIntroDurationSec: myVoiceIntro?.duration,
+    };
+  }, [
+    profileTarget,
+    myName,
+    myFaculty,
+    myYear,
+    myDoodleIdx,
+    myAvatarUrl,
+    myPhotos,
+    myGender,
+    myShowFaculty,
+    myShowGrade,
+    myAge,
+    myBirthplace,
+    myLifeStyle,
+    myPurposeBadge,
+    myFocusAreas,
+    myVoiceIntro,
+  ]);
   const [profileAvatarPreviewOpen, setProfileAvatarPreviewOpen] = useState(false);
   const [profileTab, setProfileTab] = useState<'grid' | 'saved'>('grid');
-  const [focusedGridPost, setFocusedGridPost] = useState<CampusFeedPost | null>(null);
 
   // 1-Shot Purpose-Tagged Talk Request Modal — STRICTLY starts empty ('')!
   const [icebreakerTarget, setIcebreakerTarget] = useState<{ authorId: string; authorName: string } | null>(null);
@@ -656,19 +872,72 @@ export function CampusInstagramFeed({
     };
   }, [userId, isRemoteFeed]);
 
+  const buildPeerProfileTarget = (
+    peerId: string,
+    peerName: string,
+    faculty: string,
+    year: string,
+    doodleIdx: number,
+    avatarUrl?: string | null,
+    lifeStyle?: string,
+    tags: string[] = []
+  ): KomaProfileTarget => {
+    const matched = komaProfiles.find(
+      (kp) => kp.id === peerId || kp.name.trim() === peerName.trim()
+    );
+    const peerPhotos = matched?.photos ?? [];
+    const primaryPhoto = peerPhotos[0]?.customUrl ?? avatarUrl ?? null;
+    const focusAreas = (matched?.specs.holiday ?? '')
+      .split(/\s*\|\|\s*/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2 && s !== '非公開' && s !== '土日休み');
+    return {
+      userId: peerId,
+      name: peerName,
+      faculty: faculty || matched?.faculty || '在学生',
+      year: year || (matched?.yearNum ? `${matched.yearNum}年` : ''),
+      doodleIdx: matched?.doodleIdx ?? doodleIdx,
+      avatarUrl: primaryPhoto,
+      photos: peerPhotos,
+      gender: matched?.gender,
+      showFaculty: matched?.showFaculty ?? true,
+      showGrade: matched?.showGrade ?? true,
+      age: matched?.specs.age,
+      birthplace: matched?.specs.birthplace,
+      bio: '',
+      lifeStyle: matched?.specs.meetPref || lifeStyle,
+      purposeBadge: matched?.purposeBadge,
+      tags,
+      focusAreas,
+      voiceIntroUrl: matched?.voiceIntroUrl ?? null,
+      voiceIntroDurationSec: matched?.voiceIntroDurationSec,
+      isMe: false,
+    };
+  };
+
   const openMyProfile = () => {
     setProfileTab('grid');
+    setProfileAvatarPhotoIdx(0);
     setProfileTarget({
       userId,
       name: myName.trim() || 'あなた',
       faculty: myFaculty || '在学生',
       year: myYear || '',
       doodleIdx: myDoodleIdx,
-      avatarUrl: myAvatarUrl,
-      bio: myBio || 'キャンパスライフの日常や授業メモをシェアしています。',
+      avatarUrl: myPhotos[0]?.customUrl ?? myAvatarUrl,
+      photos: myPhotos,
+      gender: myGender,
+      showFaculty: myShowFaculty,
+      showGrade: myShowGrade,
+      age: myAge,
+      birthplace: myBirthplace,
+      bio: '',
       lifeStyle: myLifeStyle,
       purposeBadge: myPurposeBadge,
-      tags: [...myFocusAreas.slice(0, 3), ...myInterestTags.slice(0, 5)],
+      tags: myFocusAreas.slice(0, 3),
+      focusAreas: myFocusAreas,
+      voiceIntroUrl: myVoiceIntro?.url ?? null,
+      voiceIntroDurationSec: myVoiceIntro?.duration,
       isMe: true,
     });
   };
@@ -702,6 +971,35 @@ export function CampusInstagramFeed({
   }, [externalShareGroup]);
 
   useEffect(() => {
+    if (!externalOpenFeedPostId) return;
+    if (posts.some((p) => p.id === externalOpenFeedPostId)) {
+      setDetailPostId(externalOpenFeedPostId);
+      onConsumedExternalFeedPost?.();
+      return;
+    }
+    if (isRemoteFeed && supabase) {
+      let active = true;
+      void fetchLiveCampusFeedPosts(uni)
+        .then((fresh) => {
+          if (!active) return;
+          if (fresh.length > 0) setPosts(fresh);
+          if (fresh.some((p) => p.id === externalOpenFeedPostId)) {
+            setDetailPostId(externalOpenFeedPostId);
+          }
+          onConsumedExternalFeedPost?.();
+        })
+        .catch(() => {
+          if (active) onConsumedExternalFeedPost?.();
+        });
+      return () => {
+        active = false;
+      };
+    }
+    onConsumedExternalFeedPost?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalOpenFeedPostId, posts.length, isRemoteFeed, uni, userId]);
+
+  useEffect(() => {
     if (externalCloseModalsSignal > 0) {
       setComposerOpen(false);
       setDetailPostId(null);
@@ -709,7 +1007,6 @@ export function CampusInstagramFeed({
       setCommentSheetPostId(null);
       setProfileTarget(null);
       setProfileAvatarPreviewOpen(false);
-      setFocusedGridPost(null);
       setIcebreakerTarget(null);
       setPendingConfirm(null);
     }
@@ -718,6 +1015,7 @@ export function CampusInstagramFeed({
   useEffect(() => {
     if (!profileTarget) {
       setProfileAvatarPreviewOpen(false);
+      stopProfileVoice();
     }
   }, [profileTarget]);
 
@@ -726,7 +1024,6 @@ export function CampusInstagramFeed({
   useOverlayLock(Boolean(fullscreenMedia), () => setFullscreenMedia(null));
   useOverlayLock(Boolean(commentSheetPostId), () => setCommentSheetPostId(null));
   useOverlayLock(Boolean(profileTarget), () => setProfileTarget(null));
-  useOverlayLock(Boolean(focusedGridPost), () => setFocusedGridPost(null));
   useOverlayLock(Boolean(icebreakerTarget), () => setIcebreakerTarget(null));
 
   const detailPost = useMemo(
@@ -755,18 +1052,19 @@ export function CampusInstagramFeed({
       return;
     }
     setProfileTab('grid');
-    setProfileTarget({
-      userId: post.authorId,
-      name: post.authorName,
-      faculty: post.authorFaculty,
-      year: post.authorYear,
-      doodleIdx: post.authorDoodleIdx ?? 0,
-      avatarUrl: post.authorAvatarUrl ?? null,
-      bio: post.authorBio || `${post.authorFaculty} ${post.authorYear} · キャンパスで気軽に交流しましょう！`,
-      lifeStyle: post.authorLifeStyle,
-      tags: post.tags,
-      isMe: false,
-    });
+    setProfileAvatarPhotoIdx(0);
+    setProfileTarget(
+      buildPeerProfileTarget(
+        post.authorId,
+        post.authorName,
+        post.authorFaculty,
+        post.authorYear,
+        post.authorDoodleIdx ?? 0,
+        post.authorAvatarUrl ?? null,
+        post.authorLifeStyle,
+        post.tags
+      )
+    );
   };
 
   const directoryPeople = useMemo<KomaProfileTarget[]>(() => {
@@ -777,31 +1075,61 @@ export function CampusInstagramFeed({
       faculty: myFaculty || '在学生',
       year: myYear || '',
       doodleIdx: myDoodleIdx,
-      avatarUrl: myAvatarUrl,
-      bio: myBio || 'キャンパスライフの日常や授業メモをシェアしています。',
+      avatarUrl: myPhotos[0]?.customUrl ?? myAvatarUrl,
+      photos: myPhotos,
+      gender: myGender,
+      showFaculty: myShowFaculty,
+      showGrade: myShowGrade,
+      age: myAge,
+      birthplace: myBirthplace,
+      bio: '',
       lifeStyle: myLifeStyle,
       purposeBadge: myPurposeBadge,
-      tags: [...myFocusAreas.slice(0, 3), ...myInterestTags.slice(0, 5)],
+      tags: myFocusAreas.slice(0, 3),
+      focusAreas: myFocusAreas,
+      voiceIntroUrl: myVoiceIntro?.url ?? null,
+      voiceIntroDurationSec: myVoiceIntro?.duration,
       isMe: true,
     });
     for (const p of posts) {
       if (!map.has(p.authorId)) {
-        map.set(p.authorId, {
-          userId: p.authorId,
-          name: p.authorName,
-          faculty: p.authorFaculty,
-          year: p.authorYear,
-          doodleIdx: p.authorDoodleIdx ?? 0,
-          avatarUrl: p.authorAvatarUrl ?? null,
-          bio: p.authorBio || `${p.authorFaculty} ${p.authorYear} · キャンパスで気軽に交流しましょう！`,
-          lifeStyle: p.authorLifeStyle,
-          tags: p.tags,
-          isMe: p.authorId === userId,
-        });
+        map.set(
+          p.authorId,
+          buildPeerProfileTarget(
+            p.authorId,
+            p.authorName,
+            p.authorFaculty,
+            p.authorYear,
+            p.authorDoodleIdx ?? 0,
+            p.authorAvatarUrl ?? null,
+            p.authorLifeStyle,
+            p.tags
+          )
+        );
       }
     }
     return Array.from(map.values());
-  }, [posts, userId, myName, myFaculty, myYear, myDoodleIdx, myAvatarUrl, myBio, myLifeStyle, myPurposeBadge, myFocusAreas, myInterestTags]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    posts,
+    userId,
+    myName,
+    myFaculty,
+    myYear,
+    myDoodleIdx,
+    myAvatarUrl,
+    myPhotos,
+    myGender,
+    myShowFaculty,
+    myShowGrade,
+    myAge,
+    myBirthplace,
+    myLifeStyle,
+    myPurposeBadge,
+    myFocusAreas,
+    myVoiceIntro,
+    komaProfiles,
+  ]);
 
   const matchedPeople = useMemo(() => {
     const raw = searchQuery.trim().toLowerCase();
@@ -843,13 +1171,25 @@ export function CampusInstagramFeed({
   }, [posts, catFilter, activeTagFilter, activeSpotFilter, searchQuery]);
 
   const {
-    visibleItems: renderedPosts,
+    visibleItems: progressivePosts,
     hasMore: hasMoreFeedPosts,
     sentinelRef: feedSentinelRef,
   } = useProgressiveList(visiblePosts, {
     initialCount: 20,
     step: 20,
     direction: 'forward',
+    resetKey: `${catFilter}::${activeTagFilter ?? ''}::${activeSpotFilter ?? ''}::${searchQuery}`,
+  });
+  const {
+    listWrapperRef: feedWrapperRef,
+    virtualItems: renderedPosts,
+    startIndex: feedStartIdx,
+    topSpacerPx: feedTopSpacerPx,
+    bottomSpacerPx: feedBottomSpacerPx,
+    measureRowRef: measureFeedRowRef,
+  } = useVirtualListWindow(progressivePosts, {
+    estimatedHeight: 260,
+    minItemsToVirtualize: 30,
     resetKey: `${catFilter}::${activeTagFilter ?? ''}::${activeSpotFilter ?? ''}::${searchQuery}`,
   });
 
@@ -1033,7 +1373,7 @@ export function CampusInstagramFeed({
       authorYear: myYear || '',
       authorDoodleIdx: myDoodleIdx,
       authorAvatarUrl: myAvatarUrl ?? undefined,
-      authorBio: myBio,
+      authorBio: '',
       authorLifeStyle: myLifeStyle,
       authorTemp: 36.8,
       category: newCategory,
@@ -1047,6 +1387,7 @@ export function CampusInstagramFeed({
       linkedGroupTitle: linkedRoom?.title,
       tags: resolvedTags,
       createdAt: 'たった今',
+      createdAtIso: new Date().toISOString(),
       comments: [],
     };
 
@@ -1061,9 +1402,9 @@ export function CampusInstagramFeed({
     setComposerError(null);
     onToast?.('キャンパスフィードに投稿しました');
 
-    if (allowLocalDemoFeed && !isUuid) {
+    if (preserveQaDemoFeed) {
       window.setTimeout(() => {
-        const sim = generateQaFeedComment(created.caption, true, created.authorName);
+        const sim = generateQaFeedComment(created.caption, true, created.authorName, created.comments);
         setPosts((prev) => {
           const updated = prev.map((p) =>
             p.id === created.id
@@ -1077,6 +1418,7 @@ export function CampusInstagramFeed({
                       authorMeta: sim.authorMeta,
                       text: sim.text,
                       time: 'たった今',
+                      createdAtIso: new Date().toISOString(),
                     },
                   ],
                 }
@@ -1085,7 +1427,7 @@ export function CampusInstagramFeed({
           saveCampusFeedPosts(uni, updated);
           return updated;
         });
-      }, 2200);
+      }, computeBoardReplyDelayMs());
     }
   };
 
@@ -1138,6 +1480,7 @@ export function CampusInstagramFeed({
     }
 
     const targetPost = posts.find((p) => p.id === postId);
+    const localCommentIso = new Date().toISOString();
     const next = posts.map((p) =>
       p.id === postId
         ? {
@@ -1150,6 +1493,7 @@ export function CampusInstagramFeed({
                 authorMeta: `${myFaculty ? myFaculty.slice(0, 4) : '在学生'}${myYear ? myYear.slice(0, 2) : ''}`,
                 text,
                 time: 'たった今',
+                createdAtIso: localCommentIso,
                 ...(activeReply
                   ? {
                       parentCommentId: activeReply.parentId,
@@ -1165,9 +1509,14 @@ export function CampusInstagramFeed({
     setCommentDraft('');
     setReplyTargetComment(null);
 
-    if (allowLocalDemoFeed && !isUuid && targetPost && targetPost.authorId !== userId) {
+    if (preserveQaDemoFeed && targetPost && targetPost.authorId !== userId && !/^[0-9a-f-]{36}$/i.test(postId)) {
       window.setTimeout(() => {
-        const sim = generateQaFeedComment(targetPost.caption, false, targetPost.authorName);
+        const sim = generateQaFeedComment(
+          targetPost.caption,
+          false,
+          targetPost.authorName,
+          targetPost.comments
+        );
         setPosts((prev) => {
           const updated = prev.map((p) =>
             p.id === postId
@@ -1181,6 +1530,7 @@ export function CampusInstagramFeed({
                       authorMeta: sim.authorMeta,
                       text: sim.text,
                       time: 'たった今',
+                      createdAtIso: new Date().toISOString(),
                     },
                   ],
                 }
@@ -1189,7 +1539,7 @@ export function CampusInstagramFeed({
           saveCampusFeedPosts(uni, updated);
           return updated;
         });
-      }, 1700);
+      }, computeBoardReplyDelayMs());
     }
   };
 
@@ -1257,527 +1607,180 @@ export function CampusInstagramFeed({
     return posts.filter((p) => p.authorId === profileTarget.userId && !p.hiddenByMe);
   }, [posts, profileTarget, profileTab]);
 
-  return (
-    <div ref={feedRef} className="pb-8 bg-[#FFFFFF] min-h-full">
-      {/* Sticky KomaTomo Search, Post & Filter Bar (Opaque layer strictly above scrolled feed cards) */}
-      <div className={`sticky top-0 z-30 bg-white border-b border-black/[0.06] px-4 py-2 space-y-1.5 transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${toolsHidden ? "-translate-y-full" : ""}`}>
-        <div className="flex items-center gap-2 min-w-0">
+  const renderFeedTimelinePost = (
+    post: CampusFeedPost,
+    absIdx: number,
+    rowRef?: React.RefCallback<HTMLElement> | null,
+    isIsland = false
+  ) => {
+    const isMine = post.authorId === userId;
+    const matchedAuthorProfile = !isMine
+      ? komaProfiles.find(
+          (kp) => kp.id === post.authorId || kp.name.trim() === post.authorName.trim()
+        )
+      : undefined;
+    const displayAuthorDoodle = isMine
+      ? myDoodleIdx
+      : (matchedAuthorProfile?.doodleIdx ?? post.authorDoodleIdx ?? 0);
+    const displayAuthorAvatar = isMine
+      ? myAvatarUrl
+      : (matchedAuthorProfile?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
+          post.authorAvatarUrl ??
+          null);
+    const pendingReq = requests.find(
+      (r) => r.targetAuthorId === post.authorId && r.status === 'pending'
+    );
+    const curSlide = slideIndices[post.id] ?? 0;
+    const hasPhotos = Boolean((post.photoUrls && post.photoUrls.length > 0) || post.photoUrl);
+    const lastComment = post.comments.length > 0 ? post.comments[post.comments.length - 1] : null;
+    const lastCommentBase = lastComment
+      ? resolveFeedAvatar(lastComment.authorName, myName, myDoodleIdx, myAvatarUrl)
+      : null;
+    const matchedCommentProfile = lastCommentBase
+      ? komaProfiles.find((kp) => kp.name.trim() === lastCommentBase.baseName.trim())
+      : undefined;
+    const lastCommentAv = lastCommentBase
+      ? {
+          ...lastCommentBase,
+          doodleIdx: matchedCommentProfile?.doodleIdx ?? lastCommentBase.doodleIdx,
+          photoUrl:
+            lastCommentBase.photoUrl ??
+            matchedCommentProfile?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
+            null,
+        }
+      : null;
+
+    const safetyMenu = postMenuId === post.id && (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="mb-2 p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-end gap-2 text-[11px] anim-fade"
+      >
+        {(isMine || isMasterUser) && (
           <button
             type="button"
-            onClick={openMyProfile}
-            aria-label="マイプロフィール"
-            className="rounded-full ring-1 ring-[#E4E4E7] shrink-0 smooth-tap"
-          >
-            <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="w-8 h-8" />
-          </button>
-          <div className="flex-1 min-w-0 relative flex items-center">
-            <AppIcon name="search" className="w-3.5 h-3.5 text-[#8E8E93] absolute left-3 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="投稿・タグ検索"
-              className="w-full pl-8 pr-7 py-1.5 rounded-full bg-[#F4F4F5] border border-transparent focus:bg-[#FFFFFF] focus:border-[#D4D4D8] text-[11.5px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="検索クリア"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 w-4 h-4 rounded-full bg-[#E4E4E7] text-[#111111] text-[9px] flex items-center justify-center"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setComposerError(null);
-              setSharedGroupDraft(null);
-              setComposerOpen(true);
-            }}
-            className="px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold whitespace-nowrap shrink-0 smooth-tap"
-          >
-            ＋ 投稿
-          </button>
-          <button
-            type="button"
-            onClick={() => setCatFilter(catFilter === '保存済み' ? 'すべて' : '保存済み')}
-            aria-label="保存済み投稿"
-            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors smooth-tap ${
-              catFilter === '保存済み'
-                ? 'bg-[#111111]/[0.08] text-[#111111]'
-                : 'text-[#71717A] hover:bg-[#F4F4F5] hover:text-[#111111]'
-            }`}
-          >
-            <AppIcon name="bookmark" className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Category + Active Tag / Spot Filter Chips (Smooth horizontal swipe & drag scroll) */}
-        <div
-          {...chipDrag.handlers}
-          className="w-full min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5"
-        >
-          {activeSpotFilter && (
-            <button
-              type="button"
-              onClick={() => setActiveSpotFilter(null)}
-              className="px-2.5 py-1 rounded-full bg-[#111111]/[0.08] text-[#111111] text-[10.5px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1"
-            >
-              <AppIcon name="pin" className="w-2.5 h-2.5" />
-              <span>{activeSpotFilter} ✕</span>
-            </button>
-          )}
-          {activeTagFilter && (
-            <button
-              type="button"
-              onClick={() => setActiveTagFilter(null)}
-              className="px-2.5 py-1 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] text-[10.5px] font-bold whitespace-nowrap shrink-0"
-            >
-              #{activeTagFilter} ✕
-            </button>
-          )}
-          {(['すべて', ...CAMPUS_FEED_CATEGORIES] as const).map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCatFilter(cat)}
-              className={`px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
-                catFilter === cat
-                  ? 'bg-[#111111]/[0.08] font-bold text-[#111111]'
-                  : 'bg-transparent font-medium text-[#71717A] hover:text-[#111111]'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Hairline-Divided Editorial Campus Feed (Isolated stacking context below sticky bar) */}
-      <div className="relative z-0 isolate divide-y divide-[#F1F1F3]">
-        {searchQuery.trim().length > 0 && matchedPeople.length > 0 && (
-          <div className="px-4 py-3 bg-[#FAF9F6] space-y-2 anim-fade">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-[#111111]">
-                ユーザー検索結果 ({matchedPeople.length})
-              </span>
-              <span className="text-[10px] text-[#71717A]">タップでプロフィール</span>
-            </div>
-            <div className="divide-y divide-[#F1F1F3] rounded-2xl bg-[#FFFFFF] overflow-hidden">
-              {matchedPeople.slice(0, 5).map((person) => (
-                <button
-                  key={person.userId}
-                  type="button"
-                  onClick={() => {
-                    setProfileTab('grid');
-                    setProfileTarget(person);
-                  }}
-                  className="w-full px-3 py-2.5 hover:bg-[#FAFAFA] flex items-center justify-between gap-2 text-left transition smooth-tap"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <UserAvatar
-                      doodleIdx={person.doodleIdx}
-                      customPhotoUrl={person.avatarUrl}
-                      sizeClass="w-8 h-8 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-bold text-[#111111] truncate">{person.name}</div>
-                      <div className="text-[10.5px] text-[#71717A] truncate">
-                        {person.faculty} {person.year}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-semibold text-[#71717A] shrink-0">表示 ›</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {feedError && (
-          <div role="status" className="mx-4 my-2.5 px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-xs text-[#52525B]">
-            <p>{feedError}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setFeedError(null);
-                void loadFeedPosts();
-              }}
-              className="font-bold text-[#2563EB] underline shrink-0"
-            >
-              再試行
-            </button>
-          </div>
-        )}
-
-        {isRemoteFeed && !feedLoaded ? (
-          <div role="status" aria-label="フィードを読み込み中" className="divide-y divide-[#F1F1F3]">
-            {[0, 1, 2].map((idx) => (
-              <div key={idx} className="px-4 py-4 flex items-start gap-3 animate-pulse">
-                <div className="w-10 h-10 rounded-full bg-[#F4F4F5] shrink-0" />
-                <div className="flex-1 space-y-2 py-0.5">
-                  <div className="h-3.5 w-1/3 rounded-full bg-[#F4F4F5]" />
-                  <div className="h-3 w-full rounded-full bg-[#F4F4F5]" />
-                  <div className="h-3 w-2/3 rounded-full bg-[#F4F4F5]" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : visiblePosts.length === 0 ? (
-          <div className="py-16 px-6 text-center space-y-2">
-            <div className="w-10 h-10 rounded-full bg-[#F4F4F5] mx-auto flex items-center justify-center text-[#71717A]">
-              <AppIcon name="camera" className="w-4 h-4" />
-            </div>
-            <div className="text-[13px] font-bold text-[#111111]">該当する投稿がありません</div>
-            <p className="text-[11px] text-[#71717A]">
-              右上の「＋ 投稿」からキャンパスの近況をシェアできます。
-            </p>
-          </div>
-        ) : (
-          <>
-          {renderedPosts.map((post) => {
-            const isMine = post.authorId === userId;
-            const pendingReq = requests.find(
-              (r) => r.targetAuthorId === post.authorId && r.status === 'pending'
-            );
-            const curSlide = slideIndices[post.id] ?? 0;
-            const hasPhotos = Boolean((post.photoUrls && post.photoUrls.length > 0) || post.photoUrl);
-            const lastComment = post.comments.length > 0 ? post.comments[post.comments.length - 1] : null;
-            const lastCommentAv = lastComment
-              ? resolveFeedAvatar(lastComment.authorName, myName, myDoodleIdx, myAvatarUrl)
-              : null;
-
-            const safetyMenu = postMenuId === post.id && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="mb-2 p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-end gap-2 text-[11px] anim-fade"
-              >
-                {(isMine || isMasterUser) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPendingConfirm({
-                        title: 'この投稿を削除しますか？',
-                        message: '削除すると他の学生のタイムラインからも完全に削除されます。',
-                        confirmLabel: '削除する',
-                        danger: true,
-                        onConfirm: () => {
-                          setPendingConfirm(null);
-                          void handleDeletePost(post.id);
-                        },
-                      })
-                    }
-                    className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] border border-[#FECACA] font-bold text-[#B91C1C]"
-                  >
-                    削除する
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPendingConfirm({
-                      title: 'この投稿を非表示にしますか？',
-                      message: 'あなたのキャンパスフィードからこの投稿を非表示にします。',
-                      confirmLabel: '非表示にする',
-                      onConfirm: () => {
-                        setPendingConfirm(null);
-                        handleHidePost(post.id);
-                      },
-                    })
-                  }
-                  className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] font-semibold text-[#52525B]"
-                >
-                  非表示にする
-                </button>
-                {!isMine && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPendingConfirm({
-                        title: 'この投稿を通報しますか？',
-                        message: '規約違反の報告を送信します（累計3件で自動非表示になります）。',
-                        confirmLabel: '通報する',
-                        danger: true,
-                        onConfirm: () => {
-                          setPendingConfirm(null);
-                          handleReportPost(post.id);
-                        },
-                      })
-                    }
-                    className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] border border-[#FECACA] font-bold text-[#B91C1C]"
-                  >
-                    不適切な投稿を通報
-                  </button>
-                )}
-              </div>
-            );
-
-            /* ── Text-Only Post: Crisp X (Twitter) / Threads Timeline Layout ── */
-            if (!hasPhotos) {
-              return (
-                <article
-                  key={post.id}
-                  onClick={() => {
-                    setCommentDraft('');
-                    setDetailPostId(post.id);
-                  }}
-                  className="px-4 py-3.5 bg-[#FFFFFF] hover:bg-[#FAFAFA]/70 transition-colors relative komanavi-feed-item cursor-pointer"
-                >
-                  <div className="flex items-start gap-3">
-                    {/* Left Avatar & Thread Line Rail */}
-                    <div className="flex flex-col items-center shrink-0 self-stretch">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openPeerProfile(post);
-                        }}
-                        aria-label={`${post.authorName}のプロフィール`}
-                        className="rounded-full smooth-tap"
-                      >
-                        <UserAvatar
-                          doodleIdx={post.authorDoodleIdx ?? 0}
-                          customPhotoUrl={post.authorAvatarUrl ?? null}
-                          sizeClass="w-10 h-10"
-                        />
-                      </button>
-                      {lastComment && lastCommentAv && (
-                        <>
-                          <div className="w-[1.5px] flex-1 min-h-[14px] bg-[#E4E4E7] my-1.5 rounded-full" />
-                          <UserAvatar
-                            doodleIdx={lastCommentAv.doodleIdx}
-                            customPhotoUrl={lastCommentAv.photoUrl}
-                            sizeClass="w-5 h-5"
-                          />
-                        </>
-                      )}
-                    </div>
-
-                    {/* Right Content Column */}
-                    <div className="flex-1 min-w-0">
-                      {/* 2-Line Editorial Author Header (360px safe) */}
-                      <div className="flex items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openPeerProfile(post);
-                          }}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-[13px] font-semibold text-[#111111] truncate">
-                              {post.authorName}
-                            </span>
-                          </div>
-                          <div className="text-xs text-[#71717A] truncate mt-0.5">
-                            {post.authorFaculty} {post.authorYear} · {post.createdAt}
-                          </div>
-                        </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0">
-                            {post.category}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label="投稿メニュー"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPostMenuId(postMenuId === post.id ? null : post.id);
-                            }}
-                            className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] text-[#71717A] text-xs font-bold flex items-center justify-center shrink-0"
-                          >
-                            •••
-                          </button>
-                        </div>
-                      </div>
-
-                      {safetyMenu}
-
-                      {/* Prominent X-Style Text Body */}
-                      <p className="mt-1 text-[14.5px] text-[#111111] leading-[1.6] tracking-[-0.005em] whitespace-pre-wrap break-words">
-                        {post.caption}
-                      </p>
-
-                      {/* Spot Chip + Hashtags */}
-                      {(post.spotLabel || post.tags.length > 0) && (
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          {post.spotLabel && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveSpotFilter(post.spotLabel!);
-                              }}
-                              className="px-2 py-0.5 rounded-full bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[11px] font-semibold text-[#3F3F46] inline-flex items-center gap-1 transition-colors"
-                            >
-                              <AppIcon name="pin" className="w-2.5 h-2.5 text-[#71717A]" />
-                              <span>{post.spotLabel}</span>
-                            </button>
-                          )}
-                          {post.tags.map((tag) => (
-                            <button
-                              key={tag}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveTagFilter(tag);
-                              }}
-                              className="text-[11px] font-semibold text-[#2563EB] hover:underline transition-colors smooth-tap"
-                            >
-                              #{tag}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Setlog x Apple Embedded Linked Group Card */}
-                      {post.linkedGroupId && post.linkedGroupTitle && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenLinkedGroup?.(post.linkedGroupId!);
-                          }}
-                          className="w-full mt-2.5 px-3.5 py-2.5 rounded-[18px] bg-[#FAF9F6] hover:bg-[#F4F4F5] active:scale-[0.99] ring-1 ring-black/[0.05] flex items-center justify-between gap-2.5 text-left transition smooth-tap"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-8 h-8 rounded-[12px] bg-[#FFFFFF] shadow-xs flex items-center justify-center shrink-0 text-[#111111]">
-                              <AppIcon name="users" className="w-4 h-4" />
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-[10.5px] font-semibold text-[#71717A] tracking-tight inline-flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
-                                <span>関連グループチャット</span>
-                              </div>
-                              <div className="text-[12.5px] font-bold text-[#111111] truncate">{post.linkedGroupTitle}</div>
-                            </div>
-                          </div>
-                          <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-                        </button>
-                      )}
-
-                      {/* IG x Setlog Compact Action Bar */}
-                      <div className="mt-2.5 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-3.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setCommentDraft('');
-                              setReplyTargetComment(null);
-                              setDetailPostId(post.id);
-                            }}
-                            className="py-1 text-[12px] font-medium text-[#52525B] hover:text-[#111111] inline-flex items-center gap-1.5 transition-colors smooth-tap"
-                          >
-                            <AppIcon name="message" className="w-[16px] h-[16px]" />
-                            <span className="font-num">{post.comments.length > 0 ? post.comments.length : '返信'}</span>
-                          </button>
-
-                          {!isMine && (
-                            <button
-                              type="button"
-                              disabled={Boolean(pendingReq)}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openTalkRequestModal(post.authorId, post.authorName);
-                              }}
-                              className={`px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition smooth-tap ${
-                                pendingReq
-                                  ? 'bg-[#F4F4F5] text-[#8E8E93]'
-                                  : 'bg-[#FAF9F6] hover:bg-[#111111] hover:text-[#FFFFFF] text-[#111111] ring-1 ring-black/[0.06]'
-                              }`}
-                            >
-                              {!pendingReq && <AppIcon name="mail" className="w-3 h-3" />}
-                              <span>{pendingReq ? 'リクエスト済' : 'トーク'}</span>
-                            </button>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleBookmark(post.id);
-                          }}
-                          aria-label="保存"
-                          className={`p-1.5 rounded-full inline-flex items-center transition-colors smooth-tap ${
-                            post.bookmarked
-                              ? 'text-[#111111]'
-                              : 'text-[#71717A] hover:text-[#111111]'
-                          }`}
-                        >
-                          <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill={post.bookmarked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5z" />
-                          </svg>
-                        </button>
-                      </div>
-
-                      {/* Threaded Reply Preview */}
-                      {lastComment && (
-                        <div className="mt-2 pt-0.5 text-[12px] text-[#52525B] flex items-center gap-1.5 min-w-0">
-                          <span className="font-bold text-[#111111] shrink-0">{lastComment.authorName}</span>
-                          <span className="truncate">{lastComment.text}</span>
-                          {post.comments.length > 1 && (
-                            <span className="text-[10.5px] text-[#71717A] shrink-0 ml-auto">
-                              他{post.comments.length - 1}件
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
+            onClick={() =>
+              setPendingConfirm({
+                title: 'この投稿を削除しますか？',
+                message: '削除すると他の学生のタイムラインからも完全に削除されます。',
+                confirmLabel: '削除する',
+                danger: true,
+                onConfirm: () => {
+                  setPendingConfirm(null);
+                  void handleDeletePost(post.id);
+                },
+              })
             }
+            className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] border border-[#FECACA] font-bold text-[#B91C1C]"
+          >
+            削除する
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            setPendingConfirm({
+              title: 'この投稿を非表示にしますか？',
+              message: 'あなたのキャンパスフィードからこの投稿を非表示にします。',
+              confirmLabel: '非表示にする',
+              onConfirm: () => {
+                setPendingConfirm(null);
+                handleHidePost(post.id);
+              },
+            })
+          }
+          className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] font-semibold text-[#52525B]"
+        >
+          非表示にする
+        </button>
+        {!isMine && (
+          <button
+            type="button"
+            onClick={() =>
+              setPendingConfirm({
+                title: 'この投稿を通報しますか？',
+                message: '規約違反の報告を送信します（累計3件で自動非表示になります）。',
+                confirmLabel: '通報する',
+                danger: true,
+                onConfirm: () => {
+                  setPendingConfirm(null);
+                  handleReportPost(post.id);
+                },
+              })
+            }
+            className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] border border-[#FECACA] font-bold text-[#B91C1C]"
+          >
+            不適切な投稿を通報
+          </button>
+        )}
+      </div>
+    );
 
-            /* ── Photo Post: Full Instagram Editorial Layout ── */
-            return (
-              <article
-                key={post.id}
-                onClick={() => {
-                  setCommentDraft('');
-                  setDetailPostId(post.id);
-                }}
-                className="pb-4 bg-[#FFFFFF] relative komanavi-feed-item cursor-pointer"
-              >
-                {/* Instagram-style 2-Line Author Header (360px safe) */}
-                <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+    /* ── Text-Only Post: Crisp X (Twitter) / Threads Timeline Layout ── */
+    if (!hasPhotos) {
+      return (
+        <article
+          key={post.id}
+          ref={rowRef ?? undefined}
+          onClick={() => {
+            setCommentDraft('');
+            setDetailPostId(post.id);
+          }}
+          className={`${
+            isIsland ? 'kn-section-card overflow-hidden' : 'bg-[var(--kn-surface)]'
+          } hover:bg-[#FAFAFA] transition-colors relative komanavi-feed-item cursor-pointer`}
+        >
+          {!isIsland && absIdx > 0 && <div className="kn-section-band" aria-hidden="true" />}
+          <div className="px-4 py-3.5">
+            <div className="flex items-start gap-3">
+              {/* Left Avatar & Thread Line Rail */}
+              <div className="flex flex-col items-center shrink-0 self-stretch">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openPeerProfile(post);
+                  }}
+                  aria-label={`${post.authorName}のプロフィール`}
+                  className="rounded-full smooth-tap"
+                >
+                  <UserAvatar
+                    doodleIdx={displayAuthorDoodle}
+                    customPhotoUrl={displayAuthorAvatar}
+                    sizeClass="w-10 h-10"
+                  />
+                </button>
+                {lastComment && lastCommentAv && (
+                  <>
+                    <div className="w-[1.5px] flex-1 min-h-[14px] bg-[#E4E4E7] my-1.5 rounded-full" />
+                    <UserAvatar
+                      doodleIdx={lastCommentAv.doodleIdx}
+                      customPhotoUrl={lastCommentAv.photoUrl}
+                      sizeClass="w-5 h-5"
+                    />
+                  </>
+                )}
+              </div>
+
+              {/* Right Content Column */}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between gap-2">
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       openPeerProfile(post);
                     }}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left smooth-tap"
+                    className="min-w-0 flex-1 text-left"
                   >
-                    <div className="p-[2px] rounded-full ring-[1.5px] ring-[#111111]/80 shrink-0">
-                      <UserAvatar
-                        doodleIdx={post.authorDoodleIdx ?? 0}
-                        customPhotoUrl={post.authorAvatarUrl ?? null}
-                        sizeClass="w-8 h-8"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-semibold text-[#111111] truncate">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[13px] font-semibold text-[#111111] truncate">
                         {post.authorName}
-                      </div>
-                      <div className="text-xs text-[#71717A] truncate flex items-center gap-1 mt-0.5">
-                        {post.spotLabel ? (
-                          <>
-                            <AppIcon name="pin" className="w-3 h-3 shrink-0" />
-                            <span className="truncate">{post.spotLabel} · {post.createdAt}</span>
-                          </>
-                        ) : (
-                          <span className="truncate">{post.authorFaculty} {post.authorYear} · {post.createdAt}</span>
-                        )}
-                      </div>
+                      </span>
+                    </div>
+                    <div className="text-xs text-[#71717A] truncate mt-0.5">
+                      {post.authorFaculty} {post.authorYear} · {formatNoticeRelativeDate(post.createdAtIso || post.createdAt, { now: feedNowMs })}
                     </div>
                   </button>
-
                   <div className="flex items-center gap-1 shrink-0">
                     <span className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0">
                       {post.category}
@@ -1789,43 +1792,89 @@ export function CampusInstagramFeed({
                         e.stopPropagation();
                         setPostMenuId(postMenuId === post.id ? null : post.id);
                       }}
-                      className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] text-[#71717A] text-xs font-bold shrink-0"
+                      className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] text-[#71717A] text-xs font-bold flex items-center justify-center shrink-0"
                     >
                       •••
                     </button>
                   </div>
                 </div>
 
-                {safetyMenu && <div className="mx-3.5">{safetyMenu}</div>}
+                {safetyMenu}
 
-                {/* Edge-to-Edge Instagram Media (Click -> Fullscreen Lightbox) */}
-                <div onClick={(e) => e.stopPropagation()}>
-                  <KomaEditorialVisual
-                    post={post}
-                    slideIdx={curSlide}
-                    edgeToEdge
-                    onChangeSlide={(next) => setSlideIndices((prev) => ({ ...prev, [post.id]: next }))}
-                    onOpenFullscreen={(idx) => setFullscreenMedia({ post, index: idx })}
-                    onDoubleTapSave={() => {
-                      if (!post.bookmarked) toggleBookmark(post.id);
+                <p className="mt-1 text-[14.5px] text-[#111111] leading-[1.6] tracking-[-0.005em] whitespace-pre-wrap break-words">
+                  {post.caption}
+                </p>
+
+                {(post.spotLabel || post.tags.length > 0) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {post.spotLabel && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveSpotFilter(post.spotLabel!);
+                        }}
+                        className="px-2 py-0.5 rounded-full bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[11px] font-semibold text-[#3F3F46] inline-flex items-center gap-1 transition-colors"
+                      >
+                        <AppIcon name="pin" className="w-2.5 h-2.5 text-[#71717A]" />
+                        <span>{post.spotLabel}</span>
+                      </button>
+                    )}
+                    {post.tags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveTagFilter(tag);
+                        }}
+                        className="text-[11px] font-semibold text-[#2563EB] hover:underline transition-colors smooth-tap"
+                      >
+                        #{tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {post.linkedGroupId && post.linkedGroupTitle && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenLinkedGroup?.(post.linkedGroupId!);
                     }}
-                  />
-                </div>
+                    className="w-full mt-2.5 px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-2.5 text-left transition-colors smooth-tap"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-[var(--kn-surface)] flex items-center justify-center shrink-0 text-[var(--kn-text-primary)]">
+                        <AppIcon name="users" className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)] tracking-tight inline-flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
+                          <span>関連グループチャット</span>
+                        </div>
+                        <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">{post.linkedGroupTitle}</div>
+                      </div>
+                    </div>
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                  </button>
+                )}
 
-                {/* Instagram-style Action Row */}
-                <div className="px-3.5 pt-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3.5">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setCommentDraft('');
+                        setReplyTargetComment(null);
                         setDetailPostId(post.id);
                       }}
-                      className="py-1 text-xs font-semibold text-[#111111] inline-flex items-center gap-1.5 smooth-tap"
+                      className="py-1 text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] inline-flex items-center gap-1.5 transition-colors smooth-tap"
                     >
-                      <AppIcon name="message" className="w-[18px] h-[18px]" />
-                      <span>{post.comments.length > 0 ? post.comments.length : 'コメント'}</span>
+                      <AppIcon name="message" className="w-[16px] h-[16px]" />
+                      <span className="font-num">{post.comments.length > 0 ? post.comments.length : '返信'}</span>
                     </button>
 
                     {!isMine && (
@@ -1836,10 +1885,10 @@ export function CampusInstagramFeed({
                           e.stopPropagation();
                           openTalkRequestModal(post.authorId, post.authorName);
                         }}
-                        className={`px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-colors smooth-tap ${
+                        className={`px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-colors smooth-tap ${
                           pendingReq
-                            ? 'bg-[#F4F4F5] text-[#8E8E93]'
-                            : 'bg-[#111111] text-[#FFFFFF] hover:bg-[#27272A]'
+                            ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
+                            : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-brand)] hover:text-[var(--kn-brand-ink)] text-[var(--kn-text-primary)]'
                         }`}
                       >
                         {!pendingReq && <AppIcon name="mail" className="w-3 h-3" />}
@@ -1855,96 +1904,429 @@ export function CampusInstagramFeed({
                       toggleBookmark(post.id);
                     }}
                     aria-label="保存"
-                    className={`p-1 rounded-full inline-flex items-center transition-colors smooth-tap ${
+                    className={`p-1.5 rounded-full inline-flex items-center transition-colors smooth-tap ${
                       post.bookmarked
-                        ? 'text-[#111111]'
-                        : 'text-[#71717A] hover:text-[#111111]'
+                        ? 'text-[var(--kn-text-primary)]'
+                        : 'text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >
-                    <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill={post.bookmarked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill={post.bookmarked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5z" />
                     </svg>
                   </button>
                 </div>
 
-                {/* Instagram Caption + Tags + Latest Comment Preview + Linked Group */}
-                <div className="px-3.5 pt-2 space-y-2">
-                  <p className="text-[13px] text-[#111111] leading-[1.6] whitespace-pre-wrap line-clamp-3">
-                    <span className="font-bold mr-1.5">{post.authorName}</span>
-                    {post.caption}
-                  </p>
-
-                  {post.tags.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {post.tags.map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveTagFilter(tag);
-                          }}
-                          className="text-[11px] font-semibold text-[#2563EB] hover:underline transition-colors smooth-tap"
-                        >
-                          #{tag}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {post.linkedGroupId && post.linkedGroupTitle && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenLinkedGroup?.(post.linkedGroupId!);
-                      }}
-                      className="w-full px-3.5 py-2.5 rounded-[18px] bg-[#FAF9F6] hover:bg-[#F4F4F5] ring-1 ring-black/[0.05] flex items-center justify-between gap-2.5 text-left transition smooth-tap"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-8 h-8 rounded-[12px] bg-[#FFFFFF] shadow-xs flex items-center justify-center shrink-0 text-[#111111]">
-                          <AppIcon name="users" className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-[10.5px] font-semibold text-[#71717A] tracking-tight inline-flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
-                            <span>関連グループチャット</span>
-                          </div>
-                          <div className="text-[12.5px] font-bold text-[#111111] truncate">{post.linkedGroupTitle}</div>
-                        </div>
-                      </div>
-                      <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-                    </button>
-                  )}
-
-                  {lastComment && lastCommentAv && (
-                    <div className="flex items-center gap-2 text-xs text-[#3F3F46] pt-0.5">
-                      <UserAvatar
-                        doodleIdx={lastCommentAv.doodleIdx}
-                        customPhotoUrl={lastCommentAv.photoUrl}
-                        sizeClass="w-5 h-5"
-                      />
-                      <p className="truncate flex-1 min-w-0">
-                        <span className="font-bold text-[#111111] mr-1">{lastComment.authorName}</span>
-                        {lastComment.text}
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="pt-0.5 flex items-center justify-between text-[11px] text-[#71717A]">
-                    <span>
-                      {post.comments.length > 0
-                        ? `コメント ${post.comments.length}件・詳細を見る`
-                        : 'タップして投稿の詳細を開く'}
-                    </span>
-                    <span className="text-[11px] font-medium">{post.authorFaculty}</span>
+                {lastComment && lastCommentAv && (
+                  <div className="mt-2 pt-0.5 text-[12px] text-[var(--kn-text-secondary)] flex items-center gap-1.5 min-w-0">
+                    <span className="font-bold text-[var(--kn-text-primary)] shrink-0">{lastComment.authorName}</span>
+                    <span className="truncate">{lastComment.text}</span>
+                    {post.comments.length > 1 && (
+                      <span className="text-[11px] text-[var(--kn-text-muted)] shrink-0 ml-auto">
+                        他{post.comments.length - 1}件
+                      </span>
+                    )}
                   </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </article>
+      );
+    }
+
+    /* ── Photo Post: Full Instagram Editorial Layout ── */
+    return (
+      <article
+        key={post.id}
+        ref={rowRef ?? undefined}
+        onClick={() => {
+          setCommentDraft('');
+          setDetailPostId(post.id);
+        }}
+        className={`pb-4 ${
+          isIsland ? 'kn-section-card overflow-hidden' : 'bg-[var(--kn-surface)]'
+        } relative komanavi-feed-item cursor-pointer`}
+      >
+        {!isIsland && absIdx > 0 && <div className="kn-section-band" aria-hidden="true" />}
+        <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openPeerProfile(post);
+            }}
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left smooth-tap"
+          >
+            <div className="p-[2px] rounded-full ring-[1.5px] ring-[#111111]/80 shrink-0">
+              <UserAvatar
+                doodleIdx={displayAuthorDoodle}
+                customPhotoUrl={displayAuthorAvatar}
+                sizeClass="w-8 h-8"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-semibold text-[#111111] truncate">
+                {post.authorName}
+              </div>
+              <div className="text-xs text-[#71717A] truncate flex items-center gap-1 mt-0.5">
+                {post.spotLabel ? (
+                  <>
+                    <AppIcon name="pin" className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{post.spotLabel} · {formatNoticeRelativeDate(post.createdAtIso || post.createdAt, { now: feedNowMs })}</span>
+                  </>
+                ) : (
+                  <span className="truncate">{post.authorFaculty} {post.authorYear} · {formatNoticeRelativeDate(post.createdAtIso || post.createdAt, { now: feedNowMs })}</span>
+                )}
+              </div>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="crayon-neutral-badge px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0">
+              {post.category}
+            </span>
+            <button
+              type="button"
+              aria-label="投稿メニュー"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPostMenuId(postMenuId === post.id ? null : post.id);
+              }}
+              className="w-7 h-7 rounded-full hover:bg-[#F4F4F5] text-[#71717A] text-xs font-bold shrink-0"
+            >
+              •••
+            </button>
+          </div>
+        </div>
+
+        {safetyMenu && <div className="mx-3.5">{safetyMenu}</div>}
+
+        <div onClick={(e) => e.stopPropagation()}>
+          <KomaEditorialVisual
+            post={post}
+            slideIdx={curSlide}
+            edgeToEdge
+            onChangeSlide={(next) => setSlideIndices((prev) => ({ ...prev, [post.id]: next }))}
+            onOpenFullscreen={(idx) => setFullscreenMedia({ post, index: idx })}
+            onDoubleTapSave={() => {
+              if (!post.bookmarked) toggleBookmark(post.id);
+            }}
+          />
+        </div>
+
+        <div className="px-3.5 pt-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setCommentDraft('');
+                setDetailPostId(post.id);
+              }}
+              className="py-1 text-xs font-semibold text-[#111111] inline-flex items-center gap-1.5 smooth-tap"
+            >
+              <AppIcon name="message" className="w-[18px] h-[18px]" />
+              <span>{post.comments.length > 0 ? post.comments.length : 'コメント'}</span>
+            </button>
+
+            {!isMine && (
+              <button
+                type="button"
+                disabled={Boolean(pendingReq)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openTalkRequestModal(post.authorId, post.authorName);
+                }}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-colors smooth-tap ${
+                  pendingReq
+                    ? 'bg-[#F4F4F5] text-[#8E8E93]'
+                    : 'bg-[#111111] text-[#FFFFFF] hover:bg-[#27272A]'
+                }`}
+              >
+                {!pendingReq && <AppIcon name="mail" className="w-3 h-3" />}
+                <span>{pendingReq ? 'リクエスト済' : 'トーク'}</span>
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleBookmark(post.id);
+            }}
+            aria-label="保存"
+            className={`p-1 rounded-full inline-flex items-center transition-colors smooth-tap ${
+              post.bookmarked
+                ? 'text-[#111111]'
+                : 'text-[#71717A] hover:text-[#111111]'
+            }`}
+          >
+            <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill={post.bookmarked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5z" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="px-3.5 pt-2 space-y-2">
+          <p className="text-[13px] text-[#111111] leading-[1.6] whitespace-pre-wrap line-clamp-3">
+            <span className="font-bold mr-1.5">{post.authorName}</span>
+            {post.caption}
+          </p>
+
+          {post.tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {post.tags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveTagFilter(tag);
+                  }}
+                  className="text-[11px] font-semibold text-[#2563EB] hover:underline transition-colors smooth-tap"
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {post.linkedGroupId && post.linkedGroupTitle && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenLinkedGroup?.(post.linkedGroupId!);
+              }}
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-2.5 text-left transition-colors smooth-tap"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-[var(--kn-surface)] flex items-center justify-center shrink-0 text-[var(--kn-text-primary)]">
+                  <AppIcon name="users" className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)] tracking-tight inline-flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
+                    <span>関連グループチャット</span>
+                  </div>
+                  <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">{post.linkedGroupTitle}</div>
                 </div>
-              </article>
-            );
-          })}
+              </div>
+              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+            </button>
+          )}
+
+          {lastComment && lastCommentAv && (
+            <div className="flex items-center gap-2 text-xs text-[#3F3F46] pt-0.5">
+              <UserAvatar
+                doodleIdx={lastCommentAv.doodleIdx}
+                customPhotoUrl={lastCommentAv.photoUrl}
+                sizeClass="w-5 h-5"
+              />
+              <p className="truncate flex-1 min-w-0">
+                <span className="font-bold text-[#111111] mr-1">{lastComment.authorName}</span>
+                {lastComment.text}
+              </p>
+            </div>
+          )}
+
+          <div className="pt-0.5 flex items-center justify-between text-[11px] text-[#71717A]">
+            <span>
+              {post.comments.length > 0
+                ? `コメント ${post.comments.length}件・詳細を見る`
+                : 'タップして投稿の詳細を開く'}
+            </span>
+            <span className="text-[11px] font-medium">{post.authorFaculty}</span>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div ref={feedRef} className="pb-8 bg-[var(--kn-bg)] min-h-full">
+      {/* Sticky KomaTomo Search, Post & Filter Island (Opaque layer strictly above scrolled feed islands) */}
+      <div className={`sticky top-0 z-30 bg-white mx-3.5 mt-1.5 rounded-[22px] shadow-[var(--kn-shadow-xs)] px-3.5 py-2.5 space-y-2 transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${toolsHidden ? "-translate-y-full" : ""}`}>
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={openMyProfile}
+            aria-label="マイプロフィール"
+            className="rounded-full ring-1 ring-[var(--kn-border-subtle)] shrink-0 smooth-tap"
+          >
+            <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="w-8 h-8" />
+          </button>
+          <div className="flex-1 min-w-0 relative flex items-center">
+            <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="投稿・タグ検索"
+              className="w-full pl-8 pr-7 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] border border-transparent focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-strong)] text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="検索クリア"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 w-4 h-4 rounded-full bg-[var(--kn-border-strong)] text-[var(--kn-text-primary)] flex items-center justify-center"
+              >
+                <AppIcon name="close" className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setComposerError(null);
+              setSharedGroupDraft(null);
+              setComposerOpen(true);
+            }}
+            className="px-3.5 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold whitespace-nowrap shrink-0 smooth-tap"
+          >
+            ＋ 投稿
+          </button>
+          <button
+            type="button"
+            onClick={() => setCatFilter(catFilter === '保存済み' ? 'すべて' : '保存済み')}
+            aria-label="保存済み投稿"
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors smooth-tap ${
+              catFilter === '保存済み'
+                ? 'bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
+                : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] hover:text-[var(--kn-text-primary)]'
+            }`}
+          >
+            <AppIcon name="bookmark" className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Category + Active Tag / Spot Filter Chips (Smooth horizontal swipe & drag scroll) */}
+        <div
+          {...chipDrag.handlers}
+          className="w-full min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5"
+        >
+          {activeSpotFilter && (
+            <button
+              type="button"
+              onClick={() => setActiveSpotFilter(null)}
+              className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+            >
+              <AppIcon name="pin" className="w-3 h-3" />
+              <span>{activeSpotFilter} ✕</span>
+            </button>
+          )}
+          {activeTagFilter && (
+            <button
+              type="button"
+              onClick={() => setActiveTagFilter(null)}
+              className="px-2.5 py-1 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] text-[11px] font-bold whitespace-nowrap shrink-0"
+            >
+              #{activeTagFilter} ✕
+            </button>
+          )}
+          {(['すべて', ...CAMPUS_FEED_CATEGORIES] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCatFilter(cat)}
+              className={`px-3 py-1 rounded-full text-[11.5px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
+                catFilter === cat
+                  ? 'crayon-yellow-badge font-bold shadow-[var(--kn-shadow-xs)]'
+                  : 'bg-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Independent Floating White Post Islands on Canvas */}
+      <div className="relative z-0 isolate px-3.5 pt-3 space-y-3">
+        {searchQuery.trim().length > 0 && matchedPeople.length > 0 && (
+          <div className="kn-section-card p-3.5 space-y-2 anim-fade">
+            <div className="flex items-center justify-between">
+              <span className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">
+                ユーザー検索結果 ({matchedPeople.length})
+              </span>
+              <span className="text-[11px] text-[var(--kn-text-secondary)]">タップでプロフィール</span>
+            </div>
+            <div className="divide-y divide-[var(--kn-border-subtle)] rounded-2xl bg-[var(--kn-surface-subtle)] overflow-hidden">
+              {matchedPeople.slice(0, 5).map((person) => (
+                <button
+                  key={person.userId}
+                  type="button"
+                  onClick={() => {
+                    setProfileTab('grid');
+                    setProfileTarget(person);
+                  }}
+                  className="w-full px-3 py-2.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-2 text-left transition-colors smooth-tap"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <UserAvatar
+                      doodleIdx={person.doodleIdx}
+                      customPhotoUrl={person.avatarUrl}
+                      sizeClass="w-8 h-8 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">{person.name}</div>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
+                        {person.faculty} {person.year}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">表示 ›</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {feedError && (
+          <div role="status" className="kn-section-card px-4 py-3 flex items-center justify-between gap-2 text-xs text-[var(--kn-text-secondary)]">
+            <p>{feedError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFeedError(null);
+                void loadFeedPosts();
+              }}
+              className="font-bold text-[#2563EB] underline shrink-0"
+            >
+              再試行
+            </button>
+          </div>
+        )}
+
+        {isRemoteFeed && !feedLoaded ? (
+          <SkeletonLoader variant="feed" />
+        ) : visiblePosts.length === 0 ? (
+          <div className="kn-section-card py-16 px-6 text-center space-y-2">
+            <div className="w-10 h-10 rounded-full bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-secondary)]">
+              <AppIcon name="camera" className="w-4 h-4" />
+            </div>
+            <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">該当する投稿がありません</div>
+            <p className="text-[11px] text-[var(--kn-text-secondary)]">
+              右上の「＋ 投稿」からキャンパスの近況をシェアできます。
+            </p>
+          </div>
+        ) : (
+          <div
+            ref={feedWrapperRef}
+            className="space-y-3"
+            style={
+              feedTopSpacerPx > 0 || feedBottomSpacerPx > 0
+                ? { paddingTop: feedTopSpacerPx, paddingBottom: feedBottomSpacerPx }
+                : undefined
+            }
+          >
+          {renderedPosts.map((post, idx) =>
+            renderFeedTimelinePost(post, feedStartIdx + idx, measureFeedRowRef(feedStartIdx + idx), true)
+          )}
           {hasMoreFeedPosts && <div ref={feedSentinelRef} className="h-8" aria-hidden="true" />}
-          </>
+          </div>
         )}
       </div>
 
@@ -1986,47 +2368,47 @@ export function CampusInstagramFeed({
 
               {/* Joined Group Card Badge (Only injected when sharing from joined Group Menu) */}
               {sharedGroupDraft && (
-                <div className="px-3.5 py-2.5 rounded-[18px] bg-[#FAF9F6] ring-1 ring-black/[0.06] flex items-center justify-between gap-2.5">
+                <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-[11px] bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0">
                       <AppIcon name="users" className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[10.5px] font-semibold text-[#71717A]">参加中グループをシェア</div>
-                      <div className="text-[12.5px] font-bold text-[#111111] truncate">{sharedGroupDraft.title}</div>
+                      <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">参加中グループをシェア</div>
+                      <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">{sharedGroupDraft.title}</div>
                     </div>
                   </div>
                   <button
                     type="button"
                     aria-label="グループ紐づけを解除"
                     onClick={() => setSharedGroupDraft(null)}
-                    className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#71717A] flex items-center justify-center shrink-0"
+                    className="w-7 h-7 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0"
                   >
-                    <AppIcon name="close" className="w-3 h-3" />
+                    <AppIcon name="close" className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}
 
-              {/* Photo Stage (Setlog Gallery Surface) */}
+              {/* Photo Stage */}
               <div className="space-y-2.5">
                 {newPhotos.length > 0 ? (
                   <div className="space-y-2.5">
                     <div className="grid grid-cols-4 gap-2">
                       {newPhotos.map((src, i) => (
-                        <div key={i} className="relative aspect-square rounded-[16px] overflow-hidden ring-1 ring-black/[0.06]">
+                        <div key={i} className="relative aspect-square rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)]">
                           <Image src={src} alt="" fill sizes="100px" className={`object-cover ${FILTER_CSS[newFilter]}`} />
                           <button
                             type="button"
                             onClick={() => setNewPhotos((prev) => prev.filter((_, idx) => idx !== i))}
                             aria-label="写真を削除"
-                            className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#111111]/80 text-[#FFFFFF] text-[10px] flex items-center justify-center"
+                            className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center"
                           >
-                            ✕
+                            <AppIcon name="close" className="w-3 h-3" />
                           </button>
                         </div>
                       ))}
                       {newPhotos.length < 4 && (
-                        <label className="aspect-square rounded-[16px] bg-[#FAF9F6] hover:bg-[#F4F4F5] ring-1 ring-black/[0.06] flex flex-col items-center justify-center text-[20px] text-[#71717A] cursor-pointer transition">
+                        <label className="aspect-square rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex flex-col items-center justify-center text-[20px] text-[var(--kn-text-secondary)] cursor-pointer transition">
                           +
                           <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => void handleComposerPhotos(e)} />
                         </label>
@@ -2047,8 +2429,8 @@ export function CampusInstagramFeed({
                           onClick={() => setNewFilter(f.id)}
                           className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition ${
                             newFilter === f.id
-                              ? 'bg-[#111111] text-[#FFFFFF]'
-                              : 'bg-[#F4F4F5] text-[#52525B] hover:text-[#111111]'
+                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                           }`}
                         >
                           {f.label}
@@ -2057,18 +2439,18 @@ export function CampusInstagramFeed({
                     </div>
                   </div>
                 ) : (
-                  <label className="flex items-center gap-3.5 p-4 rounded-[22px] bg-[#FAF9F6] hover:bg-[#F4F4F5] ring-1 ring-black/[0.05] cursor-pointer transition smooth-tap">
-                    <div className="w-12 h-12 rounded-[16px] bg-[#FFFFFF] shadow-xs flex items-center justify-center text-[#111111] shrink-0">
+                  <label className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] cursor-pointer transition smooth-tap">
+                    <div className="w-11 h-11 rounded-2xl bg-[var(--kn-surface)] flex items-center justify-center text-[var(--kn-text-primary)] shrink-0">
                       <AppIcon name="camera" className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13.5px] font-bold text-[#111111]">日常の写真を追加（最大4枚）</div>
-                      <div className="text-[11px] text-[#71717A] mt-0.5 inline-flex items-center gap-1">
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">日常の写真を追加（最大4枚）</div>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 inline-flex items-center gap-1">
                         <AppIcon name="lock" className="w-3 h-3 shrink-0" />
-                        <span className="truncate">EXIF位置情報はアップロード時に自動削除</span>
+                        <span className="truncate">EXIF位置情報は自動削除</span>
                       </div>
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-[#FFFFFF] shadow-xs text-[11px] font-semibold text-[#111111] shrink-0">
+                    <span className="px-3 py-1 rounded-full bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)] shrink-0">
                       選択
                     </span>
                     <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => void handleComposerPhotos(e)} />
@@ -2078,7 +2460,7 @@ export function CampusInstagramFeed({
 
               {/* Editorial Caption Canvas */}
               <div
-                className={`rounded-[22px] bg-[#FAF9F6] p-4 flex flex-col gap-2 focus-within:ring-[1.5px] focus-within:ring-[#111111] transition ${
+                className={`rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] p-4 flex flex-col gap-2 focus-within:bg-[var(--kn-surface)] focus-within:border-[var(--kn-border-focus)] transition ${
                   composerSheet.isFullscreen ? 'flex-1 min-h-[200px]' : ''
                 }`}
               >
@@ -2091,73 +2473,97 @@ export function CampusInstagramFeed({
                     setNewCaption(e.target.value);
                   }}
                   placeholder="今日のひとこと・授業メモ・カフェ記録を残そう..."
-                  className={`w-full bg-transparent text-[#111111] placeholder:text-[#A1A1AA] leading-[1.7] outline-none resize-none ${
+                  className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.7] outline-none resize-none ${
                     composerSheet.isFullscreen ? 'flex-1 min-h-[160px] text-[15px]' : 'text-[14px]'
                   }`}
                 />
-                <div className="flex justify-end text-[10.5px] font-num font-medium text-[#A1A1AA] shrink-0">
-                  {newCaption.length}/500
+                <div className="flex items-center justify-between pt-1 shrink-0">
+                  <span className="text-[11px] text-[var(--kn-text-secondary)] font-medium">
+                    学内フィードにシェア
+                  </span>
+                  <span className="text-[11px] font-num font-semibold text-[var(--kn-text-muted)]">
+                    {newCaption.length}/500
+                  </span>
                 </div>
               </div>
 
-              {/* Category Pills */}
+              {/* Balanced 3x2 Category Grid (Including 交流) */}
               <div className="space-y-2 shrink-0">
-                <div className="text-[11.5px] font-semibold text-[#71717A]">カテゴリ</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {CAMPUS_FEED_CATEGORIES.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setNewCategory(cat)}
-                      className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold transition smooth-tap ${
-                        newCategory === cat
-                          ? 'bg-[#111111] text-[#FFFFFF] shadow-xs'
-                          : 'bg-[#FAF9F6] text-[#52525B] hover:bg-[#F4F4F5]'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between">
+                  <span className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]">カテゴリ</span>
+                  <span className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">{newCategory}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {CAMPUS_FEED_CATEGORIES.map((cat) => {
+                    const active = newCategory === cat;
+                    const iconName: AppIconName =
+                      cat === '日常・スナップ'
+                        ? 'camera'
+                        : cat === 'カフェ・学食'
+                          ? 'coffee'
+                          : cat === '勉強・ゼミ'
+                            ? 'book'
+                            : cat === '就活・資格'
+                              ? 'briefcase'
+                              : cat === 'サークル・趣味'
+                                ? 'sparkles'
+                                : 'users';
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setNewCategory(cat)}
+                        className={`px-2 py-2.5 rounded-2xl text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition smooth-tap ${
+                          active
+                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-hover)]'
+                        }`}
+                      >
+                        <AppIcon name={iconName} className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{cat}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Grouped Spot & Hashtags Card */}
-              <div className="rounded-[20px] bg-[#FAF9F6] divide-y divide-black/[0.05] overflow-hidden shrink-0">
-                <div className="flex items-center gap-2.5 px-4 py-3">
-                  <AppIcon name="pin" className="w-4 h-4 text-[#71717A] shrink-0" />
+              <div className="rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
+                <div className="flex items-center gap-2.5 px-3.5 py-3 focus-within:bg-[var(--kn-surface)] transition-colors">
+                  <AppIcon name="pin" className="w-4 h-4 text-[var(--kn-text-secondary)] shrink-0" />
                   <input
                     type="text"
                     maxLength={32}
                     value={newSpot}
                     onChange={(e) => setNewSpot(e.target.value)}
                     placeholder="場所を追加（例：生協カフェ・図書館3F）"
-                    className="flex-1 bg-transparent text-[12.5px] text-[#111111] placeholder:text-[#A1A1AA] outline-none"
+                    className="flex-1 bg-transparent text-[12.5px] font-medium text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
                   />
                 </div>
-                <div className="flex items-center gap-2.5 px-4 py-3">
+                <div className="flex items-center gap-2.5 px-3.5 py-3 focus-within:bg-[var(--kn-surface)] transition-colors">
                   <span className="font-num text-[14px] font-bold text-[#2563EB] w-4 text-center shrink-0">#</span>
                   <input
                     type="text"
                     maxLength={60}
                     value={newTagsText}
                     onChange={(e) => setNewTagsText(e.target.value)}
-                    placeholder="タグ（例：空きコマ 珈琲 軽音）"
-                    className="flex-1 bg-transparent text-[12.5px] text-[#111111] placeholder:text-[#A1A1AA] outline-none"
+                    placeholder="タグ（例：空きコマ 珈琲 交流）"
+                    className="flex-1 bg-transparent text-[12.5px] font-medium text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
                   />
                 </div>
               </div>
 
               {composerError && (
-                <div className="px-3.5 py-2.5 rounded-[14px] bg-[#FEF2F2] text-[11.5px] font-semibold text-[#DC2626] shrink-0">
+                <p role="alert" className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] shrink-0">
                   {composerError}
-                </div>
+                </p>
               )}
 
               <button
                 type="button"
                 disabled={photosUploading || publishing}
                 onClick={() => void handlePublishPost()}
-                className="mt-auto shrink-0 w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(17,17,17,0.12)] disabled:opacity-45 smooth-tap"
+                className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-45 smooth-tap"
               >
                 {photosUploading ? '画像を最適化中...' : publishing ? '投稿中...' : 'シェアする'}
               </button>
@@ -2168,26 +2574,26 @@ export function CampusInstagramFeed({
       )}
 
       {/* Editorial Minimalist Profile Sheet */}
-      {profileTarget && (
+      {resolvedProfileTarget && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 bg-[#FFFFFF] flex flex-col overflow-hidden anim-slide">
-            <header className="px-4 h-12 border-b border-[#E4E4E7]/80 flex items-center justify-between shrink-0 bg-[#FFFFFF]">
+          <div className="absolute inset-0 z-50 bg-[var(--kn-bg)] flex flex-col overflow-hidden anim-slide">
+            <header className="px-4 h-12 flex items-center justify-between gap-2 shrink-0 bg-[var(--kn-bg)]">
               <button
                 type="button"
                 aria-label="戻る"
                 onClick={() => setProfileTarget(null)}
-                className="w-8 h-8 -ml-1.5 rounded-full hover:bg-[#F4F4F5] text-[#111111] flex items-center justify-center smooth-tap"
+                className="w-8 h-8 -ml-1 rounded-full hover:bg-[var(--kn-surface)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="15 18 9 12 15 6" />
                 </svg>
               </button>
-              <div className="flex items-center gap-1 min-w-0">
-                <span className="text-[14.5px] font-semibold tracking-tight text-[#111111] truncate">
-                  {profileTarget.name}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[15.5px] font-bold tracking-tight text-[var(--kn-text-primary)] truncate">
+                  {resolvedProfileTarget.name}
                 </span>
                 <svg
-                  className="w-3.5 h-3.5 text-[#111111]/60 shrink-0"
+                  className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -2200,7 +2606,7 @@ export function CampusInstagramFeed({
                   <path d="m9 12 2 2 4-4" />
                 </svg>
               </div>
-              {profileTarget.isMe ? (
+              {resolvedProfileTarget.isMe ? (
                 <button
                   type="button"
                   aria-label="新規投稿"
@@ -2208,7 +2614,7 @@ export function CampusInstagramFeed({
                     setProfileTarget(null);
                     setComposerOpen(true);
                   }}
-                  className="w-8 h-8 -mr-1.5 rounded-full hover:bg-[#F4F4F5] text-[#111111] flex items-center justify-center smooth-tap"
+                  className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                     <path d="M12 5v14M5 12h14" />
@@ -2219,191 +2625,349 @@ export function CampusInstagramFeed({
               )}
             </header>
 
-            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
-              {/* Open White Canvas Profile Header */}
-              <div className="px-5 pt-5 pb-4 space-y-4">
-                <div className="flex items-center gap-4">
-                  <button
-                    type="button"
-                    aria-label={`${profileTarget.name}のプロフィール写真を見る`}
-                    onClick={() => setProfileAvatarPreviewOpen(true)}
-                    className="rounded-full shrink-0 cursor-pointer smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
-                  >
-                    <UserAvatar
-                      doodleIdx={profileTarget.doodleIdx}
-                      customPhotoUrl={profileTarget.avatarUrl}
-                      sizeClass="w-[72px] h-[72px]"
-                    />
-                  </button>
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-6 space-y-3.5">
+              {/* Apple iOS Contacts-Inspired Profile Island */}
+              {(() => {
+                const profilePhotos = resolvedProfileTarget.photos ?? [];
+                const visibleFaculty =
+                  resolvedProfileTarget.showFaculty === false
+                    ? resolvedProfileTarget.isMe
+                      ? `${resolvedProfileTarget.faculty}（非公開）`
+                      : null
+                    : resolvedProfileTarget.faculty;
+                const visibleYear =
+                  resolvedProfileTarget.showGrade === false
+                    ? resolvedProfileTarget.isMe
+                      ? `${resolvedProfileTarget.year}（非公開）`
+                      : null
+                    : resolvedProfileTarget.year;
+                const cleanGender =
+                  resolvedProfileTarget.gender &&
+                  resolvedProfileTarget.gender !== '非公開' &&
+                  resolvedProfileTarget.gender !== '未設定'
+                    ? resolvedProfileTarget.gender
+                    : null;
+                const cleanAge =
+                  resolvedProfileTarget.age &&
+                  resolvedProfileTarget.age !== '非公開' &&
+                  resolvedProfileTarget.age !== '未設定'
+                    ? resolvedProfileTarget.age
+                    : null;
+                const cleanBirthplace =
+                  resolvedProfileTarget.birthplace &&
+                  resolvedProfileTarget.birthplace !== '非公開' &&
+                  resolvedProfileTarget.birthplace !== '未設定'
+                    ? resolvedProfileTarget.birthplace
+                    : null;
+                const subtitleParts = [
+                  [visibleFaculty, visibleYear].filter(Boolean).join(' '),
+                  uni,
+                  cleanAge,
+                ].filter(Boolean);
+                const subtitleText = subtitleParts.join(' · ');
+                const photoCaptions = profilePhotos
+                  .map((p, i) => ({ idx: i + 1, caption: (p.caption ?? '').trim() }))
+                  .filter((p) => p.caption.length > 0);
+                const visibleFocusAreas =
+                  resolvedProfileTarget.focusAreas && resolvedProfileTarget.focusAreas.length > 0
+                    ? resolvedProfileTarget.focusAreas
+                    : resolvedProfileTarget.tags;
+                const hashtagItems = Array.from(
+                  new Set(
+                    [resolvedProfileTarget.lifeStyle, ...visibleFocusAreas]
+                      .map((v) => (v ?? '').trim().replace(/^#+/, ''))
+                      .filter(Boolean)
+                  )
+                );
 
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[17px] font-bold text-[#111111] tracking-tight truncate">
-                      {profileTarget.name}
-                    </div>
-                    <div className="text-[11.5px] text-[#52525B] mt-0.5 truncate">
-                      {profileTarget.faculty} {profileTarget.year} · {uni}
-                    </div>
-                    <div className="mt-2.5 flex items-center gap-4 text-[11px] text-[#71717A]">
-                      <span>
-                        <strong className="font-num text-[13.5px] font-bold text-[#111111] mr-1">
-                          {posts.filter((p) => p.authorId === profileTarget.userId && !p.hiddenByMe).length}
-                        </strong>
-                        投稿
-                      </span>
-                      <span>
-                        <strong className="font-num text-[13.5px] font-bold text-[#111111] mr-1">
-                          {profileTarget.tags.length}
-                        </strong>
-                        タグ
-                      </span>
-                      <span className="truncate font-medium text-[#111111]/80">
-                        {profileTarget.purposeBadge || '学内交流'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                return (() => {
+                  const hasLeadingRep =
+                    profilePhotos.length > 0 &&
+                    !profilePhotos[0]?.customUrl &&
+                    !resolvedProfileTarget.avatarUrl;
+                  const extraStartIdx = hasLeadingRep ? 0 : 1;
+                  const extraCandidates = profilePhotos.slice(extraStartIdx);
+                  const preferredOffset = extraCandidates.findIndex((p) => Boolean(p.customUrl));
+                  const pickedPhotoIdx =
+                    profilePhotos.length > 1
+                      ? extraStartIdx + (preferredOffset >= 0 ? preferredOffset : 0)
+                      : -1;
+                  const badgePhoto = pickedPhotoIdx >= 0 ? profilePhotos[pickedPhotoIdx] : null;
+                  const badgeSlideIdx =
+                    pickedPhotoIdx >= 0 ? (hasLeadingRep ? pickedPhotoIdx + 1 : pickedPhotoIdx) : 0;
+                  const remainingMoreCount = Math.max(0, profilePhotos.length - 2);
 
-                {/* Unboxed Editorial Bio */}
-                <div className="space-y-2.5">
-                  <ExpandableBioText
-                    text={profileTarget.bio}
-                    maxChars={150}
-                    className="text-[12.5px] text-[#27272A] leading-[1.7] whitespace-pre-wrap"
-                  />
-
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#71717A]">
-                    <span>スタイル:</span>
-                    <span className="font-medium text-[#3F3F46]">{profileTarget.lifeStyle || 'マイペース交流'}</span>
-                  </div>
-
-                  {profileTarget.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5">
-                      {profileTarget.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="text-[12px] font-medium text-[#2563EB]"
-                        >
-                          #{t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Slim Action Row */}
-                {profileTarget.isMe ? (
-                  <div className="grid grid-cols-2 gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileTarget(null);
-                        onOpenProfileSettings?.();
-                      }}
-                      className="h-9 rounded-xl bg-[#F4F4F5] hover:bg-[#E4E4E7]/70 text-[12px] font-semibold text-[#111111] smooth-tap"
-                    >
-                      プロフィール編集
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileTarget(null);
-                        setComposerOpen(true);
-                      }}
-                      className="h-9 rounded-xl bg-[#111111] text-[#FFFFFF] text-[12px] font-semibold smooth-tap"
-                    >
-                      写真を投稿
-                    </button>
-                  </div>
-                ) : (() => {
-                  const hasPendingReq = requests.some(
-                    (r) => r.targetAuthorId === profileTarget.userId && r.status === 'pending'
-                  );
                   return (
-                    <button
-                      type="button"
-                      disabled={hasPendingReq}
-                      onClick={() => openTalkRequestModal(profileTarget.userId, profileTarget.name)}
-                      className={`w-full h-10 rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 smooth-tap ${
-                        hasPendingReq
-                          ? 'bg-[#F4F4F5] text-[#71717A] cursor-not-allowed'
-                          : 'bg-[#111111] text-[#FFFFFF]'
-                      }`}
-                    >
-                      <AppIcon name="mail" className="w-3.5 h-3.5" />
-                      <span>{hasPendingReq ? 'リクエスト済み' : '目的タグ付きトークリクエストを送る'}</span>
-                    </button>
-                  );
-                })()}
-              </div>
+                    <div className="kn-section-card p-5 space-y-4">
+                      <div className="flex items-start gap-4">
+                        <div className="relative shrink-0">
+                          <button
+                            type="button"
+                            aria-label={`${resolvedProfileTarget.name}のプロフィール写真を見る`}
+                            onClick={() => {
+                              setProfileAvatarPhotoIdx(0);
+                              setProfileAvatarPreviewOpen(true);
+                            }}
+                            className="rounded-full cursor-pointer ring-1 ring-black/[0.06] smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--kn-border-focus)] block"
+                          >
+                            <UserAvatar
+                              doodleIdx={resolvedProfileTarget.doodleIdx}
+                              customPhotoUrl={resolvedProfileTarget.avatarUrl}
+                              sizeClass="w-[74px] h-[74px]"
+                            />
+                          </button>
+                          {badgePhoto && (
+                            <button
+                              type="button"
+                              aria-label={`登録写真（全${profilePhotos.length}枚）をスワイプして見る`}
+                              onClick={() => {
+                                setProfileAvatarPhotoIdx(badgeSlideIdx);
+                                setProfileAvatarPreviewOpen(true);
+                              }}
+                              className="absolute -top-0.5 -right-1 z-10 w-7 h-7 rounded-full overflow-hidden ring-[2.5px] ring-[var(--kn-surface)] bg-[var(--kn-surface-subtle)] shadow-[var(--kn-shadow-xs)] smooth-tap"
+                            >
+                              <KomaPhotoAvatar photo={badgePhoto} sizeClass="w-7 h-7" />
+                              {remainingMoreCount > 0 && (
+                                <span className="absolute inset-0 bg-black/45 text-white text-[9.5px] font-bold font-num flex items-center justify-center">
+                                  +{remainingMoreCount}
+                                </span>
+                              )}
+                            </button>
+                          )}
+                        </div>
 
-              {/* Crisp Minimal Tab Bar */}
-              <div className="grid grid-cols-2 border-t border-b border-[#E4E4E7]/80 text-center bg-[#FFFFFF]">
-                <button
-                  type="button"
-                  onClick={() => setProfileTab('grid')}
-                  className={`h-10 text-[11.5px] font-semibold border-b-[1.5px] transition-colors ${
-                    profileTab === 'grid'
-                      ? 'border-[#111111] text-[#111111]'
-                      : 'border-transparent text-[#71717A]'
-                  }`}
-                >
-                  投稿一覧
-                </button>
-                {profileTarget.isMe ? (
-                  <button
-                    type="button"
-                    onClick={() => setProfileTab('saved')}
-                    className={`h-10 text-[11.5px] font-semibold border-b-[1.5px] inline-flex items-center justify-center gap-1 transition-colors ${
-                      profileTab === 'saved'
-                        ? 'border-[#111111] text-[#111111]'
-                        : 'border-transparent text-[#71717A]'
-                    }`}
-                  >
-                    <AppIcon name="bookmark" className="w-3 h-3" />
-                    <span>保存済み</span>
-                  </button>
-                ) : (
-                  <div className="h-10 flex items-center justify-center text-[11px] text-[#A1A1AA]">学内公開</div>
-                )}
-              </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="text-[18px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
+                            {resolvedProfileTarget.name}
+                          </div>
+                          {profilePhotos.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProfileAvatarPhotoIdx(0);
+                                setProfileAvatarPreviewOpen(true);
+                              }}
+                              className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-semibold font-num text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
+                            >
+                              写真 {profilePhotos.length}枚
+                            </button>
+                          )}
+                        </div>
+                        {subtitleText && (
+                          <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
+                            {subtitleText}
+                          </div>
+                        )}
+                        <div className="mt-2.5 flex items-center gap-1.5 flex-wrap text-[11.5px] text-[var(--kn-text-secondary)] min-w-0">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] shrink-0">
+                            <strong className="font-num font-bold text-[var(--kn-text-primary)] mr-1">
+                              {posts.filter((p) => p.authorId === resolvedProfileTarget.userId && !p.hiddenByMe).length}
+                            </strong>
+                            投稿
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] font-semibold text-[var(--kn-text-primary)] truncate">
+                            {resolvedProfileTarget.purposeBadge || '学内交流'}
+                          </span>
+                          {cleanGender && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] font-medium text-[var(--kn-text-primary)] shrink-0">
+                              {cleanGender}
+                            </span>
+                          )}
+                          {cleanBirthplace && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] font-medium text-[var(--kn-text-secondary)] truncate">
+                              {cleanBirthplace}出身
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
 
-              {/* KomaNavi Editorial 3x3 Photo Grid */}
-              <div className="p-3">
-                {profileGridPosts.length === 0 ? (
-                  <div className="py-14 flex flex-col items-center justify-center gap-2 text-center">
-                    <AppIcon name="camera" className="w-5 h-5 text-[#D4D4D8]" />
-                    <span className="text-[11.5px] text-[#71717A]">まだ投稿がありません</span>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {profileGridPosts.map((gp) => {
-                      const thumb = gp.photoUrls?.[0] ?? gp.photoUrl;
+                    {photoCaptions.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {photoCaptions.map((item) => {
+                          const hasLeadingRep =
+                            profilePhotos.length > 0 &&
+                            !profilePhotos[0]?.customUrl &&
+                            !resolvedProfileTarget.avatarUrl;
+                          return (
+                            <button
+                              key={item.idx}
+                              type="button"
+                              onClick={() => {
+                                setProfileAvatarPhotoIdx(hasLeadingRep ? item.idx : item.idx - 1);
+                                setProfileAvatarPreviewOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--kn-surface-subtle)] text-[11.5px] text-[var(--kn-text-primary)] max-w-full smooth-tap"
+                            >
+                              <AppIcon name="camera" className="w-3 h-3 text-[var(--kn-text-secondary)] shrink-0" />
+                              <span className="truncate">{item.caption}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {(hashtagItems.length > 0 || resolvedProfileTarget.voiceIntroUrl) && (
+                      <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-2.5">
+                        {hashtagItems.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            {hashtagItems.map((tag) => (
+                              <span
+                                key={tag}
+                                className="text-[12px] font-semibold text-[#2563EB] leading-relaxed"
+                              >
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {resolvedProfileTarget.voiceIntroUrl && (
+                          <button
+                            type="button"
+                            onClick={() => toggleProfileVoice(resolvedProfileTarget.voiceIntroUrl)}
+                            className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-3 transition-colors smooth-tap"
+                          >
+                            <span className="inline-flex items-center gap-2.5 min-w-0">
+                              <span className="w-7 h-7 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0">
+                                {profileVoicePlaying ? (
+                                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
+                                    <rect x="6" y="5" width="4" height="14" rx="1" />
+                                    <rect x="14" y="5" width="4" height="14" rx="1" />
+                                  </svg>
+                                ) : (
+                                  <svg className="w-3 h-3 ml-0.5" viewBox="0 0 24 24" fill="currentColor">
+                                    <polygon points="6,4 20,12 6,20" />
+                                  </svg>
+                                )}
+                              </span>
+                              <span className="text-[12.5px] font-semibold text-[var(--kn-text-primary)] truncate">
+                                ボイス自己紹介を聴く
+                              </span>
+                            </span>
+                            <span className="font-num text-[11.5px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                              {profileVoicePlaying
+                                ? '再生中'
+                                : resolvedProfileTarget.voiceIntroDurationSec
+                                  ? `${resolvedProfileTarget.voiceIntroDurationSec}秒`
+                                  : '再生'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Slim iOS Action Row */}
+                    {resolvedProfileTarget.isMe ? (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onOpenProfileSettings?.();
+                          }}
+                          className="h-10 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12.5px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                        >
+                          プロフィール編集
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileTarget(null);
+                            setComposerOpen(true);
+                          }}
+                          className="h-10 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12.5px] font-semibold transition-colors smooth-tap"
+                        >
+                          写真を投稿
+                        </button>
+                      </div>
+                    ) : (() => {
+                      const nowMs = Date.now();
+                      const declReq = requests.find((r) => {
+                        if (r.targetAuthorId !== resolvedProfileTarget.userId || r.status !== 'declined') return false;
+                        const ts = Date.parse(r.declinedAt || r.createdAt || '');
+                        return !Number.isFinite(ts) || nowMs - ts < 30 * 24 * 60 * 60 * 1000;
+                      });
+                      const hasPendingReq = requests.some((r) => {
+                        if (r.targetAuthorId !== resolvedProfileTarget.userId || r.status !== 'pending') return false;
+                        const ts = Date.parse(r.createdAt || '');
+                        return !Number.isFinite(ts) || nowMs - ts < 3 * 24 * 60 * 60 * 1000;
+                      });
+                      const blocked = Boolean(declReq || hasPendingReq);
                       return (
                         <button
-                          key={gp.id}
                           type="button"
-                          onClick={() => setFocusedGridPost(gp)}
-                          className="block w-full aspect-square rounded-[14px] bg-[#FAF9F6] ring-1 ring-black/[0.05] overflow-hidden relative smooth-tap"
+                          disabled={blocked}
+                          onClick={() => openTalkRequestModal(resolvedProfileTarget.userId, resolvedProfileTarget.name)}
+                          className={`w-full h-11 rounded-2xl text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
+                            blocked
+                              ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] cursor-not-allowed'
+                              : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                          }`}
                         >
-                          {thumb ? (
-                            <Image
-                              src={thumb}
-                              alt=""
-                              fill
-                              sizes="(min-width: 640px) 185px, 50vw"
-                              className={`object-cover ${FILTER_CSS[gp.filterPreset ?? 'none']}`}
-                            />
-                          ) : (
-                            <div className="w-full h-full px-2.5 py-2 flex flex-col items-center justify-center text-center bg-[#FAF9F6] min-w-0">
-                              <AppIcon name="camera" className="w-4 h-4 text-[#71717A] mb-1.5 shrink-0" />
-                              <span className="w-full min-w-0 text-[10px] font-semibold text-[#27272A] leading-[1.4] break-words line-clamp-3">
-                                {gp.caption}
-                              </span>
-                            </div>
-                          )}
+                          <AppIcon name="mail" className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {declReq
+                              ? '辞退済み（1ヶ月制限中）'
+                              : hasPendingReq
+                                ? 'リクエスト済み（3日間有効）'
+                                : '目的タグ付きトークリクエストを送る'}
+                          </span>
                         </button>
                       );
-                    })}
+                    })()}
+                  </div>
+                  );
+                })();
+              })()}
+
+              {/* Mixed X-Style & Instagram-Style Posts Island */}
+              <div className="kn-section-card overflow-hidden">
+                {resolvedProfileTarget.isMe ? (
+                  <div className="p-2.5">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-[12px] bg-[var(--kn-surface-subtle)]">
+                      <button
+                        type="button"
+                        onClick={() => setProfileTab('grid')}
+                        className={`py-1.5 rounded-[9px] text-[12px] font-semibold transition-colors smooth-tap ${
+                          profileTab === 'grid'
+                            ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                            : 'text-[var(--kn-text-secondary)]'
+                        }`}
+                      >
+                        投稿一覧
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProfileTab('saved')}
+                        className={`py-1.5 rounded-[9px] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
+                          profileTab === 'saved'
+                            ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                            : 'text-[var(--kn-text-secondary)]'
+                        }`}
+                      >
+                        <AppIcon name="bookmark" className="w-3.5 h-3.5" />
+                        <span>保存済み</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="px-4 py-3 flex items-center justify-between">
+                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">投稿一覧</span>
+                    <span className="font-num text-[11.5px] font-semibold text-[var(--kn-text-secondary)]">
+                      {profileGridPosts.length}件
+                    </span>
+                  </div>
+                )}
+
+                {profileGridPosts.length === 0 ? (
+                  <div className="py-12 px-4 border-t border-[var(--kn-border-subtle)] flex flex-col items-center justify-center gap-2 text-center">
+                    <AppIcon name="camera" className="w-5 h-5 text-[var(--kn-text-muted)]" />
+                    <span className="text-[12px] text-[var(--kn-text-secondary)]">まだ投稿がありません</span>
+                  </div>
+                ) : (
+                  <div className="border-t border-[var(--kn-border-subtle)]">
+                    {profileGridPosts.map((gp, idx) => renderFeedTimelinePost(gp, idx))}
                   </div>
                 )}
               </div>
@@ -2412,68 +2976,39 @@ export function CampusInstagramFeed({
         </ModalPortal>
       )}
 
-      {/* KomaTomo Profile Avatar Lightbox */}
-      {profileTarget && (
-        <KomaAvatarLightbox
-          open={profileAvatarPreviewOpen}
-          name={profileTarget.name}
-          subtitle={`${profileTarget.faculty} ${profileTarget.year} · ${uni}`.trim()}
-          customPhotoUrl={profileTarget.avatarUrl}
-          doodleIdx={profileTarget.doodleIdx}
-          onClose={() => setProfileAvatarPreviewOpen(false)}
-        />
-      )}
-
-      {/* Grid Post Quick Viewer */}
-      {focusedGridPost && (
-        <ModalPortal>
-          <div
-            onClick={() => setFocusedGridPost(null)}
-            className="absolute inset-0 z-[55] bg-[#111111]/55 flex items-center justify-center p-4"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[380px] bg-[#FFFFFF] rounded-3xl overflow-hidden border border-[#E4E4E7] p-3.5 space-y-2.5"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#111111]">{focusedGridPost.authorName}の投稿</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const id = focusedGridPost.id;
-                      setFocusedGridPost(null);
-                      setProfileTarget(null);
-                      setCommentDraft('');
-                      setDetailPostId(id);
-                    }}
-                    className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold"
-                  >
-                    詳細を開く
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="閉じる"
-                    onClick={() => setFocusedGridPost(null)}
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#111111] flex items-center justify-center"
-                  >
-                    <AppIcon name="close" className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-              <KomaEditorialVisual
-                post={focusedGridPost}
-                slideIdx={slideIndices[focusedGridPost.id] ?? 0}
-                onChangeSlide={(next) => setSlideIndices((prev) => ({ ...prev, [focusedGridPost.id]: next }))}
-                onOpenFullscreen={(idx) => setFullscreenMedia({ post: focusedGridPost, index: idx })}
-                onDoubleTapSave={() => toggleBookmark(focusedGridPost.id)}
-              />
-              <p className="text-xs text-[#27272A] leading-relaxed">{focusedGridPost.caption}</p>
-              <div className="text-[11px] text-[#71717A]">{focusedGridPost.createdAt}</div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
+      {/* KomaTomo Profile Avatar & Gallery Swipe Lightbox */}
+      {resolvedProfileTarget && (() => {
+        const galleryPhotos = resolvedProfileTarget.photos ?? [];
+        const hasLeadingRepAvatar =
+          galleryPhotos.length > 0 && !galleryPhotos[0]?.customUrl && !resolvedProfileTarget.avatarUrl;
+        const visibleFaculty =
+          resolvedProfileTarget.showFaculty === false ? null : resolvedProfileTarget.faculty;
+        const visibleYear =
+          resolvedProfileTarget.showGrade === false ? null : resolvedProfileTarget.year;
+        const lightboxAge =
+          resolvedProfileTarget.age &&
+          resolvedProfileTarget.age !== '非公開' &&
+          resolvedProfileTarget.age !== '未設定'
+            ? resolvedProfileTarget.age
+            : null;
+        const subtitle = [[visibleFaculty, visibleYear].filter(Boolean).join(' '), uni, lightboxAge]
+          .filter(Boolean)
+          .join(' · ');
+        return (
+          <KomaAvatarLightbox
+            open={profileAvatarPreviewOpen}
+            name={resolvedProfileTarget.name}
+            subtitle={subtitle}
+            customPhotoUrl={resolvedProfileTarget.avatarUrl}
+            doodleIdx={resolvedProfileTarget.doodleIdx}
+            photos={galleryPhotos.length > 0 ? galleryPhotos : undefined}
+            leadingAvatar={hasLeadingRepAvatar}
+            photoIndex={profileAvatarPhotoIdx}
+            onChangePhotoIndex={setProfileAvatarPhotoIdx}
+            onClose={() => setProfileAvatarPreviewOpen(false)}
+          />
+        );
+      })()}
 
       {/* Instagram-Style Dedicated Post Detail View */}
       {detailPost && (
@@ -2515,11 +3050,29 @@ export function CampusInstagramFeed({
                   className="flex items-center gap-2.5 min-w-0 text-left smooth-tap"
                 >
                   <div className="p-[1.5px] rounded-full ring-[1.5px] ring-[#111111]/25 shrink-0">
-                    <UserAvatar
-                      doodleIdx={detailPost.authorDoodleIdx ?? 0}
-                      customPhotoUrl={detailPost.authorAvatarUrl ?? null}
-                      sizeClass="w-9 h-9"
-                    />
+                    {(() => {
+                      const isDetailMine = detailPost.authorId === userId;
+                      const matchedDetailProf = !isDetailMine
+                        ? komaProfiles.find(
+                            (kp) => kp.id === detailPost.authorId || kp.name.trim() === detailPost.authorName.trim()
+                          )
+                        : undefined;
+                      const detailDoodle = isDetailMine
+                        ? myDoodleIdx
+                        : (matchedDetailProf?.doodleIdx ?? detailPost.authorDoodleIdx ?? 0);
+                      const detailAvatar = isDetailMine
+                        ? myAvatarUrl
+                        : (matchedDetailProf?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
+                            detailPost.authorAvatarUrl ??
+                            null);
+                      return (
+                        <UserAvatar
+                          doodleIdx={detailDoodle}
+                          customPhotoUrl={detailAvatar}
+                          sizeClass="w-9 h-9"
+                        />
+                      );
+                    })()}
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-[#111111] truncate">{detailPost.authorName}</div>
@@ -2596,26 +3149,26 @@ export function CampusInstagramFeed({
                       setDetailPostId(null);
                       onOpenLinkedGroup?.(detailPost.linkedGroupId!);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-[18px] bg-[#FAF9F6] hover:bg-[#F4F4F5] ring-1 ring-black/[0.05] flex items-center justify-between gap-2.5 text-left transition smooth-tap"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5 text-left transition smooth-tap"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-8 h-8 rounded-[12px] bg-[#FFFFFF] shadow-xs flex items-center justify-center shrink-0 text-[#111111]">
+                      <span className="w-8 h-8 rounded-xl bg-[var(--kn-surface)] flex items-center justify-center shrink-0 text-[var(--kn-text-primary)]">
                         <AppIcon name="users" className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-[10.5px] font-semibold text-[#71717A] tracking-tight inline-flex items-center gap-1.5">
+                        <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)] tracking-tight inline-flex items-center gap-1.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
                           <span>関連グループチャット</span>
                         </div>
-                        <div className="text-[12.5px] font-bold text-[#111111] truncate">{detailPost.linkedGroupTitle}</div>
+                        <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">{detailPost.linkedGroupTitle}</div>
                       </div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                   </button>
                 )}
 
                 <div className="pt-1 flex items-center justify-between text-[11.5px] text-[#71717A] border-t border-black/[0.05]">
-                  <span>{detailPost.createdAt} · {detailPost.category}</span>
+                  <span>{formatNoticeRelativeDate(detailPost.createdAtIso || detailPost.createdAt, { now: feedNowMs })} · {detailPost.category}</span>
                   <span className="font-num font-semibold text-[#52525B]">コメント {detailPost.comments.length}件</span>
                 </div>
               </div>
@@ -2630,6 +3183,7 @@ export function CampusInstagramFeed({
                   myName={myName}
                   myDoodleIdx={myDoodleIdx}
                   myAvatarUrl={myAvatarUrl}
+                  nowMs={feedNowMs}
                   onReply={(commentId, parentId, authorName) =>
                     setReplyTargetComment({ postId: detailPost.id, commentId, parentId, authorName })
                   }
@@ -2637,17 +3191,17 @@ export function CampusInstagramFeed({
               </div>
             </div>
 
-            <div className="border-t border-black/[0.06] bg-[#FFFFFF] shrink-0">
+            <div className="border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0">
               {replyTargetComment?.postId === detailPost.id && (
-                <div className="px-4 py-1.5 bg-[#FAF9F6] flex items-center justify-between gap-2 text-[11px] text-[#52525B]">
+                <div className="px-4 py-1.5 bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)]">
                   <span className="truncate font-medium">
-                    ↪ <strong className="text-[#111111]">{replyTargetComment.authorName}</strong>さんへ返信中
+                    ↪ <strong className="text-[var(--kn-text-primary)]">{replyTargetComment.authorName}</strong>さんへ返信中
                   </span>
                   <button
                     type="button"
                     aria-label="返信をキャンセル"
                     onClick={() => setReplyTargetComment(null)}
-                    className="text-[#71717A] font-bold px-1.5 py-0.5"
+                    className="text-[var(--kn-text-secondary)] font-bold px-1.5 py-0.5"
                   >
                     ✕
                   </button>
@@ -2740,11 +3294,13 @@ export function CampusInstagramFeed({
                   <button
                     type="button"
                     aria-label="前の写真"
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       setFullscreenMedia({ ...fullscreenMedia, index: safeIdx - 1 });
                     }}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center"
                   >
                     <AppIcon name="chevronLeft" className="w-5 h-5" />
                   </button>
@@ -2753,11 +3309,13 @@ export function CampusInstagramFeed({
                   <button
                     type="button"
                     aria-label="次の写真"
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       setFullscreenMedia({ ...fullscreenMedia, index: safeIdx + 1 });
                     }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center"
                   >
                     <AppIcon name="chevronRight" className="w-5 h-5" />
                   </button>
@@ -2775,7 +3333,7 @@ export function CampusInstagramFeed({
                 )}
                 <div className="text-[11px] text-white/60">
                   {fullscreenMedia.post.spotLabel ? `${fullscreenMedia.post.spotLabel} · ` : ''}
-                  {fullscreenMedia.post.createdAt}
+                  {formatNoticeRelativeDate(fullscreenMedia.post.createdAtIso || fullscreenMedia.post.createdAt, { now: feedNowMs })}
                 </div>
               </div>
             </div>
@@ -2829,8 +3387,8 @@ export function CampusInstagramFeed({
 
               <div className="space-y-2.5 shrink-0">
                 <div className="flex items-center justify-between">
-                  <span className={`${iceSheet.isFullscreen ? 'text-[13px]' : 'text-[12px]'} font-bold text-[#111111]`}>目的タグを選択</span>
-                  <span className={`text-[11px] font-semibold ${icePurpose ? 'text-[#111111]' : 'text-[#A1A1AA]'}`}>
+                  <span className={`${iceSheet.isFullscreen ? 'text-[13px]' : 'text-[12px]'} font-bold text-[var(--kn-text-primary)]`}>目的タグを選択</span>
+                  <span className={`text-[11px] font-semibold ${icePurpose ? 'text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-muted)]'}`}>
                     {icePurpose || '1つ選択'}
                   </span>
                 </div>
@@ -2845,10 +3403,10 @@ export function CampusInstagramFeed({
                           setIceError(null);
                           setIcePurpose(tag);
                         }}
-                        className={`px-3 ${iceSheet.isFullscreen ? 'py-3 text-[13px]' : 'py-2.5 text-[12px]'} rounded-[15px] font-semibold inline-flex items-center justify-between gap-2 transition smooth-tap ${
+                        className={`px-3 ${iceSheet.isFullscreen ? 'py-3 text-[13px]' : 'py-2.5 text-[12px]'} rounded-2xl font-semibold inline-flex items-center justify-between gap-2 border transition smooth-tap ${
                           active
-                            ? 'bg-[#FFFFFF] text-[#111111] ring-[1.5px] ring-[#111111] shadow-[0_4px_14px_rgba(17,17,17,0.08)]'
-                            : 'bg-[#FAF9F6] text-[#52525B] hover:bg-[#F4F4F5]'
+                            ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] border-[var(--kn-brand)]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] border-transparent hover:bg-[var(--kn-surface-hover)]'
                         }`}
                       >
                         <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -2856,8 +3414,8 @@ export function CampusInstagramFeed({
                           <span className="truncate">{tag}</span>
                         </span>
                         <span
-                          className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0 ${
-                            active ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-black/[0.06] text-transparent'
+                          className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                            active ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-border-subtle)] text-transparent'
                           }`}
                         >
                           ✓
@@ -2869,7 +3427,7 @@ export function CampusInstagramFeed({
               </div>
 
               <div
-                className={`rounded-[20px] bg-[#FAF9F6] p-4 flex flex-col focus-within:ring-[1.5px] focus-within:ring-[#111111] transition ${
+                className={`rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] p-4 flex flex-col focus-within:bg-[var(--kn-surface)] focus-within:border-[var(--kn-border-focus)] transition ${
                   iceSheet.isFullscreen ? 'flex-1 min-h-[200px]' : ''
                 }`}
               >
@@ -2882,28 +3440,28 @@ export function CampusInstagramFeed({
                     setIceMessage(e.target.value);
                   }}
                   placeholder="例：投稿見ました！同じく憲法のレポート進めているので情報交換しませんか？"
-                  className={`w-full bg-transparent text-[#111111] placeholder:text-[#A1A1AA] leading-[1.7] outline-none resize-none ${
+                  className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.7] outline-none resize-none ${
                     iceSheet.isFullscreen ? 'flex-1 min-h-[160px] text-[15px]' : 'text-[13px]'
                   }`}
                 />
-                <div className="flex justify-end text-[10.5px] font-num font-medium text-[#A1A1AA] shrink-0 pt-1">
+                <div className="flex justify-end text-[11px] font-num font-medium text-[var(--kn-text-muted)] shrink-0 pt-1">
                   {iceMessage.length}/180
                 </div>
               </div>
 
               {iceError && (
-                <div className="px-3.5 py-2.5 rounded-[14px] bg-[#FEF2F2] text-[11.5px] font-semibold text-[#DC2626] shrink-0">
+                <p role="alert" className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] shrink-0">
                   {iceError}
-                </div>
+                </p>
               )}
 
               <button
                 type="button"
                 onClick={handleSendIcebreaker}
-                className={`mt-auto shrink-0 w-full h-[50px] rounded-[16px] text-[13.5px] font-bold transition smooth-tap ${
+                className={`mt-auto shrink-0 w-full h-[50px] rounded-2xl text-[13.5px] font-bold transition smooth-tap ${
                   icePurpose && iceMessage.trim().length >= 4
-                    ? 'bg-[#111111] text-[#FFFFFF] shadow-[0_6px_18px_rgba(17,17,17,0.12)]'
-                    : 'bg-[#F4F4F5] text-[#A1A1AA]'
+                    ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
                 }`}
               >
                 目的タグ付きで1通リクエストを送る
@@ -2923,22 +3481,22 @@ export function CampusInstagramFeed({
                 setReplyTargetComment(null);
                 setCommentSheetPostId(null);
               }}
-              className="absolute inset-0 bg-[#111111]/45 anim-fade"
+              className="absolute inset-0 bg-black/40 anim-fade"
             />
             <div
               ref={commentSheet.sheetRef}
               {...commentSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(commentSheet.isFullscreen, commentSheet.hasSheetInteracted, 'h-[74dvh] sm:h-[620px]')} shadow-2xl`}
+              className={`${getExpandableSheetFrameClass(commentSheet.isFullscreen, commentSheet.hasSheetInteracted, 'h-[74dvh] sm:h-[620px]')} shadow-[var(--kn-shadow-sheet)]`}
             >
               <div
                 ref={commentSheet.headerDragZoneRef}
                 {...commentSheet.headerHandlers}
-                className="px-4 pt-2.5 pb-3 border-b border-black/[0.06] shrink-0 cursor-grab active:cursor-grabbing select-none bg-[#FFFFFF]"
+                className="px-4 pt-2.5 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none bg-[var(--kn-surface)]"
               >
                 <SheetGrabberBar grabberProps={commentSheet.grabberProps} isFullscreen={commentSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
-                  <div className="w-7" />
-                  <h3 className="text-[14px] font-bold text-[#111111]">
+                  <div className="w-8" />
+                  <h3 className="text-[14.5px] font-bold text-[var(--kn-text-primary)]">
                     コメント {commentSheetPost.comments.length > 0 ? `(${commentSheetPost.comments.length})` : ''}
                   </h3>
                   <button
@@ -2948,39 +3506,42 @@ export function CampusInstagramFeed({
                       setReplyTargetComment(null);
                       setCommentSheetPostId(null);
                     }}
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center smooth-tap"
+                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
                   >
-                    <AppIcon name="close" className="w-3.5 h-3.5" />
+                    <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
               {/* Post Mini Context Header */}
-              <div className="px-4 py-2.5 bg-[#FAF9F6] border-b border-black/[0.05] flex items-center gap-2.5 shrink-0">
+              <div className="px-4 py-2.5 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] flex items-center gap-2.5 shrink-0">
                 <UserAvatar
                   doodleIdx={commentSheetPost.authorDoodleIdx}
                   customPhotoUrl={commentSheetPost.authorAvatarUrl}
                   sizeClass="w-8 h-8 shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-bold text-[#111111] truncate">
+                  <div className="text-[11.5px] font-bold text-[var(--kn-text-primary)] truncate">
                     {commentSheetPost.authorName}
-                    <span className="font-normal text-[#71717A] ml-1.5">{commentSheetPost.createdAt}</span>
+                    <span className="font-normal text-[var(--kn-text-secondary)] ml-1.5">
+                      {formatNoticeRelativeDate(commentSheetPost.createdAtIso || commentSheetPost.createdAt, { now: feedNowMs })}
+                    </span>
                   </div>
-                  <p className="text-[11px] text-[#52525B] truncate">{commentSheetPost.caption}</p>
+                  <p className="text-[11.5px] text-[var(--kn-text-secondary)] truncate">{commentSheetPost.caption}</p>
                 </div>
               </div>
 
               {/* Scrollable Comment Stream with Nested Replies */}
               <div
                 ref={commentSheet.scrollRef}
-                className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3.5 bg-[#FFFFFF]"
+                className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3.5 bg-[var(--kn-surface)]"
               >
                 <FeedCommentsThread
                   post={commentSheetPost}
                   myName={myName}
                   myDoodleIdx={myDoodleIdx}
                   myAvatarUrl={myAvatarUrl}
+                  nowMs={feedNowMs}
                   onReply={(commentId, parentId, authorName) =>
                     setReplyTargetComment({ postId: commentSheetPost.id, commentId, parentId, authorName })
                   }
@@ -2988,17 +3549,17 @@ export function CampusInstagramFeed({
               </div>
 
               {/* Instagram-style Bottom Comment Composer */}
-              <div className="border-t border-black/[0.06] bg-[#FFFFFF] shrink-0">
+              <div className="border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0">
                 {replyTargetComment?.postId === commentSheetPost.id && (
-                  <div className="px-4 py-1.5 bg-[#FAF9F6] flex items-center justify-between gap-2 text-[11px] text-[#52525B]">
+                  <div className="px-4 py-1.5 bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)]">
                     <span className="truncate font-medium">
-                      ↪ <strong className="text-[#111111]">{replyTargetComment.authorName}</strong>さんへ返信中
+                      ↪ <strong className="text-[var(--kn-text-primary)]">{replyTargetComment.authorName}</strong>さんへ返信中
                     </span>
                     <button
                       type="button"
                       aria-label="返信をキャンセル"
                       onClick={() => setReplyTargetComment(null)}
-                      className="text-[#71717A] font-bold px-1.5 py-0.5"
+                      className="text-[var(--kn-text-secondary)] font-bold px-1.5 py-0.5"
                     >
                       ✕
                     </button>
