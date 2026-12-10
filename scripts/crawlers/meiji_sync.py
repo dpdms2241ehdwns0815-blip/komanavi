@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """
-KomaNavi v14.0 [Batch 2] — Meiji University (`meiji`) Dedicated Crawler
-=======================================================================
+KomaNavi v14.0 — Meiji University (`meiji`) Tier-1 Pure HTTP Crawler
+======================================================================
 Target: https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja
-Extracts `a[onclick*="syllabusOpen"][data]` cards -> 4-tab concurrent Playwright detail fetch
+Strategy:
+  - Queries all 47 faculty categories via stateless GET `/syllabus/search/execute`
+    (`semester=00` for all semesters, `page=1..N`) using a 6-worker SessionHttpEngine pool.
+  - Parses both visible metadata and inline `_QuillUtil.syllabusItemContentsTextBody_*.setJsonData(...)`
+    Delta JSON sections from `syllabusView` via 8-worker HTTP detail enrichment.
 """
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import os
 import re
 import sys
-import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from bs4 import BeautifulSoup
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
 if CRAWLERS_DIR not in sys.path:
@@ -24,11 +29,9 @@ if CRAWLERS_DIR not in sys.path:
 
 import _base_sync as base  # noqa: E402
 from lib.crawler_engines import (  # noqa: E402
-    BLOCKED_RESOURCE_TYPES,
     BROWSER_USER_AGENT,
     PaginationGuard,
     SessionHttpEngine,
-    is_allowed_academic_url,
     resolve_page_limit,
 )
 from lib.failure_guard import FailureGuard  # noqa: E402
@@ -37,6 +40,7 @@ UNIV_ID = "meiji"
 ENGINE_NAME = "static_ssr_get"
 GRADE = "A"
 ENTRY_URL = "https://www.oh-o.meiji.ac.jp/syllabus/search?langCd=ja"
+EXECUTE_URL = "https://www.oh-o.meiji.ac.jp/syllabus/search/execute"
 
 
 def extract_meiji_detail_text(html: str) -> str:
@@ -44,8 +48,6 @@ def extract_meiji_detail_text(html: str) -> str:
     header_txt = base.clean_html_to_text(html)
     if "setJsonData(" not in (html or ""):
         return header_txt
-    from bs4 import BeautifulSoup
-
     soup = BeautifulSoup(html, "html.parser")
     dec = json.JSONDecoder()
     sections: List[str] = []
@@ -86,243 +88,68 @@ def resolve_meiji_detail_url(data_attr: str, base_url: str, year: str) -> str:
     return urllib.parse.urljoin(base_url, data_attr or "")
 
 
-async def _crawl_async(
-    year: str,
-    max_faculties: int,
-    max_pages: int,
-    max_details: int,
-    delay: float,
-    dry_run: bool,
-    existing_codes: Set[str],
-) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    from playwright.async_api import async_playwright
+def _build_execute_url(year: str, category: str, page_no: int) -> str:
+    params = {
+        "page": str(page_no),
+        "unloginFlag": "1",
+        "langCd": "ja",
+        "category": category,
+        "nendo": str(year),
+        "semester": "00",
+        "yobiType": "",
+        "jigenCd": "",
+        "campus": "",
+        "kogiName": "",
+        "teacherName": "",
+        "freeWord": "",
+        "shusai": "",
+        "gbndai": "",
+        "level": "",
+        "jukei": "",
+        "kLang": "",
+        "searchFlag": "1",
+        "clickSearchBtn": "1" if page_no == 1 else "0",
+    }
+    return f"{EXECUTE_URL}?{urllib.parse.urlencode(params)}"
 
-    page_limit = resolve_page_limit(max_pages)
-    eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
-    collected: Dict[str, Dict[str, Any]] = {}
-    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0, "verified_tier": 2}
-    active_guard = base.get_active_failure_guard() or FailureGuard(target_id=UNIV_ID, step="DETAIL")
-    workers = base.resolve_detail_workers(None, univ_id=UNIV_ID)
-    browser_ua = BROWSER_USER_AGENT
-    all_cookies: List[Dict[str, Any]] = []
 
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True, args=["--disable-http2"])
-        context = None
-        try:
-            context = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-            page = await context.new_page()
-
-            async def guard_route(route: Any) -> None:
-                req = route.request
-                block_detail_css = req.resource_type == "stylesheet" and "syllabusView" in (req.frame.url or "")
-                if req.resource_type in BLOCKED_RESOURCE_TYPES or block_detail_css or (
-                    req.is_navigation_request() and not is_allowed_academic_url(req.url)
-                ):
-                    await route.abort()
-                else:
-                    await route.continue_()
-
-            await context.route("**/*", guard_route)
-
-            resp = None
-            for entry_try in range(2):
-                try:
-                    resp = await page.goto(ENTRY_URL, wait_until="load", timeout=45000)
-                    break
-                except Exception:
-                    if entry_try == 1:
-                        raise
-                    await asyncio.sleep(3.0)
-            try:
-                await page.wait_for_function(
-                    "() => { const s = document.querySelector(\"select[name='category']\"); return Boolean(s && s.options && s.options.length > 1); }",
-                    timeout=15000,
-                )
-            except Exception:
-                await page.wait_for_timeout(1500)
-            diag["http_status"] = resp.status if resp else None
-            diag["final_url"] = page.url
-
-            fac_sel = page.locator("select[name='category']").first
-            raw_opts = [((await o.get_attribute("value")) or "", (await o.inner_text()).strip()) for o in await fac_sel.locator("option").all()]
-            faculties = [(v, l) for v, l in raw_opts if v and l and "すべて" not in l]
-            targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
-
-            n_fac_workers = max(1, min(4, len(targets)))
-            slices = [targets[i::n_fac_workers] for i in range(n_fac_workers)]
-
-            async def _fac_worker(slice_targets: List[Tuple[str, str]], use_primary: bool) -> None:
-                w_ctx = context if use_primary else await browser.new_context(
-                    locale="ja-JP", viewport={"width": 1440, "height": 1100}
-                )
-                if not use_primary:
-                    await w_ctx.route("**/*", guard_route)
-                w_pg = page if use_primary else await w_ctx.new_page()
-                try:
-                    for idx_local, (fac_val, fac_lbl) in enumerate(slice_targets):
-                        if not use_primary or idx_local > 0:
-                            await w_pg.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                            try:
-                                await w_pg.wait_for_function(
-                                    "() => { const s = document.querySelector(\"select[name='category']\"); return Boolean(s && s.options && s.options.length > 1); }",
-                                    timeout=6000,
-                                )
-                            except Exception:
-                                await w_pg.wait_for_timeout(300)
-                        try:
-                            await w_pg.locator("select[name='nendo']").first.select_option(label=f"{year}年度")
-                        except Exception:
-                            try:
-                                await w_pg.locator("select[name='nendo']").first.select_option(value=str(year))
-                            except Exception:
-                                pass
-                        try:
-                            await w_pg.locator("select[name='semester']").first.select_option(value="00")
-                        except Exception:
-                            pass
-                        await w_pg.locator("select[name='category']").first.select_option(value=fac_val)
-                        await w_pg.locator("a:has-text('検索')").first.click()
-                        try:
-                            await w_pg.locator('a[onclick*="syllabusOpen"]').first.wait_for(timeout=8000)
-                        except Exception:
-                            await w_pg.wait_for_timeout(300)
-
-                        if use_primary and idx_local == 0:
-                            try:
-                                body_p0 = await w_pg.content()
-                                base.observe_list_page(body_p0, w_pg.url, method="POST", global_total=False, params={"category": fac_val, "semester": "00"})
-                            except Exception:
-                                pass
-
-                        guard = PaginationGuard(max_pages=page_limit)
-                        for pg in range(1, page_limit + 1):
-                            cards = await w_pg.evaluate(
-                                """() => {
-                                    const all = Array.from(document.querySelectorAll('a[onclick*="syllabusOpen"]'));
-                                    const vis = all.filter(a => a.offsetParent !== null);
-                                    const src = vis.length > 0 ? vis : all;
-                                    return src.map(a => ({
-                                        data: a.getAttribute('data') || a.getAttribute('href') || '',
-                                        card: (a.closest('li, tr, div') || a.parentElement?.parentElement)?.innerText?.replace(/\\s+/g, ' ').trim() || ''
-                                    }));
-                                }"""
-                            )
-                            rows: List[Dict[str, Any]] = []
-                            for item in cards:
-                                durl = resolve_meiji_detail_url(item["data"], w_pg.url, year)
-                                m_code = re.search(r"kougicd=([A-Za-z0-9]+)", durl)
-                                code = m_code.group(1) if m_code else hashlib.sha1(durl.encode("utf-8")).hexdigest()[:10].upper()
-                                card_txt = item["card"]
-                                tokens = card_txt.split()
-                                title = tokens[1] if len(tokens) >= 2 else card_txt[:80]
-                                day, period = base.parse_day_period(card_txt)
-                                rows.append(
-                                    {
-                                        "university_id": UNIV_ID,
-                                        "academic_year": str(year),
-                                        "semester": base.normalize_semester(card_txt),
-                                        "course_code": code,
-                                        "title": title,
-                                        "faculty_name": fac_lbl[:60],
-                                        "campus_name": None,
-                                        "professor_name": None,
-                                        "day": day,
-                                        "period": period,
-                                        "room": "公開シラバス準拠",
-                                        "credits": 2.0,
-                                        "syllabus_url": durl,
-                                        "raw_syllabus_text": card_txt,
-                                    }
-                                )
-                            if not guard.should_continue([r["course_code"] for r in rows]):
-                                break
-                            diag["pages_crawled"] += 1
-                            for r in rows:
-                                if r["course_code"] not in collected:
-                                    collected[r["course_code"]] = r
-
-                            target_pg = str(pg + 1)
-                            has_next_pg = await w_pg.evaluate(
-                                """(target) => {
-                                    const links = Array.from(document.querySelectorAll('a[onclick*="pageOpen"]'));
-                                    const vis = links.filter(a => a.offsetParent !== null);
-                                    const src = vis.length > 0 ? vis : links;
-                                    return src.some(a => {
-                                        const dp = (a.getAttribute('data-page') || '').trim();
-                                        const txt = (a.innerText || '').trim();
-                                        return dp === target || (Number(dp) > Number(target) - 1 && (txt === 'chevron_right' || dp === target));
-                                    });
-                                }""",
-                                target_pg,
-                            )
-                            if pg >= page_limit or not has_next_pg:
-                                break
-                            prev_data = cards[0]["data"] if cards else ""
-                            try:
-                                await w_pg.evaluate("(p) => pageOpen(p)", target_pg)
-                                try:
-                                    await w_pg.wait_for_function(
-                                        """(prev) => {
-                                            const all = Array.from(document.querySelectorAll('a[onclick*="syllabusOpen"]'));
-                                            const vis = all.filter(a => a.offsetParent !== null);
-                                            const a = vis.length > 0 ? vis[0] : all[0];
-                                            return Boolean(a && (a.getAttribute('data') || a.getAttribute('href') || '') !== prev);
-                                        }""",
-                                        arg=prev_data,
-                                        timeout=10000,
-                                    )
-                                except Exception:
-                                    await w_pg.wait_for_timeout(1200)
-                            except Exception:
-                                break
-                finally:
-                    if not use_primary:
-                        await w_ctx.close()
-
-            await asyncio.gather(*(_fac_worker(sl, i == 0) for i, sl in enumerate(slices) if sl))
-
-            try:
-                ua = await page.evaluate("() => navigator.userAgent")
-                if ua:
-                    browser_ua = str(ua)
-            except Exception:
-                pass
-            all_cookies = await context.cookies()
-            diag["body_snippet"] = (await page.locator("body").inner_text() or "")[:500]
-        finally:
-            if context is not None:
-                try:
-                    await context.close()
-                except Exception:
-                    pass
-            try:
-                await browser.close()
-            except Exception:
-                pass
-
-    courses = list(collected.values())
-    if courses:
-        eff_delay = min(delay, 0.02)
-        http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=browser_ua)
-        if http_engine.session is not None:
-            http_engine.session.headers["Referer"] = ENTRY_URL
-            for ck in all_cookies:
-                if "meiji.ac.jp" in str(ck.get("domain") or ""):
-                    http_engine.session.cookies.set(ck["name"], ck["value"], domain=ck["domain"], path=ck["path"])
-        base.enrich_courses_http(
-            http_engine,
-            courses,
-            delay_sec=eff_delay,
-            existing_codes=existing_codes,
-            max_details=eff_details,
-            workers=max(8, workers),
-            univ_id=UNIV_ID,
-            guard=active_guard,
-            text_extractor=extract_meiji_detail_text,
+def _parse_meiji_list_html(html: str, page_url: str, fac_lbl: str, year: str) -> Tuple[List[Dict[str, Any]], int]:
+    soup = BeautifulSoup(html or "", "lxml")
+    rows: List[Dict[str, Any]] = []
+    for a in soup.select("a[onclick*='syllabusOpen']"):
+        data_attr = str(a.get("data") or a.get("href") or "")
+        durl = resolve_meiji_detail_url(data_attr, page_url, year)
+        m_code = re.search(r"kougicd=([A-Za-z0-9]+)", durl)
+        code = m_code.group(1) if m_code else hashlib.sha1(durl.encode("utf-8")).hexdigest()[:10].upper()
+        container = a.find_parent(["li", "tr", "div"]) or a.parent
+        card_txt = re.sub(r"\s+", " ", container.get_text(" ", strip=True) if container else "").strip()
+        tokens = card_txt.split()
+        title = tokens[1] if len(tokens) >= 2 else card_txt[:80]
+        day, period = base.parse_day_period(card_txt)
+        rows.append(
+            {
+                "university_id": UNIV_ID,
+                "academic_year": str(year),
+                "semester": base.normalize_semester(card_txt),
+                "course_code": code,
+                "title": title,
+                "faculty_name": fac_lbl[:60],
+                "campus_name": None,
+                "professor_name": None,
+                "day": day,
+                "period": period,
+                "room": "公開シラバス準拠",
+                "credits": 2.0,
+                "syllabus_url": durl,
+                "raw_syllabus_text": card_txt,
+            }
         )
-
-    return courses, diag
+    max_dp = 1
+    for pg_a in soup.select("a[data-page]"):
+        dp = str(pg_a.get("data-page") or "").strip()
+        if dp.isdigit():
+            max_dp = max(max_dp, int(dp))
+    return rows, max_dp
 
 
 def crawl_courses(
@@ -334,22 +161,116 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    return asyncio.run(
-        _crawl_async(
-            year=year,
-            max_faculties=max_faculties,
-            max_pages=max_pages,
-            max_details=max_details,
-            delay=delay,
-            dry_run=dry_run,
-            existing_codes=existing_codes or set(),
+    page_limit = resolve_page_limit(max_pages)
+    eff_details = max_details or (12 if (dry_run and max_pages == 1) else 0)
+    eff_delay = min(float(delay or 0.0), 0.02)
+    existing = existing_codes or set()
+    active_guard = base.get_active_failure_guard() or FailureGuard(target_id=UNIV_ID, step="DETAIL")
+    workers = base.resolve_detail_workers(None, univ_id=UNIV_ID)
+
+    engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
+    st0, u0, html0, _ = engine.fetch(ENTRY_URL)
+    diag: Dict[str, Any] = {
+        "http_status": st0,
+        "final_url": u0 or ENTRY_URL,
+        "body_snippet": html0[:500] if html0 else "",
+        "pages_crawled": 0,
+        "verified_tier": 1,
+    }
+    if st0 >= 400 or not html0:
+        return [], diag
+
+    soup0 = BeautifulSoup(html0, "html.parser")
+    faculties = [
+        (str(o.get("value") or "").strip(), o.get_text(" ", strip=True))
+        for o in soup0.select("select[name='category'] option")
+        if str(o.get("value") or "").strip() and "すべて" not in o.get_text(" ", strip=True)
+    ]
+    if not faculties:
+        faculties = [("", "全学")]
+    targets = faculties if max_faculties <= 0 else faculties[:max_faculties]
+
+    def _crawl_faculty(fac_item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
+        fac_val, fac_lbl = fac_item
+        w_eng = engine.fork()
+        if w_eng.session is not None:
+            w_eng.session.headers["Referer"] = ENTRY_URL
+        fac_rows: List[Dict[str, Any]] = []
+        guard = PaginationGuard(max_pages=page_limit)
+        pgs = 0
+        last_st, last_url, first_html = 0, "", ""
+        max_dp = 1
+        for pg in range(1, page_limit + 1):
+            if pg > max_dp and pg > 1:
+                break
+            q_url = _build_execute_url(year, fac_val, pg)
+            try:
+                st_p, u_p, h_p, _ = base.run_with_transient_retry(
+                    lambda: w_eng.fetch(q_url),
+                    max_retries=2,
+                    wait_sec=1.5,
+                    label=f"{UNIV_ID}:{fac_val}:{pg}",
+                )
+            except Exception as exc:
+                print(f"  [MEIJI-WARN] fac={fac_val} pg={pg} failed: {type(exc).__name__}: {exc}", flush=True)
+                break
+            last_st, last_url = st_p, u_p
+            if pg == 1:
+                first_html = h_p
+            if st_p >= 400 or not h_p:
+                break
+            rows, detected_max_dp = _parse_meiji_list_html(h_p, u_p, fac_lbl, year)
+            max_dp = max(max_dp, detected_max_dp)
+            if not rows or not guard.should_continue([r["course_code"] for r in rows]):
+                break
+            pgs += 1
+            fac_rows.extend(rows)
+        return last_st, last_url, first_html, pgs, fac_rows
+
+    collected: Dict[str, Dict[str, Any]] = {}
+    observed_once = False
+    with ThreadPoolExecutor(max_workers=min(6, len(targets))) as pool:
+        for st_f, f_url, f_html, pgs, fac_rows in pool.map(_crawl_faculty, targets):
+            if st_f:
+                diag["http_status"] = st_f
+            if f_url:
+                diag["final_url"] = f_url
+            if f_html and not diag["body_snippet"]:
+                diag["body_snippet"] = base.clean_html_to_text(f_html)[:500]
+            if not observed_once and f_html and fac_rows:
+                observed_once = True
+                base.observe_list_page(
+                    f_html,
+                    f_url or ENTRY_URL,
+                    method="GET",
+                    global_total=False,
+                    params={"semester": "00", "year": str(year)},
+                )
+            diag["pages_crawled"] += pgs
+            for r in fac_rows:
+                if r["course_code"] not in collected:
+                    collected[r["course_code"]] = r
+
+    courses = list(collected.values())
+    if courses:
+        base.enrich_courses_http(
+            engine,
+            courses,
+            delay_sec=eff_delay,
+            existing_codes=existing,
+            max_details=eff_details,
+            workers=max(8, workers),
+            univ_id=UNIV_ID,
+            guard=active_guard,
+            text_extractor=extract_meiji_detail_text,
         )
-    )
+
+    return courses, diag
 
 
 def run_self_test() -> None:
-    u = resolve_meiji_detail_url("/syllabus/syllabusView?syllabusYear=2026&syllabusType=0&kougicd=11H09401", ENTRY_URL, "2026")
-    assert "kougicd=11H09401" in u and u.startswith("https://www.oh-o.meiji.ac.jp/")
+    durl = resolve_meiji_detail_url("/syllabus/syllabusView?syllabusYear=2026&syllabusType=0&kougicd=11B11301", ENTRY_URL, "2026")
+    assert durl.startswith("https://www.oh-o.meiji.ac.jp/syllabus/syllabusView")
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 

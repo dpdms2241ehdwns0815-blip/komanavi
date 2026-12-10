@@ -359,15 +359,34 @@ def _meijo_http(school, *, year, max_pages, max_details, delay, dry_run, existin
         "value(nendo)": str(year),
         "value(methodname)": "sylkougi_search",
         "buttonName": "searchKougi",
-        "value(maxCount)": "100",
     })
+    status, url, html, _ = http.fetch(urljoin(url, action), method="POST", data=data)
+    diag.update(http_status=status, final_url=url, raw_html=html)
+    if status < 400 and html:
+        base.observe_list_page(html, url, method="POST", params={"value(nendo)": year})
+    else:
+        return [], diag
+
     collected = {}
     pagination = PaginationGuard(max_pages=page_limit, duplicate_limit=1)
     for number in range(1, page_limit + 1):
+        res_form = BeautifulSoup(html, "html.parser").find("form")
+        action = res_form.get("action") or url if res_form is not None else url
+        data = {
+            inp.get("name"): inp.get("value", "")
+            for inp in (res_form.select("input[name]") if res_form is not None else [])
+            if inp.get("type") not in ("submit", "button", "reset")
+        }
+        data.pop("dummy", None)
+        data.pop("value(methodname)", None)
+        data.update({
+            "value(pageCount)": "" if number == 1 else str(number),
+            "value(maxCount)": "200",
+            "navigateKougiList": "dummy",
+            "maxDispListCount": "200",
+        })
         status, url, html, _ = http.fetch(urljoin(url, action), method="POST", data=data)
         diag.update(http_status=status, final_url=url, raw_html=html)
-        if number == 1:
-            base.observe_list_page(html, url, method="POST", params={"value(nendo)": year})
         if status >= 400:
             break
         rows = _campusmate_rows(school, year, html, url)
@@ -380,11 +399,6 @@ def _meijo_http(school, *, year, max_pages, max_details, delay, dry_run, existin
             break
         if number >= page_limit:
             break
-        action, data = http.extract_form_payload(html, str(year))
-        data.update({
-            "value(pageCount)": str(number + 1), "value(maxCount)": data.get("value(maxCount)") or "100",
-            "navigateKougiList": "navigateKougiList", "dummy": "dummy",
-        })
     base.enrich_courses_http(
         http,
         list(collected.values()),
@@ -546,9 +560,15 @@ def _sit_courses(school, document, result_url, year, faculty):
         if matrix and matrix[-1].isalpha():
             query["c"] = matrix[-1]
         target = urljoin(result_url, f"../{edition}/{folder}/{detail}{suffix}.html.en?{urlencode(query)}")
-        title = cells[3].get_text(" ", strip=True)
+        cell_texts = [td.get_text(" ", strip=True) for td in cells]
+        if cell_texts and cell_texts[0] == code:
+            # Compact graduate matrices (e.g. Matrix9005) place code at col 0, title at col 1, credits at col 2.
+            title = cell_texts[1] if len(cell_texts) > 1 and cell_texts[1] else (cell_texts[3] if len(cell_texts) > 3 else "")
+            credit = cell_texts[2] if len(cell_texts) > 2 else ""
+        else:
+            title = (cell_texts[3] if len(cell_texts) > 3 and cell_texts[3] else (cell_texts[1] if len(cell_texts) > 1 else ""))
+            credit = cell_texts[4] if len(cell_texts) > 4 else ""
         course = _course(school, year, code, title, target, faculty=faculty)
-        credit = cells[4].get_text(" ", strip=True)
         if re.fullmatch(r"\d+(?:\.\d+)?", credit):
             course["credits"] = float(credit)
         yield course

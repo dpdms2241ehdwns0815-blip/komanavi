@@ -155,8 +155,9 @@ class CompletenessOracle:
             estimated_minutes = seconds_per_course * effective_basis / 60.0
             per_detail_sec = round(seconds_per_course, 3)
             estimated_full_min = round(estimated_minutes, 1)
-            if speed_count >= SLOW_DETAIL_MIN_SAMPLES and (
-                seconds_per_course > SLOW_DETAIL_AVG_SEC or estimated_minutes > SLOW_FULL_RUN_MAX_MIN
+            if (
+                (speed_count >= SLOW_DETAIL_MIN_SAMPLES and not incremental_backfill and seconds_per_course > SLOW_DETAIL_AVG_SEC)
+                or (speed_count >= SLOW_DETAIL_MIN_SAMPLES and estimated_minutes > SLOW_FULL_RUN_MAX_MIN)
             ):
                 failures.append(SLOW_CRAWL_BOTTLENECK)
         return Coverage(

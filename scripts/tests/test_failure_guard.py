@@ -1069,6 +1069,85 @@ class TestFailureGuard(unittest.TestCase):
         extracted = meiji_sync.extract_meiji_detail_text(html)
         self.assertIn("アメリカ法の基本構造と判例法理", extracted)
 
+        # 5) Shibaura Matrix9005 compact layout parses title & credits instead of emitting empty title
+        from bs4 import BeautifulSoup
+        from lib.public_catalogs import _sit_courses
+
+        sit_html = """<table><tr class="subject" id="s165326-0M100300">
+        <td><a href="#">0M100300</a></td><td>Global Engineering Management</td><td>2</td><td><br/></td><td>・</td>
+        </tr><script>$('tr#s165326-0M100300').on('click',function(){move('Matrix9005','din','900','false','2026','','0M100300','156892','','','','','','','');});</script></table>"""
+        sit_rows = list(_sit_courses(
+            {"id": "shibaura"}, BeautifulSoup(sit_html, "html.parser"),
+            "https://syllabus.sic.shibaura-it.ac.jp/syllabus/2026/Matrix9005.html.en", "2026", "大学院",
+        ))
+        self.assertEqual(len(sit_rows), 1)
+        self.assertEqual(sit_rows[0]["title"], "Global Engineering Management")
+        self.assertEqual(sit_rows[0]["credits"], 2.0)
+
+        # 6) Cancelled courses excluded from discovered_codes denominator & max_pages bounded sampling
+        def cancelled_crawl(**_):
+            rows = []
+            for i in range(1440):
+                c = {"course_code": f"OK{i:04d}", "title": f"通常講義 {i}"}
+                base.enrich_course_with_detail_text(c, "シラバス概要：レポート評価100%。" * 20)
+                rows.append(c)
+            for i in range(122):
+                rows.append({"course_code": f"CX{i:04d}", "title": f"集中講義 {i} (休講)"})
+            return rows, {"http_status": 200, "final_url": "https://example.ac.jp"}
+
+        class _DummyFlusher:
+            def __init__(self, univ_id: str = "", *_, **__):
+                self.univ_id = univ_id
+                self.dry_run = False
+                self.flushed_codes: set[str] = set()
+                self.total_synced = 0
+                self.total_skipped_unchanged = 0
+
+            def add(self, *_):
+                pass
+
+            def flush(self, *_):
+                return {}
+
+        with (
+            tempfile.TemporaryDirectory() as td,
+            patch.object(base, "load_env"),
+            patch.object(base, "normalize_and_tag_courses", side_effect=lambda _, __, rows: [r for r in rows if "休講" not in r["title"]]),
+            patch.object(base, "finalize_crawl_result", side_effect=lambda res, **_: res),
+            patch.object(base, "IncrementalChunkFlusher", _DummyFlusher),
+            patch("lib.failure_guard.DEFAULT_FAILED_DOM_DIR", td),
+            patch("lib.crawler_engines.register_retry_queue"),
+            patch.object(base, "clear_retry_queue_entry"),
+            patch.object(base, "log_crawl_health"),
+            redirect_stdout(io.StringIO()),
+        ):
+            konan_sum = base.run_crawler_pipeline(
+                univ_id="konan", engine_name="unipa_guest", grade="B", year="2026", mode="full",
+                skip_existing=False, max_faculties=0, max_pages=0, max_details=0,
+                delay=0, dry_run=False, crawl_fn=cancelled_crawl,
+            )
+            smoke_sum = base.run_crawler_pipeline(
+                univ_id="shibaura", engine_name="sit_static_public", grade="A", year="2026", mode="full",
+                skip_existing=False, max_faculties=0, max_pages=1, max_details=0,
+                delay=0, dry_run=False, crawl_fn=lambda **_: ([{
+                    "course_code": "S001", "title": "講義",
+                    "raw_syllabus_text": "シラバス詳細内容。レポートと試験により総合的に成績評価を行う。" * 15,
+                }], {"http_status": 200, "final_url": "https://example.ac.jp"}),
+            )
+        self.assertEqual(konan_sum["status"], "ok")
+        self.assertEqual(konan_sum["discovered"], 1440)
+        self.assertEqual(tuple(konan_sum["failure_categories"]), ())
+        self.assertEqual(smoke_sum["status"], "ok")
+        self.assertEqual(tuple(smoke_sum["failure_categories"]), ())
+
+        # 7) Incremental rate-limited backfill (<=60m) must not falsely block catalog publish with SLOW_CRAWL_BOTTLENECK
+        meijo_inc = CompletenessOracle({}).evaluate(
+            "meijo", "2026", "B", discovered=8169, crawled=8169, detail_completed=8169,
+            site_reported_total=8169, fetched_details=49, detail_elapsed_sec=134.43, incremental_backfill=True,
+        )
+        self.assertEqual(meijo_inc.estimated_full_min, 2.2)
+        self.assertEqual(meijo_inc.failure_categories, ())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

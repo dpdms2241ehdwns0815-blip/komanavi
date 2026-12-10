@@ -760,8 +760,13 @@ def run_crawler_pipeline(
             signal.signal(signal.SIGTERM, prev_sigterm)
 
     cleaned_courses = normalize_and_tag_courses(univ_id, year, raw_courses)
-    discovered_codes = {str(c.get("course_code")) for c in raw_courses if c.get("course_code")}
     crawled_codes = {str(c["course_code"]) for c in cleaned_courses}
+    cancelled_codes = {
+        str(c.get("course_code"))
+        for c in raw_courses
+        if c.get("course_code") and v8.is_cancelled_course(str(c.get("title") or ""))
+    } - crawled_codes
+    discovered_codes = {str(c.get("course_code")) for c in raw_courses if c.get("course_code")} - cancelled_codes
     completed_codes = pipeline_guard.detail_codes | (crawled_codes & existing_codes)
     if not pipeline_guard.detail_codes:
         completed_codes |= {str(c["course_code"]) for c in cleaned_courses
@@ -786,7 +791,7 @@ def run_crawler_pipeline(
         discovered=len(discovered_codes), crawled=len(crawled_codes),
         detail_completed=len(completed_codes & crawled_codes),
         site_reported_total=site_total, existing_r2_count=existing_r2_count, timed_out=timed_out,
-        bounded_sample=dry_run,
+        bounded_sample=bool(dry_run or max_pages > 0 or max_details > 0),
         fetched_details=len(pipeline_guard.detail_codes),
         detail_elapsed_sec=pipeline_guard.detail_elapsed_sec,
         incremental_backfill=incremental_backfill,
