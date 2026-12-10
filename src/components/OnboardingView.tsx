@@ -673,7 +673,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 unoptimized
                 className="w-8 h-8 rounded-[10px] object-cover shadow-[var(--kn-shadow-xs)] shrink-0"
               />
-              <span className="font-brand-serif text-[19px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] truncate">
+              <span className="kn-logo-title text-[19px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] truncate">
                 コマナビ
               </span>
             </div>
@@ -827,7 +827,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             <button
               type="submit"
               disabled={loginLoading}
-              className="w-full py-3.5 rounded-[16px] bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[15px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.2)] disabled:opacity-50 kn-press"
+              className="w-full py-3.5 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-50 kn-press"
             >
               {loginLoading ? 'ログイン中...' : 'ログイン'}
             </button>
@@ -1100,7 +1100,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                       onClick={() => setProfileImageMode('photo')}
                       className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors smooth-tap ${
                         profileImageMode === 'photo'
-                          ? 'bg-[#059669] text-[#FFFFFF]'
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                       }`}
                     >
@@ -1114,7 +1114,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                       }}
                       className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors smooth-tap ${
                         profileImageMode === 'doodle'
-                          ? 'bg-[#059669] text-[#FFFFFF]'
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                       }`}
                     >
@@ -1358,7 +1358,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                         otpVerified
                           ? 'bg-[#ECFDF5] text-[#047857]'
                           : otp.length === OTP_LENGTH
-                            ? 'bg-[#059669] hover:bg-[#047857] text-[#FFFFFF]'
+                            ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                       }`}
                     >
@@ -1494,7 +1494,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 type="button"
                 disabled={!admissionYear || !uniSelected}
                 onClick={handleProceedToStep2}
-                className="w-full py-3.5 rounded-[16px] bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[15px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.2)] disabled:opacity-40 disabled:cursor-not-allowed kn-press"
+                className="w-full py-3.5 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
                 次へ
               </button>
@@ -1509,7 +1509,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   setProfileStepError(null);
                   setSignupStep(3);
                 }}
-                className="w-full py-3.5 rounded-[16px] bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[15px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.2)] kn-press"
+                className="w-full py-3.5 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
               >
                 次へ（大学メール認証）
               </button>
@@ -1518,7 +1518,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 type="button"
                 disabled={!canCompleteSignup}
                 onClick={() => void handleCompleteSignup()}
-                className="w-full py-3.5 rounded-[16px] bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[15px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.2)] disabled:opacity-40 disabled:cursor-not-allowed kn-press"
+                className="w-full py-3.5 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
                 {completingSignup ? '登録中...' : '登録を完了する'}
               </button>
@@ -1727,7 +1727,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <button
                   type="submit"
                   disabled={forgotPwSent ? forgotPwConfirming : forgotPwSending}
-                  className="w-full py-3 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] disabled:opacity-50 smooth-tap"
+                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-50 smooth-tap"
                 >
                   {forgotPwSent
                     ? forgotPwConfirming
@@ -1774,7 +1774,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   type="button"
                   disabled={Boolean(requestingPerm)}
                   onClick={() => void runBatchPermissionRequest()}
-                  className="px-3 py-1.5 rounded-full bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+                  className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
                 >
                   {requestingPerm === 'all' ? '確認中...' : 'まとめて許可'}
                 </button>

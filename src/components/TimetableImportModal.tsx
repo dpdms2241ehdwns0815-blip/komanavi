@@ -1096,7 +1096,7 @@ export function TimetableImportModal({
           onMouseMove={handleBodyMouseMove}
           onMouseUp={finishBodyDrag}
           onMouseLeave={finishBodyDrag}
-          className={`relative w-full bg-[#FFFFFF] border-[#E4E4E7] flex flex-col ${
+          className={`relative w-full bg-[#FFFFFF] border-[var(--kn-border-subtle)] flex flex-col ${
             sheetState === 'fullscreen'
               ? 'max-w-full h-full max-h-full rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
               : 'max-w-full h-[84dvh] max-h-[85%] rounded-t-2xl border border-b-0'
@@ -1130,10 +1130,10 @@ export function TimetableImportModal({
               </div>
               <div className="flex items-start justify-between gap-2 pb-3 border-b border-black/[0.06]">
                 <div>
-                  <h3 className="text-[16.5px] font-bold tracking-tight text-[#111111]">
+                  <h3 className="text-[16.5px] font-bold tracking-tight text-[var(--kn-text-primary)]">
                     時間割 自動取り込み（Plan {activePlan}）
                   </h3>
-                  <p className="text-[11.5px] text-[#71717A] mt-0.5">
+                  <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5">
                     {uni} · スクショ・PDFを一括解析しシラバス連携
                   </p>
                   {resolvedCampus && (
@@ -1151,7 +1151,7 @@ export function TimetableImportModal({
                         <button
                           type="button"
                           onClick={handleToggleCampusFilter}
-                          className="text-[10.5px] font-semibold text-[#52525B] underline hover:text-[#111111]"
+                          className="text-[10.5px] font-semibold text-[#52525B] underline hover:text-[var(--kn-text-primary)]"
                         >
                           {campusFilterOnly ? '他キャンパスも含める' : `${resolvedCampus}のみに戻す`}
                         </button>
@@ -1162,7 +1162,7 @@ export function TimetableImportModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center shrink-0 smooth-tap"
+                  className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[#52525B] flex items-center justify-center shrink-0 smooth-tap"
                   aria-label="閉じる"
                 >
                   <AppIcon name="close" className="w-3.5 h-3.5" />
@@ -1170,14 +1170,14 @@ export function TimetableImportModal({
               </div>
             </div>
 
-            <div className={tutorialActive ? "hidden" : "grid grid-cols-3 gap-1 p-1 rounded-[15px] bg-[#F4F4F5] mt-3 shrink-0"}>
+            <div className={tutorialActive ? "hidden" : "grid grid-cols-3 gap-1 p-1 rounded-[15px] bg-[var(--kn-surface-subtle)] mt-3 shrink-0"}>
               <button
                 type="button"
                 onClick={() => setTab('file')}
                 className={`py-2 px-1.5 rounded-[11px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
                   tab === 'file'
-                    ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                    : 'text-[#71717A] hover:text-[#111111]'
+                    ? 'bg-[#FFFFFF] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 <AppIcon name="camera" className="w-3.5 h-3.5 shrink-0" />
@@ -1188,8 +1188,8 @@ export function TimetableImportModal({
                 onClick={() => setTab('text')}
                 className={`py-2 px-1.5 rounded-[11px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
                   tab === 'text'
-                    ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                    : 'text-[#71717A] hover:text-[#111111]'
+                    ? 'bg-[#FFFFFF] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 <AppIcon name="note" className="w-3.5 h-3.5 shrink-0" />
@@ -1200,8 +1200,8 @@ export function TimetableImportModal({
                 onClick={() => setTab('manual')}
                 className={`py-2 px-1.5 rounded-[11px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
                   tab === 'manual'
-                    ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                    : 'text-[#71717A] hover:text-[#111111]'
+                    ? 'bg-[#FFFFFF] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 <AppIcon name="edit" className="w-3.5 h-3.5 shrink-0" />
@@ -1215,11 +1215,11 @@ export function TimetableImportModal({
             >
               {tab === 'file' ? (
                 <div className="space-y-2.5">
-                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "flex flex-col items-center"} p-5 rounded-[22px] bg-[#FAF9F6] ring-1 ring-black/[0.06] hover:bg-[#F4F4F5] cursor-pointer text-center gap-2 transition ${busy ? 'pointer-events-none opacity-85' : ''}`}>
-                    <div className="w-9 h-9 rounded-full bg-[#FFFFFF] shadow-xs flex items-center justify-center text-[#111111]">
+                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "flex flex-col items-center"} p-5 rounded-[22px] bg-[var(--kn-bg)] ring-1 ring-black/[0.06] hover:bg-[var(--kn-surface-subtle)] cursor-pointer text-center gap-2 transition ${busy ? 'pointer-events-none opacity-85' : ''}`}>
+                    <div className="w-9 h-9 rounded-full bg-[#FFFFFF] shadow-xs flex items-center justify-center text-[var(--kn-text-primary)]">
                       <AppIcon name="camera" className="w-4 h-4" />
                     </div>
-                    <div className="text-[13px] font-bold text-[#111111]">
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                       {busy ? (
                         <span className="inline-flex items-center justify-center whitespace-nowrap max-w-full">
                           <span className="whitespace-nowrap">AI解析・シラバス照合中</span>
@@ -1234,7 +1234,7 @@ export function TimetableImportModal({
                         '時間割スクショ・登録画面PDFを選択'
                       )}
                     </div>
-                    <div className="text-[11px] text-[#71717A]">
+                    <div className="text-[11px] text-[var(--kn-text-secondary)]">
                       JPG / PNG / PDF対応 · 画像は外部に公開されません
                     </div>
                     <input
@@ -1256,7 +1256,7 @@ export function TimetableImportModal({
                         setSamplePreviewUrl(buildSampleTimetableImageDataUrl(uni || '大学ポータル'));
                         setSamplePreviewOpen(true);
                       }}
-                      className="w-full py-2.5 px-3.5 rounded-2xl bg-[#FAFAFA] border border-[#111111]/25 hover:border-[#111111] text-[11.5px] font-bold text-[#111111] flex items-center justify-between gap-2 transition-colors smooth-tap"
+                      className="w-full py-2.5 px-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[#111111]/25 hover:border-[#111111] text-[11.5px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between gap-2 transition-colors smooth-tap"
                     >
                       <span className="inline-flex items-center gap-2 text-left">
                         <AppIcon name="sparkles" className="w-4 h-4 shrink-0" />
@@ -1269,14 +1269,14 @@ export function TimetableImportModal({
                   {tutorialActive && samplePreviewOpen && samplePreviewUrl && (
                     <div data-tutorial-hud="true" data-no-sheet-drag role="dialog" aria-modal="true" aria-label="サンプル時間割" className="ocr-dialog-scrim">
                       <div className="ocr-dialog-panel">
-                      <div className="text-[10px] font-semibold text-[#71717A] px-1">
+                      <div className="text-[10px] font-semibold text-[var(--kn-text-secondary)] px-1">
                         サンプル時間割
                       </div>
                       <Image
                         src={samplePreviewUrl}
                         alt="仮想時間割"
                         {...SAMPLE_TIMETABLE_IMAGE_SIZE}
-                        className="w-full h-auto max-h-[52dvh] object-contain rounded-xl border border-[#E4E4E7]"
+                        className="w-full h-auto max-h-[52dvh] object-contain rounded-xl border border-[var(--kn-border-subtle)]"
                       />
                       {statusNote && <p role="status" className="text-sm">{statusNote}</p>}
                       <div className="flex items-center justify-end gap-3">
@@ -1304,14 +1304,14 @@ export function TimetableImportModal({
               ) : tab === 'text' ? (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#111111]">大学ポータルの履修一覧テキスト</span>
+                    <span className="text-[11px] font-bold text-[var(--kn-text-primary)]">大学ポータルの履修一覧テキスト</span>
                     <button
                       type="button"
                       onClick={() => {
                         setRawText(SAMPLE_PORTAL_TEXT);
                         setStatusNote(null);
                       }}
-                      className="text-[10.5px] font-bold text-[#111111] underline"
+                      className="text-[10.5px] font-bold text-[var(--kn-text-primary)] underline"
                     >
                       入力例をセット
                     </button>
@@ -1321,12 +1321,12 @@ export function TimetableImportModal({
                     value={rawText}
                     onChange={(e) => setRawText(e.target.value)}
                     placeholder="例：&#10;月1 基礎マクロ経済学 / 伊藤 健二 / 1号館 101 / 2単位&#10;火2 Academic Writing / M. Smith / 2号館 203"
-                    className="w-full rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] p-3 text-[12px] text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                    className="w-full rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-3 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
                   />
                   <button
                     type="button"
                     onClick={() => void handleParseText()}
-                    className="w-full py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] hover:border-[#111111] text-[12px] font-bold text-[#111111] smooth-tap"
+                    className="w-full py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] hover:border-[#111111] text-[12px] font-bold text-[var(--kn-text-primary)] smooth-tap"
                   >
                     テキストを解析してシラバス照合する
                   </button>
@@ -1377,10 +1377,10 @@ export function TimetableImportModal({
                       setStatusNote(`「${cleanTitle}」（${DAY_LABELS_WITH_SAT[quickDay]}曜${formatCoursePeriodLabel({ period: quickPeriod, spanPeriods: quickSpanPeriods })}）を登録候補に追加しました。`);
                     }
                   }}
-                  className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5"
+                  className="p-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-bold text-[#111111]">手入力で1秒登録</span>
+                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">手入力で1秒登録</span>
                     <span className="font-num text-[11px] font-bold text-[#52525B]">
                       {DAY_LABELS_WITH_SAT[quickDay]}曜 {formatCoursePeriodLabel({ period: quickPeriod, spanPeriods: quickSpanPeriods })}
                     </span>
@@ -1390,14 +1390,14 @@ export function TimetableImportModal({
                     value={quickTitle}
                     onChange={(e) => setQuickTitle(e.target.value)}
                     placeholder="授業名 例: 基礎物理学実験"
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[13px] font-bold text-[#111111] focus:outline-none focus:border-[#111111]"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[13px] font-bold text-[var(--kn-text-primary)] focus:outline-none focus:border-[#111111]"
                   />
                   <div className="grid grid-cols-3 gap-1.5">
                     <select
                       value={quickDay}
                       onChange={(e) => setQuickDay(Number(e.target.value))}
                       aria-label="曜日"
-                      className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-2 text-[12px] font-bold text-[#111111]"
+                      className="bg-[#FFFFFF] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
                     >
                       {DAY_LABELS_WITH_SAT.map((d, di) => (
                         <option key={d} value={di}>{d}曜</option>
@@ -1407,7 +1407,7 @@ export function TimetableImportModal({
                       value={quickPeriod}
                       onChange={(e) => setQuickPeriod(Number(e.target.value))}
                       aria-label="開始時限"
-                      className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-2 text-[12px] font-bold text-[#111111]"
+                      className="bg-[#FFFFFF] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
                     >
                       {[1, 2, 3, 4, 5, 6, 7].map((p) => (
                         <option key={p} value={p}>{p}限</option>
@@ -1417,7 +1417,7 @@ export function TimetableImportModal({
                       value={quickSpanPeriods}
                       onChange={(e) => setQuickSpanPeriods(Number(e.target.value))}
                       aria-label="連続コマ数"
-                      className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-2 text-[12px] font-bold text-[#111111]"
+                      className="bg-[#FFFFFF] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
                     >
                       <option value={1}>1コマ</option>
                       <option value={2}>2コマ連続</option>
@@ -1430,14 +1430,14 @@ export function TimetableImportModal({
                       value={quickRoom}
                       onChange={(e) => setQuickRoom(e.target.value)}
                       placeholder="教室 (任意)"
-                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[12px] text-[#111111] focus:outline-none focus:border-[#111111]"
+                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:border-[#111111]"
                     />
                     <input
                       type="text"
                       value={quickProf}
                       onChange={(e) => setQuickProf(e.target.value)}
                       placeholder="担当教員 (任意)"
-                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[12px] text-[#111111] focus:outline-none focus:border-[#111111]"
+                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:border-[#111111]"
                     />
                     <input
                       type="number"
@@ -1446,13 +1446,13 @@ export function TimetableImportModal({
                       value={quickCredits}
                       onChange={(e) => setQuickCredits(Number(e.target.value) || 2)}
                       placeholder="単位"
-                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[12px] font-num text-[#111111] focus:outline-none focus:border-[#111111]"
+                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none focus:border-[#111111]"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={!quickTitle.trim()}
-                    className="w-full py-2.5 rounded-2xl bg-[#059669] hover:bg-[#047857] disabled:bg-[#E4E4E7] disabled:text-[#71717A] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                    className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] disabled:bg-[var(--kn-border-subtle)] disabled:text-[var(--kn-text-secondary)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold smooth-tap"
                   >
                     Plan {activePlan} にそのまま追加
                   </button>
@@ -1460,7 +1460,7 @@ export function TimetableImportModal({
               )}
 
               {statusNote && (
-                <div className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] font-medium text-[#111111]">
+                <div className="px-3 py-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-medium text-[var(--kn-text-primary)]">
                   {statusNote}
                 </div>
               )}
@@ -1495,7 +1495,7 @@ export function TimetableImportModal({
                   {/* Summary Status Header */}
                   <div className="p-3 rounded-2xl bg-[#F2F4F6] space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11.5px] font-bold text-[#111111]">
+                      <span className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">
                         読み取り結果 · {summary.includedCount}件
                       </span>
                       {catalogSourceLabel && (
@@ -1549,7 +1549,7 @@ export function TimetableImportModal({
                               checked={it.included}
                               onChange={(e) => patchReviewItem(it.id, { included: e.target.checked })}
                               aria-label={`${it.editedName}を登録に含める`}
-                              className="w-4 h-4 mt-0.5 accent-[#059669] shrink-0"
+                              className="w-4 h-4 mt-0.5 accent-[var(--kn-status-success)] shrink-0"
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1577,10 +1577,10 @@ export function TimetableImportModal({
                                       : '未一致'}
                                 </span>
                               </div>
-                              <div className="text-[12.5px] font-bold text-[#111111] truncate mt-1">
+                              <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate mt-1">
                                 {it.editedName}
                               </div>
-                              <div className="text-[10.5px] text-[#71717A] truncate">
+                              <div className="text-[10.5px] text-[var(--kn-text-secondary)] truncate">
                                 {it.editedProf} · {it.editedRoom} · {it.editedCredits}単位
                                 {it.editedCourseCode ? ` · ${it.editedCourseCode}` : ''}
                               </div>
@@ -1627,8 +1627,8 @@ export function TimetableImportModal({
 
                         {/* 1-Tap Disambiguation Card for Same-Name / Ambiguous Candidates */}
                         {showCandidates && it.candidates.length > 0 && (
-                          <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
-                            <div className="text-[11px] font-bold text-[#111111]">
+                          <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[var(--kn-border-subtle)] space-y-1.5">
+                            <div className="text-[11px] font-bold text-[var(--kn-text-primary)]">
                               {dayLabel}曜{it.editedPeriod}限『{it.extracted.rawTitle}』の担当教員・クラスを選択してください
                             </div>
                             <div className="space-y-1">
@@ -1643,8 +1643,8 @@ export function TimetableImportModal({
                                     onClick={() => handleSelectCandidate(it.id, cand.course)}
                                     className={`w-full px-2.5 py-2 rounded-xl border text-left transition-colors smooth-tap flex items-center justify-between gap-2 ${
                                       picked
-                                        ? 'bg-[#059669] border-[#059669] text-[#FFFFFF]'
-                                        : 'bg-[#FAFAFA] border-[#E4E4E7] hover:border-[#059669] text-[#111111]'
+                                        ? 'bg-[var(--kn-brand)] border-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                        : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] hover:border-[var(--kn-brand)] text-[var(--kn-text-primary)]'
                                     }`}
                                   >
                                     <div className="min-w-0">
@@ -1653,7 +1653,7 @@ export function TimetableImportModal({
                                       </div>
                                       <div
                                         className={`text-[10px] truncate ${
-                                          picked ? 'text-[#ECFDF5]' : 'text-[#71717A]'
+                                          picked ? 'text-[#ECFDF5]' : 'text-[var(--kn-text-secondary)]'
                                         }`}
                                       >
                                         担当: {cand.course.professor} · {cand.course.campus} · {cleanRoomLabel(cand.course.room) || '未定'} · {cand.course.credits}単位 ({cand.course.courseCode})
@@ -1677,13 +1677,13 @@ export function TimetableImportModal({
 
                         {/* Inline Quick Syllabus Search (links course without losing scan state) */}
                         {showInlineSearch && (
-                          <div className="p-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                          <div className="p-2.5 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
                               <input
                                 value={inlineSearchQuery}
                                 onChange={(e) => setInlineSearchQuery(e.target.value)}
                                 placeholder="講義名・教員名・科目コードで検索"
-                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] text-[11.5px] focus:outline-none focus:border-[#111111]"
+                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[11.5px] focus:outline-none focus:border-[#111111]"
                               />
                               {onOpenCourseSearch && (
                                 <button
@@ -1699,7 +1699,7 @@ export function TimetableImportModal({
                               )}
                             </div>
                             {inlineSearchResults.length === 0 ? (
-                              <div className="text-[10.5px] text-[#71717A] py-1">
+                              <div className="text-[10.5px] text-[var(--kn-text-secondary)] py-1">
                                 一致するシラバスが見つかりませんでした。下の編集欄でそのまま登録できます。
                               </div>
                             ) : (
@@ -1716,12 +1716,12 @@ export function TimetableImportModal({
                                       handleSelectCandidate(it.id, cand);
                                       setSearchingItemId(null);
                                     }}
-                                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-left smooth-tap"
+                                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[var(--kn-border-subtle)] hover:border-[#111111] text-left smooth-tap"
                                   >
-                                    <div className="text-[11px] font-bold text-[#111111] truncate">
+                                    <div className="text-[11px] font-bold text-[var(--kn-text-primary)] truncate">
                                       {cand.title}
                                     </div>
-                                    <div className="text-[9.5px] text-[#71717A] truncate">
+                                    <div className="text-[9.5px] text-[var(--kn-text-secondary)] truncate">
                                       {cand.professor} · {DAY_LABELS_WITH_SAT[cand.day] ?? '月'}{cand.period}限 · {cleanRoomLabel(cand.room) || '未定'} · {cand.credits}単位 ({cand.courseCode})
                                     </div>
                                   </button>
@@ -1733,13 +1733,13 @@ export function TimetableImportModal({
 
                         {/* Direct Inline Edit Grid (shown on toggle or for unmatched items) */}
                         {showEditForm && (
-                          <div className="space-y-1.5 pt-1 border-t border-[#E4E4E7]">
+                          <div className="space-y-1.5 pt-1 border-t border-[var(--kn-border-subtle)]">
                             <div className="flex items-center gap-1.5">
                               <input
                                 value={it.editedName}
                                 onChange={(e) => patchReviewItem(it.id, { editedName: e.target.value })}
                                 placeholder="講義名"
-                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] font-bold text-[#111111] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
+                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#111111]"
                               />
                               <select
                                 value={it.editedDay}
@@ -1747,7 +1747,7 @@ export function TimetableImportModal({
                                   patchReviewItem(it.id, { editedDay: Number(e.target.value) })
                                 }
                                 aria-label="曜日"
-                                className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
+                                className="bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[var(--kn-text-primary)]"
                               >
                                 {DAY_LABELS_WITH_SAT.map((d, di) => (
                                   <option key={d} value={di}>
@@ -1761,7 +1761,7 @@ export function TimetableImportModal({
                                   patchReviewItem(it.id, { editedPeriod: Number(e.target.value) })
                                 }
                                 aria-label="時限"
-                                className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
+                                className="bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[var(--kn-text-primary)]"
                               >
                                 {[1, 2, 3, 4, 5, 6, 7].map((p) => (
                                   <option key={p} value={p}>
@@ -1776,13 +1776,13 @@ export function TimetableImportModal({
                                 value={it.editedProf}
                                 onChange={(e) => patchReviewItem(it.id, { editedProf: e.target.value })}
                                 placeholder="担当教員"
-                                className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                                className="px-2 py-1.5 rounded-lg bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]"
                               />
                               <input
                                 value={it.editedRoom}
                                 onChange={(e) => patchReviewItem(it.id, { editedRoom: e.target.value })}
                                 placeholder="教室"
-                                className="px-2 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                                className="px-2 py-1.5 rounded-lg bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]"
                               />
                               <select
                                 value={it.editedCategory}
@@ -1792,7 +1792,7 @@ export function TimetableImportModal({
                                   })
                                 }
                                 aria-label="科目区分"
-                                className="px-1.5 py-1.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111]"
+                                className="px-1.5 py-1.5 rounded-lg bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]"
                               >
                                 {COURSE_CATEGORIES.map((cat) => (
                                   <option key={cat} value={cat}>
@@ -1811,9 +1811,9 @@ export function TimetableImportModal({
             </div>
 
             {reviewItems.length > 0 && (
-              <div className="pt-2.5 border-t border-[#E4E4E7] shrink-0 space-y-2">
+              <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] shrink-0 space-y-2">
                 {applyError && <p role="alert" className="text-xs font-semibold text-red-700">{applyError}</p>}
-                <div hidden={tutorialActive} className="px-3 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10.5px] text-[#52525B] leading-snug">
+                <div hidden={tutorialActive} className="px-3 py-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[10.5px] text-[#52525B] leading-snug">
                   登録確定すると現在の Plan {activePlan}（
                   {existingCourseCount > 0 ? `既存 ${existingCourseCount}科目` : '現在の登録講義'}
                   ）を削除し、上の {summary.includedCount}科目で一括更新します。他のプランには影響しません。
@@ -1823,7 +1823,7 @@ export function TimetableImportModal({
                   data-tutorial-target="tutorial-import-apply-btn"
                   disabled={summary.includedCount === 0 || busy || saving}
                   onClick={handleConfirmReplaceTimetable}
-                  className="w-full py-3 rounded-2xl bg-[#059669] hover:bg-[#047857] disabled:bg-[#E4E4E7] disabled:text-[#71717A] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] disabled:bg-[var(--kn-border-subtle)] disabled:text-[var(--kn-text-secondary)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold smooth-tap"
                 >
                   {saving ? '保存中…' : tutorialActive ? 'サンプルを時間割に表示' : `現在の時間割を削除して新しい時間割を登録する（${summary.includedCount}件）`}
                 </button>
@@ -1834,7 +1834,7 @@ export function TimetableImportModal({
           {sheetState === 'default' && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -left-[1px] -right-[1px] top-full h-[280px] bg-[#FFFFFF] border-x border-[#E4E4E7]"
+              className="pointer-events-none absolute -left-[1px] -right-[1px] top-full h-[280px] bg-[#FFFFFF] border-x border-[var(--kn-border-subtle)]"
             />
           )}
         </div>

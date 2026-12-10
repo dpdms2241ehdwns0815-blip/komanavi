@@ -523,7 +523,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   'メッセージを始めるには在学生認証が必要です'
                 )
               }
-              className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] kn-press"
+              className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
             >
               30秒で会員登録する
             </button>
@@ -934,7 +934,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               <div
                 ref={editNoteSheet.headerDragZoneRef}
                 {...editNoteSheet.headerHandlers}
-                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-5 pt-3 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={editNoteSheet.grabberProps} isFullscreen={editNoteSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
@@ -1244,8 +1244,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   }
                   subBanner={
                     currentView.category === '公式・通知' ? (
-                      <div className="px-4 py-2 bg-[#FAFAFA] border-b border-[#E4E4E7] flex items-center justify-between gap-2 shrink-0">
-                        <span className="text-[10.5px] text-[#71717A] truncate">
+                      <div className="px-4 py-2 bg-[#FAFAFA] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
+                        <span className="text-[10.5px] text-[var(--kn-text-secondary)] truncate">
                           {currentView.officialVerified
                             ? `✓ ${props.uni} 公式組織として認証・直接運用中`
                             : '自動要約'}
@@ -1253,13 +1253,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         <button
                           type="button"
                           onClick={() => setOfficialPortalOpen(true)}
-                          className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[10px] font-bold text-[#111111] hover:border-[#111111] shrink-0 smooth-tap"
+                          className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[10px] font-bold text-[#111111] hover:border-[#111111] shrink-0 smooth-tap"
                         >
                           {currentView.officialVerified ? '公式管理' : '大学公式認証 ›'}
                         </button>
                       </div>
                     ) : isDraft ? (
-                      <div className="px-4 py-1.5 bg-[#FAFAFA] border-b border-[#E4E4E7] text-[10.5px] text-[#71717A] text-center shrink-0">
+                      <div className="px-4 py-1.5 bg-[#FAFAFA] border-b border-[var(--kn-border-subtle)] text-[10.5px] text-[var(--kn-text-secondary)] text-center shrink-0">
                         最初のメッセージを送信するとトークルームが作成されます
                       </div>
                     ) : undefined
@@ -1375,7 +1375,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               <div
                 ref={partnerProfileSheet.headerDragZoneRef}
                 {...partnerProfileSheet.headerHandlers}
-                className="px-5 pt-2.5 pb-2.5 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-5 pt-2.5 pb-2.5 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={partnerProfileSheet.grabberProps} isFullscreen={partnerProfileSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
@@ -1383,13 +1383,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     <UserAvatar doodleIdx={activeThread.doodleIdx} sizeClass="w-11 h-11" />
                     <div className="min-w-0">
                       <h3 className="text-[15.5px] font-bold text-[#111111] truncate">{activeThread.name}</h3>
-                      <p className="text-[11px] text-[#71717A] truncate">{activeThread.sub}</p>
+                      <p className="text-[11px] text-[var(--kn-text-secondary)] truncate">{activeThread.sub}</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setPartnerProfileOpen(false)}
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+                    className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] shrink-0"
                   >
                     ✕
                   </button>
@@ -1404,7 +1404,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   <>
                     {matchedProf ? (
                       <>
-                        <p className="text-[11px] font-semibold text-[#71717A]">
+                        <p className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
                           {`${matchedProf.faculty ?? '学部'} · ${matchedProf.ageOrYear}`}
                         </p>
                         {(() => {
@@ -1415,8 +1415,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                           const displayClasses = sharedClasses.length > 0 ? sharedClasses : partnerCourses;
                           if (displayClasses.length === 0) return null;
                           return (
-                            <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
-                              <div className="text-[10.5px] font-bold text-[#71717A]">共通の履修授業</div>
+                            <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[var(--kn-border-subtle)] space-y-1.5">
+                              <div className="text-[10.5px] font-bold text-[var(--kn-text-secondary)]">共通の履修授業</div>
                               <div className="flex flex-wrap gap-1">
                                 {displayClasses.map((cls) => (
                                   <span key={cls} className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-semibold">
@@ -1441,7 +1441,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         )}
                       </>
                     ) : (
-                      <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[12px] text-[#71717A]">
+                      <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-secondary)]">
                         {activeThread.sub}
                       </div>
                     )}
@@ -1467,17 +1467,17 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               <div
                 ref={portalSheet.headerDragZoneRef}
                 {...portalSheet.headerHandlers}
-                className="px-5 pt-3 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-5 pt-3 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={portalSheet.grabberProps} isFullscreen={portalSheet.isFullscreen} />
                 <div className="flex items-center justify-between">
                   <div className="min-w-0">
                     <h3 className="text-[14.5px] font-bold text-[#111111]">大学公式アカウント連携申請</h3>
-                    <p className="text-[10.5px] text-[#71717A]">{props.uni} 教務・学生支援・広報室向け</p>
+                    <p className="text-[10.5px] text-[var(--kn-text-secondary)]">{props.uni} 教務・学生支援・広報室向け</p>
                   </div>
                   <button
                     onClick={() => setOfficialPortalOpen(false)}
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+                    className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px]"
                   >
                     ✕
                   </button>
@@ -1631,15 +1631,15 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               <div
                 ref={threadMenuSwipe.sheetRef}
                 {...threadMenuSwipe.sheetHandlers}
-                className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl border border-b-0 border-[#E4E4E7] p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-2 anim-up"
+                className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl border border-b-0 border-[var(--kn-border-subtle)] p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-2 anim-up"
               >
-                <div {...threadMenuSwipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto mb-1 cursor-grab" />
-                <div className="px-1 pb-1 border-b border-[#E4E4E7] flex items-center justify-between gap-2">
+                <div {...threadMenuSwipe.handleHandlers} className="w-9 h-1 bg-[var(--kn-border-subtle)] rounded-full mx-auto mb-1 cursor-grab" />
+                <div className="px-1 pb-1 border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
                   <span className="text-[13px] font-bold text-[#111111] truncate">{menuTitle}</span>
                   <button
                     type="button"
                     onClick={() => setThreadMenuId(null)}
-                    className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#71717A] text-[12px] shrink-0"
+                    className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] shrink-0"
                   >
                     ✕
                   </button>
@@ -1650,10 +1650,10 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     togglePinThread(menuThread.id);
                     setThreadMenuId(null);
                   }}
-                  className="w-full px-3.5 py-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between text-[12.5px] font-bold text-[#111111] smooth-tap"
+                  className="w-full px-3.5 py-3 rounded-2xl bg-[#FAFAFA] border border-[var(--kn-border-subtle)] hover:border-[#111111] flex items-center justify-between text-[12.5px] font-bold text-[#111111] smooth-tap"
                 >
                   <span>{menuPinned ? '上部固定を解除する' : 'トークを上部に固定する'}</span>
-                  <span className="text-[11px] text-[#71717A]">{menuPinned ? '解除' : '固定'}</span>
+                  <span className="text-[11px] text-[var(--kn-text-secondary)]">{menuPinned ? '解除' : '固定'}</span>
                 </button>
                 <button
                   type="button"
@@ -1661,13 +1661,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     toggleMuteThread(menuThread.id);
                     setThreadMenuId(null);
                   }}
-                  className="w-full px-3.5 py-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#111111] flex items-center justify-between text-[12.5px] font-bold text-[#111111] smooth-tap"
+                  className="w-full px-3.5 py-3 rounded-2xl bg-[#FAFAFA] border border-[var(--kn-border-subtle)] hover:border-[#111111] flex items-center justify-between text-[12.5px] font-bold text-[#111111] smooth-tap"
                 >
                   <span>{menuMuted ? '通知をオンにする' : '通知をオフにする'}</span>
-                  <span className="text-[11px] text-[#71717A]">{menuMuted ? 'ON' : 'OFF'}</span>
+                  <span className="text-[11px] text-[var(--kn-text-secondary)]">{menuMuted ? 'ON' : 'OFF'}</span>
                 </button>
                 {menuThread.category === '公式・通知' ? (
-                  <div className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[11px] text-[#71717A] leading-snug">
+                  <div className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAFAFA] border border-[var(--kn-border-subtle)] text-[11px] text-[var(--kn-text-secondary)] leading-snug">
                     大学の教務・学事通知アカウントは全学生に自動配信されるため削除できません（上の「通知をオフにする」でミュートできます）。
                   </div>
                 ) : (
@@ -1786,7 +1786,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     <button
                       type="button"
                       onClick={() => setComposeOpen(false)}
-                      className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#52525B] text-[13px] shrink-0 flex items-center justify-center"
+                      className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[#52525B] text-[13px] shrink-0 flex items-center justify-center"
                     >
                       ✕
                     </button>
@@ -1800,7 +1800,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       value={inviteSearchQuery}
                       onChange={(e) => setInviteSearchQuery(e.target.value)}
                       placeholder="名前 · 学部で検索"
-                      className="w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] pl-10 pr-8 py-2.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
+                      className="w-full rounded-[14px] bg-[var(--kn-surface-subtle)] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] pl-10 pr-8 py-2.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
                     />
                     {inviteSearchQuery && (
                       <button
@@ -1842,14 +1842,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       value={circleTitle}
                       onChange={(e) => setCircleTitle(e.target.value)}
                       placeholder={`グループ名（任意 · 例: ${selectedCandidates.slice(0, 2).map((s) => s.name).join('・')}）`}
-                      className="mt-2.5 w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3.5 py-2.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
+                      className="mt-2.5 w-full rounded-[14px] bg-[var(--kn-surface-subtle)] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3.5 py-2.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
                     />
                   )}
                 </div>
 
                 <div className="flex-1 min-h-0 flex flex-col px-5 pb-3 gap-2 overflow-hidden">
                   <div className="flex items-center justify-between shrink-0">
-                    <span className="text-[12px] font-semibold text-[#71717A]">
+                    <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">
                       {q ? `検索結果 (${filteredCandidates.length})` : `友だち・キャンパスメンバー (${filteredCandidates.length})`}
                     </span>
                     {selectedCandidates.length > 0 && (
@@ -1885,14 +1885,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                               <UserAvatar doodleIdx={prof.doodleIdx} sizeClass="w-10 h-10" />
                               <div className="min-w-0">
                                 <div className="text-[14px] font-bold text-[#111111] truncate">{prof.name}</div>
-                                <div className="text-[11.5px] text-[#71717A] truncate">{prof.sub}</div>
+                                <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate">{prof.sub}</div>
                               </div>
                             </div>
                             <span
                               className={`w-6 h-6 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0 transition-colors ${
                                 checked
                                   ? 'bg-[#111111] text-[#FFFFFF]'
-                                  : 'bg-[#F4F4F5] text-transparent'
+                                  : 'bg-[var(--kn-surface-subtle)] text-transparent'
                               }`}
                             >
                               ✓
@@ -1909,7 +1909,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     type="button"
                     disabled={selectedCandidates.length === 0}
                     onClick={handleStartChat}
-                    className="w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold disabled:bg-[#F4F4F5] disabled:text-[#A1A1AA] smooth-tap"
+                    className="w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[#A1A1AA] smooth-tap"
                   >
                     {selectedCandidates.length === 0
                       ? 'トーク相手を選択してください'

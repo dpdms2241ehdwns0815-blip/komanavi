@@ -1480,7 +1480,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     '在学生認証でコマ友を解放'
                   )
                 }
-                className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] kn-press"
+                className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
               >
                 30秒で会員登録する
               </button>
@@ -1625,17 +1625,17 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           </button>
         )}
 
-        {/* Apple iOS Segmented Switcher */}
-        <div className="px-3.5 pb-2 bg-[var(--kn-bg)]">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[#E5E8EC]">
+        {/* Campus community tabs */}
+        <div className="px-3.5 pb-0 bg-[var(--kn-bg)]">
+          <div className="grid grid-cols-2 border-b border-[var(--kn-border-subtle)]">
             <button
               type="button"
               data-tutorial-target="tutorial-koma-tab-groups"
               onClick={() => switchKomaMainView('groups')}
-              className={`py-1.5 px-2 rounded-[10px] text-[12.5px] transition-colors smooth-tap ${
+              className={`py-2.5 px-2 border-b-2 text-[12.5px] transition-colors smooth-tap ${
                 komaMainView === 'groups'
-                  ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                  : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                  ? 'border-[var(--kn-brand)] font-bold text-[var(--kn-text-primary)]'
+                  : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
               募集・グループチャット
@@ -1644,10 +1644,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               type="button"
               data-tutorial-target="tutorial-koma-tab-feed"
               onClick={() => switchKomaMainView('feed')}
-              className={`py-1.5 px-2 rounded-[10px] text-[12.5px] transition-colors smooth-tap ${
+              className={`py-2.5 px-2 border-b-2 text-[12.5px] transition-colors smooth-tap ${
                 komaMainView === 'feed'
-                  ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                  : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                  ? 'border-[var(--kn-brand)] font-bold text-[var(--kn-text-primary)]'
+                  : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
               キャンパスフィード

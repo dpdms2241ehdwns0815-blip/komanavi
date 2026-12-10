@@ -6079,8 +6079,12 @@ function KomaNaviAppPageInner() {
               void signOutSupabase();
             }
           }}
-          onDeleteAccount={() => {
+          onDeleteAccount={async () => {
             const prevUid = sessionUserId;
+            if (prevUid) {
+              await deleteRemoteUserAccount(prevUid, email);
+              setSessionUserId(null);
+            }
             setIsGuest(false);
             clearGuestSessionFlagsAfterAuth();
             clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
@@ -6088,10 +6092,6 @@ function KomaNaviAppPageInner() {
               clearInitialSetupDone(prevUid || email);
             }
             guestPlansBeforeAuthRef.current.wasGuest = false;
-            if (prevUid) {
-              setSessionUserId(null);
-              void deleteRemoteUserAccount(prevUid, email);
-            }
             saveKomaVerificationRecord(prevUid, { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' });
             saveKomaVerificationRecord(null, { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' });
             clearPersistedState();

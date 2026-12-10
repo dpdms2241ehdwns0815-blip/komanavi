@@ -94,11 +94,23 @@ if errorlevel 1 (
   exit /b 1
 )
 
+node scripts\mobile-release.mjs strip-admin
+if errorlevel 1 (
+  echo [ERROR] 모바일 export admin 산출물 제거 실패
+  exit /b 1
+)
+
 echo.
 echo [2/4] Capacitor Android 동기화 ^(npx cap sync android^)...
 call npx cap sync android
 if errorlevel 1 (
   echo [ERROR] npx cap sync android 실패
+  exit /b 1
+)
+
+node scripts\mobile-release.mjs verify-android-bundle
+if errorlevel 1 (
+  echo [ERROR] Android 모바일 번들 admin 제외 검증 실패
   exit /b 1
 )
 

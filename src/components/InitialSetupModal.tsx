@@ -674,7 +674,7 @@ export function InitialSetupModal({
                     setStep1Error(null);
                     setStep(2);
                   }}
-                  className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.24)] smooth-tap"
+                  className="w-full py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
                 >
                   次へ（学部・通知設定）
                 </button>
@@ -700,7 +700,7 @@ export function InitialSetupModal({
                   onClick={() => {
                     void handleFinish();
                   }}
-                  className="flex-1 py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.24)] disabled:opacity-50 smooth-tap"
+                  className="flex-1 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-50 smooth-tap"
                 >
                   {saving ? '保存中...' : '初期設定を完了する'}
                 </button>

@@ -2153,7 +2153,7 @@ export function CampusInstagramFeed({
             type="button"
             onClick={openMyProfile}
             aria-label="マイプロフィール"
-            className="rounded-full ring-1 ring-[var(--kn-border-subtle)] shrink-0 smooth-tap"
+            className="rounded-full bg-[var(--kn-surface-subtle)] ring-1 ring-[var(--kn-border-subtle)] shrink-0 smooth-tap"
           >
             <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="w-8 h-8" />
           </button>
@@ -2205,7 +2205,7 @@ export function CampusInstagramFeed({
         {/* Category + Active Tag / Spot Filter Chips (Smooth horizontal swipe & drag scroll) */}
         <div
           {...chipDrag.handlers}
-          className="w-full min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5"
+          className="w-full min-w-0 flex items-center gap-1 overflow-x-auto pr-4 no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5"
         >
           {activeSpotFilter && (
             <button
@@ -2233,8 +2233,8 @@ export function CampusInstagramFeed({
               onClick={() => setCatFilter(cat)}
               className={`px-3 py-1 rounded-full text-[11.5px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
                 catFilter === cat
-                  ? 'crayon-yellow-badge font-bold shadow-[var(--kn-shadow-xs)]'
-                  : 'bg-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
+                : 'bg-[var(--kn-surface-subtle)] border-0 font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
               {cat}
@@ -2309,7 +2309,7 @@ export function CampusInstagramFeed({
             <div className="w-10 h-10 rounded-full bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-secondary)]">
               <AppIcon name="camera" className="w-4 h-4" />
             </div>
-            <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">該当する投稿がありません</div>
+            <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">{!searchQuery.trim() && catFilter === 'すべて' && !activeTagFilter && !activeSpotFilter ? 'まだ投稿がありません' : '該当する投稿がありません'}</div>
             <p className="text-[11px] text-[var(--kn-text-secondary)]">
               右上の「＋ 投稿」からキャンパスの近況をシェアできます。
             </p>

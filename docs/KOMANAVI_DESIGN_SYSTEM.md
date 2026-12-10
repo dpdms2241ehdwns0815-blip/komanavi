@@ -67,6 +67,8 @@
 | `--kn-status-warning` | `#D97706` | `#FDE68A` | 주의·심사 중·지각 |
 | `--kn-status-danger` | `#DC2626` | `#FCA5A5` | 삭제·차단·CAP 초과·미읽음 닷 |
 
+**CTA 원칙:** 화면당 최상위 실행 버튼은 `.kn-btn-primary` 하나만 매트 블랙으로 둔다. 보조 액션은 `--kn-surface-subtle`을 쓰는 `.kn-btn-secondary` 또는 텍스트 버튼으로 표현한다. 초록색은 상태(Status), 토글, 다크 모드 강조, LINE 외부 연동 버튼에만 사용한다.
+
 ### 2.5 Pastel Crayon Accent (보존)
 기존 `globals.css`의 8종 파스텔 크레용 클래스(`.crayon-blue-badge`, `.crayon-yellow-badge`, `.crayon-green-badge`, `.crayon-pink-badge`, `.crayon-purple-badge`, `.crayon-amber-badge`, `.crayon-neutral-badge`, `.crayon-deepblue-badge`)와 `.crayon-timetable-cell`, `.crayon-chat-blue-bg`를 공식 악센트로 유지한다.
 - **사용 절제 규칙:** 한 카드·한 리스트 행에 크레용 배지는 **최대 1~2개**까지만 허용한다.

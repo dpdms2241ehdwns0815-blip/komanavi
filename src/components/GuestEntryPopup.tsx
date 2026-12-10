@@ -268,7 +268,7 @@ export function GuestEntryPopup({
                   grade,
                 });
               }}
-              className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.24)] disabled:opacity-40 disabled:cursor-not-allowed smooth-tap shrink-0"
+              className="w-full py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-40 disabled:cursor-not-allowed smooth-tap shrink-0"
             >
               この大学で始める
             </button>
@@ -288,7 +288,7 @@ export function GuestEntryPopup({
                   unoptimized
                   className="w-[34px] h-[34px] rounded-[11px] object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] shrink-0"
                 />
-                <span className="font-brand-serif text-[16px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] truncate">
+                <span className="kn-logo-title text-[16px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] truncate">
                   コマナビ
                 </span>
               </div>
@@ -367,7 +367,7 @@ export function GuestEntryPopup({
                     year: yrNum ? deriveGradeFromAdmissionYear(yrNum, targetUni) : '',
                   });
                 }}
-                className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.24)] smooth-tap"
+                className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
               >
                 {isEntry ? '会員登録・ログインする' : '30秒で会員登録する（.ac.jp認証）'}
               </button>

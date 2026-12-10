@@ -1536,7 +1536,7 @@ export function TutorialLiveCoachHud({
                         `dlg:${step.id}:${displayedSubIdx}:${dialogueBeatIdx}`
                       )
                     }
-                    className="px-3.5 py-1.5 rounded-xl bg-[#10B981] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap inline-flex items-center gap-1 tutorial-next-bounce"
+                    className="px-3.5 py-1.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 smooth-tap inline-flex items-center gap-1 tutorial-next-bounce"
                   >
                     <span>次へ ›</span>
                     <span className="font-num opacity-90">
@@ -1578,7 +1578,7 @@ export function TutorialLiveCoachHud({
             <button
               type="button"
               onClick={() => onRecoverStepContext(step.id)}
-              className="pointer-events-auto px-4 py-2 rounded-full bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[11.5px] font-bold shadow-lg smooth-tap"
+              className="pointer-events-auto px-4 py-2 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shadow-lg smooth-tap"
             >
               対象画面を開く ›
             </button>
@@ -1662,7 +1662,7 @@ export function TutorialLiveCoachHud({
                         `exp:${step.id}:${explainBeatIdx}`
                       )
                     }
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[12px] font-bold smooth-tap tutorial-next-bounce"
+                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
                     次の説明 › ({explainBeatIdx + 1}/{explainBeats.length})
                   </button>
@@ -1675,7 +1675,7 @@ export function TutorialLiveCoachHud({
                         `sub:${step.id}:${popupSubIdx}`
                       )
                     }
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[12px] font-bold smooth-tap tutorial-next-bounce"
+                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
                     補足を確認 ({popupSubIdx + 1}/{totalPopupStages}) ›
                   </button>
@@ -1683,7 +1683,7 @@ export function TutorialLiveCoachHud({
                   <button
                     type="button"
                     onClick={() => popOut(onCompleteStepAndNext, { lockKey: `popup:next:${step.id}`, force: true })}
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[#10B981] text-[#FFFFFF] text-[12px] font-bold smooth-tap tutorial-next-bounce"
+                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
                     {isLast ? finishButtonLabel : '次のステップへ進む ›'}
                   </button>
@@ -1728,7 +1728,7 @@ export function TutorialLiveCoachHud({
                         }
                       : () => popOut(onCompleteStepAndNext, { lockKey: `peek:next:${step.id}`, force: true })
                 }
-                className="flex-1 py-1.5 px-3 rounded-xl bg-[#10B981] text-[#FFFFFF] text-[11.5px] font-bold smooth-tap tutorial-next-bounce"
+                className="flex-1 py-1.5 px-3 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold smooth-tap tutorial-next-bounce"
               >
                 {hasMoreExplainBeats || hasMorePopups ? '次の説明 ›' : isLast ? 'ガイド完了 ✓' : '次へ進む ›'}
               </button>

@@ -2922,16 +2922,17 @@ export function CampusGroupsAndOpenChat({
               setNewCoverImageUrl((prev) => prev || GROUP_CUTE_DEFAULT_COVERS[0]);
               setCreateOpen(true);
             }}
-            className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 transition-colors kn-press"
+            className="kn-btn-primary px-3.5 py-2 rounded-full text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 transition-colors kn-press"
           >
             + 作成
           </button>
         </div>
 
-        <div
-          {...catDrag.handlers}
-          className="px-3.5 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
-        >
+        <div className="px-3.5 pr-4 pb-2 flex items-center gap-2 min-w-0">
+          <div
+            {...catDrag.handlers}
+            className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pr-4 no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+          >
           {(['すべて', ...CAMPUS_GROUP_CATEGORIES] as const).map((cat) => {
             const active = catFilter === cat;
             return (
@@ -2941,45 +2942,18 @@ export function CampusGroupsAndOpenChat({
                 onClick={() => setCatFilter(cat)}
                 className={`px-3 py-1 rounded-full text-[12px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
                   active
-                    ? 'crayon-blue-badge font-bold shadow-[var(--kn-shadow-xs)]'
-                    : 'bg-[var(--kn-surface)] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                    ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
+                    : 'bg-[var(--kn-surface-subtle)] border-0 font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 {cat}
               </button>
             );
           })}
-        </div>
-
-        <div
-          {...subFilterDrag.handlers}
-          className="px-3.5 pb-2 flex items-center overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
-        >
-          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[#E5E8EC]">
-            {(
-              [
-                { id: 'all', label: 'おすすめ' },
-                { id: 'open', label: '募集中のみ' },
-                { id: 'joined', label: `参加中${joinedRooms.length > 0 ? ` ${joinedRooms.length}` : ''}` },
-              ] as const
-            ).map((item) => {
-              const active = quickFilter === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setQuickFilter(item.id)}
-                  className={`px-3 py-1 rounded-full text-[11.5px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
-                    active
-                      ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                      : 'bg-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
           </div>
+          <select aria-label="グループ表示フィルター" value={quickFilter} onChange={(event) => setQuickFilter(event.target.value as typeof quickFilter)} className="max-w-[96px] shrink-0 rounded-full bg-[var(--kn-surface-subtle)] border-0 px-2 py-1.5 text-[11px] text-[var(--kn-text-primary)]">
+            <option value="all">おすすめ</option><option value="open">募集中のみ</option><option value="joined">参加中{joinedRooms.length > 0 ? ` ${joinedRooms.length}` : ''}</option>
+          </select>
         </div>
       </div>
 
@@ -3053,7 +3027,7 @@ export function CampusGroupsAndOpenChat({
             <div className="w-11 h-11 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-muted)]">
               <AppIcon name="users" className="w-5 h-5" />
             </div>
-            <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">該当するグループがありません</div>
+            <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて' ? 'まだグループがありません' : '該当するグループがありません'}</div>
             <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
               検索条件を変えるか、新しいグループを作成できます
             </p>
@@ -4132,7 +4106,7 @@ export function CampusGroupsAndOpenChat({
                           {msg.text && !msg.text.startsWith('[写真]') && msg.text !== 'メディアを送信しました' && (
                             <div
                               className={`px-3.5 py-2 rounded-[18px] text-[13px] leading-snug break-words whitespace-pre-wrap ${
-                                darkBg ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#FFFFFF] text-[#111111]'
+                                darkBg ? 'bg-[#FEF08A] text-[#111111]' : 'bg-[#FFFFFF] text-[#111111]'
                               }`}
                             >
                               {msg.text}
@@ -4143,7 +4117,7 @@ export function CampusGroupsAndOpenChat({
                         <div
                           className={`px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] shadow-[var(--kn-shadow-xs)] ${
                             darkBg
-                              ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF]'
+                              ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111]'
                               : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
                           }`}
                         >
@@ -4155,7 +4129,7 @@ export function CampusGroupsAndOpenChat({
                       return (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="rounded-2xl overflow-hidden border border-[#E4E4E7] bg-[#09090B] w-[min(66vw,320px)] max-w-full"
+                          className={`rounded-2xl overflow-hidden border ${darkBg ? 'border-[#FDE68A]' : 'border-[#E4E4E7]'} bg-[#09090B] w-[min(66vw,320px)] max-w-full`}
                         >
                           {msg.mediaUrl ? (
                             <video
@@ -4201,7 +4175,7 @@ export function CampusGroupsAndOpenChat({
                           onClick={(e) => e.stopPropagation()}
                           className={`p-2.5 rounded-2xl border space-y-1.5 w-[min(68vw,320px)] max-w-full ${
                             darkBg
-                              ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
+                              ? 'bg-[#FEF08A] border-[#FDE68A] text-[#111111]'
                               : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
                           }`}
                         >
@@ -4210,7 +4184,7 @@ export function CampusGroupsAndOpenChat({
                               <AppIcon name="mic" className="w-3.5 h-3.5" />
                               <span>{msg.fileName || '音声ファイル'}</span>
                             </span>
-                            <span className={`font-num text-[9.5px] shrink-0 ${darkBg ? 'text-[#FFFFFF]/70' : 'text-[#71717A]'}`}>
+                            <span className="font-num text-[9.5px] shrink-0 text-[#52525B]">
                               {formatFileSizeLabel(msg.fileSize)}
                             </span>
                           </div>
@@ -4256,7 +4230,7 @@ export function CampusGroupsAndOpenChat({
                           }}
                           className={`px-4 py-2.5 rounded-[22px] flex items-center gap-2.5 text-left smooth-tap shadow-[var(--kn-shadow-xs)] ${
                             darkBg
-                              ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF]'
+                              ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111]'
                               : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
                           }`}
                         >
@@ -4265,7 +4239,7 @@ export function CampusGroupsAndOpenChat({
                           </span>
                           <div className="min-w-0">
                             <div className="text-[12px] font-bold truncate max-w-[170px]">{msg.fileName || '添付ファイル'}</div>
-                            <div className={`font-num text-[10px] ${darkBg ? 'text-[#FFFFFF]/70' : 'text-[#71717A]'}`}>
+                            <div className="font-num text-[10px] text-[#52525B]">
                               {formatFileSizeLabel(msg.fileSize)} · タップで開く
                             </div>
                           </div>
@@ -4277,7 +4251,7 @@ export function CampusGroupsAndOpenChat({
                         <div
                           className={`px-3.5 py-2.5 rounded-[22px] flex items-center gap-2.5 shadow-[var(--kn-shadow-xs)] ${
                             darkBg
-                              ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF]'
+                              ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111]'
                               : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
                           }`}
                         >
@@ -4288,7 +4262,7 @@ export function CampusGroupsAndOpenChat({
                               void toggleOpenChatVoicePlay(msg);
                             }}
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                              darkBg ? 'bg-[#FFFFFF] text-[#111111]' : 'bg-[#111111] text-[#FFFFFF]'
+                              darkBg ? 'bg-[#FDE68A] text-[#111111]' : 'bg-[#111111] text-[#FFFFFF]'
                             }`}
                           >
                             <AppIcon name={openChatPlayingVoiceId === msg.id ? 'pause' : 'play'} className="w-3 h-3" />
@@ -4297,9 +4271,7 @@ export function CampusGroupsAndOpenChat({
                             {OPEN_CHAT_WAVE_BARS.map((h, idx) => (
                               <span
                                 key={idx}
-                                className={`w-[2.5px] rounded-full ${
-                                  darkBg ? 'bg-[#FFFFFF]/80' : 'bg-[#111111]/75'
-                                }`}
+                            className="w-[2.5px] rounded-full bg-[#111111]/75"
                                 style={{
                                   height: `${Math.max(
                                     25,
@@ -4319,7 +4291,7 @@ export function CampusGroupsAndOpenChat({
                               if (openChatAudioElRef.current) openChatAudioElRef.current.playbackRate = next;
                             }}
                             className={`px-1.5 py-0.5 rounded-full font-num text-[9.5px] font-bold ${
-                              darkBg ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#111111]'
+                              darkBg ? 'bg-[#FDE68A] text-[#111111]' : 'bg-[#F4F4F5] text-[#111111]'
                             }`}
                           >
                             {openChatVoiceSpeed}x
@@ -4333,13 +4305,13 @@ export function CampusGroupsAndOpenChat({
                         <div
                           className={`px-4 py-3 rounded-[22px] space-y-2 w-[min(66vw,310px)] min-w-[180px] max-w-full shadow-[var(--kn-shadow-xs)] ${
                             darkBg
-                              ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF]'
+                              ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111]'
                               : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
                           }`}
                         >
                           <div className="flex items-center gap-1.5">
                             <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
-                            <span className={`text-[10px] font-bold ${darkBg ? 'text-[#A1A1AA]' : 'text-[#71717A]'}`}>
+                            <span className="text-[10px] font-bold text-[#52525B]">
                               待ち合わせ場所
                             </span>
                           </div>
@@ -4384,7 +4356,7 @@ export function CampusGroupsAndOpenChat({
                       <div
                         className={`min-w-0 max-w-full px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] break-words whitespace-pre-wrap ${
                           darkBg
-                            ? 'rounded-tr-[6px] bg-[#111111] text-[#FFFFFF] shadow-[var(--kn-shadow-xs)]'
+                            ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111] shadow-[var(--kn-shadow-xs)]'
                             : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111] shadow-[var(--kn-shadow-xs)]'
                         }`}
                       >
@@ -4397,7 +4369,7 @@ export function CampusGroupsAndOpenChat({
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
                               className={`underline font-semibold break-all ${
-                                darkBg ? 'text-[#93C5FD]' : 'text-[#2563EB]'
+                              'text-[#1D4ED8]'
                               }`}
                             >
                               {part}
@@ -4706,7 +4678,7 @@ export function CampusGroupsAndOpenChat({
                       },
                     })
                   }
-                  className="w-full py-3 rounded-full bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
+                  className="w-full py-3 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-xs font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
                 >
                   グループに参加してチャットを開く
                 </button>

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = process.cwd();
-const mode = process.argv[2] || 'check';
+const requestedMode = process.argv[2] || 'check';
+const mode = requestedMode === '--prepare-only' ? 'prepare-release' : requestedMode;
 
 function exists(rel) {
   return fs.existsSync(path.join(ROOT, rel));
@@ -110,11 +111,43 @@ function cleanAndroidSyncedPublicDir() {
   }
 }
 
-if (mode === 'prepare-qa' || mode === 'prepare:qa') {
+function removeMobileAdminExport() {
+  const outDir = path.resolve(ROOT, 'out');
+  const targets = ['admin', 'admin.html', 'admin.txt'].map((name) => path.join(outDir, name));
+  for (const target of targets) {
+    if (!target.startsWith(`${outDir}${path.sep}`)) {
+      throw new Error('Refusing to remove a path outside the static export directory.');
+    }
+    fs.rmSync(target, { recursive: true, force: true });
+    if (fs.existsSync(target)) throw new Error(`Failed to remove mobile export artifact: ${path.basename(target)}`);
+  }
+  console.log('[Mobile export] Removed admin artifacts from out/.');
+}
+
+function verifyMobileBundles(targets = [
+  'android/app/src/main/assets/public/admin',
+  'ios/App/App/public/admin',
+]) {
+  const present = targets.filter(exists);
+  if (present.length) {
+    throw new Error(`Mobile bundle contains forbidden admin directory: ${present.join(', ')}`);
+  }
+  console.log(`[Mobile bundle] Admin directory absent from ${targets.length} target(s).`);
+}
+
+if (mode === 'strip-admin') {
+  removeMobileAdminExport();
+} else if (mode === 'verify-mobile-bundle') {
+  verifyMobileBundles();
+} else if (mode === 'verify-android-bundle') {
+  verifyMobileBundles(['android/app/src/main/assets/public/admin']);
+} else if (mode === 'prepare-qa' || mode === 'prepare:qa') {
   cleanNextDir();
   cleanAndroidSyncedPublicDir();
   run('pnpm build:qa');
+  removeMobileAdminExport();
   run('npx cap sync android');
+  verifyMobileBundles(['android/app/src/main/assets/public/admin']);
   checkStoreReadiness();
   console.log('\n[QA Build Ready] Build Android QA APK (simultaneous install enabled: jp.komanavi.app.qa):');
   console.log('  cd android && .\\gradlew.bat assembleQaDebug');
@@ -124,8 +157,10 @@ if (mode === 'prepare-qa' || mode === 'prepare:qa') {
   cleanNextDir();
   cleanAndroidSyncedPublicDir();
   run('pnpm build:release');
+  removeMobileAdminExport();
   run('npx cap sync android');
   run('npx cap sync ios');
+  verifyMobileBundles();
   checkStoreReadiness();
   console.log('\n[Release Build Ready] Build Android Prod APK/AAB (clean production: jp.komanavi.app):');
   console.log('  cd android && .\\gradlew.bat assembleProdRelease');

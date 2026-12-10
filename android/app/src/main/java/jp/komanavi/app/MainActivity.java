@@ -203,6 +203,10 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) return;
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings settings = webView.getSettings();
+        // Turnstile runs in a cross-site iframe and needs its challenge cookies in WebView.
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
         settings.setStandardFontFamily("sans-serif");
         settings.setSansSerifFontFamily("sans-serif");
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {

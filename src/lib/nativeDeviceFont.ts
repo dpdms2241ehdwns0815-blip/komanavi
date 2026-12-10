@@ -23,7 +23,7 @@ interface DeviceFontPluginInterface {
 const DeviceFont = registerPlugin<DeviceFontPluginInterface>('DeviceFont');
 
 export const DEVICE_WEB_SANS_STACK =
-  'sans-serif, system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+  'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 export const ANDROID_SANS_FIRST_STACK =
   '"KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui';
@@ -32,8 +32,12 @@ const DEVICE_FONT_PRIMARY_FAMILY = 'KomaNaviDeviceFont';
 const DEVICE_FONT_LATIN_FAMILY = 'KomaNaviDeviceFontLatin';
 
 const GLOBAL_DEVICE_FONT_OVERRIDE_CSS = `
-html, body, body * {
+html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
   font-family: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui !important;
+}
+.kn-logo-title, .kn-logo-title * {
+  font-family: var(--font-logo-title), "Noto Sans JP", sans-serif !important;
+  font-weight: 700 !important;
 }`;
 
 const STYLE_ELEMENT_ID = 'komanavi-device-font-style';

@@ -152,7 +152,7 @@ test('Static invariants: useQaAmbientSimulation stays light and zero var(--kn-*)
   }
 });
 
-test('Guest tutorial curation, pastel-blue badges, green CTAs, and post-tutorial popup contracts', async () => {
+test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutorial popup contracts', async () => {
   const { GUEST_TUTORIAL_STEP_META, INTERACTIVE_TUTORIAL_STEP_META } = await import('../../data/tutorialStepMeta.ts');
   assert.equal(GUEST_TUTORIAL_STEP_META.length, 7);
   assert.equal(INTERACTIVE_TUTORIAL_STEP_META.length, 10);
@@ -164,7 +164,7 @@ test('Guest tutorial curation, pastel-blue badges, green CTAs, and post-tutorial
 
   const tutorialSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
   assert.ok(tutorialSrc.includes('crayon-yellow-badge'), 'matches app board crayon-yellow-badge style');
-  assert.ok(tutorialSrc.includes('#059669'), 'green start/CTA accent');
+  assert.ok(tutorialSrc.includes('bg-[var(--kn-brand)]'), 'matte-black start/CTA token');
   assert.ok(tutorialSrc.includes('getAnimations') && tutorialSrc.includes('readyForTargetTap'), 'waits for entrance animations before locking spotlight');
 
   const popupSrc = fs.readFileSync(path.join(repoRoot, 'src/components/GuestEntryPopup.tsx'), 'utf8');
@@ -177,9 +177,9 @@ test('Guest tutorial curation, pastel-blue badges, green CTAs, and post-tutorial
   const authGateSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AuthGateSheet.tsx'), 'utf8');
   const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
-  assert.ok(authGateSrc.includes('bg-[#059669]'), 'AuthGateSheet register button is green');
-  assert.ok(msgSrc.includes('bg-[#059669]'), 'Messages guest lock CTA is green');
-  assert.ok(komaSrc.includes('bg-[#059669]') && komaSrc.includes('大学メイト'), 'KomaTomo guest CTA is green and labeled 大学メイト');
+  assert.ok(authGateSrc.includes('bg-[var(--kn-brand)]'), 'AuthGateSheet register button uses the brand token');
+  assert.ok(msgSrc.includes('bg-[var(--kn-brand)]'), 'Messages guest lock CTA uses the brand token');
+  assert.ok(komaSrc.includes('bg-[var(--kn-brand)]') && komaSrc.includes('大学メイト'), 'KomaTomo guest CTA uses the brand token and remains labeled 大学メイト');
   assert.equal(komaSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from KomaTomoChapter');
   assert.equal(tutorialSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from TutorialOverlay');
 });
