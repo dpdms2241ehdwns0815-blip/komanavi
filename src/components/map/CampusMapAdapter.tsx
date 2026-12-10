@@ -132,7 +132,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         });
 
         const marker = L.marker([pin.lat, pin.lng], { icon });
-        marker.on('click', () => {
+        marker.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
           onSelectPinRef.current?.(pin.id);
         });
         marker.addTo(pinsLayer);

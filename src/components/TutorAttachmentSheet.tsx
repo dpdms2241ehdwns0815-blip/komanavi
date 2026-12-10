@@ -321,7 +321,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[72dvh] sm:h-[620px]')}
+          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[72dvh]')}
         >
           {/* Sheet Header */}
           <div

@@ -52,7 +52,7 @@ export function CourseArchiveSheet({
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh] sm:h-[800px]')}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh]')}
         >
           <div
             ref={swipe.headerDragZoneRef}

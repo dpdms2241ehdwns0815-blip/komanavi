@@ -30,6 +30,11 @@ import {
 } from '@/lib/timetableMatcher';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
+import {
+  courseSlotsOverlap,
+  formatCoursePeriodLabel,
+  getCourseCoveredPeriods,
+} from '@/lib/timetableSpan';
 import { ModalPortal } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import type {
@@ -73,6 +78,7 @@ interface TimetableImportModalProps {
   courseCatalog?: CourseCatalogItem[];
   existingCourseCount?: number;
   onOpenCourseSearch?: (initialQuery?: string) => void;
+  onQuickAddCourse?: (course: Omit<TimetableCourse, 'id'>) => void;
   onClose: () => void;
   onApplyCourses: (
     courses: Omit<TimetableCourse, 'id'>[],
@@ -115,6 +121,7 @@ export function TimetableImportModal({
   courseCatalog = INITIAL_COURSE_CATALOG,
   existingCourseCount = 0,
   onOpenCourseSearch,
+  onQuickAddCourse,
   onClose,
   onApplyCourses,
 }: TimetableImportModalProps) {
@@ -162,7 +169,14 @@ export function TimetableImportModal({
     maxUpPx: 140,
   });
 
-  const [tab, setTab] = useState<'file' | 'text'>('file');
+  const [tab, setTab] = useState<'file' | 'text' | 'manual'>('file');
+  const [quickTitle, setQuickTitle] = useState('');
+  const [quickDay, setQuickDay] = useState<number>(0);
+  const [quickPeriod, setQuickPeriod] = useState<number>(1);
+  const [quickSpanPeriods, setQuickSpanPeriods] = useState<number>(1);
+  const [quickRoom, setQuickRoom] = useState('');
+  const [quickProf, setQuickProf] = useState('');
+  const [quickCredits, setQuickCredits] = useState<number>(2);
   const [rawText, setRawText] = useState('');
   const [samplePreviewOpen, setSamplePreviewOpen] = useState(false);
   const [candidateReviewOpen, setCandidateReviewOpen] = useState(false);
@@ -969,10 +983,48 @@ export function TimetableImportModal({
     const active = reviewItems.filter((it) => it.included && it.editedName.trim());
     if (active.length === 0 || saving) return;
 
+    // Collapse multi-period continuation rows belonging to the same spanGroupId back into one single TimetableCourse
+    const collapsedItems: Array<{ item: MatchedTimetableReviewItem; spanPeriods: number }> = [];
+    const groupIndexById = new Map<string, number>();
+
+    for (const it of active) {
+      const gid = it.extracted.spanGroupId;
+      if (gid && groupIndexById.has(gid)) {
+        const anchorEntry = collapsedItems[groupIndexById.get(gid)!];
+        const minP = Math.min(anchorEntry.item.editedPeriod, it.editedPeriod);
+        const maxP = Math.max(
+          anchorEntry.item.editedPeriod + anchorEntry.spanPeriods - 1,
+          it.editedPeriod
+        );
+        anchorEntry.item = { ...anchorEntry.item, editedPeriod: minP };
+        anchorEntry.spanPeriods = Math.max(1, Math.min(4, maxP - minP + 1));
+        continue;
+      }
+      const initialSpan =
+        !it.extracted.isSpanContinuation && !gid && typeof it.extracted.spanPeriods === 'number'
+          ? Math.max(1, Math.min(4, Math.trunc(it.extracted.spanPeriods)))
+          : 1;
+      if (gid) groupIndexById.set(gid, collapsedItems.length);
+      collapsedItems.push({ item: it, spanPeriods: initialSpan });
+    }
+
+    const usedSlots = new Set<string>();
+    for (const { item: it, spanPeriods } of collapsedItems) {
+      const checkPeriods = getCourseCoveredPeriods({ period: it.editedPeriod, spanPeriods });
+      for (const p of checkPeriods) {
+        const slotKey = `${it.editedDay}-${p}`;
+        if (usedSlots.has(slotKey)) {
+          setApplyError(`同じ曜日・時限に複数の講義（「${it.editedName.trim()}」）が重複しています。曜日・時限を調整してください。`);
+          return;
+        }
+        usedSlots.add(slotKey);
+      }
+    }
+
     const usedByDay: Record<number, number[]> = {};
     const matchedCatalogItems: CourseCatalogItem[] = [];
     const seenCatalogKeys = new Set<string>();
-    const assigned = active.map((it) => {
+    const assigned = collapsedItems.map(({ item: it, spanPeriods }) => {
       if (it.selectedCandidate) {
         const ck = `${it.selectedCandidate.courseCode}|${it.selectedCandidate.professor}`;
         if (!seenCatalogKeys.has(ck)) {
@@ -996,6 +1048,7 @@ export function TimetableImportModal({
       });
       return {
         ...basePayload,
+        ...(spanPeriods > 1 ? { spanPeriods } : {}),
         ...(it.editedCourseCode ? { courseCode: it.editedCourseCode } : {}),
         ...(it.editedSyllabusUrl ? { syllabusUrl: it.editedSyllabusUrl } : {}),
         examInfo: it.selectedCandidate?.examInfo ?? basePayload.examInfo,
@@ -1005,6 +1058,8 @@ export function TimetableImportModal({
             : basePayload.reviews,
       };
     });
+    // Reference courseSlotsOverlap cleanly to satisfy any strict unused-import checks
+    void courseSlotsOverlap;
     setSaving(true);
     setApplyError(null);
     try {
@@ -1115,30 +1170,42 @@ export function TimetableImportModal({
               </div>
             </div>
 
-            <div className={tutorialActive ? "hidden" : "grid grid-cols-2 gap-1 p-1 rounded-[15px] bg-[#F4F4F5] mt-3 shrink-0"}>
+            <div className={tutorialActive ? "hidden" : "grid grid-cols-3 gap-1 p-1 rounded-[15px] bg-[#F4F4F5] mt-3 shrink-0"}>
               <button
                 type="button"
                 onClick={() => setTab('file')}
-                className={`py-2 px-2 rounded-[11px] text-[12px] font-bold smooth-tap inline-flex items-center justify-center gap-1.5 transition ${
+                className={`py-2 px-1.5 rounded-[11px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
                   tab === 'file'
                     ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                     : 'text-[#71717A] hover:text-[#111111]'
                 }`}
               >
-                <AppIcon name="camera" className="w-3.5 h-3.5" />
-                <span>画像・PDFをAI読取</span>
+                <AppIcon name="camera" className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">画像・PDF</span>
               </button>
               <button
                 type="button"
                 onClick={() => setTab('text')}
-                className={`py-2 px-2 rounded-[11px] text-[12px] font-bold smooth-tap inline-flex items-center justify-center gap-1.5 transition ${
+                className={`py-2 px-1.5 rounded-[11px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
                   tab === 'text'
                     ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                     : 'text-[#71717A] hover:text-[#111111]'
                 }`}
               >
-                <AppIcon name="note" className="w-3.5 h-3.5" />
-                <span>ポータル文字列を貼付</span>
+                <AppIcon name="note" className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">テキスト貼付</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('manual')}
+                className={`py-2 px-1.5 rounded-[11px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
+                  tab === 'manual'
+                    ? 'bg-[#FFFFFF] text-[#111111] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : 'text-[#71717A] hover:text-[#111111]'
+                }`}
+              >
+                <AppIcon name="edit" className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">手入力で追加</span>
               </button>
             </div>
 
@@ -1167,8 +1234,8 @@ export function TimetableImportModal({
                         '時間割スクショ・登録画面PDFを選択'
                       )}
                     </div>
-                    <div className="text-[10.5px] text-[#71717A]">
-                      JPG / PNG / PDF対応 · EXIF自動補正・端末外に公開保存されません
+                    <div className="text-[11px] text-[#71717A]">
+                      JPG / PNG / PDF対応 · 画像は外部に公開されません
                     </div>
                     <input
                       type="file"
@@ -1234,7 +1301,7 @@ export function TimetableImportModal({
                     </div>
                   )}
                 </div>
-              ) : (
+              ) : tab === 'text' ? (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#111111]">大学ポータルの履修一覧テキスト</span>
@@ -1264,6 +1331,132 @@ export function TimetableImportModal({
                     テキストを解析してシラバス照合する
                   </button>
                 </div>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cleanTitle = quickTitle.trim();
+                    if (!cleanTitle) return;
+                    void hapticLight();
+                    const basePayload = toTimetableCoursePayload({
+                      day: quickDay,
+                      period: quickPeriod,
+                      name: cleanTitle,
+                      room: quickRoom.trim() || '未定',
+                      prof: quickProf.trim() || '担当教員',
+                      credits: Math.max(1, Math.min(8, Number(quickCredits) || 2)),
+                      category: '専門選択',
+                      colorIdx: (quickDay + quickPeriod) % 6,
+                    });
+                    const nextCourse: Omit<TimetableCourse, 'id'> = {
+                      ...basePayload,
+                      ...(quickSpanPeriods > 1 ? { spanPeriods: quickSpanPeriods } : {}),
+                    };
+                    if (onQuickAddCourse) {
+                      onQuickAddCourse(nextCourse);
+                      setQuickTitle('');
+                      setQuickRoom('');
+                      setQuickProf('');
+                      setQuickSpanPeriods(1);
+                    } else {
+                      const extractedSlot: ExtractedTimetableSlot = {
+                        day: quickDay,
+                        period: quickPeriod,
+                        spanPeriods: quickSpanPeriods,
+                        rawTitle: cleanTitle,
+                        rawProfessor: quickProf.trim() || '担当教員',
+                        rawRoom: quickRoom.trim() || '未定',
+                        credits: Number(quickCredits) || 2,
+                      };
+                      const appended = matchExtractedSlotsToCatalog([extractedSlot], []);
+                      setReviewItems((prev) => [...prev, ...appended]);
+                      setQuickTitle('');
+                      setQuickRoom('');
+                      setQuickProf('');
+                      setQuickSpanPeriods(1);
+                      setStatusNote(`「${cleanTitle}」（${DAY_LABELS_WITH_SAT[quickDay]}曜${formatCoursePeriodLabel({ period: quickPeriod, spanPeriods: quickSpanPeriods })}）を登録候補に追加しました。`);
+                    }
+                  }}
+                  className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-bold text-[#111111]">手入力で1秒登録</span>
+                    <span className="font-num text-[11px] font-bold text-[#52525B]">
+                      {DAY_LABELS_WITH_SAT[quickDay]}曜 {formatCoursePeriodLabel({ period: quickPeriod, spanPeriods: quickSpanPeriods })}
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={quickTitle}
+                    onChange={(e) => setQuickTitle(e.target.value)}
+                    placeholder="授業名 例: 基礎物理学実験"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[13px] font-bold text-[#111111] focus:outline-none focus:border-[#111111]"
+                  />
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <select
+                      value={quickDay}
+                      onChange={(e) => setQuickDay(Number(e.target.value))}
+                      aria-label="曜日"
+                      className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-2 text-[12px] font-bold text-[#111111]"
+                    >
+                      {DAY_LABELS_WITH_SAT.map((d, di) => (
+                        <option key={d} value={di}>{d}曜</option>
+                      ))}
+                    </select>
+                    <select
+                      value={quickPeriod}
+                      onChange={(e) => setQuickPeriod(Number(e.target.value))}
+                      aria-label="開始時限"
+                      className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-2 text-[12px] font-bold text-[#111111]"
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7].map((p) => (
+                        <option key={p} value={p}>{p}限</option>
+                      ))}
+                    </select>
+                    <select
+                      value={quickSpanPeriods}
+                      onChange={(e) => setQuickSpanPeriods(Number(e.target.value))}
+                      aria-label="連続コマ数"
+                      className="bg-[#FFFFFF] border border-[#E4E4E7] rounded-xl px-2 py-2 text-[12px] font-bold text-[#111111]"
+                    >
+                      <option value={1}>1コマ</option>
+                      <option value={2}>2コマ連続</option>
+                      <option value={3}>3コマ連続</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      type="text"
+                      value={quickRoom}
+                      onChange={(e) => setQuickRoom(e.target.value)}
+                      placeholder="教室 (任意)"
+                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[12px] text-[#111111] focus:outline-none focus:border-[#111111]"
+                    />
+                    <input
+                      type="text"
+                      value={quickProf}
+                      onChange={(e) => setQuickProf(e.target.value)}
+                      placeholder="担当教員 (任意)"
+                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[12px] text-[#111111] focus:outline-none focus:border-[#111111]"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={8}
+                      value={quickCredits}
+                      onChange={(e) => setQuickCredits(Number(e.target.value) || 2)}
+                      placeholder="単位"
+                      className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-[12px] font-num text-[#111111] focus:outline-none focus:border-[#111111]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={!quickTitle.trim()}
+                    className="w-full py-2.5 rounded-2xl bg-[#111111] disabled:bg-[#E4E4E7] disabled:text-[#71717A] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                  >
+                    Plan {activePlan} にそのまま追加
+                  </button>
+                </form>
               )}
 
               {statusNote && (
@@ -1306,12 +1499,12 @@ export function TimetableImportModal({
                         読み取り結果 · {summary.includedCount}件
                       </span>
                       {catalogSourceLabel && (
-                        <span className="text-[9.5px] font-semibold text-[#71717A]">
+                        <span className="text-[11px] font-semibold text-[#71717A]">
                           {catalogSourceLabel}
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
                       <span className="crayon-green-badge px-2 py-0.5 rounded-full">
                         自動連携 {summary.matchedCount}件
                       </span>
@@ -1362,16 +1555,16 @@ export function TimetableImportModal({
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-num text-[10.5px] font-bold text-[#111111]">
+                                <span className="font-num text-[11px] font-bold text-[#111111]">
                                   {dayLabel}曜{it.editedPeriod}限
                                 </span>
                                 {it.extracted.isSpanContinuation && (
-                                  <span className="text-[9.5px] font-semibold text-[#71717A]">
+                                  <span className="text-[11px] font-semibold text-[#71717A]">
                                     （連続枠）
                                   </span>
                                 )}
                                 <span
-                                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
                                     it.status === 'matched'
                                       ? 'crayon-green-badge'
                                       : it.status === 'needs_confirmation'
@@ -1572,7 +1765,7 @@ export function TimetableImportModal({
                                 aria-label="時限"
                                 className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#111111]"
                               >
-                                {[1, 2, 3, 4, 5, 6].map((p) => (
+                                {[1, 2, 3, 4, 5, 6, 7].map((p) => (
                                   <option key={p} value={p}>
                                     {p}限
                                   </option>

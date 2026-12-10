@@ -14,7 +14,39 @@ interface FirebaseServiceAccount {
   token_uri?: string;
 }
 
-let cachedToken: { accessToken: string; expiresAtMs: number; projectId: string } | null = null;
+const cachedTokensByProject = new Map<string, { accessToken: string; expiresAtMs: number }>();
+
+function parseServiceAccounts(rawList: string[]): FirebaseServiceAccount[] {
+  const seenProjects = new Set<string>();
+  const out: FirebaseServiceAccount[] = [];
+  for (const raw of rawList) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as Partial<FirebaseServiceAccount>;
+      if (
+        typeof parsed.project_id === 'string' &&
+        parsed.project_id.trim() &&
+        typeof parsed.private_key === 'string' &&
+        parsed.private_key.trim() &&
+        typeof parsed.client_email === 'string' &&
+        parsed.client_email.trim() &&
+        !seenProjects.has(parsed.project_id.trim())
+      ) {
+        seenProjects.add(parsed.project_id.trim());
+        out.push({
+          project_id: parsed.project_id.trim(),
+          private_key: parsed.private_key,
+          client_email: parsed.client_email.trim(),
+          token_uri: typeof parsed.token_uri === 'string' ? parsed.token_uri : undefined,
+        });
+      }
+    } catch {
+      // Ignore malformed optional service account JSON
+    }
+  }
+  return out;
+}
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -44,8 +76,9 @@ function pemToPkcs8Bytes(pem: string): Uint8Array<ArrayBuffer> {
 
 async function getFcmV1AccessToken(sa: FirebaseServiceAccount): Promise<string> {
   const nowMs = Date.now();
-  if (cachedToken && cachedToken.projectId === sa.project_id && cachedToken.expiresAtMs - 60_000 > nowMs) {
-    return cachedToken.accessToken;
+  const existing = cachedTokensByProject.get(sa.project_id);
+  if (existing && existing.expiresAtMs - 60_000 > nowMs) {
+    return existing.accessToken;
   }
 
   const nowSec = Math.floor(nowMs / 1000);
@@ -91,12 +124,11 @@ async function getFcmV1AccessToken(sa: FirebaseServiceAccount): Promise<string> 
   if (!tokenJson.access_token) {
     throw new Error('OAuth2 token response missing access_token');
   }
-  cachedToken = {
+  cachedTokensByProject.set(sa.project_id, {
     accessToken: tokenJson.access_token,
     expiresAtMs: nowMs + (Number(tokenJson.expires_in) || 3600) * 1000,
-    projectId: sa.project_id,
-  };
-  return cachedToken.accessToken;
+  });
+  return tokenJson.access_token;
 }
 
 type PushKind =
@@ -190,7 +222,9 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const fcmSaRaw = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON') ?? '';
+    const fcmQaSaRaw = Deno.env.get('FCM_QA_SERVICE_ACCOUNT_JSON') ?? '';
     const fcmServerKey = Deno.env.get('FCM_SERVER_KEY') ?? '';
+    const serviceAccounts = parseServiceAccounts([fcmSaRaw, fcmQaSaRaw]);
 
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
     const { data: tokens, error: tokenError } = await admin
@@ -232,51 +266,95 @@ Deno.serve(async (req) => {
     let mode: 'fcm_v1' | 'fcm_legacy' | 'unconfigured' = 'unconfigured';
     const errors: string[] = [];
 
-    if (fcmSaRaw.trim()) {
+    if (serviceAccounts.length > 0) {
       mode = 'fcm_v1';
-      const sa = JSON.parse(fcmSaRaw) as FirebaseServiceAccount;
-      const accessToken = await getFcmV1AccessToken(sa);
-      const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`;
+      const accountContexts = await Promise.all(
+        serviceAccounts.map(async (sa) => ({
+          projectId: sa.project_id,
+          accessToken: await getFcmV1AccessToken(sa),
+          endpoint: `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`,
+        }))
+      );
 
       const results = await Promise.allSettled(
         eligible.map(async (item) => {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            signal: AbortSignal.timeout(10_000),
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              message: {
-                token: item.token,
-                notification: { title, body: message },
-                data: fcmData,
-                android: {
-                  priority: 'high',
-                  ...(collapseTag ? { collapse_key: collapseTag } : {}),
-                  notification: {
-                    channel_id: 'komanavi_default',
-                    icon: 'ic_stat_komanavi',
-                    color: '#111111',
-                    ...(collapseTag ? { tag: collapseTag } : {}),
+          let lastStatus = 0;
+          let lastErrCode = '';
+          let delivered = false;
+          let shouldPrune = false;
+
+          for (let saIdx = 0; saIdx < accountContexts.length; saIdx += 1) {
+            const ctx = accountContexts[saIdx];
+            const res = await fetch(ctx.endpoint, {
+              method: 'POST',
+              signal: AbortSignal.timeout(10_000),
+              headers: {
+                Authorization: `Bearer ${ctx.accessToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                message: {
+                  token: item.token,
+                  notification: { title, body: message },
+                  data: fcmData,
+                  android: {
+                    priority: 'high',
+                    ...(collapseTag ? { collapse_key: collapseTag } : {}),
+                    notification: {
+                      channel_id: 'komanavi_default',
+                      icon: 'ic_stat_komanavi',
+                      color: '#111111',
+                      notification_priority: 'PRIORITY_HIGH',
+                      default_sound: true,
+                    },
                   },
-                },
-                apns: {
-                  payload: {
-                    aps: {
-                      sound: 'default',
-                      ...(collapseTag ? { 'thread-id': collapseTag } : {}),
+                  apns: {
+                    payload: {
+                      aps: {
+                        sound: 'default',
+                        ...(collapseTag ? { 'thread-id': collapseTag } : {}),
+                      },
                     },
                   },
                 },
-              },
-            }),
-          });
-          if (res.ok) {
-            sent += 1;
-          } else {
-            errors.push(`${item.platform}:${res.status}`);
+              }),
+            });
+            if (res.ok) {
+              delivered = true;
+              sent += 1;
+              break;
+            }
+            const errJson = (await res.json().catch(() => null)) as {
+              error?: { status?: string; details?: Array<{ errorCode?: string }> };
+            } | null;
+            lastStatus = res.status;
+            lastErrCode =
+              errJson?.error?.details?.find((d) => d?.errorCode)?.errorCode ||
+              errJson?.error?.status ||
+              String(res.status);
+
+            const isSenderMismatch = lastErrCode === 'SENDER_ID_MISMATCH' || lastStatus === 403;
+            if (isSenderMismatch && saIdx < accountContexts.length - 1) {
+              continue;
+            }
+            shouldPrune =
+              lastStatus === 404 ||
+              lastErrCode === 'UNREGISTERED' ||
+              lastErrCode === 'INVALID_ARGUMENT' ||
+              isSenderMismatch;
+            break;
+          }
+
+          if (!delivered && lastStatus > 0) {
+            errors.push(`${item.platform}:${lastStatus}:${lastErrCode}`);
+            if (shouldPrune) {
+              await admin
+                .from('push_tokens')
+                .delete()
+                .eq('user_id', targetUserId)
+                .eq('platform', item.platform)
+                .eq('token', item.token);
+            }
           }
         })
       );

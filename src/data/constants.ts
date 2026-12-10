@@ -4,8 +4,8 @@ import type { CourseCategory, DoodleAsset, GpaScaleId, GradeLabel, PostComment, 
 export const FONT_PRESETS = [
   {
     id: 'standard' as const,
-    label: 'ゴシック（端末フォント準拠）',
-    stack: '"KomaDeviceFontLatin", "KomaDeviceFont", system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif',
+    label: '端末フォント準拠',
+    stack: 'var(--kn-device-font, "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif',
   },
 ];
 
@@ -175,7 +175,18 @@ export const PERIODS = [
   { num: 3, time: '13:00' },
   { num: 4, time: '14:40' },
   { num: 5, time: '16:20' },
+  { num: 6, time: '18:00' },
 ] as const;
+
+export const FALLBACK_PERIOD_START_TIMES: Readonly<Record<number, string>> = {
+  1: '09:00',
+  2: '10:40',
+  3: '13:00',
+  4: '14:40',
+  5: '16:20',
+  6: '18:00',
+  7: '19:40',
+};
 
 export const KONOMI_CARD_CATALOG = [
   'カフェ巡り・珈琲',

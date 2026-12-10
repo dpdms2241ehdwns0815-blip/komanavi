@@ -54,7 +54,7 @@ export function KomaReceivedLikesModal({
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[80dvh] sm:h-[700px]')} !bg-[var(--kn-bg)]`}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[80dvh]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={sheet.headerDragZoneRef}

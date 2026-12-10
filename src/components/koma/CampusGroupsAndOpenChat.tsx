@@ -2436,7 +2436,7 @@ export function CampusGroupsAndOpenChat({
               setNewCoverImageUrl((prev) => prev || GROUP_CUTE_DEFAULT_COVERS[0]);
               setCreateOpen(true);
             }}
-            className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 transition-colors smooth-tap"
+            className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 transition-colors kn-press"
           >
             + 作成
           </button>
@@ -2500,7 +2500,7 @@ export function CampusGroupsAndOpenChat({
       {/* Status & Error Banners */}
       {actionError && !activeRoom && <p role="alert" className="px-4 pt-2.5 text-xs text-[var(--kn-status-danger)]">{actionError}</p>}
       {groupError ? (
-        <div role="status" className="mx-3.5 mt-3 px-4 py-3 kn-section-card flex items-center justify-between gap-2 text-xs text-[var(--kn-text-secondary)]">
+        <div role="status" className="mx-3.5 mt-3.5 px-4 py-3 kn-section-card flex items-center justify-between gap-2 text-xs text-[var(--kn-text-secondary)]">
           <p>{groupError}</p>
           <button type="button" onClick={() => setRefreshKey((key) => key + 1)} className="font-bold text-[var(--kn-text-primary)] underline shrink-0">再試行</button>
         </div>
@@ -2508,7 +2508,7 @@ export function CampusGroupsAndOpenChat({
 
       {/* Joined Group Chats Quick Access Strip */}
       {joinedRooms.length > 0 && !normalizedQuery && quickFilter === 'all' && (
-        <div className="mx-3.5 mt-3 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
+        <div className="mx-3.5 mt-3.5 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
             <span className="font-num text-[11.5px] font-bold text-[#2563EB]">{joinedRooms.length}</span>
@@ -2545,7 +2545,7 @@ export function CampusGroupsAndOpenChat({
       )}
 
       {/* Main Editorial Inset Grouped Surface */}
-      <div className="mx-3.5 mt-3 kn-section-card overflow-hidden">
+      <div className="mx-3.5 mt-3.5 kn-section-card overflow-hidden">
         <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <h2 className="text-[14px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
@@ -2609,7 +2609,7 @@ export function CampusGroupsAndOpenChat({
                     }
                     handleJoinAndOpen(room);
                   }}
-                  className="px-3.5 sm:px-4 py-3.5 sm:py-4 bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] transition-colors cursor-pointer flex items-start gap-3 sm:gap-3.5 smooth-tap komanavi-list-item"
+                  className="px-3.5 sm:px-4 py-3.5 sm:py-4 bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] transition-colors cursor-pointer flex items-start gap-3 sm:gap-3.5 kn-press komanavi-list-item"
                 >
                   <GroupAvatarTile
                     memberNames={room.memberNames}
@@ -2839,7 +2839,7 @@ export function CampusGroupsAndOpenChat({
 
                 {/* Clean Title + Description Canvas */}
                 <div
-                  className={`rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
+                  className={`rounded-2xl bg-[var(--kn-surface-subtle)] border border-transparent divide-y divide-[var(--kn-border-subtle)] overflow-hidden focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
                     createSheet.isFullscreen ? 'flex-1 min-h-[200px]' : 'shrink-0'
                   }`}
                 >
@@ -2866,7 +2866,7 @@ export function CampusGroupsAndOpenChat({
                 </div>
 
                 {/* Grouped Settings Card */}
-                <div className="rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
+                <div className="rounded-2xl bg-[var(--kn-surface-subtle)] border-0 divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
                   <div className="grid grid-cols-2 divide-x divide-[var(--kn-border-subtle)]">
                     <div className="px-4 py-3 space-y-0.5">
                       <span className="block text-[11px] font-semibold text-[var(--kn-text-secondary)]">活動場所</span>
@@ -5009,7 +5009,7 @@ export function CampusGroupsAndOpenChat({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12.5px] text-[var(--kn-text-primary)] leading-relaxed whitespace-pre-wrap break-words">
+                        <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[12.5px] text-[var(--kn-text-primary)] leading-relaxed whitespace-pre-wrap break-words">
                           {activeRoom.pinnedAnnouncement?.trim() || '現在、固定されたお知らせはありません。'}
                         </div>
                         <button

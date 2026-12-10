@@ -161,8 +161,27 @@ export function useUniversityLiveSocial({
       },
     });
 
+    let lastSocialCatchupAt = Date.now();
+    const triggerCatchup = () => {
+      if (cancelled) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastSocialCatchupAt < 2500) return;
+      lastSocialCatchupAt = now;
+      void refreshLiveSocial();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') triggerCatchup();
+    };
+    window.addEventListener('focus', triggerCatchup);
+    window.addEventListener('online', triggerCatchup);
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', triggerCatchup);
+      window.removeEventListener('online', triggerCatchup);
+      document.removeEventListener('visibilitychange', onVisibility);
       unsubscribe();
     };
   }, [

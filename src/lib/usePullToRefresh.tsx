@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { hapticLight } from '@/lib/haptics';
 import {
   PULL_HOLD_PX,
   PULL_THRESHOLD_PX,
@@ -382,7 +381,6 @@ export function usePullToRefresh({
       if (nextArmed && !st.armed) {
         st.armed = true;
         setDiscretePhase('armed');
-        void hapticLight();
       } else if (!nextArmed && st.armed) {
         st.armed = false;
         setDiscretePhase('pulling');

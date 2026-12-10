@@ -208,7 +208,11 @@ export interface PostItem {
 export interface TimetableCourse {
   id: string;
   day: number; // 0..5 (Mon..Sat)
-  period: number; // 1..6
+  period: number; // 1..7+ (DB sync 1..6)
+  /** Number of consecutive periods occupied by this single course (default 1). */
+  spanPeriods?: number;
+  /** Internal remote Supabase row IDs when a spanned course maps to multiple timetable_items rows. */
+  remoteSlotIds?: string[];
   name: string;
   room: string;
   prof: string;

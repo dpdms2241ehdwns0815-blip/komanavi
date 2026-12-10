@@ -521,7 +521,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   'メッセージを始めるには在学生認証が必要です'
                 )
               }
-              className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] smooth-tap"
+              className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] kn-press"
             >
               30秒で会員登録する
             </button>
@@ -554,15 +554,16 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           <button
             type="button"
             onClick={() => setComposeOpen(true)}
-            className="px-3.5 py-1.5 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors"
+            className="px-3.5 py-1.5 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold kn-press inline-flex items-center gap-1 transition-colors"
           >
             <span>+ 新規トーク</span>
           </button>
         }
       />
 
-      {/* Notes Tray — Floating Pure-White Island */}
-      <div className="mx-3.5 mt-1 kn-section-card relative overflow-hidden">
+      <div className="px-3.5 pt-1.5 space-y-3">
+      {/* Island 1: Notes Tray — Borderless White Section Card */}
+      <div className="kn-section-card relative overflow-hidden">
         <div
           {...notesDrag.handlers}
           className="pl-4 pr-7 pt-3.5 pb-3.5 flex items-start gap-2.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
@@ -680,8 +681,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         />
       </div>
 
-      {/* DM Thread List — Floating Pure-White Island */}
-      <div className="mx-3.5 mt-3 kn-section-card overflow-hidden">
+      {/* Island 2: DM Thread List — Borderless White Section Card */}
+      <div className="kn-section-card overflow-hidden">
         {filtered.length === 0 ? (
           props.isLoadingThreads || msgPull.refreshing ? (
             <SkeletonLoader variant="messagesRows" />
@@ -755,9 +756,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 }
                 props.onOpenThread(th.id);
               }}
-              className={`px-4 py-3.5 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none ${
+              className={`px-4 py-3.5 cursor-pointer transition-colors select-none kn-press active:bg-[var(--kn-surface-subtle)] [@media(hover:hover)and(pointer:fine)]:hover:bg-[var(--kn-surface-subtle)] ${
                 isUniOfficial ? 'block space-y-1.5' : 'flex items-center gap-3.5'
-              } ${isPinned ? 'bg-[#F8F9FB]' : ''}`}
+              } ${
+                props.activeThreadId === th.id || isPinned
+                  ? 'bg-[var(--kn-surface-subtle)]'
+                  : 'bg-[var(--kn-surface)]'
+              }`}
             >
               {isUniOfficial ? (
                 <>
@@ -910,6 +915,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         {hasMoreThreads && <div ref={threadsSentinelRef} className="h-6" aria-hidden="true" />}
         </div>
         )}
+      </div>
       </div>
       </div>
 
@@ -1447,21 +1453,21 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 </div>
               </div>
               <div ref={portalSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-3">
-                <p className="text-[11.5px] text-[#71717A] leading-relaxed">
-                  大学法人が直接参加・認証されると、「公式認証 ✓」バッジへ切り替わり、ロゴ管理や休講・履修通知の一斉配信がご利用いただけます。
+                <p className="text-[12px] text-[var(--kn-text-secondary)]">
+                  公式アカウント申請
                 </p>
                 <input
                   type="text"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
                   placeholder="組織名 例: 〇〇大学 教務課"
-                  className="w-full bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3.5 py-2 text-[12px] font-semibold"
+                  className="kn-input w-full px-3.5 py-2.5 text-[13px] font-medium"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={deptRole}
                     onChange={(e) => setDeptRole(e.target.value)}
-                    className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[11.5px] font-semibold"
+                    className="kn-input px-3 py-2.5 text-[12px] font-medium"
                   >
                     <option value="教務・学事課">教務・学事課</option>
                     <option value="学生部・キャリア">学生部・キャリア</option>
@@ -1473,7 +1479,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     value={officialEmail}
                     onChange={(e) => setOfficialEmail(e.target.value)}
                     placeholder="office@university.ac.jp"
-                    className="bg-[#F4F4F5] border border-[#E4E4E7] rounded-2xl px-3 py-2 text-[11.5px] font-num"
+                    className="kn-input px-3 py-2.5 text-[12px] font-num"
                   />
                 </div>
                 <button
@@ -1735,7 +1741,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 className={getExpandableSheetFrameClass(
                   composeSheet.isFullscreen,
                   composeSheet.hasSheetInteracted,
-                  'h-[82dvh] max-h-[90dvh] sm:h-[740px]'
+                  'h-[84%] max-h-[92%]'
                 )}
               >
                 <div

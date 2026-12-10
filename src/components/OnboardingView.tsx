@@ -678,9 +678,6 @@ export function OnboardingView(props: OnboardingViewProps) {
             <h1 className="text-[21px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] mt-5">
               ログイン
             </h1>
-            <p className="text-[12.5px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
-              登録済みの大学メールアドレスとパスワードでログインしてください
-            </p>
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-5 space-y-4">
@@ -1181,8 +1178,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                 >
                   <div>{otpError}</div>
                   {cooldownDaysLeft !== null && (
-                    <p className="text-[10.5px] font-normal text-[var(--kn-text-secondary)]">
-                      退会から30日経過後に再度ご登録いただけます。やむを得ない事情がある場合は support@komanavi.app までお問い合わせください。
+                    <p className="text-[11px] font-normal text-[var(--kn-text-secondary)]">
+                      退会後30日間は再登録できません
                     </p>
                   )}
                 </div>

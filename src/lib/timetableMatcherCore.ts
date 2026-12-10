@@ -660,7 +660,7 @@ export async function atomicReplaceTimetablePlan(params: {
         error: '講義名が空の項目が含まれています。',
       };
     }
-    if (!Number.isInteger(c.day) || c.day < 0 || c.day > 5 || !Number.isInteger(c.period) || c.period < 1 || c.period > 6) {
+    if (!Number.isInteger(c.day) || c.day < 0 || c.day > 5 || !Number.isInteger(c.period) || c.period < 1 || c.period > 14) {
       return {
         ok: false,
         rolledBack: false,
@@ -669,17 +669,22 @@ export async function atomicReplaceTimetablePlan(params: {
         error: `「${c.name}」の曜日・時限が範囲外です。`,
       };
     }
-    const slot = `${c.day}-${c.period}`;
-    if (slots.has(slot)) {
-      return {
-        ok: false,
-        rolledBack: false,
-        plans,
-        backupCount: backupSnapshot.length,
-        error: `「${c.name}」と同じ曜日・時限に別の講義があります。`,
-      };
+    const span = typeof c.spanPeriods === 'number' && Number.isFinite(c.spanPeriods)
+      ? Math.max(1, Math.min(4, Math.trunc(c.spanPeriods)))
+      : 1;
+    for (let offset = 0; offset < span; offset++) {
+      const slot = `${c.day}-${c.period + offset}`;
+      if (slots.has(slot)) {
+        return {
+          ok: false,
+          rolledBack: false,
+          plans,
+          backupCount: backupSnapshot.length,
+          error: `「${c.name}」と同じ曜日・時限に別の講義があります。`,
+        };
+      }
+      slots.add(slot);
     }
-    slots.add(slot);
   }
 
   const nextPlans: Record<PlanCode, TimetableCourse[]> = {

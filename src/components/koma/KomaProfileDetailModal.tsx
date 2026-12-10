@@ -115,7 +115,7 @@ export function KomaProfileDetailModal({
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[86dvh] sm:h-[760px]')} !bg-[var(--kn-bg)]`}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[86dvh]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={sheet.headerDragZoneRef}

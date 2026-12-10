@@ -368,7 +368,7 @@ export function TelegramAttachSheetModal({
           className={`${getExpandableSheetFrameClass(
             sheet.isFullscreen,
             sheet.hasSheetInteracted,
-            'h-[52dvh] max-h-[56dvh] sm:h-[490px]'
+            'h-[60%] max-h-[66%] min-h-[min(320px,56%)]'
           )} shadow-2xl`}
         >
           <input ref={galleryInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
@@ -738,7 +738,7 @@ export function TelegramAttachSheetModal({
                   )}
                 </div>
 
-                <div className="absolute right-3 bottom-[142px] z-[410] flex flex-col gap-1.5">
+                <div className="absolute right-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+98px)] z-[410] flex flex-col gap-1.5">
                   <button
                     type="button"
                     aria-label="元の位置へ戻る"
@@ -770,16 +770,16 @@ export function TelegramAttachSheetModal({
 
                 <div
                   data-no-sheet-drag="true"
-                  className="absolute inset-x-3 bottom-[74px] z-[420] p-1.5 pl-3 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_6px_22px_rgba(17,17,17,0.16)] flex items-center gap-2"
+                  className="absolute inset-x-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+50px)] z-[420] p-1 pl-3 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_6px_22px_rgba(17,17,17,0.16)] flex items-center gap-2"
                 >
-                  <AppIcon name="pin" className="w-4 h-4 text-[#111111] shrink-0" />
+                  <AppIcon name="pin" className="w-3.5 h-3.5 text-[#111111] shrink-0" />
                   <input
                     type="text"
                     value={pickedPinLabel}
                     onChange={(e) => setPickedPinLabel(e.target.value)}
                     maxLength={40}
                     placeholder="場所名を入力（任意）"
-                    className="flex-1 min-w-0 bg-transparent py-1 text-[12px] font-medium text-[#111111] placeholder:text-[#8E8E93] outline-none"
+                    className="flex-1 min-w-0 bg-transparent py-1 text-[11.5px] font-medium text-[#111111] placeholder:text-[#8E8E93] outline-none"
                   />
                   <button
                     type="button"
@@ -794,7 +794,7 @@ export function TelegramAttachSheetModal({
                       setPlaceSearchResults([]);
                       onChangeTab(null);
                     }}
-                    className="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
+                    className="crayon-blue-badge px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 smooth-tap"
                   >
                     この位置を送信
                   </button>
@@ -802,7 +802,7 @@ export function TelegramAttachSheetModal({
               </div>
             )}
 
-            <div className="absolute inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom,0px))] z-[430] px-2 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_8px_28px_rgba(17,17,17,0.16)] grid grid-cols-3 gap-1">
+            <div className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_8px_28px_rgba(17,17,17,0.16)] grid grid-cols-3 gap-1">
               {(
                 [
                   { id: 'gallery', label: 'ギャラリー', icon: 'image' },

@@ -719,6 +719,7 @@ export function KomaOnboardingWizard({
                   </div>
                   <KomaAgeWheelPicker
                     value={draftSpecs.age ?? ''}
+                    placeholderLabel="選択"
                     onChange={(ageLabel) => {
                       setWizardError(null);
                       setDraftSpecs((p) => ({ ...p, age: ageLabel }));

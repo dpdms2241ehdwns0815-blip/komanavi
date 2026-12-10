@@ -111,6 +111,7 @@ test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-fal
   assert.ok(ptrSrc.includes('shouldArmPullToRefresh'), 'Pull-to-refresh must use fast-flick velocity arming');
   assert.ok(ptrSrc.includes('changedTouches'), 'Touch release must capture final fast-flick lift coordinates');
   assert.ok(ptrSrc.includes('moveRef.current('), 'Native touchmove listener must evaluate lock before checking st.lock === pull');
+  assert.equal(/haptic|vibrate/i.test(ptrSrc), false, 'Pull-to-refresh must not trigger vibration/haptics');
 
   const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   assert.ok(homeSrc.includes('homePull.contentRef') && homeSrc.includes('roomPull.contentRef'));
@@ -131,10 +132,16 @@ test('4. Android WebView device system font plugin & CSS sans-serif stack are cl
   const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
   const sansLine = cssSrc.match(/--font-sans:\s*([^;]+);/)?.[1] ?? '';
   assert.equal(sansLine.includes('Noto Sans JP'), false, 'Static Noto Sans JP must not override Android system sans-serif');
-  assert.ok(sansLine.includes('"KomaDeviceFont"') && cssSrc.includes('html[data-native-platform="android"]'));
+  assert.equal(sansLine.includes('Hiragino'), false, 'Hardcoded Gothic fonts must not override smartphone system font');
+  assert.equal(sansLine.includes('Yu Gothic'), false, 'Hardcoded Gothic fonts must not override smartphone system font');
+  assert.ok(sansLine.includes('var(--kn-device-font') && cssSrc.includes('"KomaNaviDeviceFont"') && cssSrc.includes('html[data-native-platform="android"]'));
+
+  const tailwindSrc = fs.readFileSync(path.join(repoRoot, 'tailwind.config.ts'), 'utf8');
+  assert.ok(tailwindSrc.includes('var(--kn-device-font, system-ui)'));
 
   const constantsSrc = fs.readFileSync(path.join(repoRoot, 'src/data/constants.ts'), 'utf8');
   assert.equal(constantsSrc.includes('Noto Sans JP'), false);
+  assert.equal(constantsSrc.includes('Hiragino'), false);
 
   const mainActivity = fs.readFileSync(
     path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
@@ -143,6 +150,8 @@ test('4. Android WebView device system font plugin & CSS sans-serif stack are cl
   assert.ok(mainActivity.includes('DeviceFontPlugin.class'));
   assert.ok(mainActivity.includes('OVER_SCROLL_NEVER'));
   assert.ok(mainActivity.includes('setSansSerifFontFamily("sans-serif")'));
+  assert.ok(mainActivity.includes('tryServeStagedDeviceFont'), 'Must serve staged Galaxy/OEM fonts with explicit MIME headers');
+  assert.ok(mainActivity.includes('"font/ttf"') && mainActivity.includes('"font/otf"'), 'WebResourceResponse must include explicit font/ttf and font/otf MIME types');
 
   const fontPlugin = fs.readFileSync(
     path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/DeviceFontPlugin.java'),
@@ -153,10 +162,43 @@ test('4. Android WebView device system font plugin & CSS sans-serif stack are cl
   assert.ok(fontPlugin.includes('font.getBuffer()'), 'Must extract Font ByteBuffer for FlipFont / asset-backed Galaxy fonts');
   assert.ok(fontPlugin.includes('extractStandaloneFromTtc'), 'Must unwrap TTC collections into standalone TTF/OTF');
   assert.ok(fontPlugin.includes('tryResolveSamsungFlipFont'), 'Must support Samsung FlipFont settings/APK fallback');
+  assert.ok(fontPlugin.includes('flip_font_fontpath'), 'Must check direct Samsung flip_font_fontpath when present');
   assert.ok(fontPlugin.includes('getDeviceFontDataUrl'), 'Must expose data-URL fallback for WebView font loading');
 
   const nativeFontTs = fs.readFileSync(path.join(repoRoot, 'src/lib/nativeDeviceFont.ts'), 'utf8');
   assert.ok(nativeFontTs.includes('Capacitor.convertFileSrc'));
+  assert.ok(nativeFontTs.includes('/_koma_device_font_/'));
+  assert.ok(nativeFontTs.includes('KomaNaviDeviceFont') && nativeFontTs.includes('KomaNaviDeviceFontLatin'));
+  assert.ok(nativeFontTs.includes('html, body, body *') && nativeFontTs.includes('!important'));
   assert.ok(nativeFontTs.includes('syncAndroidDeviceSystemFont'));
   assert.ok(nativeFontTs.includes('getDeviceFontDataUrl'));
+
+  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  assert.ok(
+    messagesSrc.includes('[@media(hover:hover)and(pointer:fine)]:hover:bg-[var(--kn-surface-subtle)]'),
+    'Message list rows must gate hover background behind pointer:fine so mobile touch never stays sticky gray'
+  );
+});
+
+test('5. Timetable remote persistence resolves missing planIds, sanitizes constraints, and recovers cleanly', () => {
+  const svcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  assert.ok(svcSrc.includes('sanitizeRemoteCoursePayload'), 'Must normalize day/period/credits/colorIdx/grade/absences before SQL save');
+  assert.ok(svcSrc.includes("error.code === '23503'"), 'ensureRemoteTimetablePlanId must bootstrap missing profile FK cleanly');
+  assert.ok(
+    svcSrc.includes(".from('timetable_items').delete().eq('plan_id', activePlanId)"),
+    'replaceRemoteTimetablePlanAtomic must include direct authenticated RLS fallback if RPC fails'
+  );
+
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const replaceIdx = pageSrc.indexOf('const handleReplaceActivePlanCourses');
+  const addSingleIdx = pageSrc.indexOf('const handleAddSingleCourse');
+  assert.ok(replaceIdx !== -1 && addSingleIdx !== -1);
+  assert.ok(
+    pageSrc.slice(addSingleIdx, replaceIdx).includes('ensureRemoteTimetablePlanId'),
+    'handleAddSingleCourse must ensure remote planId when Plan B/C or initial planId is absent'
+  );
+  assert.ok(
+    pageSrc.slice(replaceIdx, replaceIdx + 2400).includes('ensureRemoteTimetablePlanId'),
+    'handleReplaceActivePlanCourses must ensure remote planId before failing on missing remotePlanIds'
+  );
 });

@@ -135,7 +135,12 @@ export async function scheduleFirstPeriodReminder(
             id: 101,
             title: 'まもなく1限 · 15分前',
             body: `${label} の開始15分前です`,
+            channelId: 'komanavi_default',
             schedule: { on: { hour, minute }, repeats: true },
+            extra: {
+              type: 'first_period',
+              targetTab: '1',
+            },
           },
         ],
       });
@@ -474,6 +479,7 @@ export function syncTimetableWidgetSnapshot(params: {
     id: string;
     day: number;
     period: number;
+    spanPeriods?: number;
     name: string;
     room: string;
     prof: string;
@@ -488,17 +494,20 @@ export function syncTimetableWidgetSnapshot(params: {
       universityName: params.universityName,
       activePlan: params.activePlan,
       courses: params.courses.map((c) => {
+        const span = typeof c.spanPeriods === 'number' && Number.isFinite(c.spanPeriods) ? Math.max(1, Math.trunc(c.spanPeriods)) : 1;
         const slot = classHours?.[c.period - 1];
+        const endSlot = classHours?.[c.period + span - 2] ?? slot;
         return {
           id: c.id,
           day: c.day,
           period: c.period,
+          ...(span > 1 ? { spanPeriods: span } : {}),
           name: c.name,
           room: c.room,
           prof: c.prof,
           credits: c.credits,
           startTime: slot?.[0] ?? '',
-          endTime: slot?.[1] ?? '',
+          endTime: endSlot?.[1] ?? '',
         };
       }),
     };

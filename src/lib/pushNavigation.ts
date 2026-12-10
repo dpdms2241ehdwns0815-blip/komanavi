@@ -64,6 +64,9 @@ export function parsePushNavigatePayload(
     }
   }
 
+  const resolvedTitle = fallbackTitle || readOptionalString(raw, 'title');
+  const resolvedBody = fallbackBody || readOptionalString(raw, 'body');
+
   return {
     kind,
     type,
@@ -78,8 +81,8 @@ export function parsePushNavigatePayload(
     taskId: readOptionalString(raw, 'taskId'),
     status: readOptionalString(raw, 'status'),
     sourceRef: readOptionalString(raw, 'sourceRef'),
-    title: fallbackTitle ? clipText(fallbackTitle, 56) : undefined,
-    body: fallbackBody ? clipText(fallbackBody, 120) : undefined,
+    title: resolvedTitle ? clipText(resolvedTitle, 56) : undefined,
+    body: resolvedBody ? clipText(resolvedBody, 120) : undefined,
   };
 }
 

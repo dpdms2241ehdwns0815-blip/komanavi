@@ -2145,9 +2145,9 @@ export function CampusInstagramFeed({
   };
 
   return (
-    <div ref={feedRef} className="pb-8 bg-[var(--kn-bg)] min-h-full">
-      {/* Sticky KomaTomo Search, Post & Filter Island (Opaque layer strictly above scrolled feed islands) */}
-      <div className={`sticky top-0 z-30 bg-white mx-3.5 mt-1.5 rounded-[22px] shadow-[var(--kn-shadow-xs)] px-3.5 py-2.5 space-y-2 transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${toolsHidden ? "-translate-y-full" : ""}`}>
+    <div ref={feedRef} className="pb-8 bg-[var(--kn-surface)] min-h-full">
+      {/* Sticky KomaTomo Search, Post & Filter Bar (Opaque full-width layer strictly above feed) */}
+      <div className={`sticky top-0 z-30 bg-white px-3.5 py-2.5 space-y-2 transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${toolsHidden ? "-translate-y-full" : ""}`}>
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -2184,7 +2184,7 @@ export function CampusInstagramFeed({
               setSharedGroupDraft(null);
               setComposerOpen(true);
             }}
-            className="px-3.5 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold whitespace-nowrap shrink-0 smooth-tap"
+            className="px-3.5 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold whitespace-nowrap shrink-0 kn-press"
           >
             ＋ 投稿
           </button>
@@ -2243,10 +2243,12 @@ export function CampusInstagramFeed({
         </div>
       </div>
 
-      {/* Independent Floating White Post Islands on Canvas */}
-      <div className="relative z-0 isolate px-3.5 pt-3 space-y-3">
+      <div className="h-2.5 bg-[var(--kn-bg)]" aria-hidden="true" />
+
+      {/* Full-Width Pure-White Feed Stream with Thick #F2F4F6 Divider Bands */}
+      <div className="relative z-0 isolate px-0 pt-0">
         {searchQuery.trim().length > 0 && matchedPeople.length > 0 && (
-          <div className="kn-section-card p-3.5 space-y-2 anim-fade">
+          <div className="mx-3.5 my-3 bg-[var(--kn-surface-subtle)] rounded-[22px] p-3.5 space-y-2 anim-fade">
             <div className="flex items-center justify-between">
               <span className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">
                 ユーザー検索結果 ({matchedPeople.length})
@@ -2285,7 +2287,7 @@ export function CampusInstagramFeed({
         )}
 
         {feedError && (
-          <div role="status" className="kn-section-card px-4 py-3 flex items-center justify-between gap-2 text-xs text-[var(--kn-text-secondary)]">
+          <div role="status" className="mx-3.5 my-3 rounded-[22px] bg-[var(--kn-surface-subtle)] px-4 py-3 flex items-center justify-between gap-2 text-xs text-[var(--kn-text-secondary)]">
             <p>{feedError}</p>
             <button
               type="button"
@@ -2303,7 +2305,7 @@ export function CampusInstagramFeed({
         {isRemoteFeed && !feedLoaded ? (
           <SkeletonLoader variant="feed" />
         ) : visiblePosts.length === 0 ? (
-          <div className="kn-section-card py-16 px-6 text-center space-y-2">
+          <div className="py-16 px-6 text-center space-y-2 bg-[var(--kn-surface)]">
             <div className="w-10 h-10 rounded-full bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-secondary)]">
               <AppIcon name="camera" className="w-4 h-4" />
             </div>
@@ -2315,7 +2317,6 @@ export function CampusInstagramFeed({
         ) : (
           <div
             ref={feedWrapperRef}
-            className="space-y-3"
             style={
               feedTopSpacerPx > 0 || feedBottomSpacerPx > 0
                 ? { paddingTop: feedTopSpacerPx, paddingBottom: feedBottomSpacerPx }
@@ -2323,7 +2324,7 @@ export function CampusInstagramFeed({
             }
           >
           {renderedPosts.map((post, idx) =>
-            renderFeedTimelinePost(post, feedStartIdx + idx, measureFeedRowRef(feedStartIdx + idx), true)
+            renderFeedTimelinePost(post, feedStartIdx + idx, measureFeedRowRef(feedStartIdx + idx), false)
           )}
           {hasMoreFeedPosts && <div ref={feedSentinelRef} className="h-8" aria-hidden="true" />}
           </div>
@@ -3486,7 +3487,7 @@ export function CampusInstagramFeed({
             <div
               ref={commentSheet.sheetRef}
               {...commentSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(commentSheet.isFullscreen, commentSheet.hasSheetInteracted, 'h-[74dvh] sm:h-[620px]')} shadow-[var(--kn-shadow-sheet)]`}
+              className={`${getExpandableSheetFrameClass(commentSheet.isFullscreen, commentSheet.hasSheetInteracted, 'h-[74dvh]')} shadow-[var(--kn-shadow-sheet)]`}
             >
               <div
                 ref={commentSheet.headerDragZoneRef}

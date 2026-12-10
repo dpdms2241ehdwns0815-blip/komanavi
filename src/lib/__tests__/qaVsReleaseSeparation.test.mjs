@@ -348,4 +348,8 @@ test('Full Release audit: zero demo plans, groups, unchosen tags, pre-favorited 
   const seedCoreSrc = fs.readFileSync(path.join(repoRoot, 'src/data/seedCore.ts'), 'utf8');
   assert.ok(seedCoreSrc.includes("process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true'"));
   assert.equal(seedCoreSrc.includes("NODE_ENV !== 'production'"), false);
+
+  const campusFeedSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusFeed.ts'), 'utf8');
+  assert.ok(campusFeedSrc.includes("process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true'"));
+  assert.equal(campusFeedSrc.includes("NODE_ENV !== 'production'"), false);
 });

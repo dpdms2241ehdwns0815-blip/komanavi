@@ -20,6 +20,7 @@ import {
   type FleaSpotCoords,
   type FleaSpotSelection,
 } from '@/lib/fleaMeetupSpot';
+import { buildGoogleMapsDirectionsUrl, openExternalMapUrl } from '@/lib/externalMapLinks';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import {
@@ -534,24 +535,42 @@ export function KomaNaviSpotViewerModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 shrink-0 mt-auto">
+            <div className="space-y-2 shrink-0 mt-auto">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const externalUrl = buildExternalMapUrl(targetCenter[0], targetCenter[1], label);
+                    openExternalMapUrl(externalUrl);
+                  }}
+                  className="py-2.5 px-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                >
+                  <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">地図アプリで開く</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const directionsUrl = buildGoogleMapsDirectionsUrl({
+                      lat: hasExactCoords ? targetCenter[0] : null,
+                      lng: hasExactCoords ? targetCenter[1] : null,
+                      label,
+                      travelMode: 'walking',
+                    });
+                    openExternalMapUrl(directionsUrl);
+                  }}
+                  className="py-2.5 px-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                >
+                  <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">経路案内</span>
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold smooth-tap"
+                className="w-full py-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] font-bold smooth-tap"
               >
                 閉じる
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const externalUrl = buildExternalMapUrl(targetCenter[0], targetCenter[1], label);
-                  window.open(externalUrl, '_blank', 'noopener,noreferrer');
-                }}
-                className="py-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
-              >
-                <AppIcon name="map" className="w-3.5 h-3.5" />
-                <span>地図アプリで開く</span>
               </button>
             </div>
           </div>

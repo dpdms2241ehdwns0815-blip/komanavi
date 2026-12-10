@@ -194,7 +194,7 @@ export function ReviewWriteModal({
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[88dvh] h-[88dvh] sm:h-[780px]')}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[88dvh] h-[88dvh]')}
         >
           <div
             ref={swipe.headerDragZoneRef}

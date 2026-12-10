@@ -18,7 +18,7 @@ import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { coerceCourseTextField } from '@/lib/textNormalize';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { dispatchSocialPushEvent, unregisterNativePushToken } from '@/lib/liveLocationAndPush';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import { getCurrentSemester } from '@/config/appMode';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
@@ -29,6 +29,7 @@ import {
   encodeRemoteCircleBadge,
 } from '@/lib/chatMessageEnvelope';
 import { encodeFleaSpotFallback, normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
+import { collapseConsecutiveTimetableCourses, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import type {
   AccountRoleMode,
   AppNotificationItem,
@@ -568,6 +569,7 @@ export async function verifyUniversityEmailOtp(
 
 export async function signOutSupabase(): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
+  await unregisterNativePushToken();
   await supabase.auth.signOut();
 }
 
@@ -1157,6 +1159,9 @@ export async function fetchRemoteWorkspace(
         reviews: [],
       });
     }
+    plans.A = collapseConsecutiveTimetableCourses(plans.A);
+    plans.B = collapseConsecutiveTimetableCourses(plans.B);
+    plans.C = collapseConsecutiveTimetableCourses(plans.C);
   }
 
   const roomsData = roomsRes.data ?? [];
@@ -1488,48 +1493,91 @@ export async function submitRemotePostReport(
   return data ? { reportCount: cnt, blinded: shouldBlind } : null;
 }
 
+const VALID_TARGET_GRADES = new Set(['A+', 'S', 'A', 'B', 'C', 'D', 'F', 'P']);
+
+function sanitizeRemoteCoursePayload(course: TimetableCourse) {
+  const rawDay = Number(course.day);
+  const rawPeriod = Number(course.period);
+  const rawCredits = Number(course.credits);
+  const rawColor = Math.trunc(Number(course.colorIdx) || 0);
+  const normalizedColor = ((rawColor % 8) + 8) % 8;
+  const rawAbsences = Math.trunc(Number(course.absences) || 0);
+  const rawTargetGrade = typeof course.grade === 'string' ? course.grade.trim() : '';
+  const rawActualGrade = typeof course.actualGrade === 'string' ? course.actualGrade.trim() : '';
+
+  return {
+    day_of_week: Number.isInteger(rawDay) ? Math.max(0, Math.min(5, rawDay)) : 0,
+    period: Number.isInteger(rawPeriod) ? Math.max(1, Math.min(6, rawPeriod)) : 1,
+    custom_title: String(course.name ?? '').trim() || '講義',
+    custom_room: String(course.room ?? '').trim() || '未定',
+    custom_prof: String(course.prof ?? '').trim() || '担当教員',
+    credits: Number.isFinite(rawCredits) && rawCredits > 0 ? Math.min(12, rawCredits) : 2,
+    color_idx: normalizedColor,
+    target_grade: VALID_TARGET_GRADES.has(rawTargetGrade) ? rawTargetGrade : 'A+',
+    actual_grade: rawActualGrade && VALID_TARGET_GRADES.has(rawActualGrade) ? rawActualGrade : null,
+    absences: Math.max(0, Math.min(15, rawAbsences)),
+  };
+}
+
 export async function addRemoteTimetableCourse(
   planId: string,
   course: Omit<TimetableCourse, 'id'>
-): Promise<{ id: string } | null> {
-  if (!isSupabaseConfigured || !supabase) return null;
-  const basePayload = {
-    plan_id: planId,
-    day_of_week: course.day,
-    period: course.period,
-    custom_title: course.name,
-    custom_room: course.room,
-    custom_prof: course.prof,
-    credits: course.credits,
-    color_idx: course.colorIdx,
-    target_grade: course.grade,
-    absences: course.absences,
-  };
-  const payload: Record<string, unknown> = { ...basePayload };
-  if (course.actualGrade) payload.actual_grade = course.actualGrade;
-  if (course.status && course.status !== 'normal') payload.course_status = course.status;
-  let { data, error } = await supabase
-    .from('timetable_items')
-    .upsert(payload, { onConflict: 'plan_id,day_of_week,period' })
-    .select('id')
-    .single();
-  if (error && ('actual_grade' in payload || 'course_status' in payload)) {
-    const fallback = await supabase
+): Promise<{ id: string; remoteSlotIds?: string[] } | null> {
+  if (!isSupabaseConfigured || !supabase || !planId) return null;
+  const coveredPeriods = getCourseCoveredPeriods(course).filter((p) => p >= 1 && p <= 6);
+  const periodsToSync = coveredPeriods.length > 0 ? coveredPeriods : [Math.max(1, Math.min(6, Math.trunc(course.period || 1)))];
+
+  const slotIds: string[] = [];
+  for (const period of periodsToSync) {
+    const normalized = sanitizeRemoteCoursePayload({ ...course, period, id: 'temp' });
+    const basePayload = {
+      plan_id: planId,
+      day_of_week: normalized.day_of_week,
+      period: normalized.period,
+      custom_title: normalized.custom_title,
+      custom_room: normalized.custom_room,
+      custom_prof: normalized.custom_prof,
+      credits: normalized.credits,
+      color_idx: normalized.color_idx,
+      target_grade: normalized.target_grade,
+      absences: normalized.absences,
+    };
+    const payload: Record<string, unknown> = { ...basePayload };
+    if (normalized.actual_grade) payload.actual_grade = normalized.actual_grade;
+    if (course.status && course.status !== 'normal') payload.course_status = course.status;
+    let { data, error } = await supabase
       .from('timetable_items')
-      .upsert(basePayload, { onConflict: 'plan_id,day_of_week,period' })
+      .upsert(payload, { onConflict: 'plan_id,day_of_week,period' })
       .select('id')
       .single();
-    data = fallback.data;
-    error = fallback.error;
+    if (error && ('actual_grade' in payload || 'course_status' in payload)) {
+      const fallback = await supabase
+        .from('timetable_items')
+        .upsert(basePayload, { onConflict: 'plan_id,day_of_week,period' })
+        .select('id')
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
+    if (!error && data?.id) {
+      slotIds.push(data.id);
+    }
   }
-  return error || !data ? null : { id: data.id };
+  if (slotIds.length === 0) return null;
+  return {
+    id: slotIds[0],
+    ...(slotIds.length > 1 ? { remoteSlotIds: slotIds } : {}),
+  };
 }
 
 export async function updateRemoteTimetableCourse(
-  itemId: string,
+  itemIdOrIds: string | string[],
   patch: Partial<TimetableCourse>
 ): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
+  const targetIds = (Array.isArray(itemIdOrIds) ? itemIdOrIds : [itemIdOrIds]).filter(Boolean);
+  if (targetIds.length === 0) return;
+
   const dbPatch: Record<string, unknown> = {};
   if (patch.name !== undefined) dbPatch.custom_title = patch.name;
   if (patch.room !== undefined) dbPatch.custom_room = patch.room;
@@ -1541,51 +1589,122 @@ export async function updateRemoteTimetableCourse(
   if (patch.absences !== undefined) dbPatch.absences = patch.absences;
   if (patch.status !== undefined) dbPatch.course_status = patch.status;
   if (Object.keys(dbPatch).length === 0) return;
-  const { error } = await supabase.from('timetable_items').update(dbPatch).eq('id', itemId);
+  const { error } = await supabase.from('timetable_items').update(dbPatch).in('id', targetIds);
   if (error && ('actual_grade' in dbPatch || 'course_status' in dbPatch)) {
     delete dbPatch.actual_grade;
     delete dbPatch.course_status;
     if (Object.keys(dbPatch).length > 0) {
-      await supabase.from('timetable_items').update(dbPatch).eq('id', itemId);
+      await supabase.from('timetable_items').update(dbPatch).in('id', targetIds);
     }
   }
 }
 
-export async function deleteRemoteTimetableCourse(itemId: string): Promise<void> {
+export async function deleteRemoteTimetableCourse(itemIdOrIds: string | string[]): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('timetable_items').delete().eq('id', itemId);
+  const targetIds = (Array.isArray(itemIdOrIds) ? itemIdOrIds : [itemIdOrIds]).filter(Boolean);
+  if (targetIds.length === 0) return;
+  await supabase.from('timetable_items').delete().in('id', targetIds);
 }
 
 export async function replaceRemoteTimetablePlanAtomic(params: {
-  planId: string;
+  planId?: string;
   nextCourses: TimetableCourse[];
-}): Promise<{ ok: true; idBySlot: Map<string, string> } | { ok: false; error: string }> {
-  const { planId, nextCourses } = params;
+  userId?: string;
+  uni?: UniversityName;
+  planCode?: PlanCode;
+}): Promise<{ ok: true; idBySlot: Map<string, string>; resolvedPlanId: string } | { ok: false; error: string }> {
+  const { nextCourses, userId, uni, planCode } = params;
   const client = supabase;
   const errorMessage = 'サーバーに時間割を保存できませんでした。通信状況を確認して再試行してください。';
-  if (!isSupabaseConfigured || !client || !planId) return { ok: false, error: errorMessage };
+  if (!isSupabaseConfigured || !client) return { ok: false, error: errorMessage };
+
+  let activePlanId = params.planId || '';
+  if (!activePlanId && userId && uni && planCode) {
+    activePlanId = (await ensureRemoteTimetablePlanId({ userId, uni, planCode })) ?? '';
+  }
+  if (!activePlanId) return { ok: false, error: errorMessage };
+
+  const seenRemoteSlots = new Set<string>();
+  const sanitizedCourses: ReturnType<typeof sanitizeRemoteCoursePayload>[] = [];
+  for (const course of nextCourses) {
+    const periods = getCourseCoveredPeriods(course).filter((p) => p >= 1 && p <= 6);
+    for (const p of periods) {
+      const slotKey = `${course.day}-${p}`;
+      if (seenRemoteSlots.has(slotKey)) continue;
+      seenRemoteSlots.add(slotKey);
+      sanitizedCourses.push(sanitizeRemoteCoursePayload({ ...course, period: p }));
+    }
+  }
+
+  const tryRpc = async (targetPlanId: string) => {
+    return withRequestTimeout(15_000, (signal) =>
+      client
+        .rpc('replace_timetable_plan', {
+          p_plan_id: targetPlanId,
+          p_courses: sanitizedCourses,
+        })
+        .abortSignal(signal)
+    );
+  };
 
   try {
-    const { data, error } = await withRequestTimeout(15_000, (signal) => client.rpc('replace_timetable_plan', {
-      p_plan_id: planId,
-      p_courses: nextCourses.map((course) => ({
-        day_of_week: course.day,
-        period: course.period,
-        custom_title: course.name,
-        custom_room: course.room,
-        custom_prof: course.prof,
-        credits: course.credits,
-        color_idx: course.colorIdx,
-        target_grade: course.grade,
-        actual_grade: course.actualGrade ?? null,
-        absences: course.absences,
-      })),
-    }).abortSignal(signal));
-    if (error) return { ok: false, error: errorMessage };
+    let { data, error } = await tryRpc(activePlanId);
+    if (error && userId && uni && planCode) {
+      const refreshedId = await ensureRemoteTimetablePlanId({ userId, uni, planCode });
+      if (refreshedId && refreshedId !== activePlanId) {
+        activePlanId = refreshedId;
+        const retry = await tryRpc(activePlanId);
+        data = retry.data;
+        error = retry.error;
+      }
+    }
 
-    const rows = (data ?? []) as { id: string; day_of_week: number; period: number }[];
+    if (!error) {
+      const rows = (data ?? []) as { id: string; day_of_week: number; period: number }[];
+      return {
+        ok: true,
+        resolvedPlanId: activePlanId,
+        idBySlot: new Map(rows.map((row) => [`${row.day_of_week}-${row.period}`, row.id])),
+      };
+    }
+
+    // Fallback when RPC fails despite valid authenticated ownership (e.g., RPC not deployed or PostgREST quirk)
+    const { error: delErr } = await client.from('timetable_items').delete().eq('plan_id', activePlanId);
+    if (delErr) return { ok: false, error: errorMessage };
+    if (sanitizedCourses.length === 0) {
+      return { ok: true, resolvedPlanId: activePlanId, idBySlot: new Map() };
+    }
+    const insertRows = sanitizedCourses.map((c) => ({ ...c, plan_id: activePlanId }));
+    let { data: inserted, error: insErr } = await client
+      .from('timetable_items')
+      .insert(insertRows)
+      .select('id, day_of_week, period');
+    if (insErr) {
+      const baseInsertRows = sanitizedCourses.map((c) => ({
+        plan_id: activePlanId,
+        day_of_week: c.day_of_week,
+        period: c.period,
+        custom_title: c.custom_title,
+        custom_room: c.custom_room,
+        custom_prof: c.custom_prof,
+        credits: c.credits,
+        color_idx: c.color_idx,
+        target_grade: c.target_grade,
+        absences: c.absences,
+      }));
+      const retryInsert = await client
+        .from('timetable_items')
+        .insert(baseInsertRows)
+        .select('id, day_of_week, period');
+      inserted = retryInsert.data;
+      insErr = retryInsert.error;
+    }
+    if (insErr) return { ok: false, error: errorMessage };
+
+    const rows = (inserted ?? []) as { id: string; day_of_week: number; period: number }[];
     return {
       ok: true,
+      resolvedPlanId: activePlanId,
       idBySlot: new Map(rows.map((row) => [`${row.day_of_week}-${row.period}`, row.id])),
     };
   } catch {
@@ -1611,7 +1730,7 @@ export async function ensureRemoteTimetablePlanId(params: {
       .maybeSingle();
     if (existing?.id) return String(existing.id);
 
-    const { data: created, error } = await supabase
+    let { data: created, error } = await supabase
       .from('timetable_plans')
       .upsert(
         {
@@ -1626,6 +1745,36 @@ export async function ensureRemoteTimetablePlanId(params: {
       .select('id')
       .single();
     if (!error && created?.id) return String(created.id);
+
+    // If public.users row wasn't provisioned yet (FK 23503), bootstrap profile then retry
+    if (error && (error.code === '23503' || /foreign key|users/i.test(error.message ?? ''))) {
+      await supabase.rpc('upsert_my_profile', {
+        p_university_id: uniId,
+        p_nickname: 'コマナビ生',
+        p_faculty: '',
+        p_grade: '1回生',
+        p_doodle_no: 1,
+        p_location_sharing: false,
+        p_push_enabled: false,
+      });
+      const retryUpsert = await supabase
+        .from('timetable_plans')
+        .upsert(
+          {
+            user_id: params.userId,
+            university_id: uniId,
+            semester,
+            plan_code: params.planCode,
+            is_primary: params.planCode === 'A',
+          },
+          { onConflict: 'user_id,semester,plan_code' }
+        )
+        .select('id')
+        .single();
+      created = retryUpsert.data;
+      error = retryUpsert.error;
+      if (!error && created?.id) return String(created.id);
+    }
 
     const { data: retry } = await supabase
       .from('timetable_plans')
@@ -2025,16 +2174,28 @@ export async function updateSupportTicketStatus(params: {
 
 export function subscribeRemoteUpdates(
   uni: UniversityName,
-  onRefreshNeeded: () => void
+  onRefreshNeeded: () => void,
+  userId?: string | null
 ): () => void {
   if (!isSupabaseConfigured || !supabase) return () => {};
   const client = supabase;
   const uniId = getUniversityId(uni);
-  const channel = client
-    .channel(`komanavi-live-${uniId}`)
+  const safeUid =
+    typeof userId === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)
+      ? userId
+      : null;
+
+  let channel = client
+    .channel(`komanavi-live-${uniId}-${safeUid ?? 'anon'}`)
     .on(
       'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'posts', filter: `university_id=eq.${uniId}` },
+      { event: '*', schema: 'public', table: 'posts', filter: `university_id=eq.${uniId}` },
+      () => onRefreshNeeded()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'boards', filter: `university_id=eq.${uniId}` },
       () => onRefreshNeeded()
     )
     .on(
@@ -2042,11 +2203,38 @@ export function subscribeRemoteUpdates(
       { event: '*', schema: 'public', table: 'university_notices', filter: `university_id=eq.${uniId}` },
       () => onRefreshNeeded()
     )
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'post_comments' }, () => onRefreshNeeded())
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => onRefreshNeeded())
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'course_reviews' }, () => onRefreshNeeded())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'course_ai_insights' }, () => onRefreshNeeded())
-    .subscribe();
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'post_comments' }, () => onRefreshNeeded())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => onRefreshNeeded())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'course_reviews' }, () => onRefreshNeeded())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'course_ai_insights' }, () => onRefreshNeeded());
+
+  if (safeUid) {
+    channel = channel
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'timetable_plans', filter: `user_id=eq.${safeUid}` },
+        () => onRefreshNeeded()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'timetable_items' }, () => onRefreshNeeded())
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'board_favorites', filter: `user_id=eq.${safeUid}` },
+        () => onRefreshNeeded()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'chat_members', filter: `user_id=eq.${safeUid}` },
+        () => onRefreshNeeded()
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${safeUid}` },
+        () => onRefreshNeeded()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'komatomo_likes' }, () => onRefreshNeeded());
+  }
+
+  channel.subscribe();
 
   return () => {
     void client.removeChannel(channel);

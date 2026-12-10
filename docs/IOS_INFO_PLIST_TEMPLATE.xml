@@ -11,6 +11,10 @@
   <string>キャンパス周辺の友だち表示のため位置情報を使用します。</string>
   <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
   <string>キャンパス入域・退出時の自動公開切替のため位置情報を使用します。</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>履修時間割や期末試験日程を端末の標準カレンダーへ連携するために利用します。</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>履修時間割や期末試験日程を端末の標準カレンダーへ自動登録・更新するために利用します。</string>
   <key>NSUserTrackingUsageDescription</key>
   <string>許可すると大学生向けの案内が表示されます。</string>
   <!-- Replace with production iOS AdMob App ID (tilde `~` format, e.g. ca-app-pub-1495888504546910~xxxxxxxxxx; NOT slash `/` Banner Unit ID) before App Store release -->

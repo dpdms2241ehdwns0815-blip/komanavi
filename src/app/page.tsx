@@ -37,6 +37,7 @@ import { buildCampusDataForUniversity, useTimetableCatalogStore } from '@/stores
 import { useCommunityFeedStore } from '@/stores/communityFeedStore';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
+import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
 import { clearAppInstallAnchor, setAppInstallAnchorIso } from '@/lib/universityNoticeService';
 import {
@@ -132,12 +133,19 @@ import {
 } from '@/lib/komanaviService';
 import {
   clearGuestSessionFlagsAfterAuth,
+  getOrCreateGuestDeviceId,
   loadGuestSessionState,
   saveGuestSessionState,
 } from '@/lib/guestSession';
 import { fetchGuestBoardList } from '@/lib/guestBoardService';
 import { GuestEntryPopup, type GuestEntryPopupVariant } from '@/components/GuestEntryPopup';
 import { AuthGateSheet, GuestMigrationConflictModal, GuestTurnstileHost } from '@/components/AuthGateSheet';
+import {
+  clearInitialSetupDone,
+  InitialSetupModal,
+  isInitialSetupDone,
+  markInitialSetupDone,
+} from '@/components/InitialSetupModal';
 import { useGuestMigration } from '@/hooks/useGuestMigration';
 import {
   MINI_BOARD_SYNC_EVENT,
@@ -235,19 +243,19 @@ const TimetableImportModal = dynamic(
 );
 const TimetableChapter = dynamic(
   () => import('@/components/TimetableChapter').then((m) => m.TimetableChapter),
-  { ssr: false, loading: () => <div className="px-3.5 py-4"><SkeletonLoader variant="timetable" /></div> }
+  { ssr: false, loading: () => <SkeletonLoader variant="timetable" /> }
 );
 const MessagesChapter = dynamic(
   () => import('@/components/MessagesChapter').then((m) => m.MessagesChapter),
-  { ssr: false, loading: () => <div className="px-3.5 py-4"><SkeletonLoader variant="messages" /></div> }
+  { ssr: false, loading: () => <SkeletonLoader variant="messages" /> }
 );
 const MapChapter = dynamic(
   () => import('@/components/MapChapter').then((m) => m.MapChapter),
-  { ssr: false, loading: () => <div className="px-3.5 py-4"><SkeletonLoader variant="map" /></div> }
+  { ssr: false, loading: () => <SkeletonLoader variant="map" /> }
 );
 const KomaTomoChapter = dynamic(
   () => import('@/components/KomaTomoChapter').then((m) => m.KomaTomoChapter),
-  { ssr: false, loading: () => <div className="px-3.5 py-4"><SkeletonLoader variant="komatomo" /></div> }
+  { ssr: false, loading: () => <SkeletonLoader variant="komatomo" /> }
 );
 const MyPageOverlay = dynamic(
   () => import('@/components/MyPageOverlay').then((m) => m.MyPageOverlay),
@@ -475,6 +483,7 @@ function KomaNaviAppPageInner() {
   const isGuestRef = useRef(false);
   isGuestRef.current = isGuest;
   const [guestAdmissionYear, setGuestAdmissionYear] = useState(2026);
+  const [showInitialSetup, setShowInitialSetup] = useState(false);
   const [guestEntryPopup, setGuestEntryPopup] = useState<{
     open: boolean;
     variant: GuestEntryPopupVariant;
@@ -540,8 +549,17 @@ function KomaNaviAppPageInner() {
         }));
       if (!planId) return;
       setRemotePlanIds((prev) => (prev[planCode] === planId ? prev : { ...prev, [planCode]: planId }));
-      const result = await replaceRemoteTimetablePlanAtomic({ planId, nextCourses: list });
+      const result = await replaceRemoteTimetablePlanAtomic({
+        planId,
+        nextCourses: list,
+        userId: uid,
+        uni: syncUniRef.current,
+        planCode,
+      });
       if (result.ok) {
+        if (result.resolvedPlanId && result.resolvedPlanId !== remotePlanIdsRef.current[planCode]) {
+          setRemotePlanIds((prev) => ({ ...prev, [planCode]: result.resolvedPlanId }));
+        }
         setPlans((prev) => ({
           ...prev,
           [planCode]: prev[planCode].map((course) => ({
@@ -676,7 +694,10 @@ function KomaNaviAppPageInner() {
     const meta = getUniversityMeta(nextUni);
     const capSpec = getSemesterCapForStudent(nextUni, normFaculty, normYear);
     lastCapContextRef.current = `${nextUni}|${normFaculty}|${normYear}`;
-    const nextCampuses = buildCampusDataForUniversity(nextUni, !isGuestRef.current && shouldUseDemoSeeds(sessionUserId));
+    const nextCampuses = buildCampusDataForUniversity(
+      nextUni,
+      shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, isGuestRef.current)
+    );
     setCampusData(nextCampuses);
     setSelectedCampus(resolveCampusForFaculty(nextUni, normFaculty, Object.keys(nextCampuses), normYear));
     setGraduationSettings((prev) => ({
@@ -684,7 +705,7 @@ function KomaNaviAppPageInner() {
       gpaScale: meta.gpaScale,
       capLimit: capSpec.capLimit,
     }));
-  }, [faculty, year, sessionUserId, setCampusData, setFaculty, setGraduationSettings, setSelectedCampus, setUni, setYear]);
+  }, [faculty, year, setCampusData, setFaculty, setGraduationSettings, setSelectedCampus, setUni, setYear]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -1571,6 +1592,7 @@ function KomaNaviAppPageInner() {
             universityId: getUniversityId(uni),
             firstPeriodEnabled: firstPeriodReminder,
             academicNoticeEnabled: academicNoticePush,
+            pushEnabled: true,
           });
         }
       });
@@ -1645,16 +1667,26 @@ function KomaNaviAppPageInner() {
         universityId: getUniversityId(uni),
         firstPeriodEnabled: firstPeriodReminder,
         academicNoticeEnabled: academicNoticePush,
+        pushEnabled: true,
       });
     } else {
       void resolveNativePushPermissionGranted().then((osGranted) => {
-        if (!osGranted) return;
+        if (!osGranted) {
+          void syncPushPreferences({
+            userId: activeUid,
+            firstPeriodEnabled: firstPeriodReminder,
+            academicNoticeEnabled: academicNoticePush,
+            pushEnabled: false,
+          });
+          return;
+        }
         setPermPush(true);
         void registerNativePushToken({
           userId: activeUid,
           universityId: getUniversityId(uni),
           firstPeriodEnabled: firstPeriodReminder,
           academicNoticeEnabled: academicNoticePush,
+          pushEnabled: true,
         });
       });
     }
@@ -1672,8 +1704,9 @@ function KomaNaviAppPageInner() {
       userId: activeUid,
       firstPeriodEnabled: firstPeriodReminder,
       academicNoticeEnabled: academicNoticePush,
+      pushEnabled: permPush,
     });
-  }, [isGuest, firstPeriodReminder, academicNoticePush, sessionUserId, email]);
+  }, [isGuest, permPush, firstPeriodReminder, academicNoticePush, sessionUserId, email]);
 
   useEffect(() => {
     if (!onboarded) return;
@@ -2256,6 +2289,7 @@ function KomaNaviAppPageInner() {
       setForegroundPushBanner(null);
       const eventKind = payload.type || payload.kind;
 
+      closeAllOverlays();
       setShowNotificationInbox(false);
       setShowRankSheet(false);
       setLegalCenterState(null);
@@ -2383,11 +2417,14 @@ function KomaNaviAppPageInner() {
     return () => window.clearTimeout(timer);
   }, [pendingColdDmRoomId, dmThreads, setActiveDmId, markDmThreadRead]);
 
+  const applyPushNavigationRef = useRef(applyPushNavigation);
+  applyPushNavigationRef.current = applyPushNavigation;
+
   useEffect(() => {
     ensureNativePushChannel();
     const initialQueued = consumePendingPushNavigation();
     if (initialQueued) {
-      applyPushNavigation(initialQueued);
+      applyPushNavigationRef.current(initialQueued);
     }
 
     const onForegroundPush = (ev: Event) => {
@@ -2403,7 +2440,7 @@ function KomaNaviAppPageInner() {
       const custom = ev as CustomEvent<Partial<PushNavigatePayload>>;
       const detail = custom.detail ?? {};
       const payload = parsePushNavigatePayload(detail, detail.title, detail.body);
-      applyPushNavigation(payload);
+      applyPushNavigationRef.current(payload);
     };
     window.addEventListener('komanavi-foreground-push', onForegroundPush);
     window.addEventListener('komanavi-push-navigate', onPushNavigate);
@@ -2411,7 +2448,7 @@ function KomaNaviAppPageInner() {
       window.removeEventListener('komanavi-foreground-push', onForegroundPush);
       window.removeEventListener('komanavi-push-navigate', onPushNavigate);
     };
-  }, [applyPushNavigation]);
+  }, []);
 
   const handleRefreshHomeBoards = useCallback(async () => {
     await refreshLiveTransit();
@@ -2571,6 +2608,41 @@ function KomaNaviAppPageInner() {
     return true;
   }, []);
 
+  const maybeOpenInitialSetup = useCallback(() => {
+    const scope = isGuestRef.current
+      ? `guest_${getOrCreateGuestDeviceId()}`
+      : sessionUserId || email || 'member_local';
+    if (isInitialSetupDone(scope)) return false;
+    setShowInitialSetup(true);
+    return true;
+  }, [sessionUserId, email]);
+
+  useEffect(() => {
+    if (
+      !onboarded ||
+      !hydrated ||
+      !tutorialSeen ||
+      showTutorial ||
+      tutorialLiveActive ||
+      tutorialIntroPending ||
+      guestEntryPopup.open ||
+      showInitialSetup
+    ) {
+      return;
+    }
+    maybeOpenInitialSetup();
+  }, [
+    onboarded,
+    hydrated,
+    tutorialSeen,
+    showTutorial,
+    tutorialLiveActive,
+    tutorialIntroPending,
+    guestEntryPopup.open,
+    showInitialSetup,
+    maybeOpenInitialSetup,
+  ]);
+
   const suppressTutorialLockPopupRef = useRef(false);
 
   const endTutorialTour = (completed: boolean) => {
@@ -2596,8 +2668,9 @@ function KomaNaviAppPageInner() {
     restoreTutorialAbsencesSnapshot();
     setTutorialLiveActive(false);
     setTutorialSeen(true);
-    const openedGuestPopup = maybeOpenPostTutorialGuestPopup();
-    if (completed && !openedGuestPopup) {
+    const openedInitialSetup = maybeOpenInitialSetup();
+    const openedGuestPopup = openedInitialSetup ? false : maybeOpenPostTutorialGuestPopup();
+    if (completed && !openedGuestPopup && !openedInitialSetup) {
       switchChapter(0);
       setTutorialCompleteBanner(true);
     }
@@ -2621,7 +2694,10 @@ function KomaNaviAppPageInner() {
     setShowTutorial(false);
     setTutorialSeen(true);
     if (!suppressTutorialLockPopupRef.current) {
-      maybeOpenPostTutorialGuestPopup();
+      const openedInitialSetup = maybeOpenInitialSetup();
+      if (!openedInitialSetup) {
+        maybeOpenPostTutorialGuestPopup();
+      }
     }
   });
   useOverlayLock(showAttModal, () => {
@@ -2669,14 +2745,14 @@ function KomaNaviAppPageInner() {
   const handleAddSingleCourse = (course: Omit<TimetableCourse, 'id'>, targetPlan: PlanCode = activePlan) => {
     const tempId = `tc_${crypto.randomUUID()}`;
     const existingList = plans[targetPlan] ?? [];
-    const remainingOnDay = existingList.filter((x) => !(x.day === course.day && x.period === course.period));
+    const remainingOnDay = existingList.filter((x) => !courseSlotsOverlap(x, course));
     const colorTakenOnDay = remainingOnDay.some((x) => x.day === course.day && x.colorIdx === course.colorIdx);
     const assignedColor =
       !course.colorLocked && colorTakenOnDay ? pickDistinctDayColor(remainingOnDay, course.day) : course.colorIdx;
     const newCourse: TimetableCourse = { ...course, colorIdx: assignedColor, id: tempId };
     setPlans((prev) => ({
       ...prev,
-      [targetPlan]: [...(prev[targetPlan] ?? []).filter((x) => !(x.day === course.day && x.period === course.period)), newCourse],
+      [targetPlan]: [...(prev[targetPlan] ?? []).filter((x) => !courseSlotsOverlap(x, course)), newCourse],
     }));
     showToast(`「${course.name}」を追加しました`);
     const remotePlanId = remotePlanIds[targetPlan];
@@ -2685,8 +2761,32 @@ function KomaNaviAppPageInner() {
         if (!created) return;
         setPlans((prev) => ({
           ...prev,
-          [targetPlan]: (prev[targetPlan] ?? []).map((c) => (c.id === tempId ? { ...c, id: created.id } : c)),
+          [targetPlan]: (prev[targetPlan] ?? []).map((c) =>
+            c.id === tempId
+              ? { ...c, id: created.id, ...(created.remoteSlotIds ? { remoteSlotIds: created.remoteSlotIds } : {}) }
+              : c
+          ),
         }));
+      });
+    } else if (!tutorialLiveRef.current && sessionUserId && isSupabaseConfigured && !remotePlanId) {
+      void ensureRemoteTimetablePlanId({
+        userId: sessionUserId,
+        uni,
+        planCode: targetPlan,
+      }).then((resolvedId) => {
+        if (!resolvedId) return;
+        setRemotePlanIds((prev) => (prev[targetPlan] === resolvedId ? prev : { ...prev, [targetPlan]: resolvedId }));
+        void addRemoteTimetableCourse(resolvedId, newCourse).then((created) => {
+          if (!created) return;
+          setPlans((prev) => ({
+            ...prev,
+            [targetPlan]: (prev[targetPlan] ?? []).map((c) =>
+              c.id === tempId
+                ? { ...c, id: created.id, ...(created.remoteSlotIds ? { remoteSlotIds: created.remoteSlotIds } : {}) }
+                : c
+            ),
+          }));
+        });
       });
     }
     return tempId;
@@ -2813,20 +2913,44 @@ function KomaNaviAppPageInner() {
 
         let savedCourses = stamped;
         if (sessionUserId && isSupabaseConfigured && !showTutorial) {
-          const planId = remotePlanIds[targetPlan];
+          const planId =
+            remotePlanIds[targetPlan] ??
+            (await ensureRemoteTimetablePlanId({
+              userId: sessionUserId,
+              uni,
+              planCode: targetPlan,
+            }));
           if (!planId) {
-            showToast('時間割を同期しています。時間をおいて再試行してください。');
+            showToast('時間割プランを同期できませんでした。通信状況を確認して再試行してください。');
             return false;
           }
-          const result = await replaceRemoteTimetablePlanAtomic({ planId, nextCourses: stamped });
+          if (planId !== remotePlanIds[targetPlan]) {
+            setRemotePlanIds((prev) => (prev[targetPlan] === planId ? prev : { ...prev, [targetPlan]: planId }));
+          }
+          const result = await replaceRemoteTimetablePlanAtomic({
+            planId,
+            nextCourses: stamped,
+            userId: sessionUserId,
+            uni,
+            planCode: targetPlan,
+          });
           if (!result.ok) {
             showToast(result.error);
             return false;
           }
-          savedCourses = stamped.map((course) => ({
-            ...course,
-            id: result.idBySlot.get(`${course.day}-${course.period}`) ?? course.id,
-          }));
+          if (result.resolvedPlanId && result.resolvedPlanId !== planId) {
+            setRemotePlanIds((prev) => ({ ...prev, [targetPlan]: result.resolvedPlanId }));
+          }
+          savedCourses = stamped.map((course) => {
+            const slotIds = getCourseCoveredPeriods(course)
+              .map((p) => result.idBySlot.get(`${course.day}-${p}`))
+              .filter((id): id is string => Boolean(id));
+            return {
+              ...course,
+              id: slotIds[0] ?? course.id,
+              ...(slotIds.length > 1 ? { remoteSlotIds: slotIds } : {}),
+            };
+          });
         }
 
         const current = importContextRef.current;
@@ -2853,7 +2977,7 @@ function KomaNaviAppPageInner() {
         importingPlanRef.current = false;
       }
     },
-    [activePlan, plans, uni, remotePlanIds, sessionUserId, showToast, showTutorial, tutorialLiveActive, setCourseCatalog, setPlans]
+    [activePlan, plans, uni, remotePlanIds, sessionUserId, showToast, showTutorial, tutorialLiveActive, setCourseCatalog, setPlans, setRemotePlanIds]
   );
 
   const handleAddCourseReview = (
@@ -3026,7 +3150,7 @@ function KomaNaviAppPageInner() {
       : '端末保存中';
 
   return (
-    <div className="komanavi-app-frame w-full max-w-full relative flex flex-col overflow-hidden bg-white text-[#111111]">
+    <div className="komanavi-app-frame relative flex flex-col overflow-hidden bg-white text-[#111111]">
       {!onboarded ? (
         <div className="flex-1 h-full min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]">
           <OnboardingView
@@ -3762,12 +3886,30 @@ function KomaNaviAppPageInner() {
                   onSelectPlan={setActivePlan}
                   onImportCourses={handleReplaceActivePlanCourses}
                   onUpdateCourse={(courseId, patch) => {
+                    const currentCourse = (plans[activePlan] ?? []).find((c) => c.id === courseId);
+                    const nextList = (plans[activePlan] ?? []).map((c) =>
+                      c.id === courseId ? { ...c, ...patch } : c
+                    );
                     setPlans((prev) => ({
                       ...prev,
                       [activePlan]: prev[activePlan].map((c) => (c.id === courseId ? { ...c, ...patch } : c)),
                     }));
-                    if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(courseId)) {
-                      void updateRemoteTimetableCourse(courseId, patch);
+                    const slotChanged =
+                      patch.day !== undefined || patch.period !== undefined || patch.spanPeriods !== undefined;
+                    const ids = (currentCourse?.remoteSlotIds ?? [courseId]).filter((id) => UUID_RE.test(id));
+                    if (!tutorialLiveRef.current && sessionUserId && isSupabaseConfigured && slotChanged) {
+                      const planId = remotePlanIds[activePlan];
+                      if (planId) {
+                        void replaceRemoteTimetablePlanAtomic({
+                          planId,
+                          nextCourses: nextList,
+                          userId: sessionUserId,
+                          uni,
+                          planCode: activePlan,
+                        });
+                      }
+                    } else if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(courseId)) {
+                      void updateRemoteTimetableCourse(ids.length > 1 ? ids : courseId, patch);
                     }
                   }}
                   onAddReview={(courseId, text) => {
@@ -3779,13 +3921,15 @@ function KomaNaviAppPageInner() {
                     }));
                   }}
                   onDeleteCourse={(courseId) => {
+                    const targetCourse = (plans[activePlan] ?? []).find((c) => c.id === courseId);
+                    const ids = (targetCourse?.remoteSlotIds ?? [courseId]).filter((id) => UUID_RE.test(id));
                     setPlans((prev) => ({
                       ...prev,
                       [activePlan]: prev[activePlan].filter((c) => c.id !== courseId),
                     }));
                     showToast('講義を削除しました');
                     if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(courseId)) {
-                      void deleteRemoteTimetableCourse(courseId);
+                      void deleteRemoteTimetableCourse(ids.length > 1 ? ids : courseId);
                     }
                   }}
                   onAddCourse={handleAddSingleCourse}
@@ -4266,7 +4410,10 @@ function KomaNaviAppPageInner() {
                           : t
                       )
                     );
-                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
+                    if (
+                      sessionUserId &&
+                      (UUID_RE.test(resolvedThreadId) || pendingDmCreationRef.current.has(threadId))
+                    ) {
                       const dispatchRemote = async () => {
                         let targetRoomId = dmTempIdMapRef.current.get(threadId) ?? resolvedThreadId;
                         if (!UUID_RE.test(targetRoomId)) {
@@ -4692,6 +4839,7 @@ function KomaNaviAppPageInner() {
                         if (sessionUserId) {
                           const resolvedExistingId = komaTempIdMapRef.current.get(existing.id) ?? existing.id;
                           if (UUID_RE.test(resolvedExistingId)) {
+                            peerFallback?.onRemoteThreadReady?.(resolvedExistingId);
                             void sendLiveKomaMessageRemote({
                               threadId: resolvedExistingId,
                               senderId: sessionUserId,
@@ -4756,6 +4904,7 @@ function KomaNaviAppPageInner() {
                             body: initText,
                           });
                         }
+                        peerFallback?.onRemoteThreadReady?.(remoteId);
                         return remoteId;
                       });
                       pendingKomaCreationRef.current.set(newId, creationPromise);
@@ -5211,7 +5360,7 @@ function KomaNaviAppPageInner() {
                     }
                   }}
                   aria-label={nav.unreadCount > 0 ? `${nav.label}（未読${nav.unreadCount}件）` : nav.label}
-                  className={`relative p-2.5 rounded-xl transition-colors duration-150 active:scale-[0.95] ${
+                  className={`relative p-2.5 rounded-xl kn-press ${
                     active ? 'text-[#111111]' : 'text-[#8E8E93] hover:text-[#111111]'
                   }`}
                 >
@@ -5429,12 +5578,37 @@ function KomaNaviAppPageInner() {
             const next = !permPush;
             if (!next) {
               setPermPush(false);
-              if (sessionUserId) void updateRemoteUserSettings(sessionUserId, { push_enabled: false });
+              if (sessionUserId) {
+                void updateRemoteUserSettings(sessionUserId, { push_enabled: false });
+                void syncPushPreferences({
+                  userId: sessionUserId,
+                  firstPeriodEnabled: firstPeriodReminder,
+                  academicNoticeEnabled: academicNoticePush,
+                  pushEnabled: false,
+                });
+              }
               return;
             }
             void requestRealOsPermission('push').then((res) => {
               setPermPush(res.granted);
-              if (sessionUserId) void updateRemoteUserSettings(sessionUserId, { push_enabled: res.granted });
+              if (sessionUserId) {
+                void updateRemoteUserSettings(sessionUserId, { push_enabled: res.granted });
+                void syncPushPreferences({
+                  userId: sessionUserId,
+                  firstPeriodEnabled: firstPeriodReminder,
+                  academicNoticeEnabled: academicNoticePush,
+                  pushEnabled: res.granted,
+                });
+                if (res.granted) {
+                  void registerNativePushToken({
+                    userId: sessionUserId,
+                    universityId: getUniversityId(uni),
+                    firstPeriodEnabled: firstPeriodReminder,
+                    academicNoticeEnabled: academicNoticePush,
+                    pushEnabled: true,
+                  });
+                }
+              }
               if (!res.granted && res.message) showToast(res.message);
             });
           }}
@@ -5585,10 +5759,14 @@ function KomaNaviAppPageInner() {
             if (sessionUserId) void clearBlockedAuthorsRemote(sessionUserId);
           }}
           onLogout={() => {
+            const wasGuestMode = isGuestRef.current;
             setShowMyPage(false);
             setOnboarded(false);
             setIsGuest(false);
             clearGuestSessionFlagsAfterAuth();
+            if (wasGuestMode) {
+              clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
+            }
             guestPlansBeforeAuthRef.current.wasGuest = false;
             setRemoteSynced(false);
             setRemotePlanIds({});
@@ -5613,6 +5791,10 @@ function KomaNaviAppPageInner() {
             const prevUid = sessionUserId;
             setIsGuest(false);
             clearGuestSessionFlagsAfterAuth();
+            clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
+            if (prevUid || email) {
+              clearInitialSetupDone(prevUid || email);
+            }
             guestPlansBeforeAuthRef.current.wasGuest = false;
             if (prevUid) {
               setSessionUserId(null);
@@ -5837,7 +6019,10 @@ function KomaNaviAppPageInner() {
           onFinish={() => {
             setShowTutorial(false);
             setTutorialSeen(true);
-            maybeOpenPostTutorialGuestPopup();
+            const openedInitialSetup = maybeOpenInitialSetup();
+            if (!openedInitialSetup) {
+              maybeOpenPostTutorialGuestPopup();
+            }
           }}
         />
       )}
@@ -6059,6 +6244,7 @@ function KomaNaviAppPageInner() {
             if (guestPosts.length > 0) setPosts(guestPosts);
           });
           if (!loadGuestSessionState().hasCompletedGuestTutorial) {
+            clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
             requestTutorialIntro('guest');
           }
         }}
@@ -6068,7 +6254,50 @@ function KomaNaviAppPageInner() {
             hasDismissedPostTutorialPopup: true,
           });
           setGuestEntryPopup((prev) => ({ ...prev, open: false }));
+          maybeOpenInitialSetup();
         }}
+      />
+      <InitialSetupModal
+        open={showInitialSetup}
+        uni={uni}
+        faculty={faculty}
+        year={year}
+        assignedCampus={assignedCampus}
+        selectedCampus={selectedCampus}
+        campusData={campusData}
+        favoriteStations={favoriteStations}
+        favoriteLines={favoriteLines}
+        firstPeriodReminder={firstPeriodReminder}
+        academicNoticePush={academicNoticePush}
+        locationSharing={permLocation}
+        isGuest={isGuest}
+        onSelectCampus={setSelectedCampus}
+        onChangeFaculty={setFaculty}
+        onChangeYear={setYear}
+        onToggleFavoriteStation={handleToggleFavoriteStation}
+        onToggleFavoriteLine={handleToggleFavoriteLine}
+        onAddCustomTransitFavorite={handleAddCustomTransitFavorite}
+        onSetFirstPeriodReminder={setFirstPeriodReminder}
+        onSetAcademicNoticePush={setAcademicNoticePush}
+        onSetLocationSharing={(next) => {
+          setPermLocation(next);
+          if (!next && (sessionUserId || email)) {
+            void clearCampusLocationPing(sessionUserId || email);
+          }
+          if (sessionUserId) {
+            void updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: next });
+          }
+        }}
+        onCompleteSetup={() => {
+          const scope = isGuestRef.current
+            ? `guest_${getOrCreateGuestDeviceId()}`
+            : sessionUserId || email || 'member_local';
+          markInitialSetupDone(scope);
+          setShowInitialSetup(false);
+          showToast('初期設定を保存しました');
+          maybeOpenPostTutorialGuestPopup();
+        }}
+        onToast={showToast}
       />
       <AuthGateSheet
         open={authGate.open}

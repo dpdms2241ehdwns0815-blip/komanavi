@@ -175,14 +175,41 @@ export function useSupabaseSessionSync({
   useEffect(() => {
     if (!sessionUserId || isGuest || !isSupabaseConfigured) return;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const unsub = subscribeRemoteUpdates(uni, () => {
+    let lastResumeSyncAt = 0;
+
+    const triggerDebouncedSync = () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
+        lastResumeSyncAt = Date.now();
         void syncFromSupabaseRef.current(sessionUserId, uni);
       }, 280);
-    });
+    };
+
+    const triggerCatchupSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastResumeSyncAt < 2500) return;
+      lastResumeSyncAt = now;
+      void syncFromSupabaseRef.current(sessionUserId, uni);
+    };
+
+    const unsub = subscribeRemoteUpdates(uni, triggerDebouncedSync, sessionUserId);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') triggerCatchupSync();
+    };
+    window.addEventListener('focus', triggerCatchupSync);
+    window.addEventListener('online', triggerCatchupSync);
+    document.addEventListener('visibilitychange', onVisibility);
+    const catchupTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') triggerCatchupSync();
+    }, 60_000);
+
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
+      window.clearInterval(catchupTimer);
+      window.removeEventListener('focus', triggerCatchupSync);
+      window.removeEventListener('online', triggerCatchupSync);
+      document.removeEventListener('visibilitychange', onVisibility);
       unsub();
     };
   }, [sessionUserId, isGuest, uni]);

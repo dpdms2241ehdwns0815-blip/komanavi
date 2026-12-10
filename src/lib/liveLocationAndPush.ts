@@ -3,6 +3,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { checkRealOsPermissions } from '@/lib/nativePermissions';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   formatCompactPushPreview,
@@ -97,10 +98,21 @@ export async function fetchLiveCampusPings(
   }
 }
 
+interface ActivePushConfig {
+  userId: string;
+  universityId: string;
+  firstPeriodEnabled: boolean;
+  academicNoticeEnabled: boolean;
+  pushEnabled: boolean;
+}
+
 let inFlightPushRegistration: Promise<void> | null = null;
 let registeredPushSignature: string | null = null;
+let cachedNativePushToken: string | null = null;
+let activePushConfig: ActivePushConfig | null = null;
 let pushRuntimeListenersBound = false;
 let academicNoticePushEnabled = true;
+let pushNotificationsEnabled = true;
 
 /** Updates client-side foreground gate for the unified university academic notice toggle. */
 export function setAcademicNoticePushPreference(enabled: boolean): void {
@@ -119,6 +131,12 @@ function computeForegroundPushId(seed: string): number {
 /** Checks OS notification permission directly so JS state drift cannot suppress push setup. */
 export async function resolveNativePushPermissionGranted(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
+  try {
+    const osPerms = await checkRealOsPermissions();
+    if (osPerms.push === 'granted') return true;
+  } catch {
+    // Fall through to plugin permission checks
+  }
   try {
     if (Capacitor.isPluginAvailable('PushNotifications')) {
       const perm = await PushNotifications.checkPermissions();
@@ -170,6 +188,49 @@ function buildLocalNotificationExtra(payload: PushNavigatePayload): Record<strin
   return extra;
 }
 
+function buildPushSignature(config: ActivePushConfig): string {
+  return `${config.userId}:${config.universityId}:${config.pushEnabled}:${config.firstPeriodEnabled}:${config.academicNoticeEnabled}`;
+}
+
+async function persistNativePushTokenRow(
+  tokenValue: string,
+  platform: 'ios' | 'android',
+  config: ActivePushConfig
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !tokenValue || !UUID_RE.test(config.userId)) {
+    return false;
+  }
+  try {
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session || sess.session.user.id !== config.userId) return false;
+    const { error } = await supabase.from('push_tokens').upsert(
+      {
+        user_id: config.userId,
+        platform,
+        token: tokenValue,
+        university_id: config.universityId,
+        asiato_enabled: false,
+        first_period_enabled: config.pushEnabled && config.firstPeriodEnabled,
+        academic_notice_enabled: config.pushEnabled && config.academicNoticeEnabled,
+        dm_enabled: config.pushEnabled,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,platform' }
+    );
+    if (!error) {
+      registeredPushSignature = buildPushSignature(config);
+      return true;
+    }
+    console.warn('[push] push_tokens upsert error:', error.message);
+  } catch (err) {
+    console.warn(
+      '[push] push_tokens upsert exception:',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+  return false;
+}
+
 function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
   if (pushRuntimeListenersBound || !Capacitor.isNativePlatform()) return;
   pushRuntimeListenersBound = true;
@@ -194,32 +255,59 @@ function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
     }).catch(() => undefined);
   }
 
+  void PushNotifications.addListener('registration', (tokenObj) => {
+    const tokenValue = tokenObj?.value?.trim();
+    if (!tokenValue) return;
+    cachedNativePushToken = tokenValue;
+    if (activePushConfig) {
+      void persistNativePushTokenRow(tokenValue, platform, activePushConfig);
+    }
+  }).catch(() => undefined);
+
+  void PushNotifications.addListener('registrationError', (err) => {
+    console.warn('[push] native registrationError:', err);
+  }).catch(() => undefined);
+
   void PushNotifications.addListener('pushNotificationReceived', (notification) => {
-    const compact = formatCompactPushPreview(notification?.title, notification?.body);
+    const dataObj =
+      notification?.data && typeof notification.data === 'object'
+        ? (notification.data as Record<string, unknown>)
+        : {};
+    const fallbackTitle = typeof dataObj.title === 'string' ? dataObj.title : undefined;
+    const fallbackBody = typeof dataObj.body === 'string' ? dataObj.body : undefined;
+    const compact = formatCompactPushPreview(
+      notification?.title || fallbackTitle,
+      notification?.body || fallbackBody
+    );
     const payload = parsePushNavigatePayload(
       notification?.data,
       compact.title,
       compact.body
     );
 
-    if (shouldSuppressForegroundBanner(payload)) {
+    if (!pushNotificationsEnabled || shouldSuppressForegroundBanner(payload)) {
       return;
     }
 
-    if (typeof window !== 'undefined') {
+    const isAcademicPush = payload.type === 'academic_notice' || payload.type === 'cancel_notice';
+    if (isAcademicPush && !academicNoticePushEnabled) {
+      return;
+    }
+
+    const isAppHidden = typeof document !== 'undefined' && document.hidden;
+    if (!isAppHidden && typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent<PushNavigatePayload>('komanavi-foreground-push', {
           detail: payload,
         })
       );
+      return;
     }
 
-    // Android/iOS do not auto-display FCM banners in foreground; surface an OS local banner when permitted.
-    const isAcademicPush = payload.type === 'academic_notice' || payload.type === 'cancel_notice';
+    // Only surface an OS local banner when app is hidden (e.g. data-only wakeup); active foreground already shows ForegroundPushBanner.
     if (
       Capacitor.isNativePlatform() &&
       Capacitor.isPluginAvailable('LocalNotifications') &&
-      (!isAcademicPush || academicNoticePushEnabled) &&
       (compact.title || compact.body)
     ) {
       const seed = `${notification?.id ?? ''}:${payload.type}:${compact.title}:${compact.body}`;
@@ -313,18 +401,29 @@ export async function registerNativePushToken(params: {
   universityId: string;
   firstPeriodEnabled: boolean;
   academicNoticeEnabled?: boolean;
+  pushEnabled?: boolean;
 }): Promise<void> {
   const academicEnabled = params.academicNoticeEnabled !== false;
+  const pushEnabled = params.pushEnabled !== false;
   academicNoticePushEnabled = academicEnabled;
+  pushNotificationsEnabled = pushEnabled;
   if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;
   if (!Capacitor.isPluginAvailable('PushNotifications')) return;
   if (!UUID_RE.test(params.userId)) return;
 
-  const signature = `${params.userId}:${params.universityId}:${params.firstPeriodEnabled}:${academicEnabled}`;
+  const nextConfig: ActivePushConfig = {
+    userId: params.userId,
+    universityId: params.universityId,
+    firstPeriodEnabled: params.firstPeriodEnabled,
+    academicNoticeEnabled: academicEnabled,
+    pushEnabled,
+  };
+  activePushConfig = nextConfig;
+  const signature = buildPushSignature(nextConfig);
   if (registeredPushSignature === signature) return;
   if (inFlightPushRegistration) {
     await inFlightPushRegistration;
-    return;
+    if (registeredPushSignature === signature) return;
   }
 
   const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
@@ -333,63 +432,21 @@ export async function registerNativePushToken(params: {
       const { data: sess } = await supabase.auth.getSession();
       if (!sess.session || sess.session.user.id !== params.userId) return;
 
+      const osGranted = await resolveNativePushPermissionGranted();
+      if (!osGranted) return;
+
       const perm = await PushNotifications.checkPermissions().catch(() => null);
-      if (!perm || perm.receive !== 'granted') return;
+      if (perm?.receive !== 'granted') {
+        await PushNotifications.requestPermissions().catch(() => null);
+      }
 
       ensureNativePushRuntimeListeners(platform);
 
-      let regListener: { remove: () => Promise<void> } | null = null;
-      let errListener: { remove: () => Promise<void> } | null = null;
-      let timeoutId: ReturnType<typeof setTimeout> | null = null;
+      if (cachedNativePushToken) {
+        const ok = await persistNativePushTokenRow(cachedNativePushToken, platform, nextConfig);
+        if (ok) return;
+      }
 
-      const cleanup = () => {
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-          timeoutId = null;
-        }
-        const r = regListener;
-        const e = errListener;
-        regListener = null;
-        errListener = null;
-        if (r) void r.remove().catch(() => undefined);
-        if (e) void e.remove().catch(() => undefined);
-      };
-
-      regListener = await PushNotifications.addListener('registration', async (tokenObj) => {
-        try {
-          if (!tokenObj?.value) return;
-          const { error } = await supabase!.from('push_tokens').upsert(
-            {
-              user_id: params.userId,
-              platform,
-              token: tokenObj.value,
-              university_id: params.universityId,
-              asiato_enabled: false,
-              first_period_enabled: params.firstPeriodEnabled,
-              academic_notice_enabled: academicEnabled,
-              dm_enabled: true,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'user_id,platform' }
-          );
-          if (!error) {
-            registeredPushSignature = signature;
-          } else {
-            console.warn('[push] push_tokens upsert error:', error.message);
-          }
-        } catch (err) {
-          console.warn('[push] push_tokens upsert exception:', err instanceof Error ? err.message : String(err));
-        } finally {
-          cleanup();
-        }
-      });
-
-      errListener = await PushNotifications.addListener('registrationError', (err) => {
-        console.warn('[push] native registrationError:', err);
-        cleanup();
-      });
-
-      timeoutId = setTimeout(cleanup, 30_000);
       await PushNotifications.register();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -410,24 +467,55 @@ export async function syncPushPreferences(params: {
   userId: string;
   firstPeriodEnabled: boolean;
   academicNoticeEnabled?: boolean;
+  pushEnabled?: boolean;
 }): Promise<void> {
   const academicEnabled = params.academicNoticeEnabled !== false;
+  const pushEnabled = params.pushEnabled !== false;
   academicNoticePushEnabled = academicEnabled;
+  pushNotificationsEnabled = pushEnabled;
+  if (activePushConfig && activePushConfig.userId === params.userId) {
+    activePushConfig = {
+      ...activePushConfig,
+      firstPeriodEnabled: params.firstPeriodEnabled,
+      academicNoticeEnabled: academicEnabled,
+      pushEnabled,
+    };
+  }
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
   try {
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session || sess.session.user.id !== params.userId) return;
-    await supabase
+    const { error } = await supabase
       .from('push_tokens')
       .update({
         asiato_enabled: false,
-        first_period_enabled: params.firstPeriodEnabled,
-        academic_notice_enabled: academicEnabled,
+        first_period_enabled: pushEnabled && params.firstPeriodEnabled,
+        academic_notice_enabled: pushEnabled && academicEnabled,
+        dm_enabled: pushEnabled,
         updated_at: new Date().toISOString(),
       })
       .eq('user_id', params.userId);
+    if (!error && activePushConfig && cachedNativePushToken) {
+      registeredPushSignature = buildPushSignature(activePushConfig);
+    }
   } catch {
     // Ignore
+  }
+}
+
+/** Removes the current device platform push token for the signed-in user before sign-out. */
+export async function unregisterNativePushToken(userId?: string | null): Promise<void> {
+  registeredPushSignature = null;
+  activePushConfig = null;
+  if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;
+  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
+  try {
+    const { data: sess } = await supabase.auth.getSession();
+    const uid = userId && UUID_RE.test(userId) ? userId : sess.session?.user?.id;
+    if (!uid || !sess.session || sess.session.user.id !== uid) return;
+    await supabase.from('push_tokens').delete().eq('user_id', uid).eq('platform', platform);
+  } catch {
+    // Best-effort cleanup
   }
 }
 

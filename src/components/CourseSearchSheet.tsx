@@ -211,9 +211,11 @@ export function CourseSearchSheet({
   const [manualTitle, setManualTitle] = useState('');
   const [manualDay, setManualDay] = useState<number>(0);
   const [manualPeriod, setManualPeriod] = useState<number>(1);
+  const [manualSpanPeriods, setManualSpanPeriods] = useState<number>(1);
   const [manualProf, setManualProf] = useState('');
   const [manualRoom, setManualRoom] = useState('');
   const [manualCredits, setManualCredits] = useState<number>(2);
+  const [detailSpanPeriods, setDetailSpanPeriods] = useState<number>(1);
 
   useEffect(() => {
     setSelectedCode(initialCourseCode);
@@ -222,6 +224,7 @@ export function CourseSearchSheet({
 
   useEffect(() => {
     setExamTipsShowAll(false);
+    setDetailSpanPeriods(1);
   }, [selectedCode]);
 
   useOverlayLock(true, onClose);
@@ -541,8 +544,8 @@ export function CourseSearchSheet({
           const qualityTier = v10.qualityTier ?? classifyQualityTier(v10.modelUsed);
           const notice =
             qualityTier === 'high'
-              ? '高精度AI分析済み · 公認シラバス解析'
-              : '公式Gemini API · AI構造化要約';
+              ? 'AI要約 · シラバス解析'
+              : 'AI構造化要約 · シラバス解析';
           setLocalTipsMap((prev) => ({
             ...prev,
             [cacheKey]: {
@@ -666,7 +669,7 @@ export function CourseSearchSheet({
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh] sm:h-[800px]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
             swipe.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
           }`}
         >
@@ -740,6 +743,20 @@ export function CourseSearchSheet({
                 )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
+                {!activeCourse && (
+                  <button
+                    type="button"
+                    onClick={() => setManualOpen((v) => !v)}
+                    className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors smooth-tap ${
+                      manualOpen
+                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                        : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
+                    }`}
+                  >
+                    <AppIcon name="edit" className="w-3 h-3" />
+                    <span>{manualOpen ? '手入力を閉じる' : '+ 手入力'}</span>
+                  </button>
+                )}
                 {activeCourse && (
                   <button
                     onClick={() => {
@@ -879,7 +896,36 @@ export function CourseSearchSheet({
                   </button>
                 </div>
                 {manualOpen && (
-                  <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-2">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const title = manualTitle.trim();
+                      if (!title) return;
+                      onAddToTimetable({
+                        day: manualDay,
+                        period: manualPeriod,
+                        ...(manualSpanPeriods > 1 ? { spanPeriods: manualSpanPeriods } : {}),
+                        name: title,
+                        room: manualRoom.trim() || '未定',
+                        prof: manualProf.trim() || '担当教員未設定',
+                        credits: manualCredits || 2,
+                        colorIdx: (manualDay + manualPeriod) % 6,
+                        grade: 'A',
+                        category: '専門選択',
+                        courseCode: `MAN-${Date.now().toString(36).toUpperCase()}`,
+                        absences: 0,
+                        examInfo: '手動登録',
+                        reviews: [],
+                      });
+                      setManualTitle('');
+                      setManualProf('');
+                      setManualRoom('');
+                      setManualSpanPeriods(1);
+                      setManualOpen(false);
+                      onClose();
+                    }}
+                    className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-2"
+                  >
                     <input
                       type="text"
                       value={manualTitle}
@@ -904,24 +950,24 @@ export function CourseSearchSheet({
                         onChange={(e) => setManualPeriod(Number(e.target.value))}
                         className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:outline-none"
                       >
-                        {[1, 2, 3, 4, 5, 6].map((p) => (
+                        {[1, 2, 3, 4, 5, 6, 7].map((p) => (
                           <option key={p} value={p}>
                             {p}限
                           </option>
                         ))}
                       </select>
-                      <input
-                        type="number"
-                        min={0.5}
-                        max={8}
-                        step={0.5}
-                        value={manualCredits}
-                        onChange={(e) => setManualCredits(Number(e.target.value) || 2)}
+                      <select
+                        value={manualSpanPeriods}
+                        onChange={(e) => setManualSpanPeriods(Number(e.target.value))}
+                        aria-label="連続コマ数"
                         className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none"
-                        placeholder="単位"
-                      />
+                      >
+                        <option value={1}>1コマ</option>
+                        <option value={2}>2コマ連続</option>
+                        <option value={3}>3コマ連続</option>
+                      </select>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
                       <input
                         type="text"
                         value={manualProf}
@@ -936,37 +982,25 @@ export function CourseSearchSheet({
                         placeholder="教室 (任意)"
                         className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                       />
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={8}
+                        step={0.5}
+                        value={manualCredits}
+                        onChange={(e) => setManualCredits(Number(e.target.value) || 2)}
+                        className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none"
+                        placeholder="単位"
+                      />
                     </div>
                     <button
-                      type="button"
-                      onClick={() => {
-                        const title = manualTitle.trim();
-                        if (!title) return;
-                        onAddToTimetable({
-                          day: manualDay,
-                          period: manualPeriod,
-                          name: title,
-                          room: manualRoom.trim() || '未定',
-                          prof: manualProf.trim() || '担当教員未設定',
-                          credits: manualCredits || 2,
-                          colorIdx: (manualDay + manualPeriod) % 6,
-                          grade: 'A',
-                          category: '専門選択',
-                          courseCode: `MAN-${Date.now().toString(36).toUpperCase()}`,
-                          absences: 0,
-                          examInfo: '手動登録',
-                          reviews: [],
-                        });
-                        setManualTitle('');
-                        setManualProf('');
-                        setManualRoom('');
-                        setManualOpen(false);
-                      }}
-                      className="w-full h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
+                      type="submit"
+                      disabled={!manualTitle.trim()}
+                      className="w-full h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] disabled:opacity-45 text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
                     >
                       + Plan {activePlan} に手動追加
                     </button>
-                  </div>
+                  </form>
                 )}
               </div>
             )}
@@ -979,19 +1013,31 @@ export function CourseSearchSheet({
                   icon="search"
                   title="該当する講義・教授が見つかりませんでした"
                   action={
-                    (query.trim() || tagFilter !== 'すべて' || v10Filter !== 'none') ? (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
-                          setQuery('');
-                          setTagFilter('すべて');
-                          setV10Filter('none');
+                          if (query.trim()) setManualTitle(query.trim());
+                          setManualOpen(true);
                         }}
                         className="kn-btn-primary px-4 py-2 text-[12px] smooth-tap"
                       >
-                        検索・絞り込みをリセット
+                        {query.trim() ? `「${query.trim()}」を手入力で登録 ›` : '手入力で1秒登録 ›'}
                       </button>
-                    ) : undefined
+                      {(query.trim() || tagFilter !== 'すべて' || v10Filter !== 'none') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuery('');
+                            setTagFilter('すべて');
+                            setV10Filter('none');
+                          }}
+                          className="px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold smooth-tap"
+                        >
+                          検索をリセット
+                        </button>
+                      )}
+                    </div>
                   }
                 />
               ) : (
@@ -1547,7 +1593,32 @@ export function CourseSearchSheet({
           </div>
 
           {activeCourse && (
-            <div className="px-4 pt-3 safe-sheet-pb border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface-elevated)] shrink-0">
+            <div className="px-4 pt-3 safe-sheet-pb border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface-elevated)] shrink-0 space-y-2">
+              {hasTimetableSlot && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                    連続コマ選択
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {([1, 2, 3] as const).map((spanOpt) => (
+                      <button
+                        key={spanOpt}
+                        type="button"
+                        onClick={() => setDetailSpanPeriods(spanOpt)}
+                        className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] font-num text-[11px] font-bold transition-colors smooth-tap ${
+                          detailSpanPeriods === spanOpt
+                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                        }`}
+                      >
+                        {spanOpt === 1
+                          ? `${activeCourse.period}限のみ`
+                          : `${activeCourse.period}〜${activeCourse.period + spanOpt - 1}限`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <button
                 data-tutorial-target="tutorial-course-add-btn"
                 onClick={() => {
@@ -1563,6 +1634,7 @@ export function CourseSearchSheet({
                   onAddToTimetable({
                     day: activeCourse.day,
                     period: activeCourse.period,
+                    ...(detailSpanPeriods > 1 ? { spanPeriods: detailSpanPeriods } : {}),
                     name: activeCourse.title,
                     room: cleanRoomLabel(activeCourse.room) || '未定',
                     prof: activeCourse.professor,
@@ -1579,7 +1651,11 @@ export function CourseSearchSheet({
                 }}
                 className="w-full h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold transition-colors smooth-tap"
               >
-                {hasTimetableSlot ? `Plan ${activePlan} · ${DAYS[activeCourse.day]}${activeCourse.period}限 に追加` : '曜日・時限を指定して追加'}
+                {hasTimetableSlot
+                  ? detailSpanPeriods > 1
+                    ? `Plan ${activePlan} · ${DAYS[activeCourse.day]}${activeCourse.period}〜${activeCourse.period + detailSpanPeriods - 1}限 に追加`
+                    : `Plan ${activePlan} · ${DAYS[activeCourse.day]}${activeCourse.period}限 に追加`
+                  : '曜日・時限を指定して追加'}
               </button>
             </div>
           )}

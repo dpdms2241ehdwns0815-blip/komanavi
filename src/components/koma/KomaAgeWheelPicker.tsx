@@ -7,11 +7,23 @@ import { hapticLight } from '@/lib/haptics';
 interface KomaAgeWheelPickerProps {
   value: string;
   onChange: (ageLabel: string) => void;
+  placeholderLabel?: string;
 }
 
 const ITEM_WIDTH_PX = 58;
 
-export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps) {
+export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAgeWheelPickerProps) {
+  const options = React.useMemo(
+    () =>
+      placeholderLabel
+        ? [
+            { value: '', label: placeholderLabel, isPlaceholder: true },
+            ...KOMA_AGE_OPTIONS.map((opt) => ({ value: opt, label: opt, isPlaceholder: false })),
+          ]
+        : KOMA_AGE_OPTIONS.map((opt) => ({ value: opt, label: opt, isPlaceholder: false })),
+    [placeholderLabel]
+  );
+
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ active: boolean; startX: number; scrollLeft: number; moved: boolean }>({
     active: false,
@@ -20,18 +32,37 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
     moved: false,
   });
   const scrollSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const programmaticTargetRef = useRef<number | null>(null);
+  const programmaticClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const effectiveIdx = Math.max(
     0,
-    KOMA_AGE_OPTIONS.findIndex((opt) => opt === value)
+    options.findIndex((opt) => opt.value === value)
   );
   const [scrollPx, setScrollPx] = useState<number>(() => effectiveIdx * ITEM_WIDTH_PX);
   const lastHapticIdxRef = useRef<number>(effectiveIdx);
+
+  const scrollToIndexSmooth = (idx: number) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const targetLeft = idx * ITEM_WIDTH_PX;
+    programmaticTargetRef.current = targetLeft;
+    if (programmaticClearTimerRef.current) clearTimeout(programmaticClearTimerRef.current);
+    programmaticClearTimerRef.current = setTimeout(() => {
+      programmaticTargetRef.current = null;
+    }, 450);
+    el.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
     const targetLeft = effectiveIdx * ITEM_WIDTH_PX;
     if (Math.abs(el.scrollLeft - targetLeft) > 4) {
+      programmaticTargetRef.current = targetLeft;
+      if (programmaticClearTimerRef.current) clearTimeout(programmaticClearTimerRef.current);
+      programmaticClearTimerRef.current = setTimeout(() => {
+        programmaticTargetRef.current = null;
+      }, 450);
       el.scrollTo({ left: targetLeft, behavior: 'smooth' });
     }
     setScrollPx(targetLeft);
@@ -41,19 +72,20 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
   useEffect(() => {
     return () => {
       if (scrollSyncTimerRef.current) clearTimeout(scrollSyncTimerRef.current);
+      if (programmaticClearTimerRef.current) clearTimeout(programmaticClearTimerRef.current);
     };
   }, []);
 
   const syncNearestFromScroll = () => {
     const el = scrollerRef.current;
-    if (!el) return;
+    if (!el || programmaticTargetRef.current !== null) return;
     const idx = Math.max(
       0,
-      Math.min(KOMA_AGE_OPTIONS.length - 1, Math.round(el.scrollLeft / ITEM_WIDTH_PX))
+      Math.min(options.length - 1, Math.round(el.scrollLeft / ITEM_WIDTH_PX))
     );
-    const picked = KOMA_AGE_OPTIONS[idx];
-    if (picked && picked !== value) {
-      onChange(picked);
+    const picked = options[idx];
+    if (picked && picked.value !== value) {
+      onChange(picked.value);
     }
   };
 
@@ -62,9 +94,13 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
     if (!el) return;
     const cur = el.scrollLeft;
     setScrollPx(cur);
+    if (programmaticTargetRef.current !== null && Math.abs(cur - programmaticTargetRef.current) <= 2) {
+      programmaticTargetRef.current = null;
+      if (programmaticClearTimerRef.current) clearTimeout(programmaticClearTimerRef.current);
+    }
     const nearestIdx = Math.max(
       0,
-      Math.min(KOMA_AGE_OPTIONS.length - 1, Math.round(cur / ITEM_WIDTH_PX))
+      Math.min(options.length - 1, Math.round(cur / ITEM_WIDTH_PX))
     );
     if (nearestIdx !== lastHapticIdxRef.current) {
       lastHapticIdxRef.current = nearestIdx;
@@ -77,7 +113,7 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
   const floatIdx = scrollPx / ITEM_WIDTH_PX;
   const centeredIdx = Math.max(
     0,
-    Math.min(KOMA_AGE_OPTIONS.length - 1, Math.round(floatIdx))
+    Math.min(options.length - 1, Math.round(floatIdx))
   );
 
   return (
@@ -107,7 +143,10 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
         role="listbox"
         aria-label="年齢を選択（18歳から29歳）"
         data-no-chapter-swipe="strict"
-        onTouchStart={(e) => e.stopPropagation()}
+        onTouchStart={(e) => {
+          programmaticTargetRef.current = null;
+          e.stopPropagation();
+        }}
         onTouchMove={(e) => e.stopPropagation()}
         onScroll={handleLiveScroll}
         onPointerDown={(e) => {
@@ -126,13 +165,17 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
           const el = scrollerRef.current;
           if (!d.active || !el) return;
           const dx = e.clientX - d.startX;
-          if (Math.abs(dx) > 4) d.moved = true;
+          if (Math.abs(dx) > 4) {
+            d.moved = true;
+            programmaticTargetRef.current = null;
+          }
           el.scrollLeft = d.scrollLeft - dx;
         }}
         onPointerUp={() => {
           if (dragRef.current.active) {
+            const wasMoved = dragRef.current.moved;
             dragRef.current.active = false;
-            syncNearestFromScroll();
+            if (wasMoved) syncNearestFromScroll();
           }
         }}
         onPointerCancel={() => {
@@ -144,7 +187,7 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
           paddingRight: `calc(50% - ${ITEM_WIDTH_PX / 2}px)`,
         }}
       >
-        {KOMA_AGE_OPTIONS.map((ageOpt, idx) => {
+        {options.map((item, idx) => {
           const delta = idx - floatIdx;
           const absDist = Math.abs(delta);
           const isCentered = centeredIdx === idx;
@@ -153,22 +196,19 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
           const rotateYDeg = Math.max(-26, Math.min(26, delta * 9));
           return (
             <button
-              key={ageOpt}
+              key={item.value || '__placeholder__'}
               type="button"
               role="option"
-              aria-selected={value === ageOpt || (!value && idx === 0)}
-              data-age-opt={ageOpt}
+              aria-selected={value === item.value || (!value && idx === 0)}
+              data-age-opt={item.value}
               onClick={() => {
                 if (dragRef.current.moved) {
                   dragRef.current.moved = false;
                   return;
                 }
                 void hapticLight();
-                onChange(ageOpt);
-                scrollerRef.current?.scrollTo({
-                  left: idx * ITEM_WIDTH_PX,
-                  behavior: 'smooth',
-                });
+                onChange(item.value);
+                scrollToIndexSmooth(idx);
               }}
               style={{
                 width: ITEM_WIDTH_PX,
@@ -176,13 +216,23 @@ export function KomaAgeWheelPicker({ value, onChange }: KomaAgeWheelPickerProps)
                 opacity: Number(itemOpacity.toFixed(2)),
               }}
               className={`shrink-0 snap-center h-[44px] flex items-center justify-center font-num transition-colors duration-100 will-change-transform ${
-                isCentered
-                  ? 'text-[16px] font-bold text-[#111111]'
-                  : 'text-[13.5px] font-medium text-[#8E8E93] hover:text-[#111111]'
+                item.isPlaceholder
+                  ? isCentered
+                    ? 'text-[13.5px] font-bold text-[#6B7280]'
+                    : 'text-[12px] font-medium text-[#AEAEB2] hover:text-[#6B7280]'
+                  : isCentered
+                    ? 'text-[16px] font-bold text-[#111111]'
+                    : 'text-[13.5px] font-medium text-[#8E8E93] hover:text-[#111111]'
               }`}
             >
-              {ageOpt.replace('歳', '')}
-              <span className={`text-[10.5px] ml-0.5 ${isCentered ? 'font-semibold text-[#6B7280]' : 'text-[#AEAEB2]'}`}>歳</span>
+              {item.isPlaceholder ? (
+                <span>{item.label}</span>
+              ) : (
+                <>
+                  {item.label.replace('歳', '')}
+                  <span className={`text-[10.5px] ml-0.5 ${isCentered ? 'font-semibold text-[#6B7280]' : 'text-[#AEAEB2]'}`}>歳</span>
+                </>
+              )}
             </button>
           );
         })}

@@ -21,10 +21,18 @@ interface DeviceFontPluginInterface {
 const DeviceFont = registerPlugin<DeviceFontPluginInterface>('DeviceFont');
 
 export const DEVICE_WEB_SANS_STACK =
-  'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 export const ANDROID_SANS_FIRST_STACK =
-  '"KomaDeviceFontLatin", "KomaDeviceFont", sans-serif, system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+  '"KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui';
+
+const DEVICE_FONT_PRIMARY_FAMILY = 'KomaNaviDeviceFont';
+const DEVICE_FONT_LATIN_FAMILY = 'KomaNaviDeviceFontLatin';
+
+const GLOBAL_DEVICE_FONT_OVERRIDE_CSS = `
+html, body, body * {
+  font-family: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui !important;
+}`;
 
 const STYLE_ELEMENT_ID = 'komanavi-device-font-style';
 const LATIN_UNICODE_RANGE =
@@ -39,12 +47,28 @@ interface FontFaceSpec {
 
 const resolvedDataUrlCache = new Map<string, string>();
 
+const DEVICE_FONT_BRIDGE_PREFIX = '/_koma_device_font_/';
+
 function inferFontFormat(path: string): string {
   const lower = path.toLowerCase();
   if (lower.endsWith('.woff2')) return 'woff2';
   if (lower.endsWith('.woff')) return 'woff';
   if (lower.endsWith('.otf')) return 'opentype';
   return 'truetype';
+}
+
+function buildDeviceFontSrcUrl(filePath: string): string {
+  const cached = resolvedDataUrlCache.get(filePath);
+  if (cached) return cached;
+  const marker = '/device_fonts/';
+  const idx = filePath.replace(/\\/g, '/').lastIndexOf(marker);
+  if (idx >= 0) {
+    const fileName = filePath.replace(/\\/g, '/').slice(idx + marker.length);
+    if (fileName && !fileName.includes('/')) {
+      return `${DEVICE_FONT_BRIDGE_PREFIX}${encodeURIComponent(fileName)}`;
+    }
+  }
+  return Capacitor.convertFileSrc(filePath);
 }
 
 function buildFontFaceRuleFromSrc(
@@ -69,9 +93,18 @@ export function applyDeviceFontStackImmediate(): void {
   document.documentElement.dataset.nativePlatform = isAndroidNative
     ? 'android'
     : Capacitor.getPlatform();
+  document.documentElement.style.setProperty('--kn-device-font', stack);
   document.documentElement.style.setProperty('--font-sans', stack);
   document.documentElement.style.fontFamily = stack;
   document.body.style.fontFamily = stack;
+}
+
+function isManagedDeviceFontFamily(family: string): boolean {
+  const cleanFamily = family.replace(/^["']|["']$/g, '');
+  return (
+    cleanFamily === DEVICE_FONT_PRIMARY_FAMILY ||
+    cleanFamily === DEVICE_FONT_LATIN_FAMILY
+  );
 }
 
 async function verifyAndFallbackIfNeeded(
@@ -82,8 +115,7 @@ async function verifyAndFallbackIfNeeded(
 
   const matchingFaces: FontFace[] = [];
   document.fonts.forEach((face) => {
-    const cleanFamily = face.family.replace(/^["']|["']$/g, '');
-    if (cleanFamily === 'KomaDeviceFont' || cleanFamily === 'KomaDeviceFontLatin') {
+    if (isManagedDeviceFontFamily(face.family)) {
       matchingFaces.push(face);
     }
   });
@@ -105,7 +137,7 @@ async function verifyAndFallbackIfNeeded(
   );
   if (!missingAnyFamily) return;
 
-  // Fallback to inline data URLs if `_capacitor_file_` was blocked or MIME-rejected in WebView
+  // Fallback to inline data URLs if local bridge / `_capacitor_file_` failed in WebView
   const rebuiltRules: string[] = [];
   let swappedAny = false;
   for (const spec of specs) {
@@ -130,11 +162,10 @@ async function verifyAndFallbackIfNeeded(
   }
 
   if (swappedAny) {
-    styleEl.textContent = rebuiltRules.join('\n');
+    styleEl.textContent = `${rebuiltRules.join('\n')}\n${GLOBAL_DEVICE_FONT_OVERRIDE_CSS}`;
     const retryFaces: FontFace[] = [];
     document.fonts.forEach((face) => {
-      const cleanFamily = face.family.replace(/^["']|["']$/g, '');
-      if (cleanFamily === 'KomaDeviceFont' || cleanFamily === 'KomaDeviceFontLatin') {
+      if (isManagedDeviceFontFamily(face.family)) {
         retryFaces.push(face);
       }
     });
@@ -167,14 +198,14 @@ export async function syncAndroidDeviceSystemFont(): Promise<void> {
 
       if (info?.jpRegularPath) {
         specs.push({
-          family: 'KomaDeviceFont',
+          family: DEVICE_FONT_PRIMARY_FAMILY,
           filePath: info.jpRegularPath,
           weight: info.jpBoldPath ? '100 599' : '100 900',
         });
       }
       if (info?.jpBoldPath) {
         specs.push({
-          family: 'KomaDeviceFont',
+          family: DEVICE_FONT_PRIMARY_FAMILY,
           filePath: info.jpBoldPath,
           weight: '600 900',
         });
@@ -182,7 +213,7 @@ export async function syncAndroidDeviceSystemFont(): Promise<void> {
 
       if (info?.latinRegularPath) {
         specs.push({
-          family: 'KomaDeviceFontLatin',
+          family: DEVICE_FONT_LATIN_FAMILY,
           filePath: info.latinRegularPath,
           weight: info.latinBoldPath ? '100 599' : '100 900',
           unicodeRange: LATIN_UNICODE_RANGE,
@@ -190,7 +221,7 @@ export async function syncAndroidDeviceSystemFont(): Promise<void> {
       }
       if (info?.latinBoldPath) {
         specs.push({
-          family: 'KomaDeviceFontLatin',
+          family: DEVICE_FONT_LATIN_FAMILY,
           filePath: info.latinBoldPath,
           weight: '600 900',
           unicodeRange: LATIN_UNICODE_RANGE,
@@ -204,14 +235,11 @@ export async function syncAndroidDeviceSystemFont(): Promise<void> {
           styleEl.id = STYLE_ELEMENT_ID;
           document.head.appendChild(styleEl);
         }
-        const cssText = specs
+        const cssText = `${specs
           .map((spec) =>
-            buildFontFaceRuleFromSrc(
-              spec,
-              resolvedDataUrlCache.get(spec.filePath) ?? Capacitor.convertFileSrc(spec.filePath)
-            )
+            buildFontFaceRuleFromSrc(spec, buildDeviceFontSrcUrl(spec.filePath))
           )
-          .join('\n');
+          .join('\n')}\n${GLOBAL_DEVICE_FONT_OVERRIDE_CSS}`;
         if (styleEl.textContent !== cssText) {
           styleEl.textContent = cssText;
         }

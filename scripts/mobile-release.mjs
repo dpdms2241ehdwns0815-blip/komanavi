@@ -57,6 +57,15 @@ function checkStoreReadiness() {
         warnings.push(
           'QA flavor package `jp.komanavi.app.qa` lacks Firebase config (`android/app/src/qa/google-services.json` missing and absent from google-services.json); remote FCM push is disabled on QA APKs while enabled on Prod (`jp.komanavi.app`).'
         );
+      } else if (exists('android/app/src/qa/google-services.json')) {
+        const qaGs = JSON.parse(readText('android/app/src/qa/google-services.json'));
+        const prodProj = gs?.project_info?.project_id;
+        const qaProj = qaGs?.project_info?.project_id;
+        if (prodProj && qaProj && prodProj !== qaProj) {
+          warnings.push(
+            `QA Firebase project (${qaProj}) differs from Prod (${prodProj}); set Supabase secret FCM_QA_SERVICE_ACCOUNT_JSON for ${qaProj} or move jp.komanavi.app.qa into ${prodProj}.`
+          );
+        }
       }
     } catch {
       warnings.push('android/app/google-services.json could not be parsed cleanly.');
@@ -93,8 +102,17 @@ function cleanNextDir() {
   }
 }
 
+function cleanAndroidSyncedPublicDir() {
+  try {
+    fs.rmSync(path.join(ROOT, 'android/app/src/main/assets/public'), { recursive: true, force: true });
+  } catch {
+    // ignore lock errors
+  }
+}
+
 if (mode === 'prepare-qa' || mode === 'prepare:qa') {
   cleanNextDir();
+  cleanAndroidSyncedPublicDir();
   run('npx next build', { NEXT_PUBLIC_ENABLE_DEMO_SEED: 'true' });
   run('npx cap sync android');
   checkStoreReadiness();
@@ -104,6 +122,7 @@ if (mode === 'prepare-qa' || mode === 'prepare:qa') {
 } else if (mode === 'prepare' || mode === 'prepare-release' || mode === 'prepare:release') {
   run('npx tsc --noEmit');
   cleanNextDir();
+  cleanAndroidSyncedPublicDir();
   run('npx next build', { NEXT_PUBLIC_ENABLE_DEMO_SEED: 'false' });
   run('npx cap sync android');
   run('npx cap sync ios');

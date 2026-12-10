@@ -2,7 +2,10 @@ import { getUniversityMeta } from '@/data/universities';
 import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import { isAcademicNoticePushWorthy } from '@/lib/academicNoticeFilter';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
-import { doesTransitMatchKeywordList } from '@/lib/transitFollowService';
+import {
+  doesTransitMatchKeywordList,
+  formatLiveTransitHeadlineAndDetail,
+} from '@/lib/transitFollowService';
 import type { NoticeItem, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 export interface CancelNoticeLike {
@@ -311,13 +314,28 @@ export function composeEffectiveNotices(params: {
     (n) => n.category === 'transit' && isFreshTransitNotice(n, nowMs)
   );
   const normalizedTransit: NoticeItem[] = combinedRawTransit.map((n) => {
+    const colonMatch = n.title.match(/^(.+?)[:：]\s*(.+)$/);
+    const rewritten =
+      colonMatch && !n.title.includes('が発生')
+        ? formatLiveTransitHeadlineAndDetail({
+            lineName: colonMatch[1],
+            status: colonMatch[2],
+            detail: n.detail || '',
+          })
+        : null;
+    const effectiveTitle = rewritten?.title ?? n.title;
+    const effectiveDetail = rewritten ? (n.detail?.includes('『運転状況』') ? rewritten.detail : n.detail) : n.detail;
     const isFavHit =
       watchFavKeywords.length > 0 &&
-      doesTransitMatchKeywordList(n.title, n.detail, watchFavKeywords);
-    if (!n.important) return n;
+      doesTransitMatchKeywordList(effectiveTitle, effectiveDetail, watchFavKeywords);
+    if (!n.important) {
+      return rewritten ? { ...n, title: effectiveTitle, detail: effectiveDetail } : n;
+    }
     // Highlight followed line/station disruptions first and preserve anomaly headline
     return {
       ...n,
+      title: effectiveTitle,
+      detail: effectiveDetail,
       important: true,
       tag: isFavHit ? '★ お気に入り · 交通' : n.tag || '重要 · 交通',
     };

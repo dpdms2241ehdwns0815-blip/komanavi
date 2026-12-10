@@ -39,6 +39,10 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MiniBoardApplyModal, MiniBoardManagerModal } from '@/components/MiniBoardModals';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
+  TransitFavoriteConfirmModal,
+  type PendingTransitFavoriteDraft,
+} from '@/components/TransitFavoriteConfirmModal';
+import {
   MINI_BOARD_SYNC_EVENT,
   canPostInMiniBoard,
   canReadMiniBoardPosts,
@@ -556,6 +560,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [myCommentsOnly, setMyCommentsOnly] = useState(false);
   const [commentPage, setCommentPage] = useState(1);
   const [customTransitInput, setCustomTransitInput] = useState('');
+  const [pendingTransitAdd, setPendingTransitAdd] = useState<PendingTransitFavoriteDraft | null>(null);
   const [transitRefreshing, setTransitRefreshing] = useState(false);
   const [enrichedNoticeMap, setEnrichedNoticeMap] = useState<Record<string, { title: string; detail: string }>>({});
   const [noticeDetailLoadingUrl, setNoticeDetailLoadingUrl] = useState<string | null>(null);
@@ -1005,14 +1010,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const renderPostCard = (p: PostItem, idx: number, isHotFeed: boolean) => (
     <React.Fragment key={p.id}>
       {p.blinded ? (
-        <div className="kn-card-subtle px-4 py-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[12px] text-[var(--kn-text-secondary)] leading-[1.5]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-danger)] shrink-0" />
-            <span>通報3件到達のため自動非表示 · {p.board}</span>
-          </div>
-          <span className="font-num text-[11px] font-semibold text-[var(--kn-status-danger)] shrink-0">
-            {Math.max(3, p.reports)}件
-          </span>
+        <div className="kn-card-subtle px-4 py-3 text-[12px] text-[var(--kn-text-muted)]">
+          非表示の投稿
         </div>
       ) : (
         <article
@@ -1062,7 +1061,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               longPressTimerRef.current = null;
             }
           }}
-          className="kn-section-card relative p-4 cursor-pointer hover:bg-[#FAFAFA] transition-colors smooth-tap komanavi-list-item"
+          className="kn-section-card relative p-4 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press komanavi-list-item"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -1072,7 +1071,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   e.stopPropagation();
                   openBoardRoom(p.board);
                 }}
-                className={`${isMinorBoardName(p.board) ? 'crayon-blue-badge' : 'crayon-yellow-badge'} px-2.5 py-0.5 rounded-full text-[11px] font-semibold truncate hover:underline`}
+                className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] truncate hover:underline"
               >
                 {p.board}
               </span>
@@ -1115,9 +1114,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 );
               })()}
             </div>
-            <div className="flex items-center gap-1 font-num text-[11px] text-[var(--kn-text-secondary)] shrink-0">
+            <div className="flex items-center gap-1.5 font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
               {miniMetaMap[p.board]?.pinnedNoticePostId === p.id && (
-                <span className="px-1.5 py-0.5 rounded-md bg-[#FFF7ED] text-[#EA580C] border border-[#FED7AA] text-[10px] font-bold shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[11px] font-semibold shrink-0">
                   固定
                 </span>
               )}
@@ -1133,14 +1132,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     : null;
                 if (authorStaffRole === 'manager') {
                   return (
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#FFF7ED] text-[#EA580C] border border-[#FED7AA] text-[10px] font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[11px] font-semibold shrink-0">
                       主マネ
                     </span>
                   );
                 }
                 if (authorStaffRole === 'sub_manager') {
                   return (
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#FEF9C3] text-[#854D0E] border border-[#FDE047] text-[10px] font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[11px] font-semibold shrink-0">
                       副マネ
                     </span>
                   );
@@ -1407,7 +1406,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         homePull.containerRef(el);
       }}
       {...homePull.handlers}
-      className="pb-16 relative min-h-full bg-[var(--kn-bg)]"
+      className="pb-4 relative min-h-full bg-[var(--kn-bg)]"
     >
       <PullToRefreshIndicator
         indicatorRef={homePull.indicatorRef}
@@ -1466,7 +1465,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       )}
 
       {/* Unified Search + Course/Professor Entry + Horizontal Board Launcher */}
-      <div className="mx-3.5 mt-2 mb-3 kn-section-card p-3.5 space-y-2.5">
+      <div className="mx-3.5 mt-2 mb-3.5 kn-section-card p-3.5 space-y-2.5">
         <div className="relative">
           <AppIcon
             name="search"
@@ -1597,7 +1596,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       </div>
 
       {/* Collapsible Recent / Favorite 10-Slot 2-Column Grid */}
-      <div className="mx-3.5 mb-3 kn-section-card overflow-hidden">
+      <div className="mx-3.5 mb-3.5 kn-section-card overflow-hidden">
         <div className="px-3.5 pt-2 pb-1.5 flex items-center justify-between gap-2 border-b border-[var(--kn-border-subtle)]">
           <div className="flex items-center gap-3">
             <button
@@ -1785,7 +1784,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             <div
               key={n.id}
               onClick={() => setActiveNotice(n)}
-              className="kn-section-card w-[clamp(248px,74vw,340px)] shrink-0 p-3.5 cursor-pointer hover:bg-[#FAFAFA] transition-colors smooth-tap flex flex-col justify-between"
+              className="kn-section-card w-[clamp(248px,74vw,340px)] shrink-0 p-3.5 cursor-pointer hover:bg-[#FAFAFA] transition-colors kn-press flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -1797,7 +1796,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     {formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs })}
                   </span>
                 </div>
-                <div className="text-[13px] font-bold text-[var(--kn-text-primary)] mt-1.5 truncate">{n.title}</div>
+                <div className="text-[13px] font-bold text-[var(--kn-text-primary)] mt-1.5 line-clamp-2 leading-snug">{n.title}</div>
                 {introSnippet && (
                   <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 line-clamp-1 leading-snug">
                     {introSnippet}
@@ -1815,7 +1814,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {/* FMKorea Poten-Style HOT Board Header: Categories ('話題' / '最新') + Auto Scroll Anchor */}
       <div ref={hotSectionTopRef} className="scroll-mt-14 px-4 pb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="kn-title truncate">HOT 掲示板</span>
+          <span className="kn-title kn-crayon-underline truncate">HOT 掲示板</span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -1856,7 +1855,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       </div>
 
       {/* HOT Feed List + FMKorea-style Pagination */}
-      <div className="px-3.5 space-y-3">
+      <div className="px-3.5 space-y-3.5">
         {pagedHotPosts.length === 0 ? (
           props.isLoadingFeed || homePull.refreshing ? (
             <SkeletonLoader variant="board" />
@@ -1874,7 +1873,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               type="button"
               disabled={clampedHotPage <= 1}
               onClick={() => goToHotPage(Math.max(1, clampedHotPage - 1))}
-              className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-40 inline-flex items-center gap-0.5 smooth-tap"
+              className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-40 inline-flex items-center gap-0.5 kn-press"
             >
               <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
               <span>前へ</span>
@@ -1884,7 +1883,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 key={pg}
                 type="button"
                 onClick={() => goToHotPage(pg)}
-                className={`w-8 h-8 rounded-[var(--kn-radius-sm)] font-num text-[12px] font-bold transition-colors smooth-tap ${
+                className={`w-8 h-8 rounded-[var(--kn-radius-sm)] font-num text-[12px] font-bold transition-colors kn-press ${
                   clampedHotPage === pg
                     ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                     : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -1897,7 +1896,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               type="button"
               disabled={clampedHotPage >= hotTotalPages}
               onClick={() => goToHotPage(Math.min(hotTotalPages, clampedHotPage + 1))}
-              className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-40 inline-flex items-center gap-0.5 smooth-tap"
+              className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-40 inline-flex items-center gap-0.5 kn-press"
             >
               <span>次へ</span>
               <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
@@ -2257,7 +2256,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       )}
 
       {/* Expandable Notice Detail Modal (Swipe up Fullscreen / Down Close) */}
-      {activeNotice && (
+      {activeNotice && (() => {
+        const currentNotice = props.notices.find((n) => n.id === activeNotice.id) ?? activeNotice;
+        return (
         <ModalPortal>
           <div ref={noticeSheet.overlayRef} className={getExpandableSheetOverlayClass(noticeSheet.isFullscreen, 'z-50')}>
             <div onClick={() => setActiveNotice(null)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
@@ -2278,7 +2279,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
                     <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-danger)] shrink-0" />
                     <span className="truncate">
-                      {activeNotice.tag} · {formatNoticeRelativeDate(activeNotice.publishedAtIso || activeNotice.time, { now: liveNowMs })}
+                      {currentNotice.tag} · {formatNoticeRelativeDate(currentNotice.publishedAtIso || currentNotice.time, { now: liveNowMs })}
                     </span>
                   </span>
                   <button
@@ -2294,13 +2295,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
               <div ref={noticeSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-4">
                 {(() => {
-                  const enriched = activeNotice.sourceUrl ? enrichedNoticeMap[activeNotice.sourceUrl] : undefined;
-                  const fullTitle = enriched?.title || activeNotice.title;
-                  const rawDetail = (enriched?.detail || activeNotice.detail || '').replace(/\s+/g, ' ').trim();
+                  const enriched = currentNotice.sourceUrl ? enrichedNoticeMap[currentNotice.sourceUrl] : undefined;
+                  const fullTitle = enriched?.title || currentNotice.title;
+                  const rawDetail = (enriched?.detail || currentNotice.detail || '').replace(/\s+/g, ' ').trim();
                   const isUniversityOrAcademic =
-                    activeNotice.category === 'university' ||
-                    activeNotice.tag.includes('大学') ||
-                    activeNotice.tag === '重要';
+                    currentNotice.category === 'university' ||
+                    currentNotice.tag.includes('大学') ||
+                    currentNotice.tag === '重要';
                   const hasDistinctBody = rawDetail.length > 0 && rawDetail !== fullTitle.trim();
                   const excerptDetail = isUniversityOrAcademic
                     ? hasDistinctBody
@@ -2308,9 +2309,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         ? `${rawDetail.slice(0, 100)}…`
                         : rawDetail
                       : ''
-                    : activeNotice.detail;
+                    : currentNotice.detail;
                   const isLoadingDetail = Boolean(
-                    activeNotice.sourceUrl && noticeDetailLoadingUrl === activeNotice.sourceUrl
+                    currentNotice.sourceUrl && noticeDetailLoadingUrl === currentNotice.sourceUrl
                   );
                   return (
                     <div>
@@ -2326,7 +2327,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   );
                 })()}
 
-                {(activeNotice.category === 'transit' || activeNotice.tag.includes('交通')) && (
+                {(currentNotice.category === 'transit' || currentNotice.tag.includes('交通')) && (
                   (() => {
                     const uniMeta = getUniversityMeta(props.uni);
                     const focusCamp =
@@ -2390,7 +2391,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 <button
                                   key={`${focusCamp.code}_st_${st}`}
                                   type="button"
-                                  onClick={() => props.onToggleFavoriteStation?.(st)}
+                                  onClick={() => {
+                                    if (activeFav) {
+                                      props.onToggleFavoriteStation?.(st);
+                                    } else {
+                                      setPendingTransitAdd({ kind: 'station', value: st });
+                                    }
+                                  }}
                                   className={`px-3 py-1 rounded-full text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
                                     activeFav
                                       ? 'crayon-yellow-badge'
@@ -2417,7 +2424,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 <button
                                   key={`${focusCamp.code}_ln_${ln}`}
                                   type="button"
-                                  onClick={() => props.onToggleFavoriteLine?.(ln)}
+                                  onClick={() => {
+                                    if (activeFav) {
+                                      props.onToggleFavoriteLine?.(ln);
+                                    } else {
+                                      setPendingTransitAdd({ kind: 'line', value: ln });
+                                    }
+                                  }}
                                   className={`px-3 py-1 rounded-full text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
                                     activeFav
                                       ? 'crayon-yellow-badge'
@@ -2438,6 +2451,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               type="text"
                               value={customTransitInput}
                               onChange={(e) => setCustomTransitInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key !== 'Enter') return;
+                                e.preventDefault();
+                                const clean = customTransitInput.trim();
+                                if (!clean) return;
+                                setPendingTransitAdd({
+                                  kind: clean.endsWith('駅') ? 'station' : 'line',
+                                  value: clean,
+                                });
+                              }}
                               placeholder="駅・路線を追加（例: 阪急京都線）"
                               className="flex-1 min-w-0 bg-[var(--kn-surface)] rounded-full px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
                             />
@@ -2446,11 +2469,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               onClick={() => {
                                 const clean = customTransitInput.trim();
                                 if (!clean) return;
-                                const isStation = clean.endsWith('駅');
-                                props.onAddCustomTransitFavorite?.(isStation ? 'station' : 'line', clean);
-                                setCustomTransitInput('');
+                                setPendingTransitAdd({
+                                  kind: clean.endsWith('駅') ? 'station' : 'line',
+                                  value: clean,
+                                });
                               }}
-                              className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
+                              className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
                             >
                               追加
                             </button>
@@ -2462,9 +2486,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 )}
 
                 {(() => {
-                  const rawPortalUrl = activeNotice.sourceUrl?.trim();
+                  const rawPortalUrl = currentNotice.sourceUrl?.trim();
                   const fallbackUniUrl =
-                    activeNotice.category === 'university' || activeNotice.tag.includes('大学')
+                    currentNotice.category === 'university' || currentNotice.tag.includes('大学')
                       ? getUniversityMeta(props.uni).syllabusUrl
                       : null;
                   const targetUrl =
@@ -2475,12 +2499,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         : null;
                   const hasCourseAction = Boolean(
                     props.onApplyNoticeCourseStatus &&
-                      ((activeNotice.matchedCourseId && activeNotice.noticeAction) ||
-                        (activeNotice.category === 'course' &&
-                          !activeNotice.id.startsWith('fallback_course_summary_') &&
-                          !activeNotice.id.startsWith('local_course_absence_')) ||
-                        (activeNotice.category === 'university' &&
-                          /(?:休講|補講|教室変更|講義室変更)/.test(`${activeNotice.title} ${activeNotice.detail}`)))
+                      ((currentNotice.matchedCourseId && currentNotice.noticeAction) ||
+                        (currentNotice.category === 'course' &&
+                          !currentNotice.id.startsWith('fallback_course_summary_') &&
+                          !currentNotice.id.startsWith('local_course_absence_')) ||
+                        (currentNotice.category === 'university' &&
+                          /(?:休講|補講|教室変更|講義室変更)/.test(`${currentNotice.title} ${currentNotice.detail}`)))
                   );
                   if (!targetUrl && !hasCourseAction) return null;
                   return (
@@ -2489,17 +2513,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         <button
                           type="button"
                           onClick={() => {
-                            const target = activeNotice;
+                            const target = currentNotice;
                             setActiveNotice(null);
                             props.onApplyNoticeCourseStatus?.(target);
                           }}
                           className="flex-1 min-w-[150px] h-11 px-4 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
                         >
-                          {activeNotice.noticeAction === 'cancelled'
+                          {currentNotice.noticeAction === 'cancelled'
                             ? '時間割に休講を反映'
-                            : activeNotice.noticeAction === 'makeup'
+                            : currentNotice.noticeAction === 'makeup'
                               ? '時間割に補講を反映'
-                              : activeNotice.noticeAction === 'room_change'
+                              : currentNotice.noticeAction === 'room_change'
                                 ? '教室変更を時間割に反映'
                                 : '時間割に反映'}
                         </button>
@@ -2515,7 +2539,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
                           }`}
                         >
-                          {activeNotice.category === 'transit'
+                          {currentNotice.category === 'transit'
                             ? '運行情報サイトを見る ↗'
                             : '大学サイトを開く ↗'}
                         </a>
@@ -2527,7 +2551,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             </div>
           </div>
         </ModalPortal>
-      )}
+        );
+      })()}
 
       {/* Compose Post Modal (Locked to Board Room — Everytime Style Anonymity + 2-Tier WebP & External Link Embed) */}
       {showCompose && (
@@ -2579,7 +2604,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     />
                   </div>
                   {composeBoard === 'フリマ・譲ります' && (
-                    <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] p-3 space-y-2.5 shrink-0">
+                    <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 space-y-2.5 shrink-0">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[12px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
                           <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
@@ -2648,7 +2673,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     </div>
                   )}
                   <div
-                    className={`rounded-[var(--kn-radius-card)] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] overflow-hidden divide-y divide-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
+                    className={`rounded-[var(--kn-radius-card)] bg-[var(--kn-surface-subtle)] border border-transparent overflow-hidden divide-y divide-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
                       composeSheet.isFullscreen ? 'flex-1 min-h-[240px]' : ''
                     }`}
                   >
@@ -2674,7 +2699,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </div>
 
                   {/* 2-Tier WebP Image Attachment Strip (Max 4, HD Toggle for Notes/Past Exams, Retry on Error) */}
-                  <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] p-3 space-y-2.5 shrink-0">
+                  <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 space-y-2.5 shrink-0">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <label
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11.5px] font-bold transition smooth-tap ${
@@ -2841,7 +2866,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             <div
               ref={postSheet.sheetRef}
               {...postSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[88dvh] sm:h-[780px]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+              className={`${getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[88dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
                 postSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
               }`}
             >
@@ -2892,7 +2917,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       activePost.fleaSpotCoords?.lng
                     );
                     return (
-                      <div className="mt-3 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] p-3 flex items-center justify-between gap-2.5">
+                      <div className="mt-3 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 flex items-center justify-between gap-2.5">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <button
@@ -3331,6 +3356,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           </div>
         </ModalPortal>
       )}
+
+      <TransitFavoriteConfirmModal
+        draft={pendingTransitAdd}
+        onCancel={() => setPendingTransitAdd(null)}
+        onConfirm={() => {
+          if (!pendingTransitAdd) return;
+          props.onAddCustomTransitFavorite?.(pendingTransitAdd.kind, pendingTransitAdd.value);
+          props.onToast(`「${pendingTransitAdd.value}」をお気に入りに追加しました`);
+          setCustomTransitInput('');
+          setPendingTransitAdd(null);
+        }}
+      />
 
       {recentBoardMenuName && (() => {
         const isPinned = pinnedRecentSet.has(recentBoardMenuName);

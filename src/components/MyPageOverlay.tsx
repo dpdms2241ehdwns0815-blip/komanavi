@@ -81,7 +81,7 @@ export function RankSheet({
         </div>
         <div ref={swipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
 
-        <div className="mt-3.5 p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+        <div className="mt-3.5 p-3.5 rounded-[22px] bg-[var(--kn-surface-subtle)] border-0 space-y-2.5">
           <div className="flex items-center justify-between">
             <div>
               <div className="font-num text-[10px] font-semibold text-[#71717A]">
@@ -234,6 +234,35 @@ function parseFriendInvitePayload(rawText: string): { name: string; doodleIdx?: 
   return parseSharedFriendInvitePayload(rawText);
 }
 
+function SettingsToggleSwitch({
+  checked,
+  label,
+  onToggle,
+}: {
+  checked: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={`${label} ${checked ? 'ON' : 'OFF'}`}
+      onClick={onToggle}
+      className={`relative inline-flex h-[24px] w-[42px] shrink-0 items-center rounded-full p-[2px] transition-colors smooth-tap ${
+        checked ? 'bg-[var(--kn-brand)]' : 'bg-[#D4D4D8]'
+      }`}
+    >
+      <span
+        className={`inline-block h-[20px] w-[20px] rounded-full bg-[#FFFFFF] shadow transition-transform duration-200 ${
+          checked ? 'translate-x-[18px]' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+}
+
 const QR_CARD_THEMES = [
   { id: 'mono', label: 'モノクロ', bg: '#FBFBF8', cardBg: '#FFFFFF', border: '#E4E4E7', fg: '#111111', sub: '#71717A', qrDark: '#111111' },
   { id: 'obsidian', label: 'ノアール', bg: '#18181B', cardBg: '#FFFFFF', border: '#27272A', fg: '#111111', sub: '#71717A', qrDark: '#111111' },
@@ -327,7 +356,7 @@ async function buildMyQrCardPngDataUrl(params: {
   ctx.fillText(`${params.uni} · ${params.faculty} ${params.year}`.trim(), W / 2, 882);
 
   ctx.fillStyle = '#A1A1AA';
-  ctx.font = '600 24px "Noto Serif JP", serif';
+  ctx.font = '900 24px "Noto Serif JP", serif';
   ctx.fillText('コマナビ · マイQR', W / 2, 1055);
 
   return canvas.toDataURL('image/png');
@@ -846,7 +875,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         <button
           type="button"
           onClick={props.onOpenRank}
-          className="kn-section-card w-full p-4 flex items-center justify-between text-left hover:bg-[#FAFAFA] transition-colors smooth-tap"
+          className="kn-section-card w-full p-4 flex items-center justify-between text-left hover:bg-[#FAFAFA] transition-colors kn-press"
         >
           <div className="min-w-0">
             <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
@@ -919,155 +948,96 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 </div>
                 <div className="text-[11px] text-[var(--kn-text-secondary)]">入域〜退出 自動公開</div>
               </div>
-              <button
-                type="button"
-                onClick={props.onToggleLocation}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                  props.permLocation ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                }`}
-              >
-                {props.permLocation ? 'ON' : 'OFF'}
-              </button>
+              <SettingsToggleSwitch
+                checked={props.permLocation}
+                label="キャンパス位置共有"
+                onToggle={props.onToggleLocation}
+              />
             </div>
             <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
-                <div className="text-[11px] text-[var(--kn-text-secondary)]">新着メッセージ・通知</div>
-              </div>
-              <button
-                type="button"
-                onClick={props.onTogglePush}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                  props.permPush ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                }`}
-              >
-                {props.permPush ? 'ON' : 'OFF'}
-              </button>
+              <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
+              <SettingsToggleSwitch
+                checked={props.permPush}
+                label="プッシュ通知"
+                onToggle={props.onTogglePush}
+              />
             </div>
             {props.onToggleAcademicNoticePush && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                 <div>
                   <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">大学学事お知らせ通知</div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">休講・教室変更・履修・試験通知</div>
+                  <div className="text-[11px] text-[var(--kn-text-secondary)]">休講・教室変更・履修・試験</div>
                 </div>
-                <button
-                  type="button"
-                  onClick={props.onToggleAcademicNoticePush}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                    props.academicNoticePush !== false ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                  }`}
-                >
-                  {props.academicNoticePush !== false ? 'ON' : 'OFF'}
-                </button>
+                <SettingsToggleSwitch
+                  checked={props.academicNoticePush !== false}
+                  label="大学学事お知らせ通知"
+                  onToggle={props.onToggleAcademicNoticePush}
+                />
               </div>
             )}
             {props.onToggleFirstPeriodReminder && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">1限 15分前リマインド</div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">開始15分前</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={props.onToggleFirstPeriodReminder}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                    props.firstPeriodReminder ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                  }`}
-                >
-                  {props.firstPeriodReminder ? 'ON' : 'OFF'}
-                </button>
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">1限 15分前リマインド</div>
+                <SettingsToggleSwitch
+                  checked={Boolean(props.firstPeriodReminder)}
+                  label="1限 15分前リマインド"
+                  onToggle={props.onToggleFirstPeriodReminder}
+                />
               </div>
             )}
             {IS_DEMO_SEED_ENABLED && props.onToggleAiLiveSim && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3 bg-[#FFFBEB]/60">
-                <div>
-                  <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)]">
-                    <span>AIリアルタイム通知テスト</span>
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold">
-                      モック専用
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                    通知の擬似ライブ発火
-                  </div>
+                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)]">
+                  <span>AIリアルタイム通知テスト</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold">
+                    モック専用
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={props.onToggleAiLiveSim}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                    props.aiLiveSimEnabled ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                  }`}
-                >
-                  {props.aiLiveSimEnabled ? 'ON' : 'OFF'}
-                </button>
+                <SettingsToggleSwitch
+                  checked={Boolean(props.aiLiveSimEnabled)}
+                  label="AIリアルタイム通知テスト"
+                  onToggle={props.onToggleAiLiveSim}
+                />
               </div>
             )}
             {props.onToggleStorage && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">ストレージ・写真アクセス</div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">画像保存・読込用</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={props.onToggleStorage}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                    props.permStorage ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                  }`}
-                >
-                  {props.permStorage ? 'ON' : 'OFF'}
-                </button>
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">ストレージ・写真アクセス</div>
+                <SettingsToggleSwitch
+                  checked={Boolean(props.permStorage)}
+                  label="ストレージ・写真アクセス"
+                  onToggle={props.onToggleStorage}
+                />
               </div>
             )}
             {props.onToggleCamera && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">カメラアクセス</div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">OCR・QR読取用</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={props.onToggleCamera}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                    props.permCamera ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                  }`}
-                >
-                  {props.permCamera ? 'ON' : 'OFF'}
-                </button>
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">カメラアクセス</div>
+                <SettingsToggleSwitch
+                  checked={Boolean(props.permCamera)}
+                  label="カメラアクセス"
+                  onToggle={props.onToggleCamera}
+                />
               </div>
             )}
             {props.onToggleMicrophone && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">マイクアクセス</div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">ボイス自己紹介録音用</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={props.onToggleMicrophone}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                    props.permMicrophone ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                  }`}
-                >
-                  {props.permMicrophone ? 'ON' : 'OFF'}
-                </button>
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">マイクアクセス</div>
+                <SettingsToggleSwitch
+                  checked={Boolean(props.permMicrophone)}
+                  label="マイクアクセス"
+                  onToggle={props.onToggleMicrophone}
+                />
               </div>
             )}
             {props.onToggleCalendar && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">OSカレンダー連携</div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">.ics 同期</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={props.onToggleCalendar}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 smooth-tap ${
-                    props.permCalendar ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                  }`}
-                >
-                  {props.permCalendar ? 'ON' : 'OFF'}
-                </button>
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">OSカレンダー連携</div>
+                <SettingsToggleSwitch
+                  checked={Boolean(props.permCalendar)}
+                  label="OSカレンダー連携"
+                  onToggle={props.onToggleCalendar}
+                />
               </div>
             )}
           </div>
@@ -1238,16 +1208,16 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       {confirmDelete && (
         <div className="absolute inset-0 z-50">
           <div onClick={() => setConfirmDelete(false)} className="absolute inset-0 bg-[#111111]/30" />
-          <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[#FFFFFF] rounded-3xl p-5 border border-[#E4E4E7] shadow-lg">
+          <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[var(--kn-surface)] rounded-[22px] p-5 border-0 shadow-[var(--kn-shadow-sheet)]">
             <h3 className="text-[15px] font-bold text-[#111111]">アカウントを削除しますか？</h3>
             <p className="text-[12px] text-[#71717A] mt-1.5 leading-relaxed">
-              退会すると保存した時間割・ランク・貢献Pt・プロフィール設定がすべて削除されます。なお、退会後<strong className="text-[#EF4444]">30日間</strong>は同じ大学メールアドレスでの再登録ができません（30日間再登録不可）。
+              退会すると保存した時間割・ランク・貢献Pt・プロフィール設定がすべて削除されます。なお、退会後<strong className="text-[#EF4444] font-num">30日間</strong>は同じ大学メールアドレスでの再登録ができません（30日間再登録不可）。
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#111111]">
+              <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[12px] font-semibold text-[#111111] kn-press">
                 キャンセル
               </button>
-              <button onClick={props.onDeleteAccount} className="py-2.5 rounded-2xl bg-[#EF4444] text-[#FFFFFF] text-[12px] font-semibold">
+              <button onClick={props.onDeleteAccount} className="py-2.5 rounded-2xl bg-[#EF4444] text-[#FFFFFF] text-[12px] font-semibold kn-press">
                 完全削除する
               </button>
             </div>
@@ -1690,7 +1660,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       {showRoleReverifyModal && (
         <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
           <div onClick={() => setShowRoleReverifyModal(false)} className="absolute inset-0 bg-black/35" />
-          <div className="relative w-full max-w-[360px] bg-[var(--kn-surface)] rounded-3xl border border-[var(--kn-border-subtle)] p-5 space-y-3 shadow-[var(--kn-shadow-sheet)] anim-pop">
+          <div className="relative w-full max-w-[360px] bg-[var(--kn-surface)] rounded-[22px] border-0 p-5 space-y-3 shadow-[var(--kn-shadow-sheet)] anim-pop">
             <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">卒業・在学 再認証手続き</h3>
             <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
               在学生とOB・OGのコミュニティ区分は分離されています。「{props.accountRoleMode === 'obog' ? '在学生' : 'OB・OG（卒業生）'}」へ変更すると公開設定が自動更新されます。
@@ -1730,7 +1700,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       {showSupportModal && (
         <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
           <div onClick={() => setShowSupportModal(false)} className="absolute inset-0 bg-black/35" />
-          <div className="relative w-full max-w-[360px] bg-[var(--kn-surface)] rounded-3xl border border-[var(--kn-border-subtle)] p-5 space-y-3 shadow-[var(--kn-shadow-sheet)] anim-pop">
+          <div className="relative w-full max-w-[360px] bg-[var(--kn-surface)] rounded-[22px] border-0 p-5 space-y-3 shadow-[var(--kn-shadow-sheet)] anim-pop">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">お問い合わせ・バグ報告</h3>
               <button

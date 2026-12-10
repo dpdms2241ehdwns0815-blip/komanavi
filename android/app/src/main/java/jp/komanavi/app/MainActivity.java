@@ -17,6 +17,8 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.URLUtil;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -27,7 +29,13 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
 public class MainActivity extends BridgeActivity {
     private static final String CACHE_PREFS = "komanavi_native_cache_v1";
@@ -42,6 +50,7 @@ public class MainActivity extends BridgeActivity {
         // Queue custom Android plugins in initialPlugins before super.onCreate.
         this.initialPlugins.add(AppPermissionsPlugin.class);
         this.initialPlugins.add(TimetableWidgetPlugin.class);
+        this.initialPlugins.add(CalendarSyncPlugin.class);
         this.initialPlugins.add(FileSaverPlugin.class);
         this.initialPlugins.add(DeviceFontPlugin.class);
         this.initialPlugins.add(DeviceGalleryPlugin.class);
@@ -137,6 +146,68 @@ public class MainActivity extends BridgeActivity {
         WebSettings settings = webView.getSettings();
         settings.setStandardFontFamily("sans-serif");
         settings.setSansSerifFontFamily("sans-serif");
+        getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                WebResourceResponse fontResp = tryServeStagedDeviceFont(request);
+                if (fontResp != null) {
+                    return fontResp;
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+        });
+    }
+
+    private WebResourceResponse tryServeStagedDeviceFont(WebResourceRequest request) {
+        if (request == null || request.getUrl() == null) return null;
+        String path = request.getUrl().getPath();
+        if (path == null) return null;
+
+        String rawName = null;
+        if (path.startsWith("/_koma_device_font_/")) {
+            rawName = path.substring("/_koma_device_font_/".length());
+        } else {
+            int marker = path.lastIndexOf("/device_fonts/");
+            if (marker >= 0) {
+                rawName = path.substring(marker + "/device_fonts/".length());
+            }
+        }
+        if (rawName == null || rawName.isEmpty()) return null;
+
+        String decoded = Uri.decode(rawName);
+        if (decoded.contains("/") || decoded.contains("\\") || decoded.contains("..")) {
+            return null;
+        }
+
+        try {
+            File cacheDir = new File(getApplicationContext().getFilesDir(), "device_fonts").getCanonicalFile();
+            File target = new File(cacheDir, decoded).getCanonicalFile();
+            String cachePrefix = cacheDir.getPath() + File.separator;
+            if (!target.getPath().startsWith(cachePrefix) || !target.isFile() || !target.canRead()) {
+                return null;
+            }
+            String lower = target.getName().toLowerCase(Locale.ROOT);
+            String mimeType = lower.endsWith(".otf")
+                ? "font/otf"
+                : lower.endsWith(".woff2")
+                  ? "font/woff2"
+                  : lower.endsWith(".woff")
+                    ? "font/woff"
+                    : "font/ttf";
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Access-Control-Allow-Origin", "*");
+            headers.put("Cache-Control", "public, max-age=31536000, immutable");
+            return new WebResourceResponse(
+                mimeType,
+                null,
+                200,
+                "OK",
+                headers,
+                new BufferedInputStream(new FileInputStream(target))
+            );
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private void configureWebViewDownloadListener() {

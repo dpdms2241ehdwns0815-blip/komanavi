@@ -19,7 +19,36 @@ export function computeNoticeNotificationId(sourceRef: string): number {
   return NOTICE_NOTIF_ID_MIN + ((hash >>> 0) % NOTICE_NOTIF_ID_RANGE);
 }
 
-/** Dispatches a native OS notification for an incoming live academic/course/transit notice when permitted. */
+/** Requests notification permission when the user enables favorite transit alerts (native or Web). */
+export async function requestTransitNotificationPermission(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (isNativeNotificationAvailable()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      if (status.display === 'granted') return true;
+      if (status.display === 'prompt') {
+        const res = await LocalNotifications.requestPermissions();
+        return res.display === 'granted';
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    if (typeof Notification === 'undefined') return false;
+    if (Notification.permission === 'granted') return true;
+    if (Notification.permission === 'default') {
+      const perm = await Notification.requestPermission();
+      return perm === 'granted';
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Dispatches a native OS notification (or Web Notification when granted) for incoming live alerts. */
 export async function notifyAcademicOrCourseNotice(params: {
   sourceRef: string;
   title: string;
@@ -27,30 +56,61 @@ export async function notifyAcademicOrCourseNotice(params: {
   kind: 'academic_notice' | 'cancel_notice' | 'transit_notice';
   targetTab: number;
 }): Promise<boolean> {
-  if (!isNativeNotificationAvailable()) return false;
-  const notifId = computeNoticeNotificationId(params.sourceRef);
-  try {
-    const status = await LocalNotifications.checkPermissions();
-    if (status.display !== 'granted') return false;
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: notifId,
-          title: params.title.slice(0, 120),
-          body: params.body.slice(0, 240),
-          channelId: 'komanavi_default',
-          schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true },
-          extra: {
+  if (isNativeNotificationAvailable()) {
+    const notifId = computeNoticeNotificationId(params.sourceRef);
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      if (status.display !== 'granted') return false;
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: notifId,
+            title: params.title.slice(0, 120),
+            body: params.body.slice(0, 240),
+            channelId: 'komanavi_default',
+            schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true },
+            extra: {
+              type: params.kind,
+              targetTab: String(params.targetTab),
+            },
+          },
+        ],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  if (typeof window === 'undefined') return false;
+  if (params.kind === 'transit_notice') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent('komanavi-foreground-push', {
+          detail: {
             type: params.kind,
             targetTab: String(params.targetTab),
+            title: params.title.slice(0, 120),
+            body: params.body.slice(0, 240),
           },
-        },
-      ],
-    });
-    return true;
-  } catch {
-    return false;
+        })
+      );
+    } catch {
+      // Ignore foreground event errors
+    }
   }
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification(params.title.slice(0, 120), {
+        body: params.body.slice(0, 240),
+        tag: params.sourceRef,
+      });
+      return true;
+    }
+  } catch {
+    // Ignore browser notification restrictions
+  }
+  return params.kind === 'transit_notice';
 }
 
 /** Maps a string course key to a stable notification ID isolated from ID 101 and task IDs. */
@@ -106,6 +166,7 @@ export async function notifyAttendanceRiskWarning(params: {
           id: notifId,
           title,
           body,
+          channelId: 'komanavi_default',
           schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true },
           extra: {
             type: 'attendance_warning',

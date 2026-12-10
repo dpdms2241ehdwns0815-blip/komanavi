@@ -52,7 +52,7 @@ export function NotificationInboxModal({
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[82dvh] h-[82dvh] sm:h-[740px]')} !bg-[var(--kn-bg)]`}
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[82dvh] h-[82dvh]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={swipe.headerDragZoneRef}

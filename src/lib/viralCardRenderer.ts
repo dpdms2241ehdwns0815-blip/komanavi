@@ -132,17 +132,174 @@ export async function ensureUiFontsReady(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
     const minchoFont = getMinchoFontFamily();
+    const uiFont = getLiveUiFontFamily();
     await Promise.race([
       Promise.all([
         document.fonts.ready,
+        document.fonts.load(`400 32px ${minchoFont}`).catch(() => undefined),
         document.fonts.load(`700 32px ${minchoFont}`).catch(() => undefined),
         document.fonts.load(`900 44px ${minchoFont}`).catch(() => undefined),
+        document.fonts.load(`400 24px ${uiFont}`).catch(() => undefined),
+        document.fonts.load(`700 24px ${uiFont}`).catch(() => undefined),
       ]),
       new Promise<void>((resolve) => setTimeout(resolve, 260)),
     ]);
   } catch {
     // Fallback gracefully to system UI font
   }
+}
+
+const JAPANESE_KANA_CHAR_RE = /^[\u3040-\u309F\u30A1-\u30FA\u30FC-\u30FF\u31F0-\u31FF\uFF66-\uFF9F]$/;
+
+export function isJapaneseKanaChar(ch: string): boolean {
+  return JAPANESE_KANA_CHAR_RE.test(ch);
+}
+
+export function splitKanaRuns(text: string): Array<{ text: string; isKana: boolean }> {
+  const chars = Array.from(text);
+  if (chars.length === 0) return [];
+  const runs: Array<{ text: string; isKana: boolean }> = [];
+  let buf = chars[0];
+  let curIsKana = isJapaneseKanaChar(chars[0]);
+  for (let i = 1; i < chars.length; i += 1) {
+    const ch = chars[i];
+    const nextIsKana = isJapaneseKanaChar(ch);
+    if (nextIsKana === curIsKana) {
+      buf += ch;
+    } else {
+      runs.push({ text: buf, isKana: curIsKana });
+      buf = ch;
+      curIsKana = nextIsKana;
+    }
+  }
+  runs.push({ text: buf, isKana: curIsKana });
+  return runs;
+}
+
+export function toRegularKanaFontSpec(fontSpec: string): string {
+  const trimmed = fontSpec.trim();
+  const prefixWeightRe = /^((?:italic\s+|oblique\s+|small-caps\s+)*)(?:bold|bolder|[5-9]\d{2})\b/i;
+  if (prefixWeightRe.test(trimmed)) {
+    return trimmed.replace(prefixWeightRe, '$1400');
+  }
+  if (/^(?:italic\s+|oblique\s+|small-caps\s+)*(?:normal|lighter|[1-4]\d{2})\b/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `400 ${trimmed}`;
+}
+
+export function measureEditorialText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  keepKanaWeight = false
+): { width: number; descent: number } {
+  const runs = keepKanaWeight ? [{ text, isKana: false }] : splitKanaRuns(text);
+  if (runs.length <= 1 && !runs[0]?.isKana) {
+    const m = ctx.measureText(text);
+    const visualSpan =
+      m.actualBoundingBoxLeft !== undefined && m.actualBoundingBoxRight !== undefined
+        ? Math.abs(m.actualBoundingBoxLeft) + Math.abs(m.actualBoundingBoxRight)
+        : 0;
+    return {
+      width: Math.max(m.width, visualSpan),
+      descent: m.actualBoundingBoxDescent || 0,
+    };
+  }
+  const savedFont = ctx.font;
+  const kanaFont = toRegularKanaFontSpec(savedFont);
+  let totalWidth = 0;
+  let maxDescent = 0;
+  try {
+    for (const run of runs) {
+      ctx.font = run.isKana ? kanaFont : savedFont;
+      const m = ctx.measureText(run.text);
+      totalWidth += m.width;
+      if ((m.actualBoundingBoxDescent || 0) > maxDescent) {
+        maxDescent = m.actualBoundingBoxDescent || 0;
+      }
+    }
+  } finally {
+    ctx.font = savedFont;
+  }
+  return { width: totalWidth, descent: maxDescent };
+}
+
+export function measureEditorialTextWidth(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  keepKanaWeight = false
+): number {
+  return measureEditorialText(ctx, text, keepKanaWeight).width;
+}
+
+export function fillEditorialText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  opts?: {
+    maxWidth?: number;
+    keepKanaWeight?: boolean;
+    strokeNonKana?: { color: string; lineWidth: number; alpha: number; dx?: number; dy?: number };
+  }
+): void {
+  const runs = opts?.keepKanaWeight ? [{ text, isKana: false }] : splitKanaRuns(text);
+  if (runs.length === 0) return;
+  if (runs.length === 1 && !runs[0].isKana && !opts?.strokeNonKana) {
+    if (typeof opts?.maxWidth === 'number') {
+      ctx.fillText(text, x, y, opts.maxWidth);
+    } else {
+      ctx.fillText(text, x, y);
+    }
+    return;
+  }
+
+  ctx.save();
+  const baseFont = ctx.font;
+  const kanaFont = toRegularKanaFontSpec(baseFont);
+  const align = ctx.textAlign;
+  const baseAlpha = ctx.globalAlpha;
+
+  const measuredRuns = runs.map((run) => {
+    ctx.font = run.isKana ? kanaFont : baseFont;
+    return { ...run, width: ctx.measureText(run.text).width };
+  });
+  const totalWidth = measuredRuns.reduce((sum, r) => sum + r.width, 0);
+
+  let drawX = x;
+  let drawY = y;
+  if (typeof opts?.maxWidth === 'number' && opts.maxWidth > 0 && totalWidth > opts.maxWidth) {
+    ctx.translate(x, y);
+    ctx.scale(opts.maxWidth / totalWidth, 1);
+    drawX = 0;
+    drawY = 0;
+  }
+
+  let cursorX = drawX;
+  if (align === 'center') {
+    cursorX = drawX - totalWidth / 2;
+  } else if (align === 'right' || align === 'end') {
+    cursorX = drawX - totalWidth;
+  }
+
+  ctx.textAlign = 'left';
+  for (const run of measuredRuns) {
+    ctx.font = run.isKana ? kanaFont : baseFont;
+    ctx.globalAlpha = baseAlpha;
+    ctx.fillText(run.text, cursorX, drawY);
+    if (opts?.strokeNonKana && !run.isKana) {
+      ctx.strokeStyle = opts.strokeNonKana.color;
+      ctx.lineWidth = opts.strokeNonKana.lineWidth;
+      ctx.globalAlpha = opts.strokeNonKana.alpha;
+      ctx.strokeText(
+        run.text,
+        cursorX + (opts.strokeNonKana.dx ?? 0),
+        drawY + (opts.strokeNonKana.dy ?? 0)
+      );
+    }
+    cursorX += run.width;
+  }
+  ctx.restore();
 }
 
 let cachedLogoPromise: Promise<HTMLImageElement | null> | null = null;
@@ -394,7 +551,7 @@ export function drawBrandLogoTile(
     ctx.fillStyle = '#111111';
     ctx.fillRect(x, y, size, size);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `700 ${Math.round(size * 0.48)}px ${KOMANAVI_BRAND_SERIF_STACK}`;
+    ctx.font = `900 ${Math.round(size * 0.48)}px ${KOMANAVI_BRAND_SERIF_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('K', x + size / 2, y + size / 2 + 1);
@@ -580,9 +737,9 @@ export function fitTextWithEllipsis(
   text: string,
   maxWidth: number
 ): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
+  if (measureEditorialTextWidth(ctx, text) <= maxWidth) return text;
   let out = text;
-  while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
+  while (out.length > 1 && measureEditorialTextWidth(ctx, `${out}…`) > maxWidth) {
     out = out.slice(0, -1);
   }
   return `${out}…`;
@@ -595,12 +752,32 @@ export function wrapSmartCanvasLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
-  maxLines = 3
+  maxLines = 3,
+  opts?: { keepKanaWeight?: boolean }
 ): string[] {
+  const keepKana = Boolean(opts?.keepKanaWeight);
+  const parenIdx = text.search(/[（(]/);
+  if (
+    maxLines >= 2 &&
+    parenIdx > 0 &&
+    measureEditorialTextWidth(ctx, text, keepKana) > maxWidth
+  ) {
+    const head = text.slice(0, parenIdx).trimEnd();
+    const tail = text.slice(parenIdx).trimStart();
+    if (
+      head &&
+      tail &&
+      measureEditorialTextWidth(ctx, head, keepKana) <= maxWidth &&
+      measureEditorialTextWidth(ctx, tail, keepKana) <= maxWidth
+    ) {
+      return [head, tail];
+    }
+  }
+
   const rawTokens = text.match(/[A-Za-z0-9.+_-]+|\s+|./gu) ?? [text];
   const tokens: string[] = [];
   for (const tok of rawTokens) {
-    if (/^[A-Za-z0-9.+_-]+$/.test(tok) && ctx.measureText(tok).width > maxWidth) {
+    if (/^[A-Za-z0-9.+_-]+$/.test(tok) && measureEditorialTextWidth(ctx, tok, keepKana) > maxWidth) {
       // Single ultra-long Latin word longer than cell width: split only as last resort
       tokens.push(...Array.from(tok));
     } else {
@@ -613,7 +790,7 @@ export function wrapSmartCanvasLines(
   for (const tok of tokens) {
     const candidate = current ? current + tok : tok.trimStart();
     if (!candidate) continue;
-    if (ctx.measureText(candidate).width > maxWidth && current) {
+    if (measureEditorialTextWidth(ctx, candidate, keepKana) > maxWidth && current) {
       lines.push(current.trimEnd());
       current = tok.trimStart();
       if (lines.length === maxLines) {
@@ -690,13 +867,9 @@ function drawColoredPencilText(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  const metrics = ctx.measureText(text);
-  const measuredW = Math.max(
-    metrics.width,
-    2 * (metrics.actualBoundingBoxLeft || 0),
-    2 * (metrics.actualBoundingBoxRight || 0)
-  );
-  const descent = metrics.actualBoundingBoxDescent || fontSize * 0.42;
+  const metrics = measureEditorialText(ctx, text, true);
+  const measuredW = metrics.width;
+  const descent = metrics.descent || fontSize * 0.42;
 
   // Optional wax/colored-pencil underline swipe brushed smoothly behind glyphs
   if (opts?.waxUnderlineColor) {
@@ -736,19 +909,22 @@ function drawColoredPencilText(
 
   // Pass 1: Soft dry wax halo absorbed into paper tooth
   ctx.fillStyle = edge;
-  ctx.globalAlpha = 0.24;
-  ctx.fillText(text, cx - 0.7, cy + 0.55);
+  ctx.globalAlpha = 0.28;
+  fillEditorialText(ctx, text, cx - 0.7, cy + 0.55, { keepKanaWeight: true });
 
-  // Pass 2: Main dense colored-pencil body
+  // Pass 2 & 3: Main dense colored-pencil body + fine contour tooth pass
   ctx.fillStyle = ink;
-  ctx.globalAlpha = 0.90;
-  ctx.fillText(text, cx, cy);
-
-  // Pass 3: Fine dry-pencil contour tooth pass for tactile edge grain
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = Math.max(0.75, fontSize * 0.022);
-  ctx.globalAlpha = 0.56;
-  ctx.strokeText(text, cx + 0.35, cy - 0.25);
+  ctx.globalAlpha = 0.96;
+  fillEditorialText(ctx, text, cx, cy, {
+    keepKanaWeight: true,
+    strokeNonKana: {
+      color: ink,
+      lineWidth: Math.max(0.9, fontSize * 0.026),
+      alpha: 0.68,
+      dx: 0.35,
+      dy: -0.25,
+    },
+  });
 
   // Pass 4: Paper-grain tooth highlights so dense pigment still shows subtle paper weave
   ctx.fillStyle = '#FCFBF7';
@@ -788,11 +964,10 @@ export function drawEditorialPhoneHeader(
   ) => {
     const available = right - left - safeGap * 2;
     if (available <= 0) return;
-    ctx.font = `700 ${fontSize}px ${minchoFont}`;
-    const measured = ctx.measureText(label);
-    const width = Math.max(measured.width, 2 * (measured.actualBoundingBoxLeft || 0), 2 * (measured.actualBoundingBoxRight || 0));
+    ctx.font = `900 ${fontSize}px ${minchoFont}`;
+    const width = measureEditorialTextWidth(ctx, label, true);
     const fittedSize = fontSize * Math.min(1, available / (width || 1));
-    drawColoredPencilText(ctx, label, (left + right) / 2, islandCenterY, fittedSize, 700, {
+    drawColoredPencilText(ctx, label, (left + right) / 2, islandCenterY, fittedSize, 900, {
       inkColor: '#1E293B',
       edgeColor: '#475569',
       waxUnderlineColor: underlineColor,
@@ -1088,7 +1263,7 @@ function drawEditorialHeader(
 
   const badgeStr = (planBadge || 'PLAN A').trim();
   ctx.font = `700 20px ${uiFont}`;
-  const pbW = Math.max(106, ctx.measureText(badgeStr).width + 44);
+  const pbW = Math.max(106, measureEditorialTextWidth(ctx, badgeStr) + 44);
   const pbH = 44;
   const pbX = W - hdrPadX - pbW;
   const pbY = hdrMidY - pbH / 2;
@@ -1104,7 +1279,7 @@ function drawEditorialHeader(
   ctx.stroke();
   ctx.fillStyle = '#111111';
   ctx.textAlign = 'center';
-  ctx.fillText(badgeStr, pbX + pbW / 2, hdrMidY + 1);
+  fillEditorialText(ctx, badgeStr, pbX + pbW / 2, hdrMidY + 1);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
 }
@@ -1267,7 +1442,7 @@ function drawEditorialUniTitle(
   const minchoFont = getMinchoFontFamily();
   let uniFontSize = 44;
   ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
-  while (uniFontSize > 26 && ctx.measureText(uniTitle).width > innerW - 12) {
+  while (uniFontSize > 26 && measureEditorialTextWidth(ctx, uniTitle) > innerW - 12) {
     uniFontSize -= 2;
     ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
   }
@@ -1282,9 +1457,9 @@ function drawEditorialUniTitle(
   // Secondary mint colored-pencil accent swipe below the primary gold pencil underline
   ctx.save();
   ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
-  const titleMetrics = ctx.measureText(uniTitle);
+  const titleMetrics = measureEditorialText(ctx, uniTitle);
   const underlineWidth = Math.min(innerW - 12, titleMetrics.width * 1.12);
-  const underlineY = titleY + (titleMetrics.actualBoundingBoxDescent || uniFontSize * 0.42) + 11;
+  const underlineY = titleY + (titleMetrics.descent || uniFontSize * 0.42) + 11;
   const x1 = (W - underlineWidth) / 2 + underlineWidth * 0.25;
   const x2 = (W - underlineWidth) / 2 + underlineWidth * 0.98;
   ctx.lineCap = 'round';
@@ -1445,22 +1620,26 @@ function drawSpacedCenteredText(
   const chars = Array.from(text);
   if (chars.length <= 1 || letterSpacingPx <= 0) {
     ctx.textAlign = 'center';
-    ctx.fillText(text, centerX, centerY, maxWidth);
+    fillEditorialText(ctx, text, centerX, centerY, { maxWidth, keepKanaWeight: true });
     return;
   }
+  const baseFont = ctx.font;
   const widths = chars.map((ch) => ctx.measureText(ch).width);
   const rawTotal = widths.reduce((sum, w) => sum + w, 0) + letterSpacingPx * (chars.length - 1);
   if (rawTotal > maxWidth) {
+    ctx.font = baseFont;
     ctx.textAlign = 'center';
-    ctx.fillText(text, centerX, centerY, maxWidth);
+    fillEditorialText(ctx, text, centerX, centerY, { maxWidth, keepKanaWeight: true });
     return;
   }
   let cursorX = centerX - rawTotal / 2;
   ctx.textAlign = 'left';
   for (let i = 0; i < chars.length; i += 1) {
+    ctx.font = baseFont;
     ctx.fillText(chars[i], cursorX, centerY);
     cursorX += widths[i] + letterSpacingPx;
   }
+  ctx.font = baseFont;
 }
 
 function drawEditorialFooterBanner(
@@ -1471,8 +1650,8 @@ function drawEditorialFooterBanner(
 ): void {
   const topLine = 'コマナビで履修・過去問・キャンパスをスマートに管理';
   const bottomLine = 'KomaNavi';
-  const topFont = `500 22.5px ${KOMANAVI_BRAND_SERIF_STACK}`;
-  const bottomFont = `700 37px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  const topFont = `900 22.5px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  const bottomFont = `900 37px ${KOMANAVI_BRAND_SERIF_STACK}`;
 
   ctx.save();
   ctx.textBaseline = 'middle';
@@ -1509,8 +1688,10 @@ function drawEditorialFooterBanner(
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#52525B';
-  ctx.font = `500 16.5px ${KOMANAVI_BRAND_SERIF_STACK}`;
-  ctx.fillText('広告なしの非営利アプリケーション', W / 2, badgeY + badgeH + 29);
+  ctx.font = `700 16.5px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  fillEditorialText(ctx, '大学生のためのアプリケーション、コマナビ', W / 2, badgeY + badgeH + 29, {
+    keepKanaWeight: true,
+  });
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.restore();
@@ -2020,11 +2201,11 @@ function drawViralCardToCanvas(
       const textAreaW = spec.loopId === 'gpa_milestone_card' ? innerW - ringSize - 68 : innerW - 36;
       ctx.fillStyle = '#111111';
       ctx.font = `700 30px ${uiFont}`;
-      ctx.fillText(fitTextWithEllipsis(ctx, spec.headline, textAreaW), innerX + 20, contentY + 46);
+      fillEditorialText(ctx, fitTextWithEllipsis(ctx, spec.headline, textAreaW), innerX + 20, contentY + 46);
 
       ctx.fillStyle = '#52525B';
       ctx.font = `600 17px ${uiFont}`;
-      ctx.fillText(fitTextWithEllipsis(ctx, spec.subline, textAreaW), innerX + 20, contentY + 74);
+      fillEditorialText(ctx, fitTextWithEllipsis(ctx, spec.subline, textAreaW), innerX + 20, contentY + 74);
 
       const mGap = 12;
       const mTileW = Math.floor((textAreaW - mGap * (spec.metrics.length - 1)) / Math.max(1, spec.metrics.length));
@@ -2041,17 +2222,18 @@ function drawViralCardToCanvas(
 
         ctx.fillStyle = '#71717A';
         ctx.font = `600 13.5px ${uiFont}`;
-        ctx.fillText(m.label, tx + 12, ty + 22);
+        fillEditorialText(ctx, m.label, tx + 12, ty + 22);
         ctx.fillStyle = '#111111';
         ctx.font = `700 24px ${uiFont}`;
-        ctx.fillText(fitTextWithEllipsis(ctx, m.value, mTileW - 22), tx + 12, ty + th - 12);
+        fillEditorialText(ctx, fitTextWithEllipsis(ctx, m.value, mTileW - 22), tx + 12, ty + th - 12);
       });
 
       // Top 3 Best Grades Section filling remainder down to 85% cleanly
       const listHeaderY = contentY + topCardH + Math.round(contentH * 0.06);
       ctx.fillStyle = '#111111';
       ctx.font = `700 22px ${uiFont}`;
-      ctx.fillText(
+      fillEditorialText(
+        ctx,
         spec.loopId === 'gpa_milestone_card' ? '成績ベスト TOP 3' : 'ハイライト',
         innerX,
         listHeaderY
@@ -2111,7 +2293,7 @@ function drawViralCardToCanvas(
         let titleFont = 26;
         ctx.font = `700 ${titleFont}px ${uiFont}`;
         let wrapped = wrapSmartCanvasLines(ctx, courseName, textMaxW, 2);
-        if (wrapped.length >= 2 && ctx.measureText(wrapped[1]).width > textMaxW * 0.92) {
+        if (wrapped.length >= 2 && measureEditorialTextWidth(ctx, wrapped[1]) > textMaxW * 0.92) {
           titleFont = 22;
           ctx.font = `700 ${titleFont}px ${uiFont}`;
           wrapped = wrapSmartCanvasLines(ctx, courseName, textMaxW, 2);
@@ -2119,15 +2301,20 @@ function drawViralCardToCanvas(
 
         ctx.fillStyle = '#111111';
         if (wrapped.length === 1) {
-          ctx.fillText(wrapped[0], textX, metaStr ? rowY + Math.round(rowH * 0.45) : rowY + Math.round(rowH * 0.58));
+          fillEditorialText(
+            ctx,
+            wrapped[0],
+            textX,
+            metaStr ? rowY + Math.round(rowH * 0.45) : rowY + Math.round(rowH * 0.58)
+          );
           if (metaStr) {
             ctx.fillStyle = '#71717A';
             ctx.font = `600 17px ${uiFont}`;
-            ctx.fillText(metaStr, textX, rowY + Math.round(rowH * 0.78));
+            fillEditorialText(ctx, metaStr, textX, rowY + Math.round(rowH * 0.78));
           }
         } else {
-          ctx.fillText(wrapped[0], textX, rowY + Math.round(rowH * 0.41));
-          ctx.fillText(wrapped[1], textX, rowY + Math.round(rowH * 0.73));
+          fillEditorialText(ctx, wrapped[0], textX, rowY + Math.round(rowH * 0.41));
+          fillEditorialText(ctx, wrapped[1], textX, rowY + Math.round(rowH * 0.73));
         }
       });
 
@@ -2139,7 +2326,7 @@ function drawViralCardToCanvas(
         ctx.fillStyle = '#71717A';
         ctx.font = `600 22px ${uiFont}`;
         ctx.textAlign = 'center';
-        ctx.fillText('コマナビで履修・成績管理をはじめよう', innerX + innerW / 2, cardsTop + emptyCardH / 2 + 7);
+        fillEditorialText(ctx, 'コマナビで履修・成績管理をはじめよう', innerX + innerW / 2, cardsTop + emptyCardH / 2 + 7);
         ctx.textAlign = 'left';
       }
     },

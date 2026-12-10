@@ -31,6 +31,7 @@ import { isActionableScheduleNoticeMessage } from '@/lib/scheduleNoticeParser';
 import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
 import { isAndroidNativeApp, saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import { hapticLight } from '@/lib/haptics';
+import { buildGoogleMapsDirectionsUrl, openExternalMapUrl } from '@/lib/externalMapLinks';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
 import {
   readCachedJson,
@@ -267,19 +268,19 @@ const RichChatComposer = React.memo(function RichChatComposer({
     <>
       {safetyWarning && (
         <div className="mx-3 mb-1.5 px-3.5 py-2.5 rounded-[18px] bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-between gap-2 shrink-0 shadow-xs">
-          <div className="text-[10.5px] font-semibold text-[#92400E] leading-snug">{safetyWarning}</div>
+          <div className="text-xs font-semibold text-[#92400E] leading-snug">{safetyWarning}</div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setSafetyWarning(null)}
-              className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#FDE68A] text-[10px] font-bold text-[#92400E]"
+              className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#FFFFFF] border border-[#FDE68A] text-xs font-bold text-[#92400E]"
             >
               やめる
             </button>
             <button
               type="button"
               onClick={() => handleSendText(true)}
-              className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold"
+              className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-xs font-bold"
             >
               送信
             </button>
@@ -1528,12 +1529,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               <div className="text-[13px] sm:text-[13.5px] font-bold text-[#111111] flex items-start gap-1 min-w-0">
                 <span className="leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{props.partnerName}</span>
                 {props.isMuted && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#FFFFFF]/75 text-[9px] font-semibold text-[#71717A] shrink-0">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#FFFFFF]/75 text-[11px] font-semibold text-[#71717A] shrink-0">
                     通知OFF
                   </span>
                 )}
               </div>
-              <div className="text-[10px] text-[#52525B] leading-[1.35] line-clamp-1 break-words [overflow-wrap:anywhere] [word-break:normal]">{props.partnerSub}</div>
+              <div className="text-[11px] text-[#52525B] leading-[1.35] line-clamp-1 break-words [overflow-wrap:anywhere] [word-break:normal]">{props.partnerSub}</div>
             </div>
           </button>
         </div>
@@ -1886,7 +1887,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         <AppIcon name="mic" className="w-3.5 h-3.5" />
                         <span>{m.fileName || '音声ファイル'}</span>
                       </span>
-                      <span className={`font-num text-[9.5px] shrink-0 ${isMe ? 'text-[#FFFFFF]/70' : 'text-[#71717A]'}`}>
+                      <span className={`font-num text-[11px] shrink-0 ${isMe ? 'text-[#FFFFFF]/70' : 'text-[#71717A]'}`}>
                         {formatFileSizeLabel(m.fileSize)}
                       </span>
                     </div>
@@ -2456,7 +2457,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               className={`${getExpandableSheetFrameClass(
                 tgAttachSheet.isFullscreen,
                 tgAttachSheet.hasSheetInteracted,
-                'h-[52dvh] max-h-[56dvh] sm:h-[490px]'
+                'h-[60%] max-h-[66%] min-h-[min(320px,56%)]'
               )} shadow-2xl`}
             >
               <input
@@ -2927,7 +2928,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     </div>
 
                     {/* Solid White Right-Side Map Controls */}
-                    <div className="absolute right-3 bottom-[142px] z-[410] flex flex-col gap-1.5">
+                    <div className="absolute right-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+98px)] z-[410] flex flex-col gap-1.5">
                       <button
                         type="button"
                         aria-label="元の位置へ戻る"
@@ -2960,16 +2961,16 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     {/* Solid White Location Name + Send Card (No Long-Press Presets) */}
                     <div
                       data-no-sheet-drag="true"
-                      className="absolute inset-x-3 bottom-[74px] z-[420] p-1.5 pl-3 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_6px_22px_rgba(17,17,17,0.16)] flex items-center gap-2"
+                      className="absolute inset-x-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+50px)] z-[420] p-1 pl-3 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_6px_22px_rgba(17,17,17,0.16)] flex items-center gap-2"
                     >
-                      <AppIcon name="pin" className="w-4 h-4 text-[#111111] shrink-0" />
+                      <AppIcon name="pin" className="w-3.5 h-3.5 text-[#111111] shrink-0" />
                       <input
                         type="text"
                         value={pickedPinLabel}
                         onChange={(e) => setPickedPinLabel(e.target.value)}
                         maxLength={40}
                         placeholder="場所名を入力（任意）"
-                        className="flex-1 min-w-0 bg-transparent py-1 text-[12px] font-medium text-[#111111] placeholder:text-[#8E8E93] outline-none"
+                        className="flex-1 min-w-0 bg-transparent py-1 text-[11.5px] font-medium text-[#111111] placeholder:text-[#8E8E93] outline-none"
                       />
                       <button
                         type="button"
@@ -2988,7 +2989,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           setTgAttachTab(null);
                           setSpotDrawerOpen(false);
                         }}
-                        className="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
+                        className="crayon-blue-badge px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 smooth-tap"
                       >
                         この位置を送信
                       </button>
@@ -2997,7 +2998,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 )}
 
                 {/* Solid White Bottom Floating Island Dock */}
-                <div className="absolute inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom,0px))] z-[430] px-2 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_8px_28px_rgba(17,17,17,0.16)] grid grid-cols-3 gap-1">
+                <div className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_8px_28px_rgba(17,17,17,0.16)] grid grid-cols-3 gap-1">
                   {(
                     [
                       { id: 'gallery', label: 'ギャラリー', icon: 'image' },
@@ -3286,29 +3287,48 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 shrink-0 mt-auto">
+                <div className="space-y-2 shrink-0 mt-auto">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const { lat, lng, label } = viewingMeetupPin;
+                        const isApple = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+                        const queryText = encodeURIComponent(label || `${lat},${lng}`);
+                        const externalUrl = isApple
+                          ? `https://maps.apple.com/?ll=${lat},${lng}&q=${queryText}`
+                          : `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+                        openExternalMapUrl(externalUrl);
+                      }}
+                      className="py-2.5 px-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                    >
+                      <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">地図アプリで開く</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const { lat, lng, label } = viewingMeetupPin;
+                        const directionsUrl = buildGoogleMapsDirectionsUrl({
+                          lat,
+                          lng,
+                          label,
+                          travelMode: 'walking',
+                        });
+                        openExternalMapUrl(directionsUrl);
+                      }}
+                      className="py-2.5 px-2 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                    >
+                      <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">経路案内</span>
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setViewingMeetupPin(null)}
-                    className="py-2.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#111111] text-[12px] font-bold smooth-tap"
+                    className="w-full py-2 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-[#52525B] text-[12px] font-bold smooth-tap"
                   >
                     閉じる
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const { lat, lng, label } = viewingMeetupPin;
-                      const isApple = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
-                      const queryText = encodeURIComponent(label || `${lat},${lng}`);
-                      const externalUrl = isApple
-                        ? `https://maps.apple.com/?ll=${lat},${lng}&q=${queryText}`
-                        : `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
-                      window.open(externalUrl, '_blank', 'noopener,noreferrer');
-                    }}
-                    className="py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
-                  >
-                    <AppIcon name="map" className="w-3.5 h-3.5" />
-                    <span>地図アプリで開く</span>
                   </button>
                 </div>
               </div>

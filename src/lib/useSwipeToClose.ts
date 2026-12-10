@@ -293,7 +293,7 @@ export function getExpandableSheetOverlayClass(
 export function getExpandableSheetFrameClass(
   isFullscreen: boolean,
   hasInteracted: boolean,
-  defaultSizeClass = 'h-[88dvh] max-h-[90dvh] sm:h-[780px]'
+  defaultSizeClass = 'h-[88%] max-h-[92%]'
 ): string {
   const anim = hasInteracted ? '' : ' anim-up';
   if (isFullscreen) {

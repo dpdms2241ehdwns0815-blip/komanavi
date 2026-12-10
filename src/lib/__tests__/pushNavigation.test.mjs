@@ -129,3 +129,28 @@ test('3. Push listeners wire LocalNotifications taps, Instagram copy, collapse t
     true
   );
 });
+
+test('4. Push token registration syncs permPush, falls back to OS permission, avoids double foreground banners, and fixes koma_match race', () => {
+  const pushSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveLocationAndPush.ts'), 'utf8');
+  assert.ok(pushSrc.includes('cachedNativePushToken'), 'Must cache native push token for preference/user re-sync');
+  assert.ok(pushSrc.includes('unregisterNativePushToken'), 'Must clean up device push token on sign-out');
+  assert.ok(pushSrc.includes('dm_enabled: pushEnabled'), 'syncPushPreferences must propagate pushEnabled OFF/ON to dm_enabled');
+  assert.ok(pushSrc.includes('if (!isAppHidden && typeof window !== \'undefined\')'), 'Active foreground push must show single in-app banner without duplicate local banner');
+
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  assert.ok(pageSrc.includes('applyPushNavigationRef'), 'Must keep window push listeners stably mounted across state updates');
+  assert.ok(pageSrc.includes('pendingDmCreationRef.current.has(threadId)'), 'Must await pending room creation before syncing DM & push');
+
+  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  assert.ok(komaSrc.includes('onRemoteThreadReady'), 'koma_match push must wait for thread/status persistence');
+  assert.ok(komaSrc.includes('[externalOpenKomaTarget, isMessagingApproved, props.threads]'), 'KomaTomo deep-link must wait until approval & threads settle');
+
+  const sendPushSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/send-push-notification/index.ts'),
+    'utf8'
+  );
+  assert.equal(sendPushSrc.includes('tag: collapseTag'), false, 'Must omit Android notification.tag so repeat messages still alert loudly');
+  assert.ok(sendPushSrc.includes("lastErrCode === 'UNREGISTERED'"), 'Must prune dead/unregistered FCM tokens');
+  assert.ok(sendPushSrc.includes('FCM_QA_SERVICE_ACCOUNT_JSON'), 'Must support QA Firebase project service account fallback');
+  assert.ok(sendPushSrc.includes('SENDER_ID_MISMATCH'), 'Must retry fallback Firebase project on SENDER_ID_MISMATCH');
+});

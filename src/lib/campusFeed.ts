@@ -464,13 +464,12 @@ const DEMO_FEED_ID_PREFIXES = [
   'feed_lunch_',
   'feed_exam_',
   'feed_run_',
+  'feed_qa_',
+  'qa_pulse_',
 ];
 
 export function isDemoFeedEnabled(): boolean {
-  return (
-    process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true' ||
-    (process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED !== 'false')
-  );
+  return process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true';
 }
 
 export function isDemoCampusFeedPostId(id: string): boolean {

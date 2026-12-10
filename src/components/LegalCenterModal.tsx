@@ -81,7 +81,7 @@ export function LegalCenterModal({
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[88dvh] sm:h-[780px]')} shadow-xl`}
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[88dvh]')} shadow-xl`}
         >
           <div
             ref={swipe.headerDragZoneRef}

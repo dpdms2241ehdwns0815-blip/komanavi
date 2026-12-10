@@ -195,7 +195,13 @@ interface KomaTomoChapterProps {
   onToggleLike: (profileId: string, likeMessage?: string, isFreePick?: boolean) => void;
   onStartChat: (
     profileId: string,
-    peerFallback?: { name: string; sub?: string; doodleIdx?: number; initialMessage?: string }
+    peerFallback?: {
+      name: string;
+      sub?: string;
+      doodleIdx?: number;
+      initialMessage?: string;
+      onRemoteThreadReady?: (remoteThreadId: string) => void;
+    }
   ) => string;
   onSendText: (kthId: string, text: string, extra?: Partial<KomaMessage>) => void;
   onSendOneTimePhoto?: (kthId: string, mediaUrl?: string) => void;
@@ -329,6 +335,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     }
   }, [externalOpenGroupId, onClearExternalOpenGroupId]);
 
+  // .ac.jp student email verification is base trust; optional student ID adds host badge
+  const isMessagingApproved = true;
+
   const { externalOpenKomaTarget, onClearExternalOpenKomaTarget } = props;
   useEffect(() => {
     if (!externalOpenKomaTarget) return;
@@ -359,23 +368,40 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     if (kind === 'koma_dm' || kind === 'koma_match') {
       setInboxTab('threads');
       setInboxOpen(true);
+      if (!isMessagingApproved) {
+        const expireTimer = window.setTimeout(() => {
+          onClearExternalOpenKomaTarget?.();
+        }, 6000);
+        return () => window.clearTimeout(expireTimer);
+      }
       const matched =
         (threadId ? props.threads.find((t) => t.id === threadId || t.clientTempId === threadId) : undefined) ??
         (profileId ? props.threads.find((t) => t.profileId === profileId) : undefined);
-      if (matched && isMessagingApproved) {
+      if (matched) {
         props.onMarkThreadRead(matched.id);
         setActiveKthId(matched.id);
-      } else if (kind === 'koma_match' && profileId && isMessagingApproved) {
+        onClearExternalOpenKomaTarget?.();
+        return;
+      }
+      if (kind === 'koma_match' && profileId) {
         const createdKthId = props.onStartChat(profileId);
         props.onMarkThreadRead(createdKthId);
         setActiveKthId(createdKthId);
-      } else if (threadId && isMessagingApproved) {
-        setActiveKthId(threadId);
+        onClearExternalOpenKomaTarget?.();
+        return;
       }
-      onClearExternalOpenKomaTarget?.();
+      if (threadId) {
+        setActiveKthId(threadId);
+        onClearExternalOpenKomaTarget?.();
+        return;
+      }
+      const expireTimer = window.setTimeout(() => {
+        onClearExternalOpenKomaTarget?.();
+      }, 6000);
+      return () => window.clearTimeout(expireTimer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalOpenKomaTarget]);
+  }, [externalOpenKomaTarget, isMessagingApproved, props.threads]);
 
   useOverlayLock(quickActionOpen, () => setQuickActionOpen(false));
   // Symmetric 10-condition campus-community filter grid (strictly NO opposite-sex matching filter)
@@ -660,10 +686,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     };
   }, [props.userId, cooldownScope]);
 
-  const markRequestStatus = (profileId: string, decision: 'accepted' | 'declined') => {
-    if (props.userId && /^[0-9a-f-]{36}$/i.test(props.userId)) {
-      void upsertKomaRequestStatus(props.userId, profileId, decision);
-    }
+  const markRequestStatus = (profileId: string, decision: 'accepted' | 'declined'): Promise<void> => {
+    const remotePromise =
+      props.userId && /^[0-9a-f-]{36}$/i.test(props.userId)
+        ? upsertKomaRequestStatus(props.userId, profileId, decision)
+        : Promise.resolve();
     setRespondedRequestIds((prev) => {
       const next = { ...prev, [profileId]: decision };
       if (typeof window !== 'undefined') {
@@ -672,25 +699,38 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       }
       return next;
     });
+    return remotePromise;
   };
 
   const handleAcceptIncomingRequest = (req: KomaIncomingTalkRequest) => {
-    markRequestStatus(req.profile.id, 'accepted');
+    const statusWritePromise = markRequestStatus(req.profile.id, 'accepted');
+    let matchPushSent = false;
+    const triggerMatchPush = (remoteThreadId?: string) => {
+      if (matchPushSent) return;
+      if (!props.userId || !/^[0-9a-f-]{36}$/i.test(req.profile.id)) return;
+      matchPushSent = true;
+      void statusWritePromise.finally(() => {
+        void dispatchSocialPushEvent({
+          eventType: 'koma_match',
+          targetUserId: req.profile.id,
+          threadId: remoteThreadId && /^[0-9a-f-]{36}$/i.test(remoteThreadId) ? remoteThreadId : undefined,
+        });
+      });
+    };
     const kthId = props.onStartChat(req.profile.id, {
       name: req.profile.name,
       sub: `${props.uni} ${req.profile.faculty}`,
       doodleIdx: 0,
       initialMessage: `【${req.purposeTag}】${req.message}`,
+      onRemoteThreadReady: (remoteThreadId) => {
+        triggerMatchPush(remoteThreadId);
+      },
     });
     props.onMarkThreadRead(kthId);
     setInboxTab('threads');
     setActiveKthId(kthId);
-    if (props.userId && /^[0-9a-f-]{36}$/i.test(req.profile.id)) {
-      void dispatchSocialPushEvent({
-        eventType: 'koma_match',
-        targetUserId: req.profile.id,
-        threadId: /^[0-9a-f-]{36}$/i.test(kthId) ? kthId : undefined,
-      });
+    if (/^[0-9a-f-]{36}$/i.test(kthId)) {
+      triggerMatchPush(kthId);
     }
     void hapticSuccess();
     props.onToast?.(`${req.profile.name}さんのリクエストを承認しトークを開始しました`);
@@ -925,8 +965,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   };
 
   const isMasterUser = Boolean(props.isAdminUser);
-  // .ac.jp student email verification is base trust; optional student ID adds host badge
-  const isMessagingApproved = true;
 
   const komaNotifItems = useMemo<AppNotificationItem[]>(() => {
     const items: AppNotificationItem[] = [];
@@ -957,14 +995,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         komaAction: 'messages',
         komaProfileId: t.profileId,
       });
-    });
-    items.push({
-      id: 'knotif_openchat_welcome',
-      kind: 'system',
-      title: '募集・グループチャット＆フィード公開中',
-      body: '空きコマが合うグループチャットやキャンパスフィードの投稿をチェックしてみましょう。',
-      time: '今日',
-      read: readKomaNotifIds.includes('knotif_openchat_welcome'),
     });
     return items;
   }, [incomingRequests, props.threads, readKomaNotifIds, seenRequestIds]);
@@ -1399,14 +1429,17 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         </div>
 
         {isGroupPreview ? (
-          <div className="px-3.5 space-y-3">
-            <div className="kn-section-card p-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)]">
-                  {props.uni} のキャンパス募集（見学モード）
+          <div className="px-4 py-8 flex justify-center">
+            <div className="w-full max-w-[340px] kn-section-card p-6 text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
+                <AppIcon name="users" className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="text-[15px] font-bold text-[var(--kn-text-primary)]">
+                  {props.uni} のグループ募集
                 </div>
-                <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
-                  安全のため男女混合は3名以上限定。参加・作成は在学生認証後に利用できます。
+                <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
+                  3名以上の募集・参加は在学生認証後に利用できます。
                 </p>
               </div>
               <button
@@ -1414,64 +1447,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 data-tutorial-target="tutorial-koma-create-group"
                 onClick={() =>
                   props.onRequireAuthGate?.(
-                    '3名以上の勉強会・カフェ募集の作成・参加は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                    '3名以上の勉強会・カフェ募集の作成・参加は、在学生認証（.ac.jp）後に利用できます。',
                     '募集の作成・参加は在学生限定です'
                   )
                 }
-                className="px-3 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
+                className="w-full py-3 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold kn-press"
               >
-                + 募集を作成
+                在学生認証して参加する
               </button>
             </div>
-
-            {[
-              {
-                title: '図書館での試験対策・過去問もくもく会',
-                category: '勉強・試験',
-                policy: '男女混合 · 3名以上限定',
-                spot: '学内図書館エリア',
-              },
-              {
-                title: '3限・昼休みのキャンパスカフェ会',
-                category: 'ごはん・カフェ',
-                policy: '男女混合 · 3名以上限定',
-                spot: '生協カフェ付近',
-              },
-            ].map((item) => (
-              <div key={item.title} className="kn-section-card p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-bold text-[var(--kn-text-primary)]">
-                    {item.category}
-                  </span>
-                  <span className="text-[10.5px] font-semibold text-[var(--kn-text-secondary)]">
-                    {item.policy}
-                  </span>
-                </div>
-                <div className="text-[14px] font-bold text-[var(--kn-text-primary)] leading-snug">
-                  {item.title}
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <div className="flex items-center gap-2 text-[11px] text-[var(--kn-text-secondary)]">
-                    <span className="w-6 h-6 rounded-full bg-[var(--kn-surface-subtle)] inline-flex items-center justify-center">
-                      <AppIcon name="lock" className="w-3 h-3" />
-                    </span>
-                    <span>{item.spot} · 参加者情報は認証後に表示</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      props.onRequireAuthGate?.(
-                        '募集への参加やメンバー確認は、30秒の在学生認証（.ac.jp）後に利用できます。',
-                        'グループ参加は在学生認証が必要です'
-                      )
-                    }
-                    className="px-3.5 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
-                  >
-                    参加する
-                  </button>
-                </div>
-              </div>
-            ))}
           </div>
         ) : (
           <div className="px-4 py-8 flex justify-center">
@@ -1496,7 +1480,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     '在学生認証でコマ友を解放'
                   )
                 }
-                className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] smooth-tap"
+                className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[13.5px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] kn-press"
               >
                 30秒で会員登録する
               </button>
@@ -2127,7 +2111,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             <div
               ref={myEditSheet.sheetRef}
               {...myEditSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(myEditSheet.isFullscreen, myEditSheet.hasSheetInteracted, 'h-[88dvh] sm:h-[780px]')} !bg-[var(--kn-bg)]`}
+              className={`${getExpandableSheetFrameClass(myEditSheet.isFullscreen, myEditSheet.hasSheetInteracted, 'h-[88dvh]')} !bg-[var(--kn-bg)]`}
             >
               <div
                 ref={myEditSheet.headerDragZoneRef}

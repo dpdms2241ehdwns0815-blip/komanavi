@@ -330,10 +330,10 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(viralRenderer.includes('/assets/brand/komanavi-logo.jpg'), 'Share cards must render real brand logo image');
   assert.ok(viralRenderer.includes('saveDataUrlPngSync'), 'Share cards must support synchronous DataURL download for Samsung Internet');
   assert.ok(viralRenderer.includes('getLiveUiFontFamily'), 'Share cards must match exact live UI font family');
-  assert.ok(ttChapter.includes('displayPeriods.slice(0, 5)') && ttChapter.includes('成績・GPAカードを保存 (.PNG)'), 'Timetable PNG must show periods 1-5 and save label with (.PNG)');
+  assert.ok(ttChapter.includes('computeVisiblePeriodCount(courses)') && ttChapter.includes('成績・GPAカードを保存 (.PNG)'), 'Timetable PNG must render full 1-6+ period schedule and save label with (.PNG)');
   assert.ok(viralRenderer.includes('/assets/brand/timetable-sketch-reference.webp') && viralRenderer.includes('loadSketchTemplateImage') && viralRenderer.includes('成績ベスト TOP 3'), 'Share cards must composite exact crayon sketch frame template & Top 3 best grades');
   assert.ok(viralRenderer.includes('SCALE = 2') && viralRenderer.includes('drawTopRoundedRectPath') && viralRenderer.includes('frameFade') && viralRenderer.includes('lensWidth'), 'Share cards must render at 2x UHD with full top-to-bottom white interior and no Gemini watermark');
-  assert.ok(viralRenderer.includes('topRightBadge') && viralRenderer.includes('広告なしの非営利アプリケーション'), 'GPA milestone card must show Plan badge top-right & ad-free footer');
+  assert.ok(viralRenderer.includes('topRightBadge') && viralRenderer.includes('大学生のためのアプリケーション、コマナビ'), 'GPA milestone card must show Plan badge top-right & student-focused footer');
   assert.ok(viralRenderer.includes("blur(14px)") && viralRenderer.includes('wrapSmartCanvasLines'), 'Share cards must blur cropped lower phone tail & avoid mid-word English breaks');
   assert.equal(viralRenderer.includes('コマナビで始める'), false, 'Promo CTA コマナビで始める must be removed');
   assert.equal(viralRenderer.includes('無料で使ってみる'), false, 'Promo CTA 無料で使ってみる must be removed');
@@ -421,4 +421,47 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS public.email_suppressions'));
   assert.ok(migration.includes('campus_groups_mixed_min_3'));
   assert.ok(migration.includes('uq_campus_icebreaker_one_pending'));
+});
+
+test('Timetable & GPA viral cards unbold Japanese kana while keeping top-left コマナビ brand mark bold', async () => {
+  const {
+    isJapaneseKanaChar,
+    splitKanaRuns,
+    toRegularKanaFontSpec,
+  } = await import('../viralCardRenderer.ts');
+
+  assert.equal(isJapaneseKanaChar('ひ'), true);
+  assert.equal(isJapaneseKanaChar('カ'), true);
+  assert.equal(isJapaneseKanaChar('ー'), true);
+  assert.equal(isJapaneseKanaChar('漢'), false);
+  assert.equal(isJapaneseKanaChar('A'), false);
+
+  assert.deepEqual(splitKanaRuns('マイ時間割'), [
+    { text: 'マイ', isKana: true },
+    { text: '時間割', isKana: false },
+  ]);
+  assert.deepEqual(splitKanaRuns('プログラミング入門'), [
+    { text: 'プログラミング', isKana: true },
+    { text: '入門', isKana: false },
+  ]);
+  assert.equal(toRegularKanaFontSpec('700 29px "Noto Serif JP", serif'), '400 29px "Noto Serif JP", serif');
+  assert.equal(toRegularKanaFontSpec('900 44px "Noto Serif JP", serif'), '400 44px "Noto Serif JP", serif');
+  assert.equal(toRegularKanaFontSpec('bold 18px sans-serif'), '400 18px sans-serif');
+
+  const layoutSrc = fs.readFileSync(path.join(repoRoot, 'src/app/layout.tsx'), 'utf8');
+  assert.ok(
+    layoutSrc.includes('Noto+Serif+JP:wght@400;'),
+    'layout.tsx must load regular 400 weight for Noto Serif JP so kana never snaps to 700 bold'
+  );
+
+  const viralSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  const headerFnStart = viralSrc.indexOf('function drawEditorialHeader(');
+  const headerFnEnd = viralSrc.indexOf('function drawEditorialDynamicIsland(');
+  assert.ok(headerFnStart > 0 && headerFnEnd > headerFnStart);
+  const headerSnippet = viralSrc.slice(headerFnStart, headerFnEnd);
+  assert.ok(
+    headerSnippet.includes("ctx.font = `700 40px ${KOMANAVI_BRAND_SERIF_STACK}`;") &&
+      headerSnippet.includes("ctx.fillText('コマナビ'"),
+    'Top-left コマナビ wordmark beside the logo must stay bold (700)'
+  );
 });

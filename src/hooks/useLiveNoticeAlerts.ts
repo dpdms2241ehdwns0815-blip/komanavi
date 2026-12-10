@@ -2,14 +2,15 @@
 
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { shouldUseDemoSeeds } from '@/data/seedCore';
+import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
 import { isAcademicNoticePushWorthy } from '@/lib/academicNoticeFilter';
 import { insertInAppNotification, subscribeInAppNotifications } from '@/lib/komanaviService';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { composeEffectiveNotices, findMatchingEnrolledCourse, getJstDayKey, isSameJstDay } from '@/lib/noticeEngine';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { notifyAcademicOrCourseNotice } from '@/lib/taskNotifications';
+import { notifyAcademicOrCourseNotice, requestTransitNotificationPermission } from '@/lib/taskNotifications';
 import {
+  doesTransitMatchKeywordList,
   fetchLiveAreaTransitNotices,
   loadTransitFollowPrefs,
   saveTransitFollowPrefs,
@@ -120,6 +121,7 @@ export function useLiveNoticeAlerts({
       setFavoriteStations((prev) => {
         const next = prev.includes(clean) ? prev.filter((x) => x !== clean) : [...prev, clean];
         saveTransitFollowPrefs({ favoriteStations: next, favoriteLines }, scope);
+        if (!prev.includes(clean)) void requestTransitNotificationPermission();
         return next;
       });
     },
@@ -134,6 +136,7 @@ export function useLiveNoticeAlerts({
       setFavoriteLines((prev) => {
         const next = prev.includes(clean) ? prev.filter((x) => x !== clean) : [...prev, clean];
         saveTransitFollowPrefs({ favoriteStations, favoriteLines: next }, scope);
+        if (!prev.includes(clean)) void requestTransitNotificationPermission();
         return next;
       });
     },
@@ -145,6 +148,7 @@ export function useLiveNoticeAlerts({
       const clean = value.trim();
       if (!clean) return;
       const scope = sessionUserId || email || 'local';
+      void requestTransitNotificationPermission();
       if (kind === 'station') {
         setFavoriteStations((prev) => {
           const next = prev.includes(clean) ? prev : [...prev, clean];
@@ -250,7 +254,7 @@ export function useLiveNoticeAlerts({
       officialAccountVerifiedRef.current = false;
     }
     setLiveCancelNoticeRows([]);
-    const allowDemo = shouldUseDemoSeeds(sessionUserId, email);
+    const allowDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, Boolean(isGuest));
     const installAnchorIso = !allowDemo ? getOrInitAppInstallAnchorIso() : null;
 
     setDmThreads((prev) => {
@@ -443,7 +447,7 @@ export function useLiveNoticeAlerts({
   useEffect(() => {
     if (!hydrated || !onboarded) return;
     const enrolledCourses = plans[activePlan] ?? [];
-    const allowDemo = shouldUseDemoSeeds(sessionUserId, email);
+    const allowDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, Boolean(isGuest));
     const installAnchorIso = !allowDemo ? getOrInitAppInstallAnchorIso() : null;
 
     const recordNoticeAlert = (params: {
@@ -487,7 +491,34 @@ export function useLiveNoticeAlerts({
       }
       const isAcademicNativePush =
         params.nativeKind === 'academic_notice' || params.nativeKind === 'cancel_notice';
-      if (
+      const isTransitPush = params.nativeKind === 'transit_notice';
+      if (isTransitPush) {
+        const pushStorageKey = `komanavi_pushed_transit_${getJstDayKey()}`;
+        let alreadyPushed = false;
+        if (typeof window !== 'undefined') {
+          try {
+            const raw = window.localStorage.getItem(pushStorageKey);
+            const list = raw ? (JSON.parse(raw) as string[]) : [];
+            if (Array.isArray(list) && list.includes(params.sourceRef)) {
+              alreadyPushed = true;
+            } else {
+              const next = Array.isArray(list) ? [...list.slice(-39), params.sourceRef] : [params.sourceRef];
+              window.localStorage.setItem(pushStorageKey, JSON.stringify(next));
+            }
+          } catch {
+            // Ignore localStorage failures
+          }
+        }
+        if (!alreadyPushed) {
+          void notifyAcademicOrCourseNotice({
+            sourceRef: params.sourceRef,
+            title: params.title,
+            body: params.body,
+            kind: 'transit_notice',
+            targetTab: params.targetTab,
+          });
+        }
+      } else if (
         params.nativeKind &&
         params.realtimeKey &&
         realtimeNoticeRowIdsRef.current.has(params.realtimeKey)
@@ -543,7 +574,8 @@ export function useLiveNoticeAlerts({
       });
     }
 
-    for (const n of [...liveTransitNotices, ...remoteNotices]) {
+    const watchFavKeywords = [...favoriteLines, ...favoriteStations].filter(Boolean);
+    for (const n of notices) {
       const isTransitAlert = n.category === 'transit' && n.important;
       const isAcademicAlert =
         n.category === 'university' && isImportantAcademicNotice(n.title, n.detail);
@@ -552,18 +584,23 @@ export function useLiveNoticeAlerts({
         continue;
       }
 
+      const isFavoriteTransit =
+        isTransitAlert &&
+        watchFavKeywords.length > 0 &&
+        (n.tag.includes('★') || doesTransitMatchKeywordList(n.title, n.detail, watchFavKeywords));
       const dateSource = n.publishedAtIso ?? null;
       const displayTime = formatNoticeRelativeDate(dateSource || n.time);
       recordNoticeAlert(
         isTransitAlert
           ? {
-              sourceRef: `transit_notice_${n.id}`,
+              sourceRef: `transit_notice_${n.id}_${n.title}`,
               inAppKind: 'system',
               title: n.title,
               body: n.detail,
               time: displayTime,
               createdAtIso: dateSource,
               targetTab: 0,
+              ...(isFavoriteTransit ? { nativeKind: 'transit_notice' as const } : {}),
             }
           : {
               sourceRef: `uni_notice_row_${n.id}`,
@@ -578,7 +615,7 @@ export function useLiveNoticeAlerts({
             }
       );
     }
-  }, [hydrated, onboarded, liveCancelNoticeRows, remoteNotices, liveTransitNotices, plans, activePlan, sessionUserId, email, academicNoticePush, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
+  }, [hydrated, onboarded, isGuest, liveCancelNoticeRows, notices, favoriteLines, favoriteStations, plans, activePlan, sessionUserId, email, academicNoticePush, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
 
   return {
     favoriteStations,
