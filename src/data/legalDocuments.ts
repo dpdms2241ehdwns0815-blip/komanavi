@@ -48,7 +48,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocTab, LegalDocumentDef> = {
     id: 'privacy',
     title: 'プライバシーポリシー (個人情報保護法・外部送信規律準拠)',
     shortTitle: 'プライバシー',
-    updatedAt: '2026年12月9日 改定',
+    updatedAt: '2026年12月10日 改定',
     summary: '位置情報の厳格な非特定化と最小権限の原則に基づき、学生のプライバシーと外部送信情報を明示保護します。',
     sections: [
       {
@@ -74,6 +74,18 @@ export const LEGAL_DOCUMENTS: Record<LegalDocTab, LegalDocumentDef> = {
       {
         heading: '第6条（外国にある事業者への提供・委託とAPPI第28条）',
         body: 'Supabase Inc.（米国。プロジェクト設定リージョンに保存し、サポート・再委託により米国、シンガポール等で処理される場合があります）、Cloudflare, Inc.（米国。グローバルエッジ拠点でも要求データを処理）、Google LLC（米国。GeminiおよびFCM）/ Google Ireland Limited（アイルランド。Googleの地域・契約設定により処理）、Apple Inc.（米国。APNs）に、前条記載のデータを移転する場合があります。実際の保存・処理国は契約、プロジェクトのリージョンおよび各サービスの設定で確認し、変更時は本告知を更新します。米国の制度情報はPPC「外国制度（アメリカ合衆国）」(https://www.ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america/) を、外国移転の要件・提供先措置はPPC「外国にある第三者への提供編」(https://www.ppc.go.jp/personalinfo/legal/guidelines_offshore/) を参照してください。米国では州法・連邦法が併存し、日本と同等の包括的制度とは異なります。これらの事業者は、アプリ機能の提供に必要な範囲で運営者の指示を受ける委託先として利用し、広告目的の第三者提供先として利用しません。サービス提供者自身が独自の目的で取り扱う場合は、当該事業者への第三者提供となることがあり、その場合は適用法令に基づく同意または必要な情報提供・継続的措置を実施します。越境移転に関する同意・措置、委託先の監督および記録は運営者が管理します。',
+      },
+      {
+        heading: '第6条の2（移転先の国・地域別の個人情報保護制度）',
+        body: '【米国】連邦全域を対象とする包括的な民間個人情報保護法はなく、州法・分野別法が併存します。PPC調査ではEU十分性認定なし、APEC CBPR参加とされています。EU・米国データプライバシーフレームワーク（DPF）は、米国商務省の認証対象組織に対するEUからの移転枠組みであり、米国全体や本サービスの全委託先が認証済みであることを意味せず、日本のAPPI第28条の代替根拠でもありません。PPC制度情報: https://www.ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america/　【シンガポール】民間部門を対象とする包括的なPersonal Data Protection Act（PDPA）があり、PPC調査ではEU十分性認定なし、APEC CBPR参加（2018年）とされています。PPC制度情報: https://www.ppc.go.jp/enforcement/infoprovision/laws/offshore_report_singapore/　【アイルランド】GDPRおよびData Protection Act 2018が適用されます。日本のPPCはEUを個人情報保護制度が日本と同等の水準にある外国として指定しており、EU十分性認定の効果はEU域内および対象EEA地域に及びます。PPC EU制度案内: https://www.ppc.go.jp/enforcement/infoprovision/EU/　【EU/EEA】EUのGDPRならびにPPCが指定するEEA地域（アイスランド、ノルウェー、リヒテンシュタイン）の制度情報は、上記PPC EU案内および外国制度調査一覧 https://www.ppc.go.jp/enforcement/infoprovision/Research/ を参照してください。国・地域、制度の指定、EU-US DPFの認証状況は変更され得るため、移転時点で確認します。',
+      },
+      {
+        heading: '第6条の3（委託・第三者提供・契約上の保護措置）',
+        body: 'Supabase、Cloudflare、Google/FirebaseおよびApple/APNsは、当該機能で運営者の指示に従い処理する範囲では委託先として利用します。委託先が独自の目的で個人データを利用する場合は、処理内容に応じて第三者提供に該当し得ます。国内の委託に関する個人情報保護法第27条第5項第1号の取扱いだけで、外国にある事業者への移転に関する第28条の検討が不要になるものではありません。適用される移転根拠に応じて、本人同意、法令上の指定、または相当措置を継続実施する体制の確認を行います。運営者は各サービス契約・DPAの適用範囲、再委託条件、標準契約条項（SCC）等の移転条項および技術的・組織的安全管理措置を確認し、適用される契約上の保護措置を実施します。個別契約での締結・設定状況は運営者が管理し、本告知は契約締結や認証取得それ自体を表明するものではありません。本人は追加情報、保有個人データの開示・訂正・削除・利用停止および第三者提供停止を support@komanavi.app またはアプリ内窓口へ請求できます。対象アカウントと請求内容を示してください。本人確認後、法令に従って回答し、確認に必要な追加情報をお願いする場合があります。',
+      },
+      {
+        heading: '第6条の4（事業者別の再委託先・処理場所の確認先）',
+        body: '【Supabase】再委託先一覧 https://supabase.com/legal/customer-resources/subprocessor-list 、DPA https://supabase.com/legal/customer-resources/data-processing-addendum 。プロジェクトの保存リージョンはSupabase Dashboard > Project Settings > Infrastructureで確認します。Supabaseの公開DPAはプロジェクトデータのほか運用ログ・サポート等が他地域で処理される可能性を示しています。【Cloudflare】サービス別再委託先・所在地域 https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/ 、DPA https://www.cloudflare.com/cloudflare-customer-dpa/ 。R2のバケット場所・管轄はDashboard > R2 > 対象バケット > Settingsで確認します。本サービスのwrangler.tomlはR2 jurisdictionを指定していないため、現状のバケット場所はCloudflare Dashboardで確認してください。R2のAutomatic/Location Hintと法的な管轄制限は異なり、Location Hintは保証ではありません。Workersの通信はCloudflareグローバルネットワークで処理され得ます。【Google/Firebase】再委託先 https://firebase.google.com/terms/subprocessors 、Firebaseの保存・処理地域 https://firebase.google.com/support/privacy/ 、Google Cloud拠点 https://cloud.google.com/about/locations 。地域選択がないサービスはグローバルに処理される場合があります。【Apple/APNs】Appleのプライバシー情報 https://www.apple.com/legal/privacy/ およびAPNs開発者資料 https://developer.apple.com/documentation/usernotifications を参照してください。APNsの実際の処理場所と契約上の再委託先はApple契約・サービス資料に基づき運営者が確認します。各一覧・設定は更新されるため、利用時の最新版と本サービスの契約・アカウント設定を照合します。',
       },
       {
         heading: '第7条（開示・訂正・削除・利用停止の請求）',

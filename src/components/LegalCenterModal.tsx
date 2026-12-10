@@ -32,6 +32,22 @@ const TABS: { id: LegalDocTab; label: string }[] = [
   { id: 'oss', label: 'OSSライセンス' },
 ];
 
+function renderLegalBody(body: string): React.ReactNode[] {
+  return body.split(/(https:\/\/[^\s、。，）)]+)/g).map((part, index) =>
+    part.startsWith('https://') ? (
+      <a
+        key={`${index}-${part}`}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="break-all text-[#2563EB] underline underline-offset-2"
+      >
+        {part}
+      </a>
+    ) : part
+  );
+}
+
 export function LegalCenterModal({
   initialTab = 'terms',
   initialReportTarget = null,
@@ -159,7 +175,7 @@ export function LegalCenterModal({
                 {doc.sections.map((sec) => (
                   <div key={sec.heading} className="p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
                     <h4 className="text-[12.5px] font-bold text-[#111111]">{sec.heading}</h4>
-                    <p className="text-[12px] text-[#111111]/85 leading-relaxed">{sec.body}</p>
+                    <p className="text-[12px] text-[#111111]/85 leading-relaxed">{renderLegalBody(sec.body)}</p>
                   </div>
                 ))}
 

@@ -15,7 +15,8 @@ import {
   timingSafeEqualStr,
   verifyInternalAdminAuth,
 } from './security.ts';
-import { verifyTurnstileToken } from './turnstile.ts';
+import { resolveTurnstileAllowedHostnames, verifyTurnstileToken } from './turnstile.ts';
+import { isNonAcJpDevBypassAllowed } from './devBypass.ts';
 
 export type ResolvedAiCaller =
   | {
@@ -157,7 +158,12 @@ export async function enforceGuestTurnstile(
     token: caller.turnstileToken,
     secretKey,
     remoteIp: caller.clientIp === 'unknown' ? undefined : caller.clientIp,
-    allowBypass: Deno.env.get('ALLOW_NON_AC_JP') === 'true',
+    expectedAction: 'guest_ai',
+    allowedHostnames: resolveTurnstileAllowedHostnames(Deno.env.get('TURNSTILE_ALLOWED_HOSTNAMES')),
+    allowBypass: isNonAcJpDevBypassAllowed(
+      Deno.env.get('ALLOW_NON_AC_JP') === 'true',
+      Deno.env.get('SUPABASE_URL')
+    ),
   });
 
   if (!result.ok) {

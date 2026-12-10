@@ -13,11 +13,28 @@ export interface TurnstileVerifyResult {
   action?: string;
 }
 
+export const DEFAULT_TURNSTILE_ALLOWED_HOSTNAMES = [
+  'komanavi.app',
+  'www.komanavi.app',
+  'localhost',
+  '127.0.0.1',
+] as const;
+
+export function resolveTurnstileAllowedHostnames(raw?: string | null): string[] {
+  const configured = (raw ?? '').split(',').map((host) => host.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean);
+  return configured.length > 0 ? [...new Set(configured)] : [...DEFAULT_TURNSTILE_ALLOWED_HOSTNAMES];
+}
+
+function normalizeHostname(hostname?: string | null): string {
+  return (hostname ?? '').trim().toLowerCase().replace(/\.$/, '');
+}
+
 export async function verifyTurnstileToken(params: {
   token?: string | null;
   secretKey?: string | null;
   remoteIp?: string;
   expectedAction?: string;
+  allowedHostnames?: readonly string[];
   allowBypass?: boolean;
   fetcher?: typeof fetch;
 }): Promise<TurnstileVerifyResult> {
@@ -63,8 +80,19 @@ export async function verifyTurnstileToken(params: {
       return { ok: false, error: code };
     }
 
-    if (params.expectedAction && data.action && data.action !== params.expectedAction) {
-      return { ok: false, error: 'TURNSTILE_ACTION_MISMATCH' };
+    if (params.expectedAction !== undefined) {
+      const expectedAction = params.expectedAction.trim();
+      if (!expectedAction || !data.action || data.action !== expectedAction) {
+        return { ok: false, error: 'TURNSTILE_ACTION_MISMATCH' };
+      }
+    }
+
+    if (params.allowedHostnames !== undefined) {
+      const hostname = normalizeHostname(data.hostname);
+      const allowed = new Set(params.allowedHostnames.map(normalizeHostname).filter(Boolean));
+      if (!hostname || !allowed.has(hostname)) {
+        return { ok: false, error: 'TURNSTILE_HOSTNAME_MISMATCH' };
+      }
     }
 
     return {

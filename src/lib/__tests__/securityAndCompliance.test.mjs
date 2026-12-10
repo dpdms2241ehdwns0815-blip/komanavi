@@ -55,7 +55,8 @@ test('client source contains zero hardcoded personal emails, zero OTP 202704 byp
     path.join(repoRoot, '.env.example'),
   ]) {
     const content = fs.readFileSync(file, 'utf8');
-    assert.equal(content.includes('NEXT_PUBLIC_QA_ALLOWLIST_EMAILS'), false);
+    const publicQaAllowlistEnv = `NEXT_PUBLIC_${['QA', '_ALLOWLIST', '_EMAILS'].join('')}`;
+    assert.equal(content.includes(publicQaAllowlistEnv), false);
     assert.equal(content.includes('NEXT_PUBLIC_ALLOW_NON_AC_JP'), false);
   }
 });
@@ -75,11 +76,18 @@ test('send-university-otp fails closed on missing OTP_PEPPER and course-ai-tips 
 
 test('Turnstile fails closed without a secret and only permits explicit server development bypass', async () => {
   const { verifyTurnstileToken } = await import('../../../supabase/functions/_shared/turnstile.ts');
+  const {
+    DEV_BYPASS_ALLOWED_HOSTNAMES,
+    PRODUCTION_SUPABASE_HOSTNAME,
+    isNonAcJpDevBypassAllowed,
+  } = await import('../../../supabase/functions/_shared/devBypass.ts');
   assert.deepEqual(await verifyTurnstileToken({ secretKey: '' }), { ok: false, error: 'TURNSTILE_SECRET_MISSING' });
   assert.deepEqual(await verifyTurnstileToken({ secretKey: '', allowBypass: true }), { ok: true, bypassed: true });
   const otpSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/send-university-otp/index.ts'), 'utf8');
   assert.ok(otpSrc.includes("allowBypass: isNonAcJpDevBypassEnabled()"));
-  assert.match(otpSrc, /function isNonAcJpDevBypassEnabled\(\): boolean[\s\S]*Deno\.env\.get\('ALLOW_NON_AC_JP'\) !== 'true'/);
+  assert.match(otpSrc, /function isNonAcJpDevBypassEnabled\(\): boolean[\s\S]*isNonAcJpDevBypassAllowed\(/);
+  assert.equal(DEV_BYPASS_ALLOWED_HOSTNAMES.includes(PRODUCTION_SUPABASE_HOSTNAME), false);
+  assert.equal(isNonAcJpDevBypassAllowed(true, `https://${PRODUCTION_SUPABASE_HOSTNAME}`), false);
 });
 
 test('store privacy manifest, account Storage purge queue, and crawler denylist guards are present', () => {

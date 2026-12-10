@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { DEV_BYPASS_ALLOWED_HOSTNAMES, PRODUCTION_SUPABASE_HOSTNAME, isNonAcJpDevBypassAllowed } from '../../../supabase/functions/_shared/devBypass.ts';
+import { resolveTurnstileAllowedHostnames, verifyTurnstileToken } from '../../../supabase/functions/_shared/turnstile.ts';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const qaToken = ['QA', '_ALLOWLIST', '_EMAILS'].join('');
+
+function walkFiles(root) {
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
+    const filePath = path.join(root, entry.name);
+    return entry.isDirectory() ? walkFiles(filePath) : [filePath];
+  });
+}
+
+test('release source and existing export contain no QA allowlist identifier', () => {
+  const sources = walkFiles(path.join(repoRoot, 'src'));
+  const exports = walkFiles(path.join(repoRoot, 'out'));
+  for (const filePath of [...sources, ...exports]) {
+    const contents = fs.readFileSync(filePath, 'utf8');
+    assert.equal(contents.includes(qaToken), false, `${path.relative(repoRoot, filePath)} exposes QA allowlist logic`);
+  }
+});
+
+test('production Supabase project is excluded from non-ac.jp development bypass', () => {
+  assert.equal(DEV_BYPASS_ALLOWED_HOSTNAMES.includes(PRODUCTION_SUPABASE_HOSTNAME), false);
+  assert.equal(isNonAcJpDevBypassAllowed(true, `https://${PRODUCTION_SUPABASE_HOSTNAME}`), false);
+  assert.equal(isNonAcJpDevBypassAllowed(true, 'https://remote.example.supabase.co'), false);
+  assert.equal(isNonAcJpDevBypassAllowed(true, 'http://localhost:54321'), true);
+  assert.equal(isNonAcJpDevBypassAllowed(false, 'http://localhost:54321'), false);
+});
+
+test('Turnstile requires the exact configured action and an allowed hostname', async () => {
+  const fetcher = async () => new Response(JSON.stringify({ success: true, action: '', hostname: 'komanavi.app' }), { status: 200 });
+  const result = await verifyTurnstileToken({
+    token: 'one-time-test-token',
+    secretKey: 'test-secret',
+    expectedAction: 'auth_otp',
+    allowedHostnames: ['komanavi.app'],
+    fetcher,
+  });
+  assert.deepEqual(result, { ok: false, error: 'TURNSTILE_ACTION_MISMATCH' });
+});
+
+test('Turnstile rejects a hostname outside its allowlist and accepts configured hostnames case-insensitively', async () => {
+  const makeFetcher = (data) => async () => new Response(JSON.stringify(data), { status: 200 });
+  const rejected = await verifyTurnstileToken({
+    token: 'one-time-test-token', secretKey: 'test-secret', expectedAction: 'auth_otp',
+    allowedHostnames: ['komanavi.app'],
+    fetcher: makeFetcher({ success: true, action: 'auth_otp', hostname: 'attacker.example' }),
+  });
+  assert.deepEqual(rejected, { ok: false, error: 'TURNSTILE_HOSTNAME_MISMATCH' });
+
+  const accepted = await verifyTurnstileToken({
+    token: 'one-time-test-token', secretKey: 'test-secret', expectedAction: 'auth_otp',
+    allowedHostnames: ['KOMANAVI.APP'],
+    fetcher: makeFetcher({ success: true, action: 'auth_otp', hostname: 'komanavi.app' }),
+  });
+  assert.equal(accepted.ok, true);
+});
+
+test('Turnstile fails closed on a missing secret unless explicitly bypassed', async () => {
+  assert.deepEqual(await verifyTurnstileToken({ token: 'test-token' }), {
+    ok: false,
+    error: 'TURNSTILE_SECRET_MISSING',
+  });
+  assert.deepEqual(await verifyTurnstileToken({ allowBypass: true }), { ok: true, bypassed: true });
+});
+
+test('explicitly configured Turnstile hostnames override safe defaults', () => {
+  assert.deepEqual(resolveTurnstileAllowedHostnames('stage.komanavi.app, localhost,stage.komanavi.app'), [
+    'stage.komanavi.app',
+    'localhost',
+  ]);
+  assert.ok(resolveTurnstileAllowedHostnames().includes('komanavi.app'));
+});
+
+test('security migration covers every public SECURITY DEFINER function and idempotent pg_cron setup', () => {
+  const migration = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261210030000_audit_all_security_definer_and_rls.sql'),
+    'utf8'
+  );
+  assert.match(migration, /n\.nspname\s*=\s*'public'[\s\S]*p\.prosecdef[\s\S]*p\.prokind\s*=\s*'f'/);
+  assert.match(migration, /alter function %s set search_path = public, pg_temp/i);
+  assert.match(migration, /revoke all on function %s from public, anon/i);
+  assert.match(migration, /if exists \(select 1 from pg_extension where extname = 'pg_cron'\)/i);
+  assert.match(migration, /where jobname = 'komanavi-cleanup-expired-location-pings'/i);
+});
+
+test('Android declared permissions are backed by app features or platform requirements', () => {
+  const manifest = fs.readFileSync(path.join(repoRoot, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  const source = walkFiles(path.join(repoRoot, 'src'))
+    .filter((filePath) => /\.(ts|tsx|java|kt)$/.test(filePath))
+    .map((filePath) => fs.readFileSync(filePath, 'utf8'))
+    .join('\n');
+  const evidence = new Map([
+    ['android.permission.INTERNET', /SUPABASE_URL|https:\/\//],
+    ['android.permission.ACCESS_COARSE_LOCATION', /Geolocation|Location/],
+    ['android.permission.ACCESS_FINE_LOCATION', /Geolocation/],
+    ['android.permission.POST_NOTIFICATIONS', /Notifications\.requestPermissions|PushNotifications\.requestPermissions/],
+    ['android.permission.CAMERA', /Camera\.requestPermissions|Camera\.getPhoto|Camera\.pickImages/],
+    ['android.permission.RECORD_AUDIO', /MediaRecorder|getUserMedia/],
+    ['android.permission.READ_CALENDAR', /CalendarSync/],
+    ['android.permission.WRITE_CALENDAR', /CalendarSync/],
+    ['android.permission.READ_MEDIA_IMAGES', /Camera\.requestPermissions|Camera\.pickImages/],
+    ['android.permission.READ_MEDIA_VISUAL_USER_SELECTED', /Camera\.requestPermissions|Camera\.pickImages/],
+    ['android.permission.READ_EXTERNAL_STORAGE', /Camera\.requestPermissions|Camera\.pickImages/],
+  ]);
+  for (const match of manifest.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)) {
+    const permission = match[1];
+    assert.ok(evidence.has(permission), `Unexpected Android permission: ${permission}`);
+    assert.match(source, evidence.get(permission), `No feature call site found for ${permission}`);
+  }
+});

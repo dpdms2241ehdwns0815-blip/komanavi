@@ -16,7 +16,8 @@ import {
   sha256Hex,
   timingSafeEqualStr,
 } from '../_shared/security.ts';
-import { verifyTurnstileToken } from '../_shared/turnstile.ts';
+import { resolveTurnstileAllowedHostnames, verifyTurnstileToken } from '../_shared/turnstile.ts';
+import { isNonAcJpDevBypassAllowed } from '../_shared/devBypass.ts';
 
 const OTP_RATE_MIN_MAX = 3;
 const OTP_RATE_DAY_MAX = 10;
@@ -29,14 +30,10 @@ const BRAND_LOGO_URL = 'https://wijigceqrzsejltcdifg.supabase.co/storage/v1/obje
 type OtpAction = 'send' | 'verify' | 'complete_signup' | 'send_reset' | 'confirm_reset';
 
 function isNonAcJpDevBypassEnabled(): boolean {
-  if (Deno.env.get('ALLOW_NON_AC_JP') !== 'true') return false;
-  const rawUrl = (Deno.env.get('SUPABASE_URL') ?? '').trim();
-  try {
-    const hostname = new URL(rawUrl).hostname.toLowerCase();
-    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === 'host.docker.internal' || hostname === 'bfiwwfvzzgszeiimvnis.supabase.co';
-  } catch {
-    return false;
-  }
+  return isNonAcJpDevBypassAllowed(
+    Deno.env.get('ALLOW_NON_AC_JP') === 'true',
+    Deno.env.get('SUPABASE_URL')
+  );
 }
 
 function extractEmailDomain(email: string): string {
@@ -357,6 +354,7 @@ Deno.serve(async (req) => {
         secretKey: turnstileSecret,
         remoteIp: clientIp,
         expectedAction: 'auth_otp',
+        allowedHostnames: resolveTurnstileAllowedHostnames(Deno.env.get('TURNSTILE_ALLOWED_HOSTNAMES')),
         allowBypass: isNonAcJpDevBypassEnabled(),
       });
       if (!tsRes.ok) {
