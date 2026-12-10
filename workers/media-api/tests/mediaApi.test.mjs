@@ -8,6 +8,31 @@ import { UserUploadRateLimiter } from '../src/rateLimit.ts';
 import { chunkKeysForDelete } from '../src/r2Presign.ts';
 import { runWeeklyMediaCleanup } from '../src/cleanup.ts';
 
+describe('shared media upload rate limiter', () => {
+  it('uses atomic hourly and daily RPC buckets', async () => {
+    const calls = [];
+    const limiter = new UserUploadRateLimiter(async (...args) => {
+      calls.push(args);
+      return { allowed: true, count: calls.length };
+    });
+    const result = await limiter.checkAndConsume('user-uuid');
+    assert.equal(result.allowed, true);
+    assert.deepEqual(calls, [
+      ['media_upload:user-uuid:hour', 30, 3600],
+      ['media_upload:user-uuid:day', 100, 86400],
+    ]);
+  });
+
+  it('fails closed when the rate limit RPC is unavailable', async () => {
+    const limiter = new UserUploadRateLimiter(async () => {
+      throw new Error('offline');
+    });
+    const result = await limiter.checkAndConsume('user-uuid');
+    assert.equal(result.allowed, false);
+    assert.equal(result.available, false);
+  });
+});
+
 function toBase64Url(input) {
   const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(input);
   let bin = '';
@@ -139,7 +164,12 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
       },
     };
 
-    const rateLimiter = new UserUploadRateLimiter(30, 100);
+    const rateBuckets = new Map();
+    const rateLimiter = new UserUploadRateLimiter(async (key, maxHits) => {
+      const count = (rateBuckets.get(key) ?? 0) + 1;
+      rateBuckets.set(key, count);
+      return { allowed: count <= maxHits, count, retry_after_sec: 60 };
+    });
     const fetcher = async (url) => {
       if (String(url) === JWKS_URL) {
         return new Response(JSON.stringify({ keys: [publicJwk] }), {
@@ -156,7 +186,7 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
       storeFactory: () => store,
     });
 
-    return { env, store, worker, assets, privateObjects, deletedPublicKeys, deletedPrivateKeys };
+    return { env, store, worker, assets, privateObjects, deletedPublicKeys, deletedPrivateKeys, threadMembers };
   }
 
   it('verifies Supabase JWKS ECC P-256 JWTs and rejects expired/wrong-aud/tampered tokens', async () => {
@@ -355,7 +385,7 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
   });
 
   it('isolates private chat media behind GET /media/chat/{key} with participant check & private, no-store', async () => {
-    const { env, worker, privateObjects } = createHarness();
+    const { env, worker, privateObjects, threadMembers } = createHarness();
     const now = Math.floor(Date.now() / 1000);
 
     const jwtMember1 = await signEs256Jwt(keyPair.privateKey, kid, {
@@ -422,6 +452,16 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
     assert.equal(okGet.headers.get('Cache-Control'), 'private, no-store');
     assert.equal(okGet.headers.get('Content-Type'), 'image/webp');
     assert.equal((await okGet.arrayBuffer()).byteLength, 4);
+
+    // The original uploader loses access immediately after leaving the room.
+    threadMembers.get('thread_alpha')?.delete('user_1');
+    const formerMemberGet = await worker.fetch(
+      new Request(`https://worker.test/media/chat/${encodeURIComponent(preBody.objectKey)}`, {
+        headers: { Authorization: `Bearer ${jwtMember1}` },
+      }),
+      env
+    );
+    assert.equal(formerMemberGet.status, 403);
 
     // Outsider (user_outsider) -> 403
     const forbiddenGet = await worker.fetch(

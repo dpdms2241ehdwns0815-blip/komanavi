@@ -949,7 +949,7 @@ export async function fetchRemoteWorkspace(
       .eq('university_id', uniId)
       .order('created_at', { ascending: false })
       .limit(20),
-    supabase.from('v_komatomo_discovery').select('user_id, nickname, faculty, grade, doodle_no, photos, qa_answers, tags'),
+    supabase.rpc('get_komatomo_discovery_profiles'),
     supabase.from('komatomo_likes').select('to_user_id').eq('from_user_id', userId),
   ]);
 
@@ -1003,74 +1003,16 @@ export async function fetchRemoteWorkspace(
     };
   });
 
-  let rawPosts: MaskedPostRowInput[] = (postsRes.data ?? []) as MaskedPostRowInput[];
-  if (postsRes.error) {
-    const viewPostsRes = await supabase
-      .from('v_posts_masked')
-      .select('id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, images, embed_url, like_count, report_count, is_blinded, created_at')
-      .eq('university_id', uniId)
-      .eq('is_blinded', false)
-      .order('created_at', { ascending: false })
-      .limit(50);
-    if (!viewPostsRes.error) {
-      rawPosts = (viewPostsRes.data ?? []) as MaskedPostRowInput[];
-    } else {
-      const legacyViewPostsRes = await supabase
-        .from('v_posts_masked')
-        .select('id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, like_count, report_count, is_blinded, created_at')
-        .eq('university_id', uniId)
-        .eq('is_blinded', false)
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (!legacyViewPostsRes.error) {
-        rawPosts = (legacyViewPostsRes.data ?? []) as MaskedPostRowInput[];
-      } else {
-        const fallbackPostsRes = await supabase
-          .from('posts')
-          .select('id, board_id, author_id, is_anonymous, title, body, images, embed_url, like_count, report_count, is_blinded, created_at')
-          .eq('university_id', uniId)
-          .eq('is_blinded', false)
-          .order('created_at', { ascending: false })
-          .limit(50);
-        if (!fallbackPostsRes.error) {
-          rawPosts = (fallbackPostsRes.data ?? []) as MaskedPostRowInput[];
-        } else {
-          const legacyFallbackPostsRes = await supabase
-            .from('posts')
-            .select('id, board_id, author_id, is_anonymous, title, body, like_count, report_count, is_blinded, created_at')
-            .eq('university_id', uniId)
-            .eq('is_blinded', false)
-            .order('created_at', { ascending: false })
-            .limit(50);
-          rawPosts = (legacyFallbackPostsRes.data ?? []) as MaskedPostRowInput[];
-        }
-      }
-    }
-  }
+  const rawPosts: MaskedPostRowInput[] =
+    !postsRes.error && postsRes.data ? (postsRes.data as MaskedPostRowInput[]) : [];
   const postIds = rawPosts.map((p) => p.id);
 
   let rawComments: MaskedCommentRowInput[] = [];
   if (postIds.length > 0) {
     const rpcCommentsRes = await supabase.rpc('get_masked_post_comments', { p_post_ids: postIds });
-    if (!rpcCommentsRes.error) {
-      rawComments = (rpcCommentsRes.data ?? []) as MaskedCommentRowInput[];
-    } else {
-      const maskedCommentsRes = await supabase
-        .from('v_post_comments_masked')
-        .select('id, post_id, author_id, is_mine, is_op, is_anonymous, anon_label, author_nickname, author_exp_points, body, upvotes, downvotes, created_at')
-        .in('post_id', postIds)
-        .order('created_at', { ascending: true });
-      if (maskedCommentsRes.error) {
-        const fallbackCommentsRes = await supabase
-          .from('post_comments')
-          .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
-          .in('post_id', postIds)
-          .order('created_at', { ascending: true });
-        rawComments = (fallbackCommentsRes.data ?? []) as MaskedCommentRowInput[];
-      } else {
-        rawComments = (maskedCommentsRes.data ?? []) as MaskedCommentRowInput[];
-      }
-    }
+    rawComments = !rpcCommentsRes.error
+      ? ((rpcCommentsRes.data ?? []) as MaskedCommentRowInput[])
+      : [];
   }
 
   // Strictly exclude `is_anonymous = true` rows from any `users` table lookup
@@ -1302,14 +1244,23 @@ export async function fetchRemoteWorkspace(
     });
 
   const komaLikedSet = new Set((komaLikesRes.data ?? []).map((l) => l.to_user_id));
-  const komaProfiles: KomaProfile[] = (komaRes.data ?? []).map((kp) => {
+  const komaProfiles: KomaProfile[] = ((komaRes.data ?? []) as Array<{
+    user_id: string;
+    nickname: string | null;
+    faculty: string | null;
+    grade: string | null;
+    doodle_no: number | null;
+    photos: unknown;
+    qa_answers: unknown;
+    tags: unknown;
+  }>).map((kp) => {
     const rawPhotos = Array.isArray(kp.photos) ? (kp.photos as { scene?: KomaProfile['photos'][number]['scene']; caption?: string }[]) : [];
     const rawQa = Array.isArray(kp.qa_answers) ? (kp.qa_answers as { q?: string; a?: string }[]) : [];
     return {
       id: kp.user_id,
-      name: kp.nickname,
-      ageOrYear: kp.grade,
-      sub: `${kp.faculty} · ${kp.grade}`,
+      name: kp.nickname ?? '学生',
+      ageOrYear: kp.grade ?? '学生',
+      sub: `${kp.faculty ?? '学部未設定'} · ${kp.grade ?? '学生'}`,
       doodleIdx: Math.max(0, Math.min(34, (kp.doodle_no ?? 1) - 1)),
       liked: komaLikedSet.has(kp.user_id),
       promotedToMap: false,
@@ -1325,7 +1276,7 @@ export async function fetchRemoteWorkspace(
         holiday: '土日休み',
         replyPace: '1日に数回',
         meetPref: 'まずはメッセージから',
-        bio: `${kp.faculty} ${kp.grade}のキャンパスメンバーです。`,
+        bio: `${kp.faculty ?? '学部未設定'} ${kp.grade ?? '学生'}のキャンパスメンバーです。`,
       },
       photos: rawPhotos.map((ph) => ({
         scene: ph.scene ?? 'campus_coffee',

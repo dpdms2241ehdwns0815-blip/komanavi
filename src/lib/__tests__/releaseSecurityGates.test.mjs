@@ -71,6 +71,45 @@ test('Turnstile fails closed on a missing secret unless explicitly bypassed', as
   assert.deepEqual(await verifyTurnstileToken({ allowBypass: true }), { ok: true, bypassed: true });
 });
 
+test('audit migration uses app_metadata and restricts direct user/post/comment SELECT', () => {
+  const migration = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261211040000_close_audit_high_findings.sql'),
+    'utf8'
+  );
+  assert.match(migration, /app_metadata[\s\S]{0,80}role[\s\S]{0,40}admin/i);
+  assert.match(migration, /users_select_self_or_admin/i);
+  assert.match(migration, /posts_select_self_or_admin/i);
+  assert.match(migration, /post_comments_select_self_or_admin/i);
+  assert.match(migration, /security_invoker\s*=\s*true/i);
+  assert.match(migration, /get_komatomo_discovery_profiles/i);
+});
+
+test('release auth defaults exclude loopback and client feeds use only secured RPCs', () => {
+  const turnstile = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/_shared/turnstile.ts'),
+    'utf8'
+  );
+  assert.doesNotMatch(turnstile, /127\.0\.0\.1/);
+  const service = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const liveSocial = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
+  const functionBody = (source, name) => {
+    const start = source.indexOf(name);
+    assert.notEqual(start, -1, `${name} should exist`);
+    const next = source.indexOf('\nexport async function ', start + name.length);
+    return source.slice(start, next === -1 ? undefined : next);
+  };
+  const securedReads = [
+    functionBody(service, 'export async function fetchRemoteWorkspace'),
+    functionBody(liveSocial, 'export async function fetchLiveBoardPosts'),
+    functionBody(liveSocial, 'export async function fetchLiveKomaProfiles'),
+  ].join('\n');
+  for (const table of ['posts', 'post_comments', 'v_posts_masked', 'v_post_comments_masked', 'v_komatomo_discovery']) {
+    assert.doesNotMatch(securedReads, new RegExp(`\\.from\\(['"]${table}['"]\\)\\s*\\.select`));
+  }
+  assert.match(service, /get_komatomo_discovery_profiles/);
+  assert.match(liveSocial, /get_komatomo_discovery_profiles/);
+});
+
 test('explicitly configured Turnstile hostnames override safe defaults', () => {
   assert.deepEqual(resolveTurnstileAllowedHostnames('stage.komanavi.app, localhost,stage.komanavi.app'), [
     'stage.komanavi.app',

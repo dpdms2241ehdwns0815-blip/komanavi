@@ -1,68 +1,76 @@
-/**
- * Per-User Media Presign Rate Limiter (30/hour, 100/day -> HTTP 429)
- */
+/** Atomic, cross-Worker rate limiting backed by the Supabase service RPC. */
 
 export interface RateLimitResult {
   allowed: boolean;
+  available: boolean;
   hourlyUsed: number;
   dailyUsed: number;
   retryAfterSec: number;
 }
 
+export interface AtomicRateLimitDecision {
+  allowed: boolean;
+  count?: number;
+  retry_after_sec?: number;
+}
+
+export type AtomicRateLimitRpc = (
+  key: string,
+  maxHits: number,
+  windowSec: number
+) => Promise<AtomicRateLimitDecision>;
+
 export class UserUploadRateLimiter {
+  private readonly check: AtomicRateLimitRpc;
   private readonly hourlyLimit: number;
   private readonly dailyLimit: number;
-  private readonly buckets = new Map<string, number[]>();
 
-  constructor(hourlyLimit = 30, dailyLimit = 100) {
+  constructor(check: AtomicRateLimitRpc, hourlyLimit = 30, dailyLimit = 100) {
+    this.check = check;
     this.hourlyLimit = hourlyLimit;
     this.dailyLimit = dailyLimit;
   }
 
-  checkAndConsume(userId: string, nowMs = Date.now()): RateLimitResult {
-    const hourAgo = nowMs - 3_600_000;
-    const dayAgo = nowMs - 86_400_000;
-
-    const existing = this.buckets.get(userId) ?? [];
-    const recentDay = existing.filter((ts) => ts > dayAgo);
-    const recentHour = recentDay.filter((ts) => ts > hourAgo);
-
-    if (recentHour.length >= this.hourlyLimit) {
-      const oldestHourTs = recentHour[0] ?? nowMs;
-      const retryAfterSec = Math.max(1, Math.ceil((oldestHourTs + 3_600_000 - nowMs) / 1000));
-      this.buckets.set(userId, recentDay);
-      return {
-        allowed: false,
-        hourlyUsed: recentHour.length,
-        dailyUsed: recentDay.length,
-        retryAfterSec,
-      };
+  async checkAndConsume(userId: string): Promise<RateLimitResult> {
+    if (!userId || !this.check) {
+      return { allowed: false, available: false, hourlyUsed: 0, dailyUsed: 0, retryAfterSec: 60 };
     }
 
-    if (recentDay.length >= this.dailyLimit) {
-      const oldestDayTs = recentDay[0] ?? nowMs;
-      const retryAfterSec = Math.max(1, Math.ceil((oldestDayTs + 86_400_000 - nowMs) / 1000));
-      this.buckets.set(userId, recentDay);
+    try {
+      const hour = await this.check(`media_upload:${userId}:hour`, this.hourlyLimit, 3_600);
+      if (!hour || typeof hour.allowed !== 'boolean') throw new Error('INVALID_RATE_LIMIT_RESPONSE');
+      if (!hour.allowed) {
+        return {
+          allowed: false,
+          available: true,
+          hourlyUsed: hour.count ?? this.hourlyLimit,
+          dailyUsed: 0,
+          retryAfterSec: Math.max(1, hour.retry_after_sec ?? 3_600),
+        };
+      }
+
+      const day = await this.check(`media_upload:${userId}:day`, this.dailyLimit, 86_400);
+      if (!day || typeof day.allowed !== 'boolean') throw new Error('INVALID_RATE_LIMIT_RESPONSE');
+      if (!day.allowed) {
+        return {
+          allowed: false,
+          available: true,
+          hourlyUsed: hour.count ?? 0,
+          dailyUsed: day.count ?? this.dailyLimit,
+          retryAfterSec: Math.max(1, day.retry_after_sec ?? 86_400),
+        };
+      }
+
       return {
-        allowed: false,
-        hourlyUsed: recentHour.length,
-        dailyUsed: recentDay.length,
-        retryAfterSec,
+        allowed: true,
+        available: true,
+        hourlyUsed: hour.count ?? 0,
+        dailyUsed: day.count ?? 0,
+        retryAfterSec: 0,
       };
+    } catch {
+      // Database/rate-limit outages must stop uploads, never reset counters.
+      return { allowed: false, available: false, hourlyUsed: 0, dailyUsed: 0, retryAfterSec: 60 };
     }
-
-    recentDay.push(nowMs);
-    this.buckets.set(userId, recentDay);
-
-    return {
-      allowed: true,
-      hourlyUsed: recentHour.length + 1,
-      dailyUsed: recentDay.length,
-      retryAfterSec: 0,
-    };
-  }
-
-  reset(): void {
-    this.buckets.clear();
   }
 }

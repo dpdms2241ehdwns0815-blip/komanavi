@@ -92,27 +92,6 @@ export async function fetchLiveBoardPosts(
   if (!isSupabaseConfigured || !supabase || !universityId) return [];
   const pageSize = Math.max(1, Math.min(50, options?.limit ?? 30));
   try {
-    const buildPostsQuery = (source: 'v_posts_masked' | 'posts') => {
-      const cols =
-        source === 'v_posts_masked'
-          ? 'id, board_id, author_id, is_mine, is_anonymous, author_nickname, author_exp_points, title, body, flea_status, flea_spot, like_count, report_count, is_blinded, created_at'
-          : 'id, board_id, author_id, is_anonymous, title, body, flea_status, flea_spot, like_count, report_count, is_blinded, created_at';
-      let q = supabase!
-        .from(source)
-        .select(cols)
-        .eq('university_id', universityId)
-        .eq('is_blinded', false)
-        .order('created_at', { ascending: false })
-        .limit(pageSize);
-      if (options?.boardId) {
-        q = q.eq('board_id', options.boardId);
-      }
-      if (options?.beforeCreatedAt) {
-        q = q.lt('created_at', options.beforeCreatedAt);
-      }
-      return q;
-    };
-
     const [boardsRes, rpcPostsRes, authRes] = await Promise.all([
       supabase.from('boards').select('id, name').eq('university_id', universityId),
       supabase.rpc('get_masked_board_posts', {
@@ -124,11 +103,7 @@ export async function fetchLiveBoardPosts(
       supabase.auth.getUser(),
     ]);
 
-    let postsRes: { data: unknown[] | null; error: unknown } = rpcPostsRes;
-    if (postsRes.error) {
-      const viewPostsRes = await buildPostsQuery('v_posts_masked');
-      postsRes = viewPostsRes.error ? await buildPostsQuery('posts') : viewPostsRes;
-    }
+    const postsRes: { data: unknown[] | null; error: unknown } = rpcPostsRes;
     if (postsRes.error || !postsRes.data || postsRes.data.length === 0) return [];
 
     const boardNameById = new Map<string, string>();
@@ -150,24 +125,9 @@ export async function fetchLiveBoardPosts(
         : Promise.resolve({ data: [] as { post_id: string }[] }),
     ]);
 
-    let rawComments: MaskedCommentRowInput[] = (rpcCommentsRes.data ?? []) as MaskedCommentRowInput[];
-    if (rpcCommentsRes.error) {
-      const maskedCommentsRes = await supabase
-        .from('v_post_comments_masked')
-        .select('id, post_id, author_id, is_mine, is_op, is_anonymous, anon_label, author_nickname, author_exp_points, body, upvotes, downvotes, created_at')
-        .in('post_id', postIds)
-        .order('created_at', { ascending: true });
-      if (maskedCommentsRes.error) {
-        const fallbackCommentsRes = await supabase
-          .from('post_comments')
-          .select('id, post_id, author_id, is_anonymous, anon_label, body, created_at')
-          .in('post_id', postIds)
-          .order('created_at', { ascending: true });
-        rawComments = (fallbackCommentsRes.data ?? []) as MaskedCommentRowInput[];
-      } else {
-        rawComments = (maskedCommentsRes.data ?? []) as MaskedCommentRowInput[];
-      }
-    }
+    const rawComments: MaskedCommentRowInput[] = !rpcCommentsRes.error
+      ? ((rpcCommentsRes.data ?? []) as MaskedCommentRowInput[])
+      : [];
 
     // Strictly exclude `is_anonymous = true` rows from any `users` table lookup
     const authorIds = collectNonAnonymousAuthorIds([...rawPosts, ...rawComments]);
@@ -318,17 +278,8 @@ export async function fetchLiveKomaProfiles(
   if (!isSupabaseConfigured || !supabase || !universityId) return [];
   try {
     let query = supabase
-      .from('v_komatomo_discovery')
-      .select('user_id, university_id, nickname, faculty, grade, doodle_no, photos, qa_answers, tags')
-      .eq('university_id', universityId)
-      .limit(50);
-
-    if (UUID_RE.test(myUserId)) {
-      query = query.neq('user_id', myUserId);
-    }
-
     const [discRes, likesRes] = await Promise.all([
-      query,
+      supabase.rpc('get_komatomo_discovery_profiles'),
       UUID_RE.test(myUserId)
         ? supabase.from('komatomo_likes').select('to_user_id, like_message').eq('from_user_id', myUserId)
         : Promise.resolve({ data: [] as { to_user_id: string; like_message: string | null }[] }),
@@ -341,7 +292,17 @@ export async function fetchLiveKomaProfiles(
       likeMap.set(l.to_user_id, l.like_message ?? undefined);
     }
 
-    return discRes.data.map((kp, idx) => {
+    return (discRes.data as Array<{
+      user_id: string;
+      university_id: string;
+      nickname: string | null;
+      faculty: string | null;
+      grade: string | null;
+      doodle_no: number | null;
+      photos: unknown;
+      qa_answers: unknown;
+      tags: unknown;
+    }>).map((kp, idx) => {
       const rawPhotos = Array.isArray(kp.photos)
         ? (kp.photos as { scene?: KomaPhotoItem['scene']; caption?: string; customUrl?: string }[])
         : [];
@@ -354,10 +315,10 @@ export async function fetchLiveKomaProfiles(
 
       return {
         id: kp.user_id,
-        name: kp.nickname,
+        name: kp.nickname ?? '学生',
         ageOrYear: gradeStr,
         sub: `${kp.faculty} · ${gradeStr}`,
-        faculty: kp.faculty,
+        faculty: kp.faculty ?? undefined,
         yearNum,
         showGender: false,
         showFaculty: true,

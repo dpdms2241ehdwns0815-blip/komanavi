@@ -16,8 +16,6 @@ export interface TurnstileVerifyResult {
 export const DEFAULT_TURNSTILE_ALLOWED_HOSTNAMES = [
   'komanavi.app',
   'www.komanavi.app',
-  'localhost',
-  '127.0.0.1',
 ] as const;
 
 export function resolveTurnstileAllowedHostnames(raw?: string | null): string[] {

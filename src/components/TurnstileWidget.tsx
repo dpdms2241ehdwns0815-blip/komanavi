@@ -42,12 +42,19 @@ function loadTurnstileScript(): Promise<void> {
   if (window.turnstile) return Promise.resolve();
   if (turnstileScriptPromise) return turnstileScriptPromise;
 
-  turnstileScriptPromise = new Promise<void>((resolve, reject) => {
+  const scriptPromise = new Promise<void>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>(
       'script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]'
     );
     if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
+      if (existing.dataset.turnstileLoaded === 'true') {
+        reject(new Error('TURNSTILE_LOAD_FAILED'));
+        return;
+      }
+      existing.addEventListener('load', () => {
+        existing.dataset.turnstileLoaded = 'true';
+        resolve();
+      }, { once: true });
       existing.addEventListener('error', () => reject(new Error('TURNSTILE_LOAD_FAILED')), { once: true });
       return;
     }
@@ -55,9 +62,21 @@ function loadTurnstileScript(): Promise<void> {
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     script.async = true;
     script.defer = true;
-    script.onload = () => resolve();
+    script.onload = () => {
+      script.dataset.turnstileLoaded = 'true';
+      resolve();
+    };
     script.onerror = () => reject(new Error('TURNSTILE_LOAD_FAILED'));
     document.head.appendChild(script);
+  });
+
+  turnstileScriptPromise = scriptPromise.catch((error: unknown) => {
+    const failedScript = document.querySelector<HTMLScriptElement>(
+      'script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]'
+    );
+    if (failedScript && !window.turnstile) failedScript.remove();
+    turnstileScriptPromise = null;
+    throw error;
   });
 
   return turnstileScriptPromise;
@@ -91,6 +110,7 @@ export function TurnstileWidget({
   const prevResetSignalRef = useRef(resetSignal);
   const [loadFailed, setLoadFailed] = useState(false);
   const [expired, setExpired] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
   const triggerManualReset = () => {
     setLoadFailed(false);
@@ -102,6 +122,8 @@ export function TurnstileWidget({
       } catch {
         // ignore
       }
+    } else {
+      setRetryCount((count) => count + 1);
     }
   };
 
@@ -154,7 +176,7 @@ export function TurnstileWidget({
       }
       widgetIdRef.current = null;
     };
-  }, [action, theme, language]);
+  }, [action, theme, language, retryCount]);
 
   useEffect(() => {
     if (prevResetSignalRef.current === resetSignal) return;

@@ -355,10 +355,41 @@ export interface MediaApiHandlerDeps {
   storeFactory?: (env: MediaApiEnv) => MediaStoreAdapter;
 }
 
-const defaultRateLimiter = new UserUploadRateLimiter(30, 100);
+async function checkUploadRateLimitRpc(
+  env: MediaApiEnv,
+  fetcher: typeof fetch,
+  key: string,
+  maxHits: number,
+  windowSec: number
+): Promise<{ allowed: boolean; count?: number; retry_after_sec?: number }> {
+  const baseUrl = (env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+  const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  if (!baseUrl || !serviceRoleKey) throw new Error('RATE_LIMIT_CONFIG_MISSING');
+
+  const response = await fetcher(`${baseUrl}/rest/v1/rpc/check_rate_limit_v10`, {
+    method: 'POST',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_key: key, p_max: maxHits, p_window_sec: windowSec }),
+  });
+  if (!response.ok) throw new Error('RATE_LIMIT_RPC_FAILED');
+  const result = (await response.json()) as {
+    allowed?: unknown;
+    count?: unknown;
+    retry_after_sec?: unknown;
+  };
+  if (typeof result?.allowed !== 'boolean') throw new Error('RATE_LIMIT_RPC_INVALID_RESPONSE');
+  return {
+    allowed: result.allowed,
+    ...(typeof result.count === 'number' ? { count: result.count } : {}),
+    ...(typeof result.retry_after_sec === 'number' ? { retry_after_sec: result.retry_after_sec } : {}),
+  };
+}
 
 export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
-  const rateLimiter = deps.rateLimiter ?? defaultRateLimiter;
   const fetcher = deps.fetcher ?? fetch;
 
   async function authenticate(req: Request, env: MediaApiEnv): Promise<
@@ -424,14 +455,11 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       }
 
       const segments = rawKey.split('/');
-      if (segments.length < 4) {
+      if (segments.length < 4 || !segments[1] || !segments[2] || !segments[3]) {
         return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_PATH' }, 400, cors);
       }
       const threadId = segments[1];
-      const uploaderId = segments[2];
-
-      const isAuthorized =
-        uploaderId === auth.userId || (await store.isThreadParticipant(threadId, auth.userId));
+      const isAuthorized = await store.isThreadParticipant(threadId, auth.userId);
       if (!isAuthorized) {
         return jsonResponse({ ok: false, error: 'FORBIDDEN_CHAT_MEDIA' }, 403, cors);
       }
@@ -462,7 +490,17 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       const auth = await authenticate(req, env);
       if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
 
-      const rl = rateLimiter.checkAndConsume(auth.userId);
+      const rateLimiter =
+        deps.rateLimiter ??
+        new UserUploadRateLimiter((key, maxHits, windowSec) =>
+          checkUploadRateLimitRpc(env, fetcher, key, maxHits, windowSec)
+        );
+      const rl = await rateLimiter.checkAndConsume(auth.userId);
+      if (!rl.available) {
+        return jsonResponse({ ok: false, error: 'UPLOAD_RATE_LIMIT_UNAVAILABLE' }, 503, cors, {
+          'Retry-After': String(rl.retryAfterSec),
+        });
+      }
       if (!rl.allowed) {
         return jsonResponse(
           {
