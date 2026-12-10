@@ -748,7 +748,7 @@ export async function setUniversityAccountPassword(
           if (typeof fnData.hashedToken === 'string' && fnData.hashedToken) {
             const { data: otpSessionData, error: otpSessionErr } = await supabase.auth.verifyOtp({
               token_hash: fnData.hashedToken,
-              type: 'magiclink',
+              type: 'email',
             });
             if (!otpSessionErr && otpSessionData.session) {
               return { ok: true, session: otpSessionData.session };

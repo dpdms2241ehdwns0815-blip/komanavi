@@ -583,13 +583,20 @@ Deno.serve(async (req) => {
         );
       }
 
+      // Updating the password invalidates the hash created with the initial link.
+      // Generate a fresh, unsent link so the client can exchange its token_hash.
+      const { data: sessionLinkData } = await admin.auth.admin.generateLink({
+        type: 'magiclink',
+        email,
+      });
+
       await admin.from('email_verification_codes').delete().eq('id', verifiedRec.id);
 
       return jsonResponse(
         {
           ok: true,
           mode: 'edge-complete-signup',
-          hashedToken: linkData.properties?.hashed_token ?? null,
+          hashedToken: sessionLinkData?.properties?.hashed_token ?? null,
         },
         200
       );

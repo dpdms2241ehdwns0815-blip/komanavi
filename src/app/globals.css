@@ -6,7 +6,7 @@
 @tailwind utilities;
 
 :root {
-  --kn-device-font: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui;
+  --kn-device-font: sans-serif, system-ui;
   --font-sans: var(--kn-device-font, system-ui), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   --font-mincho-family: var(--font-sans);
   --font-serif-brand: var(--font-mincho-family);

@@ -91,6 +91,21 @@ test('security migration covers every public SECURITY DEFINER function and idemp
   assert.match(migration, /where jobname = 'komanavi-cleanup-expired-location-pings'/i);
 });
 
+test('guest and pre-registration RPCs retain only their explicitly required roles after the function lockdown', () => {
+  const migration = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261211030000_restore_explicit_guest_rpc_grants.sql'),
+    'utf8'
+  );
+  assert.match(migration, /get_guest_board_list\(text, text, integer, integer\)[\s\S]*to anon, authenticated, service_role/i);
+  assert.match(migration, /get_guest_post_detail\(uuid, text, text\)[\s\S]*to anon, authenticated, service_role/i);
+  assert.match(migration, /check_deletion_cooldown_v1\(text\)[\s\S]*to anon, authenticated, service_role/i);
+  assert.match(migration, /current_user_university\(\)[\s\S]*to authenticated/i);
+  assert.match(migration, /is_chat_member\(uuid\)[\s\S]*to authenticated/i);
+  assert.match(migration, /get_my_review_reward_status\(\)[\s\S]*to authenticated/i);
+  assert.match(migration, /submit_verified_review_v10\(uuid, integer, integer, integer, integer, text, text, text, text\)[\s\S]*to authenticated/i);
+  assert.doesNotMatch(migration, /to\s+public\s*;/i);
+});
+
 test('Android declared permissions are backed by app features or platform requirements', () => {
   const manifest = fs.readFileSync(path.join(repoRoot, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   const source = walkFiles(path.join(repoRoot, 'src'))

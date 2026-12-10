@@ -23,7 +23,7 @@ interface DeviceFontPluginInterface {
 const DeviceFont = registerPlugin<DeviceFontPluginInterface>('DeviceFont');
 
 export const DEVICE_WEB_SANS_STACK =
-  'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  'sans-serif, system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
 
 export const ANDROID_SANS_FIRST_STACK =
   '"KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui';
