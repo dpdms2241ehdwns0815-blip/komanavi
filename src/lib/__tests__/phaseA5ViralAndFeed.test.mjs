@@ -449,10 +449,7 @@ test('Timetable & GPA viral cards unbold Japanese kana while keeping top-left ã‚
   assert.equal(toRegularKanaFontSpec('bold 18px sans-serif'), '400 18px sans-serif');
 
   const layoutSrc = fs.readFileSync(path.join(repoRoot, 'src/app/layout.tsx'), 'utf8');
-  assert.ok(
-    layoutSrc.includes('Noto+Serif+JP:wght@400;'),
-    'layout.tsx must load regular 400 weight for Noto Serif JP so kana never snaps to 700 bold'
-  );
+  assert.equal(layoutSrc.includes('fonts.googleapis.com'), false, 'Native UI should not send a visit to Google Fonts');
 
   const viralSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
   const headerFnStart = viralSrc.indexOf('function drawEditorialHeader(');

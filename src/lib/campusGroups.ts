@@ -55,6 +55,22 @@ export interface CampusOpenChatMessage {
   createdAtIso?: string;
   isMe?: boolean;
   msgType?: CampusOpenChatMsgType;
+  sysKind?:
+    | 'join'
+    | 'leave'
+    | 'create'
+    | 'invite'
+    | 'rename'
+    | 'role'
+    | 'kick'
+    | 'approve'
+    | 'safety'
+    | 'cover'
+    | 'notice'
+    | 'schedule'
+    | 'poll';
+  actorName?: string;
+  deliveryStatus?: 'sending' | 'sent' | 'failed';
   refId?: string;
   actionLabel?: string;
   reactions?: Record<string, number>;
@@ -225,6 +241,7 @@ export interface ClubExtrasData {
   campusSpotOverride?: string;
   maxMembersOverride?: number;
   isUnlimitedOverride?: boolean;
+  coverImageUrlOverride?: string;
 }
 
 export interface CampusGroupRoom {
@@ -1120,6 +1137,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
     campusSpot: extras?.campusSpotOverride ?? room.campusSpot,
     maxMembers: extras?.maxMembersOverride ?? room.maxMembers,
     isUnlimited: extras?.isUnlimitedOverride ?? room.isUnlimited,
+    coverImageUrl: extras?.coverImageUrlOverride ?? room.coverImageUrl,
     memberNames: baseMemberNames,
     messages: mergedMessages,
     isPersistentClub: extras?.isPersistentClub ?? room.isPersistentClub ?? true,

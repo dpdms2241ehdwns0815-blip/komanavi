@@ -17,12 +17,14 @@ import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { coerceCourseTextField } from '@/lib/textNormalize';
+import { OFFICIAL_BOARDS } from '@/data/constants';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent, unregisterNativePushToken } from '@/lib/liveLocationAndPush';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import { getCurrentSemester } from '@/config/appMode';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import {
+  buildChatSystemEventText,
   decodeRemoteChatBody,
   decodeRemoteCircleBadge,
   encodeRemoteChatBody,
@@ -30,6 +32,7 @@ import {
 } from '@/lib/chatMessageEnvelope';
 import { encodeFleaSpotFallback, normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
 import { collapseConsecutiveTimetableCourses, getCourseCoveredPeriods } from '@/lib/timetableSpan';
+import { sortMessagesChronologically } from '@/lib/threadSort';
 import type {
   AccountRoleMode,
   AppNotificationItem,
@@ -39,9 +42,11 @@ import type {
   CampusMapData,
   CampusName,
   ChatMessage,
+  ChatSystemEventKind,
   CircleBadgeConfig,
   CourseCategory,
   DmThread,
+  DmThreadMember,
   FontPresetId,
   GradeLabel,
   GraduationSettings,
@@ -271,30 +276,10 @@ export const OTP_RESEND_COOLDOWN_SEC = 60;
 export function isSessionAdmin(
   user?: { app_metadata?: Record<string, unknown> | null } | null
 ): boolean {
-  return user?.app_metadata?.role === 'admin';
-}
-
-export function isQaAllowlistedEmail(email: string): boolean {
-  const clean = email.trim().toLowerCase();
-  if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return false;
-  const raw = (process.env.NEXT_PUBLIC_QA_ALLOWLIST_EMAILS ?? '').trim();
-  if (!raw) return false;
-  const entries = raw
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  for (const entry of entries) {
-    if (entry.startsWith('@')) {
-      if (clean.endsWith(entry)) return true;
-    } else if (clean === entry) {
-      return true;
-    }
-  }
-  return false;
+  return process.env.NEXT_PUBLIC_DISABLE_ADMIN !== 'true' && user?.app_metadata?.role === 'admin';
 }
 
 export function isValidAcademicEmail(email: string, university?: string): boolean {
-  if (isQaAllowlistedEmail(email)) return true;
   if (university !== undefined && !getSupportedUniversity(university)) return false;
   return matchesUniversityEmail(email, university);
 }
@@ -406,7 +391,7 @@ export async function requestUniversityEmailOtp(
   captchaToken?: string | null
 ): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo'; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
-  const isExempt = (await isDeletionCooldownExemptEmail(cleanEmail)) || isQaAllowlistedEmail(cleanEmail);
+  const isExempt = await isDeletionCooldownExemptEmail(cleanEmail);
   if (!isExempt && !isValidAcademicEmail(cleanEmail, universityName)) {
     return { ok: false, error: '対象の大学メールアドレス（.ac.jp 等）を入力してください。' };
   }
@@ -754,6 +739,51 @@ export async function setUniversityAccountPassword(
 
   const cleanEmail = fallbackEmail?.trim().toLowerCase();
   if (cleanEmail) {
+    if (lastOtpDeliveryMode === 'edge-resend') {
+      try {
+        const { data: fnData, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
+          body: { action: 'complete_signup', email: cleanEmail, newPassword: password },
+        });
+        if (!fnErr && fnData?.ok) {
+          if (typeof fnData.hashedToken === 'string' && fnData.hashedToken) {
+            const { data: otpSessionData, error: otpSessionErr } = await supabase.auth.verifyOtp({
+              token_hash: fnData.hashedToken,
+              type: 'magiclink',
+            });
+            if (!otpSessionErr && otpSessionData.session) {
+              return { ok: true, session: otpSessionData.session };
+            }
+          }
+          const { data: pwSessionData, error: pwSessionErr } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+            ...(captchaToken ? { options: { captchaToken } } : {}),
+          });
+          if (!pwSessionErr && pwSessionData.session) {
+            return { ok: true, session: pwSessionData.session };
+          }
+          return { ok: true, session: null };
+        }
+        if (fnData && fnData.ok === false && fnData.error) {
+          return {
+            ok: false,
+            error: formatSupabaseAuthErrorJa(String(fnData.error), 'パスワードの設定に失敗しました。'),
+          };
+        }
+        if (fnErr) {
+          const errPayload = await readEdgeFunctionErrorPayload(fnErr);
+          if (errPayload?.error) {
+            return {
+              ok: false,
+              error: formatSupabaseAuthErrorJa(String(errPayload.error), 'パスワードの設定に失敗しました。'),
+            };
+          }
+        }
+      } catch {
+        // Fallback to direct signUp only if complete_signup endpoint is unavailable
+      }
+    }
+
     const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
       password,
@@ -761,6 +791,17 @@ export async function setUniversityAccountPassword(
     });
     if (error) {
       return { ok: false, error: formatSupabasePasswordError(error.message) };
+    }
+    if (
+      !data.session &&
+      data.user &&
+      Array.isArray(data.user.identities) &&
+      data.user.identities.length === 0
+    ) {
+      return {
+        ok: false,
+        error: 'このメールアドレスは既に登録されています。ログイン画面または「パスワードをお忘れですか？」をご利用ください。',
+      };
     }
     return { ok: true, session: data.session ?? null };
   }
@@ -830,28 +871,11 @@ export async function fetchPublicUsersByIds(
 export async function deleteRemoteUserAccount(userId: string, email?: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
 
-  // Purge user-owned Supabase Storage objects (voice intros & ID verify docs) BEFORE auth row deletion
-  for (const bucket of ['koma-voice-intros', 'koma-id-verify'] as const) {
-    try {
-      const { data: listed } = await supabase.storage.from(bucket).list(userId, { limit: 100 });
-      if (listed && listed.length > 0) {
-        const paths = listed.map((item) => `${userId}/${item.name}`);
-        await supabase.storage.from(bucket).remove(paths);
-      }
-    } catch {
-      // Best-effort storage cleanup before account deletion
-    }
-  }
-
   const { error: rpcError } = await supabase.rpc('delete_my_account_immediately_v10', {
     p_email: email || null,
   });
   if (rpcError) {
-    console.warn('[account] delete_my_account_immediately_v10 RPC failed, falling back to users.delete:', rpcError.message);
-    const { error: deleteError } = await supabase.from('users').delete().eq('id', userId);
-    if (deleteError) {
-      throw new Error(`ACCOUNT_DELETE_FAILED: ${deleteError.message}`);
-    }
+    throw new Error(`ACCOUNT_DELETE_FAILED: ${rpcError.message}`);
   }
   await supabase.auth.signOut();
 }
@@ -935,8 +959,10 @@ export async function fetchRemoteWorkspace(
   }
 
   const boardNameById = new Map<string, string>();
+  const existingBoardNames = new Set<string>();
   const boardDirectory: BoardDirectoryItem[] = (boardsRes.data ?? []).map((b) => {
     boardNameById.set(b.id, b.name);
+    existingBoardNames.add(b.name.trim());
     const favEntry = favMap.get(b.id);
     return {
       id: b.id,
@@ -945,6 +971,16 @@ export async function fetchRemoteWorkspace(
       fav: favEntry ? Boolean(favEntry.is_favorite) : false,
     };
   });
+  for (const officialName of OFFICIAL_BOARDS) {
+    if (!existingBoardNames.has(officialName)) {
+      boardDirectory.push({
+        id: `official_${officialName}`,
+        name: officialName,
+        minor: false,
+        fav: false,
+      });
+    }
+  }
 
   const notices: NoticeItem[] = (noticesRes.data ?? []).map((n) => {
     const rawCat = String(n.category ?? 'university');
@@ -1103,7 +1139,7 @@ export async function fetchRemoteWorkspace(
             sampleReview: IS_DEMO_SEED_ENABLED ? '在学生レビューを募集中です。' : '',
           };
         })
-      : IS_DEMO_SEED_ENABLED
+      : IS_DEMO_SEED_ENABLED && resolvedUni === '立命館大学'
         ? RITSUMEI_SYLLABUS
         : [];
 
@@ -1166,24 +1202,73 @@ export async function fetchRemoteWorkspace(
 
   const roomsData = roomsRes.data ?? [];
   const roomIds = roomsData.map((r) => r.id);
-  const msgsRes =
+  const [msgsRes, roomMembersRes] =
     roomIds.length > 0
-      ? await supabase
-          .from('messages')
-          .select('id, room_id, sender_id, body, created_at')
-          .in('room_id', roomIds)
-          .order('created_at', { ascending: true })
-      : { data: [] as { id: string; room_id: string; sender_id: string; body: string | null; created_at: string }[] };
+      ? await Promise.all([
+          supabase
+            .from('messages')
+            .select('id, room_id, sender_id, body, created_at')
+            .in('room_id', roomIds)
+            .order('created_at', { ascending: true }),
+          supabase
+            .from('chat_members')
+            .select('room_id, user_id, role')
+            .in('room_id', roomIds),
+        ])
+      : [
+          { data: [] as { id: string; room_id: string; sender_id: string; body: string | null; created_at: string }[] },
+          { data: [] as { room_id: string; user_id: string; role: string | null }[] },
+        ];
+
+  const memberUserIds = Array.from(
+    new Set(
+      (roomMembersRes.data ?? [])
+        .map((m) => m.user_id)
+        .filter((id): id is string => Boolean(id && /^[0-9a-f-]{36}$/i.test(id)))
+    )
+  );
+  const memberProfiles =
+    memberUserIds.length > 0 ? await fetchPublicUsersByIds(memberUserIds) : [];
+  const memberProfileMap = new Map(memberProfiles.map((u) => [u.id, u]));
+
+  const membersByRoom = new Map<string, DmThreadMember[]>();
+  const managersByRoom = new Map<string, string[]>();
+  for (const row of roomMembersRes.data ?? []) {
+    const prof = memberProfileMap.get(row.user_id);
+    const displayName = prof?.nickname || 'キャンパスメンバー';
+    const isMgr = row.role === 'owner' || row.role === 'admin';
+    const list = membersByRoom.get(row.room_id) ?? [];
+    list.push({
+      id: row.user_id,
+      name: displayName,
+      sub: isMgr ? 'マネージャー' : 'メンバー',
+      doodleIdx: Math.max(0, Math.min(34, (prof?.doodle_no ?? 1) - 1)),
+      role: isMgr ? 'manager' : 'member',
+    });
+    membersByRoom.set(row.room_id, list);
+    if (isMgr) {
+      const mgrs = managersByRoom.get(row.room_id) ?? [];
+      if (!mgrs.includes(displayName)) mgrs.push(displayName);
+      managersByRoom.set(row.room_id, mgrs);
+    }
+  }
 
   const msgsByRoom = new Map<string, DmThread['messages']>();
   for (const m of msgsRes.data ?? []) {
     const list = msgsByRoom.get(m.room_id) ?? [];
     const decoded = decodeRemoteChatBody(m.body);
+    const isSystem = decoded.extra.from === 'system';
+    const resolvedFrom: ChatMessage['from'] = isSystem
+      ? 'system'
+      : m.sender_id === userId
+        ? 'me'
+        : 'them';
     list.push({
       id: m.id,
-      from: m.sender_id === userId ? 'me' : 'them',
       text: decoded.text,
       ...decoded.extra,
+      from: resolvedFrom,
+      ...(isSystem ? {} : { deliveryStatus: 'sent' as const }),
       time: formatChatBubbleTime(m.created_at),
       createdAtIso: m.created_at,
     });
@@ -1193,21 +1278,25 @@ export async function fetchRemoteWorkspace(
   const dmThreads: DmThread[] = roomsData
     .filter((r) => r.room_type !== 'komatomo')
     .map((r, idx) => {
-      const msgs = msgsByRoom.get(r.id) ?? [];
+      const msgs = sortMessagesChronologically(msgsByRoom.get(r.id) ?? []);
       const cat: DmThread['category'] =
         r.room_type === 'circle' ? 'サークル' : r.room_type === 'notice' ? '公式・通知' : '友だち';
       const circleBadge = decodeRemoteCircleBadge(r.circle_badge);
       const lastMsgIso = msgs.length > 0 ? msgs[msgs.length - 1].createdAtIso ?? r.created_at : r.created_at;
+      const roomMembers = membersByRoom.get(r.id);
+      const managerNames = managersByRoom.get(r.id);
       return {
         id: r.id,
         category: cat,
         name: r.title ?? 'キャンパスチャット',
         sub: circleBadge?.label ?? (cat === 'サークル' ? 'サークル・グループ' : cat),
         doodleIdx: (idx * 5) % 35,
-        unread: false,
+        unread: Boolean(msgs.length > 0 && msgs[msgs.length - 1].from === 'them'),
         time: formatNoticeRelativeDate(lastMsgIso),
         lastMessageAt: lastMsgIso,
         circleBadge,
+        ...(roomMembers && roomMembers.length > 0 ? { members: roomMembers } : {}),
+        ...(managerNames && managerNames.length > 0 ? { managerNames } : {}),
         messages: msgs,
       };
     });
@@ -1752,7 +1841,7 @@ export async function ensureRemoteTimetablePlanId(params: {
         p_university_id: uniId,
         p_nickname: 'コマナビ生',
         p_faculty: '',
-        p_grade: '1回生',
+        p_grade: '',
         p_doodle_no: 1,
         p_location_sharing: false,
         p_push_enabled: false,
@@ -1789,15 +1878,19 @@ export async function ensureRemoteTimetablePlanId(params: {
   }
 }
 
+const REMOTE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export async function sendRemoteDmMessage(
   roomId: string,
   senderId: string,
   body: string,
   extra?: Partial<ChatMessage>
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; messageId?: string; error?: string }> {
   if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'SUPABASE_NOT_CONFIGURED' };
+  const clientMsgId = extra?.id && REMOTE_UUID_RE.test(extra.id) ? extra.id : crypto.randomUUID();
   const encodedBody = encodeRemoteChatBody(body, extra);
   const { error } = await supabase.from('messages').insert({
+    id: clientMsgId,
     room_id: roomId,
     sender_id: senderId,
     msg_type: 'text',
@@ -1806,19 +1899,44 @@ export async function sendRemoteDmMessage(
   if (error) {
     return { ok: false, error: error.message };
   }
-  const previewText = body.trim()
-    ? body
-    : extra?.mediaType === 'image'
-      ? '写真を送信しました'
-      : extra?.mediaType === 'video'
-        ? '動画を送信しました'
-        : extra?.mediaType === 'voice' || extra?.mediaType === 'audio'
-          ? 'ボイスメッセージを送信しました'
-          : extra?.mediaType === 'file'
-            ? `ファイル(${extra.fileName || '添付'})を送信しました`
-            : 'メッセージ';
-  void dispatchSocialPushEvent({ eventType: 'dm', roomId, previewText });
-  return { ok: true };
+  if (extra?.from !== 'system') {
+    const previewText = body.trim()
+      ? body
+      : extra?.mediaType === 'image'
+        ? '写真を送信しました'
+        : extra?.mediaType === 'video'
+          ? '動画を送信しました'
+          : extra?.mediaType === 'voice' || extra?.mediaType === 'audio'
+            ? 'ボイスメッセージを送信しました'
+            : extra?.mediaType === 'file'
+              ? `ファイル(${extra.fileName || '添付'})を送信しました`
+              : 'メッセージ';
+    void dispatchSocialPushEvent({ eventType: 'dm', roomId, previewText });
+  }
+  return { ok: true, messageId: clientMsgId };
+}
+
+export async function sendRemoteDmSystemEvent(params: {
+  roomId: string;
+  senderId: string;
+  kind: ChatSystemEventKind;
+  actorName: string;
+  detail?: string;
+  text?: string;
+  messageId?: string;
+}): Promise<{ ok: boolean; messageId?: string }> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(params.roomId) || !REMOTE_UUID_RE.test(params.senderId)) {
+    return { ok: false };
+  }
+  const text = (params.text ?? buildChatSystemEventText(params.kind, params.actorName, params.detail)).trim();
+  if (!text) return { ok: false };
+  const res = await sendRemoteDmMessage(params.roomId, params.senderId, text, {
+    id: params.messageId,
+    from: 'system',
+    sysKind: params.kind,
+    actorName: params.actorName,
+  });
+  return { ok: res.ok, messageId: res.messageId };
 }
 
 export async function createRemoteChatRoom(params: {
@@ -1827,35 +1945,106 @@ export async function createRemoteChatRoom(params: {
   roomType: 'friend' | 'circle';
   title: string;
   circleBadge?: CircleBadgeConfig | null;
+  memberUserIds?: string[];
+  initialSystemText?: string;
   initialMessage?: string;
+  initialExtra?: Partial<ChatMessage>;
 }): Promise<{ ok: boolean; roomId?: string; error?: string }> {
   if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(params.creatorId)) {
     return { ok: false, error: 'NOT_AUTHENTICATED' };
   }
   const roomId = crypto.randomUUID();
   const cleanTitle = params.title.trim().slice(0, 48) || 'キャンパスチャット';
+  const dbRoomType = params.roomType === 'friend' ? 'dm' : 'circle';
   const encodedBadge = encodeRemoteCircleBadge(params.circleBadge);
-  const { error: roomErr } = await supabase.from('chat_rooms').insert({
-    id: roomId,
-    university_id: params.universityId,
-    room_type: params.roomType,
-    title: cleanTitle,
-    circle_badge: encodedBadge,
-  });
+  let roomErr = (
+    await supabase.from('chat_rooms').insert({
+      id: roomId,
+      university_id: params.universityId,
+      room_type: dbRoomType,
+      title: cleanTitle,
+      circle_badge: encodedBadge ?? 'none',
+    })
+  ).error;
+  if (roomErr && encodedBadge && encodedBadge !== 'none') {
+    roomErr = (
+      await supabase.from('chat_rooms').insert({
+        id: roomId,
+        university_id: params.universityId,
+        room_type: dbRoomType,
+        title: cleanTitle,
+        circle_badge: 'none',
+      })
+    ).error;
+  }
   if (roomErr) {
     return { ok: false, error: roomErr.message };
   }
   const { error: memErr } = await supabase.from('chat_members').insert({
     room_id: roomId,
     user_id: params.creatorId,
+    role: 'owner',
   });
   if (memErr) {
     return { ok: false, error: memErr.message };
   }
-  if (params.initialMessage?.trim()) {
-    await sendRemoteDmMessage(roomId, params.creatorId, params.initialMessage.trim());
+  const peerIds = Array.from(new Set(params.memberUserIds ?? [])).filter(
+    (uid) => REMOTE_UUID_RE.test(uid) && uid !== params.creatorId
+  );
+  if (peerIds.length > 0) {
+    await supabase
+      .from('chat_members')
+      .insert(peerIds.map((uid) => ({ room_id: roomId, user_id: uid, role: 'member' })))
+      .then(() => undefined, () => undefined);
+  }
+  if (params.initialSystemText?.trim()) {
+    await sendRemoteDmMessage(roomId, params.creatorId, params.initialSystemText.trim(), {
+      from: 'system',
+      sysKind: params.roomType === 'circle' ? 'create' : 'join',
+    });
+  }
+  if (params.initialMessage?.trim() || params.initialExtra?.mediaUrl || params.initialExtra?.fileName) {
+    await sendRemoteDmMessage(
+      roomId,
+      params.creatorId,
+      (params.initialMessage ?? '').trim() || 'メディアを送信しました',
+      params.initialExtra
+    );
   }
   return { ok: true, roomId };
+}
+
+export async function renameRemoteChatRoom(roomId: string, nextTitle: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return false;
+  const clean = nextTitle.trim().slice(0, 48);
+  if (!clean) return false;
+  const { error } = await supabase.from('chat_rooms').update({ title: clean }).eq('id', roomId);
+  return !error;
+}
+
+export async function inviteRemoteChatMembers(roomId: string, userIds: string[]): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return false;
+  const valid = Array.from(new Set(userIds)).filter((id) => REMOTE_UUID_RE.test(id));
+  if (valid.length === 0) return false;
+  const { error } = await supabase
+    .from('chat_members')
+    .upsert(valid.map((uid) => ({ room_id: roomId, user_id: uid, role: 'member' })), {
+      onConflict: 'room_id,user_id',
+      ignoreDuplicates: true,
+    });
+  return !error;
+}
+
+export async function leaveRemoteChatRoom(roomId: string, userId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId) || !REMOTE_UUID_RE.test(userId)) {
+    return false;
+  }
+  const { error } = await supabase
+    .from('chat_members')
+    .delete()
+    .eq('room_id', roomId)
+    .eq('user_id', userId);
+  return !error;
 }
 
 export async function toggleRemoteKomaLike(
@@ -2205,6 +2394,11 @@ export function subscribeRemoteUpdates(
     )
     .on('postgres_changes', { event: '*', schema: 'public', table: 'post_comments' }, () => onRefreshNeeded())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => onRefreshNeeded())
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'chat_rooms', filter: `university_id=eq.${uniId}` },
+      () => onRefreshNeeded()
+    )
     .on('postgres_changes', { event: '*', schema: 'public', table: 'course_reviews' }, () => onRefreshNeeded())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'course_ai_insights' }, () => onRefreshNeeded());
 

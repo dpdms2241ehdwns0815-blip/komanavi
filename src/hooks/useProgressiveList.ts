@@ -139,13 +139,18 @@ export function useVirtualListWindow<T>(
   const [viewportMetrics, setViewportMetrics] = useState({ scrollTop: 0, viewportHeight: 844 });
   const [measureVersion, setMeasureVersion] = useState(0);
 
+  const prevWindowResetKeyRef = useRef(resetKey);
+
   if (measuredHeightsRef.current.length !== items.length) {
     measuredHeightsRef.current.length = items.length;
   }
 
   useEffect(() => {
     measuredHeightsRef.current = new Array(items.length).fill(0);
-    setViewportMetrics((prev) => ({ ...prev, scrollTop: 0 }));
+    if (prevWindowResetKeyRef.current !== resetKey) {
+      prevWindowResetKeyRef.current = resetKey;
+      setViewportMetrics((prev) => ({ ...prev, scrollTop: 0 }));
+    }
   }, [resetKey, items.length]);
 
   useEffect(() => {

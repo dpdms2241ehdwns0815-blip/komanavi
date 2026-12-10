@@ -862,9 +862,9 @@ export function TutorialOverlay({
                     onClick={() => setSelectedQuest(i)}
                     className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold text-left truncate flex items-center justify-between gap-1 smooth-tap ${
                       active
-                        ? 'bg-[#ECFDF5] border-[#059669] text-[#047857]'
+                        ? 'crayon-green-badge border-transparent'
                         : done
-                          ? 'bg-[var(--kn-surface-subtle)] border-[#10B981]/40 text-[var(--kn-text-primary)]'
+                          ? 'bg-[var(--kn-surface-subtle)] border-transparent text-[var(--kn-text-primary)]'
                           : 'bg-[var(--kn-surface-subtle)] border-transparent text-[var(--kn-text-secondary)]'
                     }`}
                   >

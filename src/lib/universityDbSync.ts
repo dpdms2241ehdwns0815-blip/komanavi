@@ -143,40 +143,51 @@ export async function loadAndMergeUniversityDatabase(
       };
     }
 
-    // Fallback to local static `/data/universities/{uniId}.json.gz` (or `.json`) when R2 catalog is not configured
-    if (!payload) {
+    // Also merge local static curated `/data/universities/{uniId}.json.gz` courses when available
+    // so curated scheduled/campus courses remain searchable alongside R2 unrated bulk catalogs.
+    let localCuratedCourses: CourseCatalogItem[] = [];
+    try {
       const index = await fetchUniversityIndex();
       const uniEntry = index?.universities?.[activeUni];
       const targetUrl = uniEntry?.file ?? '/data/university_db.json';
       const resp = await fetch(targetUrl, { cache: 'no-store' });
-      if (!resp.ok) {
-        return fallback;
+      if (resp.ok) {
+        const localPayload = await parseMaybeGzipJson<UniversityDatabaseJson>(resp);
+        if (!localPayload.universityName || localPayload.universityName === activeUni) {
+          localCuratedCourses = Array.isArray(localPayload.courses)
+            ? localPayload.courses.filter((c) => c && c.courseCode && c.title && c.universityName === activeUni)
+            : [];
+          if (!payload) {
+            payload = localPayload;
+            if (localCuratedCourses.length > 0) {
+              void saveLocalCatalogSnapshotToCache({
+                uniId,
+                universityName: activeUni,
+                updatedAt: localPayload.updatedAt ?? new Date().toISOString(),
+                courses: localCuratedCourses,
+                professors: localPayload.universityName === activeUni ? localPayload.professors : undefined,
+                campuses: localPayload.universityName === activeUni ? localPayload.campuses : undefined,
+                uniRule: (localPayload.universityRules?.[activeUni] as Record<string, unknown> | undefined) ?? null,
+              });
+            }
+          }
+        }
       }
-      payload = await parseMaybeGzipJson<UniversityDatabaseJson>(resp);
-      if (payload.universityName && payload.universityName !== activeUni) {
-        return fallback;
-      }
-
-      // Persist local static snapshot into IndexedDB so next offline launch starts in 0ms
-      const localCourses = Array.isArray(payload.courses)
-        ? payload.courses.filter((c) => c && c.courseCode && c.title && c.universityName === activeUni)
-        : [];
-      if (localCourses.length > 0) {
-        void saveLocalCatalogSnapshotToCache({
-          uniId,
-          universityName: activeUni,
-          updatedAt: payload.updatedAt ?? new Date().toISOString(),
-          courses: localCourses,
-          professors: payload.universityName === activeUni ? payload.professors : undefined,
-          campuses: payload.universityName === activeUni ? payload.campuses : undefined,
-          uniRule: (payload.universityRules?.[activeUni] as Record<string, unknown> | undefined) ?? null,
-        });
-      }
+    } catch {
+      // Ignore optional local static enrichment fetch errors
     }
 
-    const incomingCourses = Array.isArray(payload.courses)
+    if (!payload) {
+      return fallback;
+    }
+
+    const r2IncomingCourses = Array.isArray(payload.courses)
       ? payload.courses.filter((c) => c && c.courseCode && c.title && c.universityName === activeUni)
       : [];
+    const incomingCourses =
+      localCuratedCourses.length > 0 && payload !== null && hasR2Catalog
+        ? [...localCuratedCourses, ...r2IncomingCourses]
+        : r2IncomingCourses;
 
     // Strict per-university isolation: merge only courses belonging to activeUni
     const sanitizeCatalogItem = (c: CourseCatalogItem): CourseCatalogItem => {

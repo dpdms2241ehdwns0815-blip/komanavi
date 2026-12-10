@@ -7,7 +7,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,6 +29,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.core.content.pm.PackageInfoCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -85,37 +92,89 @@ public class MainActivity extends BridgeActivity {
             return WindowInsetsCompat.CONSUMED;
         });
 
-        applySystemBarsTheme(false);
+        applySystemBarsTheme(false, "#F2F4F6", "#F2F4F6");
         ViewCompat.requestApplyInsets(content);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        applySystemBarsTheme(currentDarkTheme);
+        applySystemBarsTheme(currentDarkTheme, currentTopColorHex, currentBottomColorHex);
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) applySystemBarsTheme(currentDarkTheme);
+        if (hasFocus) applySystemBarsTheme(currentDarkTheme, currentTopColorHex, currentBottomColorHex);
     }
 
     private boolean currentDarkTheme = false;
+    private String currentTopColorHex = "#F2F4F6";
+    private String currentBottomColorHex = "#F2F4F6";
+
+    private static int parseHexOrDefault(String hex, int fallback) {
+        if (hex == null || hex.trim().isEmpty()) return fallback;
+        try {
+            return Color.parseColor(hex.trim());
+        } catch (IllegalArgumentException ignored) {
+            return fallback;
+        }
+    }
+
+    private static final class SplitSystemBarsDrawable extends Drawable {
+        private final Paint topPaint = new Paint();
+        private final Paint bottomPaint = new Paint();
+
+        SplitSystemBarsDrawable(int topColor, int bottomColor) {
+            topPaint.setColor(topColor);
+            bottomPaint.setColor(bottomColor);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            int midY = bounds.centerY();
+            canvas.drawRect(bounds.left, bounds.top, bounds.right, midY, topPaint);
+            canvas.drawRect(bounds.left, midY, bounds.right, bounds.bottom, bottomPaint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {}
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {}
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
+    }
 
     public void applySystemBarsTheme(boolean isDark) {
+        applySystemBarsTheme(isDark, null, null);
+    }
+
+    public void applySystemBarsTheme(boolean isDark, String topHex, String bottomHex) {
         currentDarkTheme = isDark;
+        int fallbackTop = isDark ? Color.parseColor("#141720") : Color.parseColor("#F2F4F6");
+        int fallbackBottom = isDark ? Color.parseColor("#181C26") : Color.WHITE;
+        int topColor = parseHexOrDefault(topHex, fallbackTop);
+        int bottomColor = parseHexOrDefault(bottomHex, fallbackBottom);
+        currentTopColorHex = String.format(Locale.US, "#%06X", (0xFFFFFF & topColor));
+        currentBottomColorHex = String.format(Locale.US, "#%06X", (0xFFFFFF & bottomColor));
+
         Window window = getWindow();
-        int topColor = isDark ? Color.parseColor("#1C202B") : Color.WHITE;
-        int bottomColor = isDark ? Color.parseColor("#181C26") : Color.WHITE;
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         window.setStatusBarColor(topColor);
         window.setNavigationBarColor(bottomColor);
-        window.getDecorView().setBackgroundColor(topColor);
+        window.getDecorView().setBackground(new SplitSystemBarsDrawable(topColor, bottomColor));
+
+        boolean lightStatusIcons = ColorUtils.calculateLuminance(topColor) > 0.5;
+        boolean lightNavIcons = ColorUtils.calculateLuminance(bottomColor) > 0.5;
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         controller.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
-        controller.setAppearanceLightStatusBars(!isDark);
-        controller.setAppearanceLightNavigationBars(!isDark);
+        controller.setAppearanceLightStatusBars(lightStatusIcons);
+        controller.setAppearanceLightNavigationBars(lightNavIcons);
     }
 
     private void ensureDefaultNotificationChannel() {

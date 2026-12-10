@@ -13,12 +13,12 @@ function readText(rel) {
   return exists(rel) ? fs.readFileSync(path.join(ROOT, rel), 'utf8') : '';
 }
 
-function run(cmd, envOverrides = null) {
+function run(cmd) {
   console.log(`\n> ${cmd}`);
   execSync(cmd, {
     stdio: 'inherit',
     cwd: ROOT,
-    env: envOverrides ? { ...process.env, ...envOverrides } : process.env,
+    env: process.env,
   });
 }
 
@@ -113,17 +113,17 @@ function cleanAndroidSyncedPublicDir() {
 if (mode === 'prepare-qa' || mode === 'prepare:qa') {
   cleanNextDir();
   cleanAndroidSyncedPublicDir();
-  run('npx next build', { NEXT_PUBLIC_ENABLE_DEMO_SEED: 'true' });
+  run('pnpm build:qa');
   run('npx cap sync android');
   checkStoreReadiness();
   console.log('\n[QA Build Ready] Build Android QA APK (simultaneous install enabled: jp.komanavi.app.qa):');
   console.log('  cd android && .\\gradlew.bat assembleQaDebug');
   console.log('  (or assembleQaRelease for minified QA APK)');
 } else if (mode === 'prepare' || mode === 'prepare-release' || mode === 'prepare:release') {
-  run('npx tsc --noEmit');
+  run('pnpm typecheck');
   cleanNextDir();
   cleanAndroidSyncedPublicDir();
-  run('npx next build', { NEXT_PUBLIC_ENABLE_DEMO_SEED: 'false' });
+  run('pnpm build:release');
   run('npx cap sync android');
   run('npx cap sync ios');
   checkStoreReadiness();

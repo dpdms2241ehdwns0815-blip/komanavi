@@ -11,6 +11,7 @@ export type AppIconName =
   | 'edit'
   | 'gradCap'
   | 'boardM'
+  | 'boardO'
   | 'pin'
   | 'map'
   | 'thumbsUp'
@@ -140,6 +141,13 @@ export function AppIcon({
         <svg {...common}>
           <rect x="3" y="3" width="18" height="18" rx="5" />
           <path d="M7.5 16V8l4.5 5 4.5-5v8" />
+        </svg>
+      );
+    case 'boardO':
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <circle cx="12" cy="12" r="4.2" />
         </svg>
       );
     case 'pin':

@@ -24,8 +24,8 @@ import {
   formatStatusNoteRemainingLabel,
 } from '@/lib/statusNoteTimer';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
-import { loadDmThreadPrefs, saveDmThreadPrefs, type DmThreadPrefs } from '@/lib/unreadState';
-import { getThreadLastMessageTimestamp, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
+import { loadDmThreadPrefs, saveDmThreadPrefs, type DmThreadPrefs, type RoomReadWatermark } from '@/lib/unreadState';
+import { getLatestThreadMessage, getThreadLastMessageTimestamp, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -91,6 +91,8 @@ interface MessagesChapterProps {
     initialExtra?: Partial<ChatMessage>;
   }) => void;
   onSendDm: (threadId: string, text: string, extra?: Partial<ChatMessage>) => void;
+  onRetryDmMessage?: (threadId: string, msg: ChatMessage) => void;
+  readWatermarks?: Record<string, RoomReadWatermark>;
   onApplyOfficialAccount?: (payload: {
     organizationName: string;
     departmentRole: string;
@@ -361,7 +363,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   }, [props]);
 
   const hasReadableUnread = (t: DmThread) => {
-    const last = t.messages[t.messages.length - 1];
+    const last = getLatestThreadMessage(t.messages, chatNowMs);
     return Boolean(t.unread && !threadPrefs.muted.includes(t.id) && last && last.text.trim().length > 0);
   };
   const filtered = sortThreadsPinnedFirstNewest(
@@ -707,7 +709,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         >
         {renderedThreads.map((th, idx) => {
           const absIdx = threadsStartIdx + idx;
-          const lastMsg = th.messages[th.messages.length - 1];
+          const lastMsg = getLatestThreadMessage(th.messages, chatNowMs);
           const isUniOfficial = th.category === '公式・通知';
           const verified = isThreadVerified(th);
           const displayName = isUniOfficial ? `${props.uni} 学事お知らせ` : th.name;
@@ -1268,6 +1270,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     text: m.text,
                     time: m.time,
                     createdAtIso: m.createdAtIso,
+                    deliveryStatus: m.deliveryStatus,
+                    sysKind: m.sysKind,
+                    actorName: m.actorName,
                     mediaType: m.mediaType,
                     mediaUrl: m.mediaUrl,
                     scene: m.scene,
@@ -1282,6 +1287,32 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     replyPreview: m.replyPreview,
                     reactions: m.reactions,
                   }))}
+                  readWatermark={props.readWatermarks?.[currentView.id] ?? null}
+                  onRetryMessage={
+                    activeThread && props.onRetryDmMessage
+                      ? (msg) =>
+                          props.onRetryDmMessage?.(activeThread.id, {
+                            id: msg.id,
+                            from: msg.from,
+                            text: msg.text,
+                            time: msg.time,
+                            createdAtIso: msg.createdAtIso ?? undefined,
+                            deliveryStatus: msg.deliveryStatus,
+                            mediaType: msg.mediaType,
+                            mediaUrl: msg.mediaUrl,
+                            scene: msg.scene,
+                            fileName: msg.fileName,
+                            fileSize: msg.fileSize,
+                            mimeType: msg.mimeType,
+                            voiceDurationSec: msg.voiceDurationSec,
+                            viewMode: msg.viewMode,
+                            maxViews: msg.maxViews,
+                            viewCount: msg.viewCount,
+                            replyToId: msg.replyToId,
+                            replyPreview: msg.replyPreview,
+                          })
+                      : undefined
+                  }
                   onSendMessage={(msg) => {
                     if (currentView.category === '公式・通知') return;
                     const cleanText = (msg.text || '').trim();

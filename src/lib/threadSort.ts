@@ -40,42 +40,8 @@ export function parseRelativeOrClockTimestamp(label: string | undefined, refNowM
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-/** Returns epoch ms of a thread's latest message regardless of read/unread status. */
-export function getThreadLastMessageTimestamp(th: SortableThreadLike, refNowMs = Date.now()): number {
-  if (typeof th.lastMessageAt === 'number' && Number.isFinite(th.lastMessageAt)) return th.lastMessageAt;
-  if (typeof th.lastMessageAt === 'string') {
-    const p = Date.parse(th.lastMessageAt);
-    if (Number.isFinite(p)) return p;
-  }
-  let latest = 0;
-  for (const m of th.messages) {
-    if (m.createdAtIso) {
-      const ts = Date.parse(m.createdAtIso);
-      if (Number.isFinite(ts) && ts > latest) latest = ts;
-    }
-  }
-  if (latest > 0) return latest;
-  const last = th.messages[th.messages.length - 1];
-  return parseRelativeOrClockTimestamp(last?.time ?? th.time, refNowMs);
-}
-
-/** Sorts threads with pinned rooms first, then descending by latest message timestamp. */
-export function sortThreadsPinnedFirstNewest<T extends SortableThreadLike>(
-  threads: T[],
-  pinnedIds: readonly string[],
-  refNowMs = Date.now()
-): T[] {
-  const pinSet = new Set(pinnedIds);
-  return [...threads].sort((a, b) => {
-    const aPin = pinSet.has(a.id) ? 1 : 0;
-    const bPin = pinSet.has(b.id) ? 1 : 0;
-    if (bPin !== aPin) return bPin - aPin;
-    return getThreadLastMessageTimestamp(b, refNowMs) - getThreadLastMessageTimestamp(a, refNowMs);
-  });
-}
-
 export interface SortableMessageLike {
-  id: string;
+  id?: string;
   time?: string;
   createdAtIso?: string | null;
 }
@@ -91,7 +57,66 @@ export function getChatMessageTimestampMs(
   return parseRelativeOrClockTimestamp(msg.time, refNowMs);
 }
 
-/** Sorts messages in real-time ascending chronological order (oldest -> newest) while preserving insertion ties. */
+/** Returns the chronologically newest message in a thread regardless of array ordering. */
+export function getLatestThreadMessage<T extends Pick<SortableMessageLike, 'time' | 'createdAtIso'>>(
+  messages: readonly T[],
+  refNowMs = Date.now()
+): T | undefined {
+  if (messages.length === 0) return undefined;
+  if (messages.length === 1) return messages[0];
+  let latestMsg = messages[messages.length - 1];
+  let latestTs = getChatMessageTimestampMs(latestMsg, refNowMs);
+  for (let i = messages.length - 2; i >= 0; i--) {
+    const candidate = messages[i];
+    const ts = getChatMessageTimestampMs(candidate, refNowMs);
+    if (ts > latestTs) {
+      latestTs = ts;
+      latestMsg = candidate;
+    }
+  }
+  return latestMsg;
+}
+
+/** Returns epoch ms of a thread's latest message regardless of read/unread status. */
+export function getThreadLastMessageTimestamp(th: SortableThreadLike, refNowMs = Date.now()): number {
+  let explicitTs = 0;
+  if (typeof th.lastMessageAt === 'number' && Number.isFinite(th.lastMessageAt)) {
+    explicitTs = th.lastMessageAt;
+  } else if (typeof th.lastMessageAt === 'string') {
+    const p = Date.parse(th.lastMessageAt);
+    if (Number.isFinite(p)) explicitTs = p;
+  }
+  const latestMsg = getLatestThreadMessage(th.messages, refNowMs);
+  const latestMsgTs = latestMsg ? getChatMessageTimestampMs(latestMsg, refNowMs) : 0;
+  if (explicitTs > 0 || latestMsgTs > 0) {
+    return Math.max(explicitTs, latestMsgTs);
+  }
+  return parseRelativeOrClockTimestamp(th.time, refNowMs);
+}
+
+/** Sorts threads with pinned rooms first, then descending by latest message timestamp (deterministic tie-break). */
+export function sortThreadsPinnedFirstNewest<T extends SortableThreadLike>(
+  threads: T[],
+  pinnedIds: readonly string[],
+  refNowMs = Date.now()
+): T[] {
+  const pinSet = new Set(pinnedIds);
+  return threads
+    .map((thread, idx) => ({
+      thread,
+      idx,
+      pin: pinSet.has(thread.id) ? 1 : 0,
+      ts: getThreadLastMessageTimestamp(thread, refNowMs),
+    }))
+    .sort((a, b) => {
+      if (b.pin !== a.pin) return b.pin - a.pin;
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      return a.idx - b.idx;
+    })
+    .map((entry) => entry.thread);
+}
+
+/** Sorts messages in real-time ascending chronological order (oldest -> newest) while preserving stable ties. */
 export function sortMessagesChronologically<T extends SortableMessageLike>(
   messages: readonly T[],
   refNowMs = Date.now()
@@ -101,10 +126,15 @@ export function sortMessagesChronologically<T extends SortableMessageLike>(
     .map((m, idx) => ({
       m,
       idx,
+      hasIso: Boolean(m.createdAtIso && Number.isFinite(Date.parse(m.createdAtIso))),
       ts: getChatMessageTimestampMs(m, refNowMs),
     }))
     .sort((a, b) => {
       if (a.ts > 0 && b.ts > 0 && a.ts !== b.ts) return a.ts - b.ts;
+      if (a.hasIso !== b.hasIso) return a.hasIso ? -1 : 1;
+      if (a.m.id && b.m.id && a.m.id !== b.m.id && a.ts === b.ts && a.ts > 0) {
+        return a.idx - b.idx;
+      }
       return a.idx - b.idx;
     })
     .map((entry) => entry.m);

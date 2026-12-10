@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '../../..');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    const base = path.join(repoRoot, 'src', specifier.slice(2));
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return nextResolve(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+test('Structured chat system events encode/decode cleanly and obey Open Chat 500-char limit', async () => {
+  const {
+    buildChatSystemEventText,
+    createSystemChatEvent,
+    decodeRemoteChatBody,
+    encodeRemoteChatBody,
+  } = await import('../chatMessageEnvelope.ts');
+
+  const joinEv = createSystemChatEvent({
+    id: 'sys_join_1',
+    kind: 'join',
+    actorName: 'さくら',
+    nowMs: Date.UTC(2026, 11, 10, 5, 0, 0),
+  });
+  assert.equal(joinEv.from, 'system');
+  assert.equal(joinEv.text, 'さくらさんがグループに参加しました。');
+  assert.equal(joinEv.createdAtIso, '2026-12-10T05:00:00.000Z');
+
+  const encoded = encodeRemoteChatBody(
+    joinEv.text,
+    { from: 'system', sysKind: 'join', actorName: 'さくら' },
+    { maxEnvelopeLength: 490 }
+  );
+  assert.ok(encoded.length <= 490);
+  const decoded = decodeRemoteChatBody(encoded);
+  assert.equal(decoded.text, 'さくらさんがグループに参加しました。');
+  assert.equal(decoded.extra.from, 'system');
+  assert.equal(decoded.extra.sysKind, 'join');
+  assert.equal(decoded.extra.actorName, 'さくら');
+
+  assert.equal(
+    buildChatSystemEventText('leave', 'たくみ', 'dm'),
+    'たくみさんがトークから退出しました。'
+  );
+  assert.equal(
+    buildChatSystemEventText('leave', 'たくみ'),
+    'たくみさんがグループから退出しました。'
+  );
+
+  // Bounded long replyPreview never blows past campus_group_messages 500-char limit
+  const longReply = encodeRemoteChatBody(
+    'テスト返信です！',
+    { replyToId: '12345678-1234-4123-8123-1234567890ab', replyPreview: 'あ'.repeat(400) },
+    { maxEnvelopeLength: 490 }
+  );
+  assert.ok(longReply.length <= 490);
+  const decodedReply = decodeRemoteChatBody(longReply);
+  assert.equal(decodedReply.text, 'テスト返信です！');
+  assert.equal(decodedReply.extra.replyToId, '12345678-1234-4123-8123-1234567890ab');
+});
+
+test('chatEngine clusters 2-minute same-sender runs, dedupes system notices, reconciles optimistic msgs, and locates unread divider', async () => {
+  const {
+    computeMessageClusters,
+    findChatSearchMatchIds,
+    findFirstUnreadMessageId,
+    generateClientMessageUuid,
+    hasRecentSystemNotice,
+    reconcileOptimisticChatMessages,
+  } = await import('../chatEngine.ts');
+
+  const uuid = generateClientMessageUuid();
+  assert.match(uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+
+  const baseMs = Date.UTC(2026, 11, 10, 12, 0, 0);
+  const msgs = [
+    { id: 's1', from: 'system', text: 'みおさんがグループに参加しました。', time: '12:00', createdAtIso: new Date(baseMs).toISOString() },
+    { id: 'm1', from: 'them', senderName: 'みお', text: 'よろしく！', time: '12:01', createdAtIso: new Date(baseMs + 60_000).toISOString() },
+    { id: 'm2', from: 'them', senderName: 'みお', text: '何時からですか？', time: '12:01', createdAtIso: new Date(baseMs + 95_000).toISOString() },
+    { id: 'm3', from: 'them', senderName: 'みお', text: '遅れても大丈夫？', time: '12:10', createdAtIso: new Date(baseMs + 600_000).toISOString() },
+    { id: 'm4', from: 'me', senderName: 'あなた', text: '大丈夫だよ！', time: '12:11', createdAtIso: new Date(baseMs + 660_000).toISOString(), deliveryStatus: 'sent' },
+  ];
+
+  const clusters = computeMessageClusters(msgs, { refNowMs: baseMs + 700_000 });
+  assert.equal(clusters[0].isClusterStart, true);
+  assert.equal(clusters[0].showTimestamp, false); // system pill
+  assert.equal(clusters[1].showSenderHeader, true);
+  assert.equal(clusters[1].showTimestamp, false); // continued in 2-min cluster
+  assert.equal(clusters[2].showSenderHeader, false);
+  assert.equal(clusters[2].showTimestamp, true); // cluster end before 10-min gap
+  assert.equal(clusters[3].showSenderHeader, true);
+  assert.equal(clusters[4].isClusterEnd, true);
+
+  assert.equal(
+    findFirstUnreadMessageId(msgs, { lastReadAtMs: baseMs + 120_000, readMsgCount: 3 }),
+    'm3'
+  );
+  assert.deepEqual(findChatSearchMatchIds(msgs, '参加'), ['s1']);
+
+  assert.equal(
+    hasRecentSystemNotice(msgs, 'みおさんがグループに参加しました。', { refNowMs: baseMs + 30_000 }),
+    true
+  );
+  assert.equal(
+    hasRecentSystemNotice(msgs, 'れんさんがグループに参加しました。', { refNowMs: baseMs + 30_000 }),
+    false
+  );
+
+  // Optimistic reconciliation: dedupes confirmed UUID + keeps sending/failed optimistic bubble
+  const confirmedRemote = [
+    { id: 'uuid-1', from: 'me', text: '送信完了', createdAtIso: new Date(baseMs + 1000).toISOString() },
+  ];
+  const localOptimistic = [
+    { id: 'uuid-1', from: 'me', text: '送信完了', createdAtIso: new Date(baseMs + 1000).toISOString(), deliveryStatus: 'sending' },
+    { id: 'uuid-2', from: 'me', text: 'リトライ待ち', createdAtIso: new Date(baseMs + 2000).toISOString(), deliveryStatus: 'failed' },
+  ];
+  const reconciled = reconcileOptimisticChatMessages(confirmedRemote, localOptimistic, {
+    refNowMs: baseMs + 5000,
+  });
+  assert.deepEqual(
+    reconciled.map((m) => ({ id: m.id, status: m.deliveryStatus })),
+    [
+      { id: 'uuid-1', status: 'sent' },
+      { id: 'uuid-2', status: 'failed' },
+    ]
+  );
+});
+
+test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system events, and check fixes cleanly', () => {
+  const openChatSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'),
+    'utf8'
+  );
+  assert.ok(openChatSrc.includes('subscribeCampusGroupRealtime'));
+  assert.ok(openChatSrc.includes('sendCampusGroupSystemEvent'));
+  assert.ok(openChatSrc.includes('reconcileOptimisticChatMessages'));
+  assert.ok(openChatSrc.includes('computeMessageClusters'));
+  assert.ok(openChatSrc.includes('handleRetryOpenChatMessage'));
+
+  const groupSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusGroupService.ts'), 'utf8');
+  assert.ok(groupSvcSrc.includes('decodeRemoteChatBody'));
+  assert.ok(groupSvcSrc.includes('sendCampusGroupSystemEvent'));
+
+  const komanaviSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  assert.ok(komanaviSvcSrc.includes("decoded.extra.from === 'system'"));
+  assert.ok(komanaviSvcSrc.includes("params.roomType === 'friend' ? 'dm' : 'circle'"));
+  assert.ok(komanaviSvcSrc.includes('sendRemoteDmSystemEvent'));
+
+  const sqlSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261210010000_chat_realtime_and_system_events.sql'),
+    'utf8'
+  );
+  assert.ok(sqlSrc.includes('campus_group_messages'));
+  assert.ok(sqlSrc.includes('DROP CONSTRAINT IF EXISTS chat_rooms_circle_badge_check'));
+});

@@ -2619,6 +2619,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   text: m.text ?? '',
                   time: m.time,
                   createdAtIso: m.createdAtIso,
+                  deliveryStatus: m.deliveryStatus,
                   mediaType: m.mediaType ?? (m.type === 'onetime' ? 'image' : 'text'),
                   mediaUrl: m.mediaUrl,
                   fileName: m.fileName,

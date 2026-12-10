@@ -11,6 +11,7 @@ import {
 } from '@/lib/useSwipeToClose';
 import { SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
 import { ADMISSION_YEAR_OPTIONS, UNIVERSITIES, deriveGradeFromAdmissionYear, getUniversitySchoolColor } from '@/data/universities';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
@@ -356,7 +357,7 @@ async function buildMyQrCardPngDataUrl(params: {
   ctx.fillText(`${params.uni} · ${params.faculty} ${params.year}`.trim(), W / 2, 882);
 
   ctx.fillStyle = '#A1A1AA';
-  ctx.font = '900 24px "Noto Serif JP", serif';
+  ctx.font = '900 24px system-ui, sans-serif';
   ctx.fillText('コマナビ · マイQR', W / 2, 1055);
 
   return canvas.toDataURL('image/png');
@@ -532,6 +533,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const verifiedEmail = props.email || `is0482kr${info.domain}`;
   const curDoodle = DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0];
 
+  useSystemBarOverride(
+    true,
+    { topColor: '#F2F4F6', bottomColor: '#F2F4F6' },
+    { topColor: '#141720', bottomColor: '#141720' }
+  );
+
   const handlePhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -549,7 +556,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <button
             type="button"
             onClick={props.onClose}
-            className="w-8 h-8 -ml-1 rounded-full hover:bg-[var(--kn-surface)] text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+            className="w-8 h-8 -ml-1 rounded-full hover:bg-[var(--kn-surface)] active:bg-[var(--kn-surface)] text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
             aria-label="閉じる"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -632,14 +639,14 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <button
               type="button"
               onClick={() => setShowQrModal(true)}
-              className="px-3.5 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold shrink-0 smooth-tap"
+              className="px-3.5 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold shrink-0 smooth-tap"
             >
               マイQR
             </button>
             <button
               type="button"
               onClick={props.onRollRandomDoodle}
-              className="px-3.5 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold shrink-0 smooth-tap"
+              className="px-3.5 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold shrink-0 smooth-tap"
             >
               ランダム
             </button>
@@ -686,6 +693,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   onChange={(e) => props.onChangeFaculty?.(e.target.value)}
                   className="w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                 >
+                  <option value="">選択</option>
                   {facultyOptions.map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -700,6 +708,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   onChange={(e) => props.onChangeYear?.(e.target.value)}
                   className="w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                 >
+                  <option value="">選択</option>
                   {yearOptions.map((y) => (
                     <option key={y} value={y}>
                       {y}
@@ -805,7 +814,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               href={GEMINI_FREE_KEY_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-2 px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold flex items-center justify-between smooth-tap"
+              className="w-full py-2 px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold flex items-center justify-between smooth-tap"
             >
               <span>Gemini APIキーを無料で取得（Google AI Studio）</span>
               <span>↗</span>
@@ -841,7 +850,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <button
               type="button"
               onClick={props.onRollRandomDoodle}
-              className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
+              className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
             >
               ランダム切替
             </button>
@@ -858,7 +867,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     className={`p-1 rounded-xl border flex flex-col items-center transition-colors ${
                       isSel
                         ? 'border-[var(--kn-brand)] border-[1.5px] bg-[var(--kn-surface)]'
-                        : 'border-transparent bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)]'
+                        : 'border-transparent bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)]'
                     }`}
                   >
                     <UserAvatar doodleIdx={idx} sizeClass="w-9 h-9" />
@@ -875,7 +884,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         <button
           type="button"
           onClick={props.onOpenRank}
-          className="kn-section-card w-full p-4 flex items-center justify-between text-left hover:bg-[#FAFAFA] transition-colors kn-press"
+          className="kn-section-card w-full p-4 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors kn-press"
         >
           <div className="min-w-0">
             <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
@@ -935,7 +944,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     setShowRoleReverifyModal(true);
                   }
                 }}
-                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-semibold shrink-0 smooth-tap"
+                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-semibold shrink-0 smooth-tap"
               >
                 {props.isAdminUser ? '切替' : '再認証で変更'}
               </button>
@@ -1051,7 +1060,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <>
                 <a
                   href="/admin"
-                  className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]"
+                  className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
                 >
                   <div>
                     <div className="font-semibold text-[var(--kn-text-primary)]">運営マスターコンソール</div>
@@ -1094,7 +1103,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 setSupportDone(null);
                 setShowSupportModal(true);
               }}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]"
+              className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
             >
               <div>
                 <div className="font-semibold text-[var(--kn-text-primary)]">お問い合わせ・バグ報告</div>
@@ -1106,7 +1115,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <button
                 type="button"
                 onClick={() => (props.onStartInteractiveTutorial ?? props.onReplayTutorial)?.()}
-                className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]"
+                className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
               >
                 <span className="font-semibold text-[var(--kn-text-primary)]">インタラクティブチュートリアル</span>
                 <span className="flex items-center gap-1.5">
@@ -1129,7 +1138,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   <button
                     type="button"
                     onClick={props.onExportBackup}
-                    className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)]"
+                    className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
                   >
                     書き出し
                   </button>
@@ -1159,32 +1168,32 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </div>
             )}
             {props.onClearBlockedAuthors && (props.blockedAuthorsCount ?? 0) > 0 && (
-              <button type="button" onClick={props.onClearBlockedAuthors} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]">
+              <button type="button" onClick={props.onClearBlockedAuthors} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
                 <span className="font-medium text-[var(--kn-text-primary)]">ブロック中の投稿者を解除 · {props.blockedAuthorsCount}名</span>
                 <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
               </button>
             )}
-            <button type="button" onClick={() => props.onOpenLegalCenter?.('terms')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]">
+            <button type="button" onClick={() => props.onOpenLegalCenter?.('terms')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
               <span className="font-medium text-[var(--kn-text-primary)]">利用規約</span>
               <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
             </button>
-            <button type="button" onClick={() => props.onOpenLegalCenter?.('privacy')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]">
+            <button type="button" onClick={() => props.onOpenLegalCenter?.('privacy')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
               <span className="font-medium text-[var(--kn-text-primary)]">プライバシーポリシー</span>
               <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
             </button>
-            <button type="button" onClick={() => props.onOpenLegalCenter?.('copyright')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]">
+            <button type="button" onClick={() => props.onOpenLegalCenter?.('copyright')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
               <span className="font-medium text-[var(--kn-text-primary)]">著作権・権利侵害申告</span>
               <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
             </button>
-            <button type="button" onClick={() => props.onOpenLegalCenter?.('official')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]">
+            <button type="button" onClick={() => props.onOpenLegalCenter?.('official')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
               <span className="font-medium text-[var(--kn-text-primary)]">大学法人・公式アカウント案内</span>
               <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
             </button>
-            <button type="button" onClick={() => setConfirmLogout(true)} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]">
+            <button type="button" onClick={() => setConfirmLogout(true)} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
               <span className="font-semibold text-[var(--kn-text-primary)]">ログアウト</span>
               <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
             </button>
-            <button type="button" onClick={() => setConfirmDelete(true)} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)]">
+            <button type="button" onClick={() => setConfirmDelete(true)} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
               <span className="font-semibold text-[var(--kn-status-danger)]">アカウント削除</span>
               <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-status-danger)] shrink-0" />
             </button>
@@ -1195,9 +1204,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       <ConfirmDialog
         open={confirmLogout}
         title="ログアウトしますか？"
-        message="ログアウトすると、再度ログインするまで保存データにアクセスできなくなります。"
+        message="時間割やプロフィールデータはそのまま保持されます。次回ログイン時にすぐ復元できます。"
         confirmLabel="ログアウト"
-        danger
         onCancel={() => setConfirmLogout(false)}
         onConfirm={() => {
           setConfirmLogout(false);

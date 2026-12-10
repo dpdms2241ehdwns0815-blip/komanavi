@@ -64,11 +64,12 @@ function buildIndex(uniId, records, versionKey) {
     const normTitle = normalizeJapaneseSearchText(rec.title);
     const normProf = normalizeJapaneseSearchText(rec.professor);
     const normRoom = normalizeJapaneseSearchText(rec.room);
+    const normCampus = normalizeJapaneseSearchText(rec.campus);
     const tags = Array.isArray(rec.tags) ? rec.tags : [];
     const normTags = tags.map((t) => normalizeJapaneseSearchText(t));
     const normExam = normalizeJapaneseSearchText(rec.examInfo);
     const normEval = normalizeJapaneseSearchText(rec.evalBreakdown);
-    const normAll = normTitle + ' ' + normProf + ' ' + normCode + ' ' + normRoom + ' ' + normTags.join(' ') + ' ' + normExam;
+    const normAll = normTitle + ' ' + normProf + ' ' + normCode + ' ' + normRoom + ' ' + normCampus + ' ' + normTags.join(' ') + ' ' + normExam;
 
     entries[idx] = {
       record: rec,
@@ -83,7 +84,7 @@ function buildIndex(uniId, records, versionKey) {
       isOnline: tags.some((t) => t.includes('オンライン') || t.includes('オンデマンド')) || normRoom.includes('おんらいん') || normRoom.includes('おんでまんど'),
     };
 
-    const keys = extractIndexKeys(normTitle + ' ' + normProf + ' ' + normCode + ' ' + normTags.join(' '));
+    const keys = extractIndexKeys(normTitle + ' ' + normProf + ' ' + normCode + ' ' + normCampus + ' ' + normRoom + ' ' + normTags.join(' '));
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k];
       let bucket = inverted.get(key);
@@ -315,7 +316,7 @@ export async function queryCourseSearchWorker(
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       inflightResolvers.delete(id);
-      if (!fallbackIndex || fallbackIndex.versionKey !== versionKey) {
+      if (!fallbackIndex || fallbackIndex.uniId !== uniId || fallbackIndex.versionKey !== versionKey) {
         fallbackIndex = buildCourseSearchIndex(uniId, records, versionKey);
       }
       resolve({

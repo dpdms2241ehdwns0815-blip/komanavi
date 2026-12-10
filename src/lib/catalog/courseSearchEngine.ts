@@ -124,11 +124,12 @@ export function buildCourseSearchIndex(
     const normTitle = normalizeJapaneseSearchText(rec.title);
     const normProf = normalizeJapaneseSearchText(rec.professor);
     const normRoom = normalizeJapaneseSearchText(rec.room);
+    const normCampus = normalizeJapaneseSearchText(rec.campus);
     const tags = Array.isArray(rec.tags) ? rec.tags : [];
     const normTags = tags.map((t) => normalizeJapaneseSearchText(t));
     const normExam = normalizeJapaneseSearchText(rec.examInfo);
     const normEval = normalizeJapaneseSearchText(rec.evalBreakdown);
-    const normAll = `${normTitle} ${normProf} ${normCode} ${normRoom} ${normTags.join(' ')} ${normExam}`;
+    const normAll = `${normTitle} ${normProf} ${normCode} ${normRoom} ${normCampus} ${normTags.join(' ')} ${normExam}`;
 
     const isRakutan =
       rec.easinessRating >= 4.0 ||
@@ -155,8 +156,8 @@ export function buildCourseSearchIndex(
       isOnline,
     };
 
-    // Index primary searchable fields (title + professor + courseCode + tags)
-    const keys = extractIndexKeys(`${normTitle} ${normProf} ${normCode} ${normTags.join(' ')}`);
+    // Index primary searchable fields (title + professor + courseCode + campus + room + tags)
+    const keys = extractIndexKeys(`${normTitle} ${normProf} ${normCode} ${normCampus} ${normRoom} ${normTags.join(' ')}`);
     for (const k of keys) {
       let bucket = inverted.get(k);
       if (!bucket) {

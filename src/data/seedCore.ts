@@ -33,6 +33,8 @@ export function getInitialBoardDirectory(allowDemo = IS_DEMO_SEED_ENABLED): Boar
       { id: 'b8', name: '落とし物・情報', minor: false, fav: false },
       { id: 'b9', name: '法学部・院試', minor: true, fav: true },
       { id: 'b10', name: 'カフェ巡り部', minor: true, fav: false },
+      { id: 'b11', name: '就活・院試', minor: false, fav: false },
+      { id: 'b12', name: '運営・要望', minor: false, fav: false },
     ];
   }
   return [

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
@@ -48,6 +49,15 @@ test('client source contains zero hardcoded personal emails, zero OTP 202704 byp
     assert.equal(content.includes("'202704'"), false, `Hardcoded 202704 OTP bypass leaked in ${rel}`);
     assert.equal(/var\(--kn-[^)]+\)\/\d+/.test(content), false, `Forbidden var(--kn-*)/NN found in ${rel}`);
   }
+  for (const file of [
+    path.join(repoRoot, 'src/lib/komanaviService.ts'),
+    path.join(repoRoot, 'src/components/OnboardingView.tsx'),
+    path.join(repoRoot, '.env.example'),
+  ]) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.equal(content.includes('NEXT_PUBLIC_QA_ALLOWLIST_EMAILS'), false);
+    assert.equal(content.includes('NEXT_PUBLIC_ALLOW_NON_AC_JP'), false);
+  }
 });
 
 test('send-university-otp fails closed on missing OTP_PEPPER and course-ai-tips bounds privileged quota', () => {
@@ -55,10 +65,42 @@ test('send-university-otp fails closed on missing OTP_PEPPER and course-ai-tips 
   assert.equal(otpSrc.includes('komanavi-v11-otp'), false, 'Hardcoded OTP pepper fallback must be removed');
   assert.equal(otpSrc.includes('wootama0@protonmail.ch'), false, 'Hardcoded bypass email must be removed from OTP Edge Function');
   assert.ok(otpSrc.includes('OTP_PEPPER_MISSING'));
+  assert.match(otpSrc, /Deno\.env\.get\('OTP_PEPPER'\)\s*\?\?\s*''/);
+  assert.equal(otpSrc.includes("Deno.env.get('INTERNAL_CRON_SECRET') ?? ''"), false);
 
   const aiTipsSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/course-ai-tips/index.ts'), 'utf8');
   assert.equal(/if\s*\(isPrivileged\)\s*return\s+null;/.test(aiTipsSrc), false, 'Privileged AI calls must remain quota-bounded');
   assert.ok(aiTipsSrc.includes('effectiveGlobalCap'));
+});
+
+test('Turnstile fails closed without a secret and only permits explicit server development bypass', async () => {
+  const { verifyTurnstileToken } = await import('../../../supabase/functions/_shared/turnstile.ts');
+  assert.deepEqual(await verifyTurnstileToken({ secretKey: '' }), { ok: false, error: 'TURNSTILE_SECRET_MISSING' });
+  assert.deepEqual(await verifyTurnstileToken({ secretKey: '', allowBypass: true }), { ok: true, bypassed: true });
+  const otpSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/send-university-otp/index.ts'), 'utf8');
+  assert.ok(otpSrc.includes("allowBypass: isNonAcJpDevBypassEnabled()"));
+  assert.match(otpSrc, /function isNonAcJpDevBypassEnabled\(\): boolean[\s\S]*Deno\.env\.get\('ALLOW_NON_AC_JP'\) !== 'true'/);
+});
+
+test('store privacy manifest, account Storage purge queue, and crawler denylist guards are present', () => {
+  const plistPath = path.join(repoRoot, 'ios/App/App/PrivacyInfo.xcprivacy');
+  const plist = fs.readFileSync(plistPath, 'utf8');
+  assert.ok(plist.includes('<key>NSPrivacyTracking</key>\n\t<false/>'));
+  for (const token of ['CA92.1', 'C617.1', 'E174.1', '35F9.1', 'NSPrivacyCollectedDataTypes']) assert.ok(plist.includes(token));
+  const migration = fs.readFileSync(path.join(repoRoot, 'supabase/migrations/20261210020000_security_hardening_audit_fixes.sql'), 'utf8');
+  assert.ok(migration.includes('storage_bucket'));
+  assert.ok(migration.includes('storage.objects'));
+  assert.ok(migration.includes('cleanup_expired_location_pings'));
+  const worker = fs.readFileSync(path.join(repoRoot, 'workers/media-api/src/cleanup.ts'), 'utf8');
+  assert.ok(worker.includes('/storage/v1/object/'));
+  const denylist = fs.readFileSync(path.join(repoRoot, 'scripts/lib/crawl_denylist.py'), 'utf8');
+  assert.ok(denylist.includes('keio') && denylist.includes('omu') && denylist.includes('tokai'));
+  assert.ok(fs.readFileSync(path.join(repoRoot, 'scripts/komanavi_launcher.py'), 'utf8').includes('blocked_university_ids()'));
+  assert.ok(fs.readFileSync(path.join(repoRoot, 'scripts/komanavi_v2_factory.py'), 'utf8').includes('blocked_university_ids()'));
+  const blockedIds = JSON.parse(execFileSync('python', ['-c', "import json,sys;sys.path.insert(0,'scripts');from lib.crawl_denylist import blocked_university_ids;print(json.dumps(sorted(blocked_university_ids())))"], { cwd: repoRoot, encoding: 'utf8' }));
+  for (const id of ['keio', 'omu', 'tokai']) assert.ok(blockedIds.includes(id));
+  const blockedPolicy = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/blocked_univs.json'), 'utf8'));
+  for (const entry of blockedPolicy.blocked) assert.ok(blockedIds.includes(entry.univ_id.toLowerCase()));
 });
 
 test('20261209010000 migration locks down public.users RLS and queues R2 media purges on account deletion', () => {
@@ -75,9 +117,12 @@ test('20261209010000 migration locks down public.users RLS and queues R2 media p
 
   const komanaviSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
   const liveSocialSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
+  const hardeningSql = fs.readFileSync(path.join(repoRoot, 'supabase/migrations/20261210020000_security_hardening_audit_fixes.sql'), 'utf8');
   assert.ok(komanaviSrc.includes('get_same_university_public_profiles'));
   assert.ok(liveSocialSrc.includes('get_same_university_public_profiles'));
-  assert.ok(komanaviSrc.includes("koma-voice-intros"));
+  assert.ok(hardeningSql.includes("'koma-voice-intros'"));
+  assert.equal(komanaviSrc.includes('supabase.storage.from(bucket).list(userId'), false);
+  assert.equal(komanaviSrc.includes('falling back to users.delete'), false);
 });
 
 test('legal documents cover external transmission, tokushoho, OSS notices, 18+ unchecked consent, and monogram university badges', async () => {

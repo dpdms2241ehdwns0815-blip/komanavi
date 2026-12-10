@@ -1,0 +1,35 @@
+name: Keep dev Supabase alive
+
+on:
+  schedule:
+    - cron: '0 3 */5 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check development secrets
+        id: secrets
+        env:
+          DEV_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
+          DEV_SUPABASE_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
+        run: |
+          if [[ -n "$DEV_SUPABASE_URL" && -n "$DEV_SUPABASE_ANON_KEY" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Ping development Supabase
+        if: steps.secrets.outputs.configured == 'true'
+        env:
+          DEV_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
+          DEV_SUPABASE_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
+        run: |
+          curl --fail --silent --show-error --head \
+            -H "apikey: $DEV_SUPABASE_ANON_KEY" \
+            "$DEV_SUPABASE_URL/rest/v1/" \
+            --output /dev/null
+      - name: Report missing secrets
+        if: steps.secrets.outputs.configured != 'true'
+        run: echo "Development Supabase secrets are not configured; skipping ping."

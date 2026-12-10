@@ -1,0 +1,268 @@
+/**
+ * KomaNavi High-Precision Chat Engine Algorithms
+ *
+ * Pure, framework-agnostic algorithms powering DM, KomaTomo 1:1, and Campus Open Chat:
+ * - Client UUID generation & optimistic message reconciliation (zero duplicate / zero flicker)
+ * - Same-sender temporal message clustering (KakaoTalk/Telegram-grade bubble grouping)
+ * - Unread boundary detection (`ここまで読んだ` / `ここから未読メッセージ`)
+ * - In-chat search match indexing & snippet extraction
+ * - Recent system event deduplication (join/leave/invite/role/kick/approve)
+ */
+
+import { getChatDateBucketKey } from '@/lib/chatTimestamp';
+import { getChatMessageTimestampMs, sortMessagesChronologically } from '@/lib/threadSort';
+import type { ChatDeliveryStatus, ChatSystemEventKind } from '@/types/komanavi';
+
+export interface EngineChatMessageLike {
+  id?: string;
+  from: 'me' | 'them' | 'system';
+  senderName?: string;
+  text: string;
+  time?: string;
+  createdAtIso?: string | null;
+  deliveryStatus?: ChatDeliveryStatus;
+  sysKind?: ChatSystemEventKind;
+  actorName?: string;
+  msgType?: string;
+  mediaType?: string;
+  mediaUrl?: string;
+  fileName?: string;
+}
+
+export interface MessageClusterFlags {
+  isClusterStart: boolean;
+  isClusterEnd: boolean;
+  showSenderHeader: boolean;
+  showTimestamp: boolean;
+}
+
+export const MESSAGE_CLUSTER_WINDOW_MS = 120_000;
+
+/** Generates a valid RFC4122 v4 UUID when `crypto.randomUUID` is available, with deterministic fallback. */
+export function generateClientMessageUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const rnd = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
+  const part8 = `${rnd()}${rnd()}`;
+  const part4b = ((Math.floor(Math.random() * 0x10000) & 0x0fff) | 0x4000).toString(16).padStart(4, '0');
+  const part4c = ((Math.floor(Math.random() * 0x10000) & 0x3fff) | 0x8000).toString(16).padStart(4, '0');
+  return `${part8}-${rnd()}-${part4b}-${part4c}-${rnd()}${rnd()}${rnd()}`;
+}
+
+function isSpecialNonTextMessage(m: EngineChatMessageLike): boolean {
+  if (m.from === 'system') return true;
+  if (
+    m.msgType &&
+    m.msgType !== 'text'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function sameSenderIdentity(a: EngineChatMessageLike, b: EngineChatMessageLike): boolean {
+  if (a.from !== b.from) return false;
+  if (a.senderName || b.senderName) {
+    return (a.senderName ?? '').trim() === (b.senderName ?? '').trim();
+  }
+  return true;
+}
+
+/**
+ * Computes per-message visual clustering flags (consecutive same-sender bubbles within 2 minutes).
+ * Suppresses redundant avatars/headers on mid-cluster turns and shows timestamps on cluster ends.
+ */
+export function computeMessageClusters<T extends EngineChatMessageLike>(
+  messages: readonly T[],
+  options?: { refNowMs?: number; clusterWindowMs?: number }
+): MessageClusterFlags[] {
+  const refNowMs = options?.refNowMs ?? Date.now();
+  const windowMs = options?.clusterWindowMs ?? MESSAGE_CLUSTER_WINDOW_MS;
+  const n = messages.length;
+  const out: MessageClusterFlags[] = new Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const cur = messages[i];
+    if (isSpecialNonTextMessage(cur)) {
+      out[i] = {
+        isClusterStart: true,
+        isClusterEnd: true,
+        showSenderHeader: false,
+        showTimestamp: cur.from !== 'system',
+      };
+      continue;
+    }
+
+    const prev = i > 0 ? messages[i - 1] : undefined;
+    const next = i + 1 < n ? messages[i + 1] : undefined;
+    const curBucket = getChatDateBucketKey(cur.createdAtIso, cur.time, { now: refNowMs });
+    const curTs = getChatMessageTimestampMs(cur, refNowMs);
+
+    const joinsPrev =
+      Boolean(prev) &&
+      !isSpecialNonTextMessage(prev!) &&
+      sameSenderIdentity(cur, prev!) &&
+      getChatDateBucketKey(prev!.createdAtIso, prev!.time, { now: refNowMs }) === curBucket &&
+      (() => {
+        const prevTs = getChatMessageTimestampMs(prev!, refNowMs);
+        if (curTs <= 0 || prevTs <= 0) return false;
+        return Math.abs(curTs - prevTs) <= windowMs;
+      })();
+
+    const joinsNext =
+      Boolean(next) &&
+      !isSpecialNonTextMessage(next!) &&
+      sameSenderIdentity(cur, next!) &&
+      getChatDateBucketKey(next!.createdAtIso, next!.time, { now: refNowMs }) === curBucket &&
+      (() => {
+        const nextTs = getChatMessageTimestampMs(next!, refNowMs);
+        if (curTs <= 0 || nextTs <= 0) return false;
+        return Math.abs(nextTs - curTs) <= windowMs;
+      })();
+
+    const isClusterStart = !joinsPrev;
+    const isClusterEnd = !joinsNext || cur.deliveryStatus === 'sending' || cur.deliveryStatus === 'failed';
+
+    out[i] = {
+      isClusterStart,
+      isClusterEnd,
+      showSenderHeader: isClusterStart && cur.from !== 'me',
+      showTimestamp: isClusterEnd,
+    };
+  }
+
+  return out;
+}
+
+/**
+ * Reconciles authoritative server/remote messages with local optimistic (`sending`/`failed`)
+ * and pending local system notices without duplicates or timestamp flickering.
+ */
+export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>(
+  remoteMessages: readonly T[],
+  localMessages: readonly T[],
+  options?: { refNowMs?: number; pendingGraceMs?: number }
+): T[] {
+  const refNowMs = options?.refNowMs ?? Date.now();
+  const pendingGraceMs = options?.pendingGraceMs ?? 45_000;
+  const byId = new Map<string, T>();
+  const ordered: T[] = [];
+
+  for (const r of remoteMessages) {
+    const normalized =
+      r.from === 'me' && !r.deliveryStatus ? { ...r, deliveryStatus: 'sent' as const } : r;
+    if (r.id) {
+      if (byId.has(r.id)) continue;
+      byId.set(r.id, normalized);
+    }
+    ordered.push(normalized);
+  }
+
+  for (const local of localMessages) {
+    if (local.id && byId.has(local.id)) continue;
+
+    const isPendingOrFailed = local.deliveryStatus === 'sending' || local.deliveryStatus === 'failed';
+    const localTs = getChatMessageTimestampMs(local, refNowMs);
+    const isVeryRecent = localTs > 0 && refNowMs - localTs <= pendingGraceMs;
+
+    if (!isPendingOrFailed && !(local.from === 'system' && isVeryRecent)) {
+      continue;
+    }
+
+    const duplicateInRemote = ordered.some((r) => {
+      if (r.from !== local.from) return false;
+      if ((r.text || '').trim() !== (local.text || '').trim()) return false;
+      if ((r.mediaUrl || '') !== (local.mediaUrl || '')) return false;
+      const rTs = getChatMessageTimestampMs(r, refNowMs);
+      if (rTs > 0 && localTs > 0) {
+        return Math.abs(rTs - localTs) <= 30_000;
+      }
+      return true;
+    });
+    if (duplicateInRemote) continue;
+
+    if (local.id) byId.set(local.id, local);
+    ordered.push(local);
+  }
+
+  return sortMessagesChronologically(ordered, refNowMs);
+}
+
+/**
+ * Detects whether an identical system notice already exists near the tail of a thread,
+ * preventing duplicate `"〇〇さんが参加しました"` lines on double-taps or remote+local sync overlap.
+ */
+export function hasRecentSystemNotice(
+  messages: readonly EngineChatMessageLike[],
+  text: string,
+  options?: { windowCount?: number; withinMs?: number; refNowMs?: number }
+): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+  const count = options?.windowCount ?? 8;
+  const withinMs = options?.withinMs ?? 120_000;
+  const refNowMs = options?.refNowMs ?? Date.now();
+  const tail = messages.slice(-count);
+
+  return tail.some((m) => {
+    const isSys = m.from === 'system' || m.msgType === 'system';
+    if (!isSys || m.text.trim() !== clean) return false;
+    const ts = getChatMessageTimestampMs(m, refNowMs);
+    if (ts > 0 && refNowMs - ts > withinMs) return false;
+    return true;
+  });
+}
+
+/**
+ * Finds the message ID where unread incoming messages begin (`ここまで読んだ` divider target)
+ * given the room's read watermark snapshot captured before entering the room.
+ */
+export function findFirstUnreadMessageId<T extends EngineChatMessageLike & { id: string }>(
+  messages: readonly T[],
+  watermark?: { lastReadAtMs?: number; readMsgCount?: number } | null
+): string | null {
+  if (!watermark || messages.length === 0) return null;
+  const lastReadAtMs = watermark.lastReadAtMs ?? 0;
+
+  if (lastReadAtMs > 0) {
+    for (const m of messages) {
+      if (m.from !== 'them') continue;
+      if (m.createdAtIso) {
+        const ts = Date.parse(m.createdAtIso);
+        if (Number.isFinite(ts) && ts > lastReadAtMs) {
+          return m.id;
+        }
+      }
+    }
+  }
+
+  if (typeof watermark.readMsgCount === 'number' && watermark.readMsgCount >= 0 && watermark.readMsgCount < messages.length) {
+    for (let i = watermark.readMsgCount; i < messages.length; i++) {
+      if (messages[i].from === 'them') {
+        return messages[i].id;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Indexes matching message IDs in chronological order for context-preserving in-chat search.
+ */
+export function findChatSearchMatchIds<T extends EngineChatMessageLike & { id: string }>(
+  messages: readonly T[],
+  query: string
+): string[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const matches: string[] = [];
+  for (const m of messages) {
+    const hay = `${m.text ?? ''} ${m.fileName ?? ''} ${m.senderName ?? ''}`.toLowerCase();
+    if (hay.includes(q)) {
+      matches.push(m.id);
+    }
+  }
+  return matches;
+}

@@ -42,15 +42,15 @@ test('deriveGradeFromAdmissionYear maps admission years to region-matched grade 
   }
 });
 
-test('OnboardingView defaults to Login, splits Signup into 2 steps without student ID or monogram, and requires 18+ consent', () => {
+test('OnboardingView defaults to Login, splits Signup into 3 steps with profile setup (no student ID or monogram), and requires 18+ consent', () => {
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
 
   assert.ok(onboardingSrc.includes("useState<'login' | 'signup'>(props.initialAuthMode ?? 'login')"));
   assert.ok(onboardingSrc.includes('パスワードをお忘れですか？'));
-  assert.ok(onboardingSrc.includes('新規登録 1 / 2'));
+  assert.ok(onboardingSrc.includes('新規登録 {signupStep} / 3'));
   assert.ok(onboardingSrc.includes('大学・入学年度を選択'));
-  assert.ok(onboardingSrc.includes('新規登録 2 / 2'));
+  assert.ok(onboardingSrc.includes('プロフィール設定'));
   assert.ok(onboardingSrc.includes('登録を完了する'));
   assert.ok(onboardingSrc.includes('w-1.5 h-1.5 rounded-full'));
   assert.ok(onboardingSrc.includes('const [consentChecked, setConsentChecked] = useState(false)'));
@@ -72,7 +72,9 @@ test('OnboardingView defaults to Login, splits Signup into 2 steps without stude
 
   const edgeOtpSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/send-university-otp/index.ts'), 'utf8');
   assert.ok(edgeOtpSrc.includes("'send_reset'") && edgeOtpSrc.includes("'confirm_reset'"));
+  assert.ok(edgeOtpSrc.includes("'complete_signup'") && edgeOtpSrc.includes('email_confirm: true'));
   assert.ok(edgeOtpSrc.includes('updateUserById'));
+  assert.ok(serviceSrc.includes("action: 'complete_signup'") && serviceSrc.includes('data.user.identities.length === 0'));
 });
 
 test('MessagesChapter removes left avatar only on official university notice row and renders full-width 2-line editorial layout', () => {

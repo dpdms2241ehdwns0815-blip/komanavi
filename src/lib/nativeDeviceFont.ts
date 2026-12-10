@@ -3,6 +3,8 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 interface DeviceFontInfoResult {
   ok?: boolean;
   sdkInt?: number;
+  flipName?: string;
+  flipPath?: string;
   jpRegularPath?: string;
   jpBoldPath?: string;
   latinRegularPath?: string;
@@ -46,6 +48,19 @@ interface FontFaceSpec {
 }
 
 const resolvedDataUrlCache = new Map<string, string>();
+
+const MAX_EMPTY_RESULT_RETRIES = 3;
+let emptyResultRetries = 0;
+
+/** Lightweight diagnostics (visible via chrome://inspect → Console on an APK build). */
+function logDeviceFont(message: string, detail?: unknown): void {
+  if (typeof console === 'undefined') return;
+  try {
+    console.info(`[KomaNaviDeviceFont] ${message}`, detail ?? '');
+  } catch {
+    // Ignore console failures
+  }
+}
 
 const DEVICE_FONT_BRIDGE_PREFIX = '/_koma_device_font_/';
 
@@ -97,6 +112,12 @@ export function applyDeviceFontStackImmediate(): void {
   document.documentElement.style.setProperty('--font-sans', stack);
   document.documentElement.style.fontFamily = stack;
   document.body.style.fontFamily = stack;
+  if (isAndroidNative && !document.getElementById(STYLE_ELEMENT_ID)) {
+    const styleEl = document.createElement('style');
+    styleEl.id = STYLE_ELEMENT_ID;
+    styleEl.textContent = GLOBAL_DEVICE_FONT_OVERRIDE_CSS;
+    document.head.appendChild(styleEl);
+  }
 }
 
 function isManagedDeviceFontFamily(family: string): boolean {
@@ -138,6 +159,10 @@ async function verifyAndFallbackIfNeeded(
   if (!missingAnyFamily) return;
 
   // Fallback to inline data URLs if local bridge / `_capacitor_file_` failed in WebView
+  logDeviceFont('bridge font load incomplete; retrying with data URLs', {
+    loaded: Array.from(loadedFamilies),
+    requested: Array.from(allFamiliesRequested),
+  });
   const rebuiltRules: string[] = [];
   let swappedAny = false;
   for (const spec of specs) {
@@ -150,14 +175,15 @@ async function verifyAndFallbackIfNeeded(
           resolvedDataUrlCache.set(spec.filePath, dataUrl);
         }
       } catch {
-        // Keep _capacitor_file_ URL if data URL read is skipped (e.g. > 8 MB CJK font)
+        // Fonts above the data-URL limit (e.g. large CJK fonts) keep using the local bridge URL
       }
     }
     if (dataUrl) {
       rebuiltRules.push(buildFontFaceRuleFromSrc(spec, dataUrl));
       swappedAny = true;
     } else {
-      rebuiltRules.push(buildFontFaceRuleFromSrc(spec, Capacitor.convertFileSrc(spec.filePath)));
+      // Keep the same-origin bridge URL (never drop the font family entirely)
+      rebuiltRules.push(buildFontFaceRuleFromSrc(spec, buildDeviceFontSrcUrl(spec.filePath)));
     }
   }
 
@@ -228,6 +254,28 @@ export async function syncAndroidDeviceSystemFont(): Promise<void> {
         });
       }
 
+      logDeviceFont('resolved device fonts', {
+        ok: info?.ok,
+        sdkInt: info?.sdkInt,
+        flipName: info?.flipName,
+        flipPath: info?.flipPath,
+        jpRegular: Boolean(info?.jpRegularPath),
+        jpBold: Boolean(info?.jpBoldPath),
+        latinRegular: Boolean(info?.latinRegularPath),
+        latinBold: Boolean(info?.latinBoldPath),
+      });
+
+      // The native probe can run before the UI typeface is ready at cold start; retry a few times
+      // instead of silently staying on the WebView default sans-serif.
+      if (specs.length === 0 && emptyResultRetries < MAX_EMPTY_RESULT_RETRIES) {
+        emptyResultRetries += 1;
+        window.setTimeout(() => {
+          void syncAndroidDeviceSystemFont();
+        }, 1500 * emptyResultRetries);
+      } else if (specs.length > 0) {
+        emptyResultRetries = 0;
+      }
+
       let styleEl = document.getElementById(STYLE_ELEMENT_ID) as HTMLStyleElement | null;
       if (specs.length > 0) {
         if (!styleEl) {
@@ -249,8 +297,8 @@ export async function syncAndroidDeviceSystemFont(): Promise<void> {
       }
 
       applyDeviceFontStackImmediate();
-    } catch {
-      // Keep clean Android sans-serif fallback
+    } catch (error) {
+      logDeviceFont('device font sync failed', String(error));
     } finally {
       inFlightFontSync = null;
     }

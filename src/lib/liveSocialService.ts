@@ -708,6 +708,7 @@ export async function sendLiveKomaMessageRemote(params: {
   threadId: string;
   senderId: string;
   msgType: 'text' | 'onetime';
+  clientMessageId?: string;
   body?: string;
   scene?: string;
   photoUrl?: string;
@@ -721,24 +722,28 @@ export async function sendLiveKomaMessageRemote(params: {
       ? (params.body ?? null)
       : encodeRemoteChatBody(params.body ?? '', params.extra);
     const resolvedPhotoUrl = params.photoUrl ?? params.extra?.mediaUrl ?? null;
+    const insertPayload: Record<string, unknown> = {
+      thread_id: params.threadId,
+      sender_id: params.senderId,
+      msg_type: params.msgType,
+      body: encodedBody,
+      scene: params.scene ?? params.extra?.scene ?? null,
+      photo_url: resolvedPhotoUrl,
+      expires_at: params.msgType === 'onetime' ? new Date(Date.now() + 24 * 3600_000).toISOString() : null,
+    };
+    if (params.clientMessageId && UUID_RE.test(params.clientMessageId)) {
+      insertPayload.id = params.clientMessageId;
+    }
     const { data, error } = await supabase
       .from('komatomo_messages')
-      .insert({
-        thread_id: params.threadId,
-        sender_id: params.senderId,
-        msg_type: params.msgType,
-        body: encodedBody,
-        scene: params.scene ?? params.extra?.scene ?? null,
-        photo_url: resolvedPhotoUrl,
-        expires_at: params.msgType === 'onetime' ? new Date(Date.now() + 24 * 3600_000).toISOString() : null,
-      })
+      .insert(insertPayload)
       .select('id')
       .single();
     await supabase
       .from('komatomo_threads')
       .update({ updated_at: new Date().toISOString() })
       .eq('id', params.threadId);
-    if (!error && data?.id) {
+    if (!error && data?.id && params.extra?.from !== 'system') {
       void dispatchSocialPushEvent({
         eventType: 'koma_dm',
         threadId: params.threadId,
@@ -828,9 +833,11 @@ export async function fetchLiveKomaThreads(
         const decoded = decodeRemoteChatBody(m.body);
         list.push({
           id: m.id,
-          from: m.sender_id === myUserId ? 'me' : 'them',
+          from: decoded.extra.from === 'system' ? 'system' : m.sender_id === myUserId ? 'me' : 'them',
           type: 'text',
           text: decoded.text,
+          sysKind: decoded.extra.sysKind,
+          actorName: decoded.extra.actorName,
           mediaType: decoded.extra.mediaType,
           mediaUrl: decoded.extra.mediaUrl ?? m.photo_url ?? undefined,
           scene: (decoded.extra.scene ?? (m.scene as KomaPhotoItem['scene'] | undefined)),

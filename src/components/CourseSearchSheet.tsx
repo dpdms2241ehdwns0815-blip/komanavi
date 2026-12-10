@@ -218,6 +218,10 @@ export function CourseSearchSheet({
   const [detailSpanPeriods, setDetailSpanPeriods] = useState<number>(1);
 
   useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
+
+  useEffect(() => {
     setSelectedCode(initialCourseCode);
     setExamTipsShowAll(false);
   }, [initialCourseCode]);
@@ -361,14 +365,18 @@ export function CourseSearchSheet({
   const [workerMatchedCodes, setWorkerMatchedCodes] = useState<string[] | null>(null);
   const [workerSearchMeta, setWorkerSearchMeta] = useState<{ tookMs: number; engine: 'worker' | 'main-thread' } | null>(null);
 
-  // Pre-warm Web Worker inverted index off the main thread AFTER first paint (80ms delay -> 0ms open lag)
+  // Pre-warm Web Worker inverted index off the main thread AFTER first paint (skip delay when query/filter is active)
   useEffect(() => {
     if (!uniId || searchableRecords.length === 0) return;
+    if (deferredQuery.trim() || tagFilter !== 'すべて' || v10Filter !== 'none' || sortBy !== 'overall') {
+      void syncCourseSearchWorkerIndex(uniId, searchableRecords, workerVersionKey);
+      return;
+    }
     const id = window.setTimeout(() => {
       void syncCourseSearchWorkerIndex(uniId, searchableRecords, workerVersionKey);
     }, 80);
     return () => window.clearTimeout(id);
-  }, [uniId, searchableRecords, workerVersionKey]);
+  }, [uniId, searchableRecords, workerVersionKey, deferredQuery, tagFilter, v10Filter, sortBy]);
 
   // Execute 0ms Web Worker search when user types or changes filters/sort
   useEffect(() => {
@@ -377,6 +385,7 @@ export function CourseSearchSheet({
       return;
     }
     let cancelled = false;
+    setWorkerMatchedCodes(null);
     void queryCourseSearchWorker(uniId, searchableRecords, workerVersionKey, {
       query: deferredQuery,
       tagFilter,
@@ -410,7 +419,7 @@ export function CourseSearchSheet({
     return ownUniCatalog
       .filter((c) => {
         const matchQ = courseMatchesSearchQuery(
-          [c.title, c.professor, c.courseCode, c.room, ...c.tags],
+          [c.title, c.professor, c.courseCode, c.room, c.campusName ?? c.campus ?? '', ...c.tags],
           deferredQuery
         );
         const matchTag = tagFilter === 'すべて' || c.tags.includes(tagFilter);
@@ -1089,7 +1098,7 @@ export function CourseSearchSheet({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="crayon-blue-badge font-num text-[11px] font-bold px-2 py-0.5 rounded-full">
-                              {item.universityName} · {DAYS[item.day] && item.period > 0 ? `${DAYS[item.day]}${item.period}` : '時限未定'}
+                              {item.universityName}{(item.campusName || item.campus) ? ` · ${(item.campusName || item.campus || '').replace(/キャンパス$/, '')}` : ''} · {DAYS[item.day] && item.period > 0 ? `${DAYS[item.day]}${item.period}` : '時限未定'}
                             </span>
                             <span className="font-num text-[11px] text-[var(--kn-text-muted)]">{item.courseCode}</span>
                           </div>

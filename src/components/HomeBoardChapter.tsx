@@ -34,6 +34,7 @@ import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import { triggerLightHaptic } from '@/lib/native';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MiniBoardApplyModal, MiniBoardManagerModal } from '@/components/MiniBoardModals';
@@ -222,6 +223,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [activeBoardRoom, setActiveBoardRoom] = useState<string | null>(null);
   const [boardSearch, setBoardSearch] = useState('');
   const [boardSort, setBoardSort] = useState<'latest' | 'popular'>('latest');
+
+  useSystemBarOverride(
+    Boolean(activeBoardRoom),
+    { topColor: '#FFFFFF', bottomColor: '#F2F4F6' },
+    { topColor: '#181C26', bottomColor: '#141720' }
+  );
 
   const [showMiniModal, setShowMiniModal] = useState(false);
   const [showMiniManager, setShowMiniManager] = useState(false);
@@ -765,12 +772,41 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     const saved = readCachedJson<string[]>(pinnedRecentStorageKey, []);
     return Array.isArray(saved) ? saved : [];
   });
+  const recentBoardNamesRef = useRef<string[]>(recentBoardNames);
+  recentBoardNamesRef.current = recentBoardNames;
+  const pinnedRecentBoardsRef = useRef<string[]>(pinnedRecentBoards);
+  pinnedRecentBoardsRef.current = pinnedRecentBoards;
   useEffect(() => {
-    const saved = readCachedJson<string[] | null>(recentStorageKey, null);
-    setRecentBoardNames(Array.isArray(saved) ? saved : []);
-    const savedPinned = readCachedJson<string[]>(pinnedRecentStorageKey, []);
-    setPinnedRecentBoards(Array.isArray(savedPinned) ? savedPinned : []);
-  }, [recentStorageKey, pinnedRecentStorageKey]);
+    let saved = readCachedJson<string[] | null>(recentStorageKey, null);
+    if (saved === null && recentScope !== 'local-student' && recentScope !== 'local') {
+      for (const fallbackKey of ['komanavi_recent_boards_v1_local-student', 'komanavi_recent_boards_v1_local']) {
+        const inherited = readCachedJson<string[] | null>(fallbackKey, null);
+        if (Array.isArray(inherited) && inherited.length > 0) {
+          saved = inherited;
+          writeCachedJson(recentStorageKey, inherited);
+          break;
+        }
+      }
+    }
+    const nextRecent = Array.isArray(saved) ? saved : [];
+    recentBoardNamesRef.current = nextRecent;
+    setRecentBoardNames(nextRecent);
+
+    let savedPinned = readCachedJson<string[] | null>(pinnedRecentStorageKey, null);
+    if (savedPinned === null && recentScope !== 'local-student' && recentScope !== 'local') {
+      for (const fallbackKey of ['komanavi_recent_pinned_boards_v1_local-student', 'komanavi_recent_pinned_boards_v1_local']) {
+        const inherited = readCachedJson<string[] | null>(fallbackKey, null);
+        if (Array.isArray(inherited) && inherited.length > 0) {
+          savedPinned = inherited;
+          writeCachedJson(pinnedRecentStorageKey, inherited);
+          break;
+        }
+      }
+    }
+    const nextPinned = Array.isArray(savedPinned) ? savedPinned : [];
+    pinnedRecentBoardsRef.current = nextPinned;
+    setPinnedRecentBoards(nextPinned);
+  }, [recentScope, recentStorageKey, pinnedRecentStorageKey]);
 
   const blockedSet = useMemo(() => new Set(props.blockedAuthors ?? []), [props.blockedAuthors]);
   const officialBoardSet = useMemo(() => new Set<string>(OFFICIAL_BOARDS), []);
@@ -962,11 +998,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       );
       return;
     }
-    setRecentBoardNames((prev) => {
-      const next = recordRecentBoardVisit(prev, boardName, 10);
-      writeCachedJson(recentStorageKey, next);
-      return next;
-    });
+    const nextRecent = recordRecentBoardVisit(recentBoardNamesRef.current, boardName, 10);
+    recentBoardNamesRef.current = nextRecent;
+    writeCachedJson(recentStorageKey, nextRecent);
+    setRecentBoardNames(nextRecent);
     props.onSelectBoardFromDrawer(boardName);
     setBoardSearch('');
     setBoardSort('latest');
@@ -975,13 +1010,15 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   const handleTogglePinRecentBoard = (boardName: string) => {
     const { nextPinned, nextRecent, pinnedNow } = togglePinnedRecentBoard(
-      pinnedRecentBoards,
-      recentBoardNames,
+      pinnedRecentBoardsRef.current,
+      recentBoardNamesRef.current,
       boardName
     );
+    pinnedRecentBoardsRef.current = nextPinned;
     setPinnedRecentBoards(nextPinned);
     writeCachedJson(pinnedRecentStorageKey, nextPinned);
-    if (nextRecent !== recentBoardNames) {
+    if (nextRecent !== recentBoardNamesRef.current) {
+      recentBoardNamesRef.current = nextRecent;
       setRecentBoardNames(nextRecent);
       writeCachedJson(recentStorageKey, nextRecent);
     }
@@ -995,10 +1032,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   const handleDeleteRecentBoard = (boardName: string) => {
     const { nextRecent, nextPinned } = removeRecentBoardEntry(
-      recentBoardNames,
-      pinnedRecentBoards,
+      recentBoardNamesRef.current,
+      pinnedRecentBoardsRef.current,
       boardName
     );
+    recentBoardNamesRef.current = nextRecent;
+    pinnedRecentBoardsRef.current = nextPinned;
     setRecentBoardNames(nextRecent);
     setPinnedRecentBoards(nextPinned);
     writeCachedJson(recentStorageKey, nextRecent);
@@ -1495,21 +1534,20 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           )}
         </div>
         {q.length > 0 && (() => {
-          const matchedMiniBoards = props.boardDirectory.filter((b) => {
-            if (!b.minor) return false;
+          const matchedBoards = props.boardDirectory.filter((b) => {
             const meta = miniMetaMap[b.name];
-            if (!canViewMiniBoardInSearch(meta, miniActorId, props.isMasterUser)) return false;
-            const hay = `${b.name} ${meta?.category ?? ''} ${meta?.description ?? ''} ${meta?.slug ?? ''}`.toLowerCase();
+            if (b.minor && !canViewMiniBoardInSearch(meta, miniActorId, props.isMasterUser)) return false;
+            const hay = `${b.name} ${b.minor ? (meta?.category ?? '') : '公式'} ${meta?.description ?? ''} ${b.slug ?? meta?.slug ?? ''}`.toLowerCase();
             return hay.includes(q);
           });
-          if (matchedMiniBoards.length === 0) return null;
+          if (matchedBoards.length === 0) return null;
           return (
             <div className="pt-0.5 space-y-1.5">
               <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-0.5">
-                検索に一致したミニ板 ({matchedMiniBoards.length}件)
+                検索に一致した掲示板 ({matchedBoards.length}件)
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {matchedMiniBoards.map((b) => {
+                {matchedBoards.map((b) => {
                   const meta = miniMetaMap[b.name];
                   return (
                     <button
@@ -1518,11 +1556,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       onClick={() => openBoardRoom(b.name)}
                       className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] font-semibold bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] transition-colors smooth-tap inline-flex items-center gap-1.5"
                     >
-                      <AppIcon name="boardM" className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                      <AppIcon
+                        name={b.minor ? 'boardM' : 'boardO'}
+                        className={`w-3.5 h-3.5 shrink-0 ${b.minor ? 'text-[#2563EB]' : 'text-[#059669]'}`}
+                      />
                       <span>{b.name}</span>
-                      {meta?.category && (
+                      {b.minor && meta?.category ? (
                         <span className="text-[11px] text-[var(--kn-text-secondary)]">· {meta.category}</span>
-                      )}
+                      ) : !b.minor ? (
+                        <span className="text-[11px] text-[#059669]">· 公式</span>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -1664,7 +1707,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       key={b.id}
                       onPointerDown={(e) => {
                         if (drawerTab !== 'recent') return;
-                        if (e.button !== 0 && e.pointerType !== 'touch') return;
+                        if (e.pointerType === 'mouse' && e.button !== 0) return;
                         const t = e.target as HTMLElement;
                         if (t.closest('button')) return;
                         recentBoardLongPressedRef.current = false;

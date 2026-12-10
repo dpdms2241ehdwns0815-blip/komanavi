@@ -1,0 +1,44 @@
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { makeBuildEnvironment } from './build-env.mjs';
+
+const [environment, nextCommand, ...rawArgs] = process.argv.slice(2);
+const args = rawArgs.filter((arg) => arg !== '--demo-seed');
+const enableDemoSeed = rawArgs.includes('--demo-seed');
+if (!['development', 'production'].includes(environment) || !['dev', 'build'].includes(nextCommand)) {
+  console.error('Usage: node scripts/run-next-env.mjs <development|production> <dev|build> [...args]');
+  process.exit(2);
+}
+
+if (enableDemoSeed && (environment !== 'development' || nextCommand !== 'build')) {
+  console.error('--demo-seed is only valid for the QA static build.');
+  process.exit(2);
+}
+
+const mode = environment === 'development' ? 'qa' : 'release';
+let buildEnv;
+try {
+  buildEnv = makeBuildEnvironment(mode, { root: process.cwd(), command: nextCommand, demoSeed: enableDemoSeed });
+} catch (error) {
+  console.error(`[Build environment rejected] ${error instanceof Error ? error.message : 'Invalid build environment.'}`);
+  process.exit(1);
+}
+const { env, projectId, envFile } = buildEnv;
+console.log(`[Build environment] ${mode} profile loaded from ${envFile}; project ID ${projectId}.`);
+
+const nextBin = path.resolve('node_modules/next/dist/bin/next');
+const child = spawn(process.execPath, [nextBin, nextCommand, ...args], { stdio: 'inherit', env });
+child.on('error', (error) => {
+  console.error(`[Next process failed] ${error.message}`);
+  process.exit(1);
+});
+child.on('exit', (code, signal) => {
+  if (signal || (code ?? 1) !== 0) process.exit(1);
+  if (nextCommand !== 'build') process.exit(0);
+  const verify = spawn(process.execPath, [path.resolve('scripts/verify-static-export.mjs'), mode], { stdio: 'inherit', env });
+  verify.on('error', (error) => {
+    console.error(`[Static export verification failed] ${error.message}`);
+    process.exit(1);
+  });
+  verify.on('exit', (verifyCode, verifySignal) => process.exit(verifySignal || (verifyCode ?? 1)));
+});

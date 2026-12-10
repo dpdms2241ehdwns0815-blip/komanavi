@@ -218,7 +218,11 @@ test('Guest device ID validation & Turnstile fail-closed behavior in production'
   assert.equal(isValidGuestDeviceId('short'), false);
   assert.equal(isValidGuestDeviceId('bad spaces !@#'), false);
 
-  const devBypass = await verifyTurnstileToken({ token: '', secretKey: '' });
+  const noSecret = await verifyTurnstileToken({ token: '', secretKey: '' });
+  assert.equal(noSecret.ok, false);
+  assert.equal(noSecret.error, 'TURNSTILE_SECRET_MISSING');
+
+  const devBypass = await verifyTurnstileToken({ token: '', secretKey: '', allowBypass: true });
   assert.equal(devBypass.ok, true);
   assert.equal(devBypass.bypassed, true);
 
@@ -232,6 +236,9 @@ test('Edge functions integrate guest quota, Turnstile, cache-0-cost, DB write pr
   assert.match(securityTs, /x-guest-device-id/);
   assert.match(securityTs, /x-turnstile-token/);
   assert.match(securityTs, /x-byok-gemini-key/);
+  const turnstileTs = fs.readFileSync(path.join(REPO_ROOT, 'supabase/functions/_shared/turnstile.ts'), 'utf8');
+  assert.match(turnstileTs, /allowBypass === true/);
+  assert.match(turnstileTs, /TURNSTILE_SECRET_MISSING/);
 
   const tipsTs = fs.readFileSync(path.join(REPO_ROOT, 'supabase/functions/course-ai-tips/index.ts'), 'utf8');
   assert.match(tipsTs, /resolveAiCallerContext/);

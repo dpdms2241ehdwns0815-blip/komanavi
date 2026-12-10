@@ -38,12 +38,14 @@ export function useUniversityCatalogLoader({
   useEffect(() => {
     let cancelled = false;
     const university = getSupportedUniversity(uni);
+    const activeSeedSyllabus = IS_DEMO_SEED_ENABLED && uni === '立命館大学' ? RITSUMEI_SYLLABUS : [];
+    setSyllabusCourses(activeSeedSyllabus);
     const liveCatalog =
       isSupabaseConfigured && university ? fetchLiveV6CoursesByUniversity(university.id).catch(() => null) : null;
 
     void loadAndMergeUniversityDatabase(
       ALL_INITIAL_COURSE_CATALOG,
-      IS_DEMO_SEED_ENABLED ? RITSUMEI_SYLLABUS : [],
+      activeSeedSyllabus,
       uni
     ).then(async (merged) => {
       if (cancelled) return;

@@ -303,6 +303,27 @@ test('Recent board preferences support pinning to top and deleting from recent h
   assert.equal(delRes.nextRecent.includes('何でも板'), false);
 });
 
+test('resolveRecentBoardItems keeps visited official/mini boards even when boardDirectory omits rows', () => {
+  const partialDir = [{ id: 'b1', name: '何でも板', minor: false, fav: false }];
+  const recent = ['運営・要望', 'カフェ巡り部', '何でも板'];
+  const resolved = resolveRecentBoardItems(recent, ['就活・院試'], partialDir, 10);
+
+  assert.deepEqual(
+    resolved.map((b) => ({ name: b.name, minor: b.minor })),
+    [
+      { name: '就活・院試', minor: false },
+      { name: '運営・要望', minor: false },
+      { name: 'カフェ巡り部', minor: true },
+      { name: '何でも板', minor: false },
+    ]
+  );
+
+  const qaDir = getInitialBoardDirectory(true);
+  for (const officialName of ['何でも板', '新入生板', '履修・過去問', 'サークル・部活', 'フリマ・譲ります', '留学生板', '就活・院試', 'バイト・生活', '落とし物・情報', '運営・要望']) {
+    assert.ok(qaDir.some((b) => b.name === officialName), `QA directory should include ${officialName}`);
+  }
+});
+
 test('Full Release audit: zero demo plans, groups, unchosen tags, pre-favorited Supabase boards, or fake super-likes', () => {
   const sanitizedPlans = filterOutDemoPlans({
     A: [

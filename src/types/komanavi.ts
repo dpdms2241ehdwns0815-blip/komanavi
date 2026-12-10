@@ -255,6 +255,21 @@ export interface FriendNote {
 
 export type ChatMediaType = 'text' | 'image' | 'video' | 'audio' | 'file' | 'voice';
 export type ChatViewMode = 'once' | 'replay' | 'keep';
+export type ChatDeliveryStatus = 'sending' | 'sent' | 'failed';
+export type ChatSystemEventKind =
+  | 'join'
+  | 'leave'
+  | 'create'
+  | 'invite'
+  | 'rename'
+  | 'role'
+  | 'kick'
+  | 'approve'
+  | 'safety'
+  | 'cover'
+  | 'notice'
+  | 'schedule'
+  | 'poll';
 
 export interface ChatMessage {
   id?: string;
@@ -262,6 +277,9 @@ export interface ChatMessage {
   text: string;
   time: string;
   createdAtIso?: string;
+  sysKind?: ChatSystemEventKind;
+  actorName?: string;
+  deliveryStatus?: ChatDeliveryStatus;
   mediaType?: ChatMediaType;
   mediaUrl?: string;
   scene?: KomaPhotoItem['scene'];
@@ -402,10 +420,13 @@ export interface KomaProfile {
 
 export interface KomaMessage {
   id: string;
-  from: 'me' | 'them';
+  from: 'me' | 'them' | 'system';
   type: 'text' | 'onetime';
   text?: string;
   createdAtIso?: string;
+  deliveryStatus?: ChatDeliveryStatus;
+  sysKind?: ChatSystemEventKind;
+  actorName?: string;
   scene?: KomaPhotoItem['scene'];
   label?: string;
   opened?: boolean;

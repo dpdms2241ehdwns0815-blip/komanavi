@@ -166,6 +166,21 @@ export function useLiveNoticeAlerts({
     [sessionUserId, email, favoriteStations, favoriteLines]
   );
 
+  const handleReplaceTransitFavorites = useCallback(
+    (stations: string[], lines: string[]) => {
+      const nextStations = Array.from(new Set(stations.map((s) => s.trim()).filter(Boolean)));
+      const nextLines = Array.from(new Set(lines.map((l) => l.trim()).filter(Boolean)));
+      const scope = sessionUserId || email || 'local';
+      setFavoriteStations(nextStations);
+      setFavoriteLines(nextLines);
+      saveTransitFollowPrefs({ favoriteStations: nextStations, favoriteLines: nextLines }, scope);
+      if (nextStations.length > 0 || nextLines.length > 0) {
+        void requestTransitNotificationPermission();
+      }
+    },
+    [sessionUserId, email]
+  );
+
   const refreshLiveTransit = useCallback(async () => {
     if (!isSupabaseConfigured) return;
     const liveItems = await fetchLiveAreaTransitNotices({
@@ -588,6 +603,9 @@ export function useLiveNoticeAlerts({
         isTransitAlert &&
         watchFavKeywords.length > 0 &&
         (n.tag.includes('★') || doesTransitMatchKeywordList(n.title, n.detail, watchFavKeywords));
+      if (isTransitAlert && !isFavoriteTransit) {
+        continue;
+      }
       const dateSource = n.publishedAtIso ?? null;
       const displayTime = formatNoticeRelativeDate(dateSource || n.time);
       recordNoticeAlert(
@@ -627,5 +645,6 @@ export function useLiveNoticeAlerts({
     handleToggleFavoriteStation,
     handleToggleFavoriteLine,
     handleAddCustomTransitFavorite,
+    handleReplaceTransitFavorites,
   };
 }

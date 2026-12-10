@@ -3,18 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node scripts/dev-with-editor.mjs",
-    "build": "next build",
-    "build:qa": "node -e \"require('child_process').execSync('npx next build',{stdio:'inherit',env:{...process.env,NEXT_PUBLIC_ENABLE_DEMO_SEED:'true'}})\"",
-    "build:release": "node -e \"require('child_process').execSync('npx next build',{stdio:'inherit',env:{...process.env,NEXT_PUBLIC_ENABLE_DEMO_SEED:'false'}})\"",
+    "dev": "node scripts/run-next-env.mjs development dev",
+    "build": "node scripts/run-next-env.mjs production build",
+    "build:qa": "node scripts/run-next-env.mjs development build --demo-seed",
+    "build:release": "node scripts/run-next-env.mjs production build",
     "start": "serve out --no-clipboard",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "cap:sync": "next build && npx cap sync",
+    "cap:sync": "pnpm build:release && npx cap sync",
     "mobile:check": "node scripts/mobile-release.mjs check",
     "mobile:prepare": "node scripts/mobile-release.mjs prepare-release",
     "mobile:prepare:release": "node scripts/mobile-release.mjs prepare-release",
-    "mobile:prepare:qa": "node scripts/mobile-release.mjs prepare-qa"
+    "mobile:prepare:qa": "node scripts/mobile-release.mjs prepare-qa",
+    "build:store": "node scripts/run-next-env.mjs production build"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

@@ -8,7 +8,7 @@
 :root {
   --kn-device-font: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui;
   --font-sans: var(--kn-device-font, system-ui), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  --font-mincho-family: "Noto Serif JP", "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif;
+  --font-mincho-family: var(--font-sans);
   --font-serif-brand: var(--font-mincho-family);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
@@ -32,10 +32,10 @@
   --border-strong: #D1D5DB;
   --ink-primary: #18181B;
   --ink-secondary: #6B7280;
-  --brand-primary: #111111;
-  --brand-primary-hover: #27272A;
-  --brand-soft: #F2F4F6;
-  --brand-ink: #111111;
+  --brand-primary: #059669;
+  --brand-primary-hover: #047857;
+  --brand-soft: #ECFDF5;
+  --brand-ink: #FFFFFF;
   --bg-pure: var(--surface-card);
   --bg-paper: #FAF9F6;
   --bg-zinc: var(--surface-subtle);
@@ -63,10 +63,10 @@
 
   --kn-border-subtle: rgba(17, 17, 17, 0.08);
   --kn-border-strong: rgba(17, 17, 17, 0.16);
-  --kn-border-focus: #111111;
+  --kn-border-focus: #059669;
 
-  --kn-brand: #111111;
-  --kn-brand-hover: #27272A;
+  --kn-brand: #059669;
+  --kn-brand-hover: #047857;
   --kn-brand-ink: #FFFFFF;
 
   --kn-status-success: #059669;
@@ -149,9 +149,9 @@ html[data-theme="dark"] {
   --kn-border-strong: rgba(255, 255, 255, 0.22);
   --kn-border-focus: #86EFAC;
 
-  --kn-brand: #3B4357;
-  --kn-brand-hover: #4B546A;
-  --kn-brand-ink: #F8FAFC;
+  --kn-brand: #059669;
+  --kn-brand-hover: #10B981;
+  --kn-brand-ink: #FFFFFF;
 
   --kn-status-success: #86EFAC;
   --kn-status-warning: #FDE68A;
@@ -201,7 +201,7 @@ body {
 
 body {
   font-family: var(--font-sans);
-  background-color: var(--surface-canvas);
+  background-color: var(--kn-system-top-bg, var(--surface-canvas));
   color: var(--ink-primary);
   margin: 0;
   letter-spacing: 0.005em;
@@ -245,7 +245,7 @@ li {
 }
 
 .font-brand-serif {
-  font-family: var(--font-serif-brand);
+  font-family: inherit;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -1418,6 +1418,8 @@ summary {
   max-height: 100dvh;
   padding-top: var(--sat);
   padding-inline: var(--sal) var(--sar);
+  background-color: var(--kn-system-top-bg, var(--kn-bg));
+  color: var(--kn-text-primary);
 }
 
 @media (max-height: 540px) and (orientation: landscape) {
@@ -1428,8 +1430,8 @@ summary {
 }
 
 html[data-theme="dark"] .komanavi-app-frame {
-  background-color: #1C202B !important;
-  color: #F3F5F8 !important;
+  background-color: var(--kn-system-top-bg, #141720);
+  color: #F3F5F8;
 }
 
 .komanavi-app-frame > .absolute.inset-0 > header,
@@ -1620,7 +1622,13 @@ html[data-theme="dark"] .kn-crayon-underline {
   transition: background-color 150ms ease, opacity 150ms ease;
 }
 
-.kn-btn-primary:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .kn-btn-primary:hover:not(:disabled) {
+    background-color: var(--kn-brand-hover);
+  }
+}
+
+.kn-btn-primary:active:not(:disabled) {
   background-color: var(--kn-brand-hover);
 }
 
@@ -1633,7 +1641,13 @@ html[data-theme="dark"] .kn-crayon-underline {
   transition: background-color 150ms ease, opacity 150ms ease;
 }
 
-.kn-btn-secondary:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .kn-btn-secondary:hover:not(:disabled) {
+    background-color: var(--kn-surface-hover);
+  }
+}
+
+.kn-btn-secondary:active:not(:disabled) {
   background-color: var(--kn-surface-hover);
 }
 
@@ -1646,7 +1660,13 @@ html[data-theme="dark"] .kn-crayon-underline {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.kn-btn-ghost:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .kn-btn-ghost:hover:not(:disabled) {
+    background-color: var(--kn-surface-subtle);
+  }
+}
+
+.kn-btn-ghost:active:not(:disabled) {
   background-color: var(--kn-surface-subtle);
 }
 

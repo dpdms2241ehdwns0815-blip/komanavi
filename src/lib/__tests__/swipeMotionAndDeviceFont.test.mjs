@@ -164,6 +164,11 @@ test('4. Android WebView device system font plugin & CSS sans-serif stack are cl
   assert.ok(fontPlugin.includes('tryResolveSamsungFlipFont'), 'Must support Samsung FlipFont settings/APK fallback');
   assert.ok(fontPlugin.includes('flip_font_fontpath'), 'Must check direct Samsung flip_font_fontpath when present');
   assert.ok(fontPlugin.includes('getDeviceFontDataUrl'), 'Must expose data-URL fallback for WebView font loading');
+  assert.equal(
+    /startsWith\("noto ?serif"\)/.test(fontPlugin),
+    false,
+    'Serif/Mincho system fonts (Noto Serif CJK) must never be rejected as stock defaults'
+  );
 
   const nativeFontTs = fs.readFileSync(path.join(repoRoot, 'src/lib/nativeDeviceFont.ts'), 'utf8');
   assert.ok(nativeFontTs.includes('Capacitor.convertFileSrc'));
@@ -172,6 +177,13 @@ test('4. Android WebView device system font plugin & CSS sans-serif stack are cl
   assert.ok(nativeFontTs.includes('html, body, body *') && nativeFontTs.includes('!important'));
   assert.ok(nativeFontTs.includes('syncAndroidDeviceSystemFont'));
   assert.ok(nativeFontTs.includes('getDeviceFontDataUrl'));
+  assert.ok(nativeFontTs.includes('MAX_EMPTY_RESULT_RETRIES'), 'Must retry the native probe when cold start resolves no device font');
+  assert.ok(nativeFontTs.includes('[KomaNaviDeviceFont]'), 'Must log resolution diagnostics for APK debugging');
+  assert.equal(
+    /rebuiltRules\.push\(buildFontFaceRuleFromSrc\(spec,\s*Capacitor\.convertFileSrc/.test(nativeFontTs),
+    false,
+    'Fallback must keep the same-origin bridge URL instead of the _capacitor_file_ URL'
+  );
 
   const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
   assert.ok(

@@ -58,6 +58,7 @@ import {
   readLastCalendarSyncState,
   syncTimetableToDeviceCalendar,
   type CalendarSyncLastState,
+  type CalendarSyncResult,
 } from '@/lib/calendarSync';
 import { hapticLight, hapticMedium } from '@/lib/haptics';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -264,6 +265,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const [isNativeApp, setIsNativeApp] = useState(false);
   const [isCalendarSyncing, setIsCalendarSyncing] = useState(false);
   const [lastCalendarSync, setLastCalendarSync] = useState<CalendarSyncLastState | null>(null);
+  const [calendarSyncPopupResult, setCalendarSyncPopupResult] = useState<CalendarSyncResult | null>(null);
   const [viewingArchiveId, setViewingArchiveId] = useState<string | null>(null);
   const [enabledPlans, setEnabledPlans] = useState<PlanCode[]>(() =>
     (props.plans.C ?? []).length > 0 || props.activePlan === 'C' ? ['A', 'B', 'C'] : ['A', 'B']
@@ -702,7 +704,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         setLastCalendarSync(result.lastSync);
       }
       setToolsMenuOpen(false);
-      props.onToast?.(result.message);
+      if (result.ok) {
+        setCalendarSyncPopupResult(result);
+      } else {
+        props.onToast?.(result.message);
+      }
     } finally {
       setIsCalendarSyncing(false);
     }
@@ -716,6 +722,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   useOverlayLock(Boolean(detailCourseId), () => setDetailCourseId(null));
   useOverlayLock(Boolean(addSlot), () => setAddSlot(null));
   useOverlayLock(apiKeyRequiredOpen, () => setApiKeyRequiredOpen(false));
+  useOverlayLock(Boolean(calendarSyncPopupResult), () => setCalendarSyncPopupResult(null));
 
   const courses = props.plans[props.activePlan] ?? EMPTY_TIMETABLE;
   const palette = props.themeMode === 'dark' ? TT_COLORS_DARK : TT_COLORS;
@@ -773,15 +780,21 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     setNewSpanPeriods(1);
   }, [addSlot]);
 
-  const syllabusList = useMemo(
-    () =>
+  const ritsumeiMockCodeSet = useMemo(
+    () => new Set(RITSUMEI_SYLLABUS.map((s) => s.courseCode)),
+    []
+  );
+
+  const syllabusList = useMemo(() => {
+    const raw =
       props.syllabusCourses && props.syllabusCourses.length > 0
         ? props.syllabusCourses
-        : IS_DEMO_SEED_ENABLED
+        : IS_DEMO_SEED_ENABLED && props.uni === '立命館大学'
           ? RITSUMEI_SYLLABUS
-          : [],
-    [props.syllabusCourses]
-  );
+          : [];
+    if (props.uni === '立命館大学') return raw;
+    return raw.filter((s) => !ritsumeiMockCodeSet.has(s.courseCode));
+  }, [props.syllabusCourses, props.uni, ritsumeiMockCodeSet]);
 
   const addSlotCandidates = useMemo(() => {
     if (!addSlot) return [];
@@ -797,7 +810,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         courseCode: c.courseCode,
         day: c.day,
         period: c.period,
-        campus: c.campus,
+        campus: (c.campus || c.campusName || '').replace(/キャンパス$/, ''),
         title: c.title,
         room: cleanRoomLabel(c.room) || '未定',
         professor: c.professor,
@@ -827,7 +840,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     const matched = q
       ? all.filter((item) =>
           courseMatchesSearchQuery(
-            [item.title, item.professor, item.courseCode, item.room, ...item.tags],
+            [item.title, item.professor, item.courseCode, item.room, item.campus, ...item.tags],
             q
           )
         )
@@ -3074,7 +3087,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className={`${isExactSlot ? 'crayon-yellow-badge' : 'crayon-neutral-badge'} font-num text-[11px] font-bold px-2 py-0.5 rounded-full`}>
-                                {item.campus ? `${item.campus} · ` : ''}{isExactSlot ? '同時限開講' : `${DAYS[item.day] ?? '月'}${item.period}候補`}
+                                {item.campus ? `${item.campus.replace(/キャンパス$/, '')} · ` : ''}{isExactSlot ? '同時限開講' : `${DAYS[item.day] ?? '月'}${item.period}候補`}
                               </span>
                               {item.overallRating > 0 ? (
                                 <>
@@ -3719,6 +3732,51 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   className="h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
                 >
                   API設定へ ›
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {calendarSyncPopupResult && (
+        <ModalPortal>
+          <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
+            <div
+              onClick={() => setCalendarSyncPopupResult(null)}
+              className="absolute inset-0 bg-[#111111]/40 anim-fade"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="calendar-sync-complete-title"
+              className="relative w-full max-w-[340px] bg-[var(--kn-surface-elevated)] rounded-[var(--kn-radius-sheet)] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-3 text-center"
+            >
+              <div className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
+                <AppIcon name="calendar" className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 id="calendar-sync-complete-title" className="kn-title">
+                  カレンダーに連携しました
+                </h3>
+                <p className="kn-meta leading-[1.6]">
+                  {calendarSyncPopupResult.fallbackIcs
+                    ? `${calendarSyncPopupResult.syncedCount}件の授業を含む時間割ファイル（.ics）を保存しました。ファイルを開くとApple・Googleカレンダーに取り込めます。`
+                    : `${calendarSyncPopupResult.syncedCount}件の授業を「${calendarSyncPopupResult.calendarName}」に自動連携しました。`}
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] font-num">
+                <span>Plan {props.activePlan}</span>
+                <span>·</span>
+                <span>{calendarSyncPopupResult.syncedCount}件の授業</span>
+              </div>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setCalendarSyncPopupResult(null)}
+                  className="w-full h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
+                >
+                  OK
                 </button>
               </div>
             </div>

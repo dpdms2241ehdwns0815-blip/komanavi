@@ -12,6 +12,7 @@ import {
   formatRankTopBadge,
   getRankForExp,
   normalizeGradeForUni,
+  OFFICIAL_BOARDS,
   pickDistinctDayColor,
 } from '@/data/constants';
 import { type CourseCatalogItem } from '@/data/courseCatalog';
@@ -35,7 +36,9 @@ import { useUnreadPreferencesState } from '@/hooks/useUnreadPreferencesState';
 import { useUserAccountStore } from '@/stores/userAccountStore';
 import { buildCampusDataForUniversity, useTimetableCatalogStore } from '@/stores/timetableCatalogStore';
 import { useCommunityFeedStore } from '@/stores/communityFeedStore';
-import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
+import { readCachedJson, invalidateCachedStoragePrefix, writeCachedJson } from '@/lib/localJsonCache';
+import { generateClientMessageUuid, reconcileOptimisticChatMessages } from '@/lib/chatEngine';
+import { buildChatSystemEventText } from '@/lib/chatMessageEnvelope';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
@@ -115,12 +118,16 @@ import {
   fetchInAppNotifications,
   fetchRemoteWorkspace,
   getUniversityId,
+  inviteRemoteChatMembers,
+  leaveRemoteChatRoom,
   loadPersistedState,
   mapLiveCoursesToCatalogItems,
   markAllInAppNotificationsReadRemote,
   markInAppNotificationReadRemote,
+  renameRemoteChatRoom,
   savePersistedState,
   sendRemoteDmMessage,
+  sendRemoteDmSystemEvent,
   setRemoteBoardFavorite,
   setRemotePostLike,
   signOutSupabase,
@@ -184,6 +191,7 @@ import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { OfflineStatusBanner } from '@/components/OfflineStatusBanner';
 import { registerKomaNaviServiceWorker } from '@/lib/pwaRegister';
 import { subscribeForegroundResume, syncTimetableWidgetSnapshot } from '@/lib/native';
+import { resolveChapterSystemBarTheme, setBaseSystemBarTheme } from '@/lib/systemBarTheme';
 import { saveTextOrBlobFile } from '@/lib/nativeFileSaver';
 import { reconcileThreadReadState } from '@/lib/unreadState';
 import { getSemesterCapForStudent } from '@/data/universities';
@@ -478,11 +486,22 @@ function KomaNaviAppPageInner() {
     setKomaShortcutSeq,
   } = useAppShellPreferences();
 
+  useEffect(() => {
+    setBaseSystemBarTheme(
+      resolveChapterSystemBarTheme({
+        dark: themeMode === 'dark',
+        onboarded,
+        splashActive: splashPhase !== 'done',
+        activeChapter,
+      })
+    );
+  }, [themeMode, onboarded, splashPhase, activeChapter]);
+
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [isGuest, setIsGuest] = useState(false);
   const isGuestRef = useRef(false);
   isGuestRef.current = isGuest;
-  const [guestAdmissionYear, setGuestAdmissionYear] = useState(2026);
+  const [guestAdmissionYear, setGuestAdmissionYear] = useState<number | undefined>(undefined);
   const [showInitialSetup, setShowInitialSetup] = useState(false);
   const [guestEntryPopup, setGuestEntryPopup] = useState<{
     open: boolean;
@@ -496,7 +515,7 @@ function KomaNaviAppPageInner() {
   const [authPrefill, setAuthPrefill] = useState<{
     seq: number;
     mode: 'login' | 'signup';
-    signupStep: 1 | 2;
+    signupStep: 1 | 2 | 3;
     uniPreselected?: UniversityName;
     admissionYear?: number;
   }>({
@@ -865,16 +884,28 @@ function KomaNaviAppPageInner() {
     }
     setDmThreads((prev) => {
       const targetUni = remote.profile?.uni ?? fallbackUni;
+      const prevById = new Map(prev.map((t) => [t.id, t]));
+      const reconciledRemoteThreads = remote.dmThreads.map((r) => {
+        const localMatch = prevById.get(r.id);
+        if (!localMatch) return r;
+        return {
+          ...r,
+          members: r.members && r.members.length > 0 ? r.members : localMatch.members,
+          managerNames:
+            r.managerNames && r.managerNames.length > 0 ? r.managerNames : localMatch.managerNames,
+          messages: reconcileOptimisticChatMessages(r.messages, localMatch.messages),
+        };
+      });
       const customPending = prev.filter(
         (t) =>
           (t.id.startsWith('dm_qr_') || t.id.startsWith('dm_custom_')) &&
-          !remote.dmThreads.some((r) => r.id === t.id || r.name === t.name)
+          !reconciledRemoteThreads.some((r) => r.id === t.id || r.name === t.name)
       );
       const baseDemoFallback =
         IS_DEMO_SEED_ENABLED && qaSeedMod ? qaSeedMod.INITIAL_DM_THREADS : [];
       const mergedRemote =
-        remote.dmThreads.length > 0
-          ? [...customPending, ...remote.dmThreads]
+        reconciledRemoteThreads.length > 0
+          ? [...customPending, ...reconciledRemoteThreads]
           : [];
       const merged =
         IS_DEMO_SEED_ENABLED && qaSeedMod
@@ -969,6 +1000,7 @@ function KomaNaviAppPageInner() {
     handleToggleFavoriteStation,
     handleToggleFavoriteLine,
     handleAddCustomTransitFavorite,
+    handleReplaceTransitFavorites,
   } = useLiveNoticeAlerts({
     hydrated,
     onboarded,
@@ -1915,7 +1947,11 @@ function KomaNaviAppPageInner() {
       return;
     }
     const isNativeApp = Capacitor.isNativePlatform();
-    if (!onboarded && (!isNativeApp || !guestState.entryPopupSeen)) {
+    if (
+      !onboarded &&
+      !suppressEntryPopupOnLogoutRef.current &&
+      (!isNativeApp || !guestState.entryPopupSeen)
+    ) {
       setGuestEntryPopup({
         open: true,
         variant: 'entry',
@@ -1949,6 +1985,7 @@ function KomaNaviAppPageInner() {
     scope: string | null;
   } | null>(null);
   const persistTimerRef = useRef<number | null>(null);
+  const suppressEntryPopupOnLogoutRef = useRef(false);
 
   const flushPendingPersistedState = useCallback(() => {
     if (persistTimerRef.current !== null) {
@@ -2003,6 +2040,9 @@ function KomaNaviAppPageInner() {
         }
         pendingPersistedRef.current = null;
       }
+      return;
+    }
+    if (!onboarded && !isGuest && !sessionUserId && !email) {
       return;
     }
     pendingPersistedRef.current = {
@@ -3150,9 +3190,9 @@ function KomaNaviAppPageInner() {
       : '端末保存中';
 
   return (
-    <div className="komanavi-app-frame relative flex flex-col overflow-hidden bg-white text-[#111111]">
+    <div className="komanavi-app-frame relative flex flex-col overflow-hidden text-[var(--kn-text-primary)]">
       {!onboarded ? (
-        <div className="flex-1 h-full min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]">
+        <div className="flex-1 h-full min-h-0 flex flex-col overflow-hidden bg-[var(--kn-bg)]">
           <OnboardingView
             uni={uni}
             email={email}
@@ -3359,7 +3399,26 @@ function KomaNaviAppPageInner() {
                     }
                     const target = boardDirectory.find((b) => b.id === id);
                     const nextFav = target ? !target.fav : true;
-                    setBoardDirectory((prev) => prev.map((b) => (b.id === id ? { ...b, fav: nextFav } : b)));
+                    setBoardDirectory((prev) => {
+                      if (prev.some((b) => b.id === id)) {
+                        return prev.map((b) => (b.id === id ? { ...b, fav: nextFav } : b));
+                      }
+                      const fallbackName = id.startsWith('official_')
+                        ? id.slice('official_'.length)
+                        : id.startsWith('board_')
+                          ? id.slice('board_'.length)
+                          : '';
+                      if (!fallbackName) return prev;
+                      return [
+                        ...prev,
+                        {
+                          id,
+                          name: fallbackName,
+                          minor: !(OFFICIAL_BOARDS as readonly string[]).includes(fallbackName),
+                          fav: nextFav,
+                        },
+                      ];
+                    });
                     if (sessionUserId && UUID_RE.test(id)) {
                       void setRemoteBoardFavorite(sessionUserId, id, nextFav);
                     }
@@ -3998,19 +4057,32 @@ function KomaNaviAppPageInner() {
                     const sysMsg: ChatMessage =
                       payload.category === 'サークル'
                         ? {
-                            id: `dm_sys_${stamp}`,
+                            id: generateClientMessageUuid(),
                             from: 'system',
-                            text: `${myNick}さんが「${cleanName}」を作成しました。`,
+                            sysKind: 'create',
+                            actorName: myNick,
+                            text: buildChatSystemEventText('create', myNick, cleanName),
                             time: 'たった今',
                             createdAtIso: nowIso,
                           }
                         : {
-                            id: `dm_sys_${stamp}`,
+                            id: generateClientMessageUuid(),
                             from: 'system',
+                            sysKind: 'invite',
+                            actorName: cleanName,
                             text: `${cleanName}さんとのトークに参加しました。`,
                             time: 'たった今',
                             createdAtIso: nowIso,
                           };
+                    const memberUuids = (payload.members ?? [])
+                      .map((m) => m.id)
+                      .filter((id) => UUID_RE.test(id));
+                    const useRemoteRoom = Boolean(
+                      sessionUserId &&
+                        UUID_RE.test(sessionUserId) &&
+                        (!IS_DEMO_SEED_ENABLED || memberUuids.length > 0)
+                    );
+                    const initMsgUuid = generateClientMessageUuid();
                     setDmThreads((prev) => [
                       {
                         id: tempId,
@@ -4023,17 +4095,19 @@ function KomaNaviAppPageInner() {
                         doodleIdx: payload.doodleIdx ?? (cleanName.length * 3) % 35,
                         unread: false,
                         time: 'たった今',
+                        lastMessageAt: nowIso,
                         circleBadge: payload.circleBadge ?? null,
                         members: payload.members,
                         managerNames: payload.category === 'サークル' ? [myNick] : undefined,
                         messages: [
                           sysMsg,
                           {
-                            id: `dm_init_${stamp}`,
+                            id: initMsgUuid,
                             from: 'me',
                             text: initText,
                             time: 'たった今',
                             createdAtIso: nowIso,
+                            deliveryStatus: useRemoteRoom ? 'sending' : 'sent',
                             ...(payload.initialExtra ?? {}),
                           },
                         ],
@@ -4046,23 +4120,48 @@ function KomaNaviAppPageInner() {
                         ? `グループ「${cleanName}」を作成しました`
                         : `${cleanName}さんとのトークを開始しました`
                     );
-                    if (sessionUserId && UUID_RE.test(sessionUserId) && !IS_DEMO_SEED_ENABLED) {
+                    if (useRemoteRoom && sessionUserId) {
                       const roomPromise = createRemoteChatRoom({
                         universityId: getUniversityId(uni),
                         creatorId: sessionUserId,
                         roomType: payload.category === 'サークル' ? 'circle' : 'friend',
                         title: cleanName,
                         circleBadge: payload.circleBadge,
+                        memberUserIds: memberUuids,
+                        initialSystemText: sysMsg.text,
                         initialMessage: initText,
+                        initialExtra: { ...(payload.initialExtra ?? {}), id: initMsgUuid },
                       }).then((res) => {
                         if (!res.ok || !res.roomId) {
                           if (res.error) showToast(`リモート同期待機中: ${res.error}`);
+                          setDmThreads((prev) =>
+                            prev.map((t) =>
+                              t.id === tempId
+                                ? {
+                                    ...t,
+                                    messages: t.messages.map((m) =>
+                                      m.id === initMsgUuid ? { ...m, deliveryStatus: 'failed' as const } : m
+                                    ),
+                                  }
+                                : t
+                            )
+                          );
                           return null;
                         }
                         const rid = res.roomId;
                         dmTempIdMapRef.current.set(tempId, rid);
                         setDmThreads((prev) =>
-                          prev.map((t) => (t.id === tempId ? { ...t, id: rid } : t))
+                          prev.map((t) =>
+                            t.id === tempId
+                              ? {
+                                  ...t,
+                                  id: rid,
+                                  messages: t.messages.map((m) =>
+                                    m.id === initMsgUuid ? { ...m, deliveryStatus: 'sent' as const } : m
+                                  ),
+                                }
+                              : t
+                          )
                         );
                         setActiveDmId((cur) => (cur === tempId ? rid : cur));
                         return rid;
@@ -4114,7 +4213,8 @@ function KomaNaviAppPageInner() {
                     showToast('トークを削除しました');
                   }}
                   onLeaveThread={(threadId) => {
-                    const target = dmThreads.find((t) => t.id === threadId);
+                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
+                    const target = dmThreads.find((t) => t.id === threadId || t.id === resolvedThreadId);
                     if (!target) return;
                     if (isMandatoryUniversityNoticeThread(target)) {
                       showToast('大学の教務・学事通知からは退出できません');
@@ -4126,16 +4226,18 @@ function KomaNaviAppPageInner() {
                     setDmThreads((prev) =>
                       prev
                         .map((t) =>
-                          t.id === threadId
+                          t.id === threadId || t.id === resolvedThreadId
                             ? {
                                 ...t,
                                 members: (t.members ?? []).filter((m) => m.name !== myNick),
                                 messages: [
                                   ...t.messages,
                                   {
-                                    id: `dm_leave_${Date.now()}`,
+                                    id: generateClientMessageUuid(),
                                     from: 'system' as const,
-                                    text: `${myNick}さんがトークから退出しました。`,
+                                    sysKind: 'leave' as const,
+                                    actorName: myNick,
+                                    text: buildChatSystemEventText('leave', myNick, 'dm'),
                                     time: 'たった今',
                                     createdAtIso: nowIso,
                                   },
@@ -4143,18 +4245,33 @@ function KomaNaviAppPageInner() {
                               }
                             : t
                         )
-                        .filter((t) => t.id !== threadId)
+                        .filter((t) => t.id !== threadId && t.id !== resolvedThreadId)
                     );
-                    if (activeDmId === threadId) setActiveDmId(null);
+                    if (activeDmId === threadId || activeDmId === resolvedThreadId) setActiveDmId(null);
                     showToast('トークから退出しました');
+                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
+                      void sendRemoteDmSystemEvent({
+                        roomId: resolvedThreadId,
+                        senderId: sessionUserId,
+                        kind: 'leave',
+                        actorName: myNick,
+                        detail: 'dm',
+                      }).finally(() => {
+                        void leaveRemoteChatRoom(resolvedThreadId, sessionUserId);
+                      });
+                    }
                   }}
                   onRenameThread={(threadId, nextName) => {
+                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
                     const clean = nextName.trim();
                     if (!clean) return;
                     const myNick = (nickname || 'あなた').trim();
+                    const sysMsgId = generateClientMessageUuid();
+                    const renameText = buildChatSystemEventText('rename', myNick, clean);
+                    const nowIso = new Date().toISOString();
                     setDmThreads((prev) =>
                       prev.map((t) =>
-                        t.id === threadId
+                        t.id === threadId || t.id === resolvedThreadId
                           ? {
                               ...t,
                               name: clean,
@@ -4162,11 +4279,13 @@ function KomaNaviAppPageInner() {
                               messages: [
                                 ...t.messages,
                                 {
-                                  id: `dm_ren_${Date.now()}`,
+                                  id: sysMsgId,
                                   from: 'system' as const,
-                                  text: `${myNick}さんがトーク名を「${clean}」に変更しました。`,
+                                  sysKind: 'rename' as const,
+                                  actorName: myNick,
+                                  text: renameText,
                                   time: 'たった今',
-                                  createdAtIso: new Date().toISOString(),
+                                  createdAtIso: nowIso,
                                 },
                               ],
                             }
@@ -4174,15 +4293,29 @@ function KomaNaviAppPageInner() {
                       )
                     );
                     showToast(`トーク名を「${clean}」に変更しました`);
+                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
+                      void renameRemoteChatRoom(resolvedThreadId, clean);
+                      void sendRemoteDmSystemEvent({
+                        roomId: resolvedThreadId,
+                        senderId: sessionUserId,
+                        kind: 'rename',
+                        actorName: myNick,
+                        detail: clean,
+                        messageId: sysMsgId,
+                      });
+                    }
                   }}
                   onInviteToThread={(threadId, members) => {
                     if (members.length === 0) return;
+                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
                     const names = members.map((m) => m.name).join('・');
                     const nowIso = new Date().toISOString();
                     const myNick = (nickname || 'あなた').trim();
+                    const sysMsgId = generateClientMessageUuid();
+                    const inviteText = buildChatSystemEventText('invite', names);
                     setDmThreads((prev) =>
                       prev.map((t) => {
-                        if (t.id !== threadId) return t;
+                        if (t.id !== threadId && t.id !== resolvedThreadId) return t;
                         const isExistingGroup = t.category === 'サークル';
                         const existingMembers: DmThreadMember[] =
                           t.members && t.members.length > 0
@@ -4218,6 +4351,7 @@ function KomaNaviAppPageInner() {
                           name: nextName,
                           sub: nextSub,
                           time: 'たった今',
+                          lastMessageAt: nowIso,
                           members: nextMembers,
                           managerNames: Array.from(
                             new Set([...(t.managerNames ?? []), myNick])
@@ -4225,9 +4359,11 @@ function KomaNaviAppPageInner() {
                           messages: [
                             ...t.messages,
                             {
-                              id: `dm_inv_${Date.now()}`,
+                              id: sysMsgId,
                               from: 'system' as const,
-                              text: `${names}さんがトークに参加しました。`,
+                              sysKind: 'invite' as const,
+                              actorName: names,
+                              text: inviteText,
                               time: 'たった今',
                               createdAtIso: nowIso,
                             },
@@ -4236,11 +4372,27 @@ function KomaNaviAppPageInner() {
                       })
                     );
                     showToast(`${members.length}名をトークに招待しました`);
+                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
+                      const invitedUuids = members.map((m) => m.id).filter((id) => UUID_RE.test(id));
+                      if (invitedUuids.length > 0) {
+                        void inviteRemoteChatMembers(resolvedThreadId, invitedUuids);
+                      }
+                      void sendRemoteDmSystemEvent({
+                        roomId: resolvedThreadId,
+                        senderId: sessionUserId,
+                        kind: 'invite',
+                        actorName: names,
+                        text: inviteText,
+                        messageId: sysMsgId,
+                      });
+                    }
                   }}
                   onToggleThreadMemberManager={(threadId, memberId) => {
+                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
+                    let remoteEventPayload: { msgId: string; text: string; actorName: string } | null = null;
                     setDmThreads((prev) =>
                       prev.map((t) => {
-                        if (t.id !== threadId || !t.members) return t;
+                        if ((t.id !== threadId && t.id !== resolvedThreadId) || !t.members) return t;
                         const target = t.members.find((m) => m.id === memberId);
                         if (!target) return t;
                         const managerCount = t.members.filter((m) => m.role === 'manager').length;
@@ -4253,6 +4405,12 @@ function KomaNaviAppPageInner() {
                         const nextMembers = t.members.map((m) =>
                           m.id === memberId ? { ...m, role: nextRole } : m
                         );
+                        const roleText =
+                          nextRole === 'manager'
+                            ? `${target.name}さんがマネージャーに任命されました。`
+                            : `${target.name}さんの管理者権限が解除されました。`;
+                        const sysMsgId = generateClientMessageUuid();
+                        remoteEventPayload = { msgId: sysMsgId, text: roleText, actorName: target.name };
                         showToast(
                           nextRole === 'manager'
                             ? `${target.name}さんをマネージャーに任命しました`
@@ -4267,12 +4425,11 @@ function KomaNaviAppPageInner() {
                           messages: [
                             ...t.messages,
                             {
-                              id: `dm_role_${Date.now()}`,
+                              id: sysMsgId,
                               from: 'system' as const,
-                              text:
-                                nextRole === 'manager'
-                                  ? `${target.name}さんがマネージャーに任命されました。`
-                                  : `${target.name}さんの管理者権限が解除されました。`,
+                              sysKind: 'role' as const,
+                              actorName: target.name,
+                              text: roleText,
                               time: 'たった今',
                               createdAtIso: new Date().toISOString(),
                             },
@@ -4280,16 +4437,32 @@ function KomaNaviAppPageInner() {
                         };
                       })
                     );
+                    if (remoteEventPayload && sessionUserId && UUID_RE.test(resolvedThreadId)) {
+                      const ev = remoteEventPayload as { msgId: string; text: string; actorName: string };
+                      void sendRemoteDmSystemEvent({
+                        roomId: resolvedThreadId,
+                        senderId: sessionUserId,
+                        kind: 'role',
+                        actorName: ev.actorName,
+                        text: ev.text,
+                        messageId: ev.msgId,
+                      });
+                    }
                   }}
                   onKickThreadMember={(threadId, memberId) => {
+                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
+                    let remoteKickPayload: { msgId: string; text: string; actorName: string } | null = null;
                     setDmThreads((prev) =>
                       prev.map((t) => {
-                        if (t.id !== threadId || !t.members) return t;
+                        if ((t.id !== threadId && t.id !== resolvedThreadId) || !t.members) return t;
                         const target = t.members.find((m) => m.id === memberId);
                         if (!target) return t;
                         const managerCount = t.members.filter((m) => m.role === 'manager').length;
                         if (target.role === 'manager' && managerCount <= 1) return t;
                         const nextMembers = t.members.filter((m) => m.id !== memberId);
+                        const kickText = buildChatSystemEventText('kick', target.name, 'dm');
+                        const sysMsgId = generateClientMessageUuid();
+                        remoteKickPayload = { msgId: sysMsgId, text: kickText, actorName: target.name };
                         showToast(`${target.name}さんをトークから退出させました`);
                         return {
                           ...t,
@@ -4298,9 +4471,11 @@ function KomaNaviAppPageInner() {
                           messages: [
                             ...t.messages,
                             {
-                              id: `dm_kick_${Date.now()}`,
+                              id: sysMsgId,
                               from: 'system' as const,
-                              text: `${target.name}さんがマネージャーにより退出しました。`,
+                              sysKind: 'kick' as const,
+                              actorName: target.name,
+                              text: kickText,
                               time: 'たった今',
                               createdAtIso: new Date().toISOString(),
                             },
@@ -4308,6 +4483,17 @@ function KomaNaviAppPageInner() {
                         };
                       })
                     );
+                    if (remoteKickPayload && sessionUserId && UUID_RE.test(resolvedThreadId)) {
+                      const ev = remoteKickPayload as { msgId: string; text: string; actorName: string };
+                      void sendRemoteDmSystemEvent({
+                        roomId: resolvedThreadId,
+                        senderId: sessionUserId,
+                        kind: 'kick',
+                        actorName: ev.actorName,
+                        text: ev.text,
+                        messageId: ev.msgId,
+                      });
+                    }
                   }}
                   officialAccountVerified={officialAccountVerified}
                   showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 2 && !dismissedTips.includes('messages_modal_v1')}
@@ -4376,6 +4562,45 @@ function KomaNaviAppPageInner() {
                     setActiveDmId(id);
                   }}
                   onMarkThreadRead={(id) => markDmThreadRead(id)}
+                  readWatermarks={dmWatermarks}
+                  onRetryDmMessage={(threadId, failedMsg) => {
+                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
+                    const msgId = failedMsg.id;
+                    if (!msgId || !sessionUserId || !UUID_RE.test(resolvedThreadId)) return;
+                    setDmThreads((prev) =>
+                      prev.map((t) =>
+                        t.id === threadId || t.id === resolvedThreadId
+                          ? {
+                              ...t,
+                              messages: t.messages.map((m) =>
+                                m.id === msgId ? { ...m, deliveryStatus: 'sending' as const } : m
+                              ),
+                            }
+                          : t
+                      )
+                    );
+                    void sendRemoteDmMessage(resolvedThreadId, sessionUserId, failedMsg.text, failedMsg).then(
+                      (res) => {
+                        setDmThreads((prev) =>
+                          prev.map((t) =>
+                            t.id === threadId || t.id === resolvedThreadId
+                              ? {
+                                  ...t,
+                                  messages: t.messages.map((m) =>
+                                    m.id === msgId
+                                      ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
+                                      : m
+                                  ),
+                                }
+                              : t
+                          )
+                        );
+                        if (!res.ok && res.error) {
+                          showToast(`再送信に失敗しました: ${res.error}`);
+                        }
+                      }
+                    );
+                  }}
                   onSendDm={(threadId, text, extra) => {
                     const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
                     const targetCheck = dmThreads.find(
@@ -4385,6 +4610,11 @@ function KomaNaviAppPageInner() {
                       return;
                     }
                     const sentIso = new Date().toISOString();
+                    const isRemoteTarget = Boolean(
+                      sessionUserId &&
+                        (UUID_RE.test(resolvedThreadId) || pendingDmCreationRef.current.has(threadId))
+                    );
+                    const optimisticId = generateClientMessageUuid();
                     markDmThreadRead(threadId);
                     if (resolvedThreadId !== threadId) markDmThreadRead(resolvedThreadId);
                     setDmThreads((prev) =>
@@ -4398,11 +4628,12 @@ function KomaNaviAppPageInner() {
                               messages: [
                                 ...t.messages,
                                 {
-                                  id: `dm_${Date.now()}`,
+                                  id: optimisticId,
                                   from: 'me',
                                   text,
                                   time: 'たった今',
                                   createdAtIso: sentIso,
+                                  deliveryStatus: isRemoteTarget ? 'sending' : 'sent',
                                   ...(extra ?? {}),
                                 },
                               ],
@@ -4410,10 +4641,7 @@ function KomaNaviAppPageInner() {
                           : t
                       )
                     );
-                    if (
-                      sessionUserId &&
-                      (UUID_RE.test(resolvedThreadId) || pendingDmCreationRef.current.has(threadId))
-                    ) {
+                    if (isRemoteTarget && sessionUserId) {
                       const dispatchRemote = async () => {
                         let targetRoomId = dmTempIdMapRef.current.get(threadId) ?? resolvedThreadId;
                         if (!UUID_RE.test(targetRoomId)) {
@@ -4423,8 +4651,39 @@ function KomaNaviAppPageInner() {
                             if (createdId) targetRoomId = createdId;
                           }
                         }
-                        if (!UUID_RE.test(targetRoomId)) return;
-                        const res = await sendRemoteDmMessage(targetRoomId, sessionUserId, text, extra);
+                        if (!UUID_RE.test(targetRoomId)) {
+                          setDmThreads((prev) =>
+                            prev.map((t) =>
+                              t.id === threadId
+                                ? {
+                                    ...t,
+                                    messages: t.messages.map((m) =>
+                                      m.id === optimisticId ? { ...m, deliveryStatus: 'failed' as const } : m
+                                    ),
+                                  }
+                                : t
+                            )
+                          );
+                          return;
+                        }
+                        const res = await sendRemoteDmMessage(targetRoomId, sessionUserId, text, {
+                          ...(extra ?? {}),
+                          id: optimisticId,
+                        });
+                        setDmThreads((prev) =>
+                          prev.map((t) =>
+                            t.id === threadId || t.id === targetRoomId
+                              ? {
+                                  ...t,
+                                  messages: t.messages.map((m) =>
+                                    m.id === optimisticId
+                                      ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
+                                      : m
+                                  ),
+                                }
+                              : t
+                          )
+                        );
                         if (!res.ok && res.error) {
                           showToast(`送信同期に失敗しました: ${res.error}`);
                         }
@@ -4945,7 +5204,11 @@ function KomaNaviAppPageInner() {
                   }}
                   onSendText={(kthId, text, extra) => {
                     const resolvedKthId = komaTempIdMapRef.current.get(kthId) ?? kthId;
-                    const tempMsgId = `km_${Date.now()}`;
+                    const isRemoteKoma = Boolean(
+                      sessionUserId &&
+                        (UUID_RE.test(resolvedKthId) || pendingKomaCreationRef.current.has(kthId))
+                    );
+                    const tempMsgId = generateClientMessageUuid();
                     const sentIso = new Date().toISOString();
                     markKomaThreadRead(kthId);
                     if (resolvedKthId !== kthId) markKomaThreadRead(resolvedKthId);
@@ -4966,6 +5229,7 @@ function KomaNaviAppPageInner() {
                                   text,
                                   time: 'たった今',
                                   createdAtIso: sentIso,
+                                  deliveryStatus: isRemoteKoma ? 'sending' : 'sent',
                                   ...(extra ?? {}),
                                 },
                               ],
@@ -4973,7 +5237,7 @@ function KomaNaviAppPageInner() {
                           : t
                       )
                     );
-                    if (sessionUserId && UUID_RE.test(resolvedKthId)) {
+                    if (isRemoteKoma && sessionUserId) {
                       const dispatchKomaMsg = async () => {
                         let targetThreadId = komaTempIdMapRef.current.get(kthId) ?? resolvedKthId;
                         if (!UUID_RE.test(targetThreadId)) {
@@ -4983,25 +5247,49 @@ function KomaNaviAppPageInner() {
                             if (createdThreadId) targetThreadId = createdThreadId;
                           }
                         }
-                        if (!UUID_RE.test(targetThreadId)) return;
+                        if (!UUID_RE.test(targetThreadId)) {
+                          setKomaThreads((prev) =>
+                            prev.map((t) =>
+                              t.id === kthId || t.clientTempId === kthId
+                                ? {
+                                    ...t,
+                                    messages: t.messages.map((m) =>
+                                      m.id === tempMsgId ? { ...m, deliveryStatus: 'failed' as const } : m
+                                    ),
+                                  }
+                                : t
+                            )
+                          );
+                          return;
+                        }
                         const createdId = await sendLiveKomaMessageRemote({
                           threadId: targetThreadId,
                           senderId: sessionUserId,
                           msgType: 'text',
+                          clientMessageId: tempMsgId,
                           body: text,
                           scene: extra?.scene,
                           photoUrl: extra?.mediaUrl,
                           extra,
                         });
-                        if (createdId) {
-                          setKomaThreads((prev) =>
-                            prev.map((t) =>
-                              t.id === targetThreadId || t.clientTempId === kthId
-                                ? { ...t, messages: t.messages.map((m) => (m.id === tempMsgId ? { ...m, id: createdId } : m)) }
-                                : t
-                            )
-                          );
-                        }
+                        setKomaThreads((prev) =>
+                          prev.map((t) =>
+                            t.id === targetThreadId || t.clientTempId === kthId
+                              ? {
+                                  ...t,
+                                  messages: t.messages.map((m) =>
+                                    m.id === tempMsgId
+                                      ? {
+                                          ...m,
+                                          id: createdId || m.id,
+                                          deliveryStatus: createdId ? ('sent' as const) : ('failed' as const),
+                                        }
+                                      : m
+                                  ),
+                                }
+                              : t
+                          )
+                        );
                       };
                       void dispatchKomaMsg();
                     } else if (
@@ -5760,10 +6048,14 @@ function KomaNaviAppPageInner() {
           }}
           onLogout={() => {
             const wasGuestMode = isGuestRef.current;
+            flushPendingPersistedState();
+            suppressEntryPopupOnLogoutRef.current = true;
             setShowMyPage(false);
             setOnboarded(false);
             setIsGuest(false);
             clearGuestSessionFlagsAfterAuth();
+            saveGuestSessionState({ isGuest: false, entryPopupSeen: true });
+            setGuestEntryPopup((prev) => ({ ...prev, open: false }));
             if (wasGuestMode) {
               clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
             }
@@ -5819,13 +6111,13 @@ function KomaNaviAppPageInner() {
             setThemeMode('light');
             setAccountRoleMode('student');
             setPermCalendar(false);
-            setPermLocation(false);
+            setPermLocation(true);
             setPermPush(false);
             setPermStorage(false);
             setPermClipboard(false);
             setPermCamera(false);
             setPermMicrophone(false);
-            setFirstPeriodReminder(false);
+            setFirstPeriodReminder(true);
             setAcademicNoticePush(true);
             setAcademicNoticePushPreference(true);
             setKomaGenderSelf('男性');
@@ -5852,11 +6144,17 @@ function KomaNaviAppPageInner() {
             setKomaProfiles([]);
             setKomaThreads([]);
             setBoardDirectory(INITIAL_BOARD_DIRECTORY);
+            invalidateCachedStoragePrefix('komanavi_recent_boards_v1_');
+            invalidateCachedStoragePrefix('komanavi_recent_pinned_boards_v1_');
             if (typeof window !== 'undefined') {
               try {
                 window.localStorage.removeItem('komanavi_board_fav_touched_v1');
                 Object.keys(window.localStorage)
-                  .filter((k) => k.startsWith('komanavi_recent_boards_v1_'))
+                  .filter(
+                    (k) =>
+                      k.startsWith('komanavi_recent_boards_v1_') ||
+                      k.startsWith('komanavi_recent_pinned_boards_v1_')
+                  )
                   .forEach((k) => window.localStorage.removeItem(k));
               } catch {}
             }
@@ -6277,6 +6575,7 @@ function KomaNaviAppPageInner() {
         onToggleFavoriteStation={handleToggleFavoriteStation}
         onToggleFavoriteLine={handleToggleFavoriteLine}
         onAddCustomTransitFavorite={handleAddCustomTransitFavorite}
+        onReplaceTransitFavorites={handleReplaceTransitFavorites}
         onSetFirstPeriodReminder={setFirstPeriodReminder}
         onSetAcademicNoticePush={setAcademicNoticePush}
         onSetLocationSharing={(next) => {

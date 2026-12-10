@@ -184,7 +184,7 @@ test('4. Group join persistence preserves joinedOverride and onboarding/branding
   assert.equal(leftRoom.joined, false);
 
   const globalsCss = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
-  assert.ok(globalsCss.includes('.font-brand-serif {') && globalsCss.includes('var(--font-serif-brand)'));
+  assert.ok(globalsCss.includes('.font-brand-serif {') && globalsCss.includes('font-family: inherit;'));
 
   const stylesXml = fs.readFileSync(path.join(repoRoot, 'android/app/src/main/res/values/styles.xml'), 'utf8');
   assert.ok(stylesXml.includes('@drawable/splash_empty'));
@@ -210,13 +210,49 @@ test('4. Group join persistence preserves joinedOverride and onboarding/branding
 });
 
 test('5. Chronological sorting, KomaTomo 3-day/1-month cooldowns, Release demo isolation, Support mailto & Tutorial parity', async () => {
-  const { sortMessagesChronologically } = await import('../threadSort.ts');
+  const {
+    getLatestThreadMessage,
+    getThreadLastMessageTimestamp,
+    sortMessagesChronologically,
+    sortThreadsPinnedFirstNewest,
+  } = await import('../threadSort.ts');
   const sorted = sortMessagesChronologically([
     { id: 'm3', createdAtIso: '2026-12-08T12:00:00Z', time: '12:00' },
     { id: 'm1', createdAtIso: '2026-12-08T10:00:00Z', time: '10:00' },
     { id: 'm2', createdAtIso: '2026-12-08T11:00:00Z', time: '11:00' },
   ]);
   assert.deepEqual(sorted.map((m) => m.id), ['m1', 'm2', 'm3']);
+
+  const latestOutOfOrder = getLatestThreadMessage([
+    { id: 'm3', createdAtIso: '2026-12-08T12:00:00Z', time: '12:00' },
+    { id: 'm1', createdAtIso: '2026-12-08T10:00:00Z', time: '10:00' },
+    { id: 'm2', createdAtIso: '2026-12-08T11:00:00Z', time: '11:00' },
+  ]);
+  assert.equal(latestOutOfOrder?.id, 'm3');
+
+  const staleThreadTs = getThreadLastMessageTimestamp({
+    id: 'dm_stale',
+    lastMessageAt: '2026-12-08T10:00:00Z',
+    messages: [{ id: 'm_new', createdAtIso: '2026-12-08T13:00:00Z', time: '13:00' }],
+  });
+  assert.equal(staleThreadTs, Date.parse('2026-12-08T13:00:00Z'));
+
+  const sortedThreads = sortThreadsPinnedFirstNewest(
+    [
+      { id: 'older', messages: [{ createdAtIso: '2026-12-08T09:00:00Z' }] },
+      { id: 'newer', messages: [{ createdAtIso: '2026-12-08T13:00:00Z' }] },
+    ],
+    []
+  );
+  assert.deepEqual(sortedThreads.map((t) => t.id), ['newer', 'older']);
+
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  assert.ok(richChatSrc.includes('scrollThreadToBottom'));
+  assert.ok(richChatSrc.includes('useLayoutEffect'));
+  assert.ok(richChatSrc.includes('prependAnchorRef'));
+
+  const msgChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  assert.ok(msgChapterSrc.includes('getLatestThreadMessage'));
 
   const {
     KOMA_REQUEST_VALID_MS,

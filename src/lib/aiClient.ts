@@ -493,7 +493,7 @@ export async function callMasterTutorServerFallback(params: {
   if (!isSupabaseConfigured || !supabase) return { ok: false };
   try {
     const { data: sess } = await supabase.auth.getSession();
-    if (!sess.session?.access_token || sess.session.user?.app_metadata?.role !== 'admin') {
+    if (process.env.NEXT_PUBLIC_DISABLE_ADMIN === 'true' || !sess.session?.access_token || sess.session.user?.app_metadata?.role !== 'admin') {
       return { ok: false };
     }
     const { data, error } = await supabase.functions.invoke('course-ai-tips', {

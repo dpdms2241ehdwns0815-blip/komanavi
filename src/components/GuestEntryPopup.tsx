@@ -41,7 +41,7 @@ interface GuestEntryPopupProps {
   initialSubStep?: 'prompt' | 'uni_picker';
   initialUni?: UniversityName;
   initialAdmissionYear?: number;
-  onChooseAuth: (prefill?: { uni: UniversityName; admissionYear: number; year: string }) => void;
+  onChooseAuth: (prefill?: { uni: UniversityName; admissionYear?: number; year: string }) => void;
   onEnterGuest: (selected: { uni: UniversityName; admissionYear: number; grade: string }) => void;
   onContinueGuest: () => void;
   onClose?: () => void;
@@ -52,14 +52,14 @@ export function GuestEntryPopup({
   variant,
   initialSubStep = 'prompt',
   initialUni = '立命館大学',
-  initialAdmissionYear = 2026,
+  initialAdmissionYear,
   onChooseAuth,
   onEnterGuest,
   onContinueGuest,
   onClose,
 }: GuestEntryPopupProps) {
   const [subStep, setSubStep] = useState<'prompt' | 'uni_picker'>(initialSubStep);
-  const [admissionYear, setAdmissionYear] = useState<string>(String(initialAdmissionYear));
+  const [admissionYear, setAdmissionYear] = useState<string>(initialAdmissionYear ? String(initialAdmissionYear) : '');
   const [uniQuery, setUniQuery] = useState('');
   const [pickedUni, setPickedUni] = useState<UniversityName | null>(
     initialSubStep === 'uni_picker' ? null : initialUni
@@ -68,7 +68,7 @@ export function GuestEntryPopup({
   useEffect(() => {
     if (!open) return;
     setSubStep(initialSubStep);
-    setAdmissionYear(String(initialAdmissionYear));
+    setAdmissionYear(initialAdmissionYear ? String(initialAdmissionYear) : '');
     setUniQuery('');
     setPickedUni(initialSubStep === 'uni_picker' ? null : initialUni);
   }, [open, initialSubStep, initialAdmissionYear, initialUni]);
@@ -162,6 +162,7 @@ export function GuestEntryPopup({
                 onChange={(e) => setAdmissionYear(e.target.value)}
                 className="kn-input w-full px-3.5 py-2.5 text-[13px] font-semibold rounded-2xl"
               >
+                <option value="">選択</option>
                 {ADMISSION_YEAR_OPTIONS.map((yr) => (
                   <option key={yr} value={String(yr)}>
                     {yr}年度入学
@@ -259,11 +260,11 @@ export function GuestEntryPopup({
               disabled={!selectedMeta}
               onClick={() => {
                 if (!selectedMeta) return;
-                const yrNum = Number(admissionYear) || 2026;
-                const grade = deriveGradeFromAdmissionYear(yrNum, selectedMeta.name);
+                const yrNum = Number(admissionYear);
+                const grade = yrNum ? deriveGradeFromAdmissionYear(yrNum, selectedMeta.name) : '';
                 onEnterGuest({
                   uni: selectedMeta.name,
-                  admissionYear: yrNum,
+                  admissionYear: yrNum || 2026,
                   grade,
                 });
               }}
@@ -358,12 +359,12 @@ export function GuestEntryPopup({
               <button
                 type="button"
                 onClick={() => {
-                  const yrNum = Number(admissionYear) || 2026;
+                  const yrNum = Number(admissionYear);
                   const targetUni = pickedUni ?? initialUni;
                   onChooseAuth({
                     uni: targetUni,
-                    admissionYear: yrNum,
-                    year: deriveGradeFromAdmissionYear(yrNum, targetUni),
+                    admissionYear: yrNum || undefined,
+                    year: yrNum ? deriveGradeFromAdmissionYear(yrNum, targetUni) : '',
                   });
                 }}
                 className="w-full py-3.5 px-4 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.24)] smooth-tap"

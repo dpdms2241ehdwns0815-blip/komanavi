@@ -14,7 +14,6 @@ test('AndroidManifest declares storage/media, notification, camera, microphone, 
     'POST_NOTIFICATIONS',
     'READ_MEDIA_IMAGES',
     'READ_EXTERNAL_STORAGE',
-    'WRITE_EXTERNAL_STORAGE',
     'ACCESS_FINE_LOCATION',
     'ACCESS_COARSE_LOCATION',
     'CAMERA',
@@ -22,6 +21,7 @@ test('AndroidManifest declares storage/media, notification, camera, microphone, 
   ]) {
     assert.ok(manifest.includes(perm), `AndroidManifest.xml must declare ${perm}`);
   }
+  assert.equal(manifest.includes('WRITE_EXTERNAL_STORAGE'), false, 'Legacy external storage write access is not used');
   assert.match(manifest, /com\.google\.firebase\.messaging\.default_notification_channel_id/);
   assert.match(manifest, /android:value="komanavi_default"/);
 });

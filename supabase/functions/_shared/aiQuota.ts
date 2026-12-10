@@ -144,8 +144,8 @@ export async function resolveAiCallerContext(
 }
 
 /**
- * Verifies Cloudflare Turnstile for guest live-AI invocations when TURNSTILE_SECRET_KEY is configured.
- * In local dev where TURNSTILE_SECRET_KEY is unset, `verifyTurnstileToken` performs safe bypass.
+ * Verifies Cloudflare Turnstile for guest live-AI invocations. Missing server
+ * configuration fails closed except for explicit local development mode.
  */
 export async function enforceGuestTurnstile(
   caller: Extract<ResolvedAiCaller, { ok: true }>
@@ -157,6 +157,7 @@ export async function enforceGuestTurnstile(
     token: caller.turnstileToken,
     secretKey,
     remoteIp: caller.clientIp === 'unknown' ? undefined : caller.clientIp,
+    allowBypass: Deno.env.get('ALLOW_NON_AC_JP') === 'true',
   });
 
   if (!result.ok) {
@@ -167,7 +168,7 @@ export async function enforceGuestTurnstile(
         errorCode: result.error ?? 'TURNSTILE_VERIFICATION_FAILED',
         error: 'セキュリティ確認（Turnstile）を完了してから再度お試しください。',
       },
-      403
+      result.error === 'TURNSTILE_SECRET_MISSING' ? 503 : 403
     );
   }
   return null;

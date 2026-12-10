@@ -1,12 +1,22 @@
 import { mergeClubExtras, type CampusGroupRoom, type CampusOpenChatMessage, type ClubExtrasData } from '@/lib/campusGroups';
+import {
+  buildChatSystemEventText,
+  decodeRemoteChatBody,
+  encodeRemoteChatBody,
+} from '@/lib/chatMessageEnvelope';
+import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { sharedRealtimeManager } from '@/lib/realtimeManager';
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { sortMessagesChronologically } from '@/lib/threadSort';
+import type { ChatSystemEventKind } from '@/types/komanavi';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_COVER_FILE_BYTES = 10 * 1024 * 1024;
+const OPEN_CHAT_BODY_LIMIT = 490;
 
 type LastMessageRow = {
   id: string;
@@ -45,14 +55,28 @@ type GroupRow = {
 const japanTime = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
 
 function mapMessageRow(row: LastMessageRow, viewerId: string): CampusOpenChatMessage {
+  const decoded = decodeRemoteChatBody(row.body);
+  const isSystem = Boolean(row.is_safety_checkin || decoded.extra.from === 'system');
   return {
     id: row.id,
-    senderName: row.sender_name,
-    senderMeta: row.is_safety_checkin ? '安全チェックイン' : '',
-    text: row.body,
-    time: japanTime.format(new Date(row.created_at)),
+    senderName: row.is_safety_checkin ? '安全チェックイン' : isSystem ? 'システム' : row.sender_name,
+    senderMeta: row.is_safety_checkin ? 'システム' : isSystem ? 'グループチャット' : '',
+    text: decoded.text,
+    time: formatChatBubbleTime(row.created_at),
     createdAtIso: row.created_at,
-    isMe: row.sender_id === viewerId,
+    isMe: !isSystem && row.sender_id === viewerId,
+    msgType: isSystem ? 'system' : 'text',
+    sysKind: decoded.extra.sysKind,
+    actorName: decoded.extra.actorName,
+    deliveryStatus: 'sent',
+    mediaType: decoded.extra.mediaType,
+    mediaUrl: decoded.extra.mediaUrl,
+    fileName: decoded.extra.fileName,
+    fileSize: decoded.extra.fileSize,
+    mimeType: decoded.extra.mimeType,
+    voiceDurationSec: decoded.extra.voiceDurationSec,
+    replyToId: decoded.extra.replyToId,
+    replyPreview: decoded.extra.replyPreview,
   };
 }
 
@@ -101,9 +125,11 @@ export async function fetchCampusGroupMessages(groupId: string, userId: string, 
   const { data, error } = await withRequestTimeout(12_000, (signal) => client.from('campus_group_messages')
     .select('id, sender_id, sender_name, body, is_safety_checkin, created_at')
     .eq('group_id', groupId).order('created_at', { ascending: false }).order('id', { ascending: false })
-    .limit(100).abortSignal(signal), cancellation);
+    .limit(120).abortSignal(signal), cancellation);
   if (error) throw error;
-  return (data ?? []).reverse().map((row): CampusOpenChatMessage => mapMessageRow(row as LastMessageRow, userId));
+  return sortMessagesChronologically(
+    (data ?? []).reverse().map((row): CampusOpenChatMessage => mapMessageRow(row as LastMessageRow, userId))
+  );
 }
 
 type GroupAction = 'create' | 'join' | 'leave' | 'send' | 'check_in' | 'rate' | 'update_cover' | 'update_extras' | 'archive';
@@ -117,11 +143,13 @@ export async function updateCampusGroup(action: GroupAction, groupId: string, in
     p_input: input,
   }).abortSignal(signal));
   if (error) throw error;
-  if (action === 'send') {
+  const decodedInputBody =
+    typeof input.body === 'string' ? decodeRemoteChatBody(input.body) : null;
+  if (action === 'send' && decodedInputBody?.extra.from !== 'system') {
     void dispatchSocialPushEvent({
       eventType: 'group_chat',
       groupId,
-      previewText: typeof input.body === 'string' ? input.body : undefined,
+      previewText: decodedInputBody?.text || (typeof input.body === 'string' ? input.body : undefined),
     });
   } else if (action === 'join') {
     void dispatchSocialPushEvent({
@@ -129,6 +157,126 @@ export async function updateCampusGroup(action: GroupAction, groupId: string, in
       groupId,
     });
   }
+}
+
+export async function sendCampusGroupMessage(params: {
+  groupId: string;
+  messageId: string;
+  text: string;
+  extra?: {
+    from?: 'system';
+    sysKind?: ChatSystemEventKind;
+    actorName?: string;
+    mediaType?: CampusOpenChatMessage['mediaType'];
+    mediaUrl?: string;
+    fileName?: string;
+    fileSize?: number;
+    mimeType?: string;
+    voiceDurationSec?: number;
+    replyToId?: string;
+    replyPreview?: string;
+  };
+}): Promise<{ ok: boolean; error?: string }> {
+  const encodedBody = encodeRemoteChatBody(params.text.trim(), params.extra, {
+    maxEnvelopeLength: OPEN_CHAT_BODY_LIMIT,
+  });
+  try {
+    await updateCampusGroup('send', params.groupId, {
+      body: encodedBody,
+      message_id: params.messageId,
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: campusGroupError(err) };
+  }
+}
+
+export async function sendCampusGroupSystemEvent(params: {
+  groupId: string;
+  messageId?: string;
+  kind: ChatSystemEventKind;
+  actorName: string;
+  detail?: string;
+  text?: string;
+}): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.groupId)) return false;
+  const text = (params.text ?? buildChatSystemEventText(params.kind, params.actorName, params.detail)).trim();
+  if (!text) return false;
+  const res = await sendCampusGroupMessage({
+    groupId: params.groupId,
+    messageId: params.messageId && UUID_RE.test(params.messageId) ? params.messageId : crypto.randomUUID(),
+    text,
+    extra: {
+      from: 'system',
+      sysKind: params.kind,
+      actorName: params.actorName,
+    },
+  });
+  return res.ok;
+}
+
+export function subscribeCampusGroupRealtime(params: {
+  groupId: string;
+  userId?: string | null;
+  onMessagesChanged: () => void;
+  onGroupChanged?: () => void;
+  onTypingChange?: (peerName: string, isTyping: boolean) => void;
+}): { sendTyping: (senderName: string, isTyping: boolean) => void; unsubscribe: () => void } {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.groupId)) {
+    return { sendTyping: () => {}, unsubscribe: () => {} };
+  }
+  const client = supabase;
+  let activeChannel: ReturnType<typeof client.channel> | null = null;
+  const channelKey = `campus-group-live-${params.groupId}`;
+
+  const unsub = sharedRealtimeManager.subscribe(channelKey, () => {
+    const ch = client
+      .channel(channelKey, { config: { broadcast: { self: false } } })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_group_messages', filter: `group_id=eq.${params.groupId}` },
+        () => params.onMessagesChanged()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_group_members', filter: `group_id=eq.${params.groupId}` },
+        () => params.onGroupChanged?.()
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'campus_groups', filter: `id=eq.${params.groupId}` },
+        () => params.onGroupChanged?.()
+      )
+      .on('broadcast', { event: 'typing' }, (payload) => {
+        const senderId = typeof payload?.payload?.userId === 'string' ? payload.payload.userId : '';
+        const peerName = typeof payload?.payload?.senderName === 'string' ? payload.payload.senderName : '';
+        if (senderId && senderId === params.userId) return;
+        if (peerName) {
+          params.onTypingChange?.(peerName, Boolean(payload?.payload?.typing));
+        }
+      })
+      .subscribe();
+    activeChannel = ch;
+    return () => {
+      activeChannel = null;
+      void client.removeChannel(ch);
+    };
+  });
+
+  return {
+    sendTyping: (senderName: string, isTyping: boolean) => {
+      if (!activeChannel) return;
+      void activeChannel.send({
+        type: 'broadcast',
+        event: 'typing',
+        payload: { userId: params.userId ?? 'anon', senderName, typing: isTyping },
+      });
+    },
+    unsubscribe: () => {
+      activeChannel = null;
+      unsub();
+    },
+  };
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {

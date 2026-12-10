@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
@@ -8,7 +8,15 @@ import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
 import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/chatEmoji';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { sliceProgressiveWindow } from '@/hooks/useProgressiveList';
-import { sortMessagesChronologically } from '@/lib/threadSort';
+import { getThreadLastMessageTimestamp, sortMessagesChronologically } from '@/lib/threadSort';
+import {
+  computeMessageClusters,
+  findChatSearchMatchIds,
+  generateClientMessageUuid,
+  hasRecentSystemNotice,
+  reconcileOptimisticChatMessages,
+} from '@/lib/chatEngine';
+import { createSystemChatEvent } from '@/lib/chatMessageEnvelope';
 import {
   formatChatBubbleTime,
   formatChatDateDividerLabel,
@@ -60,6 +68,9 @@ import {
   campusGroupError,
   fetchCampusGroupMessages,
   fetchCampusGroups,
+  sendCampusGroupMessage,
+  sendCampusGroupSystemEvent,
+  subscribeCampusGroupRealtime,
   updateCampusGroup,
   uploadGroupCoverImage,
 } from '@/lib/campusGroupService';
@@ -79,6 +90,7 @@ import {
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { IS_DEMO_SEED_ENABLED, mergeQaDemoById } from '@/data/seedCore';
 import {
   computeReadDelayMs,
@@ -302,6 +314,7 @@ interface OpenChatComposerProps {
   onOpenAttachTab: (tab: 'gallery' | 'file' | 'location') => void;
   onStartVoiceRecording: () => void;
   onStopVoiceRecording: (send: boolean) => void;
+  onTypingChange?: (typing: boolean) => void;
   onSend: (cleanText: string, clearIfUnchanged: () => void) => void;
 }
 
@@ -314,12 +327,14 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
   onOpenAttachTab,
   onStartVoiceRecording,
   onStopVoiceRecording,
+  onTypingChange,
   onSend,
 }: OpenChatComposerProps) {
   const [chatDraft, setChatDraft] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const emojiTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     focusRef.current = () => {
@@ -327,6 +342,7 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
     };
     return () => {
       focusRef.current = null;
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
   }, [focusRef]);
 
@@ -339,6 +355,11 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
   const submit = () => {
     const clean = chatDraft.trim();
     if (!clean) return;
+    if (typingTimerRef.current) {
+      clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    onTypingChange?.(false);
     onSend(clean, () => {
       setChatDraft((current) => (current.trim() === clean ? '' : current));
       setEmojiOpen(false);
@@ -438,7 +459,17 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
             rows={1}
             value={chatDraft}
             onFocus={() => setEmojiOpen(false)}
-            onChange={(e) => setChatDraft(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setChatDraft(val);
+              if (onTypingChange) {
+                onTypingChange(val.trim().length > 0);
+                if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+                if (val.trim().length > 0) {
+                  typingTimerRef.current = setTimeout(() => onTypingChange(false), 1800);
+                }
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
@@ -468,9 +499,8 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
             <button
               type="button"
               onClick={submit}
-              disabled={saving}
               aria-label="送信"
-              className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center shrink-0 smooth-tap disabled:opacity-40"
+              className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center shrink-0 smooth-tap"
             >
               ↑
             </button>
@@ -522,6 +552,8 @@ export function CampusGroupsAndOpenChat({
   const remoteUserId = !practice && supabase ? userId : null;
   const canUseLocalDemoGroups = IS_DEMO_SEED_ENABLED && !isGuest;
   const [qaTypingGroupPeers, setQaTypingGroupPeers] = useState<Record<string, string>>({});
+  const [remoteTypingPeers, setRemoteTypingPeers] = useState<Record<string, string>>({});
+  const openChatSendTypingRef = useRef<((senderName: string, isTyping: boolean) => void) | null>(null);
   const [localGroups, setLocalGroups] = useState<CampusGroupRoom[]>(() => {
     if (practice) return buildDefaultCampusGroups(uni);
     const stored = loadCampusGroups(uni, canUseLocalDemoGroups);
@@ -532,6 +564,7 @@ export function CampusGroupsAndOpenChat({
   });
   const [remoteGroups, setRemoteGroups] = useState<CampusGroupRoom[]>([]);
   const [remoteMessages, setRemoteMessages] = useState<{ groupId: string; messages: CampusOpenChatMessage[] } | null>(null);
+  const [remoteOptimisticMsgs, setRemoteOptimisticMsgs] = useState<Record<string, CampusOpenChatMessage[]>>({});
   const [groupError, setGroupError] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -656,6 +689,36 @@ export function CampusGroupsAndOpenChat({
   const [formError, setFormError] = useState<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const openChatMsgRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [openChatHighlightedMsgId, setOpenChatHighlightedMsgId] = useState<string | null>(null);
+  const [openChatSearchIdx, setOpenChatSearchIdx] = useState(0);
+  const isOpenChatNearBottomRef = useRef(true);
+  const openChatUserScrolledUpRef = useRef(false);
+  const [isOpenChatNearBottom, setIsOpenChatNearBottom] = useState(true);
+  const [openChatNewCount, setOpenChatNewCount] = useState(0);
+  const openChatPrependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
+  const openChatPrevRoomKeyRef = useRef<string>('');
+  const openChatPrevTailMsgIdRef = useRef<string | null>(null);
+  const scrollOpenChatToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const scroller = chatScrollRef.current;
+    if (!scroller) return;
+    if (behavior === 'smooth') {
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+    } else {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+    isOpenChatNearBottomRef.current = true;
+    openChatUserScrolledUpRef.current = false;
+    setIsOpenChatNearBottom(true);
+    setOpenChatNewCount(0);
+  }, []);
+  const scrollToOpenChatMessage = useCallback((id: string) => {
+    const el = openChatMsgRefs.current[id];
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setOpenChatHighlightedMsgId(id);
+    window.setTimeout(() => setOpenChatHighlightedMsgId(null), 1300);
+  }, []);
   const chatNowMs = useChatClockTick();
   const catDrag = useHorizontalDragScroll();
   const subFilterDrag = useHorizontalDragScroll();
@@ -867,16 +930,37 @@ export function CampusGroupsAndOpenChat({
 
   const currentRemoteRoomId = remoteGroups.some((group) => group.id === activeRoomId) ? activeRoomId : null;
   useEffect(() => {
-    if (!remoteUserId || !currentRemoteRoomId) return;
+    if (!remoteUserId || !currentRemoteRoomId) {
+      openChatSendTypingRef.current = null;
+      return;
+    }
     const controller = new AbortController();
     let loading = false;
-    const refresh = async () => {
-      if (document.hidden || loading) return;
+    const refresh = async (force = false) => {
+      if ((document.hidden && !force) || loading) return;
       loading = true;
       try {
         const messages = await fetchCampusGroupMessages(currentRemoteRoomId, remoteUserId, controller.signal);
         if (!controller.signal.aborted) {
           setRemoteMessages({ groupId: currentRemoteRoomId, messages });
+          setRemoteOptimisticMsgs((prev) => {
+            const pendingList = prev[currentRemoteRoomId];
+            if (!pendingList || pendingList.length === 0) return prev;
+            const remaining = pendingList.filter(
+              (p) =>
+                p.deliveryStatus === 'failed' ||
+                !messages.some(
+                  (m) =>
+                    m.id === p.id ||
+                    (m.isMe && m.text.trim() === p.text.trim())
+                )
+            );
+            if (remaining.length === pendingList.length) return prev;
+            const next = { ...prev };
+            if (remaining.length === 0) delete next[currentRemoteRoomId];
+            else next[currentRemoteRoomId] = remaining;
+            return next;
+          });
           setChatError(null);
         }
       } catch (error) {
@@ -885,13 +969,38 @@ export function CampusGroupsAndOpenChat({
         loading = false;
       }
     };
-    void refresh();
-    const timer = window.setInterval(refresh, 6_000);
-    document.addEventListener('visibilitychange', refresh);
+    void refresh(true);
+
+    const rt = subscribeCampusGroupRealtime({
+      groupId: currentRemoteRoomId,
+      userId: remoteUserId,
+      onMessagesChanged: () => void refresh(true),
+      onGroupChanged: () => setRefreshKey((key) => key + 1),
+      onTypingChange: (peerName, isTyping) => {
+        setRemoteTypingPeers((prev) => {
+          if (isTyping) {
+            return prev[currentRemoteRoomId] === peerName ? prev : { ...prev, [currentRemoteRoomId]: peerName };
+          }
+          if (!(currentRemoteRoomId in prev)) return prev;
+          const next = { ...prev };
+          delete next[currentRemoteRoomId];
+          return next;
+        });
+      },
+    });
+    openChatSendTypingRef.current = rt.sendTyping;
+
+    const timer = window.setInterval(() => void refresh(false), 20_000);
+    const onVisibility = () => {
+      if (!document.hidden) void refresh(true);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       controller.abort();
+      rt.unsubscribe();
+      openChatSendTypingRef.current = null;
       window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [currentRemoteRoomId, refreshKey, remoteUserId]);
 
@@ -1008,9 +1117,21 @@ export function CampusGroupsAndOpenChat({
     mergeClubExtras(room, clubExtrasMap[room.id])
   );
   const selectedRoom = activeRoomId ? groups.find((g) => g.id === activeRoomId) ?? null : null;
-  const activeRoom = selectedRoom && remoteMessages?.groupId === selectedRoom.id
-    ? mergeClubExtras({ ...selectedRoom, messages: remoteMessages.messages }, clubExtrasMap[selectedRoom.id])
-    : selectedRoom;
+  const activeRoom = (() => {
+    if (!selectedRoom) return null;
+    if (remoteMessages?.groupId === selectedRoom.id) {
+      const pending = remoteOptimisticMsgs[selectedRoom.id] ?? [];
+      const reconciled = reconcileOptimisticChatMessages(
+        remoteMessages.messages.map((m) => ({ ...m, from: m.msgType === 'system' ? ('system' as const) : m.isMe ? ('me' as const) : ('them' as const) })),
+        pending.map((m) => ({ ...m, from: m.msgType === 'system' ? ('system' as const) : m.isMe ? ('me' as const) : ('them' as const) }))
+      ).map(({ from: _from, ...rest }) => {
+        void _from;
+        return rest as CampusOpenChatMessage;
+      });
+      return mergeClubExtras({ ...selectedRoom, messages: reconciled }, clubExtrasMap[selectedRoom.id]);
+    }
+    return selectedRoom;
+  })();
   const detailRoom = detailRoomId ? groups.find((g) => g.id === detailRoomId) ?? null : null;
   const managerRoom = managerRoomId ? groups.find((g) => g.id === managerRoomId) ?? null : null;
 
@@ -1068,7 +1189,34 @@ export function CampusGroupsAndOpenChat({
   };
 
   const activeRoomKey = activeRoom?.id ?? null;
-  const activeRoomMsgCount = activeRoom?.messages.length ?? 0;
+  const activeRoomSortedMessages = useMemo(
+    () =>
+      activeRoom
+        ? sortMessagesChronologically(
+            activeRoom.messages.filter((m) => m.msgType !== 'bot_welcome'),
+            chatNowMs
+          )
+        : [],
+    [activeRoom, chatNowMs]
+  );
+  const openChatSearchMatchIds = useMemo(
+    () => findChatSearchMatchIds(activeRoomSortedMessages.map((m) => ({ ...m, from: m.msgType === 'system' ? ('system' as const) : m.isMe ? ('me' as const) : ('them' as const) })), chatSearchQuery),
+    [activeRoomSortedMessages, chatSearchQuery]
+  );
+  const openChatSearchMatchSet = useMemo(() => new Set(openChatSearchMatchIds), [openChatSearchMatchIds]);
+  const openChatEffectiveLimit =
+    chatSearchQuery.trim() && openChatSearchMatchIds.length > 0
+      ? Math.max(80, activeRoomSortedMessages.length)
+      : openChatVisibleLimit;
+  const activeRoomTailMsg = activeRoomSortedMessages[activeRoomSortedMessages.length - 1] ?? null;
+  const activeRoomTailId = activeRoomTailMsg?.id ?? null;
+  const activeRoomTailIsMe = Boolean(activeRoomTailMsg?.isMe);
+  const activeRoomTailIsSystem =
+    activeRoomTailMsg?.msgType === 'system' ||
+    activeRoomTailMsg?.senderName === 'システム' ||
+    activeRoomTailMsg?.senderName === '安全チェックイン';
+  const openChatTypingPeer =
+    (activeRoomKey ? qaTypingGroupPeers[activeRoomKey] || remoteTypingPeers[activeRoomKey] : undefined) || null;
   const {
     floatingDateLabel,
     floatingDateVisible,
@@ -1087,10 +1235,106 @@ export function CampusGroupsAndOpenChat({
     setActiveRoomWallpaper(loadChatWallpaper(wallpaperScope, activeRoomKey));
   }, [activeRoomKey, wallpaperScope]);
 
+  useSystemBarOverride(
+    Boolean(activeRoomKey),
+    {
+      topColor: activeRoomWallpaper ? '#FFFFFF' : '#EAF3FC',
+      bottomColor: activeRoomWallpaper ? '#FFFFFF' : '#EAF3FC',
+    },
+    {
+      topColor: activeRoomWallpaper ? '#1C202B' : '#192231',
+      bottomColor: activeRoomWallpaper ? '#1C202B' : '#151C29',
+    }
+  );
+  useSystemBarOverride(
+    Boolean(openChatViewerMedia),
+    { topColor: '#09090B', bottomColor: '#09090B', dark: true }
+  );
+
+  useLayoutEffect(() => {
+    const scroller = chatScrollRef.current;
+    if (!scroller || !activeRoomKey) return;
+
+    if (openChatPrependAnchorRef.current) {
+      const { prevScrollHeight, prevScrollTop } = openChatPrependAnchorRef.current;
+      openChatPrependAnchorRef.current = null;
+      const delta = scroller.scrollHeight - prevScrollHeight;
+      if (delta > 0) {
+        scroller.scrollTop = prevScrollTop + delta;
+      }
+      openChatPrevTailMsgIdRef.current = activeRoomTailId;
+      return;
+    }
+
+    const roomChanged = openChatPrevRoomKeyRef.current !== activeRoomKey;
+    const tailChanged = openChatPrevTailMsgIdRef.current !== activeRoomTailId;
+    openChatPrevRoomKeyRef.current = activeRoomKey;
+    openChatPrevTailMsgIdRef.current = activeRoomTailId;
+
+    if (roomChanged) {
+      openChatUserScrolledUpRef.current = false;
+      isOpenChatNearBottomRef.current = true;
+      setIsOpenChatNearBottom(true);
+      setOpenChatNewCount(0);
+      scrollOpenChatToBottom('auto');
+      const raf1 = window.requestAnimationFrame(() => {
+        if (!openChatUserScrolledUpRef.current) scrollOpenChatToBottom('auto');
+      });
+      const settle = window.setTimeout(() => {
+        if (!openChatUserScrolledUpRef.current) scrollOpenChatToBottom('auto');
+      }, 120);
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        window.clearTimeout(settle);
+      };
+    }
+
+    if (tailChanged && activeRoomTailId && !chatSearchQuery.trim()) {
+      if (activeRoomTailIsMe || isOpenChatNearBottomRef.current) {
+        if (activeRoomTailIsMe) openChatUserScrolledUpRef.current = false;
+        const raf = window.requestAnimationFrame(() => scrollOpenChatToBottom('smooth'));
+        return () => window.cancelAnimationFrame(raf);
+      }
+      if (!activeRoomTailIsSystem) {
+        setOpenChatNewCount((c) => c + 1);
+      }
+    }
+  }, [
+    activeRoomKey,
+    activeRoomTailId,
+    activeRoomTailIsMe,
+    activeRoomTailIsSystem,
+    activeRoomSortedMessages.length,
+    chatSearchQuery,
+    scrollOpenChatToBottom,
+  ]);
+
   useEffect(() => {
-    if (!activeRoomKey) return;
-    chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-  }, [activeRoomKey, activeRoomMsgCount]);
+    if (!openChatTypingPeer || chatSearchQuery.trim() || !isOpenChatNearBottomRef.current) return;
+    const raf = window.requestAnimationFrame(() => scrollOpenChatToBottom('smooth'));
+    return () => window.cancelAnimationFrame(raf);
+  }, [openChatTypingPeer, chatSearchQuery, scrollOpenChatToBottom]);
+
+  useEffect(() => {
+    if (!chatSearchQuery.trim() || openChatSearchMatchIds.length === 0) {
+      setOpenChatSearchIdx(0);
+      return;
+    }
+    const lastIdx = openChatSearchMatchIds.length - 1;
+    setOpenChatSearchIdx(lastIdx);
+    const targetId = openChatSearchMatchIds[lastIdx];
+    const raf = window.requestAnimationFrame(() => {
+      scrollToOpenChatMessage(targetId);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [chatSearchQuery, openChatSearchMatchIds, scrollToOpenChatMessage]);
+
+  const jumpOpenChatSearchMatch = (delta: number) => {
+    if (openChatSearchMatchIds.length === 0) return;
+    const nextIdx = (openChatSearchIdx + delta + openChatSearchMatchIds.length) % openChatSearchMatchIds.length;
+    setOpenChatSearchIdx(nextIdx);
+    scrollToOpenChatMessage(openChatSearchMatchIds[nextIdx]);
+  };
 
   const filteredGroups =
     catFilter === 'すべて' ? groups : groups.filter((g) => g.category === catFilter);
@@ -1219,6 +1463,7 @@ export function CampusGroupsAndOpenChat({
       void performRemoteAction('check_in', roomId, { message_id: crypto.randomUUID() }, () => onToast?.('安全チェックインを記録しました'));
       return;
     }
+    const nowIso = new Date().toISOString();
     const next = groups.map((g) =>
       g.id === roomId
         ? {
@@ -1232,6 +1477,9 @@ export function CampusGroupsAndOpenChat({
                 senderMeta: 'システム',
                 text: `${myName.trim() || 'あなた'}さんが無事合流チェックインを完了しました。`,
                 time: 'たった今',
+                createdAtIso: nowIso,
+                msgType: 'system' as const,
+                sysKind: 'safety' as const,
               },
             ],
           }
@@ -1274,7 +1522,57 @@ export function CampusGroupsAndOpenChat({
     const nick = myName.trim() || 'あなた';
     const memberTag = `${nick}（${myFaculty ? myFaculty.slice(0, 3) : '在学生'}${myYear ? myYear.slice(0, 1) : ''}）`;
     const attrSummary = [myFaculty || '在学生', myYear].filter(Boolean).join(' · ');
-    const nowTime = 'たった今';
+    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
+    const sysEvent = createSystemChatEvent({
+      id: isRemote ? generateClientMessageUuid() : `sys_${Date.now()}`,
+      kind: 'join',
+      actorName: nick,
+    });
+
+    if (isRemote) {
+      setRemoteOptimisticMsgs((prev) => {
+        const list = prev[room.id] ?? [];
+        if (hasRecentSystemNotice(list.map((m) => ({ ...m, from: 'system' as const })), sysEvent.text)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [room.id]: [
+            ...list,
+            {
+              id: sysEvent.id,
+              senderName: 'システム',
+              senderMeta: 'グループチャット',
+              text: sysEvent.text,
+              time: sysEvent.time,
+              createdAtIso: sysEvent.createdAtIso,
+              msgType: 'system',
+              sysKind: 'join',
+              actorName: nick,
+              deliveryStatus: 'sending',
+            },
+          ],
+        };
+      });
+      void sendCampusGroupSystemEvent({
+        groupId: room.id,
+        messageId: sysEvent.id,
+        kind: 'join',
+        actorName: nick,
+        text: sysEvent.text,
+      }).then((ok) => {
+        setRemoteOptimisticMsgs((prev) => {
+          const list = prev[room.id];
+          if (!list) return prev;
+          return {
+            ...prev,
+            [room.id]: list.map((m) =>
+              m.id === sysEvent.id ? { ...m, deliveryStatus: ok ? ('sent' as const) : ('sent' as const) } : m
+            ),
+          };
+        });
+      });
+    }
 
     updateClubExtras(room.id, (prev, base) => {
       const existingMembers = prev.members ?? base.members ?? [];
@@ -1296,23 +1594,26 @@ export function CampusGroupsAndOpenChat({
           ];
 
       const existingExtra = prev.extraMessages ?? [];
-      const joinText = `${nick}さんがグループに参加しました。`;
-      const allMsgs = [...base.messages, ...existingExtra];
-      const alreadyJoinedNotice = allMsgs
-        .slice(-5)
-        .some((m) => m.msgType === 'system' && m.text === joinText);
+      const allMsgs = [...base.messages, ...existingExtra].map((m) => ({
+        ...m,
+        from: (m.msgType === 'system' ? 'system' : m.isMe ? 'me' : 'them') as 'me' | 'them' | 'system',
+      }));
+      const alreadyJoinedNotice = hasRecentSystemNotice(allMsgs, sysEvent.text);
       const welcomeMsgs: CampusOpenChatMessage[] =
-        alreadyMem || alreadyJoinedNotice
+        isRemote || alreadyMem || alreadyJoinedNotice
           ? existingExtra
           : [
               ...existingExtra,
               {
-                id: `sys_${Date.now()}`,
+                id: sysEvent.id,
                 senderName: 'システム',
                 senderMeta: 'グループチャット',
-                text: joinText,
-                time: nowTime,
+                text: sysEvent.text,
+                time: sysEvent.time,
+                createdAtIso: sysEvent.createdAtIso,
                 msgType: 'system',
+                sysKind: 'join',
+                actorName: nick,
               },
             ];
 
@@ -1330,7 +1631,7 @@ export function CampusGroupsAndOpenChat({
       };
     });
 
-    if (!remoteUserId || !isRemoteGroupUuid(room.id)) {
+    if (!isRemote) {
       const existsInGroups = groups.some((g) => g.id === room.id);
       const source = existsInGroups ? groups : [room, ...groups];
       const next = source.map((g) =>
@@ -1448,6 +1749,7 @@ export function CampusGroupsAndOpenChat({
       status: 'open',
       createdAt: new Date().toISOString(),
     };
+    const nowIso = new Date().toISOString();
     updateClubExtras(room.id, (prev, base) => ({
       ...prev,
       schedules: [newSch, ...(prev.schedules ?? base.schedules ?? [])],
@@ -1463,13 +1765,20 @@ export function CampusGroupsAndOpenChat({
                   ? `突発集合「${input.title}」を立てました！（${input.location} / ${input.timeLabel}）`
                   : `新しい予定「${input.title}」を作成しました！（${input.dateMonth}${input.dateDay}日(${input.dateWeekday}) ${input.timeLabel}）`,
               time: 'たった今',
+              createdAtIso: nowIso,
               msgType: input.kind === 'lightning' ? 'lightning_card' : 'schedule_card',
               refId: schId,
             },
           ]
         : prev.extraMessages,
     }));
-    if (announceInChat && remoteUserId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(room.id)) {
+    if (announceInChat && remoteUserId && isRemoteGroupUuid(room.id)) {
+      void sendCampusGroupSystemEvent({
+        groupId: room.id,
+        kind: 'schedule',
+        actorName: creator,
+        detail: input.title,
+      });
       void dispatchSocialPushEvent({
         eventType: 'group_event',
         groupId: room.id,
@@ -1526,6 +1835,7 @@ export function CampusGroupsAndOpenChat({
       options: opts.map((label, idx) => ({ id: `opt_${idx}_${Date.now()}`, label, voters: [] })),
       createdAt: new Date().toISOString(),
     };
+    const nowIso = new Date().toISOString();
     updateClubExtras(room.id, (prev, base) => ({
       ...prev,
       polls: [poll, ...(prev.polls ?? base.polls ?? [])],
@@ -1537,11 +1847,20 @@ export function CampusGroupsAndOpenChat({
           senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
           text: `投票を作成しました：「${cleanQ}」`,
           time: 'たった今',
+          createdAtIso: nowIso,
           msgType: 'poll_card',
           refId: pollId,
         },
       ],
     }));
+    if (remoteUserId && isRemoteGroupUuid(room.id)) {
+      void sendCampusGroupSystemEvent({
+        groupId: room.id,
+        kind: 'poll',
+        actorName: creator,
+        detail: cleanQ,
+      });
+    }
     onToast?.('投票をトークルームに送信しました');
   };
 
@@ -1638,6 +1957,7 @@ export function CampusGroupsAndOpenChat({
     }
   ) => {
     const prevNotice = room.pinnedAnnouncement ?? null;
+    const nowIso = new Date().toISOString();
     updateClubExtras(room.id, (prev) => ({
       ...prev,
       titleOverride: patch.title,
@@ -1660,11 +1980,21 @@ export function CampusGroupsAndOpenChat({
                 senderMeta: room.hostName,
                 text: patch.pinnedAnnouncement,
                 time: 'たった今',
+                createdAtIso: nowIso,
                 msgType: 'notice_card',
               },
             ]
           : prev.extraMessages,
     }));
+    if (remoteUserId && isRemoteGroupUuid(room.id) && patch.pinnedAnnouncement && patch.pinnedAnnouncement !== prevNotice) {
+      const actor = (room.myClubProfile?.nickname || myName.trim() || room.hostName || 'マネージャー').trim();
+      void sendCampusGroupSystemEvent({
+        groupId: room.id,
+        kind: 'notice',
+        actorName: actor,
+        detail: patch.pinnedAnnouncement.slice(0, 60),
+      });
+    }
     onToast?.('グループ設定を保存しました');
   };
 
@@ -1684,23 +2014,44 @@ export function CampusGroupsAndOpenChat({
         : role === 'sub_manager'
           ? `${target.name}さんが副マネージャーに任命されました。`
           : `${target.name}さんの管理者権限が解除されました。`;
+    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
+    const roleSys = createSystemChatEvent({
+      id: isRemote ? generateClientMessageUuid() : `sys_role_${Date.now()}`,
+      kind: 'role',
+      actorName: target.name,
+      text: roleMsg,
+    });
     updateClubExtras(room.id, (prev, base) => ({
       ...prev,
       members: (prev.members ?? base.members ?? []).map((m) =>
         m.id === memberId ? { ...m, role } : m
       ),
-      extraMessages: [
-        ...(prev.extraMessages ?? []),
-        {
-          id: `sys_role_${Date.now()}`,
-          senderName: 'システム',
-          senderMeta: '権限変更',
-          text: roleMsg,
-          time: 'たった今',
-          msgType: 'system',
-        },
-      ],
+      extraMessages: isRemote
+        ? prev.extraMessages
+        : [
+            ...(prev.extraMessages ?? []),
+            {
+              id: roleSys.id,
+              senderName: 'システム',
+              senderMeta: '権限変更',
+              text: roleSys.text,
+              time: roleSys.time,
+              createdAtIso: roleSys.createdAtIso,
+              msgType: 'system',
+              sysKind: 'role',
+              actorName: target.name,
+            },
+          ],
     }));
+    if (isRemote) {
+      void sendCampusGroupSystemEvent({
+        groupId: room.id,
+        messageId: roleSys.id,
+        kind: 'role',
+        actorName: target.name,
+        text: roleSys.text,
+      });
+    }
     onToast?.(
       role === 'manager'
         ? `${target.name}さんをマネージャーに任命しました`
@@ -1725,22 +2076,42 @@ export function CampusGroupsAndOpenChat({
       danger: true,
       onConfirm: () => {
         setPendingConfirm(null);
+        const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
+        const kickEv = createSystemChatEvent({
+          id: isRemote ? generateClientMessageUuid() : `sys_rem_${Date.now()}`,
+          kind: 'kick',
+          actorName: target.name,
+        });
         updateClubExtras(room.id, (prev, base) => ({
           ...prev,
           members: (prev.members ?? base.members ?? []).filter((m) => m.id !== memberId),
           removedMemberNames: Array.from(new Set([...(prev.removedMemberNames ?? []), target.name])),
-          extraMessages: [
-            ...(prev.extraMessages ?? []),
-            {
-              id: `sys_rem_${Date.now()}`,
-              senderName: 'システム',
-              senderMeta: 'マネージャー管理',
-              text: `${target.name}さんがグループ管理により退出しました。`,
-              time: 'たった今',
-              msgType: 'system',
-            },
-          ],
+          extraMessages: isRemote
+            ? prev.extraMessages
+            : [
+                ...(prev.extraMessages ?? []),
+                {
+                  id: kickEv.id,
+                  senderName: 'システム',
+                  senderMeta: 'マネージャー管理',
+                  text: kickEv.text,
+                  time: kickEv.time,
+                  createdAtIso: kickEv.createdAtIso,
+                  msgType: 'system',
+                  sysKind: 'kick',
+                  actorName: target.name,
+                },
+              ],
         }));
+        if (isRemote) {
+          void sendCampusGroupSystemEvent({
+            groupId: room.id,
+            messageId: kickEv.id,
+            kind: 'kick',
+            actorName: target.name,
+            text: kickEv.text,
+          });
+        }
         onToast?.(`${target.name}さんを退出させました`);
       },
     });
@@ -1749,6 +2120,12 @@ export function CampusGroupsAndOpenChat({
   const handleApproveJoinRequest = (room: CampusGroupRoom, reqId: string) => {
     const req = (room.pendingRequests ?? []).find((r) => r.id === reqId);
     if (!req) return;
+    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
+    const appEv = createSystemChatEvent({
+      id: isRemote ? generateClientMessageUuid() : `sys_app_${Date.now()}`,
+      kind: 'approve',
+      actorName: req.name,
+    });
     updateClubExtras(room.id, (prev, base) => ({
       ...prev,
       pendingRequests: (prev.pendingRequests ?? base.pendingRequests ?? []).filter((r) => r.id !== reqId),
@@ -1766,18 +2143,32 @@ export function CampusGroupsAndOpenChat({
           joinedAt: new Date().toISOString().slice(0, 10),
         },
       ],
-      extraMessages: [
-        ...(prev.extraMessages ?? []),
-        {
-          id: `sys_app_${Date.now()}`,
-          senderName: 'システム',
-          senderMeta: '承認完了',
-          text: `${req.name}さんの参加申請が承認されました！`,
-          time: 'たった今',
-          msgType: 'system',
-        },
-      ],
+      extraMessages: isRemote
+        ? prev.extraMessages
+        : [
+            ...(prev.extraMessages ?? []),
+            {
+              id: appEv.id,
+              senderName: 'システム',
+              senderMeta: '承認完了',
+              text: appEv.text,
+              time: appEv.time,
+              createdAtIso: appEv.createdAtIso,
+              msgType: 'system',
+              sysKind: 'approve',
+              actorName: req.name,
+            },
+          ],
     }));
+    if (isRemote) {
+      void sendCampusGroupSystemEvent({
+        groupId: room.id,
+        messageId: appEv.id,
+        kind: 'approve',
+        actorName: req.name,
+        text: appEv.text,
+      });
+    }
     onToast?.(`${req.name}さんの参加を承認しました`);
   };
 
@@ -1844,26 +2235,45 @@ export function CampusGroupsAndOpenChat({
     });
   };
 
-  const handleLeaveRoom = (roomId: string) => {
+  const handleLeaveRoom = async (roomId: string) => {
     const targetRoom = groups.find((g) => g.id === roomId);
     const nick = targetRoom?.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(roomId));
+    const leaveEv = createSystemChatEvent({
+      id: isRemote ? generateClientMessageUuid() : `sys_leave_${Date.now()}`,
+      kind: 'leave',
+      actorName: nick,
+    });
     updateClubExtras(roomId, (prev, base) => ({
       ...prev,
       joinedOverride: false,
       members: (prev.members ?? base.members ?? []).filter((m) => m.name !== nick),
-      extraMessages: [
-        ...(prev.extraMessages ?? []),
-        {
-          id: `sys_leave_${Date.now()}`,
-          senderName: 'システム',
-          senderMeta: 'グループチャット',
-          text: `${nick}さんがグループから退出しました。`,
-          time: 'たった今',
-          msgType: 'system',
-        },
-      ],
+      extraMessages: isRemote
+        ? prev.extraMessages
+        : [
+            ...(prev.extraMessages ?? []),
+            {
+              id: leaveEv.id,
+              senderName: 'システム',
+              senderMeta: 'グループチャット',
+              text: leaveEv.text,
+              time: leaveEv.time,
+              createdAtIso: leaveEv.createdAtIso,
+              msgType: 'system',
+              sysKind: 'leave',
+              actorName: nick,
+            },
+          ],
     }));
-    if (remoteUserId && isRemoteGroupUuid(roomId)) {
+    if (isRemote) {
+      // Send the system notice BEFORE leaving while membership check still permits `send`
+      await sendCampusGroupSystemEvent({
+        groupId: roomId,
+        messageId: leaveEv.id,
+        kind: 'leave',
+        actorName: nick,
+        text: leaveEv.text,
+      }).catch(() => false);
       void performRemoteAction('leave', roomId, undefined, () => {
         setActiveRoomId(null);
         setDetailRoomId(null);
@@ -1903,24 +2313,56 @@ export function CampusGroupsAndOpenChat({
     msgFields: Omit<CampusOpenChatMessage, 'id' | 'senderName' | 'senderMeta' | 'time' | 'createdAtIso' | 'isMe'>
   ) => {
     const sender = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const nowIso = new Date().toISOString();
+    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
+    const msgId = isRemote ? generateClientMessageUuid() : `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const nextMessage: CampusOpenChatMessage = {
-      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: msgId,
       senderName: sender,
       senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
       time: 'たった今',
-      createdAtIso: new Date().toISOString(),
+      createdAtIso: nowIso,
       isMe: true,
+      deliveryStatus: isRemote ? 'sending' : 'sent',
       ...msgFields,
     };
-    const isRichPayload = Boolean(
-      (msgFields.mediaType && msgFields.mediaType !== 'text') || msgFields.replyToId
-    );
 
-    if (remoteUserId && isRemoteGroupUuid(room.id) && isRichPayload) {
-      updateClubExtras(room.id, (prev) => ({
+    if (isRemote) {
+      setRemoteOptimisticMsgs((prev) => ({
         ...prev,
-        extraMessages: [...(prev.extraMessages ?? []), nextMessage],
+        [room.id]: [...(prev[room.id] ?? []), nextMessage],
       }));
+      void sendCampusGroupMessage({
+        groupId: room.id,
+        messageId: msgId,
+        text: msgFields.text,
+        extra: {
+          mediaType: msgFields.mediaType,
+          mediaUrl: msgFields.mediaUrl,
+          fileName: msgFields.fileName,
+          fileSize: msgFields.fileSize,
+          mimeType: msgFields.mimeType,
+          voiceDurationSec: msgFields.voiceDurationSec,
+          replyToId: msgFields.replyToId,
+          replyPreview: msgFields.replyPreview,
+        },
+      }).then((res) => {
+        setRemoteOptimisticMsgs((prev) => {
+          const list = prev[room.id];
+          if (!list) return prev;
+          return {
+            ...prev,
+            [room.id]: list.map((m) =>
+              m.id === msgId
+                ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
+                : m
+            ),
+          };
+        });
+        if (!res.ok && res.error) {
+          onToast?.(res.error);
+        }
+      });
       return;
     }
 
@@ -1936,6 +2378,48 @@ export function CampusGroupsAndOpenChat({
     persistLocalOnly(next);
   };
 
+  const handleRetryOpenChatMessage = (room: CampusGroupRoom, failedMsg: CampusOpenChatMessage) => {
+    if (!remoteUserId || !isRemoteGroupUuid(room.id)) return;
+    setRemoteOptimisticMsgs((prev) => {
+      const list = prev[room.id] ?? [];
+      return {
+        ...prev,
+        [room.id]: list.map((m) =>
+          m.id === failedMsg.id ? { ...m, deliveryStatus: 'sending' as const } : m
+        ),
+      };
+    });
+    void sendCampusGroupMessage({
+      groupId: room.id,
+      messageId: failedMsg.id,
+      text: failedMsg.text,
+      extra: {
+        mediaType: failedMsg.mediaType,
+        mediaUrl: failedMsg.mediaUrl,
+        fileName: failedMsg.fileName,
+        fileSize: failedMsg.fileSize,
+        mimeType: failedMsg.mimeType,
+        voiceDurationSec: failedMsg.voiceDurationSec,
+        replyToId: failedMsg.replyToId,
+        replyPreview: failedMsg.replyPreview,
+      },
+    }).then((res) => {
+      setRemoteOptimisticMsgs((prev) => {
+        const list = prev[room.id];
+        if (!list) return prev;
+        return {
+          ...prev,
+          [room.id]: list.map((m) =>
+            m.id === failedMsg.id
+              ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
+              : m
+          ),
+        };
+      });
+      if (!res.ok && res.error) onToast?.(res.error);
+    });
+  };
+
   const handleSendOpenChat = (clean: string, clearIfUnchanged: () => void) => {
     if (!activeRoom?.joined || isGroupAutoArchived(activeRoom) || !clean) return;
     const safety = detectCommunitySafetyViolation(clean);
@@ -1944,10 +2428,6 @@ export function CampusGroupsAndOpenChat({
       return;
     }
     const reply = openChatReplyTarget;
-    if (remoteUserId && isRemoteGroupUuid(activeRoom.id) && !reply) {
-      void performRemoteAction('send', activeRoom.id, { body: clean, message_id: crypto.randomUUID() }, clearIfUnchanged);
-      return;
-    }
     const sender = activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた';
     appendRichOpenChatMessage(activeRoom, {
       text: clean,
@@ -2051,20 +2531,6 @@ export function CampusGroupsAndOpenChat({
   const handleSendOpenChatAttachment = (payload: TelegramChatAttachmentPayload) => {
     if (!activeRoom?.joined || isGroupAutoArchived(activeRoom)) return;
     const reply = openChatReplyTarget;
-    if (
-      remoteUserId &&
-      isRemoteGroupUuid(activeRoom.id) &&
-      payload.mediaType === 'text' &&
-      !reply
-    ) {
-      void performRemoteAction(
-        'send',
-        activeRoom.id,
-        { body: payload.text, message_id: crypto.randomUUID() },
-        () => setTgAttachTab(null)
-      );
-      return;
-    }
     appendRichOpenChatMessage(activeRoom, {
       text: payload.text,
       mediaType: payload.mediaType,
@@ -2301,6 +2767,7 @@ export function CampusGroupsAndOpenChat({
     };
     if (remoteUserId) {
       const id = crypto.randomUUID();
+      const isRemoteHttpCover = /^https?:\/\//i.test(newCoverImageUrl);
       const payload: Record<string, string | number> = {
         category: newCat,
         title: newTitle.trim(),
@@ -2310,10 +2777,27 @@ export function CampusGroupsAndOpenChat({
         gender_policy: newPolicy,
         max_members: effectiveMax,
       };
-      if (newCoverImageUrl) {
+      if (isRemoteHttpCover) {
         payload.cover_image_url = newCoverImageUrl;
+      } else if (newCoverImageUrl) {
+        initialExtras.coverImageUrlOverride = newCoverImageUrl;
       }
-      void performRemoteAction('create', id, payload, () => finishCreate(id, true), initialExtras);
+      const createdTitle = newTitle.trim();
+      void performRemoteAction(
+        'create',
+        id,
+        payload,
+        () => {
+          finishCreate(id, true);
+          void sendCampusGroupSystemEvent({
+            groupId: id,
+            kind: 'create',
+            actorName: myName.trim() || 'あなた',
+            detail: createdTitle,
+          });
+        },
+        initialExtras
+      );
       return;
     }
 
@@ -2396,7 +2880,9 @@ export function CampusGroupsAndOpenChat({
     const hay = `${room.title} ${room.description} ${room.campusSpot} ${room.scheduleLabel} ${room.category} ${room.hostName}`.toLowerCase();
     return hay.includes(normalizedQuery);
   });
-  const joinedRooms = groups.filter((g) => g.joined);
+  const joinedRooms = groups
+    .filter((g) => g.joined)
+    .sort((a, b) => getThreadLastMessageTimestamp(b, chatNowMs) - getThreadLastMessageTimestamp(a, chatNowMs));
 
   return (
     <div ref={rootRef} className="bg-[var(--kn-bg)] min-h-full w-full max-w-full overflow-x-hidden pb-8">
@@ -2757,7 +3243,7 @@ export function CampusGroupsAndOpenChat({
                 }`}
               >
                 {/* KakaoTalk / Karrot Style Centered Cover Hero */}
-                <div className="flex flex-col items-center gap-2.5 pt-1 shrink-0">
+                <div className="w-full min-w-0 flex flex-col items-center gap-2.5 pt-1 shrink-0">
                   <div className="relative">
                     <div className="w-20 h-20 rounded-[26px] overflow-hidden border border-[var(--kn-border-subtle)] bg-[var(--kn-surface-subtle)] flex items-center justify-center">
                       <GroupAvatarTile
@@ -2808,7 +3294,7 @@ export function CampusGroupsAndOpenChat({
                                 : 'opacity-75 hover:opacity-100 ring-1 ring-[var(--kn-border-subtle)]'
                             }`}
                           >
-                            <Image src={presetUrl} alt="" fill unoptimized sizes="44px" className="object-cover" />
+                            <Image src={presetUrl} alt="" fill unoptimized sizes="44px" draggable={false} className="object-cover" />
                           </button>
                         );
                       })}
@@ -3227,6 +3713,35 @@ export function CampusGroupsAndOpenChat({
                   className="flex-1 bg-transparent text-[12px] text-[#111111] placeholder:text-[#8E8E93] outline-none"
                 />
                 {chatSearchQuery && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="font-num text-[10.5px] font-semibold text-[#71717A] tabular-nums">
+                      {openChatSearchMatchIds.length > 0
+                        ? `${openChatSearchIdx + 1}/${openChatSearchMatchIds.length}`
+                        : '0件'}
+                    </span>
+                    {openChatSearchMatchIds.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label="前の検索結果"
+                          onClick={() => jumpOpenChatSearchMatch(-1)}
+                          className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#111111] text-[11px] font-bold flex items-center justify-center"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="次の検索結果"
+                          onClick={() => jumpOpenChatSearchMatch(1)}
+                          className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#111111] text-[11px] font-bold flex items-center justify-center"
+                        >
+                          ↓
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+                {chatSearchQuery && (
                   <button
                     type="button"
                     onClick={() => setChatSearchQuery('')}
@@ -3312,38 +3827,52 @@ export function CampusGroupsAndOpenChat({
               <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
               <div
                 ref={chatScrollRef}
-                onScroll={handleChatScroll}
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                  const nearBottom = distanceFromBottom <= 160;
+                  isOpenChatNearBottomRef.current = nearBottom;
+                  setIsOpenChatNearBottom(nearBottom);
+                  if (nearBottom) {
+                    openChatUserScrolledUpRef.current = false;
+                    setOpenChatNewCount(0);
+                  } else {
+                    openChatUserScrolledUpRef.current = true;
+                  }
+                  handleChatScroll();
+                }}
                 onTouchMove={handleChatTouchMove}
                 onClick={() => setOpenChatContextMenuMsgId(null)}
-                className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5 bg-transparent"
+                className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-1.5 bg-transparent"
               >
-              <div className="flex justify-center">
+              <div className="flex justify-center pb-1">
                 <span className="px-3 py-1 rounded-full bg-[#111111]/[0.05] text-[10.5px] font-medium text-[#71717A]">
                   メンバー同士で日程や投票を作成できます
                 </span>
               </div>
               {(() => {
-                const q = chatSearchQuery.trim().toLowerCase();
-                const baseMsgs = sortMessagesChronologically(
-                  activeRoom.messages.filter((m) => m.msgType !== 'bot_welcome')
-                );
-                const filteredMsgs = q
-                  ? baseMsgs.filter(
-                      (m) =>
-                        m.text.toLowerCase().includes(q) ||
-                        m.senderName.toLowerCase().includes(q)
-                    )
-                  : baseMsgs;
-
-                if (filteredMsgs.length === 0) {
+                if (activeRoomSortedMessages.length === 0) {
                   return (
                     <div className="py-10 text-center text-[12px] text-[#71717A]">
-                      {q ? `「${chatSearchQuery}」に一致するメッセージはありません` : 'まだメッセージがありません'}
+                      まだメッセージがありません
                     </div>
                   );
                 }
 
-                const windowed = sliceProgressiveWindow(filteredMsgs, openChatVisibleLimit, 'reverse');
+                const windowed = sliceProgressiveWindow(activeRoomSortedMessages, openChatEffectiveLimit, 'reverse');
+                const openClusters = computeMessageClusters(
+                  windowed.visibleItems.map((m) => ({
+                    ...m,
+                    from: (
+                      m.msgType === 'system' || m.senderName === 'システム' || m.senderName === '安全チェックイン'
+                        ? 'system'
+                        : m.isMe
+                          ? 'me'
+                          : 'them'
+                    ) as 'me' | 'them' | 'system',
+                  })),
+                  { refNowMs: chatNowMs }
+                );
 
                 return (
                   <>
@@ -3351,7 +3880,16 @@ export function CampusGroupsAndOpenChat({
                       <div className="flex justify-center pb-1">
                         <button
                           type="button"
-                          onClick={() => setOpenChatVisibleLimit((prev) => prev + 40)}
+                          onClick={() => {
+                            const el = chatScrollRef.current;
+                            if (el) {
+                              openChatPrependAnchorRef.current = {
+                                prevScrollHeight: el.scrollHeight,
+                                prevScrollTop: el.scrollTop,
+                              };
+                            }
+                            setOpenChatVisibleLimit((prev) => prev + 40);
+                          }}
                           className="px-3.5 py-1 rounded-full bg-[#FFFFFF]/90 border border-[#E4E4E7] text-[10.5px] font-semibold text-[#52525B] hover:text-[#111111] smooth-tap"
                         >
                           以前のメッセージを表示（残り{windowed.hiddenCount}件）
@@ -3359,6 +3897,14 @@ export function CampusGroupsAndOpenChat({
                       </div>
                     )}
                     {windowed.visibleItems.map((msg, msgIdx) => {
+                  const cluster = openClusters[msgIdx] ?? {
+                    isClusterStart: true,
+                    isClusterEnd: true,
+                    showSenderHeader: true,
+                    showTimestamp: true,
+                  };
+                  const isSearchMatch = Boolean(chatSearchQuery.trim() && openChatSearchMatchSet.has(msg.id));
+                  const isHighlighted = openChatHighlightedMsgId === msg.id || isSearchMatch;
                   const msgDateBucket = getChatDateBucketKey(msg.createdAtIso, msg.time, { now: chatNowMs });
                   const prevGroupMsg = msgIdx > 0 ? windowed.visibleItems[msgIdx - 1] : undefined;
                   const prevGroupBucket = prevGroupMsg
@@ -3951,7 +4497,16 @@ export function CampusGroupsAndOpenChat({
 
                   if (msg.isMe) {
                     return (
-                      <div key={msg.id} data-chat-date-label={dateLabel} className="flex flex-col items-end">
+                      <div
+                        key={msg.id}
+                        ref={(el) => {
+                          openChatMsgRefs.current[msg.id] = el;
+                        }}
+                        data-chat-date-label={dateLabel}
+                        className={`flex flex-col items-end rounded-xl transition-colors ${
+                          msgIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
+                        } ${openChatHighlightedMsgId === msg.id ? 'bg-[#FEF08A]/70 p-1' : isHighlighted ? 'bg-[#FEF9C3]/55 p-1' : ''}`}
+                      >
                         {renderDateDividerIfNeeded()}
                         {renderLongPressMenu(true)}
                         <div
@@ -3968,7 +4523,28 @@ export function CampusGroupsAndOpenChat({
                           )}
                           <div className="flex items-end gap-1.5 min-w-0 flex-row-reverse">
                             {renderBubbleBody(true)}
-                            <span className="font-num tabular-nums text-[10px] text-[#52525B] shrink-0 pb-0.5">{bubbleTimeLabel}</span>
+                            <div className="flex flex-col items-end shrink-0 pb-0.5 gap-0.5">
+                              {msg.deliveryStatus === 'failed' && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRetryOpenChatMessage(activeRoom, msg);
+                                  }}
+                                  className="px-1.5 py-0.5 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[9.5px] font-bold smooth-tap"
+                                >
+                                  再送
+                                </button>
+                              )}
+                              {msg.deliveryStatus === 'sending' && (
+                                <span className="text-[9px] font-semibold text-[#71717A]">送信中</span>
+                              )}
+                              {(cluster.showTimestamp || msg.deliveryStatus === 'sending' || msg.deliveryStatus === 'failed') && (
+                                <span className="font-num tabular-nums text-[10px] text-[#52525B]">
+                                  {bubbleTimeLabel}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           {renderReactionChips(true)}
                         </div>
@@ -3980,15 +4556,28 @@ export function CampusGroupsAndOpenChat({
                     ? msg.senderMeta.replace(/^(マネージャー|副マネージャー)\s*·\s*/, '').trim()
                     : '';
                   return (
-                    <div key={msg.id} data-chat-date-label={dateLabel} className="flex flex-col items-start">
+                    <div
+                      key={msg.id}
+                      ref={(el) => {
+                        openChatMsgRefs.current[msg.id] = el;
+                      }}
+                      data-chat-date-label={dateLabel}
+                      className={`flex flex-col items-start rounded-xl transition-colors ${
+                        msgIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
+                      } ${openChatHighlightedMsgId === msg.id ? 'bg-[#FEF08A]/70 p-1' : isHighlighted ? 'bg-[#FEF9C3]/55 p-1' : ''}`}
+                    >
                       {renderDateDividerIfNeeded()}
                       {renderLongPressMenu(false)}
                       <div className="flex items-start gap-2.5 min-w-0 w-full">
-                        <UserAvatar
-                          doodleIdx={msgAv.doodleIdx}
-                          customPhotoUrl={msgAv.photoUrl}
-                          sizeClass="w-8 h-8 mt-0.5"
-                        />
+                        {cluster.showSenderHeader || showDateDivider ? (
+                          <UserAvatar
+                            doodleIdx={msgAv.doodleIdx}
+                            customPhotoUrl={msgAv.photoUrl}
+                            sizeClass="w-8 h-8 mt-0.5 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-8 shrink-0" aria-hidden="true" />
+                        )}
                         <div
                           onPointerDown={startLongPress}
                           onPointerUp={cancelLongPress}
@@ -3996,6 +4585,7 @@ export function CampusGroupsAndOpenChat({
                           onClick={handleBubbleTap}
                           className="flex-1 min-w-0 flex flex-col items-start select-none"
                         >
+                          {(cluster.showSenderHeader || showDateDivider) && (
                           <div className="flex items-center gap-1.5 mb-1 flex-wrap min-w-0">
                             <span className="text-[11.5px] font-bold text-[#111111] truncate max-w-[140px]">
                               {msg.senderName}
@@ -4014,6 +4604,7 @@ export function CampusGroupsAndOpenChat({
                               <span className="text-[10.5px] text-[#52525B] truncate">{cleanedSenderMeta}</span>
                             )}
                           </div>
+                          )}
                           {msg.replyPreview && (
                             <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-[#F4F4F5] border-[#111111] text-[#71717A] text-[10.5px] truncate max-w-[78%]">
                               {msg.replyPreview}
@@ -4021,7 +4612,9 @@ export function CampusGroupsAndOpenChat({
                           )}
                           <div className="flex items-end gap-1.5 max-w-[78%] min-w-0">
                             {renderBubbleBody(false)}
-                            <span className="font-num tabular-nums text-[10px] text-[#52525B] shrink-0 pb-0.5">{bubbleTimeLabel}</span>
+                            {cluster.showTimestamp && (
+                              <span className="font-num tabular-nums text-[10px] text-[#52525B] shrink-0 pb-0.5">{bubbleTimeLabel}</span>
+                            )}
                           </div>
                           {renderReactionChips(false)}
                         </div>
@@ -4032,10 +4625,10 @@ export function CampusGroupsAndOpenChat({
                   </>
                 );
               })()}
-              {qaTypingGroupPeers[activeRoom.id] && (
-                <div className="flex items-start gap-2 anim-fade">
+              {openChatTypingPeer && (
+                <div className="flex items-start gap-2 pt-2 anim-fade">
                   <div className="px-3.5 py-2 rounded-[18px] rounded-tl-[6px] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(17,17,17,0.06)] text-[11px] text-[#71717A] inline-flex items-center gap-1.5">
-                    <span className="font-semibold text-[#111111]">{qaTypingGroupPeers[activeRoom.id]}</span>
+                    <span className="font-semibold text-[#111111]">{openChatTypingPeer}</span>
                     <span>が入力中</span>
                     <span className="inline-flex items-center gap-0.5" aria-hidden="true">
                       <span className="w-1 h-1 rounded-full bg-[#71717A] animate-bounce [animation-delay:-0.25s]" />
@@ -4047,6 +4640,23 @@ export function CampusGroupsAndOpenChat({
               )}
               <div ref={chatEndRef} />
               </div>
+              {!isOpenChatNearBottom && (
+                <button
+                  type="button"
+                  onClick={() => scrollOpenChatToBottom('smooth')}
+                  aria-label="最新メッセージへ移動"
+                  className="absolute right-3.5 bottom-3 z-20 px-3 py-1.5 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] shadow-[0_4px_14px_rgba(17,17,17,0.12)] text-[11px] font-bold text-[#111111] inline-flex items-center gap-1 smooth-tap"
+                >
+                  {openChatNewCount > 0 ? (
+                    <>
+                      <span className="text-[#2563EB]">新着{openChatNewCount}件</span>
+                      <span>↓</span>
+                    </>
+                  ) : (
+                    <span>↓ 最新</span>
+                  )}
+                </button>
+              )}
             </div>
 
             {openChatReplyTarget && (
@@ -4096,7 +4706,7 @@ export function CampusGroupsAndOpenChat({
                       },
                     })
                   }
-                  className="w-full py-3 rounded-full bg-[#111111] text-white text-xs font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
+                  className="w-full py-3 rounded-full bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
                 >
                   グループに参加してチャットを開く
                 </button>
@@ -4115,6 +4725,10 @@ export function CampusGroupsAndOpenChat({
                   }}
                   onStartVoiceRecording={() => void startOpenChatVoiceRecording()}
                   onStopVoiceRecording={(sendVoice) => void stopOpenChatVoiceRecording(sendVoice)}
+                  onTypingChange={(typing) => {
+                    const senderNick = activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた';
+                    openChatSendTypingRef.current?.(senderNick, typing);
+                  }}
                   onSend={handleSendOpenChat}
                 />
               )}

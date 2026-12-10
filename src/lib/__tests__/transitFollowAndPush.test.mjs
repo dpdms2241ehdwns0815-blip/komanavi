@@ -161,6 +161,11 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(setupSrc.includes('TransitFavoriteConfirmModal'));
   assert.ok(setupSrc.includes('requestTransitNotificationPermission'));
   assert.ok(setupSrc.includes('komanavi_initial_setup_done_v1_'));
+  assert.ok(setupSrc.includes('利用駅または対象路線を1つ以上選択してください'));
+  assert.ok(setupSrc.includes('所属学部と学年を選択してください'));
+  assert.ok(setupSrc.includes("const [draftFaculty, setDraftFaculty] = useState('');"));
+  assert.ok(setupSrc.includes("const [draftYear, setDraftYear] = useState('');"));
+  assert.ok(setupSrc.includes('text-[#DC2626]'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.ok(pageSrc.includes('InitialSetupModal'));
@@ -168,4 +173,19 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(pageSrc.includes('markInitialSetupDone'));
   assert.match(pageSrc, /endTutorialTour[\s\S]*?const openedInitialSetup = maybeOpenInitialSetup\(\)/);
   assert.match(pageSrc, /onFinish=\{\(\) => \{\s*setShowTutorial\(false\);\s*setTutorialSeen\(true\);\s*const openedInitialSetup = maybeOpenInitialSetup\(\)/);
+
+  // Faculty/grade start unset ("選択" / '') and 1st-period push notification defaults ON
+  assert.match(setupSrc, /<select[\s\S]*?id="initial-setup-faculty"[\s\S]*?<option value="">選択<\/option>/);
+  assert.ok(setupSrc.includes("setDraftYear(active ? '' : g)"));
+  assert.ok(setupSrc.includes('useState(true)'));
+  assert.ok(setupSrc.includes('setDraftFirstPeriodReminder(true)'));
+
+  const storeSrc = fs.readFileSync(path.join(repoRoot, 'src/stores/userAccountStore.ts'), 'utf8');
+  assert.ok(storeSrc.includes("faculty: ''"));
+  assert.ok(storeSrc.includes("year: ''"));
+  assert.ok(storeSrc.includes('firstPeriodReminder: true'));
+
+  const guestSrc = fs.readFileSync(path.join(repoRoot, 'src/components/GuestEntryPopup.tsx'), 'utf8');
+  assert.ok(guestSrc.includes('<option value="">選択</option>'));
+  assert.ok(guestSrc.includes("yrNum ? deriveGradeFromAdmissionYear(yrNum, selectedMeta.name) : ''"));
 });

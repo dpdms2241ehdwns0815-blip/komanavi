@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
 import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
@@ -54,10 +54,17 @@ import {
   type DeviceGalleryPhotoItem,
 } from '@/lib/deviceGallery';
 import { sortMessagesChronologically } from '@/lib/threadSort';
+import {
+  computeMessageClusters,
+  findChatSearchMatchIds,
+  findFirstUnreadMessageId,
+} from '@/lib/chatEngine';
+import type { RoomReadWatermark } from '@/lib/unreadState';
 import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
 import { MEETUP_PRESET_SPOTS, buildMeetupText, parseMeetupText } from '@/lib/meetupMessage';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/chatEmoji';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import {
@@ -66,14 +73,24 @@ import {
   useExpandableSheet,
   useSwipeToClose,
 } from '@/lib/useSwipeToClose';
-import type { ChatMediaType, ChatViewMode, KomaPhotoItem } from '@/types/komanavi';
+import type {
+  ChatDeliveryStatus,
+  ChatMediaType,
+  ChatSystemEventKind,
+  ChatViewMode,
+  KomaPhotoItem,
+} from '@/types/komanavi';
 
 export interface UnifiedChatMessage {
   id: string;
   from: 'me' | 'them' | 'system';
+  senderName?: string;
   text: string;
   time: string;
   createdAtIso?: string | null;
+  deliveryStatus?: ChatDeliveryStatus;
+  sysKind?: ChatSystemEventKind;
+  actorName?: string;
   mediaType?: ChatMediaType;
   mediaUrl?: string;
   scene?: KomaPhotoItem['scene'];
@@ -139,6 +156,8 @@ interface RichChatThreadViewProps {
   onApplyNoticeToTimetable?: (noticeText: string) => void;
   externalPartnerTyping?: boolean;
   lastOutgoingRead?: boolean;
+  readWatermark?: RoomReadWatermark | null;
+  onRetryMessage?: (msg: UnifiedChatMessage) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -562,7 +581,48 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   useOverlayLock(Boolean(viewer), () => setViewer(null));
   useOverlayLock(Boolean(pendingPhoto), () => setPendingPhoto(null));
 
+  useSystemBarOverride(
+    true,
+    {
+      topColor: wallpaperUrl ? '#FFFFFF' : '#EAF3FC',
+      bottomColor: wallpaperUrl ? '#FFFFFF' : '#EAF3FC',
+    },
+    {
+      topColor: wallpaperUrl ? '#1C202B' : '#192231',
+      bottomColor: wallpaperUrl ? '#1C202B' : '#151C29',
+    }
+  );
+  useSystemBarOverride(Boolean(pendingPhoto), { topColor: '#FFFFFF', bottomColor: '#FFFFFF', dark: false });
+  useSystemBarOverride(Boolean(viewer), { topColor: '#000000', bottomColor: '#000000', dark: true });
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const [isNearBottom, setIsNearBottom] = useState(true);
+  const [scrolledNewCount, setScrolledNewCount] = useState(0);
+  const userScrolledUpRef = useRef(false);
+  const prevThreadScrollKeyRef = useRef<string>('');
+  const prevTailMsgIdRef = useRef<string | null>(null);
+  const prependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
+  const entryWatermarkRef = useRef<{ threadId: string; wm: RoomReadWatermark | null }>({
+    threadId: props.threadId,
+    wm: props.readWatermark ?? null,
+  });
+  if (entryWatermarkRef.current.threadId !== props.threadId) {
+    entryWatermarkRef.current = { threadId: props.threadId, wm: props.readWatermark ?? null };
+  }
+  const scrollThreadToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller) return;
+    if (behavior === 'smooth') {
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+    } else {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+    isNearBottomRef.current = true;
+    userScrolledUpRef.current = false;
+    setIsNearBottom(true);
+    setScrolledNewCount(0);
+  }, []);
   const chatNowMs = useChatClockTick();
   const {
     floatingDateLabel,
@@ -1342,15 +1402,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
   };
 
-  const visibleMessages = React.useMemo(() => {
-    const q = chatSearchQuery.trim().toLowerCase();
-    if (!q) return localMessages;
-    return localMessages.filter(
-      (m) =>
-        m.text.toLowerCase().includes(q) ||
-        (m.fileName ?? '').toLowerCase().includes(q)
-    );
-  }, [localMessages, chatSearchQuery]);
+  const searchMatchIds = React.useMemo(
+    () => findChatSearchMatchIds(localMessages, chatSearchQuery),
+    [localMessages, chatSearchQuery]
+  );
+  const searchMatchSet = React.useMemo(() => new Set(searchMatchIds), [searchMatchIds]);
+  const [activeSearchIdx, setActiveSearchIdx] = useState(0);
+
+  const visibleMessages = localMessages;
+  const progressiveInitialCount = chatSearchQuery.trim() && searchMatchIds.length > 0 ? Math.max(80, localMessages.length) : 50;
 
   const {
     visibleItems: progressiveMessages,
@@ -1358,11 +1418,45 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     hasMore: hasMoreOlderMessages,
     loadMore: loadMoreOlderMessages,
   } = useProgressiveList(visibleMessages, {
-    initialCount: 50,
+    initialCount: progressiveInitialCount,
     step: 40,
     direction: 'reverse',
-    resetKey: `${props.threadId}::${chatSearchQuery}`,
+    resetKey: `${props.threadId}::${chatSearchQuery.trim() ? 'search' : 'live'}`,
   });
+
+  const clusterFlags = React.useMemo(
+    () => computeMessageClusters(progressiveMessages, { refNowMs: chatNowMs }),
+    [progressiveMessages, chatNowMs]
+  );
+  const firstUnreadMsgId = React.useMemo(
+    () => findFirstUnreadMessageId(progressiveMessages, entryWatermarkRef.current.wm),
+    [progressiveMessages]
+  );
+
+  useEffect(() => {
+    if (!chatSearchQuery.trim() || searchMatchIds.length === 0) {
+      setActiveSearchIdx(0);
+      return;
+    }
+    const lastIdx = searchMatchIds.length - 1;
+    setActiveSearchIdx(lastIdx);
+    const targetId = searchMatchIds[lastIdx];
+    const raf = window.requestAnimationFrame(() => {
+      const el = msgRefs.current[targetId];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setHighlightedMsgId(targetId);
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [chatSearchQuery, searchMatchIds]);
+
+  const jumpSearchMatch = (delta: number) => {
+    if (searchMatchIds.length === 0) return;
+    const nextIdx = (activeSearchIdx + delta + searchMatchIds.length) % searchMatchIds.length;
+    setActiveSearchIdx(nextIdx);
+    scrollToMessage(searchMatchIds[nextIdx]);
+  };
   const {
     listWrapperRef: chatListWrapperRef,
     virtualItems: renderedMessages,
@@ -1376,6 +1470,84 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     minItemsToVirtualize: 60,
     resetKey: `${props.threadId}::${chatSearchQuery}`,
   });
+
+  const tailMessage = progressiveMessages[progressiveMessages.length - 1];
+  const tailMessageId = tailMessage?.id ?? null;
+  const tailMessageFrom = tailMessage?.from ?? null;
+  const threadScrollKey = `${props.threadId}::${chatSearchQuery.trim() ? 'search' : 'live'}`;
+  const isTypingActive = Boolean(partnerTyping || props.externalPartnerTyping);
+
+  // Restore scroll anchor after loading older messages, or auto-scroll to newest message on open / send / receive
+  useLayoutEffect(() => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller) return;
+
+    if (prependAnchorRef.current) {
+      const { prevScrollHeight, prevScrollTop } = prependAnchorRef.current;
+      prependAnchorRef.current = null;
+      const delta = scroller.scrollHeight - prevScrollHeight;
+      if (delta > 0) {
+        scroller.scrollTop = prevScrollTop + delta;
+      }
+      prevTailMsgIdRef.current = tailMessageId;
+      return;
+    }
+
+    const threadChanged = prevThreadScrollKeyRef.current !== threadScrollKey;
+    const tailChanged = prevTailMsgIdRef.current !== tailMessageId;
+    prevThreadScrollKeyRef.current = threadScrollKey;
+    prevTailMsgIdRef.current = tailMessageId;
+
+    if (threadChanged) {
+      if (chatSearchQuery.trim()) return;
+      userScrolledUpRef.current = false;
+      isNearBottomRef.current = true;
+      scrollThreadToBottom('auto');
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        if (!userScrolledUpRef.current) scrollThreadToBottom('auto');
+        raf2 = window.requestAnimationFrame(() => {
+          if (!userScrolledUpRef.current) scrollThreadToBottom('auto');
+        });
+      });
+      const settleTimer = window.setTimeout(() => {
+        if (!userScrolledUpRef.current) scrollThreadToBottom('auto');
+      }, 120);
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+        window.clearTimeout(settleTimer);
+      };
+    }
+
+    if (tailChanged && tailMessageId && !chatSearchQuery.trim()) {
+      if (tailMessageFrom === 'me' || isNearBottomRef.current) {
+        if (tailMessageFrom === 'me') userScrolledUpRef.current = false;
+        const raf = window.requestAnimationFrame(() => {
+          scrollThreadToBottom('smooth');
+        });
+        return () => window.cancelAnimationFrame(raf);
+      }
+      if (tailMessageFrom === 'them') {
+        setScrolledNewCount((c) => c + 1);
+      }
+    }
+  }, [
+    threadScrollKey,
+    tailMessageId,
+    tailMessageFrom,
+    progressiveMessages.length,
+    chatSearchQuery,
+    scrollThreadToBottom,
+  ]);
+
+  useEffect(() => {
+    if (!isTypingActive || chatSearchQuery.trim() || !isNearBottomRef.current) return;
+    const raf = window.requestAnimationFrame(() => {
+      scrollThreadToBottom('smooth');
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isTypingActive, chatSearchQuery, scrollThreadToBottom]);
 
   const drawerMediaImages = React.useMemo(
     () => localMessages.filter((m) => m.mediaType === 'image'),
@@ -1580,9 +1752,31 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             className="flex-1 bg-transparent text-[12px] text-[#111111] placeholder:text-[#8E8E93] outline-none"
           />
           {chatSearchQuery && (
-            <span className="font-num text-[10.5px] font-semibold text-[#71717A] shrink-0">
-              {visibleMessages.length}件
-            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="font-num text-[10.5px] font-semibold text-[#71717A] tabular-nums">
+                {searchMatchIds.length > 0 ? `${activeSearchIdx + 1}/${searchMatchIds.length}` : '0件'}
+              </span>
+              {searchMatchIds.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="前の検索結果"
+                    onClick={() => jumpSearchMatch(-1)}
+                    className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#111111] text-[11px] font-bold flex items-center justify-center"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="次の検索結果"
+                    onClick={() => jumpSearchMatch(1)}
+                    className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#111111] text-[11px] font-bold flex items-center justify-center"
+                  >
+                    ↓
+                  </button>
+                </>
+              )}
+            </div>
           )}
           {chatSearchQuery && (
             <button
@@ -1620,16 +1814,38 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
         <div
           ref={scrollContainerRef}
-          onScroll={handleChatScroll}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+            const nearBottom = distanceFromBottom <= 160;
+            isNearBottomRef.current = nearBottom;
+            setIsNearBottom(nearBottom);
+            if (nearBottom) {
+              userScrolledUpRef.current = false;
+              setScrolledNewCount(0);
+            } else {
+              userScrolledUpRef.current = true;
+            }
+            handleChatScroll();
+          }}
           onTouchMove={handleChatTouchMove}
           onClick={() => setContextMenuMsgId(null)}
-          className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5 bg-transparent"
+          className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-1.5 bg-transparent"
         >
         {hasMoreOlderMessages && (
           <div className="flex justify-center pb-1">
             <button
               type="button"
-              onClick={loadMoreOlderMessages}
+              onClick={() => {
+                const el = scrollContainerRef.current;
+                if (el) {
+                  prependAnchorRef.current = {
+                    prevScrollHeight: el.scrollHeight,
+                    prevScrollTop: el.scrollTop,
+                  };
+                }
+                loadMoreOlderMessages();
+              }}
               className="px-3.5 py-1 rounded-full bg-[#FFFFFF]/90 border border-[#E4E4E7] text-[10.5px] font-semibold text-[#52525B] hover:text-[#111111] smooth-tap"
             >
               以前のメッセージを表示（残り{hiddenMessageCount}件）
@@ -1638,7 +1854,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         )}
         <div
           ref={chatListWrapperRef}
-          className="space-y-2.5"
+          className="flex flex-col"
           style={
             chatTopSpacerPx > 0 || chatBottomSpacerPx > 0
               ? { paddingTop: chatTopSpacerPx, paddingBottom: chatBottomSpacerPx }
@@ -1654,6 +1870,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             : null;
           const showDateDivider = dateBucket !== prevDateBucket;
           const dateLabel = formatChatDateDividerLabel(m.createdAtIso, m.time, { now: chatNowMs });
+          const cluster = clusterFlags[absIdx] ?? {
+            isClusterStart: true,
+            isClusterEnd: true,
+            showSenderHeader: false,
+            showTimestamp: true,
+          };
+          const isFirstUnread = Boolean(firstUnreadMsgId && firstUnreadMsgId === m.id);
 
           if (m.from === 'system') {
             return (
@@ -1661,11 +1884,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 key={m.id}
                 ref={measureChatRowRef(absIdx)}
                 data-chat-date-label={dateLabel}
-                className="w-full"
+                className="w-full mt-2.5 first:mt-0"
               >
                 {showDateDivider && <ChatInlineDateDivider label={dateLabel} />}
                 <div className="flex justify-center my-1">
-                  <span className="max-w-[88%] px-3.5 py-1 rounded-full bg-[#FFFFFF]/80 text-[10.5px] font-medium text-[#52525B] text-center shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
+                  <span className="max-w-[88%] px-3.5 py-1 rounded-full bg-[#FFFFFF]/85 text-[10.5px] font-medium text-[#52525B] text-center shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
                     {m.text}
                   </span>
                 </div>
@@ -1674,7 +1897,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           }
           const isMe = m.from === 'me';
           const rxEntries = Object.entries(m.reactions ?? {}).filter(([, c]) => c > 0);
-          const isHighlighted = highlightedMsgId === m.id;
+          const isSearchMatch = Boolean(chatSearchQuery.trim() && searchMatchSet.has(m.id));
+          const isHighlighted = highlightedMsgId === m.id || isSearchMatch;
+          const incomingLabel = m.actorName || m.senderName;
 
           return (
             <div
@@ -1684,11 +1909,31 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 msgRefs.current[m.id] = el;
                 measureChatRowRef(absIdx)(el);
               }}
-              className={`relative flex flex-col ${isMe ? 'items-end' : 'items-start'} transition-colors rounded-xl ${
-                isHighlighted ? 'bg-[#FEF9C3]/60 p-1' : ''
+              className={`relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${
+                absIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
+              } transition-colors rounded-xl ${
+                highlightedMsgId === m.id
+                  ? 'bg-[#FEF08A]/70 p-1'
+                  : isHighlighted
+                    ? 'bg-[#FEF9C3]/55 p-1'
+                    : ''
               }`}
             >
               {showDateDivider && <ChatInlineDateDivider label={dateLabel} />}
+              {isFirstUnread && (
+                <div className="w-full flex items-center gap-2 my-2" aria-label="ここから未読メッセージ">
+                  <span className="h-[1px] flex-1 bg-[#2563EB]/25" />
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/90 border border-[#2563EB]/25 text-[10px] font-bold text-[#2563EB]">
+                    ここから未読メッセージ
+                  </span>
+                  <span className="h-[1px] flex-1 bg-[#2563EB]/25" />
+                </div>
+              )}
+              {props.isGroupRoom && !isMe && cluster.showSenderHeader && incomingLabel && (
+                <span className="text-[10.5px] font-semibold text-[#52525B] mb-1 ml-1">
+                  {incomingLabel}
+                </span>
+              )}
               {/* Long-Press Real Emoji Reaction + Reply + Announcement Menu */}
               {contextMenuMsgId === m.id && (
                 <div
@@ -2145,21 +2390,38 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                {isMe && localMessages[localMessages.length - 1]?.id === m.id && props.lastOutgoingRead !== false && (
-                  <span className="text-[9.5px] font-semibold text-[#52525B]">既読</span>
-                )}
-                <span className="font-num tabular-nums text-[9.5px] text-[#52525B]">
-                  {formatChatBubbleTime(m.createdAtIso, m.time, { now: chatNowMs })}
-                </span>
-              </div>
+              {(cluster.showTimestamp || m.deliveryStatus === 'sending' || m.deliveryStatus === 'failed' || (isMe && localMessages[localMessages.length - 1]?.id === m.id)) && (
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  {isMe && m.deliveryStatus === 'failed' && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        props.onRetryMessage?.(m);
+                      }}
+                      className="px-1.5 py-0.5 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[9.5px] font-bold smooth-tap"
+                    >
+                      送信失敗 · 再送
+                    </button>
+                  )}
+                  {isMe && m.deliveryStatus === 'sending' && (
+                    <span className="text-[9.5px] font-semibold text-[#71717A]">送信中...</span>
+                  )}
+                  {isMe && m.deliveryStatus !== 'failed' && m.deliveryStatus !== 'sending' && localMessages[localMessages.length - 1]?.id === m.id && props.lastOutgoingRead !== false && (
+                    <span className="text-[9.5px] font-semibold text-[#52525B]">既読</span>
+                  )}
+                  <span className="font-num tabular-nums text-[9.5px] text-[#52525B]">
+                    {formatChatBubbleTime(m.createdAtIso, m.time, { now: chatNowMs })}
+                  </span>
+                </div>
+              )}
             </div>
           );
         })}
         </div>
 
         {(partnerTyping || props.externalPartnerTyping) && (
-          <div className="flex items-start">
+          <div className="flex items-start mt-2">
             <div className="px-4 py-2 rounded-[20px] rounded-tl-[6px] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(17,17,17,0.06)] text-[11px] text-[#71717A] inline-flex items-center gap-1.5">
               <span>入力中</span>
               <span className="inline-flex items-center gap-0.5" aria-hidden="true">
@@ -2171,6 +2433,23 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           </div>
         )}
         </div>
+        {!isNearBottom && (
+          <button
+            type="button"
+            onClick={() => scrollThreadToBottom('smooth')}
+            aria-label="最新メッセージへ移動"
+            className="absolute right-3.5 bottom-3 z-20 px-3 py-1.5 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] shadow-[0_4px_14px_rgba(17,17,17,0.12)] text-[11px] font-bold text-[#111111] inline-flex items-center gap-1 smooth-tap"
+          >
+            {scrolledNewCount > 0 ? (
+              <>
+                <span className="text-[#2563EB]">新着{scrolledNewCount}件</span>
+                <span>↓</span>
+              </>
+            ) : (
+              <span>↓ 最新</span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Reply Quote Bar */}
@@ -3679,7 +3958,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   <span>ピン留め</span>
                   <span
                     className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${
-                      props.isPinned ? 'bg-[#111111]' : 'bg-[#E4E4E7]'
+                      props.isPinned ? 'bg-[#059669]' : 'bg-[#E4E4E7]'
                     }`}
                   >
                     <span

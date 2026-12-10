@@ -8,7 +8,6 @@ import {
   removeCachedStorageKey,
   writeCachedString,
 } from '@/lib/localJsonCache';
-import { syncSystemBarsTheme } from '@/lib/nativePermissions';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { AccountRoleMode, ThemeMode } from '@/types/komanavi';
 
@@ -60,7 +59,6 @@ export function useAppShellPreferences() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = themeMode;
-    syncSystemBarsTheme(themeMode === 'dark');
   }, [themeMode]);
 
   useEffect(() => {

@@ -100,10 +100,10 @@ const SHOWCASE_ACCENTS = [
 ];
 
 export const KOMANAVI_UI_FONT_STACK =
-  '"KomaDeviceFontLatin", "KomaDeviceFont", system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  '"KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui, -apple-system, BlinkMacSystemFont, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 export const KOMANAVI_MINCHO_FONT_STACK =
-  '"Noto Serif JP", "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif';
+  KOMANAVI_UI_FONT_STACK;
 
 export const KOMANAVI_BRAND_SERIF_STACK = KOMANAVI_MINCHO_FONT_STACK;
 
@@ -141,6 +141,7 @@ export async function ensureUiFontsReady(): Promise<void> {
         document.fonts.load(`900 44px ${minchoFont}`).catch(() => undefined),
         document.fonts.load(`400 24px ${uiFont}`).catch(() => undefined),
         document.fonts.load(`700 24px ${uiFont}`).catch(() => undefined),
+        document.fonts.load(`900 37px ${uiFont}`).catch(() => undefined),
       ]),
       new Promise<void>((resolve) => setTimeout(resolve, 260)),
     ]);
@@ -850,7 +851,7 @@ function drawColoredPencilText(
   cx: number,
   cy: number,
   fontSize: number,
-  weight: 700 | 900,
+  weight: 400 | 700 | 900,
   opts?: {
     inkColor?: string;
     edgeColor?: string;
@@ -906,24 +907,29 @@ function drawColoredPencilText(
 
   const ink = opts?.inkColor ?? '#1C222B';
   const edge = opts?.edgeColor ?? '#334155';
+  const isRegularWeight = weight <= 400;
 
   // Pass 1: Soft dry wax halo absorbed into paper tooth
   ctx.fillStyle = edge;
-  ctx.globalAlpha = 0.28;
+  ctx.globalAlpha = isRegularWeight ? 0.14 : 0.28;
   fillEditorialText(ctx, text, cx - 0.7, cy + 0.55, { keepKanaWeight: true });
 
-  // Pass 2 & 3: Main dense colored-pencil body + fine contour tooth pass
+  // Pass 2 & 3: Main dense colored-pencil body + fine contour tooth pass (bold only when weight > 400)
   ctx.fillStyle = ink;
   ctx.globalAlpha = 0.96;
   fillEditorialText(ctx, text, cx, cy, {
     keepKanaWeight: true,
-    strokeNonKana: {
-      color: ink,
-      lineWidth: Math.max(0.9, fontSize * 0.026),
-      alpha: 0.68,
-      dx: 0.35,
-      dy: -0.25,
-    },
+    ...(isRegularWeight
+      ? {}
+      : {
+          strokeNonKana: {
+            color: ink,
+            lineWidth: Math.max(0.9, fontSize * 0.026),
+            alpha: 0.68,
+            dx: 0.35,
+            dy: -0.25,
+          },
+        }),
   });
 
   // Pass 4: Paper-grain tooth highlights so dense pigment still shows subtle paper weave
@@ -964,10 +970,10 @@ export function drawEditorialPhoneHeader(
   ) => {
     const available = right - left - safeGap * 2;
     if (available <= 0) return;
-    ctx.font = `900 ${fontSize}px ${minchoFont}`;
+    ctx.font = `700 ${fontSize}px ${minchoFont}`;
     const width = measureEditorialTextWidth(ctx, label, true);
     const fittedSize = fontSize * Math.min(1, available / (width || 1));
-    drawColoredPencilText(ctx, label, (left + right) / 2, islandCenterY, fittedSize, 900, {
+    drawColoredPencilText(ctx, label, (left + right) / 2, islandCenterY, fittedSize, 700, {
       inkColor: '#1E293B',
       edgeColor: '#475569',
       waxUnderlineColor: underlineColor,
@@ -1646,12 +1652,12 @@ function drawEditorialFooterBanner(
   ctx: CanvasRenderingContext2D,
   W: number,
   H: number,
-  _uiFont: string
+  uiFont: string
 ): void {
   const topLine = 'コマナビで履修・過去問・キャンパスをスマートに管理';
   const bottomLine = 'KomaNavi';
-  const topFont = `900 22.5px ${KOMANAVI_BRAND_SERIF_STACK}`;
-  const bottomFont = `900 37px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  const topFont = `700 22.5px ${uiFont}`;
+  const bottomFont = `900 37px ${uiFont}`;
 
   ctx.save();
   ctx.textBaseline = 'middle';

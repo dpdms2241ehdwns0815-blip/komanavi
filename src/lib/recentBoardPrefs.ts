@@ -1,4 +1,7 @@
+import { OFFICIAL_BOARDS } from '@/data/constants';
 import type { BoardDirectoryItem } from '@/types/komanavi';
+
+const OFFICIAL_BOARD_SET = new Set<string>(OFFICIAL_BOARDS);
 
 export function resolveRecentBoardItems(
   recentNames: string[],
@@ -6,24 +9,35 @@ export function resolveRecentBoardItems(
   boardDirectory: BoardDirectoryItem[],
   maxSlots = 10
 ): BoardDirectoryItem[] {
-  const byName = new Map(boardDirectory.map((b) => [b.name, b]));
+  const byName = new Map(boardDirectory.map((b) => [b.name.trim(), b]));
   const seen = new Set<string>();
   const resolved: BoardDirectoryItem[] = [];
 
+  const getOrBuildEntry = (rawName: string): BoardDirectoryItem | null => {
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!name || seen.has(name)) return null;
+    const existing = byName.get(name);
+    if (existing) return existing;
+    return {
+      id: `board_${name}`,
+      name,
+      minor: !OFFICIAL_BOARD_SET.has(name),
+      fav: false,
+    };
+  };
+
   for (const name of pinnedNames) {
-    if (seen.has(name)) continue;
-    const entry = byName.get(name);
+    const entry = getOrBuildEntry(name);
     if (entry) {
-      seen.add(name);
+      seen.add(entry.name);
       resolved.push(entry);
     }
   }
 
   for (const name of recentNames) {
-    if (seen.has(name)) continue;
-    const entry = byName.get(name);
+    const entry = getOrBuildEntry(name);
     if (entry) {
-      seen.add(name);
+      seen.add(entry.name);
       resolved.push(entry);
     }
   }

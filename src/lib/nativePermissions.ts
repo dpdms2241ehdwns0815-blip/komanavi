@@ -22,7 +22,7 @@ interface AppPermissionsPlugin {
   requestAll(): Promise<Partial<Record<NativeAppPermKey, OsPermissionState>>>;
   requestPermission(options: { permission: NativeAppPermKey }): Promise<Partial<Record<NativeAppPermKey, OsPermissionState>>>;
   openAppSettings(): Promise<void>;
-  setSystemBarsTheme?(options: { dark: boolean }): Promise<void>;
+  setSystemBarsTheme?(options: { dark: boolean; topColor?: string; bottomColor?: string }): Promise<void>;
 }
 
 const AppPermissions = registerPlugin<AppPermissionsPlugin>('AppPermissions');
@@ -385,24 +385,45 @@ export async function openNativeAppSettings(): Promise<boolean> {
   }
 }
 
+export interface SystemBarsThemeOptions {
+  dark: boolean;
+  topColor?: string;
+  bottomColor?: string;
+}
+
 /**
  * Syncs native Android/iOS status bar & navigation bar colors and icon contrast
- * with the active theme so system bars blend seamlessly into the app shell.
+ * with the active theme/chapter so system bars blend seamlessly edge-to-edge.
  */
-export function syncSystemBarsTheme(dark: boolean): void {
+export function syncSystemBarsTheme(input: boolean | SystemBarsThemeOptions): void {
+  const dark = typeof input === 'boolean' ? input : input.dark;
+  const topColor =
+    typeof input === 'object' && input.topColor
+      ? input.topColor
+      : dark
+        ? '#141720'
+        : '#F2F4F6';
+  const bottomColor =
+    typeof input === 'object' && input.bottomColor
+      ? input.bottomColor
+      : dark
+        ? '#181C26'
+        : '#FFFFFF';
+
   if (typeof document !== 'undefined') {
-    const color = dark ? '#1C202B' : '#FFFFFF';
+    document.documentElement.style.setProperty('--kn-system-top-bg', topColor);
+    document.documentElement.style.setProperty('--kn-system-bottom-bg', bottomColor);
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
       meta = document.createElement('meta');
       meta.setAttribute('name', 'theme-color');
       document.head.appendChild(meta);
     }
-    meta.setAttribute('content', color);
+    meta.setAttribute('content', topColor);
   }
 
   if (hasAndroidAppPermissionsPlugin()) {
-    void AppPermissions.setSystemBarsTheme?.({ dark }).catch(() => undefined);
+    void AppPermissions.setSystemBarsTheme?.({ dark, topColor, bottomColor }).catch(() => undefined);
     return;
   }
 
@@ -411,7 +432,7 @@ export function syncSystemBarsTheme(dark: boolean): void {
       const webkit = (
         window as unknown as { webkit?: { messageHandlers?: { komaSystemBars?: { postMessage: (v: unknown) => void } } } }
       ).webkit;
-      webkit?.messageHandlers?.komaSystemBars?.postMessage({ dark });
+      webkit?.messageHandlers?.komaSystemBars?.postMessage({ dark, topColor, bottomColor });
     } catch {
       // Ignore if iOS bridge handler is absent
     }

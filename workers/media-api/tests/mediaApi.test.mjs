@@ -552,17 +552,27 @@ it('purges media_purge_queue entries across public and private buckets and avoid
       return [
         { id: 'q1', object_key: 'avatar/u1/a.webp', thumb_key: 'avatar/u1/a_thumb.webp', bucket_type: 'public', created_at: '2026-12-09T00:00:00Z' },
         { id: 'q2', object_key: 'chat/t1/u1/c.webp', thumb_key: null, bucket_type: 'chat_private', created_at: '2026-12-09T00:00:00Z' },
+        { id: 'q3', object_key: 'user_3/intro.m4a', thumb_key: null, bucket_type: 'public', storage_bucket: 'koma-voice-intros', created_at: '2026-12-09T00:00:00Z' },
       ];
     },
     async deleteQueuedAccountPurges(ids) {
       deletedQueueIds.push(...ids);
     },
   };
-  const summary = await runWeeklyMediaCleanup(env, store);
-  assert.equal(summary.queuedPurgedIds, 2);
+  const storageDeletes = [];
+  const summary = await runWeeklyMediaCleanup(env, store, {
+    fetcher: async (url, init) => {
+      storageDeletes.push({ url, init });
+      return Response.json({});
+    },
+  });
+  assert.equal(summary.queuedPurgedIds, 3);
+  assert.equal(summary.storageObjectsDeleted, 1);
+  assert.equal(storageDeletes[0].url, 'https://test-proj.supabase.co/storage/v1/object/koma-voice-intros');
+  assert.deepEqual(JSON.parse(storageDeletes[0].init.body), { prefixes: ['user_3/intro.m4a'] });
   assert.deepEqual(deletedPublic, ['avatar/u1/a.webp', 'avatar/u1/a_thumb.webp']);
   assert.deepEqual(deletedPrivate, ['chat/t1/u1/c.webp']);
-  assert.deepEqual(deletedQueueIds, ['q1', 'q2']);
+  assert.deepEqual(deletedQueueIds, ['q1', 'q2', 'q3']);
 
   const worker = createMediaApiHandler({ storeFactory: () => store });
   const corsRes = await worker.fetch(new Request('https://worker.test/health', { headers: { Origin: 'https://evil.example' } }), env);

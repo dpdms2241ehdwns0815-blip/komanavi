@@ -80,24 +80,17 @@ if not exist "%ROOT_DIR%\android\local.properties" if defined ANDROID_HOME (
   echo [SDK] android\local.properties 자동 생성 완료
 )
 
-:: 4. Clean .next and out safely and build static export
+:: 4. Load the selected environment, build, and verify out/ before Capacitor packaging.
 echo.
-echo [1/4] 이전 .next / out 캐시 정리 및 웹 정적 빌드 ^(next build^)...
-node -e "const fs=require('fs'); for (const d of ['.next','out']) { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }"
-if errorlevel 1 (
-  echo [ERROR] 이전 빌드 캐시^(.next / out^) 정리에 실패했습니다.
-  exit /b 1
-)
-
 if /i "%MODE%"=="qa" (
-  set "NEXT_PUBLIC_ENABLE_DEMO_SEED=true"
+  echo [1/4] QA 환경으로 정적 빌드 및 서버 ID 검증...
+  call pnpm build:qa
 ) else (
-  set "NEXT_PUBLIC_ENABLE_DEMO_SEED=false"
+  echo [1/4] Release 환경으로 정적 빌드 및 서버 ID / PII 검증...
+  call pnpm build:release
 )
-
-call npx next build
 if errorlevel 1 (
-  echo [ERROR] next build 실패
+  echo [ERROR] 환경 로드, 정적 빌드 또는 out/ 서버 검증 실패
   exit /b 1
 )
 
@@ -126,7 +119,7 @@ if /i "%MODE%"=="qa" (
   if defined KOMANAVI_KEYSTORE_FILE (
     set "GRADLE_TASK=assembleProdRelease"
     set "APK_SRC=%ROOT_DIR%\android\app\build\outputs\apk\prod\release\app-prod-release.apk"
-    set "APK_DEST_NAME=KomaNavi-Release-Signed.apk"
+  set "APK_DEST_NAME=KomaNavi-Release.apk"
   ) else (
     echo [INFO] KOMANAVI_KEYSTORE_FILE 미설정 상태이므로 바로 설치 가능한 서명^(debug-signed^) 출시 콘텐츠 APK로 빌드합니다.
     echo        ^(Play Store 업로드용 서명 빌드는 KOMANAVI_KEYSTORE_FILE 환경변수 설정 시 자동 적용^)

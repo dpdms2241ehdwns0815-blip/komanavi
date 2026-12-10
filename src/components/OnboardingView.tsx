@@ -38,7 +38,9 @@ import {
 import { LegalCenterModal } from '@/components/LegalCenterModal';
 import { ModalPortal } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
+import { UserAvatar } from '@/components/UserAvatar';
 import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWidget';
+import { DOODLE_LIST } from '@/data/constants';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type { AccountRoleMode, UniversityName } from '@/types/komanavi';
 
@@ -80,7 +82,7 @@ interface OnboardingViewProps {
   onAdminLoginSuccess?: () => void;
   onToast: (msg: string) => void;
   initialAuthMode?: 'login' | 'signup';
-  initialSignupStep?: 1 | 2;
+  initialSignupStep?: 1 | 2 | 3;
   initialUniPreselected?: boolean;
   initialAdmissionYear?: number;
   authPrefillSeq?: number;
@@ -156,7 +158,9 @@ const PERMISSION_ITEMS = [
 
 export function OnboardingView(props: OnboardingViewProps) {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>(props.initialAuthMode ?? 'login');
-  const [signupStep, setSignupStep] = useState<1 | 2>(props.initialSignupStep ?? 1);
+  const [signupStep, setSignupStep] = useState<1 | 2 | 3>(props.initialSignupStep ?? 1);
+  const [profileStepError, setProfileStepError] = useState<string | null>(null);
+  const [profileImageMode, setProfileImageMode] = useState<'photo' | 'doodle'>('photo');
 
   // Login state
   const [loginEmail, setLoginEmail] = useState(props.email);
@@ -181,7 +185,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   const [forgotPwTurnstileToken, setForgotPwTurnstileToken] = useState<string | null>(null);
 
   // Signup Step 1 state (Admission Year & University)
-  const [admissionYear, setAdmissionYear] = useState<string>(String(props.initialAdmissionYear ?? 2026));
+  const [admissionYear, setAdmissionYear] = useState<string>(props.initialAdmissionYear ? String(props.initialAdmissionYear) : '');
   const [uniSelected, setUniSelected] = useState(Boolean(props.initialUniPreselected));
   const [uniQuery, setUniQuery] = useState('');
 
@@ -259,7 +263,9 @@ export function OnboardingView(props: OnboardingViewProps) {
   useOverlayLock(
     authMode === 'signup',
     () => {
-      if (signupStep === 2) {
+      if (signupStep === 3) {
+        setSignupStep(2);
+      } else if (signupStep === 2) {
         setSignupStep(1);
       } else {
         setAuthMode('login');
@@ -652,110 +658,29 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   return (
-    <div className="h-full min-h-0 flex flex-col justify-between overflow-hidden px-4 pt-[clamp(0.75rem,2dvh,1.25rem)] pb-[max(clamp(0.75rem,2dvh,1.25rem),env(safe-area-inset-bottom,0px))] bg-[var(--kn-surface)] text-[var(--kn-text-primary)] anim-fade">
+    <div className="h-full min-h-0 flex flex-col justify-between overflow-hidden px-4 pt-[clamp(0.75rem,2.2dvh,1.25rem)] pb-[max(clamp(0.85rem,2.4dvh,1.35rem),env(safe-area-inset-bottom,0px))] bg-[var(--kn-bg)] text-[var(--kn-text-primary)] anim-fade">
       {/* ======================== LOGIN VIEW (DEFAULT) ======================== */}
       {authMode === 'login' && (
         <form onSubmit={(e) => void handleLoginSubmit(e)} className="h-full min-h-0 flex flex-col justify-between">
-          <div className="shrink-0 pt-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Image
-                  src="/assets/brand/komanavi-logo.jpg"
-                  alt="コマナビ公式ロゴ"
-                  width={32}
-                  height={32}
-                  unoptimized
-                  className="w-8 h-8 rounded-[10px] object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] shrink-0"
-                />
-                <span className="font-brand-serif text-[22px] font-bold tracking-tight text-[var(--kn-text-primary)]">
-                  コマナビ
-                </span>
-              </div>
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
-                在学生コミュニティ
+          {/* Top Apple Nav Bar */}
+          <div className="shrink-0 flex items-center justify-between gap-2 pt-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Image
+                src="/assets/brand/komanavi-logo.jpg"
+                alt="コマナビ公式ロゴ"
+                width={32}
+                height={32}
+                unoptimized
+                className="w-8 h-8 rounded-[10px] object-cover shadow-[var(--kn-shadow-xs)] shrink-0"
+              />
+              <span className="font-brand-serif text-[19px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] truncate">
+                コマナビ
               </span>
             </div>
-            <h1 className="text-[21px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] mt-5">
-              ログイン
-            </h1>
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-5 space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="login-email-input"
-                className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
-              >
-                大学メールアドレス
-              </label>
-              <input
-                id="login-email-input"
-                type="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                value={loginEmail}
-                onChange={(e) => {
-                  setLoginEmail(e.target.value);
-                  props.onChangeEmail(e.target.value);
-                  if (loginError) setLoginError(null);
-                }}
-                placeholder="name@ed.ritsumei.ac.jp"
-                className="kn-input w-full px-4 py-3 text-[13.5px] font-num rounded-2xl"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="login-password-input"
-                className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
-              >
-                パスワード
-              </label>
-              <div className="relative">
-                <input
-                  id="login-password-input"
-                  type={showLoginPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={loginPassword}
-                  onChange={(e) => {
-                    setLoginPassword(e.target.value);
-                    if (loginError) setLoginError(null);
-                  }}
-                  placeholder="8文字以上のパスワード"
-                  className="kn-input w-full pl-4 pr-11 py-3 text-[13.5px] rounded-2xl"
-                />
-                <button
-                  type="button"
-                  aria-label={showLoginPassword ? 'パスワードを隠す' : 'パスワードを表示'}
-                  onClick={() => setShowLoginPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
-                >
-                  <PasswordEyeIcon visible={showLoginPassword} />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setForgotPwEmail(loginEmail);
-                  setForgotPwError(null);
-                  setForgotPwSent(false);
-                  setForgotPwCode('');
-                  setForgotPwNewPassword('');
-                  setForgotPwConfirmPassword('');
-                  setShowForgotPwNewPassword(false);
-                  setForgotPwResendLeft(0);
-                  setForgotPwTurnstileToken(null);
-                  setForgotPwOpen(true);
-                }}
-                className="text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] underline underline-offset-4 smooth-tap"
-              >
-                パスワードをお忘れですか？
-              </button>
+            <div className="inline-flex items-center p-0.5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] shrink-0">
+              <span className="px-3 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold">
+                ログイン
+              </span>
               <button
                 type="button"
                 onClick={() => {
@@ -764,37 +689,164 @@ export function OnboardingView(props: OnboardingViewProps) {
                   setSignupStep(1);
                   setAuthMode('signup');
                 }}
-                className="text-[13px] font-bold text-[var(--kn-text-primary)] hover:opacity-80 px-2 py-1 rounded-lg smooth-tap"
+                className="px-3 py-1 rounded-full text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
               >
                 新規登録
               </button>
             </div>
-
-            {isTurnstileConfigured() && (
-              <TurnstileWidget
-                action="auth_login"
-                theme="light"
-                resetSignal={turnstileResetSignal}
-                onToken={setTurnstileToken}
-              />
-            )}
-
-            {loginError && (
-              <p
-                role="alert"
-                className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)] break-words [word-break:normal] leading-relaxed"
-              >
-                {loginError}
-              </p>
-            )}
           </div>
 
-          <div className="shrink-0 space-y-3 pt-2">
-            <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--kn-text-muted)]">
+          {/* Centered Apple Form Stack */}
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col justify-center py-4">
+            <div className="space-y-5">
+              <div className="px-1 space-y-1">
+                <h1 className="text-[24px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)] leading-tight">
+                  キャンパスを、この1つで。
+                </h1>
+                <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-relaxed">
+                  大学メール（<span className="font-num font-semibold text-[var(--kn-text-primary)]">.ac.jp</span>）でログイン
+                </p>
+              </div>
+
+              {/* Apple Grouped Input List */}
+              <div className="bg-[var(--kn-surface)] rounded-[20px] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <div className="px-4 py-3 space-y-1">
+                  <label
+                    htmlFor="login-email-input"
+                    className="block text-[11px] font-semibold text-[var(--kn-text-muted)]"
+                  >
+                    大学メールアドレス
+                  </label>
+                  <input
+                    id="login-email-input"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={loginEmail}
+                    onChange={(e) => {
+                      setLoginEmail(e.target.value);
+                      props.onChangeEmail(e.target.value);
+                      if (loginError) setLoginError(null);
+                    }}
+                    placeholder="name@ed.ritsumei.ac.jp"
+                    className="w-full bg-transparent py-0.5 text-[14.5px] font-num text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="px-4 py-3 space-y-1">
+                  <label
+                    htmlFor="login-password-input"
+                    className="block text-[11px] font-semibold text-[var(--kn-text-muted)]"
+                  >
+                    パスワード
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="login-password-input"
+                      type={showLoginPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={loginPassword}
+                      onChange={(e) => {
+                        setLoginPassword(e.target.value);
+                        if (loginError) setLoginError(null);
+                      }}
+                      placeholder="8文字以上のパスワード"
+                      className="min-w-0 flex-1 bg-transparent py-0.5 text-[14.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showLoginPassword ? 'パスワードを隠す' : 'パスワードを表示'}
+                      onClick={() => setShowLoginPassword((v) => !v)}
+                      className="p-1 text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] smooth-tap shrink-0"
+                    >
+                      <PasswordEyeIcon visible={showLoginPassword} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between px-1 -mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotPwEmail(loginEmail);
+                    setForgotPwError(null);
+                    setForgotPwSent(false);
+                    setForgotPwCode('');
+                    setForgotPwNewPassword('');
+                    setForgotPwConfirmPassword('');
+                    setShowForgotPwNewPassword(false);
+                    setForgotPwResendLeft(0);
+                    setForgotPwTurnstileToken(null);
+                    setForgotPwOpen(true);
+                  }}
+                  className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                >
+                  パスワードをお忘れですか？
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginError(null);
+                    setTurnstileToken(null);
+                    setSignupStep(1);
+                    setAuthMode('signup');
+                  }}
+                  className="text-[12px] font-bold text-[#059669] hover:text-[#047857] smooth-tap"
+                >
+                  新規登録 ›
+                </button>
+              </div>
+
+              {isTurnstileConfigured() && (
+                <div className="flex justify-center">
+                  <TurnstileWidget
+                    action="auth_login"
+                    theme="light"
+                    resetSignal={turnstileResetSignal}
+                    onToken={setTurnstileToken}
+                  />
+                </div>
+              )}
+
+              {loginError && (
+                <p
+                  role="alert"
+                  className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)] break-words [word-break:normal] leading-relaxed"
+                >
+                  {loginError}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom Apple Action Dock */}
+          <div className="shrink-0 space-y-2.5 pt-2">
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="w-full py-3.5 rounded-[16px] bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[15px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.2)] disabled:opacity-50 kn-press"
+            >
+              {loginLoading ? 'ログイン中...' : 'ログイン'}
+            </button>
+
+            {props.onRequestGuestMode && (
+              <button
+                type="button"
+                onClick={props.onRequestGuestMode}
+                className="w-full py-3 rounded-[16px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13.5px] font-semibold kn-press"
+              >
+                会員登録せずにゲストで試す
+              </button>
+            )}
+
+            <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--kn-text-muted)] pt-0.5">
               <button
                 type="button"
                 onClick={() => setLegalModalTab('terms')}
-                className="hover:text-[var(--kn-text-primary)] underline underline-offset-4"
+                className="hover:text-[var(--kn-text-primary)]"
               >
                 利用規約
               </button>
@@ -802,7 +854,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               <button
                 type="button"
                 onClick={() => setLegalModalTab('privacy')}
-                className="hover:text-[var(--kn-text-primary)] underline underline-offset-4"
+                className="hover:text-[var(--kn-text-primary)]"
               >
                 プライバシーポリシー
               </button>
@@ -810,132 +862,94 @@ export function OnboardingView(props: OnboardingViewProps) {
               <button
                 type="button"
                 onClick={() => setLegalModalTab('safety')}
-                className="hover:text-[var(--kn-text-primary)] underline underline-offset-4"
+                className="hover:text-[var(--kn-text-primary)]"
               >
                 お問い合わせ
               </button>
             </div>
-
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] disabled:opacity-50 smooth-tap"
-            >
-              {loginLoading ? 'ログイン中...' : 'ログイン'}
-            </button>
-
-            {props.onRequestGuestMode && (
-              <div className="text-center pt-0.5">
-                <button
-                  type="button"
-                  onClick={props.onRequestGuestMode}
-                  className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] px-2 py-1 rounded-lg smooth-tap"
-                >
-                  会員登録せずにゲストで試す
-                </button>
-              </div>
-            )}
           </div>
         </form>
       )}
 
-      {/* ======================== SIGNUP VIEW (2 STEPS) ======================== */}
+      {/* ======================== SIGNUP VIEW (3 STEPS) ======================== */}
       {authMode === 'signup' && (
         <div className="h-full min-h-0 flex flex-col justify-between">
-          {/* Header & Step Progress */}
-          <div className="shrink-0">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (signupStep === 2) {
-                    setSignupStep(1);
-                  } else {
-                    setAuthMode('login');
-                  }
-                }}
-                className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] py-1 smooth-tap"
-              >
-                <span aria-hidden="true">←</span>
-                <span>{signupStep === 1 ? 'ログインへ戻る' : '戻る'}</span>
-              </button>
-              <span className="font-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]">
-                {signupStep} / 2
-              </span>
-            </div>
-
-            <div className="mt-2.5 flex items-center gap-1.5">
-              {[1, 2].map((s) => (
-                <div
-                  key={s}
-                  className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
-                    s <= signupStep ? 'bg-[#111111]' : 'bg-[var(--kn-border-subtle)]'
-                  }`}
-                />
-              ))}
-            </div>
+          {/* Apple Navigation Bar */}
+          <div className="shrink-0 flex items-center justify-between gap-2 pt-1 pb-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (signupStep === 3) {
+                  setSignupStep(2);
+                } else if (signupStep === 2) {
+                  setSignupStep(1);
+                } else {
+                  setAuthMode('login');
+                }
+              }}
+              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#059669] hover:text-[#047857] py-1 smooth-tap"
+            >
+              <AppIcon name="chevronLeft" className="w-4 h-4" />
+              <span>{signupStep === 1 ? 'ログイン' : '戻る'}</span>
+            </button>
+            <span className="font-num text-[11.5px] font-semibold text-[var(--kn-text-muted)]">
+              新規登録 {signupStep} / 3
+            </span>
           </div>
 
           {/* STEP 1 / 2: 入学年度 & 大学選択 */}
           {signupStep === 1 && (
-            <div className="flex-1 min-h-0 flex flex-col py-4 gap-3.5 anim-fade">
-              <div className="shrink-0">
-                <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">新規登録 1 / 2</div>
-                <h1 className="text-[19px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] mt-0.5">
+            <div className="flex-1 min-h-0 flex flex-col py-2 gap-3 anim-fade">
+              <div className="shrink-0 px-0.5">
+                <h1 className="text-[22px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)]">
                   大学・入学年度を選択
                 </h1>
               </div>
 
-              {/* 1. 入学年度 */}
-              <div className="shrink-0 space-y-1.5">
+              {/* 1. 入学年度 (iOS Settings Row) */}
+              <div className="shrink-0 bg-[var(--kn-surface)] rounded-[20px] px-4 py-3 flex items-center justify-between gap-3">
                 <label
                   htmlFor="signup-admission-year"
-                  className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                  className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] shrink-0"
                 >
                   入学年度
                 </label>
-                <select
-                  id="signup-admission-year"
-                  value={admissionYear}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    setAdmissionYear(nextVal);
-                    const yr = Number(nextVal);
-                    if (yr && selectedUniversity) {
-                      props.onChangeYear(deriveGradeFromAdmissionYear(yr, selectedUniversity.name));
-                    }
-                  }}
-                  className="kn-input w-full px-3.5 py-2.5 text-[13.5px] font-semibold rounded-2xl"
-                >
-                  <option value="" disabled hidden>
-                    選択してください
-                  </option>
-                  {ADMISSION_YEAR_OPTIONS.map((yr) => (
-                    <option key={yr} value={String(yr)}>
-                      {yr}年度入学
+                <div className="relative min-w-0">
+                  <select
+                    id="signup-admission-year"
+                    value={admissionYear}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setAdmissionYear(nextVal);
+                      const yr = Number(nextVal);
+                      if (yr && selectedUniversity) {
+                        props.onChangeYear(deriveGradeFromAdmissionYear(yr, selectedUniversity.name));
+                      }
+                    }}
+                    className="appearance-none bg-transparent pr-5 py-0.5 text-right text-[13.5px] font-semibold text-[#059669] focus:outline-none"
+                  >
+                    <option value="" disabled hidden>
+                      選択してください
                     </option>
-                  ))}
-                </select>
+                    {ADMISSION_YEAR_OPTIONS.map((yr) => (
+                      <option key={yr} value={String(yr)}>
+                        {yr}年度入学
+                      </option>
+                    ))}
+                  </select>
+                  <AppIcon
+                    name="chevronDown"
+                    className="w-3.5 h-3.5 text-[#059669] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                </div>
               </div>
 
-              {/* 2. 大学検索＆選択（6px スクールドット + タイポカード） */}
-              <div className="flex-1 min-h-0 flex flex-col gap-2">
-                <div className="flex items-baseline justify-between gap-2 shrink-0">
-                  <label
-                    htmlFor="signup-uni-search"
-                    className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
-                  >
-                    大学
-                  </label>
-                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
-                    {isSearchingUni ? `検索結果 ${visibleUnis.length}校` : '全55校検索可'}
-                  </span>
-                </div>
-
-                <div className="relative shrink-0">
+              {/* 2. 大学検索＆選択（iOS Grouped List） */}
+              <div className="flex-1 min-h-0 bg-[var(--kn-surface)] rounded-[20px] flex flex-col overflow-hidden">
+                <div className="px-3.5 py-2.5 border-b border-[var(--kn-border-subtle)] flex items-center gap-2 shrink-0">
                   <AppIcon
                     name="search"
-                    className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0"
                   />
                   <input
                     id="signup-uni-search"
@@ -943,26 +957,30 @@ export function OnboardingView(props: OnboardingViewProps) {
                     value={uniQuery}
                     onChange={(e) => setUniQuery(e.target.value)}
                     placeholder="大学名・エリアで検索"
-                    className="kn-input w-full pl-9 pr-8 py-2.5 text-[13px] rounded-2xl"
+                    className="min-w-0 flex-1 bg-transparent text-[13.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                   />
-                  {uniQuery && (
+                  {uniQuery ? (
                     <button
                       type="button"
                       aria-label="検索をクリア"
                       onClick={() => setUniQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]"
+                      className="text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] shrink-0"
                     >
                       <AppIcon name="close" className="w-3.5 h-3.5" />
                     </button>
+                  ) : (
+                    <span className="font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
+                      全55校
+                    </span>
                   )}
                 </div>
 
                 {visibleUnis.length === 0 ? (
-                  <p className="flex-1 px-4 py-6 text-center text-xs text-[var(--kn-text-secondary)]">
+                  <p className="flex-1 px-4 py-8 text-center text-xs text-[var(--kn-text-secondary)]">
                     該当する大学が見つかりませんでした
                   </p>
                 ) : (
-                  <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+                  <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar divide-y divide-[var(--kn-border-subtle)]">
                     {visibleUnis.map((uMeta) => {
                       const isSel = uniSelected && selectedUniversity?.id === uMeta.id;
                       const dotColor = getUniversitySchoolColor(uMeta.id);
@@ -986,10 +1004,10 @@ export function OnboardingView(props: OnboardingViewProps) {
                               );
                             }
                           }}
-                          className={`w-full rounded-2xl px-3.5 py-2.5 text-left flex items-center justify-between gap-2.5 border transition-colors smooth-tap ${
+                          className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors smooth-tap ${
                             isSel
-                              ? 'border-[#059669] bg-[#ECFDF5]'
-                              : 'border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
+                              ? 'bg-[#ECFDF5]'
+                              : 'hover:bg-[var(--kn-surface-subtle)]'
                           }`}
                         >
                           <div className="min-w-0 flex items-center gap-2.5">
@@ -1008,8 +1026,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                             </div>
                           </div>
                           {isSel && (
-                            <span className="text-[11px] font-bold text-[#047857] shrink-0">
-                              選択中
+                            <span className="text-[13px] font-bold text-[#059669] shrink-0">
+                              ✓
                             </span>
                           )}
                         </button>
@@ -1021,160 +1039,382 @@ export function OnboardingView(props: OnboardingViewProps) {
             </div>
           )}
 
-          {/* STEP 2 / 2: 大学メール認証 & パスワード設定 & 18歳以上同意 */}
+          {/* STEP 2 / 3: プロフィール設定（ニックネーム & アイコン/写真） */}
           {signupStep === 2 && (
-            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-4 space-y-4 anim-fade">
-              <div>
-                <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">新規登録 2 / 2</div>
-                <h1 className="text-[19px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] mt-0.5">
-                  大学メール認証・パスワード設定
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-2 space-y-3.5 anim-fade">
+              <div className="px-0.5 space-y-1">
+                <h1 className="text-[22px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)] leading-tight">
+                  プロフィール設定
                 </h1>
-                <div className="mt-2.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] max-w-full">
+                <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--kn-text-secondary)]">
                   <span
                     aria-hidden="true"
                     className="w-1.5 h-1.5 rounded-full shrink-0"
                     style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
                   />
-                  <span className="text-[11.5px] font-semibold text-[var(--kn-text-primary)] truncate">
-                    {props.uni} ・ {admissionYear}年度
+                  <span className="truncate">
+                    {props.uni} ・ {admissionYear}年度入学
                   </span>
                 </div>
               </div>
 
-              {/* Email + Send OTP button */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="signup-email-input"
-                  className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
-                >
-                  大学メールアドレス（{universityDomain}）
-                </label>
-                <div className="flex items-stretch gap-2">
-                  <input
-                    id="signup-email-input"
-                    type="email"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={props.email}
-                    onBlur={() => {
-                      const norm = props.email.trim().toLowerCase();
-                      if (norm !== props.email) props.onChangeEmail(norm);
-                    }}
-                    onChange={(e) => {
-                      props.onChangeEmail(e.target.value);
-                      if (otpSent || otpVerified || otpError || otpDeliveryHint) {
-                        setOtpSent(false);
-                        setOtpVerified(false);
-                        setOtp('');
-                        setResendLeft(0);
-                        setOtpDeliveryHint(null);
-                        setOtpError(null);
-                      }
-                    }}
-                    placeholder={`example${universityDomain}`}
-                    className="kn-input min-w-0 flex-1 px-3.5 py-2.5 text-[13px] font-num rounded-2xl"
-                  />
-                  <button
-                    type="button"
-                    disabled={otpSending || resendLeft > 0}
-                    onClick={() => void handleSendSignupOtp()}
-                    className="px-3.5 py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+              {/* Nickname Card */}
+              <div className="bg-[var(--kn-surface)] rounded-[20px] px-4 py-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="signup-nickname-input"
+                    className="text-[12px] font-bold text-[var(--kn-text-secondary)]"
                   >
-                    {otpSending
-                      ? '送信中...'
-                      : resendLeft > 0
-                        ? `再送(${resendLeft}s)`
-                        : otpSent
-                          ? '再送信'
-                          : '認証コード送信'}
-                  </button>
+                    ニックネーム
+                  </label>
+                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                    {props.nickname.trim().length} / 16
+                  </span>
                 </div>
-                {props.email.includes('@') && !isEmailExempt && !isValidAcademicEmail(props.email, props.uni) && (
-                  <p className="px-1 text-[11px] font-semibold text-[#B45309] break-words [word-break:normal]">
-                    末尾 <span className="font-num font-bold">{universityDomain}</span> の学生メールを入力してください。
-                  </p>
+                <input
+                  id="signup-nickname-input"
+                  type="text"
+                  maxLength={16}
+                  value={props.nickname}
+                  onChange={(e) => {
+                    props.onChangeNickname(e.target.value);
+                    if (profileStepError) setProfileStepError(null);
+                  }}
+                  placeholder="名前や普段使っているニックネーム"
+                  className="kn-input w-full px-3.5 py-2.5 text-[14px] font-semibold rounded-[14px]"
+                />
+                <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
+                  ※ 掲示板の「匿名投稿」ではニックネームは表示されません。あとからマイページでいつでも変更できます。
+                </p>
+              </div>
+
+              {/* Avatar / Photo Picker Card (Photo-first, then Basic 35 Icons with random initial pick) */}
+              <div className="bg-[var(--kn-surface)] rounded-[20px] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-bold text-[var(--kn-text-secondary)]">
+                    プロフィール画像
+                  </span>
+                  <div className="inline-flex items-center p-0.5 rounded-full bg-[var(--kn-surface-subtle)]">
+                    <button
+                      type="button"
+                      onClick={() => setProfileImageMode('photo')}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors smooth-tap ${
+                        profileImageMode === 'photo'
+                          ? 'bg-[#059669] text-[#FFFFFF]'
+                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      写真を選ぶ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileImageMode('doodle');
+                        props.onSelectDoodle(Math.floor(Math.random() * DOODLE_LIST.length));
+                      }}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors smooth-tap ${
+                        profileImageMode === 'doodle'
+                          ? 'bg-[#059669] text-[#FFFFFF]'
+                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      基本アイコン
+                    </button>
+                  </div>
+                </div>
+
+                {profileImageMode === 'photo' ? (
+                  <div className="space-y-2.5">
+                    <label className="w-full rounded-[16px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-dashed border-[var(--kn-border-strong)] p-4 flex items-center gap-3.5 cursor-pointer transition-colors">
+                      {props.customPhotoUrl ? (
+                        <UserAvatar
+                          doodleIdx={props.doodleIdx}
+                          customPhotoUrl={props.customPhotoUrl}
+                          sizeClass="w-16 h-16"
+                        />
+                      ) : (
+                        <span className="w-16 h-16 rounded-full bg-[var(--kn-surface)] flex items-center justify-center text-[#059669] shrink-0 shadow-[var(--kn-shadow-xs)]">
+                          <AppIcon name="camera" className="w-6 h-6" />
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)]">
+                          {props.customPhotoUrl ? '写真を変更する' : 'アルバムから写真を選ぶ'}
+                        </div>
+                        <div className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
+                          {props.customPhotoUrl
+                            ? 'タップして別の写真をアップロードできます'
+                            : '写真がない場合は「基本アイコン」から35種類を選べます'}
+                        </div>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') {
+                              props.onUploadPhoto(reader.result);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <UserAvatar
+                          doodleIdx={props.doodleIdx}
+                          customPhotoUrl={null}
+                          sizeClass="w-14 h-14"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
+                            基本アイコン（全35種）
+                          </div>
+                          <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate mt-0.5">
+                            No.{(DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0]).no} {(DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0]).name}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={props.onRollRandomDoodle}
+                        className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap shrink-0"
+                      >
+                        ランダム
+                      </button>
+                    </div>
+
+                    <div className="max-h-[195px] overflow-y-auto no-scrollbar pr-0.5">
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {DOODLE_LIST.map((d, idx) => {
+                          const isSel = !props.customPhotoUrl && props.doodleIdx === idx;
+                          return (
+                            <button
+                              key={d.no}
+                              type="button"
+                              onClick={() => props.onSelectDoodle(idx)}
+                              className={`p-1 rounded-xl border flex flex-col items-center transition-colors ${
+                                isSel
+                                  ? 'border-[#059669] border-[1.5px] bg-[var(--kn-surface)]'
+                                  : 'border-transparent bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)]'
+                              }`}
+                            >
+                              <UserAvatar doodleIdx={idx} sizeClass="w-9 h-9" />
+                              <span
+                                className={`font-num text-[10px] mt-0.5 ${
+                                  isSel ? 'font-bold text-[#059669]' : 'text-[var(--kn-text-secondary)]'
+                                }`}
+                              >
+                                No.{d.no}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
                 )}
               </div>
 
-              {isTurnstileConfigured() && (
-                <TurnstileWidget
-                  action="auth_otp"
-                  theme="light"
-                  resetSignal={turnstileResetSignal}
-                  onToken={setTurnstileToken}
-                />
+              {profileStepError && (
+                <p role="alert" className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)]">
+                  {profileStepError}
+                </p>
               )}
+            </div>
+          )}
 
-              {otpDeliveryHint && (
-                <div className="px-3 py-2 rounded-xl bg-[var(--kn-surface-subtle)] text-[11px] text-[var(--kn-text-secondary)]">
-                  {otpDeliveryHint}
-                </div>
-              )}
-
-              {/* OTP code verification */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="signup-otp-input"
-                    className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] inline-flex items-center gap-2"
-                  >
-                    <span>認証コード（{OTP_LENGTH}桁）</span>
-                    {otpVerified && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] text-[10.5px] font-bold">
-                        認証済み
-                      </span>
-                    )}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => void tryClipboardAutoPaste()}
-                    className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 smooth-tap"
-                  >
-                    <AppIcon name="clipboard" className="w-3 h-3" />
-                    <span>貼り付け</span>
-                  </button>
-                </div>
-                <div className="flex items-stretch gap-2">
-                  <input
-                    id="signup-otp-input"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={OTP_LENGTH}
-                    disabled={otpVerified}
-                    value={otp}
-                    onChange={(e) => {
-                      const nextCode = e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH);
-                      setOtp(nextCode);
-                      setOtpVerified(false);
-                      if (otpError) setOtpError(null);
-                    }}
-                    placeholder="000000"
-                    className="kn-input min-w-0 flex-1 px-3.5 py-2.5 text-[15px] font-num tracking-[0.28em] text-center font-bold rounded-2xl disabled:opacity-65"
+          {/* STEP 3 / 3: 大学メール認証 & パスワード設定 & 18歳以上同意 */}
+          {signupStep === 3 && (
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-2 space-y-3.5 anim-fade">
+              <div className="px-0.5 space-y-1">
+                <h1 className="text-[22px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)] leading-tight">
+                  大学メール認証
+                </h1>
+                <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--kn-text-secondary)]">
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
                   />
-                  <button
-                    type="button"
-                    disabled={otpVerifying || otpVerified || otp.length !== OTP_LENGTH}
-                    onClick={() => void handleVerifySignupOtp()}
-                    className={`px-4 py-2.5 rounded-2xl text-[12.5px] font-bold shrink-0 disabled:opacity-45 smooth-tap ${
-                      otpVerified
-                        ? 'bg-[#ECFDF5] text-[#047857] border border-[#059669]/30'
-                        : otp.length === OTP_LENGTH
-                          ? 'bg-[#059669] hover:bg-[#047857] text-[#FFFFFF]'
-                          : 'bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]'
-                    }`}
-                  >
-                    {otpVerified ? '完了' : otpVerifying ? '確認中...' : '確認'}
-                  </button>
+                  <span className="truncate">
+                    {props.uni} ・ {admissionYear}年度入学
+                  </span>
                 </div>
               </div>
+
+              {/* Apple Grouped Auth Form */}
+              <div className="bg-[var(--kn-surface)] rounded-[20px] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                {/* Row 1: Academic Email + Send OTP */}
+                <div className="px-4 py-3 space-y-1">
+                  <label
+                    htmlFor="signup-email-input"
+                    className="block text-[11px] font-semibold text-[var(--kn-text-muted)]"
+                  >
+                    大学メールアドレス（{universityDomain}）
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="signup-email-input"
+                      type="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={props.email}
+                      onBlur={() => {
+                        const norm = props.email.trim().toLowerCase();
+                        if (norm !== props.email) props.onChangeEmail(norm);
+                      }}
+                      onChange={(e) => {
+                        props.onChangeEmail(e.target.value);
+                        if (otpSent || otpVerified || otpError || otpDeliveryHint) {
+                          setOtpSent(false);
+                          setOtpVerified(false);
+                          setOtp('');
+                          setResendLeft(0);
+                          setOtpDeliveryHint(null);
+                          setOtpError(null);
+                        }
+                      }}
+                      placeholder={`example${universityDomain}`}
+                      className="min-w-0 flex-1 bg-transparent py-0.5 text-[14px] font-num text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={otpSending || resendLeft > 0}
+                      onClick={() => void handleSendSignupOtp()}
+                      className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 disabled:opacity-45 kn-press"
+                    >
+                      {otpSending
+                        ? '送信中...'
+                        : resendLeft > 0
+                          ? `再送(${resendLeft}s)`
+                          : otpSent
+                            ? '再送信'
+                            : 'コード送信'}
+                    </button>
+                  </div>
+                  {props.email.includes('@') && !isEmailExempt && !isValidAcademicEmail(props.email, props.uni) && (
+                    <p className="pt-0.5 text-[11px] font-semibold text-[#B45309] break-words [word-break:normal]">
+                      末尾 <span className="font-num font-bold">{universityDomain}</span> の学生メールを入力してください。
+                    </p>
+                  )}
+                </div>
+
+                {/* Row 2: OTP 6-digit + Paste + Verify */}
+                <div className="px-4 py-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="signup-otp-input"
+                      className="text-[11px] font-semibold text-[var(--kn-text-muted)] inline-flex items-center gap-1.5"
+                    >
+                      <span>認証コード（{OTP_LENGTH}桁）</span>
+                      {otpVerified && (
+                        <span className="text-[#059669] font-bold">✓ 認証済み</span>
+                      )}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void tryClipboardAutoPaste()}
+                      className="text-[11px] font-semibold text-[#059669] hover:text-[#047857] inline-flex items-center gap-1 smooth-tap"
+                    >
+                      <AppIcon name="clipboard" className="w-3 h-3" />
+                      <span>貼り付け</span>
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="signup-otp-input"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={OTP_LENGTH}
+                      disabled={otpVerified}
+                      value={otp}
+                      onChange={(e) => {
+                        const nextCode = e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH);
+                        setOtp(nextCode);
+                        setOtpVerified(false);
+                        if (otpError) setOtpError(null);
+                      }}
+                      placeholder="000000"
+                      className="min-w-0 flex-1 bg-transparent py-0.5 text-[16px] font-num tracking-[0.24em] font-bold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none disabled:opacity-60"
+                    />
+                    <button
+                      type="button"
+                      disabled={otpVerifying || otpVerified || otp.length !== OTP_LENGTH}
+                      onClick={() => void handleVerifySignupOtp()}
+                      className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 disabled:opacity-45 kn-press ${
+                        otpVerified
+                          ? 'bg-[#ECFDF5] text-[#047857]'
+                          : otp.length === OTP_LENGTH
+                            ? 'bg-[#059669] hover:bg-[#047857] text-[#FFFFFF]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                      }`}
+                    >
+                      {otpVerified ? '完了' : otpVerifying ? '確認中...' : '確認'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Row 3: Password */}
+                <div className="px-4 py-3 space-y-1">
+                  <label
+                    htmlFor="signup-password-input"
+                    className="block text-[11px] font-semibold text-[var(--kn-text-muted)]"
+                  >
+                    パスワード設定（{MIN_PASSWORD_LENGTH}文字以上）
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="signup-password-input"
+                      type={showSignupPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={signupPassword}
+                      onChange={(e) => {
+                        setSignupPassword(e.target.value);
+                        if (signupError) setSignupError(null);
+                      }}
+                      placeholder="8文字以上のパスワードを設定"
+                      className="min-w-0 flex-1 bg-transparent py-0.5 text-[14.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showSignupPassword ? 'パスワードを隠す' : 'パスワードを表示'}
+                      onClick={() => setShowSignupPassword((v) => !v)}
+                      className="p-1 text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] smooth-tap shrink-0"
+                    >
+                      <PasswordEyeIcon visible={showSignupPassword} />
+                    </button>
+                  </div>
+                  {signupPassword.length > 0 && signupPassword.length < MIN_PASSWORD_LENGTH && (
+                    <p className="pt-0.5 text-[11px] font-medium text-[var(--kn-status-danger)]">
+                      あと{MIN_PASSWORD_LENGTH - signupPassword.length}文字以上入力してください
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {otpDeliveryHint && (
+                <p className="px-1 text-[11.5px] font-medium text-[#047857]">
+                  {otpDeliveryHint}
+                </p>
+              )}
 
               {otpError && (
                 <div
                   role="alert"
-                  className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] space-y-2 break-words [word-break:normal] leading-relaxed"
+                  className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] space-y-1 break-words [word-break:normal] leading-relaxed"
                 >
                   <div>{otpError}</div>
                   {cooldownDaysLeft !== null && (
@@ -1185,69 +1425,43 @@ export function OnboardingView(props: OnboardingViewProps) {
                 </div>
               )}
 
-              {/* Password Setting */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="signup-password-input"
-                  className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
-                >
-                  パスワード設定（{MIN_PASSWORD_LENGTH}文字以上）
-                </label>
-                <div className="relative">
-                  <input
-                    id="signup-password-input"
-                    type={showSignupPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={signupPassword}
-                    onChange={(e) => {
-                      setSignupPassword(e.target.value);
-                      if (signupError) setSignupError(null);
-                    }}
-                    placeholder="8文字以上のパスワードを設定"
-                    className="kn-input w-full pl-4 pr-11 py-2.5 text-[13.5px] rounded-2xl"
+              {isTurnstileConfigured() && (
+                <div className="flex justify-center">
+                  <TurnstileWidget
+                    action="auth_otp"
+                    theme="light"
+                    resetSignal={turnstileResetSignal}
+                    onToken={setTurnstileToken}
                   />
-                  <button
-                    type="button"
-                    aria-label={showSignupPassword ? 'パスワードを隠す' : 'パスワードを表示'}
-                    onClick={() => setShowSignupPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
-                  >
-                    <PasswordEyeIcon visible={showSignupPassword} />
-                  </button>
                 </div>
-                {signupPassword.length > 0 && signupPassword.length < MIN_PASSWORD_LENGTH && (
-                  <p className="text-[11px] font-medium text-[var(--kn-status-danger)]">
-                    あと{MIN_PASSWORD_LENGTH - signupPassword.length}文字以上入力してください
-                  </p>
-                )}
-              </div>
+              )}
 
-              {/* Mandatory Unchecked 18+ & Legal Consent Checkbox */}
-              <div className="space-y-1.5">
-                <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] cursor-pointer select-none">
+              {/* Mandatory Unchecked 18+ & Legal Consent */}
+              <div className="bg-[var(--kn-surface)] rounded-[20px] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <label className="px-4 py-3 flex items-start gap-2.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={consentChecked}
                     onChange={(e) => setConsentChecked(e.target.checked)}
                     className="mt-0.5 w-4 h-4 accent-[#059669] shrink-0 cursor-pointer"
                   />
-                  <span className="text-[11.5px] font-semibold leading-snug text-[var(--kn-text-primary)]">
+                  <span className="text-[12px] font-semibold leading-snug text-[var(--kn-text-primary)]">
                     私は18歳以上であり、利用規約およびプライバシーポリシーに同意します
                   </span>
                 </label>
-                <div className="flex items-center justify-between gap-2 px-1">
-                  <div className="flex items-center gap-3 text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                <div className="px-4 py-2.5 flex items-center justify-between gap-2 text-[11.5px]">
+                  <div className="flex items-center gap-3 font-medium text-[var(--kn-text-secondary)]">
                     <button
                       type="button"
                       onClick={() => setLegalModalTab('terms')}
-                      className="underline underline-offset-4 hover:text-[var(--kn-text-primary)]"
+                      className="hover:text-[var(--kn-text-primary)]"
                     >
                       利用規約
                     </button>
                     <button
                       type="button"
                       onClick={() => setLegalModalTab('privacy')}
-                      className="underline underline-offset-4 hover:text-[var(--kn-text-primary)]"
+                      className="hover:text-[var(--kn-text-primary)]"
                     >
                       プライバシーポリシー
                     </button>
@@ -1255,7 +1469,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   <button
                     type="button"
                     onClick={() => setPermModalOpen(true)}
-                    className="text-[11px] font-medium text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]"
+                    className="font-semibold text-[#059669] hover:text-[#047857]"
                   >
                     端末権限設定 ›
                   </button>
@@ -1280,16 +1494,31 @@ export function OnboardingView(props: OnboardingViewProps) {
                 type="button"
                 disabled={!admissionYear || !uniSelected}
                 onClick={handleProceedToStep2}
-                className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] disabled:opacity-40 disabled:cursor-not-allowed smooth-tap"
+                className="w-full py-3.5 rounded-[16px] bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[15px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.2)] disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
                 次へ
+              </button>
+            ) : signupStep === 2 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!props.nickname.trim()) {
+                    setProfileStepError('ニックネームを入力してください');
+                    return;
+                  }
+                  setProfileStepError(null);
+                  setSignupStep(3);
+                }}
+                className="w-full py-3.5 rounded-[16px] bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[15px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.2)] kn-press"
+              >
+                次へ（大学メール認証）
               </button>
             ) : (
               <button
                 type="button"
                 disabled={!canCompleteSignup}
                 onClick={() => void handleCompleteSignup()}
-                className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.22)] disabled:opacity-40 disabled:cursor-not-allowed smooth-tap"
+                className="w-full py-3.5 rounded-[16px] bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[15px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.2)] disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
                 {completingSignup ? '登録中...' : '登録を完了する'}
               </button>
@@ -1305,12 +1534,12 @@ export function OnboardingView(props: OnboardingViewProps) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="reset-pw-title"
-            className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+            className="absolute inset-0 z-40 flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
           >
             <div onClick={() => setForgotPwOpen(false)} className="absolute inset-0 bg-black/45 anim-fade" />
             <form
               onSubmit={(e) => void handleSendPasswordReset(e)}
-              className="relative w-full max-w-[min(100%,360px)] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-3xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-fade"
+              className="relative w-full max-w-[min(100%,352px)] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-[26px] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-pop-burst"
             >
               <div className="flex items-start justify-between gap-2.5 min-w-0">
                 <div className="min-w-0 flex-1">
@@ -1528,10 +1757,10 @@ export function OnboardingView(props: OnboardingViewProps) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="onboarding-perm-title"
-            className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+            className="absolute inset-0 z-40 flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
           >
             <div onClick={() => setPermModalOpen(false)} className="absolute inset-0 bg-black/45 anim-fade" />
-            <div className="relative w-full max-w-[min(100%,360px)] overflow-hidden rounded-3xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3.5 anim-fade">
+            <div className="relative w-full max-w-[min(100%,352px)] overflow-hidden rounded-[26px] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3.5 anim-pop-burst">
               <div className="flex items-start justify-between gap-2 min-w-0">
                 <div className="min-w-0 flex-1">
                   <h2 id="onboarding-perm-title" className="text-[15.5px] font-bold text-[var(--kn-text-primary)]">

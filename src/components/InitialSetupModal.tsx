@@ -69,6 +69,7 @@ interface InitialSetupModalProps {
   onToggleFavoriteStation: (station: string) => void;
   onToggleFavoriteLine: (line: string) => void;
   onAddCustomTransitFavorite: (kind: 'station' | 'line', value: string) => void;
+  onReplaceTransitFavorites?: (stations: string[], lines: string[]) => void;
   onSetFirstPeriodReminder: (enabled: boolean) => void;
   onSetAcademicNoticePush: (enabled: boolean) => void;
   onSetLocationSharing: (enabled: boolean) => void;
@@ -100,6 +101,7 @@ export function InitialSetupModal({
   onToggleFavoriteStation,
   onToggleFavoriteLine,
   onAddCustomTransitFavorite,
+  onReplaceTransitFavorites,
   onSetFirstPeriodReminder,
   onSetAcademicNoticePush,
   onSetLocationSharing,
@@ -109,6 +111,15 @@ export function InitialSetupModal({
   const [step, setStep] = useState<1 | 2>(1);
   const [customInput, setCustomInput] = useState('');
   const [pendingTransitAdd, setPendingTransitAdd] = useState<PendingTransitFavoriteDraft | null>(null);
+  const [draftCampus, setDraftCampus] = useState('');
+  const [draftStations, setDraftStations] = useState<string[]>([]);
+  const [draftLines, setDraftLines] = useState<string[]>([]);
+  const [draftFaculty, setDraftFaculty] = useState('');
+  const [draftYear, setDraftYear] = useState('');
+  const [draftFirstPeriodReminder, setDraftFirstPeriodReminder] = useState(true);
+  const [draftLocationSharing, setDraftLocationSharing] = useState(true);
+  const [step1Error, setStep1Error] = useState<string | null>(null);
+  const [step2Error, setStep2Error] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -116,8 +127,30 @@ export function InitialSetupModal({
     setStep(1);
     setCustomInput('');
     setPendingTransitAdd(null);
+    setDraftCampus('');
+    setDraftStations([]);
+    setDraftLines([]);
+    setDraftFaculty('');
+    setDraftYear('');
+    setDraftFirstPeriodReminder(true);
+    setDraftLocationSharing(true);
+    setStep1Error(null);
+    setStep2Error(null);
     setSaving(false);
   }, [open]);
+
+  const totalFavsCount = draftStations.length + draftLines.length;
+  useEffect(() => {
+    if (totalFavsCount > 0) {
+      setStep1Error(null);
+    }
+  }, [totalFavsCount]);
+
+  useEffect(() => {
+    if (draftFaculty && draftYear) {
+      setStep2Error(null);
+    }
+  }, [draftFaculty, draftYear]);
 
   const uniMeta = useMemo(() => getUniversityMeta(uni), [uni]);
   const campusOptions = useMemo(() => {
@@ -133,6 +166,9 @@ export function InitialSetupModal({
   }, [uniMeta.campuses, campusData]);
 
   const activeCampusName = useMemo(() => {
+    if (campusOptions.length > 1) {
+      return draftCampus && campusOptions.some((c) => c.name === draftCampus) ? draftCampus : '';
+    }
     if (selectedCampus && campusOptions.some((c) => c.name === selectedCampus)) {
       return selectedCampus;
     }
@@ -140,10 +176,10 @@ export function InitialSetupModal({
       return assignedCampus;
     }
     return campusOptions[0]?.name ?? '';
-  }, [selectedCampus, assignedCampus, campusOptions]);
+  }, [campusOptions, draftCampus, selectedCampus, assignedCampus]);
 
   const activeCampusMeta = useMemo(
-    () => uniMeta.campuses.find((c) => c.name === activeCampusName) ?? uniMeta.campuses[0],
+    () => (activeCampusName ? uniMeta.campuses.find((c) => c.name === activeCampusName) : undefined),
     [uniMeta.campuses, activeCampusName]
   );
 
@@ -160,12 +196,12 @@ export function InitialSetupModal({
   }, [activeCampusMeta]);
 
   const customAddedStations = useMemo(
-    () => favoriteStations.filter((st) => !presetStations.includes(st)),
-    [favoriteStations, presetStations]
+    () => draftStations.filter((st) => !presetStations.includes(st)),
+    [draftStations, presetStations]
   );
   const customAddedLines = useMemo(
-    () => favoriteLines.filter((ln) => !presetLines.includes(ln)),
-    [favoriteLines, presetLines]
+    () => draftLines.filter((ln) => !presetLines.includes(ln)),
+    [draftLines, presetLines]
   );
 
   const facultyOptions = useMemo(() => getFacultiesForUniversity(uni), [uni]);
@@ -182,13 +218,38 @@ export function InitialSetupModal({
 
   if (!open) return null;
 
-  const totalFavs = favoriteStations.length + favoriteLines.length;
+  void favoriteStations;
+  void favoriteLines;
+  void locationSharing;
+  const totalFavs = draftStations.length + draftLines.length;
 
   const handleFinish = async () => {
     if (saving) return;
+    if (!draftFaculty.trim() && !draftYear.trim()) {
+      setStep2Error('所属学部と学年を選択してください');
+      return;
+    }
+    if (!draftFaculty.trim()) {
+      setStep2Error('所属学部を選択してください');
+      return;
+    }
+    if (!draftYear.trim()) {
+      setStep2Error('学年を選択してください');
+      return;
+    }
+    setStep2Error(null);
+    onChangeFaculty(draftFaculty);
+    onChangeYear(draftYear);
+    if (onReplaceTransitFavorites) {
+      onReplaceTransitFavorites(draftStations, draftLines);
+    }
+    onSetFirstPeriodReminder(draftFirstPeriodReminder);
+    if (!isGuest) {
+      onSetLocationSharing(draftLocationSharing);
+    }
     setSaving(true);
     try {
-      if (firstPeriodReminder || academicNoticePush || totalFavs > 0) {
+      if (draftFirstPeriodReminder || academicNoticePush || totalFavs > 0) {
         await requestTransitNotificationPermission();
       }
       onCompleteSetup();
@@ -228,7 +289,7 @@ export function InitialSetupModal({
             <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
               {step === 1
                 ? '登録した駅・路線で遅延が出ると自動で最上部にプッシュ通知します。'
-                : '休講・1限リマインダーなど毎日の学習サポートをまとめて設定します。'}
+                : '休講速報や1限リマインダーなど、毎日の学習通知をまとめて設定します。'}
             </p>
           </div>
 
@@ -249,7 +310,11 @@ export function InitialSetupModal({
                           <button
                             key={camp.name}
                             type="button"
-                            onClick={() => onSelectCampus(camp.name)}
+                            onClick={() => {
+                              setDraftCampus(camp.name);
+                              onSelectCampus(camp.name);
+                              if (step1Error && totalFavs > 0) setStep1Error(null);
+                            }}
                             className={`px-3 py-1.5 rounded-full text-[12px] font-bold smooth-tap transition-colors ${
                               selected
                                 ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
@@ -284,6 +349,12 @@ export function InitialSetupModal({
                     </span>
                   </div>
 
+                  {campusOptions.length > 1 && !activeCampusName ? (
+                    <div className="rounded-[14px] bg-[var(--kn-surface)] px-3.5 py-3 text-[12px] text-[var(--kn-text-secondary)]">
+                      上のメインキャンパスを選択すると利用駅・対象路線が表示されます。
+                    </div>
+                  ) : null}
+
                   {presetStations.length > 0 && (
                     <div className="space-y-1.5">
                       <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] flex items-center gap-1">
@@ -292,14 +363,14 @@ export function InitialSetupModal({
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {presetStations.map((st) => {
-                          const active = favoriteStations.includes(st);
+                          const active = draftStations.includes(st);
                           return (
                             <button
                               key={`setup_st_${st}`}
                               type="button"
                               onClick={() => {
                                 if (active) {
-                                  onToggleFavoriteStation(st);
+                                  setDraftStations((prev) => prev.filter((x) => x !== st));
                                 } else {
                                   setPendingTransitAdd({ kind: 'station', value: st });
                                 }
@@ -322,7 +393,7 @@ export function InitialSetupModal({
                           <button
                             key={`setup_cst_${st}`}
                             type="button"
-                            onClick={() => onToggleFavoriteStation(st)}
+                            onClick={() => setDraftStations((prev) => prev.filter((x) => x !== st))}
                             className="crayon-yellow-badge px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
                             <AppIcon name="star" className="w-3 h-3 text-[#D97706]" />
@@ -341,14 +412,14 @@ export function InitialSetupModal({
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {presetLines.map((ln) => {
-                          const active = favoriteLines.includes(ln);
+                          const active = draftLines.includes(ln);
                           return (
                             <button
                               key={`setup_ln_${ln}`}
                               type="button"
                               onClick={() => {
                                 if (active) {
-                                  onToggleFavoriteLine(ln);
+                                  setDraftLines((prev) => prev.filter((x) => x !== ln));
                                 } else {
                                   setPendingTransitAdd({ kind: 'line', value: ln });
                                 }
@@ -371,7 +442,7 @@ export function InitialSetupModal({
                           <button
                             key={`setup_cln_${ln}`}
                             type="button"
-                            onClick={() => onToggleFavoriteLine(ln)}
+                            onClick={() => setDraftLines((prev) => prev.filter((x) => x !== ln))}
                             className="crayon-yellow-badge px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
                             <AppIcon name="star" className="w-3 h-3 text-[#D97706]" />
@@ -428,33 +499,48 @@ export function InitialSetupModal({
                     >
                       所属学部・学群
                     </label>
-                    <select
-                      id="initial-setup-faculty"
-                      value={faculty}
-                      onChange={(e) => onChangeFaculty(e.target.value)}
-                      className="w-full h-10 px-3 rounded-[14px] bg-[var(--kn-surface)] text-[13px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
-                    >
-                      {facultyOptions.map((fac) => (
-                        <option key={fac} value={fac}>
-                          {fac}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="relative">
+                      <select
+                        id="initial-setup-faculty"
+                        value={draftFaculty}
+                        onChange={(e) => {
+                          setDraftFaculty(e.target.value);
+                          if (step2Error && e.target.value && draftYear) setStep2Error(null);
+                        }}
+                        className={`appearance-none w-full py-2.5 pl-3.5 pr-9 rounded-[14px] bg-[var(--kn-surface)] text-[13px] font-semibold leading-snug focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)] ${
+                          draftFaculty ? 'text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-muted)]'
+                        }`}
+                      >
+                        <option value="">選択</option>
+                        {facultyOptions.map((fac) => (
+                          <option key={fac} value={fac}>
+                            {fac}
+                          </option>
+                        ))}
+                      </select>
+                      <AppIcon
+                        name="chevronDown"
+                        className="w-4 h-4 text-[var(--kn-text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      />
+                    </div>
                   </div>
 
-                  <div className="space-y-1.5 pt-2 border-t border-[var(--kn-border-subtle)]">
+                  <div className="space-y-1.5 pt-2.5 border-t border-[var(--kn-border-subtle)]">
                     <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">
                       学年
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="grid grid-cols-5 gap-1.5">
                       {gradeOptions.map((g) => {
-                        const active = year === g;
+                        const active = draftYear === g;
                         return (
                           <button
                             key={g}
                             type="button"
-                            onClick={() => onChangeYear(g)}
-                            className={`px-3 py-1 rounded-full text-[11.5px] font-bold smooth-tap transition-colors ${
+                            onClick={() => {
+                              setDraftYear(active ? '' : g);
+                              if (step2Error && draftFaculty && !active) setStep2Error(null);
+                            }}
+                            className={`py-1.5 rounded-full text-[11px] font-bold text-center whitespace-nowrap smooth-tap transition-colors ${
                               active
                                 ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                                 : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -482,16 +568,20 @@ export function InitialSetupModal({
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={firstPeriodReminder}
+                      aria-checked={draftFirstPeriodReminder}
                       aria-label="1限リマインダー通知"
-                      onClick={() => onSetFirstPeriodReminder(!firstPeriodReminder)}
+                      onClick={() => {
+                        const next = !draftFirstPeriodReminder;
+                        setDraftFirstPeriodReminder(next);
+                        onSetFirstPeriodReminder(next);
+                      }}
                       className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                        firstPeriodReminder ? 'bg-[#059669]' : 'bg-[var(--kn-border-strong)]'
+                        draftFirstPeriodReminder ? 'bg-[#059669]' : 'bg-[var(--kn-border-strong)]'
                       }`}
                     >
                       <span
                         className={`block w-5 h-5 rounded-full bg-[#FFFFFF] transition-transform ${
-                          firstPeriodReminder ? 'translate-x-5' : 'translate-x-0'
+                          draftFirstPeriodReminder ? 'translate-x-5' : 'translate-x-0'
                         }`}
                       />
                     </button>
@@ -537,23 +627,23 @@ export function InitialSetupModal({
                       <button
                         type="button"
                         role="switch"
-                        aria-checked={locationSharing}
+                        aria-checked={draftLocationSharing}
                         aria-label="キャンパスマップ位置共有"
-                        onClick={() => onSetLocationSharing(!locationSharing)}
+                        onClick={() => setDraftLocationSharing((v) => !v)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                          locationSharing ? 'bg-[#059669]' : 'bg-[var(--kn-border-strong)]'
+                          draftLocationSharing ? 'bg-[#059669]' : 'bg-[var(--kn-border-strong)]'
                         }`}
                       >
                         <span
                           className={`block w-5 h-5 rounded-full bg-[#FFFFFF] transition-transform ${
-                            locationSharing ? 'translate-x-5' : 'translate-x-0'
+                            draftLocationSharing ? 'translate-x-5' : 'translate-x-0'
                           }`}
                         />
                       </button>
                     </div>
                   ) : (
                     <div className="pt-2.5 text-[11px] text-[var(--kn-text-muted)]">
-                      ※ キャンパスマップ位置共有は `.ac.jp` 会員登録後に設定できます
+                      ※ キャンパスマップ位置共有は .ac.jp 会員登録後に設定できます
                     </div>
                   )}
                 </div>
@@ -564,15 +654,39 @@ export function InitialSetupModal({
           {/* Sticky Footer */}
           <div className="px-5 pb-5 pt-3 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0">
             {step === 1 ? (
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.24)] smooth-tap"
-              >
-                次へ（学部・通知設定）
-              </button>
+              <>
+                {step1Error && (
+                  <p role="alert" className="text-[12px] font-semibold text-[#DC2626] mb-2 text-center">
+                    {step1Error}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (campusOptions.length > 1 && !draftCampus.trim()) {
+                      setStep1Error('メインキャンパスを選択してください');
+                      return;
+                    }
+                    if (totalFavs === 0) {
+                      setStep1Error('利用駅または対象路線を1つ以上選択してください');
+                      return;
+                    }
+                    setStep1Error(null);
+                    setStep(2);
+                  }}
+                  className="w-full py-3.5 rounded-2xl bg-[#059669] hover:bg-[#047857] text-[#FFFFFF] text-[14px] font-bold shadow-[0_6px_18px_rgba(5,150,105,0.24)] smooth-tap"
+                >
+                  次へ（学部・通知設定）
+                </button>
+              </>
             ) : (
-              <div className="flex items-center gap-2">
+              <>
+                {step2Error && (
+                  <p role="alert" className="text-[12px] font-semibold text-[#DC2626] mb-2 text-center">
+                    {step2Error}
+                  </p>
+                )}
+                <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
@@ -590,7 +704,8 @@ export function InitialSetupModal({
                 >
                   {saving ? '保存中...' : '初期設定を完了する'}
                 </button>
-              </div>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -601,7 +716,18 @@ export function InitialSetupModal({
         onCancel={() => setPendingTransitAdd(null)}
         onConfirm={() => {
           if (!pendingTransitAdd) return;
-          onAddCustomTransitFavorite(pendingTransitAdd.kind, pendingTransitAdd.value);
+          if (pendingTransitAdd.kind === 'station') {
+            setDraftStations((prev) =>
+              prev.includes(pendingTransitAdd.value) ? prev : [...prev, pendingTransitAdd.value]
+            );
+          } else {
+            setDraftLines((prev) =>
+              prev.includes(pendingTransitAdd.value) ? prev : [...prev, pendingTransitAdd.value]
+            );
+          }
+          if (!onReplaceTransitFavorites) {
+            onAddCustomTransitFavorite(pendingTransitAdd.kind, pendingTransitAdd.value);
+          }
           onToast?.(`「${pendingTransitAdd.value}」をお気に入りに追加しました`);
           setCustomInput('');
           setPendingTransitAdd(null);

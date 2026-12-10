@@ -91,6 +91,15 @@ export function useHorizontalDragScroll() {
           e.currentTarget.scrollLeft += e.deltaY * 0.85;
         }
       },
+      onDragStart: (e: React.DragEvent<HTMLElement>) => {
+        e.preventDefault();
+      },
+      onTouchStart: (e: React.TouchEvent<HTMLElement>) => {
+        e.stopPropagation();
+      },
+      onTouchMove: (e: React.TouchEvent<HTMLElement>) => {
+        e.stopPropagation();
+      },
       onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
         if (didDragRef.current) {
           e.preventDefault();

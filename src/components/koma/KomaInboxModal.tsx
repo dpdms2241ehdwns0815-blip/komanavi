@@ -9,8 +9,9 @@ import { calcAgeFromIsoDate, type KomaAdminVerifyStatus, type KomaAiVerifyStatus
 import { formatMeetupPreview, getChatListMediaPreview } from '@/lib/meetupMessage';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
-import { sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
+import { getLatestThreadMessage, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import type { KomaProfile, KomaThread } from '@/types/komanavi';
@@ -173,6 +174,12 @@ export function KomaInboxModal({
   const sortedThreads = useMemo(
     () => sortThreadsPinnedFirstNewest(threads, pinnedThreadIds, chatNowMs),
     [threads, pinnedThreadIds, chatNowMs]
+  );
+
+  useSystemBarOverride(
+    true,
+    { topColor: '#F2F4F6', bottomColor: '#F2F4F6' },
+    { topColor: '#141720', bottomColor: '#141720' }
   );
 
   const applyInboxDragTransform = (dx: number, animate = false) => {
@@ -720,7 +727,7 @@ export function KomaInboxModal({
               >
               {sortedThreads.map((kth) => {
                 const profMatch = profiles.find((p) => p.id === kth.profileId);
-                const last = kth.messages[kth.messages.length - 1];
+                const last = getLatestThreadMessage(kth.messages, chatNowMs);
                 const isPinned = pinnedThreadIds.includes(kth.id);
                 const isMuted = mutedThreadIds.includes(kth.id);
                 const isUnread = Boolean(kth.unread && !isMuted);
