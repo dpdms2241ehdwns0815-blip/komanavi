@@ -90,6 +90,7 @@ from lib.university_registry import (  # noqa: E402
     permanently_excluded_ids,
     registered_universities,
 )
+from lib.crawl_denylist import blocked_university_ids  # noqa: E402
 
 CHECKPOINT_PATH = os.path.join(REPO_ROOT, "data", "launcher_v11_checkpoint.json")
 LOGS_DIR = os.path.join(REPO_ROOT, "logs")
@@ -916,7 +917,9 @@ def run_distributed_crawl(
         os.environ.get("KOMANAVI_ALLOW_JP_IP", "").strip() == "1"
     )
 
+    blocked_ids = blocked_university_ids()
     all_univs = targets_override if targets_override is not None else load_crawlable_universities()
+    all_univs = [u for u in all_univs if str(u.get("id") or "").strip().lower() not in blocked_ids and str(u.get("db_id") or "").strip().lower() not in blocked_ids]
     if eff_track == "overseas":
         all_univs = [u for u in all_univs if u.get("allows_auto_crawl") is True and not u.get("requires_jp_ip")]
     elif eff_track == "jp_only":

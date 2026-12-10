@@ -1,8 +1,8 @@
 /**
  * Phase A3: Cloudflare Turnstile Server-Side Token Verifier (Supabase Edge Functions)
  *
- * - Fail-closed when `TURNSTILE_SECRET_KEY` is configured
- * - Safe bypass when `TURNSTILE_SECRET_KEY` is unset (local dev)
+ * - Fail-closed by default when `TURNSTILE_SECRET_KEY` is missing
+ * - Local bypass is permitted only when explicitly enabled by the server
  */
 
 export interface TurnstileVerifyResult {
@@ -18,11 +18,14 @@ export async function verifyTurnstileToken(params: {
   secretKey?: string | null;
   remoteIp?: string;
   expectedAction?: string;
+  allowBypass?: boolean;
   fetcher?: typeof fetch;
 }): Promise<TurnstileVerifyResult> {
   const secret = (params.secretKey ?? '').trim();
   if (!secret) {
-    return { ok: true, bypassed: true };
+    return params.allowBypass === true
+      ? { ok: true, bypassed: true }
+      : { ok: false, error: 'TURNSTILE_SECRET_MISSING' };
   }
 
   const token = (params.token ?? '').trim();

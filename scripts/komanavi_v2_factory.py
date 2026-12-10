@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 from lib.university_registry import PUBLIC_CATALOG_ENGINES, registered_universities
+from lib.crawl_denylist import blocked_university_ids
 
 EXPECTED_COUNTS = Path("data/univ_expected_counts.json")
 MERGED = Path("data/diagnostics/autofix_payload_merged.json")
@@ -100,6 +101,8 @@ def prepare(env: dict[str, str]) -> dict:
     for raw in env.get("FACTORY_TARGETS", "").split(","):
         target = raw.strip().lower()
         if target:
+            if target in blocked_university_ids():
+                raise ValueError("FACTORY_TARGETS contains a blocked university")
             if target not in aliases:
                 raise ValueError("target_univs accepts only registered Track A university IDs")
             targets.add(aliases[target])
@@ -572,7 +575,8 @@ def shard_check(shard: int, shard_total: int, targets: set[str]) -> list[str]:
     """Compute Track A universities assigned to `shard` without third-party dependencies."""
     import komanavi_launcher as kl
 
-    overseas = [row for row in registered_universities() if row["track"] == "track_a_overseas"]
+    denied = blocked_university_ids()
+    overseas = [row for row in registered_universities() if row["track"] == "track_a_overseas" and row["id"].lower() not in denied and row["db_id"].lower() not in denied]
     if targets:
         overseas = [row for row in overseas if row["id"] in targets or row["db_id"] in targets]
     assigned = kl.partition_universities_lpt(overseas, shard_index=shard, shard_total=shard_total)

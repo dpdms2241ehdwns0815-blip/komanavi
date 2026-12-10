@@ -15,6 +15,7 @@ export interface CleanupSummary {
   publicKeysDeleted: number;
   privateKeysDeleted: number;
   batches: number;
+  storageObjectsDeleted: number;
 }
 
 /**
@@ -46,6 +47,7 @@ export async function runWeeklyMediaCleanup(
       publicKeysDeleted: 0,
       privateKeysDeleted: 0,
       batches: 0,
+      storageObjectsDeleted: 0,
     };
   }
 
@@ -59,6 +61,7 @@ export async function runWeeklyMediaCleanup(
     if (row.thumb_key) target.push(row.thumb_key);
   }
   for (const qRow of queuedRows) {
+    if (qRow.storage_bucket) continue;
     const target = qRow.bucket_type === 'chat_private' ? keysByBucket.chat_private : keysByBucket.public;
     if (qRow.object_key) target.push(qRow.object_key);
     if (qRow.thumb_key) target.push(qRow.thumb_key);
@@ -67,6 +70,28 @@ export async function runWeeklyMediaCleanup(
   let batches = 0;
   let publicKeysDeleted = 0;
   let privateKeysDeleted = 0;
+  let storageObjectsDeleted = 0;
+
+  const storageRows = queuedRows.filter((row) => row.storage_bucket);
+  for (const row of storageRows) {
+    const keys = [row.object_key, row.thumb_key].filter((key): key is string => Boolean(key));
+    if (keys.length === 0) continue;
+    const response = await (options?.fetcher ?? fetch)(
+      `${env.SUPABASE_URL.replace(/\/+$/, '')}/storage/v1/object/${encodeURIComponent(row.storage_bucket!)}`,
+      {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prefixes: keys }),
+      }
+    );
+    if (!response.ok) throw new Error(`STORAGE_PURGE_FAILED:${response.status}`);
+    storageObjectsDeleted += keys.length;
+    batches += 1;
+  }
 
   // Delete public media keys (R2_BUCKET_MEDIA)
   const publicChunks = chunkKeysForDelete(keysByBucket.public, 1000);
@@ -122,5 +147,6 @@ export async function runWeeklyMediaCleanup(
     publicKeysDeleted,
     privateKeysDeleted,
     batches,
+    storageObjectsDeleted,
   };
 }

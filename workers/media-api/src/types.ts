@@ -66,5 +66,6 @@ export interface MediaPurgeQueueRow {
   object_key: string;
   thumb_key: string | null;
   bucket_type: BucketKind;
+  storage_bucket?: string | null;
   created_at: string;
 }

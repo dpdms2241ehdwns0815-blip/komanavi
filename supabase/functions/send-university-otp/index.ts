@@ -26,7 +26,18 @@ const MIN_PASSWORD_LENGTH = 8;
 const PASSWORD_RESET_SCOPE = 'PASSWORD_RESET';
 const BRAND_LOGO_URL = 'https://wijigceqrzsejltcdifg.supabase.co/storage/v1/object/public/brand/komanavi-logo.jpg';
 
-type OtpAction = 'send' | 'verify' | 'send_reset' | 'confirm_reset';
+type OtpAction = 'send' | 'verify' | 'complete_signup' | 'send_reset' | 'confirm_reset';
+
+function isNonAcJpDevBypassEnabled(): boolean {
+  if (Deno.env.get('ALLOW_NON_AC_JP') !== 'true') return false;
+  const rawUrl = (Deno.env.get('SUPABASE_URL') ?? '').trim();
+  try {
+    const hostname = new URL(rawUrl).hostname.toLowerCase();
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === 'host.docker.internal' || hostname === 'bfiwwfvzzgszeiimvnis.supabase.co';
+  } catch {
+    return false;
+  }
+}
 
 function extractEmailDomain(email: string): string {
   const parts = email.trim().toLowerCase().split('@');
@@ -112,17 +123,9 @@ function buildKomaNaviAuthEmailHtml(params: {
 }
 
 async function isWhitelistedUniversityEmail(admin: SupabaseClient, email: string): Promise<boolean> {
+  if (isNonAcJpDevBypassEnabled()) return true;
   const normalized = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return false;
-
-  const qaRaw = (Deno.env.get('QA_ALLOWLIST_EMAILS') ?? '').trim();
-  if (qaRaw) {
-    for (const entry of qaRaw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)) {
-      if (entry.startsWith('@') ? normalized.endsWith(entry) : normalized === entry) {
-        return true;
-      }
-    }
-  }
 
   const emailDomain = extractEmailDomain(normalized);
   if (!emailDomain) return false;
@@ -313,9 +316,9 @@ Deno.serve(async (req) => {
     const resendApiKey = (Deno.env.get('RESEND_API_KEY') ?? '').trim();
     const useResendOtp = Deno.env.get('USE_RESEND_OTP') === 'true';
     const fromEmail = (Deno.env.get('OTP_FROM_EMAIL') ?? '').trim() || 'KomaNavi 認証 <onboarding@resend.dev>';
-    const otpPepper = (Deno.env.get('OTP_PEPPER') ?? Deno.env.get('INTERNAL_CRON_SECRET') ?? '').trim();
+    const otpPepper = (Deno.env.get('OTP_PEPPER') ?? '').trim();
     if (!otpPepper) {
-      return jsonResponse({ ok: false, code: 'OTP_PEPPER_MISSING', error: 'サーバーの認証シークレットが未設定です。' }, 500);
+      return jsonResponse({ ok: false, code: 'OTP_PEPPER_MISSING', error: 'サーバーの認証シークレットが未設定です。' }, 503);
     }
 
     if (!supabaseUrl || !serviceRoleKey) {
@@ -336,7 +339,10 @@ Deno.serve(async (req) => {
       turnstileToken?: string;
     };
     const action: OtpAction =
-      body.action === 'verify' || body.action === 'send_reset' || body.action === 'confirm_reset'
+      body.action === 'verify' ||
+      body.action === 'complete_signup' ||
+      body.action === 'send_reset' ||
+      body.action === 'confirm_reset'
         ? body.action
         : 'send';
     const email = (body.email ?? '').trim().toLowerCase();
@@ -351,6 +357,7 @@ Deno.serve(async (req) => {
         secretKey: turnstileSecret,
         remoteIp: clientIp,
         expectedAction: 'auth_otp',
+        allowBypass: isNonAcJpDevBypassEnabled(),
       });
       if (!tsRes.ok) {
         return jsonResponse(
@@ -359,7 +366,7 @@ Deno.serve(async (req) => {
             code: tsRes.error || 'TURNSTILE_FAILED',
             error: 'ボット対策認証の確認に失敗しました。画面を再確認のうえもう一度お試しください。',
           },
-          403
+          tsRes.error === 'TURNSTILE_SECRET_MISSING' ? 503 : 403
         );
       }
     }
@@ -513,6 +520,81 @@ Deno.serve(async (req) => {
         .eq('id', verified.recordId);
 
       return jsonResponse({ ok: true, emailHash }, 200);
+    }
+
+    // 4A-2. COMPLETE signup after OTP verification: create/confirm auth user with chosen password
+    if (action === 'complete_signup') {
+      const newPassword = body.newPassword ?? '';
+      if (newPassword.length < MIN_PASSWORD_LENGTH) {
+        return jsonResponse(
+          { ok: false, code: 'WEAK_PASSWORD', error: `パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。` },
+          400
+        );
+      }
+
+      const verifiedCutoffIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const { data: verifiedRows, error: verErr } = await admin
+        .from('email_verification_codes')
+        .select('id, verified_at')
+        .eq('email_hash', emailHash)
+        .neq('university_name', PASSWORD_RESET_SCOPE)
+        .not('verified_at', 'is', null)
+        .gte('verified_at', verifiedCutoffIso)
+        .order('verified_at', { ascending: false })
+        .limit(1);
+
+      const verifiedRec = verifiedRows?.[0];
+      if (verErr || !verifiedRec?.id) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'OTP_NOT_VERIFIED',
+            error: 'メール認証の有効期限が切れています。もう一度認証コードを送信して確認してください。',
+          },
+          400
+        );
+      }
+
+      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+        type: 'magiclink',
+        email,
+      });
+      if (linkErr || !linkData?.user?.id) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'USER_PROVISION_FAILED',
+            error: linkErr?.message || 'アカウントの作成に失敗しました。時間をおいて再度お試しください。',
+          },
+          400
+        );
+      }
+
+      const { error: updateErr } = await admin.auth.admin.updateUserById(linkData.user.id, {
+        password: newPassword,
+        email_confirm: true,
+      });
+      if (updateErr) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'PASSWORD_UPDATE_FAILED',
+            error: updateErr.message || 'パスワードの設定に失敗しました。',
+          },
+          400
+        );
+      }
+
+      await admin.from('email_verification_codes').delete().eq('id', verifiedRec.id);
+
+      return jsonResponse(
+        {
+          ok: true,
+          mode: 'edge-complete-signup',
+          hashedToken: linkData.properties?.hashed_token ?? null,
+        },
+        200
+      );
     }
 
     // 4B. SEND password reset 6-digit code via Resend (same branded layout as signup, zero broken links)

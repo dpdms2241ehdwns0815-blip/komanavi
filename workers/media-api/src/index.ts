@@ -331,9 +331,9 @@ export function createSupabaseRestMediaStore(
     async listQueuedAccountPurges(limit) {
       const url =
         `${baseUrl}/rest/v1/media_purge_queue` +
-        `?select=id,object_key,thumb_key,bucket_type,created_at&order=created_at.asc&limit=${limit}`;
+        `?select=id,object_key,thumb_key,bucket_type,storage_bucket,created_at&order=created_at.asc&limit=${limit}`;
       const resp = await fetcher(url, { headers: authHeaders });
-      if (!resp.ok) return [];
+      if (!resp.ok) throw new Error(`LIST_PURGE_QUEUE_FAILED:${resp.status}`);
       return (await resp.json()) as MediaPurgeQueueRow[];
     },
 

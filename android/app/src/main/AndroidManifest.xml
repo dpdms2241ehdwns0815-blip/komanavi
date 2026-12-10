@@ -77,6 +77,13 @@
         <package android:name="com.monotype.android.font.nanumsquare" />
         <package android:name="com.monotype.android.font.bareundotum" />
         <package android:name="com.monotype.android.font.samsungneogothic" />
+        <package android:name="com.monotype.android.font.nanummyeongjo" />
+        <package android:name="com.monotype.android.font.myeongjo" />
+        <package android:name="com.monotype.android.font.myungjo" />
+        <package android:name="com.monotype.android.font.maruburi" />
+        <package android:name="com.monotype.android.font.ridibatang" />
+        <package android:name="com.monotype.android.font.serif" />
+        <package android:name="com.monotype.android.font.mincho" />
     </queries>
 
     <!-- Permissions -->
@@ -92,6 +99,5 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>
