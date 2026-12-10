@@ -10,8 +10,9 @@ const SUPABASE_KEYS = [
   'NEXT_PUBLIC_SUPABASE_URL',
   'SUPABASE_URL',
   'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-  'SUPABASE_SERVICE_ROLE_KEY',
 ];
+
+const SUPABASE_LOCAL_OVERRIDE_KEYS = [...SUPABASE_KEYS, 'SUPABASE_SERVICE_ROLE_KEY'];
 
 export function parseEnvText(contents) {
   const values = new Map();
@@ -47,12 +48,22 @@ function readEnvFile(root, file) {
   return parseEnvText(fs.readFileSync(absolute, 'utf8'));
 }
 
-export function validateBuildEnvironment(mode, { root = process.cwd(), envFileValues } = {}) {
+function readOptionalEnvFile(root, file) {
+  const absolute = path.join(root, file);
+  return fs.existsSync(absolute) ? parseEnvText(fs.readFileSync(absolute, 'utf8')) : new Map();
+}
+
+function environmentValues(baseEnv) {
+  return new Map(Object.entries(baseEnv).filter(([, value]) => typeof value === 'string'));
+}
+
+export function validateBuildEnvironment(mode, { root = process.cwd(), envFileValues, baseEnv = process.env } = {}) {
   const profile = BUILD_PROFILES[mode];
   if (!profile) throw new Error('Build mode must be qa or release.');
-  const values = envFileValues ?? readEnvFile(root, profile.file);
-  const local = readEnvFile(root, '.env.local');
-  const collisions = SUPABASE_KEYS.filter((key) => local.has(key));
+  const profileFileExists = fs.existsSync(path.join(root, profile.file));
+  const values = envFileValues ?? (profileFileExists ? readEnvFile(root, profile.file) : environmentValues(baseEnv));
+  const local = readOptionalEnvFile(root, '.env.local');
+  const collisions = SUPABASE_LOCAL_OVERRIDE_KEYS.filter((key) => local.has(key));
   if (collisions.length) throw new Error(`Remove these Supabase settings from .env.local before building: ${collisions.join(', ')}`);
 
   for (const key of SUPABASE_KEYS) {
@@ -79,11 +90,11 @@ export function validateBuildEnvironment(mode, { root = process.cwd(), envFileVa
   if (mode === 'release' && demoSeed === 'true') {
     throw new Error(`${profile.file} must not enable demo seed data for Release.`);
   }
-  return { profile, values };
+  return { profile, values, envSource: profileFileExists ? profile.file : 'build environment variables' };
 }
 
 export function makeBuildEnvironment(mode, { root = process.cwd(), baseEnv = process.env, command = 'build', demoSeed = false } = {}) {
-  const { profile, values } = validateBuildEnvironment(mode, { root });
+  const { profile, values, envSource } = validateBuildEnvironment(mode, { root, baseEnv });
   const env = { ...baseEnv };
   for (const [key, value] of values) env[key] = value;
 
@@ -108,5 +119,5 @@ export function makeBuildEnvironment(mode, { root = process.cwd(), baseEnv = pro
   env.ALLOW_NON_AC_JP = mode === 'qa' ? 'true' : 'false';
   env.NEXT_PUBLIC_DISABLE_ADMIN = mode === 'release' ? 'true' : (values.get('NEXT_PUBLIC_DISABLE_ADMIN') ?? 'false');
   env.KOMANAVI_BUILD_PROFILE = mode;
-  return { env, projectId: profile.projectId, envFile: profile.file };
+  return { env, projectId: profile.projectId, envFile: envSource };
 }

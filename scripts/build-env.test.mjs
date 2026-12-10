@@ -59,3 +59,25 @@ test('.env.local Supabase overrides block the build before Next starts', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('release builds can use Cloudflare CI environment without local env files or service-role credentials', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'komanavi-ci-env-'));
+  try {
+    const release = makeBuildEnvironment('release', {
+      root,
+      baseEnv: {
+        NEXT_PUBLIC_SUPABASE_URL: `https://${RELEASE_ID}.supabase.co`,
+        SUPABASE_URL: `https://${RELEASE_ID}.supabase.co`,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: 'test-publishable-value',
+        NEXT_PUBLIC_MEDIA_API_BASE_URL: 'https://media.example.invalid',
+        SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-credential',
+      },
+    });
+    assert.equal(release.env.KOMANAVI_BUILD_PROFILE, 'release');
+    assert.equal(release.env.NEXT_PUBLIC_SUPABASE_URL, `https://${RELEASE_ID}.supabase.co`);
+    assert.equal(release.env.NEXT_PUBLIC_MEDIA_API_BASE_URL, 'https://media.example.invalid');
+    assert.equal(release.env.SUPABASE_SERVICE_ROLE_KEY, '');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
