@@ -83,7 +83,7 @@ FAILED_DOM_DIR = os.path.join(REPO_ROOT, "data", "failed_dom")
 MAX_FAILED_DOM_BYTES = 20 * 1024  # 20 KB cap for failed HTML/text snapshots
 
 BUCKET_NAME = os.environ.get("KOMANAVI_STORAGE_BUCKET", "syllabus-raw")
-USER_AGENT = "KomaNaviBot/11.0 (+https://komanavi.jp; polite academic syllabus indexer)"
+USER_AGENT = "KomaNaviBot/11.0 (+https://komanavi.app; polite academic syllabus indexer)"
 BROWSER_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

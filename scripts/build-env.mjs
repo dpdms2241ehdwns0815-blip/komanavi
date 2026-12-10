@@ -118,6 +118,10 @@ export function makeBuildEnvironment(mode, { root = process.cwd(), baseEnv = pro
   env.NEXT_PUBLIC_ALLOW_NON_AC_JP = 'false';
   env.ALLOW_NON_AC_JP = mode === 'qa' ? 'true' : 'false';
   env.NEXT_PUBLIC_DISABLE_ADMIN = mode === 'release' ? 'true' : (values.get('NEXT_PUBLIC_DISABLE_ADMIN') ?? 'false');
+  if (command === 'build') {
+    env.NEXT_PUBLIC_APP_URL = 'https://komanavi.app';
+    env.NEXT_PUBLIC_APP_SHARE_BASE_URL = 'https://komanavi.app';
+  }
   env.KOMANAVI_BUILD_PROFILE = mode;
   return { env, projectId: profile.projectId, envFile: envSource };
 }

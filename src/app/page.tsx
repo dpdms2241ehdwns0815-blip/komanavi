@@ -2284,7 +2284,7 @@ function KomaNaviAppPageInner() {
         return;
       }
       try {
-        const parsed = new URL(rawUrl, 'https://komanavi.jp');
+        const parsed = new URL(rawUrl, 'https://komanavi.app');
         const groupParam = parsed.searchParams.get('group');
         if (groupParam && groupParam.trim()) {
           setPendingGroupInviteId(groupParam.trim());

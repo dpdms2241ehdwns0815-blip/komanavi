@@ -117,7 +117,7 @@ export function generateMiniBoardSlug(seed = ''): string {
 }
 
 export function formatMiniBoardDisplayPath(slug: string): string {
-  return `https://komanavi.jp/?mini=${normalizeMiniBoardSlug(slug)}`;
+  return `https://komanavi.app/?mini=${normalizeMiniBoardSlug(slug)}`;
 }
 
 export function validateMiniBoardApplication(params: {

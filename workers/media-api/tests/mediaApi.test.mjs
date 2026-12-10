@@ -514,6 +514,16 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
     assert.match(content, /bucket_name\s*=\s*"komanavi-media"/);
     assert.match(content, /bucket_name\s*=\s*"komanavi-chat-private"/);
   });
+
+  it('allows both canonical production web origins in Worker and local dev configuration', () => {
+    const workerDir = path.resolve(import.meta.dirname, '..');
+    const productionConfig = fs.readFileSync(path.join(workerDir, 'wrangler.toml'), 'utf8');
+    const localExample = fs.readFileSync(path.join(workerDir, '.dev.vars.example'), 'utf8');
+    for (const origin of ['https://komanavi.app', 'https://www.komanavi.app']) {
+      assert.ok(productionConfig.includes(origin), `Missing ${origin} in Wrangler production configuration`);
+      assert.ok(localExample.includes(origin), `Missing ${origin} in local dev vars example`);
+    }
+  });
 });
 
 it('scopes chat deduplication to the uploader and target thread', async () => {

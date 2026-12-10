@@ -1576,7 +1576,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                       type="url"
                       value={qrLinkInput}
                       onChange={(e) => setQrLinkInput(e.target.value)}
-                      placeholder="https://komanavi.jp/?add_friend=..."
+                      placeholder="https://komanavi.app/?add_friend=..."
                       className="flex-1 min-w-0 bg-[#F4F4F5] rounded-xl px-2.5 py-1.5 text-[11px] font-num text-[#111111] outline-none focus:bg-[#FFFFFF] focus:ring-1 focus:ring-[#111111]"
                     />
                     <button

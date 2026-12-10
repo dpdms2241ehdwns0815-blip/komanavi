@@ -1,4 +1,4 @@
-export const DEFAULT_PUBLIC_APP_URL = 'https://komanavi.jp';
+export const DEFAULT_PUBLIC_APP_URL = 'https://komanavi.app';
 export const KOMANAVI_DEEP_LINK_SCHEME = 'komanavi://';
 
 function isDisallowedLocalOrigin(rawUrl: string): boolean {
@@ -123,8 +123,8 @@ export function parseFriendInvitePayload(rawText: string): QrFriendInvitePayload
       const normalized = raw.startsWith('http://') || raw.startsWith('https://')
         ? raw
         : raw.startsWith(KOMANAVI_DEEP_LINK_SCHEME)
-          ? `https://komanavi.jp/?${raw.slice(KOMANAVI_DEEP_LINK_SCHEME.length).replace(/^[^?]*\?/, '')}`
-          : `https://komanavi.jp/${raw.replace(/^\/+/, '')}`;
+          ? `https://komanavi.app/?${raw.slice(KOMANAVI_DEEP_LINK_SCHEME.length).replace(/^[^?]*\?/, '')}`
+          : `https://komanavi.app/${raw.replace(/^\/+/, '')}`;
       const url = new URL(normalized);
       const token = url.searchParams.get('add_friend');
       if (token) return parseToken(token);

@@ -81,7 +81,7 @@ test('buildGoogleMapsSearchUrl generates free official search/pin URLs for coord
 test('openExternalMapUrl opens only valid https URLs with noopener,noreferrer without mutating location.href', () => {
   const calls = [];
   const originalWindow = globalThis.window;
-  const fakeLocation = { href: 'https://app.komanavi.jp/map' };
+  const fakeLocation = { href: 'https://www.komanavi.app/map' };
   globalThis.window = {
     location: fakeLocation,
     open(url, target, features) {
@@ -104,7 +104,7 @@ test('openExternalMapUrl opens only valid https URLs with noopener,noreferrer wi
         features: 'noopener,noreferrer',
       },
     ]);
-    assert.equal(fakeLocation.href, 'https://app.komanavi.jp/map');
+    assert.equal(fakeLocation.href, 'https://www.komanavi.app/map');
   } finally {
     globalThis.window = originalWindow;
   }

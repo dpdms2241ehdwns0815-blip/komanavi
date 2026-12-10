@@ -311,7 +311,7 @@ export function exportTimetableIcs(uniName: string, courses: TimetableCourse[], 
     const dateStr = `202704${String(dayDate).padStart(2, '0')}`;
     const [st, et] = hours?.[c.period - 1]?.map(toCalendarTime) ?? [];
     lines.push('BEGIN:VEVENT');
-    lines.push(`UID:komanavi-${c.id}-${idx}@komanavi.jp`);
+    lines.push(`UID:komanavi-${c.id}-${idx}@komanavi.app`);
     if (st && et) {
       lines.push(`DTSTART;TZID=Asia/Tokyo:${dateStr}T${st}`);
       lines.push(`DTEND;TZID=Asia/Tokyo:${dateStr}T${et}`);

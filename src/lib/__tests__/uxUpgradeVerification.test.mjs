@@ -41,7 +41,7 @@ test('1. QR URL resolver blocks localhost/capacitor origins and parses invites a
   assert.equal(resolvePublicAppOrigin('https://localhost'), DEFAULT_PUBLIC_APP_URL);
   assert.equal(resolvePublicAppOrigin('capacitor://localhost'), DEFAULT_PUBLIC_APP_URL);
   assert.equal(resolvePublicAppOrigin('http://127.0.0.1:3000'), DEFAULT_PUBLIC_APP_URL);
-  assert.equal(resolvePublicAppOrigin('https://app.komanavi.jp/'), 'https://app.komanavi.jp');
+  assert.equal(resolvePublicAppOrigin('https://www.komanavi.app/'), 'https://www.komanavi.app');
 
   const qrUrl = buildFriendInviteUrl({
     name: 'さくら',
@@ -50,7 +50,7 @@ test('1. QR URL resolver blocks localhost/capacitor origins and parses invites a
     uni: '立命館大学',
     uid: 'user-123',
   });
-  assert.ok(qrUrl.startsWith('https://komanavi.jp/?add_friend='));
+  assert.ok(qrUrl.startsWith('https://komanavi.app/?add_friend='));
   assert.equal(qrUrl.includes('localhost'), false);
 
   const parsed = parseFriendInvitePayload(qrUrl);

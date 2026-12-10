@@ -217,7 +217,7 @@ async function resolveFullSyllabusText(
       const resp = await fetch(syllabusUrl, {
         signal: controller.signal,
         redirect: "manual",
-        headers: { "User-Agent": "KomaNaviBot/11.0 (+https://komanavi.jp)" },
+        headers: { "User-Agent": "KomaNaviBot/11.0 (+https://komanavi.app)" },
       });
       clearTimeout(timer);
       if (resp.ok) {
