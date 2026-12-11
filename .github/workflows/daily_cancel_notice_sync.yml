@@ -12,28 +12,50 @@ on:
 jobs:
   sync-notices:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Trigger sync-cancel-notices Edge Function
+      # Edge Functions have a ~150s wall-clock limit. The 55 universities are split in two batches
+      # (each ~40-50s) and called sequentially; each call is capped at 140s.
+      - name: Trigger sync-cancel-notices Edge Function (batch 1/2)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
         run: |
-          curl -fsSL -X POST "${SUPABASE_URL}/functions/v1/sync-cancel-notices" \
+          curl -sS --fail-with-body --max-time 140 \
+            -X POST "${SUPABASE_URL}/functions/v1/sync-cancel-notices" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "X-Internal-Secret: ${INTERNAL_CRON_SECRET}" \
             -H "Content-Type: application/json" \
-            -d '{}'
+            -d '{"batch": 1}'
+          echo
 
-      - name: Trigger sync-transit-notices Edge Function
+      - name: Trigger sync-cancel-notices Edge Function (batch 2/2)
+        if: ${{ always() }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
         run: |
-          curl -fsSL -X POST "${SUPABASE_URL}/functions/v1/sync-transit-notices" \
+          curl -sS --fail-with-body --max-time 140 \
+            -X POST "${SUPABASE_URL}/functions/v1/sync-cancel-notices" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "X-Internal-Secret: ${INTERNAL_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{"batch": 2}'
+          echo
+      # Run transit even when the cancel-notice step failed, so one broken stage never blocks the other.
+      - name: Trigger sync-transit-notices Edge Function
+        if: ${{ always() }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
+        run: |
+          curl -sS --fail-with-body --max-time 140 --retry 1 --retry-delay 5 --retry-all-errors \
+            -X POST "${SUPABASE_URL}/functions/v1/sync-transit-notices" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "X-Internal-Secret: ${INTERNAL_CRON_SECRET}" \
             -H "Content-Type: application/json" \
             -d '{}'
+          echo

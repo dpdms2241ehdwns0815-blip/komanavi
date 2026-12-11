@@ -19,6 +19,7 @@ import {
 interface FeedSource {
   universityId: string;
   url: string;
+  fallbackUrl?: string;
 }
 
 interface ExtractedNotice {
@@ -29,13 +30,16 @@ interface ExtractedNotice {
   isOfficialHighlight: boolean;
 }
 
-// Verified 200-OK official university news/RSS endpoints across all 55 universities (audited 2026-12-08)
+// Verified 200-OK official university news/RSS/JSON endpoints across all 55 universities
 const DEFAULT_FEEDS: FeedSource[] = [
   // 関西
   { universityId: 'ritsumei', url: 'https://www.ritsumei.ac.jp/news/' },
   { universityId: 'doshisha', url: 'https://www.doshisha.ac.jp/news/' },
-  { universityId: 'kyoto', url: 'https://www.kyoto-u.ac.jp/ja/news' },
-  { universityId: 'osaka', url: 'https://www.osaka-u.ac.jp/ja/news' },
+  { universityId: 'kyoto', url: 'https://www.kyoto-u.ac.jp/ja/rss.xml' },
+  {
+    universityId: 'osaka',
+    url: 'https://www.osaka-u.ac.jp/++api++/ja/news/@search?sort_on=effective&sort_order=descending&b_size=15',
+  },
   { universityId: 'kobe', url: 'https://www.kobe-u.ac.jp/ja/' },
   { universityId: 'kansai', url: 'https://www.kansai-u.ac.jp/ja/' },
   { universityId: 'kwangaku', url: 'https://www.kwansei.ac.jp/news/' },
@@ -45,7 +49,7 @@ const DEFAULT_FEEDS: FeedSource[] = [
   { universityId: 'konan', url: 'https://www.konan-u.ac.jp/news/top' },
   // 関東
   { universityId: 'utokyo', url: 'https://www.u-tokyo.ac.jp/focus/ja/index.html' },
-  { universityId: 'isct', url: 'https://www.isct.ac.jp/ja/news' },
+  { universityId: 'isct', url: 'https://www.isct.ac.jp/ja' },
   { universityId: 'hitotsubashi', url: 'https://www.hit-u.ac.jp/news/' },
   { universityId: 'waseda', url: 'https://www.waseda.jp/top/feed' },
   { universityId: 'meiji', url: 'https://www.meiji.ac.jp/' },
@@ -53,15 +57,19 @@ const DEFAULT_FEEDS: FeedSource[] = [
   { universityId: 'rikkyo', url: 'https://www.rikkyo.ac.jp/news/' },
   { universityId: 'chuo', url: 'https://www.chuo-u.ac.jp/news/' },
   { universityId: 'hosei', url: 'https://www.hosei.ac.jp/info/' },
-  { universityId: 'sophia', url: 'https://www.sophia.ac.jp/jpn/article/news/' },
+  { universityId: 'sophia', url: 'https://www.sophia.ac.jp/jpn/' },
   { universityId: 'icu', url: 'https://www.icu.ac.jp/news/' },
   { universityId: 'tus', url: 'https://www.tus.ac.jp/today/' },
   { universityId: 'gakushuin', url: 'https://www.univ.gakushuin.ac.jp/news/' },
   { universityId: 'kokugakuin', url: 'https://www.kokugakuin.ac.jp/' },
   { universityId: 'seikei', url: 'https://www.seikei.ac.jp/university/news_topics/' },
   { universityId: 'shibaura', url: 'https://www.shibaura-it.ac.jp/' },
-  { universityId: 'chiba', url: 'https://www.chiba-u.jp/news/' },
-  { universityId: 'ynu', url: 'https://www.ynu.ac.jp/' },
+  {
+    universityId: 'chiba',
+    url: 'https://www.chiba-u.jp/news/',
+    fallbackUrl: 'https://www.m.chiba-u.ac.jp/news/',
+  },
+  { universityId: 'ynu', url: 'https://www.ynu.ac.jp/ynu-top/json/headlines/other/ynu.json' },
   { universityId: 'tufs', url: 'https://www.tufs.ac.jp/NEWS/' },
   { universityId: 'ocha', url: 'https://www.ocha.ac.jp/pnews.html' },
   { universityId: 'tmu', url: 'https://www.tmu.ac.jp/news/' },
@@ -69,7 +77,7 @@ const DEFAULT_FEEDS: FeedSource[] = [
   { universityId: 'nihon', url: 'https://www.nihon-u.ac.jp/' },
   { universityId: 'toyo', url: 'https://www.toyo.ac.jp/news/feed.xml' },
   { universityId: 'komazawa', url: 'https://www.komazawa-u.ac.jp/news/' },
-  { universityId: 'senshu', url: 'https://www.senshu-u.ac.jp/' },
+  { universityId: 'senshu', url: 'https://www.senshu-u.ac.jp/json/nabi00000285.json' },
   { universityId: 'meijigakuin', url: 'https://www.meijigakuin.ac.jp/news/' },
   { universityId: 'teikyo', url: 'https://www.teikyo-u.ac.jp/' },
   { universityId: 'chibatech', url: 'https://chibatech.ac.jp/news/' },
@@ -78,7 +86,7 @@ const DEFAULT_FEEDS: FeedSource[] = [
   { universityId: 'tohoku', url: 'https://www.tohoku.ac.jp/japanese/' },
   { universityId: 'tohokugakuin', url: 'https://www.tohoku-gakuin.ac.jp/info/' },
   // 中部・北陸
-  { universityId: 'nagoya', url: 'https://www.nagoya-u.ac.jp/info/' },
+  { universityId: 'nagoya', url: 'https://www.nagoya-u.ac.jp/' },
   { universityId: 'kanazawa', url: 'https://www.kanazawa-u.ac.jp/news' },
   { universityId: 'niigata', url: 'https://www.niigata-u.ac.jp/news/' },
   { universityId: 'shinshu', url: 'https://www.shinshu-u.ac.jp/topics/' },
@@ -89,7 +97,7 @@ const DEFAULT_FEEDS: FeedSource[] = [
   { universityId: 'okayama', url: 'https://www.okayama-u.ac.jp/' },
   // 九州・沖縄
   { universityId: 'kyushu', url: 'https://www.kyushu-u.ac.jp/ja/notices/' },
-  { universityId: 'kumamoto', url: 'https://www.kumamoto-u.ac.jp/whatsnew' },
+  { universityId: 'kumamoto', url: 'https://www.kumamoto-u.ac.jp/whatsnew/news_gakusei' },
   { universityId: 'kagoshima', url: 'https://www.kagoshima-u.ac.jp/topics/' },
   { universityId: 'fukuoka', url: 'https://www.fukuoka-u.ac.jp/' },
 ];
@@ -145,14 +153,21 @@ function classifyTitle(title: string): ExtractedNotice['noticeType'] | null {
 }
 
 function isNavOrCategoryNoise(href: string, title: string): boolean {
-  if (/(\?tag=|\?cat=|\?page=|\/tag\/|\/category\/|\/archive\/?$|\/news\/?$|\/info\/?$|\/notices\/?$)/i.test(href)) {
+  if (
+    /(\?tag=|\?cat=|[?&]category=|\?page=|\/tag\/|\/category\/|\/archive\/?$|\/news\/?$|\/info\/?$|\/notices\/?$|\/research\/information\/)/i.test(
+      href
+    )
+  ) {
     return true;
   }
   if (/\/(?:index|top|about|access|privacy|sitemap|contact)\.html?$/i.test(href)) {
     return true;
   }
+  if (/(?:\$\{[^}]+\}|\{\{[^}]+\}\})/.test(title)) {
+    return true;
+  }
   if (
-    /^(NEWS|TOPICS|UTokyo FOCUS|Research Close-Up|もっと見る|一覧|メニュー|検索|ホーム|HOME|お知らせ一覧|利用者案内|相談窓口|入学料・授業料|学生支援|びわこ・くさつキャンパス|衣笠キャンパス|大阪いばらきキャンパス)/i.test(
+    /^(NEWS|TOPICS|UTokyo FOCUS|Research Close-Up|Discover the Research|もっと見る|一覧|メニュー|検索|ホーム|HOME|お知らせ一覧|利用者案内|相談窓口|入学料・授業料|学生支援|びわこ・くさつキャンパス|衣笠キャンパス|大阪いばらきキャンパス|中英文簡介)/i.test(
       title
     )
   ) {
@@ -162,7 +177,41 @@ function isNavOrCategoryNoise(href: string, title: string): boolean {
 }
 
 function isArticleLikeHref(href: string): boolean {
-  return /(\d{4}|article|detail|topics|news\/|notices\/|focus\/ja\/|press|p=\d+|id=\d+)/i.test(href);
+  return /(\d{4}|article|detail|topics|news\/[a-z0-9_-]+|notices\/view\/|info\/normal\/|focus\/ja\/|press|p=\d+|id=\d+)/i.test(
+    href
+  );
+}
+
+function getRegistrableDomain(hostname: string): string {
+  const parts = hostname.toLowerCase().split('.').filter(Boolean);
+  if (parts.length <= 2) return parts.join('.');
+  const last2 = parts.slice(-2).join('.');
+  if (
+    ['ac.jp', 'co.jp', 'or.jp', 'ne.jp', 'go.jp', 'ed.jp', 'gr.jp', 'lg.jp'].includes(last2) &&
+    parts.length >= 3
+  ) {
+    return parts.slice(-3).join('.');
+  }
+  return last2;
+}
+
+function isSameSiteUrl(candidateUrl: string, baseUrl: string): boolean {
+  try {
+    const a = getRegistrableDomain(new URL(candidateUrl).hostname);
+    const b = getRegistrableDomain(new URL(baseUrl).hostname);
+    return Boolean(a && b && a === b);
+  } catch {
+    return false;
+  }
+}
+
+function isSameJstDate(dateLike: string | null | undefined, todayJst: string): boolean {
+  if (!dateLike) return false;
+  const trimmed = String(dateLike).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed === todayJst;
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return false;
+  return new Date(ms + 9 * 3600_000).toISOString().slice(0, 10) === todayJst;
 }
 
 function resolveLink(href: string, baseUrl: string): string {
@@ -305,11 +354,12 @@ export function extractArticleFullDetails(
 
 async function fetchAndEnrichArticle(
   url: string,
-  fallbackTitle: string
+  fallbackTitle: string,
+  timeoutMs = 3500
 ): Promise<{ title: string; detail: string } | null> {
   if (!isSafeAcademicUrl(url)) return null;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const resp = await fetch(url, {
       signal: controller.signal,
@@ -334,14 +384,16 @@ async function fetchAndEnrichArticle(
 export function extractNoticesFromContent(content: string, baseUrl: string): ExtractedNotice[] {
   const results: ExtractedNotice[] = [];
   const seenTitles = new Set<string>();
+  const isJsonBase = /\.json(?:$|\?)|\/\+\+api\+\+\//i.test(baseUrl);
+  const fallbackPageUrl = isJsonBase ? resolveLink('/', baseUrl) : baseUrl;
 
   const pushUnique = (rawTitle: string, rawLink: string, allowGeneralHighlight: boolean, rawDetail = '') => {
     const title = decodeHtmlEntities(rawTitle).slice(0, 240);
     if (title.length < 10 || seenTitles.has(title)) return;
     if (isNavOrCategoryNoise(rawLink, title)) return;
 
-    const resolved = rawLink ? resolveLink(rawLink.trim(), baseUrl) : baseUrl;
-    const safeLink = isSafeAcademicUrl(resolved) ? resolved : baseUrl;
+    const resolved = rawLink ? resolveLink(rawLink.trim(), baseUrl) : fallbackPageUrl;
+    const safeLink = isSafeAcademicUrl(resolved) ? resolved : fallbackPageUrl;
     const classified = classifyTitle(title);
     const cleanDetail = decodeHtmlEntities(rawDetail).slice(0, 1400);
 
@@ -366,6 +418,48 @@ export function extractNoticesFromContent(content: string, baseUrl: string): Ext
     }
   };
 
+  // 0. JSON feeds (Plone @search, YNU headlines JSON, Senshu CMS JSON)
+  const trimmed = content.trimStart();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      const rawItems = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown[] }).items)
+          ? (parsed as { items: unknown[] }).items
+          : [];
+      if (rawItems.length > 0) {
+        const objects = rawItems.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
+        const sortable = objects.some((x) => x.sort_date || x.display_date || x.opened_at || x.date);
+        const ordered = sortable
+          ? [...objects].sort((a, b) =>
+              String(b.sort_date ?? b.opened_at ?? b.display_date ?? b.date ?? '').localeCompare(
+                String(a.sort_date ?? a.opened_at ?? a.display_date ?? a.date ?? '')
+              )
+            )
+          : objects;
+        for (const entry of ordered.slice(0, 40)) {
+          const entryType = String(entry['@type'] ?? '');
+          if (entryType === 'OuNewsFolder' || entryType === 'Folder') continue;
+          const title = String(entry.title ?? '').trim();
+          const link = String(
+            entry['@id'] ??
+              entry.url ??
+              entry.link ??
+              entry.link_type_inbound_link_url ??
+              entry.link_type_attachment_url ??
+              ''
+          ).trim();
+          const detail = String(entry.description ?? entry.summary ?? '').trim();
+          pushUnique(title, link || fallbackPageUrl, results.length < 2, detail);
+        }
+        if (results.length > 0) return results.slice(0, 8);
+      }
+    } catch {
+      // Fall through to XML/HTML parsing if content isn't valid JSON
+    }
+  }
+
   // 1. RSS <item> / Atom <entry>
   const rssItems = [...content.matchAll(/<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi)];
   if (rssItems.length > 0) {
@@ -386,13 +480,19 @@ export function extractNoticesFromContent(content: string, baseUrl: string): Ext
     return results.slice(0, 8);
   }
 
-  // 2. SSR HTML article link extraction (strictly excluding category/nav/menu links)
-  const anchors = [...content.matchAll(/<a\b[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+  // 2. SSR HTML article link extraction (strip script/style/template/noscript first & enforce same-site domain)
+  const htmlForAnchors = content
+    .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<template\b[\s\S]*?<\/template>/gi, ' ')
+    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, ' ');
+  const anchors = [...htmlForAnchors.matchAll(/<a\b[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
   const generalCandidates: Array<{ title: string; link: string }> = [];
   for (const a of anchors) {
     const href = (a[1] ?? '').trim();
     if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:')) continue;
     const resolved = resolveLink(href, baseUrl);
+    if (!isSameSiteUrl(resolved, baseUrl)) continue;
     const text = decodeHtmlEntities(a[2] ?? '');
     if (text.length < 14 || text.length > 220) continue;
     if (isNavOrCategoryNoise(resolved, text)) continue;
@@ -445,14 +545,33 @@ Deno.serve(async (req: Request) => {
     const internalCronSecret = Deno.env.get('INTERNAL_CRON_SECRET') ?? '';
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 
-    const body = (await req.json().catch(() => ({}))) as { feeds?: FeedSource[] };
+    const body = (await req.json().catch(() => ({}))) as { feeds?: FeedSource[]; batch?: number | string };
     const candidateFeeds: FeedSource[] =
       Array.isArray(body?.feeds) && body.feeds.length > 0 ? body.feeds.slice(0, 55) : DEFAULT_FEEDS;
     // SSRF guard: only fetch verified academic domains
-    const feeds = candidateFeeds
+    const allFeeds = candidateFeeds
       .filter((f) => f && typeof f.url === 'string' && isSafeAcademicUrl(f.url))
-      .map((f) => ({ universityId: normalizeUniversityId(f.universityId), url: f.url }));
+      .map((f) => ({
+        universityId: normalizeUniversityId(f.universityId),
+        url: f.url,
+        fallbackUrl:
+          typeof f.fallbackUrl === 'string' && isSafeAcademicUrl(f.fallbackUrl) ? f.fallbackUrl : undefined,
+      }));
+    // Optional 2-way split: batch=1 -> first half, batch=2 -> second half, otherwise everything.
+    const batchNo = Number(body?.batch);
+    const half = Math.ceil(allFeeds.length / 2);
+    const feeds =
+      batchNo === 1 ? allFeeds.slice(0, half) : batchNo === 2 ? allFeeds.slice(half) : allFeeds;
+    const FEED_FETCH_TIMEOUT_MS = 7000;
+    const PROCESS_CONCURRENCY = 10;
     const today = getJstDateString();
+    // Supabase Edge wall-clock limit is ~150s. Stop starting new work well before that so the
+    // function always returns a JSON 200 instead of a gateway 504 (which fails the cron curl -f).
+    const startedAt = Date.now();
+    const DEADLINE_MS = 110_000;
+    const timeLeft = () => DEADLINE_MS - (Date.now() - startedAt);
+    let feedsSkippedByDeadline = 0;
+    let feedFetchFailures = 0;
 
     let upsertedCancelNotices = 0;
     let insertedHomeNotices = 0;
@@ -467,32 +586,42 @@ Deno.serve(async (req: Request) => {
       const batch = feeds.slice(i, i + 12);
       const batchRes = await Promise.allSettled(
         batch.map(async (feed) => {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 7500);
-          try {
-            const resp = await fetch(feed.url, {
-              signal: controller.signal,
-              redirect: 'follow',
-              headers: {
-                'User-Agent':
-                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-              },
-            });
-            if (!resp.ok) return { feed, matches: [] as ExtractedNotice[] };
-            const text = await resp.text();
-            return { feed, matches: extractNoticesFromContent(text, resp.url || feed.url) };
-          } finally {
-            clearTimeout(timer);
+          const tryFetch = async (url: string): Promise<ExtractedNotice[] | null> => {
+            try {
+              const resp = await fetch(url, {
+                signal: AbortSignal.timeout(FEED_FETCH_TIMEOUT_MS),
+                redirect: 'follow',
+                headers: {
+                  'User-Agent':
+                    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                },
+              });
+              if (!resp.ok) return null;
+              const text = await resp.text();
+              return extractNoticesFromContent(text, resp.url || url);
+            } catch {
+              return null;
+            }
+          };
+          let matches = await tryFetch(feed.url);
+          if ((matches === null || matches.length === 0) && feed.fallbackUrl) {
+            matches = (await tryFetch(feed.fallbackUrl)) ?? matches;
           }
+          if (matches === null) feedFetchFailures += 1;
+          return { feed, matches: matches ?? ([] as ExtractedNotice[]) };
         })
       );
       results.push(...batchRes);
     }
 
-    for (const r of results) {
-      if (r.status !== 'fulfilled') continue;
+    const processResult = async (r: PromiseSettledResult<{ feed: FeedSource; matches: ExtractedNotice[] }>) => {
+      if (r.status !== 'fulfilled') return;
       const { feed, matches } = r.value;
-      if (matches.length === 0) continue;
+      if (matches.length === 0) return;
+      if (timeLeft() <= 0) {
+        feedsSkippedByDeadline += 1;
+        return;
+      }
 
       const { data: existingHomeRows } = await admin
         .from('university_notices')
@@ -550,6 +679,7 @@ Deno.serve(async (req: Request) => {
           enrichBudget > 0 &&
           rawItem.link &&
           rawItem.link !== feed.url &&
+          timeLeft() > 20_000 &&
           (/[…\.]{1,3}$/.test(fullTitle) || !fullDetail || fullDetail === fullTitle)
         ) {
           enrichBudget -= 1;
@@ -686,12 +816,34 @@ Deno.serve(async (req: Request) => {
           }
         }
       }
+    };
+
+    // Process feeds with bounded parallelism (previously fully sequential: ~55 feeds x many DB round trips
+    // pushed the run to the ~150s platform limit => intermittent 504 => workflow failure).
+    {
+      const queue = [...results];
+      const workers = Array.from({ length: PROCESS_CONCURRENCY }, async () => {
+        while (queue.length > 0) {
+          const next = queue.shift();
+          if (!next) break;
+          try {
+            await processResult(next);
+          } catch {
+            errorsCount += 1;
+          }
+        }
+      });
+      await Promise.all(workers);
     }
 
     return jsonResponse(
       {
         ok: true,
         date: today,
+        batch: batchNo === 1 || batchNo === 2 ? batchNo : 'all',
+        elapsedMs: Date.now() - startedAt,
+        feedsSkippedByDeadline,
+        feedFetchFailures,
         feedsChecked: feeds.length,
         upsertedCancelNotices,
         insertedHomeNotices,

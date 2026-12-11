@@ -251,9 +251,9 @@ Deno.serve(async (req: Request) => {
     let pushNotificationsAttempted = 0;
     let pushNotificationsSent = 0;
 
-    for (const profile of targetProfiles) {
+    const processProfile = async (profile: UniTransitProfile) => {
       const areaRows = areaRowsByCode.get(profile.areaCode) ?? [];
-      if (areaRows.length === 0) continue;
+      if (areaRows.length === 0) return;
 
       const seenLines = new Set<string>();
       const troubleRows = areaRows.filter((r) => {
@@ -344,6 +344,24 @@ Deno.serve(async (req: Request) => {
           }
         }
       }
+    };
+
+    // Bounded parallelism instead of ~50 fully sequential DB round-trip chains (avoids the ~150s platform timeout).
+    {
+      const queue = [...targetProfiles];
+      await Promise.all(
+        Array.from({ length: 6 }, async () => {
+          while (queue.length > 0) {
+            const next = queue.shift();
+            if (!next) break;
+            try {
+              await processProfile(next);
+            } catch (err) {
+              console.error('transit profile failed', next.id, String(err));
+            }
+          }
+        })
+      );
     }
 
     return jsonResponse(
