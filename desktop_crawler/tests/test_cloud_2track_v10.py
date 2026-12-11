@@ -45,9 +45,18 @@ class TestCloud2TrackV10(unittest.TestCase):
         def _boom_rpc(*_a, **_kw):
             raise AssertionError("Supabase RPC must NOT be called when r2_direct=True")
 
-        with patch.dict(os.environ, {"SUPABASE_URL": "https://x.supabase.co", "SUPABASE_SERVICE_ROLE_KEY": "k"}, clear=False):
-            res_a = kl.run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="overseas", rpc_fn=_boom_rpc)
-            res_b = kl.run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only", rpc_fn=_boom_rpc)
+        # This test asserts Track B selection with JP routing available. No crawl is launched
+        # because dry_run has no page limit; use a non-routable placeholder to keep it hermetic.
+        with patch.dict(os.environ, {
+            "SUPABASE_URL": "https://x.supabase.co",
+            "SUPABASE_SERVICE_ROLE_KEY": "k",
+            "JP_PROXY_URL": "http://proxy.example.invalid:3128",
+        }, clear=False):
+            # The checked-in operational denylist currently holds every Track B school;
+            # mock it here so this test can isolate track routing and R2-direct lock bypass.
+            with patch.object(kl, "blocked_university_ids", return_value=frozenset()):
+                res_a = kl.run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="overseas", rpc_fn=_boom_rpc)
+                res_b = kl.run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only", rpc_fn=_boom_rpc)
 
         schools = registered_universities()
         self.assertEqual(set(res_a["completed"]), {u["id"] for u in schools if u["track"] == "track_a_overseas"})

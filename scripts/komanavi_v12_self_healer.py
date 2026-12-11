@@ -307,6 +307,8 @@ def run_zero_privilege_sandbox_verification(
             env=clean_env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout_sec,
         )
         # Note: `-I` isolates user site; if BeautifulSoup lives in standard site-packages it works;
@@ -325,6 +327,8 @@ def run_zero_privilege_sandbox_verification(
                 env=clean_env,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout_sec,
             )
 
@@ -357,6 +361,8 @@ def run_zero_privilege_sandbox_verification(
             env=clean_env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout_sec,
         )
         if run_proc.returncode != 0:

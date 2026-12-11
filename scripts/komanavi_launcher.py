@@ -1733,30 +1733,37 @@ def run_self_test() -> None:
     assert timed_slow is True and rc_slow != 0
 
     # Test 5: Focused JP-IP selection and cloud GEO_LOCAL_ONLY guard
-    filtered_geo = run_distributed_crawl(
-        dry_run=True,
-        cloud_mode=False,
-        univs_filter=["waseda", "toyo", "kyushu", "tus", "kumamoto"],
-    )
+    from unittest.mock import patch as _patch
+
+    with _patch.object(sys.modules[__name__], "blocked_university_ids", return_value=frozenset()):
+        filtered_geo = run_distributed_crawl(
+            dry_run=True,
+            cloud_mode=False,
+            allow_jp_ip=True,
+            univs_filter=["waseda", "toyo", "kyushu", "tus", "kumamoto"],
+            run_cmd_fn=lambda _cmd: 0,
+        )
     assert set(filtered_geo["completed"]) == {"waseda", "toyo", "kyushu", "tus", "kumamoto"}
     assert len(filtered_geo["completed"]) == 5
 
-    cloud_geo = run_distributed_crawl(
-        dry_run=True,
-        cloud_mode=True,
-        univs_filter=["waseda", "toyo", "kyushu", "tus", "kumamoto", "utokyo"],
-    )
+    with _patch.object(sys.modules[__name__], "blocked_university_ids", return_value=frozenset()):
+        cloud_geo = run_distributed_crawl(
+            dry_run=True,
+            cloud_mode=True,
+            univs_filter=["waseda", "toyo", "kyushu", "tus", "kumamoto", "utokyo"],
+        )
     assert set(cloud_geo["geo_local_only"]) == {"waseda", "toyo", "kyushu", "tus", "kumamoto"}
     assert cloud_geo["completed"] == ["utokyo"] and cloud_geo["failed"] == []
 
     blocked_targets = [{"id": uid, "name": uid, "grade": "A", "allows_auto_crawl": True}
                        for uid in sorted(permanently_excluded_ids())]
-    policy_res = run_distributed_crawl(
-        dry_run=True,
-        cloud_mode=True,
-        univs_filter=[t["id"] for t in blocked_targets] + ["utokyo"],
-        targets_override=blocked_targets + [u for u in univs if u["id"] == "utokyo"],
-    )
+    with _patch.object(sys.modules[__name__], "blocked_university_ids", return_value=frozenset()):
+        policy_res = run_distributed_crawl(
+            dry_run=True,
+            cloud_mode=True,
+            univs_filter=[t["id"] for t in blocked_targets] + ["utokyo"],
+            targets_override=blocked_targets + [u for u in univs if u["id"] == "utokyo"],
+        )
     assert set(policy_res["policy_excluded"]) == permanently_excluded_ids()
     assert policy_res["completed"] == ["utokyo"] and policy_res["failed"] == []
 
@@ -1783,7 +1790,8 @@ def run_self_test() -> None:
     pending = {u["id"] for u in univs if u["engine"] == PENDING_ENGINE}
     assert len(overseas) == 49 and set(tr_over["completed"]) == overseas - pending
     assert set(tr_over["crawler_setup_pending"]) == pending and tr_over["failed"] == []
-    tr_jp = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only")
+    with _patch.object(sys.modules[__name__], "blocked_university_ids", return_value=frozenset()):
+        tr_jp = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only")
     assert set(tr_jp["completed"]) == {"kyushu", "waseda", "tus", "toyo", "kumamoto"}
 
     # Test 8: ritsumeikan routing to ritsumeikan_sync.py (live & dry-run) + --workers + R2 Pre-Flight skip
