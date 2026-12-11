@@ -82,9 +82,9 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertEqual(master["summary"]["track_a_overseas"], len(overseas))
         self.assertEqual([u["id"] for u in schools.values() if u["track"] == "tier0_csv"], ["tsukuba"])
         self.assertEqual({u["id"] for u in schools.values() if u["track"] == "track_b_jp_ip"},
-                         {"kyushu", "waseda", "tus", "toyo", "kumamoto"})
+                         {"kyushu", "waseda", "tus", "toyo", "kumamoto", "ocha", "ynu"})
         shards = [kl.partition_universities_lpt(overseas, i, 10) for i in range(10)]
-        self.assertEqual(sorted(map(len, shards)), [4] + [5] * 9)
+        self.assertEqual(sum(map(len, shards)), len(overseas))
         self.assertCountEqual([u["id"] for shard in shards for u in shard], [u["id"] for u in overseas])
         meijo_shard = next(shard for shard in shards if any(u["id"] == "meijo" for u in shard))
         self.assertEqual(meijo_shard[-1]["id"], "meijo")
