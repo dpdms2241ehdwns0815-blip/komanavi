@@ -1077,6 +1077,64 @@ def fetch_existing_hashes_retry(univ_id: str, year: str) -> Dict[str, str]:
     return existing
 
 
+def fetch_legacy_payload_course_codes(
+    univ_id: str,
+    year: str,
+    *,
+    request_fn: Optional[Callable[..., Tuple[int, bytes, Any]]] = None,
+) -> Set[str]:
+    """Return course codes whose legacy long syllabus fields still need scrubbing.
+
+    Select only course codes so legacy syllabus text is never transferred back
+    to the crawler. Callers remove these codes from skip sets so their normal
+    R2-first upsert clears the legacy DB columns in-place.
+    """
+    if request_fn is None:
+        base_url, service_key = _supabase_env()
+        requester = supabase_request_with_retry
+    else:
+        base_url, service_key = "https://offline.local", "offline"
+        requester = request_fn
+    db_univ_id = resolve_db_university_id(univ_id)
+    dirty_codes: Set[str] = set()
+    offset = 0
+    page_size = 1000
+    legacy_filter = (
+        "(eval_breakdown.neq.{},exam_info.not.is.null,attendance_policy.not.is.null,"
+        "syllabus_hash.not.is.null,syllabus_storage_path.not.is.null,raw_syllabus_text.not.is.null)"
+    )
+
+    while True:
+        qs = urllib.parse.urlencode(
+            {
+                "select": "course_code",
+                "university_id": f"eq.{db_univ_id}",
+                "academic_year": f"eq.{year}",
+                "or": legacy_filter,
+                "limit": str(page_size),
+                "offset": str(offset),
+            }
+        )
+        _, raw, _ = requester(
+            "GET",
+            f"{base_url}/rest/v1/courses?{qs}",
+            headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+            timeout=30.0,
+        )
+        rows = json.loads(raw.decode("utf-8"))
+        if not rows:
+            break
+        dirty_codes.update(
+            str(row["course_code"]).strip()
+            for row in rows
+            if row.get("course_code") and str(row["course_code"]).strip()
+        )
+        if len(rows) < page_size:
+            break
+        offset += page_size
+    return dirty_codes
+
+
 def upload_storage_bundle_retry(storage_path: str, gz_bytes: bytes) -> None:
     base_url, service_key = _supabase_env()
     encoded_path = "/".join(urllib.parse.quote(seg, safe="") for seg in storage_path.split("/"))
@@ -1142,16 +1200,14 @@ def _sanitize_db_course_fields(row: Dict[str, Any]) -> Dict[str, Any]:
     campus_code = str(out.get("campus_code") or out.get("campus_name") or "main").strip()
     out["campus_code"] = (campus_code or "main")[:60]
 
-    eval_val = out.get("eval_breakdown")
-    if not isinstance(eval_val, dict):
-        eval_txt = str(eval_val or "").strip()[:200]
-        tags = out.get("structured_tags") if isinstance(out.get("structured_tags"), dict) else {}
-        out["eval_breakdown"] = {
-            "summary": eval_txt or "公開シラバス準拠",
-            "exam_ratio": tags.get("exam_ratio"),
-            "report_ratio": tags.get("report_ratio"),
-            "participation_ratio": tags.get("participation_ratio"),
-        }
+    # Full syllabus detail lives only in the R2 raw bundle/catalog. Keep the
+    # public.courses row small and actively clear any legacy text on conflict.
+    out["eval_breakdown"] = {}
+    out["exam_info"] = None
+    out["attendance_policy"] = None
+    out["syllabus_hash"] = None
+    out["syllabus_storage_path"] = None
+    out["raw_syllabus_text"] = None
 
     if not isinstance(out.get("ai_tags"), list):
         out["ai_tags"] = []
@@ -1300,16 +1356,20 @@ def upsert_lightweight_courses_retry(
         if _RESOLVED_COURSES_ON_CONFLICT
         else _COURSES_CONFLICT_CANDIDATES
     )
+    # Compare source hashes before removing them from the database payload.
+    changed_ids_by_batch: Dict[int, List[str]] = {}
+    if invalidate_stale_tips:
+        for idx in range(0, len(rows), batch_size):
+            source_batch = rows[idx : idx + batch_size]
+            changed_ids_by_batch[idx] = find_hash_changed_course_ids(
+                source_batch, base_url, service_key, lookup_fn=stale_lookup_fn
+            )
     sanitized_rows = [_sanitize_db_course_fields(r) for r in rows]
     total = 0
 
     for idx in range(0, len(sanitized_rows), batch_size):
         raw_batch = sanitized_rows[idx : idx + batch_size]
-        changed_ids = (
-            find_hash_changed_course_ids(raw_batch, base_url, service_key, lookup_fn=stale_lookup_fn)
-            if invalidate_stale_tips
-            else []
-        )
+        changed_ids = changed_ids_by_batch.get(idx, [])
         sent = False
         last_exc: Optional[Exception] = None
         for oc in candidates:
@@ -1450,13 +1510,13 @@ def sync_courses_storage_then_db(
                     "room": c.get("room") or "公開シラバス準拠",
                     "credits": c.get("credits", 2.0),
                     "category": c.get("category"),
-                    "eval_breakdown": str(c.get("eval_breakdown", "") or "")[:200] or None,
-                    "exam_info": str(c.get("exam_info", "") or "")[:160] or None,
-                    "attendance_policy": str(c.get("attendance_policy", "") or "")[:160] or None,
+                    "eval_breakdown": {},
+                    "exam_info": None,
+                    "attendance_policy": None,
                     "syllabus_url": c.get("syllabus_url"),
                     "raw_syllabus_text": None,  # Layer 1 strictly NULL; full text lives in gzipped Storage
-                    "syllabus_storage_path": code_to_path[code],
-                    "syllabus_hash": c["_computed_hash"],
+                    "syllabus_storage_path": None,
+                    "syllabus_hash": None,
                     "structured_tags": tags,
                 }
             )
@@ -3145,6 +3205,9 @@ def run_self_test() -> None:
     def fake_upsert(rows: List[Dict[str, Any]]) -> int:
         call_order.append(f"upsert:{len(rows)}")
         assert all(r["raw_syllabus_text"] is None for r in rows), "raw_syllabus_text MUST be None in DB!"
+        assert all(r["eval_breakdown"] == {} for r in rows), "eval_breakdown MUST be empty in DB!"
+        assert all(r["exam_info"] is None and r["attendance_policy"] is None for r in rows), "Long detail text MUST stay in R2!"
+        assert all(r["syllabus_hash"] is None and r["syllabus_storage_path"] is None for r in rows), "R2 metadata MUST stay out of public.courses!"
         return len(rows)
 
     c1 = dict(long_course, professor_name="早稲田 太郎 (taro@waseda.jp)")
@@ -3257,7 +3320,27 @@ def run_self_test() -> None:
     sanitized_row = _sanitize_db_course_fields({"semester": "夏学期", "category": "不明", "day": 9, "period": -1, "credits": 99})
     assert sanitized_row["semester"] == "その他" and sanitized_row["category"] == "専門選択"
     assert sanitized_row["day"] is None and sanitized_row["day_of_week"] == 0 and sanitized_row["period"] == 1
-    assert isinstance(sanitized_row["eval_breakdown"], dict) and sanitized_row["credits"] == 16.0
+    assert sanitized_row["eval_breakdown"] == {}
+    assert sanitized_row["exam_info"] is None and sanitized_row["attendance_policy"] is None
+    assert sanitized_row["syllabus_hash"] is None and sanitized_row["syllabus_storage_path"] is None
+    assert sanitized_row["raw_syllabus_text"] is None and sanitized_row["credits"] == 16.0
+
+    legacy_lookup_requests: List[str] = []
+
+    def fake_legacy_payload_lookup(method: str, url: str, **_kwargs: Any) -> Tuple[int, bytes, Dict[str, str]]:
+        assert method == "GET"
+        legacy_lookup_requests.append(url)
+        return 200, json.dumps([{"course_code": "OLD-COURSE"}]).encode("utf-8"), {}
+
+    legacy_codes = fetch_legacy_payload_course_codes(
+        "ritsumeikan", "2026", request_fn=fake_legacy_payload_lookup
+    )
+    assert legacy_codes == {"OLD-COURSE"} and len(legacy_lookup_requests) == 1
+    legacy_query = urllib.parse.parse_qs(urllib.parse.urlparse(legacy_lookup_requests[0]).query)
+    assert legacy_query["select"] == ["course_code"]
+    assert "eval_breakdown.neq.{}" in legacy_query["or"][0]
+    assert "exam_info.not.is.null" in legacy_query["or"][0]
+    assert "raw_syllabus_text.not.is.null" in legacy_query["or"][0]
 
     # 12. Failed DOM snapshot <=20KB + custom min_avg_chars (tsukuba=150) + stale AI tips invalidation + transient retry
     import tempfile

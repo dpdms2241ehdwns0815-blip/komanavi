@@ -11,7 +11,7 @@ Unifies all 50 dedicated `scripts/crawlers/<univ_id>_sync.py` scripts around:
     `is_cancelled_course`)
   - v10 Rakutan(楽単) structured tagger (`extract_v10_tags_jp` -> `rakutan_score`)
   - SSRF guard, PII masking, Japanese validation, and Quality Gate (>=500 avg chars except keio/tokai)
-  - Storage-first deterministic `.json.gz` upload + lightweight DB upsert (`raw_syllabus_text=None`)
+  - Storage-first deterministic `.json.gz` upload + DB payload strips syllabus detail text/hash/path
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ from lib.crawler_engines import (  # noqa: E402
     clear_retry_queue_entry,
     decode_jp_bytes,
     evaluate_quality_gate,
+    fetch_legacy_payload_course_codes,
     finalize_crawl_result,
     is_allowed_academic_url,
     log_crawl_health,
@@ -657,6 +658,30 @@ def run_crawler_pipeline(
                     print(f"[INCREMENTAL-WARN] {univ_id}: fallback to empty hash map ({str(exc)[:140]})", flush=True)
                     existing_hashes = {}
 
+            # Older rows may still carry syllabus text even when their source
+            # hash is unchanged. Re-crawl only those codes so the slim payload
+            # clears legacy values without re-upserting the entire catalogue.
+            if skip_existing or mode == "incremental":
+                try:
+                    legacy_payload_codes = fetch_legacy_payload_course_codes(univ_id, str(year))
+                    if legacy_payload_codes:
+                        existing_codes.difference_update(legacy_payload_codes)
+                        for legacy_code in legacy_payload_codes:
+                            existing_hashes.pop(legacy_code, None)
+                        print(
+                            f"[LEGACY-SYLLABUS-SLIM] {univ_id}: scheduled {len(legacy_payload_codes)} existing rows for R2-first slim upsert.",
+                            flush=True,
+                        )
+                except Exception as exc:
+                    # Fail open for crawl availability but disable skip filters
+                    # so discovered legacy courses are still eligible to clear.
+                    print(
+                        f"[LEGACY-SYLLABUS-SLIM-WARN] {univ_id}: cleanup scan unavailable; disabling existing-row skips ({type(exc).__name__}).",
+                        flush=True,
+                    )
+                    existing_codes.clear()
+                    existing_hashes.clear()
+
     # When testing `--max-faculties 1 --max-pages 1 --dry-run`, keep smoke sample focused (~10-20 courses)
     # unless caller explicitly specified `--max-details`.
     effective_max_details = max_details
@@ -1017,6 +1042,8 @@ def run_crawler_pipeline(
 
 
 def run_base_self_test() -> None:
+    import gzip
+
     assert parse_day_period("月曜3限") == (0, 3)
     assert parse_day_period("集中講義") == (6, 0)
     assert normalize_semester("Sセメスター") == "Sセメスター"
@@ -1045,16 +1072,26 @@ def run_base_self_test() -> None:
     assert norm[0]["structured_tags"]["rakutan_score"] >= 85
 
     # Incremental chunk flush mid-enrichment test (105 courses -> auto flush 100 + tail 5)
-    uploaded: List[str] = []
+    uploaded: List[Tuple[str, bytes]] = []
     upserted: List[int] = []
+    upsert_payloads: List[Dict[str, Any]] = []
+
+    def capture_upload(path: str, compressed: bytes) -> None:
+        uploaded.append((path, compressed))
+
+    def capture_upsert(rows: List[Dict[str, Any]]) -> int:
+        upserted.append(len(rows))
+        upsert_payloads.extend(rows)
+        return len(rows)
+
     fl = IncrementalChunkFlusher(
         univ_id="ritsumeikan",
         year="2026",
         chunk_size=100,
         dry_run=False,
         normalize_fn=lambda batch: normalize_and_tag_courses("ritsumeikan", "2026", batch),
-        upload_fn=lambda p, _gz: uploaded.append(p),
-        upsert_fn=lambda rows: (upserted.append(len(rows)) or len(rows)),
+        upload_fn=capture_upload,
+        upsert_fn=capture_upsert,
     )
     set_active_chunk_flusher(fl)
     try:
@@ -1063,6 +1100,12 @@ def run_base_self_test() -> None:
             item = {"course_code": f"RIT-{idx:04d}", "title": f"経済学 {idx}"}
             enrich_course_with_detail_text(item, long_detail)
         assert fl.total_synced == 100 and len(uploaded) == 1 and upserted == [100]
+        raw_bundle = gzip.decompress(uploaded[0][1]).decode("utf-8")
+        assert long_detail in raw_bundle, "Full syllabus detail MUST remain in the R2 bundle!"
+        assert all(row.get("eval_breakdown") == {} for row in upsert_payloads)
+        assert all(row.get("exam_info") is None and row.get("attendance_policy") is None for row in upsert_payloads)
+        assert all(row.get("syllabus_hash") is None and row.get("syllabus_storage_path") is None for row in upsert_payloads)
+        assert all(row.get("raw_syllabus_text") is None for row in upsert_payloads)
         fl.flush()
         assert fl.total_synced == 105 and len(uploaded) == 2 and upserted == [100, 5]
     finally:
