@@ -86,7 +86,7 @@ export const DEMO_POST_IDS = new Set([
   'p17', 'p18', 'p19', 'p20', 'p21', 'p22',
 ]);
 export const DEMO_FRIEND_NOTE_IDS = new Set(['fn1', 'fn2', 'fn3', 'fn4', 'fn5', 'fn6', 'fn7', 'fn8', 'fn9', 'fn10']);
-export const DEMO_DM_THREAD_IDS = new Set(['dm1', 'dm2', 'dm3', 'dm4', 'dm6', 'dm7', 'dm8', 'dm9', 'dm10', 'dm5']);
+export const DEMO_DM_THREAD_IDS = new Set(['dm1', 'dm2', 'dm3', 'dm4', 'dm6', 'dm7', 'dm8', 'dm9', 'dm10']);
 export const DEMO_KOMA_PROFILE_IDS = new Set(['kt1', 'kt2', 'kt3', 'kt4', 'kt5', 'kt6', 'kt7', 'kt8', 'kt9']);
 export const DEMO_KOMA_THREAD_IDS = new Set(['kth1', 'kth2', 'kth3', 'kth4', 'kth5']);
 export const DEMO_MAP_PIN_IDS = new Set([

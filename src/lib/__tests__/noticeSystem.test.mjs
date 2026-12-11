@@ -31,6 +31,8 @@ const {
 } = await import('../noticeEngine.ts');
 const {
   preserveMandatoryOfficialThread,
+  ensureMandatoryUniversityNoticeThread,
+  formatUniversityNoticeToMessage,
 } = await import('../universityNoticeService.ts');
 const {
   INITIAL_DM_THREADS,
@@ -236,20 +238,18 @@ test('5. Client services fix official_accounts table typo, course_status sync, R
   assert.ok(adminPage.includes('hasLiveJwt'));
 });
 
-test('6. preserveMandatoryOfficialThread preserves dm5 & live uni_notice_* messages while stripping demo messages', () => {
-  const previousThreads = INITIAL_DM_THREADS.map((t) =>
-    t.id === 'dm5'
-      ? {
-          ...t,
-          messages: [
-            ...t.messages,
-            { id: 'uni_notice_live_1', from: 'them', text: '【休講連絡】本日の経済学入門は休講です', time: '2026-12-07' },
-          ],
-        }
-      : t
-  );
+test('6. official notice thread contains only its welcome message and database-backed notices', () => {
+  const previousThreads = [{
+    id: 'dm5', category: '公式・通知', name: '学事・休講お知らせ', sub: 'old', doodleIdx: 9,
+    unread: false, time: '昨日', messages: [
+      { from: 'them', text: '春学期の履修登録確認・修正期間が始まっています。詳細は大学ポータルをご確認ください。', time: '昨日' },
+      { from: 'them', text: '来週火曜2限「憲法Ⅰ」（1号館101）は休講予定です。補講日は後日お知らせします。', time: '本日 08:15' },
+      { id: 'uni_official_upgrade_old', from: 'them', text: '古い移行案内', time: '昨日' },
+      { id: 'uni_notice_live_1', from: 'them', text: '【休講連絡】実DBの休講', time: '2026-12-07' },
+    ],
+  }];
   const filtered = filterOutDemoDmThreads(previousThreads);
-  assert.equal(filtered.length, 0, 'raw filterOutDemoDmThreads strips dm5');
+  assert.equal(filtered.length, 1, 'official notice thread is protected from demo filtering');
 
   const preserved = preserveMandatoryOfficialThread({
     filteredThreads: filtered,
@@ -259,12 +259,38 @@ test('6. preserveMandatoryOfficialThread preserves dm5 & live uni_notice_* messa
   });
   const dm5 = preserved.find((t) => t.id === 'dm5');
   assert.ok(dm5, 'dm5 must survive auth boot / demo filtering');
-  assert.ok(dm5.messages.some((m) => m.id === 'uni_notice_live_1'), 'live cancel message must be preserved');
-  assert.equal(
-    dm5.messages.some((m) => m.text.includes('来週火曜2限「憲法Ⅰ」')),
-    false,
-    'demo seed message must be stripped from dm5 for real users'
-  );
+  assert.ok(dm5.messages.some((m) => m.id === 'uni_notice_live_1'), 'live database notice must be preserved');
+  assert.equal(dm5.messages.some((m) => m.id === 'uni_official_upgrade_old'), false);
+  assert.equal(dm5.messages.some((m) => /春学期の履修登録確認|憲法Ⅰ/.test(m.text)), false);
+  assert.equal(dm5.messages.filter((m) => m.id?.startsWith('uni_notice_init_')).length, 1);
+  assert.equal(dm5.messages[0].text.startsWith('【配信専用・ご案内】'), true);
+  assert.equal(INITIAL_DM_THREADS.some((thread) => thread.id === 'dm5'), false);
+  assert.equal(INITIAL_DM_THREADS.some((thread) => thread.messages.some((message) => /春学期の履修登録確認|憲法Ⅰ/.test(message.text))), false);
+
+  for (const relPath of [
+    'src/data/seedCore.ts',
+    'src/data/seed.ts',
+    'src/components/MessagesChapter.tsx',
+    'src/components/RichChatThreadView.tsx',
+  ]) {
+    const source = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
+    assert.equal(/春学期の履修登録確認・修正期間が始まっています|来週火曜2限「憲法[ⅠI]」（1号館101）は休講予定です/.test(source), false, `${relPath} has no fake official notices`);
+  }
+
+  const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/universityNoticeService.ts'), 'utf8');
+  assert.ok(serviceSrc.includes(".from('university_cancel_notices')"));
+  assert.ok(serviceSrc.includes(".from('university_notices')"));
+  assert.ok(serviceSrc.includes(".eq('category', 'university')"));
+  assert.ok(serviceSrc.includes('formatUniversityNoticeToMessage'));
+
+  const universityMessage = formatUniversityNoticeToMessage({
+    id: 'db_notice_1', university_id: 'ritsumei', category: 'university',
+    title: '実DBの大学お知らせ', body: '実DB本文', published_at: '2026-12-07T00:00:00.000Z',
+  });
+  const withUniversityMessage = ensureMandatoryUniversityNoticeThread([dm5], '立命館大学');
+  assert.ok(universityMessage.id.startsWith('uni_notice_university_'));
+  assert.ok(universityMessage.text.includes('実DB本文'));
+  assert.ok(withUniversityMessage[0].messages.some((message) => message.id === 'uni_notice_live_1'));
 });
 
 test('7. Stale (>18h) transit notices are excluded in favor of live station fallback', () => {

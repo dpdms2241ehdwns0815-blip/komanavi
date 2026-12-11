@@ -102,14 +102,9 @@ export function isMandatoryUniversityNoticeThread(thread: Pick<DmThread, 'id' | 
   return thread.category === '公式・通知' || thread.id === MANDATORY_UNI_NOTICE_THREAD_ID;
 }
 
-const DEMO_DM5_SNIPPETS = [
-  '春学期の履修登録確認・修正期間が始まっています。詳細は大学ポータルをご確認ください。',
-  '来週火曜2限「憲法Ⅰ」（1号館101）は休講予定です。補講日は後日お知らせします。',
-];
-
 /**
  * Strips demo-only seed threads while preserving the mandatory university official notice
- * thread (`dm5`) and any live `uni_notice_*` / `uni_official_upgrade_*` messages already received.
+ * thread (`dm5`) and database-backed `uni_notice_*` messages already received.
  */
 export function preserveMandatoryOfficialThread(params: {
   filteredThreads: DmThread[];
@@ -123,25 +118,22 @@ export function preserveMandatoryOfficialThread(params: {
 
   let base = filteredThreads;
   if (!filteredHasOfficial && prevOfficial) {
-    const cleanedMsgs = prevOfficial.messages.filter(
-      (m) => !DEMO_DM5_SNIPPETS.includes(m.text)
-    );
     base = [
       ...filteredThreads,
       {
         ...prevOfficial,
-        messages: cleanedMsgs,
+        messages: prevOfficial.messages,
       },
     ];
   } else if (filteredHasOfficial) {
-    // Merge any live uni_notice_* / uni_official_upgrade_* messages from previousThreads into the official thread
+    // Merge live database notice messages from previousThreads into the official thread.
     base = filteredThreads.map((t) => {
       if (!isMandatoryUniversityNoticeThread(t) || !prevOfficial) return t;
       const existingIds = new Set(t.messages.map((m) => m.id).filter(Boolean));
       const existingTexts = new Set(t.messages.map((m) => m.text));
       const liveExtras = prevOfficial.messages.filter(
         (m) =>
-          (m.id?.startsWith('uni_notice_') || m.id?.startsWith('uni_official_upgrade_')) &&
+          m.id?.startsWith('uni_notice_') && !m.id.startsWith('uni_notice_init_') &&
           (!m.id || !existingIds.has(m.id)) &&
           !existingTexts.has(m.text)
       );
@@ -182,36 +174,33 @@ export function ensureMandatoryUniversityNoticeThread(
   if (existingIdx >= 0) {
     const existing = threads[existingIdx];
     const nextTier = officialVerified ? 'official_verified' : existing.officialTier ?? 'unverified_summary';
-    const hasNoMessages = existing.messages.length === 0;
-    const hasMissingWelcomeTime = existing.messages.some(
-      (m) => m.id?.startsWith('uni_notice_init_') && !m.createdAtIso
+    const existingWelcome = existing.messages.find((m) => m.id === `uni_notice_init_${getUniversityId(uni)}`);
+    const welcomeMessage: ChatMessage = existingWelcome
+      ? {
+          ...existingWelcome,
+          text: welcomeText,
+          ...(existingWelcome.createdAtIso ? {} : { createdAtIso: welcomeIso, time: welcomeTime }),
+        }
+      : {
+          id: `uni_notice_init_${getUniversityId(uni)}`,
+          from: 'them',
+          text: welcomeText,
+          time: welcomeTime,
+          createdAtIso: welcomeIso,
+        };
+    const databaseMessages = existing.messages.filter(
+      (m) => m.id?.startsWith('uni_notice_') && !m.id.startsWith('uni_notice_init_')
     );
+    const nextMessages = [welcomeMessage, ...databaseMessages];
     if (
-      !hasNoMessages &&
+      existing.messages.length === nextMessages.length &&
+      existing.messages.every((message, index) => message.id === nextMessages[index]?.id && message.text === nextMessages[index]?.text) &&
       existing.name === titleName &&
       existing.sub === subText &&
-      existing.officialTier === nextTier &&
-      !hasMissingWelcomeTime
+      existing.officialTier === nextTier
     ) {
       return threads;
     }
-    const nextMessages: ChatMessage[] = hasNoMessages
-      ? [
-          {
-            id: `uni_notice_init_${getUniversityId(uni)}`,
-            from: 'them',
-            text: welcomeText,
-            time: welcomeTime,
-            createdAtIso: welcomeIso,
-          },
-        ]
-      : hasMissingWelcomeTime
-        ? existing.messages.map((m) =>
-            m.id?.startsWith('uni_notice_init_') && !m.createdAtIso
-              ? { ...m, createdAtIso: welcomeIso, time: welcomeTime }
-              : m
-          )
-        : existing.messages;
     return threads.map((t, i) =>
       i === existingIdx
         ? {
@@ -283,6 +272,30 @@ export function formatNoticeRowToMessage(
   };
 }
 
+export function formatUniversityNoticeToMessage(
+  row: {
+    id: string;
+    university_id: string;
+    title: string;
+    body?: string | null;
+    source_url?: string | null;
+    published_at?: string | null;
+  },
+  options?: { now?: Date | number }
+): ChatMessage {
+  const createdAtIso = row.published_at && Number.isFinite(Date.parse(row.published_at))
+    ? new Date(row.published_at).toISOString()
+    : new Date(options?.now ?? Date.now()).toISOString();
+  const sourceUrl = row.source_url?.trim();
+  return {
+    id: `uni_notice_university_${row.id}`,
+    from: 'them',
+    text: `【大学公式通知】${row.title.trim()}${row.body?.trim() ? `\n${row.body.trim()}` : ''}${sourceUrl ? `\n${sourceUrl}` : ''}`,
+    time: formatChatBubbleTime(createdAtIso, null, { now: options?.now }),
+    createdAtIso,
+  };
+}
+
 /**
  * Loads recent university academic/cancel notices + checks official account verification status,
  * and subscribes to Supabase Realtime for continuous automatic delivery to all students at `uni`.
@@ -333,6 +346,38 @@ export function subscribeUniversityAcademicNotices(params: {
       }
     } catch {
       // ignore if offline or table not provisioned
+    }
+
+    // Load university-wide announcements from the same database source used by the notice feed.
+    try {
+      const { data } = await client
+        .from('university_notices')
+        .select('id,university_id,category,title,body,source_url,published_at')
+        .eq('university_id', uniId)
+        .eq('category', 'university')
+        .order('published_at', { ascending: false })
+        .limit(20);
+
+      if (!cancelled && Array.isArray(data) && data.length > 0) {
+        const rows = data as Array<{
+          id: string;
+          university_id: string;
+          category: string;
+          title: string;
+          body?: string | null;
+          source_url?: string | null;
+          published_at?: string | null;
+        }>;
+        const messages = rows
+          .filter((row) => row.category === 'university' && row.title)
+          .filter((row) => isNoticeAtOrAfterAnchor(row.published_at, params.sinceIso))
+          .slice(0, 12)
+          .reverse()
+          .map((row) => formatUniversityNoticeToMessage(row));
+        if (messages.length > 0) params.onNoticesBatch(messages);
+      }
+    } catch {
+      // Keep the official channel usable when the optional notice table is unavailable.
     }
 
     // 2. Check if university has directly joined as an official verified account (seamless upgrade)
@@ -405,12 +450,24 @@ export function subscribeUniversityAcademicNotices(params: {
           published_at?: string | null;
         } | undefined;
         if (row?.id && row.title && row.category === 'university') {
+          const publishedAtIso = row.published_at ?? new Date().toISOString();
+          if (isNoticeAtOrAfterAnchor(publishedAtIso, params.sinceIso)) {
+            params.onNoticesBatch([
+              formatUniversityNoticeToMessage({
+                id: String(row.id),
+                university_id: uniId,
+                title: row.title,
+                body: row.body ?? '',
+                published_at: publishedAtIso,
+              }),
+            ]);
+          }
           params.onUniversityNoticeInserted?.({
             id: String(row.id),
             title: row.title,
             body: row.body ?? '',
             important: Boolean(row.is_important),
-            publishedAtIso: row.published_at ?? new Date().toISOString(),
+            publishedAtIso,
           });
         }
       }

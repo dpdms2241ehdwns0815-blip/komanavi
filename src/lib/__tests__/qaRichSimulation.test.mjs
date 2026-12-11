@@ -35,7 +35,7 @@ test('QA preservation helper isolates Release, Guest, and authenticated sessions
 
   // Expanded seed baseline verification + filter isolation in Release/Guest
   assert.ok(DEMO_POST_IDS.size >= 22, 'QA baseline covers 22+ demo board posts');
-  assert.ok(DEMO_DM_THREAD_IDS.size >= 10, 'QA baseline covers 10+ demo DM threads');
+  assert.ok(DEMO_DM_THREAD_IDS.size >= 9, 'QA baseline covers 9+ demo DM threads; the official notice thread is real, not demo data');
   assert.ok(DEMO_KOMA_THREAD_IDS.size >= 5, 'QA baseline covers 5+ demo KomaTomo threads');
   assert.ok(DEMO_FRIEND_NOTE_IDS.size >= 10, 'QA baseline covers 10+ demo friend notes');
 

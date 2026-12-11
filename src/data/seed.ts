@@ -707,13 +707,6 @@ export const INITIAL_DM_THREADS: DmThread[] = [
       { from: 'them', text: '了解！今日の夕方まとめたPDF送るね〜', time: '10:32', createdAtIso: new Date(Date.now() - 120 * 60_000).toISOString() },
     ],
   },
-  {
-    id: 'dm5', category: '公式・通知', name: '学事・休講お知らせ', sub: '公開シラバス・学事情報のまとめ', doodleIdx: 9, unread: false, time: '昨日', officialTier: 'unverified_summary', officialRole: '学事情報まとめ',
-    messages: [
-      { from: 'them', text: '春学期の履修登録確認・修正期間が始まっています。詳細は大学ポータルをご確認ください。', time: '昨日' },
-      { from: 'them', text: '来週火曜2限「憲法Ⅰ」（1号館101）は休講予定です。補講日は後日お知らせします。', time: '本日 08:15' },
-    ],
-  },
 ];
 
 const kinugasaDef = RITSUMEI_CAMPUSES[0];
