@@ -4,6 +4,7 @@
 // Deploy: npx supabase functions deploy dispatch-social-push --no-verify-jwt
 
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { logStructured } from '../_shared/structuredLog.ts';
 import {
   BASE_CORS_HEADERS,
   enforceRateLimitV10,
@@ -54,7 +55,7 @@ async function resolveVerifiedRecipients(params: {
   admin: SupabaseClient;
   senderId: string;
   senderName: string;
-  isMaster: boolean;
+  isAdmin: boolean;
   eventType: SocialPushEventType;
   roomId?: string;
   threadId?: string;
@@ -83,7 +84,7 @@ async function resolveVerifiedRecipients(params: {
     admin,
     senderId,
     senderName,
-    isMaster,
+    isAdmin,
     eventType,
     roomId,
     threadId,
@@ -340,7 +341,7 @@ async function resolveVerifiedRecipients(params: {
   }
 
   if (eventType === 'koma_id_result') {
-    if (!isMaster) {
+    if (!isAdmin) {
       return { ok: false, code: 'FORBIDDEN_ADMIN_REQUIRED', recipients: [], title: '', body: '', data: {} };
     }
     if (!verificationId || !UUID_RE.test(verificationId)) {
@@ -375,7 +376,7 @@ async function resolveVerifiedRecipients(params: {
   }
 
   if (eventType === 'support_reply') {
-    if (!isMaster) {
+    if (!isAdmin) {
       return { ok: false, code: 'FORBIDDEN_ADMIN_REQUIRED', recipients: [], title: '', body: '', data: {} };
     }
     if (!ticketId || !UUID_RE.test(ticketId)) {
@@ -501,7 +502,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, code: 'USER_JWT_REQUIRED', error: 'User JWT required' }, 401);
     }
 
-    if (!authRes.isMaster) {
+    if (!authRes.isAdmin) {
       const rateBlocked = await enforceRateLimitV10(
         admin,
         `social_push:${authRes.userId}`,
@@ -541,7 +542,7 @@ Deno.serve(async (req) => {
       admin,
       senderId: authRes.userId,
       senderName,
-      isMaster: Boolean(authRes.isMaster),
+      isAdmin: Boolean(authRes.isAdmin),
       eventType,
       roomId: body.roomId,
       threadId: body.threadId,
@@ -669,7 +670,9 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ ok: true, attempted, sent }, 200);
   } catch (err) {
-    console.error('dispatch-social-push: failed', err instanceof Error ? err.name : 'UnknownError');
+    logStructured('error', 'social_push_dispatch_failed', {
+      requestType: 'social_push', errorCode: err instanceof Error ? err.name : 'UNKNOWN_ERROR', count: 1,
+    });
     return jsonResponse({ ok: false, error: 'SOCIAL_PUSH_DISPATCH_FAILED' }, 500);
   }
 });

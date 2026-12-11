@@ -6,6 +6,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 import { BASE_CORS_HEADERS, jsonResponse, verifyInternalAdminAuth } from '../_shared/security.ts';
+import { logStructured } from '../_shared/structuredLog.ts';
 
 interface FirebaseServiceAccount {
   project_id: string;
@@ -232,7 +233,9 @@ Deno.serve(async (req) => {
       .select('platform, token, asiato_enabled, first_period_enabled, dm_enabled, academic_notice_enabled')
       .eq('user_id', targetUserId);
     if (tokenError) {
-      console.error('send-push-notification: token lookup failed', tokenError.code);
+      logStructured('error', 'push_token_lookup_failed', {
+        requestType: 'push_registration', errorCode: tokenError.code ?? 'TOKEN_LOOKUP_FAILED', count: 1,
+      });
       return jsonResponse({ ok: false, error: 'PUSH_TOKEN_LOOKUP_FAILED' }, 503);
     }
 
@@ -397,7 +400,9 @@ Deno.serve(async (req) => {
       200
     );
   } catch (err) {
-    console.error('send-push-notification: request handling failed', err instanceof Error ? err.name : 'UnknownError');
+    logStructured('error', 'push_notification_request_failed', {
+      requestType: 'push_delivery', errorCode: err instanceof Error ? err.name : 'UNKNOWN_ERROR', count: 1,
+    });
     return jsonResponse({ ok: false, error: 'PUSH_DELIVERY_FAILED' }, 500);
   }
 });

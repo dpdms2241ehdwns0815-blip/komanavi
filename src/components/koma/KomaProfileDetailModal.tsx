@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
-import { StarConnectSvg } from '@/components/koma/komaShared';
+import { StarConnectSvg, getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import {
@@ -78,7 +78,7 @@ export function KomaProfileDetailModal({
   });
   const total = profile.photos.length;
   const idx = ((photoIndex % Math.max(1, total)) + Math.max(1, total)) % Math.max(1, total);
-  const avatarPhoto = profile.photos.find((p) => Boolean(p?.customUrl)) ?? (profile.avatarUrl ? { scene: 'campus_coffee' as const, caption: '', customUrl: profile.avatarUrl } : profile.photos[0]);
+  const avatarPhoto = getKomaAccountAvatarPhoto(profile);
   const hasUploadedPhotos = profile.photos.some(
     (p) => Boolean(p?.customUrl) && !p.customUrl?.startsWith('/assets/doodles/')
   );

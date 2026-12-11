@@ -11,6 +11,7 @@
 // =============================================================================
 
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.46.1";
+import { logStructured } from '../_shared/structuredLog.ts';
 import {
   BASE_CORS_HEADERS,
   enforceRateLimitV10,
@@ -197,8 +198,8 @@ async function resolveFullSyllabusText(
           return { text: fullRaw.slice(0, 6000), source: "storage_gzip" };
         }
       }
-    } catch (err) {
-      console.warn("[Hybrid Storage Read Warning]", err);
+    } catch {
+      logStructured('warn', 'syllabus_storage_read_failed', { requestType: 'syllabus_read', count: 1 });
     }
   }
 
@@ -226,8 +227,8 @@ async function resolveFullSyllabusText(
           return { text: cleaned.slice(0, 6000), source: "live_url" };
         }
       }
-    } catch (err) {
-      console.warn("[Live Syllabus Fallback Warning]", err);
+    } catch {
+      logStructured('warn', 'syllabus_live_fetch_failed', { requestType: 'syllabus_fetch', count: 1 });
     }
   }
 

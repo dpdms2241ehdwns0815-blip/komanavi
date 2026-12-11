@@ -103,6 +103,7 @@ import {
   preserveMandatoryOfficialThread,
 } from '@/lib/universityNoticeService';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { logSafeError } from '@/lib/safeLogger';
 import { markUploadedMediaAssetDeleted } from '@/lib/media/mediaUploadClient';
 import {
   addRemotePostComment,
@@ -1306,7 +1307,7 @@ function KomaNaviAppPageInner() {
       if (typeof saved.tutorialSeen === 'boolean') setTutorialSeen(saved.tutorialSeen);
       } catch (error) {
         // A single incompatible field must never erase the user's entire local profile.
-        console.error('[KomaNavi] Could not fully restore saved app state; keeping the original snapshot.', error);
+        logSafeError('saved_app_state_restore_failed', error);
       }
     } else {
       setDoodleIdx(Math.floor(Math.random() * 35));
@@ -4387,68 +4388,6 @@ function KomaNaviAppPageInner() {
                         actorName: names,
                         text: inviteText,
                         messageId: sysMsgId,
-                      });
-                    }
-                  }}
-                  onToggleThreadMemberManager={(threadId, memberId) => {
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    let remoteEventPayload: { msgId: string; text: string; actorName: string } | null = null;
-                    setDmThreads((prev) =>
-                      prev.map((t) => {
-                        if ((t.id !== threadId && t.id !== resolvedThreadId) || !t.members) return t;
-                        const target = t.members.find((m) => m.id === memberId);
-                        if (!target) return t;
-                        const managerCount = t.members.filter((m) => m.role === 'manager').length;
-                        if (target.role === 'manager' && managerCount <= 1) {
-                          showToast('最後のマネージャー権限は解除できません');
-                          return t;
-                        }
-                        const nextRole: 'manager' | 'member' =
-                          target.role === 'manager' ? 'member' : 'manager';
-                        const nextMembers = t.members.map((m) =>
-                          m.id === memberId ? { ...m, role: nextRole } : m
-                        );
-                        const roleText =
-                          nextRole === 'manager'
-                            ? `${target.name}さんがマネージャーに任命されました。`
-                            : `${target.name}さんの管理者権限が解除されました。`;
-                        const sysMsgId = generateClientMessageUuid();
-                        remoteEventPayload = { msgId: sysMsgId, text: roleText, actorName: target.name };
-                        showToast(
-                          nextRole === 'manager'
-                            ? `${target.name}さんをマネージャーに任命しました`
-                            : `${target.name}さんのマネージャー権限を解除しました`
-                        );
-                        return {
-                          ...t,
-                          members: nextMembers,
-                          managerNames: nextMembers
-                            .filter((m) => m.role === 'manager')
-                            .map((m) => m.name),
-                          messages: [
-                            ...t.messages,
-                            {
-                              id: sysMsgId,
-                              from: 'system' as const,
-                              sysKind: 'role' as const,
-                              actorName: target.name,
-                              text: roleText,
-                              time: 'たった今',
-                              createdAtIso: new Date().toISOString(),
-                            },
-                          ],
-                        };
-                      })
-                    );
-                    if (remoteEventPayload && sessionUserId && UUID_RE.test(resolvedThreadId)) {
-                      const ev = remoteEventPayload as { msgId: string; text: string; actorName: string };
-                      void sendRemoteDmSystemEvent({
-                        roomId: resolvedThreadId,
-                        senderId: sessionUserId,
-                        kind: 'role',
-                        actorName: ev.actorName,
-                        text: ev.text,
-                        messageId: ev.msgId,
                       });
                     }
                   }}

@@ -713,7 +713,6 @@ export function TimetableImportModal({
       setReviewItems([]);
       setStatusNote(sourceNote);
       if (perfCtx?.visionPerf) {
-        console.log('[TIMETABLE_PERF] scan->empty');
         console.table([
           {
             ...perfCtx.visionPerf,
@@ -778,7 +777,6 @@ export function TimetableImportModal({
       scan_total_ms: totalScanMs,
     };
     pipelinePerfRef.current = summaryRow;
-    console.log('[TIMETABLE_PERF] scan->review');
     console.table([summaryRow]);
   };
 

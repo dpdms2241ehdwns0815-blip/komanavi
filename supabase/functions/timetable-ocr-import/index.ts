@@ -7,6 +7,7 @@
 // Deploy: npx supabase functions deploy timetable-ocr-import --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { logStructured } from '../_shared/structuredLog.ts';
 import { classifyByokGeminiError, isGeminiApiKeyLike } from '../_shared/aiPolicy.ts';
 import {
   enforceGuestTurnstile,
@@ -342,7 +343,9 @@ Deno.serve(async (req) => {
         courses: normalizedCourses,
       });
       if (error) {
-        console.error('timetable-ocr-import: submission rejected', error.code);
+        logStructured('warn', 'timetable_ocr_submission_rejected', {
+          requestType: 'timetable_ocr_import', errorCode: error.code ?? 'SUBMISSION_REJECTED', count: 1,
+        });
         return jsonResponse({ ok: false, error: '時間割の解析結果を保存できませんでした。' }, 503);
       }
     }
@@ -356,7 +359,9 @@ Deno.serve(async (req) => {
       dailyLimit: effectiveActorLimit,
     });
   } catch (err) {
-    console.error('timetable-ocr-import: request failed', err instanceof Error ? err.name : 'UnknownError');
+    logStructured('error', 'timetable_ocr_import_failed', {
+      requestType: 'timetable_ocr_import', errorCode: err instanceof Error ? err.name : 'UNKNOWN_ERROR', count: 1,
+    });
     return jsonResponse({ ok: false, error: '時間割の解析中にエラーが発生しました。' }, 500);
   }
 });

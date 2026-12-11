@@ -2,6 +2,7 @@ import { App } from '@capacitor/app';
 import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation';
 import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { logSafeError } from '@/lib/safeLogger';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { getClassHours } from '@/data/classHours';
 import { hapticLight } from '@/lib/haptics';
@@ -430,7 +431,7 @@ export function startCampusGeofenceWatch(params: {
       .then((id) => {
         if (stopped) {
           void BackgroundGeolocation.removeWatcher({ id }).catch((error) =>
-            console.error('Failed to stop background location watcher', error)
+            logSafeError('background_location_watcher_stop_failed', error)
           );
         } else {
           watcherId = id;
@@ -438,7 +439,7 @@ export function startCampusGeofenceWatch(params: {
       })
       .catch((error: unknown) => {
         if (!stopped) {
-          console.error('Failed to start background location watcher', error);
+          logSafeError('background_location_watcher_start_failed', error);
           params.onUpdate({
             insideSpace: true,
             distanceMeters: null,
@@ -452,7 +453,7 @@ export function startCampusGeofenceWatch(params: {
       stopped = true;
       if (watcherId) {
         void BackgroundGeolocation.removeWatcher({ id: watcherId }).catch((error) =>
-          console.error('Failed to stop background location watcher', error)
+          logSafeError('background_location_watcher_stop_failed', error)
         );
       }
     };

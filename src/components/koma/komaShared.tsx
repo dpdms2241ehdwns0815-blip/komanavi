@@ -3,7 +3,7 @@
 import React from 'react';
 import { DEFAULT_KOMA_CARD_OVERLAY_STYLE } from '@/data/komaOverlayConfig';
 import { normalizeGradeForUni } from '@/data/constants';
-import type { KomaProfile, KomaPurposeBadge, UniversityName } from '@/types/komanavi';
+import type { KomaPhotoItem, KomaProfile, KomaPurposeBadge, UniversityName } from '@/types/komanavi';
 
 export const KOMA_QA_LEGACY_KEY = 'komanavi_my_koma_qa_v1';
 
@@ -13,6 +13,16 @@ export function getScopedKomaQaStorageKey(userId?: string | null): string {
 }
 
 export const KOMA_OVERLAY_STYLE = DEFAULT_KOMA_CARD_OVERLAY_STYLE;
+
+/** Uses the account profile photo as the canonical avatar; Koma profile photos remain a separate gallery. */
+export function getKomaAccountAvatarPhoto(
+  profile: Pick<KomaProfile, 'avatarUrl' | 'photos'>
+): KomaPhotoItem | undefined {
+  if (profile.avatarUrl) {
+    return { scene: 'campus_coffee', caption: '', customUrl: profile.avatarUrl };
+  }
+  return profile.photos.find((photo) => Boolean(photo?.customUrl)) ?? profile.photos[0];
+}
 
 export const KOMA_AGE_OPTIONS = [
   '18歳', '19歳', '20歳', '21歳', '22歳', '23歳',

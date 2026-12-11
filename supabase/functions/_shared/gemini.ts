@@ -1,4 +1,6 @@
-﻿export const GEMINI_FLASH_MODELS = [
+import { logStructured } from './structuredLog.ts';
+
+export const GEMINI_FLASH_MODELS = [
   'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
 ] as const;
@@ -41,6 +43,17 @@ function isGeminiAuthError(status: number, errorText: string): boolean {
     return /api[_\s-]?key|API_KEY_INVALID|invalid.*key|permission_denied|unauthenticated/i.test(errorText);
   }
   return false;
+}
+
+function safeGeminiErrorCode(status: number, errorText: string): string {
+  if (status === 401 || status === 403 || /api[_\s-]?key|API_KEY_INVALID|invalid.*key/i.test(errorText)) {
+    return 'API_KEY_INVALID';
+  }
+  if (/permission_denied|unauthenticated/i.test(errorText)) return 'PERMISSION_DENIED';
+  if (status === 429) return 'RESOURCE_EXHAUSTED';
+  if (status === 404) return 'MODEL_NOT_FOUND';
+  if (status === 503) return 'PROVIDER_UNAVAILABLE';
+  return status === 400 ? 'PROVIDER_REQUEST_REJECTED' : 'PROVIDER_ERROR';
 }
 
 export async function fetchGeminiGenerateContent(
@@ -116,7 +129,7 @@ export async function fetchGeminiGenerateContent(
             status: resp.status,
             model,
             json: {},
-            errorText: lastError.slice(0, 300),
+            errorText: safeGeminiErrorCode(resp.status, lastError),
             isAuthError: true,
           };
         }
@@ -141,7 +154,13 @@ export async function fetchGeminiGenerateContent(
           lastError = await resp.text();
         }
         if (resp.status === 400) {
-          console.warn(`gemini[${model}] HTTP 400:`, lastError.slice(0, 200));
+          logStructured('warn', 'gemini_request_rejected', {
+            requestType: 'gemini_generate',
+            httpStatus: resp.status,
+            errorCode: 'PROVIDER_REQUEST_REJECTED',
+            outcome: 'fallback',
+            count: 1,
+          });
           continue;
         }
         if (resp.status === 404) {
@@ -176,6 +195,6 @@ export async function fetchGeminiGenerateContent(
     status: lastStatus,
     model: lastModel,
     json: {},
-    errorText: lastError.slice(0, 300),
+    errorText: safeGeminiErrorCode(lastStatus, lastError),
   };
 }

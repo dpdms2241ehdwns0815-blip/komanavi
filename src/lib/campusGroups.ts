@@ -259,6 +259,8 @@ export interface CampusGroupRoom {
   isUnlimited?: boolean;
   coverImageUrl?: string | null;
   memberNames: string[];
+  /** True when memberNames came from the server's active membership table and is authoritative. */
+  hasAuthoritativeMembership?: boolean;
   hostName: string;
   hostTrustTemp: number; // Activity score (1-100, non-dating campus participation metric)
   joined: boolean;
@@ -1129,6 +1131,27 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
   const baseMemberNames = extras?.members
     ? extras.members.map((m) => (m.campusMeta ? `${m.name}（${m.campusMeta}）` : m.name))
     : room.memberNames.filter((n) => !removed.has(n));
+  const authoritativeNames = room.hasAuthoritativeMembership
+    ? room.memberNames.map((name) => name.trim()).filter(Boolean)
+    : null;
+  const authoritativeMembers: ClubMemberProfile[] | null = authoritativeNames
+    ? authoritativeNames.map((rawName, index) => {
+        const name = rawName.replace(/（.*$/, '').trim() || rawName;
+        const detail = baseMembers.find((member) => member.name.trim() === name);
+        return {
+          id: detail?.id || `remote_${room.id}_${index}_${encodeURIComponent(name)}`,
+          name,
+          avatarUrl: detail?.avatarUrl ?? null,
+          campusMeta: detail?.campusMeta || '在学生',
+          intro: detail?.intro,
+          preferredTime: detail?.preferredTime,
+          role: detail?.role || (name === room.hostName ? 'manager' : 'member'),
+          verifiedLabel: detail?.verifiedLabel,
+          attributeSummary: detail?.attributeSummary,
+          joinedAt: detail?.joinedAt || (room.createdAt || new Date().toISOString()).slice(0, 10),
+        };
+      })
+    : null;
 
   return {
     ...room,
@@ -1139,7 +1162,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
     maxMembers: extras?.maxMembersOverride ?? room.maxMembers,
     isUnlimited: extras?.isUnlimitedOverride ?? room.isUnlimited,
     coverImageUrl: extras?.coverImageUrlOverride ?? room.coverImageUrl,
-    memberNames: baseMemberNames,
+    memberNames: authoritativeNames ?? baseMemberNames,
     messages: mergedMessages,
     isPersistentClub: extras?.isPersistentClub ?? room.isPersistentClub ?? true,
     establishedLabel: extras?.establishedLabel ?? room.establishedLabel ?? defaultEstablished,
@@ -1161,7 +1184,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
     hostIntro:
       extras?.hostIntro ?? room.hostIntro ?? `${room.hostName}です！空きコマや放課後に気軽に集まれる場として運営しています。`,
     pinnedAnnouncement: extras?.pinnedAnnouncement !== undefined ? extras.pinnedAnnouncement : (room.pinnedAnnouncement ?? null),
-    members: baseMembers,
+    members: authoritativeMembers ?? baseMembers,
     pendingRequests: extras?.pendingRequests ?? room.pendingRequests ?? [],
     schedules: extras?.schedules ?? room.schedules ?? [],
     boardPosts: extras?.boardPosts ?? room.boardPosts ?? [],

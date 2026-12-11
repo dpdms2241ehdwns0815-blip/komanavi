@@ -69,6 +69,7 @@ import {
   KOMA_QA_LEGACY_KEY,
   formatKomaProfileMetaLine,
   getScopedKomaQaStorageKey,
+  getKomaAccountAvatarPhoto,
   parseHeightCm,
 } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
@@ -1901,7 +1902,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             myFaculty={props.myFaculty}
             myYear={props.myYear}
             myDoodleIdx={props.doodleIdx ?? 0}
-            myAvatarUrl={props.myPhotos[0]?.customUrl ?? props.customPhotoUrl ?? null}
+            myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
             myFreeSlotLabels={props.myFreeSlotLabels}
             myInterestTags={props.myKonomiCards}
             komaProfiles={props.profiles}
@@ -2034,7 +2035,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <KomaPhotoAvatar
-                      photo={msgLikeTarget.photos.find((p) => Boolean(p?.customUrl)) ?? msgLikeTarget.photos[0]}
+                      photo={getKomaAccountAvatarPhoto(msgLikeTarget)}
                       doodleIdx={msgLikeTarget.doodleIdx}
                       name={msgLikeTarget.name}
                       sizeClass="w-8 h-8 shrink-0"
@@ -2638,9 +2639,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     userId={props.userId}
                     partnerName={activeThread.name}
                     partnerSub={activeThread.sub}
+                    myMemberName={props.myName || 'あなた'}
+                    myDoodleIdx={props.doodleIdx ?? 0}
+                    myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
                     partnerAvatar={
                       <KomaPhotoAvatar
-                        photo={prof?.photos.find((p) => Boolean(p?.customUrl)) ?? (activeThread.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: activeThread.avatarUrl } : prof?.photos[0])}
+                        photo={prof ? getKomaAccountAvatarPhoto(prof) : (activeThread.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: activeThread.avatarUrl } : undefined)}
                         doodleIdx={prof?.doodleIdx}
                         name={activeThread.name}
                         sizeClass="w-8 h-8"

@@ -119,7 +119,9 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
         maxMembers: row.max_members,
         isUnlimited: row.max_members === 0,
         coverImageUrl: row.cover_image_url ?? null,
-        memberNames: row.member_names,
+        // This RPC field is built from active campus_group_members rows; stale extras.members must not inflate it.
+        memberNames: Array.isArray(row.member_names) ? row.member_names : [],
+        hasAuthoritativeMembership: true,
         hostName: row.host_name,
         hostTrustTemp: row.host_score,
         joined: row.joined,

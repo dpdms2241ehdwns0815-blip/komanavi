@@ -294,8 +294,15 @@ export async function fetchLiveKomaProfiles(
     const publicProfilesRes = await supabase.rpc('get_same_university_public_profiles', {
       p_user_ids: (discRes.data as Array<{ user_id: string }>).map((row) => row.user_id),
     });
-    const avatarById = new Map<string, string | null>(
-      ((publicProfilesRes.data ?? []) as Array<{ id: string; custom_photo_key?: string | null }>).map((row) => [row.id, row.custom_photo_key ?? null])
+    const publicProfileById = new Map(
+      ((publicProfilesRes.data ?? []) as Array<{
+        id: string;
+        nickname?: string | null;
+        faculty?: string | null;
+        grade?: string | null;
+        doodle_no?: number | null;
+        custom_photo_key?: string | null;
+      }>).map((row) => [row.id, row])
     );
     const likeMap = new Map<string, string | undefined>();
     for (const l of likesRes.data ?? []) {
@@ -319,23 +326,25 @@ export async function fetchLiveKomaProfiles(
       const rawQa = Array.isArray(kp.qa_answers)
         ? (kp.qa_answers as { q?: string; a?: string }[])
         : [];
-      const gradeStr = String(kp.grade ?? '2回生');
+      const accountProfile = publicProfileById.get(kp.user_id);
+      const currentFaculty = accountProfile?.faculty || kp.faculty || '';
+      const gradeStr = String(accountProfile?.grade || kp.grade || '2回生');
       const yearNum = Number(gradeStr.match(/^(\d)/)?.[1] ?? '2');
       const tags = Array.isArray(kp.tags) ? (kp.tags as string[]) : [];
 
       return {
         id: kp.user_id,
-        name: kp.nickname ?? '学生',
-        avatarUrl: avatarById.get(kp.user_id) ?? null,
+        name: accountProfile?.nickname || kp.nickname || '学生',
+        avatarUrl: accountProfile?.custom_photo_key ?? null,
         ageOrYear: gradeStr,
-        sub: `${kp.faculty} · ${gradeStr}`,
-        faculty: kp.faculty ?? undefined,
+        sub: `${currentFaculty} · ${gradeStr}`,
+        faculty: currentFaculty || undefined,
         yearNum,
         showGender: false,
         showFaculty: true,
         showGrade: true,
         purposeBadge: '友だち探し',
-        doodleIdx: Math.max(0, Math.min(34, (kp.doodle_no ?? 1) - 1)),
+        doodleIdx: Math.max(0, Math.min(34, ((accountProfile?.doodle_no ?? kp.doodle_no) ?? 1) - 1)),
         liked: likeMap.has(kp.user_id),
         likeMessage: likeMap.get(kp.user_id),
         promotedToMap: false,
@@ -352,7 +361,7 @@ export async function fetchLiveKomaProfiles(
           holiday: '土日休み',
           replyPace: '1日に数回',
           meetPref: 'まずはメッセージから',
-          bio: `${kp.faculty} ${gradeStr}のキャンパスメンバーです。`,
+          bio: `${currentFaculty} ${gradeStr}のキャンパスメンバーです。`,
         },
         photos: rawPhotos.map((ph) => ({
           scene: ph.scene ?? 'campus_coffee',

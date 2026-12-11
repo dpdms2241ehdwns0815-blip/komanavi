@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
 import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
+import { UserAvatar } from '@/components/UserAvatar';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
@@ -148,8 +149,9 @@ interface RichChatThreadViewProps {
   isReadOnlyChannel?: boolean;
   readOnlyNoticeText?: string;
   myMemberName?: string;
-  members?: Array<{ id: string; name: string; sub: string; doodleIdx: number; role: 'manager' | 'member' }>;
-  onToggleMemberManager?: (memberId: string) => void;
+  myDoodleIdx?: number;
+  myAvatarUrl?: string | null;
+  members?: Array<{ id: string; name: string; sub: string; doodleIdx: number; avatarUrl?: string | null; role: 'manager' | 'member' }>;
   onKickMember?: (memberId: string) => void;
   onSendMessage: (msg: Omit<UnifiedChatMessage, 'id' | 'time'>) => void;
   onUpdateMessage?: (msgId: string, patch: Partial<UnifiedChatMessage>) => void;
@@ -486,6 +488,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
   // Slide-over chat menu drawer (hamburger button + left/right 120fps swipe)
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerParticipantsExpanded, setDrawerParticipantsExpanded] = useState(false);
   const [drawerMediaTab, setDrawerMediaTab] = useState<'media' | 'files'>('media');
   const [renameEditing, setRenameEditing] = useState(false);
   const [renameDraft, setRenameDraft] = useState(props.partnerName);
@@ -495,6 +498,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const drawerAsideRef = useRef<HTMLElement | null>(null);
   const drawerBackdropRef = useRef<HTMLDivElement | null>(null);
+  const drawerSettingsRef = useRef<HTMLDivElement | null>(null);
   const chatSwipeRef = useRef<{ x: number; y: number; dx: number; t0: number; active: boolean; dragging: boolean }>({
     x: 0,
     y: 0,
@@ -1580,6 +1584,42 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
     return list;
   }, [localMessages, chatNowMs]);
+
+  const drawerParticipants = React.useMemo(() => {
+    const source = props.members?.length ? [...props.members] : [];
+    const selfName = props.myMemberName?.trim() || 'あなた';
+    const selfMemberIndex = source.findIndex(
+      (member) => member.id === props.userId || member.id === 'self' || member.name === selfName
+    );
+    if (selfMemberIndex < 0) {
+      source.unshift({
+        id: `self-${props.userId || 'local'}`,
+        name: selfName,
+        sub: '自分',
+        doodleIdx: props.myDoodleIdx ?? 0,
+        avatarUrl: props.myAvatarUrl,
+        role: 'member',
+      });
+    } else {
+      source[selfMemberIndex] = {
+        ...source[selfMemberIndex],
+        name: selfName,
+        sub: '自分',
+        doodleIdx: props.myDoodleIdx ?? 0,
+        avatarUrl: props.myAvatarUrl ?? null,
+      };
+    }
+    if (!props.isGroupRoom) {
+      source.push({
+        id: `partner-${props.threadId}`,
+        name: props.partnerName,
+        sub: props.partnerSub,
+        doodleIdx: 0,
+        role: 'member',
+      });
+    }
+    return source.filter((member, index, all) => all.findIndex((candidate) => candidate.name === member.name) === index);
+  }, [props.members, props.myMemberName, props.myDoodleIdx, props.myAvatarUrl, props.userId, props.isGroupRoom, props.partnerName, props.partnerSub, props.threadId]);
 
   return (
     <div
@@ -3631,7 +3671,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             setRenameEditing(false);
             setDeleteConfirm(false);
           }}
-          className="absolute inset-0 bg-[#111111]/35 transition-opacity duration-300"
+          className="absolute inset-0 bg-black/40 transition-opacity duration-300"
         />
         <aside
           ref={drawerAsideRef}
@@ -3716,10 +3756,41 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
             willChange: 'transform',
           }}
-          className="relative z-10 w-[84%] max-w-[320px] h-full bg-[#FFFFFF] flex flex-col shadow-2xl"
+          className="relative z-10 w-[82%] max-w-[320px] h-full bg-[var(--kn-bg)] flex flex-col shadow-none"
         >
-          <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
-            <span className="text-[16px] font-bold text-[#111111] tracking-tight">トークメニュー</span>
+          <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
+            <button
+              type="button"
+              aria-label="閉じる"
+              onClick={() => setDrawerOpen(false)}
+              className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+            >
+              <AppIcon name="chevronLeft" className="w-5 h-5" />
+            </button>
+            <div className="flex items-center gap-1">
+              {props.onToggleMute && (
+                <button
+                  type="button"
+                  aria-label={props.isMuted ? '通知をオンにする' : '通知をオフにする'}
+                  aria-pressed={!props.isMuted}
+                  onClick={props.onToggleMute}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${props.isMuted ? 'text-[var(--kn-text-muted)]' : 'text-[var(--kn-brand)]'}`}
+                >
+                  <AppIcon name="bell" className="w-5 h-5" />
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="トーク設定へ"
+                onClick={() => drawerSettingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.7a8 8 0 0 1-1.6.9l-.3 1.8h-3l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.7-1.5-2.6 1.4-1.1a7 7 0 0 1 0-1.9l-1.4-1.1 1.5-2.6 1.7.7a8 8 0 0 1 1.6-.9l.3-1.8h3l.3 1.8a8 8 0 0 1 1.6.9l1.7-.7 1.5 2.6-1.4 1.1a7 7 0 0 1 0 1.9Z" />
+                </svg>
+              </button>
+            </div>
             <button
               type="button"
               aria-label="メニューを閉じる"
@@ -3729,18 +3800,18 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 setRenameEditing(false);
                 setDeleteConfirm(false);
               }}
-              className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#52525B] flex items-center justify-center smooth-tap"
+              className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
             >
               <AppIcon name="close" className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-2 space-y-5">
+          <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2 space-y-3">
             {/* Setlog Warm Ivory Profile & Rename Block */}
-            <div className="p-3.5 rounded-[20px] bg-[#FAF9F6] space-y-3">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3 text-center">
+              <div className="flex flex-col items-center gap-2 min-w-0">
                 {props.partnerAvatar}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 w-full">
                   <div className="text-[14.5px] font-bold text-[#111111] truncate">{props.partnerName}</div>
                   <div className="text-[11.5px] text-[#71717A] truncate">{props.partnerSub}</div>
                 </div>
@@ -3788,7 +3859,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             </div>
 
             {/* Media / Files / Voice Archive */}
-            <div className="space-y-2.5">
+            <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-[#71717A]">共有メディア</span>
                 <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-[11px] bg-[#F4F4F5]">
@@ -3921,9 +3992,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             </div>
 
             {/* Clean Borderless Apple Settings List */}
-            <div className="space-y-1">
+            <div ref={drawerSettingsRef} className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-1">
               <div className="text-[12px] font-semibold text-[#71717A] pb-1">トーク設定</div>
-              <div className="divide-y divide-[#F1F1F3]">
+              <div className="divide-y divide-[var(--kn-bg)]">
               {props.onToggleMute && (
                 <button
                   type="button"
@@ -4127,11 +4198,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               </div>
               </div>
 
-              {props.members && props.members.length > 0 && (
-                <div className="space-y-2.5 pt-4">
+              {drawerParticipants.length > 0 && (
+                <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-[#71717A]">
-                      メンバー ({props.members.length})
+                      メンバー <span className="tabular-nums">{drawerParticipants.length}</span>
                     </span>
                     {props.isRoomManager && (
                       <span className="px-2 py-0.5 rounded-full bg-[#111111]/[0.07] text-[#111111] text-[10px] font-bold">
@@ -4139,24 +4210,31 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       </span>
                     )}
                   </div>
-                  <div className="divide-y divide-[#F1F1F3] rounded-[18px] bg-[#FAF9F6] overflow-hidden">
-                    {props.members.map((mem) => {
-                      const isSelf = Boolean(props.myMemberName && mem.name === props.myMemberName);
-                      const managerCount = props.members!.filter((x) => x.role === 'manager').length;
-                      const canToggleRole =
-                        Boolean(props.isRoomManager) &&
-                        !isSelf &&
-                        (mem.role !== 'manager' || managerCount > 1);
-                      const canKick =
-                        Boolean(props.isRoomManager) &&
-                        !isSelf &&
-                        (mem.role !== 'manager' || managerCount > 1);
+                  <div className="divide-y divide-[var(--kn-bg)] rounded-[18px] bg-[var(--kn-surface-subtle)] overflow-hidden">
+                    {(drawerParticipantsExpanded ? drawerParticipants : drawerParticipants.slice(0, 6)).map((mem) => {
+                      const isSelf = mem.sub === '自分' || Boolean(props.myMemberName && mem.name === props.myMemberName);
+                      const participantAvatar = isSelf ? (
+                        <UserAvatar doodleIdx={mem.doodleIdx} customPhotoUrl={mem.avatarUrl} sizeClass="w-9 h-9" />
+                      ) : props.members?.some((member) => member.id === mem.id) ? (
+                        <UserAvatar doodleIdx={mem.doodleIdx} customPhotoUrl={mem.avatarUrl} sizeClass="w-9 h-9" />
+                      ) : props.partnerAvatar ? (
+                        props.partnerAvatar
+                      ) : (
+                        <UserAvatar doodleIdx={mem.doodleIdx} customPhotoUrl={mem.avatarUrl} sizeClass="w-9 h-9" />
+                      );
                       return (
                         <div key={mem.id} className="px-3.5 py-2.5 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {participantAvatar}
+                              <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-[13px] font-bold text-[#111111] truncate">{mem.name}</span>
+                                {isSelf && (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-[#F4F4F5] text-[#71717A] text-[9.5px] font-bold shrink-0">
+                                    自分
+                                  </span>
+                                )}
                                 {mem.role === 'manager' && (
                                   <span className="px-2 py-0.5 rounded-full bg-[#111111]/[0.07] text-[#111111] text-[9.5px] font-bold shrink-0">
                                     マネージャー
@@ -4164,39 +4242,28 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                 )}
                               </div>
                               <div className="text-[11px] text-[#71717A] truncate">{mem.sub}</div>
+                              </div>
                             </div>
                           </div>
-                          {props.isRoomManager && (canToggleRole || canKick) && (
-                            <div className="flex items-center justify-end gap-1.5 pt-0.5">
-                              {canToggleRole && props.onToggleMemberManager && (
-                                <button
-                                  type="button"
-                                  onClick={() => props.onToggleMemberManager?.(mem.id)}
-                                  className="px-3 py-1 rounded-full bg-[#FFFFFF] ring-1 ring-black/[0.08] text-[10.5px] font-semibold text-[#111111] smooth-tap"
-                                >
-                                  {mem.role === 'manager' ? 'マネージャー解除' : 'マネージャー任命'}
-                                </button>
-                              )}
-                              {canKick && props.onKickMember && (
-                                <button
-                                  type="button"
-                                  onClick={() => props.onKickMember?.(mem.id)}
-                                  className="px-3 py-1 rounded-full bg-[#FEF2F2] text-[10.5px] font-semibold text-[#DC2626] smooth-tap"
-                                >
-                                  退出させる
-                                </button>
-                              )}
-                            </div>
-                          )}
                         </div>
                       );
                     })}
                   </div>
+                  {drawerParticipants.length > 6 && (
+                    <button
+                      type="button"
+                      aria-expanded={drawerParticipantsExpanded}
+                      onClick={() => setDrawerParticipantsExpanded((expanded) => !expanded)}
+                      className="w-full py-1 text-[11.5px] font-semibold text-[#71717A] smooth-tap"
+                    >
+                      {drawerParticipantsExpanded ? '閉じる' : 'メンバーをすべて表示'}
+                    </button>
+                  )}
                 </div>
               )}
 
               {(props.onLeaveThread || props.onDeleteThread) && (
-                <div className="pt-4">
+                <div className="p-3 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)]">
                   {deleteConfirm ? (
                     <div className="grid grid-cols-2 gap-2">
                       <button

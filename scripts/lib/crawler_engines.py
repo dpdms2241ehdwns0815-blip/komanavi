@@ -1701,7 +1701,7 @@ def finalize_crawl_result(
         print(
             f"[FAILED] univ={result.univ_id} engine={result.engine} reason={result.error_summary} "
             f"courses={len(result.courses)} avg_chars={avg_chars} "
-            f"status_code={result.http_status} final_url={result.final_url}\n"
+            f"status_code={result.http_status} final_url={sanitize_url_for_log(result.final_url)}\n"
             f"  body[:500]={snippet!r}"
         )
         log_crawl_health(

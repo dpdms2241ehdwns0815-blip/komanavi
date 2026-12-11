@@ -16,8 +16,8 @@ bucket_name = "komanavi-chat-private"
 # Note: R2_BUCKET_RAW (komanavi-raw-syllabi) is strictly excluded from Workers bindings.
 
 [triggers]
-# Weekly orphan (pending > 24h) and deleted object cleanup — Sunday 03:00 UTC
-crons = ["0 3 * * SUN"]
+# Purge queued media and expired verification originals every six hours.
+crons = ["0 */6 * * *"]
 
 [vars]
 R2_BUCKET_MEDIA = "komanavi-media"

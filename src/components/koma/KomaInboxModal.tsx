@@ -14,6 +14,7 @@ import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { getLatestThreadMessage, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
+import { getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
 import type { KomaProfile, KomaThread } from '@/types/komanavi';
 
 export interface KomaIncomingTalkRequest {
@@ -564,7 +565,7 @@ export function KomaInboxModal({
                         className="flex items-center gap-3 min-w-0 flex-1 text-left smooth-tap"
                       >
                         <KomaPhotoAvatar
-                          photo={req.profile.photos.find((p) => Boolean(p?.customUrl)) ?? (req.profile.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: req.profile.avatarUrl } : req.profile.photos[0])}
+                          photo={getKomaAccountAvatarPhoto(req.profile)}
                           doodleIdx={req.profile.doodleIdx}
                           name={req.profile.name}
                           sizeClass="w-12 h-12 shrink-0"
@@ -764,12 +765,10 @@ export function KomaInboxModal({
                       }
                       onOpenThread(kth.id);
                     }}
-                    className={`px-4 py-3.5 flex items-center gap-3 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none ${
-                      isPinned ? 'bg-[#F8F9FB]' : ''
-                    }`}
+                    className="px-4 py-3.5 flex items-center gap-3 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none"
                   >
                     <KomaPhotoAvatar
-                      photo={profMatch?.photos.find((p) => Boolean(p?.customUrl)) ?? profMatch?.photos[0]}
+                      photo={profMatch ? getKomaAccountAvatarPhoto(profMatch) : undefined}
                       doodleIdx={profMatch?.doodleIdx}
                       name={kth.name}
                       sizeClass="w-12 h-12 shrink-0"

@@ -154,17 +154,23 @@ function verifyMobileBundles(targets = MOBILE_PUBLIC_DIRS) {
 
 if (mode === 'strip-admin' || mode === 'strip-mobile-admin') {
   removeMobileAdminAssets();
+} else if (mode === 'strip-build-admin') {
+  removeMobileAdminAssets(['out']);
 } else if (mode === 'verify-mobile-bundle') {
   verifyMobileBundles();
+} else if (mode === 'verify-build-admin') {
+  verifyMobileBundles(['out']);
 } else if (mode === 'verify-android-bundle') {
   verifyMobileBundles(['android/app/src/main/assets/public']);
 } else if (mode === 'prepare-qa' || mode === 'prepare:qa') {
   cleanNextDir();
   cleanAndroidSyncedPublicDir();
   run('pnpm build:qa');
+  removeMobileAdminAssets(['out']);
+  verifyMobileBundles(['out']);
   run('npx cap sync android');
-  removeMobileAdminAssets();
-  verifyMobileBundles();
+  removeMobileAdminAssets(['android/app/src/main/assets/public']);
+  verifyMobileBundles(['android/app/src/main/assets/public']);
   checkStoreReadiness();
   console.log('\n[QA Build Ready] Build Android QA APK (simultaneous install enabled: jp.komanavi.app.qa):');
   console.log('  cd android && .\\gradlew.bat assembleQaDebug');
@@ -174,10 +180,14 @@ if (mode === 'strip-admin' || mode === 'strip-mobile-admin') {
   cleanNextDir();
   cleanAndroidSyncedPublicDir();
   run('pnpm build:release');
+  removeMobileAdminAssets(['out']);
+  verifyMobileBundles(['out']);
   run('npx cap sync android');
   removeMobileAdminAssets(['android/app/src/main/assets/public']);
+  verifyMobileBundles(['android/app/src/main/assets/public']);
   run('npx cap sync ios');
-  removeMobileAdminAssets();
+  removeMobileAdminAssets(['ios/App/App/public']);
+  verifyMobileBundles(['ios/App/App/public']);
   verifyMobileBundles();
   checkStoreReadiness();
   console.log('\n[Release Build Ready] Build Android Prod APK/AAB (clean production: jp.komanavi.app):');

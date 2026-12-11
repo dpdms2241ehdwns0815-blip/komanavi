@@ -1624,7 +1624,8 @@ export function CampusInstagramFeed({
       : (matchedAuthorProfile?.doodleIdx ?? post.authorDoodleIdx ?? 0);
     const displayAuthorAvatar = isMine
       ? myAvatarUrl
-      : (matchedAuthorProfile?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
+      : (matchedAuthorProfile?.avatarUrl ??
+          matchedAuthorProfile?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
           post.authorAvatarUrl ??
           null);
     const pendingReq = requests.find(
@@ -1644,6 +1645,7 @@ export function CampusInstagramFeed({
           ...lastCommentBase,
           doodleIdx: matchedCommentProfile?.doodleIdx ?? lastCommentBase.doodleIdx,
           photoUrl:
+            matchedCommentProfile?.avatarUrl ??
             lastCommentBase.photoUrl ??
             matchedCommentProfile?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
             null,
@@ -3063,7 +3065,8 @@ export function CampusInstagramFeed({
                         : (matchedDetailProf?.doodleIdx ?? detailPost.authorDoodleIdx ?? 0);
                       const detailAvatar = isDetailMine
                         ? myAvatarUrl
-                        : (matchedDetailProf?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
+                        : (matchedDetailProf?.avatarUrl ??
+                            matchedDetailProf?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
                             detailPost.authorAvatarUrl ??
                             null);
                       return (

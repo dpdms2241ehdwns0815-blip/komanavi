@@ -72,6 +72,7 @@ export function sanitizePostRowForClient<T extends { is_anonymous: boolean; auth
     ...row,
     author_id: null,
     author_nickname: null,
+    ...(Object.prototype.hasOwnProperty.call(row, 'author_exp_points') ? { author_exp_points: null } : {}),
   };
 }
 
@@ -86,7 +87,7 @@ export function mapMaskedCommentRow(params: {
   const isAnon = Boolean(row.is_anonymous);
   const safeAuthorId = isAnon ? null : row.author_id ?? null;
   const lookup = safeAuthorId ? authorMap?.get(safeAuthorId) : undefined;
-  const exp = row.author_exp_points ?? lookup?.exp ?? 0;
+  const exp = isAnon ? 0 : row.author_exp_points ?? lookup?.exp ?? 0;
   const rank = getRankForExp(exp);
   const rankBadge = `Lv.${rank.lv} ${rank.label}`;
 
@@ -101,9 +102,7 @@ export function mapMaskedCommentRow(params: {
   const safeNickname = isAnon ? null : lookup?.nickname ?? row.author_nickname ?? '在学生';
 
   const author = isAnon
-    ? includeRankInAnonAuthor
-      ? `${cleanAnonLabel} · ${rankBadge}`
-      : cleanAnonLabel
+    ? cleanAnonLabel
     : includeRankInAnonAuthor
       ? `${safeNickname} · Lv.${rank.lv}`
       : safeNickname || '在学生';
@@ -111,7 +110,7 @@ export function mapMaskedCommentRow(params: {
   return {
     id: row.id,
     author,
-    authorRankBadge: rankBadge,
+    ...(isAnon ? {} : { authorRankBadge: rankBadge }),
     ...(isOp ? { isOp: true } : {}),
     isMine,
     ...(anonNumMatch ? { anonNum: Number(anonNumMatch[1]) } : {}),
@@ -149,7 +148,7 @@ export function mapMaskedPostRow(params: {
   const isAnon = Boolean(row.is_anonymous);
   const safeAuthorId = isAnon ? null : row.author_id ?? null;
   const lookup = safeAuthorId ? authorMap?.get(safeAuthorId) : undefined;
-  const exp = row.author_exp_points ?? lookup?.exp ?? 0;
+  const exp = isAnon ? 0 : row.author_exp_points ?? lookup?.exp ?? 0;
   const rank = getRankForExp(exp);
   const rankBadge = `Lv.${rank.lv} ${rank.label}`;
 
@@ -160,9 +159,7 @@ export function mapMaskedPostRow(params: {
   const safeNickname = isAnon ? null : lookup?.nickname ?? row.author_nickname ?? '在学生';
 
   const author = isAnon
-    ? includeRankInAnonAuthor
-      ? `匿名 · ${rankBadge}`
-      : '匿名'
+    ? '匿名'
     : includeRankInAnonAuthor
       ? `${safeNickname} · Lv.${rank.lv}`
       : safeNickname || '在学生';
@@ -187,7 +184,7 @@ export function mapMaskedPostRow(params: {
     id: row.id,
     board: boardName,
     author,
-    authorRankBadge: rankBadge,
+    ...(isAnon ? {} : { authorRankBadge: rankBadge }),
     anon: isAnon,
     isMine,
     time: formatTime(row.created_at),

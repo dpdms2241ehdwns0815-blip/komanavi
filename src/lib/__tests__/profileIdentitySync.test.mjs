@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const liveSocial = read('../liveSocialService.ts');
+const shared = read('../../components/koma/komaShared.tsx');
+const messages = read('../../components/MessagesChapter.tsx');
+const chatThread = read('../../components/RichChatThreadView.tsx');
+const campusFeed = read('../../components/koma/CampusInstagramFeed.tsx');
+const identityService = read('../komanaviService.ts');
+const inbox = read('../../components/koma/KomaInboxModal.tsx');
+
+test('KomaTomo profiles render current account identity from the public profile RPC', () => {
+  assert.match(liveSocial, /publicProfileById\.get\(kp\.user_id\)/);
+  assert.match(liveSocial, /name: accountProfile\?\.nickname \|\| kp\.nickname/);
+  assert.match(liveSocial, /avatarUrl: accountProfile\?\.custom_photo_key/);
+  assert.match(liveSocial, /accountProfile\?\.doodle_no/);
+  assert.match(shared, /if \(profile\.avatarUrl\)/);
+  assert.match(shared, /return profile\.photos\.find/);
+  assert.match(identityService, /const komaPublicProfileById = new Map\(komaPublicProfiles\.map/);
+  assert.match(identityService, /name: accountProfile\?\.nickname \|\| kp\.nickname/);
+  assert.match(identityService, /avatarUrl: accountProfile\?\.custom_photo_key/);
+});
+
+test('DM participant self row refreshes nickname, doodle, and photo by authenticated user ID', () => {
+  assert.match(messages, /member\.id === props\.userId/);
+  assert.match(messages, /name: myNick/);
+  assert.match(messages, /avatarUrl: props\.myCustomPhotoUrl \?\? null/);
+  assert.match(chatThread, /member\.id === props\.userId/);
+  assert.match(chatThread, /name: selfName/);
+  assert.match(chatThread, /avatarUrl: props\.myAvatarUrl \?\? null/);
+});
+
+test('campus social avatars prefer the latest profile photo over post snapshots', () => {
+  assert.match(campusFeed, /matchedAuthorProfile\?\.avatarUrl/);
+  assert.match(campusFeed, /matchedCommentProfile\?\.avatarUrl/);
+  assert.match(campusFeed, /matchedDetailProf\?\.avatarUrl/);
+});
+
+test('profile edits persist through the authenticated identity RPC', () => {
+  assert.match(identityService, /rpc\('update_my_identity_profile'/);
+});
+
+test('pinning a KomaTomo thread changes its pin marker only, not the row background', () => {
+  assert.doesNotMatch(inbox, /isPinned\s*\?\s*['"`]bg-/);
+});

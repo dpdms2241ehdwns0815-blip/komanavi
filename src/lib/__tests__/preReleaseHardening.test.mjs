@@ -51,7 +51,7 @@ test.after(() => {
 
 test('anonymous posts and comments never collect author_id for users lookup and mask author info', () => {
   const rows = [
-    { id: 'post-anon', is_anonymous: true, author_id: 'secret-uuid-1', author_nickname: 'LeakedName' },
+    { id: 'post-anon', is_anonymous: true, author_id: 'secret-uuid-1', author_nickname: 'LeakedName', author_exp_points: 999 },
     { id: 'post-named', is_anonymous: false, author_id: 'public-uuid-2', author_nickname: null },
     { id: 'post-view-named', is_anonymous: false, author_id: 'public-uuid-3', author_nickname: 'ViewNamed' },
   ];
@@ -62,6 +62,7 @@ test('anonymous posts and comments never collect author_id for users lookup and 
   const sanitized = sanitizePostRowForClient(rows[0]);
   assert.equal(sanitized.author_id, null);
   assert.equal(sanitized.author_nickname, null);
+  assert.equal(sanitized.author_exp_points, null);
 
   const emptyAuthorMap = new Map();
   const mappedAnonPost = mapMaskedPostRow({
@@ -87,12 +88,13 @@ test('anonymous posts and comments never collect author_id for users lookup and 
     reportedByMe: false,
     comments: [],
     formatTime: () => 'たった今',
-    includeRankInAnonAuthor: false,
+    includeRankInAnonAuthor: true,
   });
 
   assert.equal(mappedAnonPost.author, '匿名');
   assert.equal(mappedAnonPost.anon, true);
   assert.equal(mappedAnonPost.isMine, true);
+  assert.equal(mappedAnonPost.authorRankBadge, undefined);
   assert.ok(!mappedAnonPost.author.includes('ShouldNeverAppear'));
 
   const mappedAnonComment = mapMaskedCommentRow({
@@ -112,13 +114,14 @@ test('anonymous posts and comments never collect author_id for users lookup and 
     currentUserId: 'viewer-uuid',
     authorMap: emptyAuthorMap,
     formatTime: () => '1分前',
-    includeRankInAnonAuthor: false,
+    includeRankInAnonAuthor: true,
   });
 
   assert.equal(mappedAnonComment.author, '匿名2');
   assert.equal(mappedAnonComment.anonNum, 2);
   assert.equal(mappedAnonComment.isOp, true);
   assert.equal(mappedAnonComment.isMine, false);
+  assert.equal(mappedAnonComment.authorRankBadge, undefined);
   assert.ok(!mappedAnonComment.author.includes('SecretCommenter'));
 });
 

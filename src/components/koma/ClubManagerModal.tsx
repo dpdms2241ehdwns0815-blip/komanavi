@@ -424,13 +424,6 @@ export function ClubManagerModal({
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => onChangeMemberRole(m.id, 'manager')}
-                                  className="px-2.5 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[10.5px] font-bold"
-                                >
-                                  マネージャー任命
-                                </button>
-                                <button
-                                  type="button"
                                   onClick={() =>
                                     onChangeMemberRole(
                                       m.id,

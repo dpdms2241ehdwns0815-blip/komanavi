@@ -8,6 +8,7 @@
 // Deploy: npx supabase functions deploy send-university-otp --no-verify-jwt
 
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { logStructured } from '../_shared/structuredLog.ts';
 import {
   BASE_CORS_HEADERS,
   enforceRateLimitV10,
@@ -130,7 +131,9 @@ async function isWhitelistedUniversityEmail(admin: SupabaseClient, email: string
 
   const { data: rows, error } = await admin.from('universities').select('domain');
   if (error || !rows || rows.length === 0) {
-    console.error('[OTP Whitelist Error] Failed to load universities.domain', error);
+    logStructured('error', 'otp_university_lookup_failed', {
+      requestType: 'otp_university_lookup', errorCode: error?.code ?? 'INVALID_RESPONSE', outcome: 'unavailable', count: 1,
+    });
     return false;
   }
 
@@ -639,7 +642,9 @@ Deno.serve(async (req) => {
             404
           );
         }
-        console.error('[Password Reset] Account lookup failed', authError?.status, authError?.code);
+        logStructured('error', 'password_reset_account_lookup_failed', {
+          requestType: 'password_reset', httpStatus: authError?.status, errorCode: authError?.code ?? 'AUTH_ERROR', count: 1,
+        });
         return jsonResponse(
           { ok: false, code: 'AUTH_ERROR', error: '再設定処理に失敗しました。時間をおいてもう一度お試しください。' },
           502
@@ -665,7 +670,9 @@ Deno.serve(async (req) => {
           .single();
 
         if (insertRes.error || !insertRes.data?.id) {
-          console.error('[Password Reset] Failed to store reset code', insertRes.error);
+          logStructured('error', 'password_reset_code_store_failed', {
+            requestType: 'password_reset', errorCode: insertRes.error?.code ?? 'OTP_STORE_FAILED', count: 1,
+          });
           return jsonResponse(
             { ok: false, code: 'OTP_STORE_FAILED', error: '確認コードを発行できませんでした。時間をおいて再度お試しください。' },
             500
@@ -686,7 +693,9 @@ Deno.serve(async (req) => {
           }),
         });
         if (!mailRes.ok) {
-          console.error('[Password Reset] Failed to deliver reset code');
+          logStructured('error', 'password_reset_delivery_failed', {
+            requestType: 'password_reset_email', outcome: 'failed', count: 1,
+          });
           await admin.from('email_verification_codes').delete().eq('id', insertRes.data.id);
           return jsonResponse(
             { ok: false, code: 'MAIL_ERROR', error: '確認コードをメールで送信できませんでした。時間をおいて再度お試しください。' },
@@ -701,7 +710,9 @@ Deno.serve(async (req) => {
       });
       const { error: resetErr } = await authClient.auth.resetPasswordForEmail(email);
       if (resetErr) {
-        console.error('[Password Reset] Supabase recovery email request failed');
+        logStructured('error', 'password_reset_delivery_failed', {
+          requestType: 'password_reset_email', outcome: 'failed', count: 1,
+        });
         return jsonResponse(
           { ok: false, code: 'MAIL_ERROR', error: '確認コードをメールで送信できませんでした。時間をおいて再度お試しください。' },
           502

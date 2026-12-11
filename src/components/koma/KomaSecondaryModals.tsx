@@ -3,7 +3,7 @@
 import React from 'react';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
-import { StarConnectSvg } from '@/components/koma/komaShared';
+import { StarConnectSvg, getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
   getExpandableSheetFrameClass,
@@ -99,7 +99,7 @@ export function KomaReceivedLikesModal({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <KomaPhotoAvatar
-                        photo={prof.photos.find((p) => Boolean(p?.customUrl)) ?? prof.photos[0]}
+                        photo={getKomaAccountAvatarPhoto(prof)}
                         doodleIdx={prof.doodleIdx}
                         name={prof.name}
                         sizeClass="w-11 h-11"
@@ -163,7 +163,7 @@ export function KomaReceivedLikesModal({
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <KomaPhotoAvatar
-                          photo={prof.photos.find((p) => Boolean(p?.customUrl)) ?? prof.photos[0]}
+                          photo={getKomaAccountAvatarPhoto(prof)}
                           doodleIdx={prof.doodleIdx}
                           name={prof.name}
                           sizeClass="w-10 h-10"

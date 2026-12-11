@@ -12,6 +12,7 @@ import {
   verifySupabaseUserJwt,
 } from '../_shared/security.ts';
 import { fetchGeminiGenerateContent } from '../_shared/gemini.ts';
+import { logStructured } from '../_shared/structuredLog.ts';
 
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
     const authRes = await verifySupabaseUserJwt(req, admin);
     if (!authRes.ok) return authRes.response;
 
-    if (!authRes.isInternalAdmin && !authRes.isMaster) {
+    if (!authRes.isInternalAdmin && !authRes.isAdmin) {
       const rlBlocked = await enforceRateLimitV10(
         admin,
         `rl:verify-koma-id:${authRes.userId}`,
@@ -200,15 +201,20 @@ Deno.serve(async (req) => {
     }
 
     const ext = parsed.mimeType.includes('png') ? 'png' : parsed.mimeType.includes('webp') ? 'webp' : 'jpg';
-    const storagePath = `${authRes.userId}/${Date.now()}.${ext}`;
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const storagePath = aiStatus === 'manual_review' ? `${authRes.userId}/${Date.now()}.${ext}` : null;
+    const expiresAt = aiStatus === 'manual_review'
+      ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+      : new Date().toISOString();
 
-    await admin.storage.from('koma-id-verify').upload(storagePath, parsed.bytes, {
-      contentType: parsed.mimeType,
-      upsert: false,
-    });
+    if (storagePath) {
+      const { error: uploadError } = await admin.storage.from('koma-id-verify').upload(storagePath, parsed.bytes, {
+        contentType: parsed.mimeType,
+        upsert: false,
+      });
+      if (uploadError) throw new Error('ID_DOCUMENT_UPLOAD_FAILED');
+    }
 
-    await admin.from('koma_id_verifications').insert({
+    const { error: insertError } = await admin.from('koma_id_verifications').insert({
       user_id: authRes.userId,
       university_name: body.expectedUniversity ?? null,
       storage_path: storagePath,
@@ -221,6 +227,10 @@ Deno.serve(async (req) => {
       detected_university: detectedUniversity,
       age_verified: ageVerified,
     });
+    if (insertError) {
+      if (storagePath) await admin.storage.from('koma-id-verify').remove([storagePath]);
+      throw new Error('VERIFICATION_RECORD_WRITE_FAILED');
+    }
 
     await admin
       .from('student_profiles')
@@ -236,12 +246,21 @@ Deno.serve(async (req) => {
       detectedUniversity,
       extractedBirthDate,
       reason: aiReason,
-      purgePolicy: 'immediate_on_admin_decision_with_sha256_30d_cooldown',
+      purgePolicy: aiStatus === 'manual_review'
+        ? 'manual_review_retained_until_decision_then_max_30_days'
+        : 'automatic_decision_original_discarded_immediately',
     });
   } catch (err) {
-    return jsonResponse(
-      { ok: false, error: err instanceof Error ? err.message : 'Unexpected verification error' },
-      500
-    );
+    logStructured('error', 'koma_id_verification_failed', {
+      requestType: 'identity_verification',
+      errorCode: err instanceof Error && err.message === 'ID_DOCUMENT_UPLOAD_FAILED'
+        ? 'ID_DOCUMENT_UPLOAD_FAILED'
+        : err instanceof Error && err.message === 'VERIFICATION_RECORD_WRITE_FAILED'
+          ? 'VERIFICATION_RECORD_WRITE_FAILED'
+          : 'VERIFICATION_PROCESSING_FAILED',
+      outcome: 'failed',
+      count: 1,
+    });
+    return jsonResponse({ ok: false, code: 'VERIFICATION_PROCESSING_FAILED', error: '本人確認を処理できませんでした。時間をおいて再度お試しください。' }, 500);
   }
 });

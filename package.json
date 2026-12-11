@@ -10,7 +10,7 @@
     "start": "serve out --no-clipboard",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "cap:sync": "pnpm build:release && npx cap sync && node scripts/mobile-release.mjs strip-mobile-admin && node scripts/mobile-release.mjs verify-mobile-bundle",
+    "cap:sync": "pnpm build:release && node scripts/mobile-release.mjs strip-build-admin && node scripts/mobile-release.mjs verify-build-admin && npx cap sync && node scripts/mobile-release.mjs strip-mobile-admin && node scripts/mobile-release.mjs verify-mobile-bundle",
     "build:mobile": "node scripts/mobile-release.mjs prepare-release",
     "mobile:check": "node scripts/mobile-release.mjs check",
     "mobile:prepare": "node scripts/mobile-release.mjs prepare-release",

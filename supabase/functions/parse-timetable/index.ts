@@ -12,6 +12,7 @@ import {
   resolveAiCallerContext,
 } from '../_shared/aiQuota.ts';
 import { fetchGeminiGenerateContent } from '../_shared/gemini.ts';
+import { logStructured } from '../_shared/structuredLog.ts';
 import {
   BASE_CORS_HEADERS,
   enforceRateLimitV10,
@@ -186,7 +187,9 @@ Deno.serve(async (req) => {
     }
 
     if (!aiResult.ok) {
-      console.error('parse-timetable: gemini failed', aiResult.status, aiResult.model);
+      logStructured('warn', 'timetable_parse_provider_failed', {
+        requestType: 'timetable_parse', httpStatus: aiResult.status, provider: 'gemini', count: 1,
+      });
       if (hasByokKey) {
         const mapped = classifyByokGeminiError(aiResult.status, aiResult.errorText ?? '');
         return jsonResponse(
@@ -215,7 +218,6 @@ Deno.serve(async (req) => {
           code: 'GEMINI_UNAVAILABLE',
           courses: [],
           model: aiResult.model,
-          detail: (aiResult.errorText ?? '').slice(0, 180),
           error: '現在Gemini AIサーバーが一時的に混雑しています（HTTP 503）。数秒おいて再試行してください。',
         }, 503);
       }
@@ -223,7 +225,6 @@ Deno.serve(async (req) => {
           ok: false,
           courses: [],
           model: aiResult.model,
-          detail: (aiResult.errorText ?? '').slice(0, 180),
           error: `時間割AI解析エラー (HTTP ${aiResult.status}): しばらくしてから再試行してください。`,
         }, 502);
     }
@@ -357,7 +358,9 @@ Deno.serve(async (req) => {
       courses: normalized,
     });
   } catch (error) {
-    console.error('parse-timetable: unhandled request error', error instanceof Error ? error.name : 'UnknownError');
+    logStructured('error', 'timetable_parse_failed', {
+      requestType: 'timetable_parse', errorCode: error instanceof Error ? error.name : 'UNKNOWN_ERROR', count: 1,
+    });
     return jsonResponse({ ok: false, courses: [], error: '時間割AI解析中にエラーが発生しました。' }, 500);
   }
 });

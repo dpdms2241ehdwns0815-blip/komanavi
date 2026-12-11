@@ -1219,7 +1219,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[var(--kn-surface)] rounded-[22px] p-5 border-0 shadow-[var(--kn-shadow-sheet)]">
             <h3 className="text-[15px] font-bold text-[#111111]">アカウントを削除しますか？</h3>
             <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1.5 leading-relaxed">
-              退会すると保存した時間割・ランク・貢献Pt・プロフィール設定がすべて削除されます。なお、退会後<strong className="text-[#EF4444] font-num">30日間</strong>は同じ大学メールアドレスでの再登録ができません（30日間再登録不可）。
+              退会するとプロフィール・時間割などのアカウントデータを削除し、画像・音声は削除キューから外部ストレージへ削除依頼します。メディア削除は定期処理で行われ、失敗時は再試行されるため完了まで時間がかかる場合があります。再登録はメールアドレスのハッシュによる制限のため、退会後<strong className="text-[#EF4444] font-num">30日間</strong>できません。
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[12px] font-semibold text-[#111111] kn-press">

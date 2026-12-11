@@ -1,3 +1,5 @@
+import { logSafeError } from '@/lib/safeLogger';
+
 export const VOICE_INTRO_LIMIT_SECONDS = 15;
 
 export type VoiceIntroState = {
@@ -65,7 +67,7 @@ export function createVoiceIntroRecorder(
         try {
           recorder.stop();
         } catch (error) {
-          console.warn('Unable to stop voice intro recorder', error);
+          logSafeError('voice_intro_recorder_stop_failed', error);
         }
       }
     }

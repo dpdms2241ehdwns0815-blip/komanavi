@@ -475,7 +475,7 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
     assert.equal((await forbiddenGet.json()).error, 'FORBIDDEN_CHAT_MEDIA');
   });
 
-  it('purges >24h pending orphans and deleted objects via weekly cron & chunks >1000 keys', async () => {
+  it('purges >24h pending orphans and deleted objects via scheduled cleanup & chunks >1000 keys', async () => {
     const { env, store, assets, deletedPublicKeys, deletedPrivateKeys } = createHarness();
     const nowMs = Date.now();
     const oldIso = new Date(nowMs - 30 * 3_600_000).toISOString();
@@ -545,6 +545,74 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
     assert.equal(chunks.length, 2);
     assert.equal(chunks[0].length, 1000);
     assert.equal(chunks[1].length, 250);
+  });
+
+  it('purges expired manual-review ID originals and clears paths only after storage deletion', async () => {
+    const { env } = createHarness();
+    const deletedIds = [];
+    const storageDeletes = [];
+    const idRow = {
+      id: 'verification-row',
+      storage_path: 'user-uuid/verification.webp',
+      storage_expires_at: '2026-12-10T00:00:00.000Z',
+    };
+    const store = {
+      async listOrphanAndDeletedAssets() { return []; },
+      async markAssetsPurged() {},
+      async listQueuedAccountPurges() { return []; },
+      async deleteQueuedAccountPurges() {},
+      async listExpiredKomaIdDocs(cutoffIso) {
+        assert.ok(Date.parse(cutoffIso) >= Date.parse(idRow.storage_expires_at));
+        return [idRow];
+      },
+      async clearExpiredKomaIdDocPaths(ids) { deletedIds.push(...ids); },
+    };
+    const summary = await runWeeklyMediaCleanup(env, store, {
+      nowMs: Date.parse('2026-12-11T00:00:00.000Z'),
+      fetcher: async (url, init) => {
+        storageDeletes.push({ url, body: JSON.parse(init.body) });
+        return Response.json({});
+      },
+    });
+    assert.equal(summary.processedCount, 1);
+    assert.equal(summary.successCount, 1);
+    assert.equal(summary.failureCount, 0);
+    assert.ok(summary.maxWaitMs >= 24 * 60 * 60 * 1000);
+    assert.ok(Number.isFinite(Date.parse(summary.lastSuccessAt)));
+    assert.equal(summary.storageObjectsDeleted, 1);
+    assert.equal(storageDeletes[0].url, 'https://test-proj.supabase.co/storage/v1/object/koma-id-verify');
+    assert.deepEqual(storageDeletes[0].body, { prefixes: [idRow.storage_path] });
+    assert.deepEqual(deletedIds, ['verification-row']);
+    assert.equal(JSON.stringify(summary).includes(idRow.storage_path), false);
+  });
+
+  it('scheduled cleanup logs aggregate counts and last-success time without object paths', async () => {
+    const { env } = createHarness();
+    const worker = createMediaApiHandler({
+      storeFactory: () => ({
+        async listOrphanAndDeletedAssets() { return []; },
+        async markAssetsPurged() {},
+        async listQueuedAccountPurges() { return []; },
+        async deleteQueuedAccountPurges() {},
+        async listExpiredKomaIdDocs() { return []; },
+        async clearExpiredKomaIdDocPaths() {},
+      }),
+    });
+    const originalInfo = console.info;
+    const logLines = [];
+    console.info = (line) => logLines.push(String(line));
+    try {
+      await worker.scheduled({}, env);
+    } finally {
+      console.info = originalInfo;
+    }
+    const entry = JSON.parse(logLines[0]);
+    assert.equal(entry.processedCount, 0);
+    assert.equal(entry.successCount, 0);
+    assert.equal(entry.failureCount, 0);
+    assert.ok(Number.isFinite(Date.parse(entry.lastSuccessAt)));
+    assert.equal(JSON.stringify(entry).includes('storage_path'), false);
+    assert.equal(JSON.stringify(entry).includes('user-uuid'), false);
   });
 
   it('never binds R2_BUCKET_RAW (komanavi-raw-syllabi) in wrangler.toml', () => {
@@ -617,6 +685,8 @@ it('purges media_purge_queue entries across public and private buckets and avoid
     },
   });
   assert.equal(summary.queuedPurgedIds, 3);
+  assert.ok(summary.maxWaitMs >= 0);
+  assert.ok(Number.isFinite(Date.parse(summary.lastSuccessAt)));
   assert.equal(summary.storageObjectsDeleted, 1);
   assert.equal(storageDeletes[0].url, 'https://test-proj.supabase.co/storage/v1/object/koma-voice-intros');
   assert.deepEqual(JSON.parse(storageDeletes[0].init.body), { prefixes: ['user_3/intro.m4a'] });
@@ -627,4 +697,34 @@ it('purges media_purge_queue entries across public and private buckets and avoid
   const worker = createMediaApiHandler({ storeFactory: () => store });
   const corsRes = await worker.fetch(new Request('https://worker.test/health', { headers: { Origin: 'https://evil.example' } }), env);
   assert.equal(corsRes.headers.get('Access-Control-Allow-Origin'), 'capacitor://localhost');
+});
+
+it('keeps account media purge entries queued when storage deletion fails', async () => {
+  let queueDeleteCalls = 0;
+  const env = {
+    SUPABASE_URL: 'https://test-proj.supabase.co',
+    SUPABASE_JWKS_URL: JWKS_URL,
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+    R2_ACCOUNT_ID: 'acc123456',
+    R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+    R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+    R2_BUCKET_MEDIA: 'komanavi-media',
+    R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+    R2_MEDIA: { async get() { return null; }, async delete() { throw new Error('provider response contains no safe details'); } },
+    R2_CHAT_PRIVATE: { async get() { return null; }, async delete() {} },
+  };
+  const store = {
+    async listOrphanAndDeletedAssets() { return []; },
+    async markAssetsPurged() {},
+    async listQueuedAccountPurges() {
+      return [{ id: 'queue-row', object_key: 'avatar/u1/photo.webp', thumb_key: null, bucket_type: 'public', created_at: '2026-12-11T00:00:00Z' }];
+    },
+    async deleteQueuedAccountPurges() { queueDeleteCalls += 1; },
+  };
+
+  await assert.rejects(
+    () => runWeeklyMediaCleanup(env, store, { nowMs: Date.parse('2026-12-11T01:00:00Z') }),
+    { message: 'MEDIA_PURGE_BATCH_FAILED' },
+  );
+  assert.equal(queueDeleteCalls, 0);
 });

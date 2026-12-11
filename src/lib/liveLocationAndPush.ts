@@ -5,6 +5,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { checkRealOsPermissions } from '@/lib/nativePermissions';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { logSafeError } from '@/lib/safeLogger';
 import {
   formatCompactPushPreview,
   parsePushNavigatePayload,
@@ -81,34 +82,12 @@ export async function fetchLiveCampusPings(
 ): Promise<LiveLocationPingRow[]> {
   if (!isSupabaseConfigured || !supabase || !universityId) return [];
   try {
-    const { data, error } = await supabase
-      .from('location_pings')
-      .select(
-        'user_id, university_id, campus_name, nickname, doodle_idx, lat, lng, radius_meters, status_text, is_sharing, updated_at'
-      )
-      .eq('university_id', universityId)
-      .eq('campus_name', campusName)
-      .eq('is_sharing', true)
-      .gt('expires_at', new Date().toISOString())
-      .order('expires_at', { ascending: false })
-      .limit(50);
+    const { data, error } = await supabase.rpc('get_coarsened_live_campus_pings', {
+      p_campus_name: campusName,
+      p_limit: 50,
+    });
     if (error || !data) return [];
-    const rows = data as LiveLocationPingRow[];
-    const profileRes = await supabase.rpc('get_same_university_public_profiles', {
-      p_user_ids: rows.map((row) => row.user_id),
-    });
-    const profileById = new Map<string, { nickname?: string | null; custom_photo_key?: string | null; doodle_no?: number | null }>(
-      ((profileRes.data ?? []) as Array<{ id: string; nickname?: string | null; custom_photo_key?: string | null; doodle_no?: number | null }>).map((profile) => [profile.id, profile])
-    );
-    return rows.map((row) => {
-      const profile = profileById.get(row.user_id);
-      return {
-        ...row,
-        nickname: profile?.nickname || row.nickname,
-        doodle_idx: typeof profile?.doodle_no === 'number' ? Math.max(0, profile.doodle_no - 1) : row.doodle_idx,
-        avatar_url: profile?.custom_photo_key ?? null,
-      };
-    });
+    return data as LiveLocationPingRow[];
   } catch {
     return [];
   }
@@ -237,12 +216,9 @@ async function persistNativePushTokenRow(
       registeredPushSignature = buildPushSignature(config);
       return true;
     }
-    console.warn('[push] push_tokens upsert error:', error.message);
+    logSafeError('push_token_upsert_failed', error);
   } catch (err) {
-    console.warn(
-      '[push] push_tokens upsert exception:',
-      err instanceof Error ? err.message : String(err)
-    );
+    logSafeError('push_token_upsert_failed', err);
   }
   return false;
 }
@@ -281,7 +257,7 @@ function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
   }).catch(() => undefined);
 
   void PushNotifications.addListener('registrationError', (err) => {
-    console.warn('[push] native registrationError:', err);
+    logSafeError('native_push_registration_failed', err);
   }).catch(() => undefined);
 
   void PushNotifications.addListener('pushNotificationReceived', (notification) => {
@@ -470,7 +446,7 @@ export async function registerNativePushToken(params: {
         // Android build without google-services.json: prevent repeated crash attempts
         registeredPushSignature = signature;
       }
-      console.warn('[push] PushNotifications.register skipped/failed:', msg);
+      logSafeError('native_push_register_failed', err);
     } finally {
       inFlightPushRegistration = null;
     }
@@ -576,10 +552,13 @@ export function subscribeCampusLocationPings(
       {
         event: '*',
         schema: 'public',
-        table: 'location_pings',
+        table: 'location_ping_events',
         filter: `university_id=eq.${universityId}`,
       },
-      () => onChanged()
+      (payload) => {
+        const row = (payload.new ?? payload.old) as { campus_name?: string } | null;
+        if (!row?.campus_name || row.campus_name === campusName) onChanged();
+      }
     )
     .subscribe();
   return () => {

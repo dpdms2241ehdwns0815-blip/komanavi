@@ -346,6 +346,27 @@ export function createSupabaseRestMediaStore(
       });
       if (!resp.ok) throw new Error(`DELETE_PURGE_QUEUE_FAILED:${resp.status}`);
     },
+
+    async listExpiredKomaIdDocs(cutoffIso, limit) {
+      const url =
+        `${baseUrl}/rest/v1/koma_id_verifications` +
+        `?select=id,storage_path,storage_expires_at&storage_path=not.is.null` +
+        `&storage_expires_at=lte.${encodeURIComponent(cutoffIso)}&order=storage_expires_at.asc&limit=${limit}`;
+      const resp = await fetcher(url, { headers: authHeaders });
+      if (!resp.ok) throw new Error(`LIST_EXPIRED_ID_DOCS_FAILED:${resp.status}`);
+      return (await resp.json()) as Array<{ id: string; storage_path: string; storage_expires_at: string }>;
+    },
+
+    async clearExpiredKomaIdDocPaths(ids) {
+      if (ids.length === 0) return;
+      const encoded = ids.map((id) => encodeURIComponent(id)).join(',');
+      const resp = await fetcher(`${baseUrl}/rest/v1/koma_id_verifications?id=in.(${encoded})`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({ storage_path: null }),
+      });
+      if (!resp.ok) throw new Error(`CLEAR_EXPIRED_ID_DOC_PATHS_FAILED:${resp.status}`);
+    },
   };
 }
 
@@ -455,7 +476,7 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       }
 
       const segments = rawKey.split('/');
-      if (segments.length < 4 || !segments[1] || !segments[2] || !segments[3]) {
+      if (segments.length !== 4 || !segments[1] || !segments[2] || !segments[3]) {
         return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_PATH' }, 400, cors);
       }
       const threadId = segments[1];
@@ -472,11 +493,18 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404, cors);
       }
 
+      const rawContentType = (obj.httpMetadata?.contentType ?? '').split(';', 1)[0].trim().toLowerCase();
+      const safeContentTypes = new Set([
+        'image/jpeg', 'image/png', 'image/webp', 'image/avif',
+        'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/webm', 'audio/wav',
+        'video/mp4', 'video/webm',
+      ]);
+      const contentType = safeContentTypes.has(rawContentType) ? rawContentType : 'application/octet-stream';
       return new Response(obj.body as BodyInit, {
         status: 200,
         headers: {
           ...cors,
-          'Content-Type': obj.httpMetadata?.contentType || 'image/webp',
+          'Content-Type': contentType,
           'Cache-Control': 'private, no-store',
           'X-Content-Type-Options': 'nosniff',
         },
@@ -714,7 +742,33 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
     const store = deps.storeFactory
       ? deps.storeFactory(env)
       : createSupabaseRestMediaStore(env, fetcher);
-    await runWeeklyMediaCleanup(env, store, { fetcher });
+    try {
+      const summary = await runWeeklyMediaCleanup(env, store, { fetcher });
+      console.info(JSON.stringify({
+        event: 'media_purge_batch',
+        requestType: 'scheduled_cleanup',
+        outcome: 'complete',
+        count: summary.scanned,
+        processedCount: summary.processedCount,
+        successCount: summary.successCount,
+        failureCount: 0,
+        maxWaitMs: summary.maxWaitMs,
+        lastSuccessAt: summary.lastSuccessAt,
+      }));
+    } catch (error) {
+      const failure = error as { scanned?: unknown; processedCount?: unknown; successCount?: unknown; maxWaitMs?: unknown; failureCount?: unknown };
+      console.error(JSON.stringify({
+        event: 'media_purge_batch',
+        requestType: 'scheduled_cleanup',
+        outcome: 'retry_pending',
+        count: typeof failure.scanned === 'number' ? failure.scanned : 0,
+        processedCount: typeof failure.processedCount === 'number' ? failure.processedCount : 0,
+        successCount: typeof failure.successCount === 'number' ? failure.successCount : 0,
+        failureCount: typeof failure.failureCount === 'number' ? failure.failureCount : 1,
+        maxWaitMs: typeof failure.maxWaitMs === 'number' ? failure.maxWaitMs : 0,
+      }));
+      throw new Error('MEDIA_PURGE_BATCH_FAILED');
+    }
   }
 
   return {

@@ -1,11 +1,13 @@
 import { chunkKeysForDelete, deleteR2ObjectsViaS3 } from './r2Presign.ts';
-import type { BucketKind, MediaApiEnv, MediaAssetRow, MediaPurgeQueueRow } from './types.ts';
+import type { BucketKind, KomaIdPurgeRow, MediaApiEnv, MediaAssetRow, MediaPurgeQueueRow } from './types.ts';
 
 export interface CleanupStoreAdapter {
   listOrphanAndDeletedAssets(cutoffIso: string, limit: number): Promise<MediaAssetRow[]>;
   markAssetsPurged(ids: string[]): Promise<void>;
   listQueuedAccountPurges?(limit: number): Promise<MediaPurgeQueueRow[]>;
   deleteQueuedAccountPurges?(ids: string[]): Promise<void>;
+  listExpiredKomaIdDocs?(cutoffIso: string, limit: number): Promise<KomaIdPurgeRow[]>;
+  clearExpiredKomaIdDocPaths?(ids: string[]): Promise<void>;
 }
 
 export interface CleanupSummary {
@@ -16,15 +18,20 @@ export interface CleanupSummary {
   privateKeysDeleted: number;
   batches: number;
   storageObjectsDeleted: number;
+  processedCount: number;
+  successCount: number;
+  failureCount: number;
+  maxWaitMs: number;
+  lastSuccessAt: string;
 }
 
 /**
- * Weekly Cron Handler:
+ * Scheduled cleanup handler:
  * 1) Finds `media_assets` where `(status = 'pending' AND created_at < now() - 24h) OR status = 'deleted'`
  *    AND queued entries from `media_purge_queue` (enqueued during user account deletion)
  * 2) Groups object_key + thumb_key by bucket (`public` -> R2_MEDIA, `chat_private` -> R2_CHAT_PRIVATE)
  * 3) Deletes objects in batches up to 1,000 keys (native R2 binding or S3 DeleteObjects API)
- * 4) Marks `media_assets` rows `'purged'` and deletes completed `media_purge_queue` rows
+ * 4) Marks `media_assets` rows `'purged'`, deletes completed queue rows, and removes expired ID originals
  */
 export async function runWeeklyMediaCleanup(
   env: MediaApiEnv,
@@ -34,12 +41,21 @@ export async function runWeeklyMediaCleanup(
   const nowMs = options?.nowMs ?? Date.now();
   const batchLimit = options?.batchLimit ?? 1000;
   const cutoffIso = new Date(nowMs - 24 * 3_600_000).toISOString();
-  const [rows, queuedRows] = await Promise.all([
+  const [rows, queuedRows, expiredIdRows] = await Promise.all([
     store.listOrphanAndDeletedAssets(cutoffIso, batchLimit),
     store.listQueuedAccountPurges ? store.listQueuedAccountPurges(batchLimit) : Promise.resolve([]),
+    store.listExpiredKomaIdDocs ? store.listExpiredKomaIdDocs(new Date(nowMs).toISOString(), batchLimit) : Promise.resolve([]),
   ]);
+  const createdAtValues = [...rows, ...queuedRows]
+    .map((row) => Date.parse(row.created_at))
+    .concat(expiredIdRows.map((row) => Date.parse(row.storage_expires_at)))
+    .filter((value) => Number.isFinite(value));
+  const maxWaitMs = createdAtValues.length > 0
+    ? Math.max(0, nowMs - Math.min(...createdAtValues))
+    : 0;
+  const lastSuccessAt = new Date(nowMs).toISOString();
 
-  if (rows.length === 0 && queuedRows.length === 0) {
+  if (rows.length === 0 && queuedRows.length === 0 && expiredIdRows.length === 0) {
     return {
       scanned: 0,
       purgedIds: 0,
@@ -48,9 +64,20 @@ export async function runWeeklyMediaCleanup(
       privateKeysDeleted: 0,
       batches: 0,
       storageObjectsDeleted: 0,
+      processedCount: 0,
+      successCount: 0,
+      failureCount: 0,
+      maxWaitMs: 0,
+      lastSuccessAt,
     };
   }
 
+  let batches = 0;
+  let publicKeysDeleted = 0;
+  let privateKeysDeleted = 0;
+  let storageObjectsDeleted = 0;
+  let successCount = 0;
+  try {
   const keysByBucket: Record<BucketKind, string[]> = {
     public: [],
     chat_private: [],
@@ -66,11 +93,6 @@ export async function runWeeklyMediaCleanup(
     if (qRow.object_key) target.push(qRow.object_key);
     if (qRow.thumb_key) target.push(qRow.thumb_key);
   }
-
-  let batches = 0;
-  let publicKeysDeleted = 0;
-  let privateKeysDeleted = 0;
-  let storageObjectsDeleted = 0;
 
   const storageRows = queuedRows.filter((row) => row.storage_bucket);
   for (const row of storageRows) {
@@ -90,6 +112,24 @@ export async function runWeeklyMediaCleanup(
     );
     if (!response.ok) throw new Error(`STORAGE_PURGE_FAILED:${response.status}`);
     storageObjectsDeleted += keys.length;
+    batches += 1;
+  }
+
+  for (const row of expiredIdRows) {
+    const response = await (options?.fetcher ?? fetch)(
+      `${env.SUPABASE_URL.replace(/\/+$/, '')}/storage/v1/object/koma-id-verify`,
+      {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prefixes: [row.storage_path] }),
+      }
+    );
+    if (!response.ok) throw new Error(`ID_DOCUMENT_PURGE_FAILED:${response.status}`);
+    storageObjectsDeleted += 1;
     batches += 1;
   }
 
@@ -134,19 +174,41 @@ export async function runWeeklyMediaCleanup(
   const ids = rows.map((r) => r.id);
   if (ids.length > 0) {
     await store.markAssetsPurged(ids);
+    successCount += ids.length;
   }
   const queuedIds = queuedRows.map((r) => r.id);
   if (queuedIds.length > 0 && store.deleteQueuedAccountPurges) {
     await store.deleteQueuedAccountPurges(queuedIds);
+    successCount += queuedIds.length;
+  }
+  const expiredIdIds = expiredIdRows.map((row) => row.id);
+  if (expiredIdIds.length > 0) {
+    if (!store.clearExpiredKomaIdDocPaths) throw new Error('ID_DOCUMENT_STORE_UPDATE_UNAVAILABLE');
+    await store.clearExpiredKomaIdDocPaths(expiredIdIds);
+    successCount += expiredIdIds.length;
   }
 
   return {
-    scanned: rows.length + queuedRows.length,
+    scanned: rows.length + queuedRows.length + expiredIdRows.length,
     purgedIds: ids.length,
     queuedPurgedIds: queuedIds.length,
     publicKeysDeleted,
     privateKeysDeleted,
     batches,
     storageObjectsDeleted,
+    processedCount: rows.length + queuedRows.length + expiredIdRows.length,
+    successCount,
+    failureCount: 0,
+    maxWaitMs,
+    lastSuccessAt,
   };
+  } catch {
+    throw Object.assign(new Error('MEDIA_PURGE_BATCH_FAILED'), {
+      scanned: rows.length + queuedRows.length + expiredIdRows.length,
+      processedCount: rows.length + queuedRows.length + expiredIdRows.length,
+      successCount,
+      maxWaitMs,
+      failureCount: Math.max(1, rows.length + queuedRows.length + expiredIdRows.length - successCount),
+    });
+  }
 }

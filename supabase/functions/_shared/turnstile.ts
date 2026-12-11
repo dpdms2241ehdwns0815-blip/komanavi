@@ -1,3 +1,5 @@
+import { logStructured } from './structuredLog.ts';
+
 /**
  * Phase A3: Cloudflare Turnstile Server-Side Token Verifier (Supabase Edge Functions)
  *
@@ -8,7 +10,14 @@
 export interface TurnstileVerifyResult {
   ok: boolean;
   bypassed?: boolean;
-  error?: string;
+  error?:
+    | 'TURNSTILE_SECRET_MISSING'
+    | 'TURNSTILE_TOKEN_MISSING'
+    | 'TURNSTILE_HTTP_ERROR'
+    | 'TURNSTILE_VERIFICATION_FAILED'
+    | 'TURNSTILE_ACTION_MISMATCH'
+    | 'TURNSTILE_HOSTNAME_MISMATCH'
+    | 'TURNSTILE_NETWORK_ERROR';
   hostname?: string;
   action?: string;
 }
@@ -61,7 +70,14 @@ export async function verifyTurnstileToken(params: {
       body: form.toString(),
     });
     if (!resp.ok) {
-      return { ok: false, error: `TURNSTILE_HTTP_${resp.status}` };
+      logStructured('warn', 'turnstile_provider_http_error', {
+        requestType: 'turnstile',
+        httpStatus: resp.status,
+        errorCode: 'TURNSTILE_HTTP_ERROR',
+        outcome: 'rejected',
+        count: 1,
+      });
+      return { ok: false, error: 'TURNSTILE_HTTP_ERROR' };
     }
 
     const data = (await resp.json()) as {
@@ -72,10 +88,13 @@ export async function verifyTurnstileToken(params: {
     };
 
     if (!data.success) {
-      const code = Array.isArray(data['error-codes']) && data['error-codes'][0]
-        ? data['error-codes'][0]
-        : 'TURNSTILE_VERIFICATION_FAILED';
-      return { ok: false, error: code };
+      logStructured('info', 'turnstile_provider_rejected', {
+        requestType: 'turnstile',
+        errorCode: 'TURNSTILE_VERIFICATION_FAILED',
+        outcome: 'rejected',
+        count: 1,
+      });
+      return { ok: false, error: 'TURNSTILE_VERIFICATION_FAILED' };
     }
 
     if (params.expectedAction !== undefined) {
@@ -98,10 +117,16 @@ export async function verifyTurnstileToken(params: {
       hostname: data.hostname,
       action: data.action,
     };
-  } catch (err) {
+  } catch {
+    logStructured('warn', 'turnstile_provider_request_failed', {
+      requestType: 'turnstile',
+      errorCode: 'TURNSTILE_NETWORK_ERROR',
+      outcome: 'unavailable',
+      count: 1,
+    });
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'TURNSTILE_NETWORK_ERROR',
+      error: 'TURNSTILE_NETWORK_ERROR',
     };
   }
 }

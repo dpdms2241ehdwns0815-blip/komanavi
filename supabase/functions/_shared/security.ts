@@ -2,6 +2,7 @@
 // KomaNavi v11.0 [Phase A] — Shared White-Hat Security Utilities for Edge Functions
 // =============================================================================
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { hmacLogIdentifier, logStructured } from './structuredLog.ts';
 
 export const BASE_CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -84,12 +85,6 @@ export async function verifyInternalAdminAuth(
   return { ok: false };
 }
 
-export const MASTER_UNIVERSITY_EMAIL = 'wootama0@protonmail.ch';
-
-export function isMasterUniversityEmail(email?: string | null): boolean {
-  return (email ?? '').trim().toLowerCase() === MASTER_UNIVERSITY_EMAIL;
-}
-
 /**
  * End-user Supabase Auth JWT verification.
  * Explicitly rejects missing tokens, anon keys, and invalid/expired JWTs.
@@ -98,13 +93,13 @@ export async function verifySupabaseUserJwt(
   req: Request,
   admin: SupabaseClient
 ): Promise<
-  | { ok: true; userId: string; email: string; isInternalAdmin?: boolean; isMaster?: boolean }
+  | { ok: true; userId: string; email: string; isInternalAdmin?: boolean; isAdmin?: boolean }
   | { ok: false; response: Response }
 > {
   // Allow verified internal admin/cron callers too (e.g., server-side batch)
   const internalAuth = await verifyInternalAdminAuth(req);
   if (internalAuth.ok) {
-    return { ok: true, userId: `internal:${internalAuth.via}`, email: '', isInternalAdmin: true, isMaster: false };
+    return { ok: true, userId: `internal:${internalAuth.via}`, email: '', isInternalAdmin: true, isAdmin: false };
   }
 
   const bearer = extractBearerToken(req);
@@ -136,7 +131,7 @@ export async function verifySupabaseUserJwt(
     ok: true,
     userId: data.user.id,
     email: normalizedEmail,
-    isMaster: isMasterUniversityEmail(normalizedEmail),
+    isAdmin: data.user.app_metadata?.role === 'admin',
   };
 }
 
@@ -151,14 +146,31 @@ export async function enforceRateLimitV10(
   windowSec: number,
   errorMessage?: string
 ): Promise<Response | null> {
+  const rateLimitHmac = await hmacLogIdentifier(rateKey);
+  if (!rateLimitHmac) {
+    logStructured('error', 'rate_limit_hmac_unavailable', {
+      requestType: 'rate_limit_check', outcome: 'unavailable', count: 1,
+    });
+    return jsonResponse(
+      { ok: false, code: 'RATE_LIMIT_UNAVAILABLE', error: 'レート制限検証に一時失敗しました。しばらくしてから再試行してください。' },
+      503
+    );
+  }
   const { data, error } = await admin.rpc('check_rate_limit_v10', {
-    p_key: rateKey,
+    p_key: rateLimitHmac,
     p_max: maxHits,
     p_window_sec: windowSec,
   });
 
   if (error || !data) {
-    console.error('[RateLimit RPC Error]', rateKey, error);
+    logStructured('error', 'rate_limit_check_failed', {
+      requestType: 'rate_limit_check',
+      httpStatus: (error as { status?: number } | null)?.status,
+      errorCode: error?.code ?? 'INVALID_RESPONSE',
+      outcome: 'unavailable',
+      count: 1,
+      ...(rateLimitHmac ? { rateLimitHmac } : {}),
+    });
     return jsonResponse(
       { ok: false, code: 'RATE_LIMIT_UNAVAILABLE', error: 'レート制限検証に一時失敗しました。しばらくしてから再試行してください。' },
       503
@@ -167,6 +179,12 @@ export async function enforceRateLimitV10(
 
   const res = data as { allowed?: boolean; retry_after_sec?: number; remaining?: number; limit?: number };
   if (res.allowed === false) {
+    logStructured('info', 'rate_limit_blocked', {
+      requestType: 'rate_limit_check',
+      outcome: 'blocked',
+      count: Math.max(1, maxHits - Number(res.remaining ?? 0)),
+      rateLimitHmac,
+    });
     const retryAfter = Math.max(1, Number(res.retry_after_sec ?? windowSec));
     return jsonResponse(
       {

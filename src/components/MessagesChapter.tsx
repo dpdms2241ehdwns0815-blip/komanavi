@@ -78,7 +78,6 @@ interface MessagesChapterProps {
   onLeaveThread?: (id: string) => void;
   onRenameThread?: (id: string, nextName: string) => void;
   onInviteToThread?: (id: string, members: Array<{ id: string; name: string; sub: string; doodleIdx: number }>) => void;
-  onToggleThreadMemberManager?: (id: string, memberId: string) => void;
   onKickThreadMember?: (id: string, memberId: string) => void;
   onCreateThread?: (payload: {
     category: '友だち' | 'サークル';
@@ -1045,7 +1044,36 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         const isGroupRoom = currentView.category === 'サークル';
         const resolvedMembers: DmThreadMember[] = (() => {
           if (!isGroupRoom) return [];
-          if (currentView.members && currentView.members.length > 0) return currentView.members;
+          if (currentView.members && currentView.members.length > 0) {
+            const currentSelfSub = [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '在学生';
+            const selfMemberIndex = currentView.members.findIndex(
+              (member) => member.id === 'self' || member.id === props.userId || member.name === myNick
+            );
+            if (selfMemberIndex < 0) {
+              return [
+                {
+                  id: 'self',
+                  name: myNick,
+                  sub: currentSelfSub,
+                  doodleIdx: props.myDoodleIdx,
+                  avatarUrl: props.myCustomPhotoUrl,
+                  role: currentView.managerNames?.includes(myNick) ? 'manager' : 'member',
+                },
+                ...currentView.members,
+              ];
+            }
+            return currentView.members.map((member, index) =>
+              index === selfMemberIndex
+                ? {
+                    ...member,
+                    name: myNick,
+                    sub: currentSelfSub,
+                    doodleIdx: props.myDoodleIdx,
+                    avatarUrl: props.myCustomPhotoUrl ?? null,
+                  }
+                : member
+            );
+          }
           if (currentView.id === 'dm8') {
             return [
               { id: 'dm8_host', name: 'サークル代表', sub: 'マネージャー', doodleIdx: 12, role: 'manager' },
@@ -1131,6 +1159,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   isReadOnlyChannel={currentView.category === '公式・通知'}
                   readOnlyNoticeText="このチャンネルは配信専用です（ユーザーからのメッセージ送信はできません）"
                   myMemberName={myNick}
+                  myDoodleIdx={props.myDoodleIdx}
+                  myAvatarUrl={props.myCustomPhotoUrl}
                   members={resolvedMembers}
                   canRename={currentView.category !== '公式・通知' && (!isGroupRoom || isRoomManager)}
                   onRenameThread={(nextName) => {
@@ -1146,7 +1176,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   isPinned={activeThread ? threadPrefs.pinned.includes(activeThread.id) : false}
                   onTogglePin={activeThread ? () => togglePinThread(activeThread.id) : undefined}
                   inviteCandidates={
-                    currentView.category !== '公式・通知' && (!isGroupRoom || isRoomManager)
+                    currentView.category !== '公式・通知'
                       ? allInviteCandidates.filter(
                           (c) =>
                             !currentView.name.includes(c.name) &&
@@ -1192,18 +1222,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       props.onToast?.(`${friends.length}名をトークに追加しました`);
                     } else if (activeThread) {
                       props.onInviteToThread?.(activeThread.id, friends);
-                    }
-                  }}
-                  onToggleMemberManager={(memberId) => {
-                    if (isDraft && draftThread?.members) {
-                      const nextMembers: DmThreadMember[] = draftThread.members.map((m) =>
-                        m.id === memberId
-                          ? { ...m, role: m.role === 'manager' ? 'member' : 'manager' }
-                          : m
-                      );
-                      setDraftThread({ ...draftThread, members: nextMembers });
-                    } else if (activeThread) {
-                      props.onToggleThreadMemberManager?.(activeThread.id, memberId);
                     }
                   }}
                   onKickMember={(memberId) => {

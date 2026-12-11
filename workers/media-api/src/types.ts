@@ -69,3 +69,9 @@ export interface MediaPurgeQueueRow {
   storage_bucket?: string | null;
   created_at: string;
 }
+
+export interface KomaIdPurgeRow {
+  id: string;
+  storage_path: string;
+  storage_expires_at: string;
+}

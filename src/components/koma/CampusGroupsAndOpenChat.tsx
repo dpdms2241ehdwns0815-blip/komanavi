@@ -598,9 +598,9 @@ export function CampusGroupsAndOpenChat({
   const [detailRoomId, setDetailRoomId] = useState<string | null>(null);
   const [managerRoomId, setManagerRoomId] = useState<string | null>(null);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
-  const [groupInviteOpen, setGroupInviteOpen] = useState(false);
-  const [groupInviteQuery, setGroupInviteQuery] = useState('');
-  const [groupInviteSelectedIds, setGroupInviteSelectedIds] = useState<string[]>([]);
+  const groupMuteStorageKey = `komanavi_group_chat_mutes_v1_${uni}_${userId || 'guest'}`;
+  const [mutedGroupRoomIds, setMutedGroupRoomIds] = useState<string[]>([]);
+  const [expandedChatParticipantsRoomId, setExpandedChatParticipantsRoomId] = useState<string | null>(null);
   const chatDrawerAsideRef = useRef<HTMLElement | null>(null);
   const chatDrawerBackdropRef = useRef<HTMLDivElement | null>(null);
   const chatSwipeRef = useRef<{ x: number; y: number; dx: number; t0: number; active: boolean; dragging: boolean }>({
@@ -726,7 +726,6 @@ export function CampusGroupsAndOpenChat({
   const createCatDrag = useHorizontalDragScroll();
   const joinedDrag = useHorizontalDragScroll();
   const chatToolDrag = useHorizontalDragScroll();
-  const inviteChipDrag = useHorizontalDragScroll();
   const createSheet = useExpandableSheet({ onClose: () => setCreateOpen(false) });
   const chatToolSheet = useExpandableSheet({ onClose: () => setChatToolModal(null) });
   const [pendingConfirm, setPendingConfirm] = useState<{
@@ -1016,6 +1015,16 @@ export function CampusGroupsAndOpenChat({
       setClubExtrasMap(loadClubExtrasMap(uni));
     }
   }, [practice, uni]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(groupMuteStorageKey);
+      const parsed: unknown = saved ? JSON.parse(saved) : [];
+      setMutedGroupRoomIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+    } catch {
+      setMutedGroupRoomIds([]);
+    }
+  }, [groupMuteStorageKey]);
 
   useEffect(() => {
     if (externalCloseModalsSignal > 0) {
@@ -4845,9 +4854,8 @@ export function CampusGroupsAndOpenChat({
                 ref={chatDrawerBackdropRef}
                 onClick={() => {
                   setChatDrawerOpen(false);
-                  setGroupInviteOpen(false);
                 }}
-                className="absolute inset-0 bg-[#111111]/35 transition-opacity duration-300"
+                className="absolute inset-0 bg-black/40 transition-opacity duration-300"
               />
               <aside
                 ref={chatDrawerAsideRef}
@@ -4910,7 +4918,6 @@ export function CampusGroupsAndOpenChat({
                   }
                   if ((wasDragging && (dx > 44 || fastFlick)) || (!wasDragging && dx > 44 && Math.abs(dx) > Math.abs(dy) * 1.2)) {
                     setChatDrawerOpen(false);
-                    setGroupInviteOpen(false);
                   }
                 }}
                 onTouchCancel={() => {
@@ -4930,25 +4937,111 @@ export function CampusGroupsAndOpenChat({
                   transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
                   willChange: 'transform',
                 }}
-                className="relative z-10 w-[84%] max-w-[320px] h-full bg-[var(--kn-surface)] flex flex-col shadow-[var(--kn-shadow-sheet)]"
+                  className="relative z-10 w-[82%] max-w-[320px] h-full bg-[var(--kn-bg)] flex flex-col shadow-none"
               >
-                <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0 border-b border-[var(--kn-border-subtle)]">
-                  <span className="text-[16px] font-bold text-[var(--kn-text-primary)] tracking-tight">グループメニュー</span>
-                  <button
-                    type="button"
-                    aria-label="閉じる"
-                    onClick={() => {
-                      setChatDrawerOpen(false);
-                      setGroupInviteOpen(false);
-                    }}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
-                  >
-                    <AppIcon name="close" className="w-4 h-4" />
+                <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
+                  <button type="button" aria-label="閉じる" onClick={() => setChatDrawerOpen(false)} className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap">
+                    <AppIcon name="chevronLeft" className="w-5 h-5" />
                   </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={mutedGroupRoomIds.includes(activeRoom.id) ? '通知をオンにする' : '通知をオフにする'}
+                      aria-pressed={!mutedGroupRoomIds.includes(activeRoom.id)}
+                      onClick={() => {
+                        const nextMuted = mutedGroupRoomIds.includes(activeRoom.id)
+                          ? mutedGroupRoomIds.filter((id) => id !== activeRoom.id)
+                          : [...mutedGroupRoomIds, activeRoom.id];
+                        setMutedGroupRoomIds(nextMuted);
+                        try { window.localStorage.setItem(groupMuteStorageKey, JSON.stringify(nextMuted)); } catch { /* ignore restricted storage */ }
+                        onToast?.(nextMuted.includes(activeRoom.id) ? '通知をオフにしました' : '通知をオンにしました');
+                      }}
+                      className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${mutedGroupRoomIds.includes(activeRoom.id) ? 'text-[var(--kn-text-muted)]' : 'text-[var(--kn-brand)]'}`}
+                    >
+                      <AppIcon name="bell" className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="グループ設定を開く"
+                      onClick={() => { setChatDrawerOpen(false); setDetailRoomId(activeRoom.id); }}
+                      className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3" />
+                        <path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.7a8 8 0 0 1-1.6.9l-.3 1.8h-3l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.7-1.5-2.6 1.4-1.1a7 7 0 0 1 0-1.9l-1.4-1.1 1.5-2.6 1.7.7a8 8 0 0 1 1.6-.9l.3-1.8h3l.3 1.8a8 8 0 0 1 1.6.9l1.7-.7 1.5 2.6-1.4 1.1a7 7 0 0 1 0 1.9Z" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-2 space-y-5">
-                  <div className="divide-y divide-[var(--kn-border-subtle)]">
+                <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2 space-y-3">
+                  <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)]">
+                    <div className="flex flex-col items-center gap-2 min-w-0 text-center">
+                      <GroupAvatarTile
+                        memberNames={activeRoom.memberNames}
+                        category={activeRoom.category}
+                        coverImageUrl={activeRoom.coverImageUrl}
+                        myName={myName}
+                        myDoodleIdx={myDoodleIdx}
+                        myAvatarUrl={myAvatarUrl}
+                        compact
+                        showBadge={false}
+                      />
+                      <div className="min-w-0 w-full">
+                        <div className="text-[14.5px] font-bold text-[#111111] truncate">{activeRoom.title}</div>
+                        <div className="text-[11.5px] text-[#71717A] truncate">{activeRoom.campusSpot || activeRoom.category}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <section className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">공유 미디어</h3>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
+                    </div>
+                    {activeRoomSortedMessages.some((message) => message.mediaType === 'image' && Boolean(message.mediaUrl)) ? (
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {activeRoomSortedMessages.filter((message) => message.mediaType === 'image' && Boolean(message.mediaUrl)).slice(-4).reverse().map((message) => (
+                          <button key={message.id} type="button" aria-label="공유 사진 보기" onClick={() => { setChatDrawerOpen(false); void openOpenChatMediaBubble(message); }} className="aspect-square min-w-0 overflow-hidden rounded-xl bg-[var(--kn-surface-subtle)]">
+                            <Image src={message.mediaUrl!} alt={message.fileName || '공유 사진'} width={120} height={120} unoptimized className="h-full w-full object-cover" />
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="py-2 text-center text-[12px] text-[var(--kn-text-muted)]">공유된 사진이 없어요</p>
+                    )}
+                  </section>
+                  <section className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">다가오는 일정</h3>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
+                    </div>
+                    {(activeRoom.schedules ?? []).filter((schedule) => schedule.status === 'open').length ? (
+                      <div className="space-y-2">
+                        {(activeRoom.schedules ?? []).filter((schedule) => schedule.status === 'open').slice(0, 2).map((schedule) => (
+                          <div key={schedule.id} className="rounded-xl bg-[var(--kn-surface-subtle)] p-2.5 min-w-0">
+                            <div className="truncate text-[12px] font-semibold text-[var(--kn-text-primary)]">{schedule.title}</div>
+                            <div className="truncate text-[11px] text-[var(--kn-text-muted)]">{schedule.dateMonth}{schedule.dateDay}日({schedule.dateWeekday}) · {schedule.timeLabel}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="py-1 text-center text-[12px] text-[var(--kn-text-muted)]">다가오는 일정이 없어요</p>}
+                    <button type="button" disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)} onClick={() => { setToolSchTitle(''); setToolSchLoc(''); setChatDrawerOpen(false); setChatToolModal('schedule'); }} className="w-full rounded-xl bg-[var(--kn-surface-subtle)] px-3 py-3 text-[13px] font-bold text-[var(--kn-text-primary)] disabled:opacity-50">＋ 일정 만들기</button>
+                  </section>
+                  <section className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">진행 중인 투표</h3>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
+                    </div>
+                    {(activeRoom.polls ?? []).filter((poll) => !poll.closed).length ? (
+                      <div className="space-y-2">
+                        {(activeRoom.polls ?? []).filter((poll) => !poll.closed).slice(0, 2).map((poll) => (
+                          <div key={poll.id} className="rounded-xl bg-[var(--kn-surface-subtle)] p-2.5 min-w-0 text-[12px] font-semibold text-[var(--kn-text-primary)] break-words">{poll.question}</div>
+                        ))}
+                      </div>
+                    ) : <p className="py-1 text-center text-[12px] text-[var(--kn-text-muted)]">진행 중인 투표가 없어요</p>}
+                    <button type="button" disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)} onClick={() => { setToolPollQ(''); setToolPollOpts(['', '', '']); setChatDrawerOpen(false); setChatToolModal('poll'); }} className="w-full rounded-xl bg-[var(--kn-surface-subtle)] px-3 py-3 text-[13px] font-bold text-[var(--kn-text-primary)] disabled:opacity-50">＋ 투표 만들기</button>
+                  </section>
+                  <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] divide-y divide-[var(--kn-bg)]">
                     <button
                       type="button"
                       onClick={() => {
@@ -4960,153 +5053,6 @@ export function CampusGroupsAndOpenChat({
                       <span>グループ詳細</span>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                     </button>
-
-                    {activeRoom.joined && !isGroupAutoArchived(activeRoom) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setGroupInviteQuery('');
-                          setGroupInviteSelectedIds([]);
-                          setGroupInviteOpen((v) => !v);
-                        }}
-                        className="w-full py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
-                      >
-                        <span>友だちを招待</span>
-                        <AppIcon name={groupInviteOpen ? 'chevronDown' : 'chevronRight'} className="w-4 h-4 text-[var(--kn-text-muted)]" />
-                      </button>
-                    )}
-
-                    {groupInviteOpen && (() => {
-                      const existingNames = new Set((activeRoom.members ?? []).map((m) => m.name));
-                      const qInv = groupInviteQuery.trim().toLowerCase();
-                      const invCandidates = komaProfiles.filter(
-                        (p) =>
-                          !existingNames.has(p.name) &&
-                          (!qInv || p.name.toLowerCase().includes(qInv) || p.sub.toLowerCase().includes(qInv))
-                      );
-                      const selectedInv = komaProfiles.filter((p) => groupInviteSelectedIds.includes(p.id));
-                      return (
-                        <div className="p-3.5 my-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-2.5 anim-fade">
-                          <div className="relative flex items-center">
-                            <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3 pointer-events-none" />
-                            <input
-                              type="text"
-                              value={groupInviteQuery}
-                              onChange={(e) => setGroupInviteQuery(e.target.value)}
-                              placeholder="友だちを検索"
-                              className="w-full rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] pl-8 pr-3 py-2 text-[12.5px] text-[var(--kn-text-primary)] outline-none focus:border-[var(--kn-border-focus)]"
-                            />
-                          </div>
-                          {selectedInv.length > 0 && (
-                            <div
-                              {...inviteChipDrag.handlers}
-                              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing pb-0.5"
-                            >
-                              {selectedInv.map((s) => (
-                                <button
-                                  key={s.id}
-                                  type="button"
-                                  onClick={() =>
-                                    setGroupInviteSelectedIds((prev) => prev.filter((id) => id !== s.id))
-                                  }
-                                  className="inline-flex items-center gap-1 pl-1 pr-2.5 py-0.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold shrink-0"
-                                >
-                                  <UserAvatar doodleIdx={s.doodleIdx} sizeClass="w-4 h-4" />
-                                  <span className="truncate max-w-[68px]">{s.name}</span>
-                                  <span>✕</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                          <div className="max-h-[45dvh] overflow-y-auto divide-y divide-[var(--kn-border-subtle)] rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)]">
-                            {invCandidates.length === 0 ? (
-                              <div className="py-5 text-center text-[12px] text-[var(--kn-text-secondary)]">
-                                招待できるメンバーが見つかりません
-                              </div>
-                            ) : (
-                              invCandidates.slice(0, 15).map((cand) => {
-                                const checked = groupInviteSelectedIds.includes(cand.id);
-                                return (
-                                  <button
-                                    key={cand.id}
-                                    type="button"
-                                    onClick={() =>
-                                      setGroupInviteSelectedIds((prev) =>
-                                        prev.includes(cand.id)
-                                          ? prev.filter((id) => id !== cand.id)
-                                          : [...prev, cand.id]
-                                      )
-                                    }
-                                    className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--kn-surface-subtle)]"
-                                  >
-                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                      <UserAvatar doodleIdx={cand.doodleIdx} sizeClass="w-8 h-8" />
-                                      <div className="min-w-0">
-                                        <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">{cand.name}</div>
-                                        <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">{cand.sub}</div>
-                                      </div>
-                                    </div>
-                                    <span
-                                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition ${
-                                        checked
-                                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                                          : 'bg-[var(--kn-surface-subtle)] text-transparent'
-                                      }`}
-                                    >
-                                      ✓
-                                    </span>
-                                  </button>
-                                );
-                              })
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            disabled={selectedInv.length === 0}
-                            onClick={() => {
-                              if (selectedInv.length === 0) return;
-                              const inviter = myName.trim() || 'あなた';
-                              const invitedLabels = selectedInv.map((s) => `${s.name}さん`).join('・');
-                              updateClubExtras(activeRoom.id, (prev, base) => {
-                                const existing = prev.members ?? base.members ?? [];
-                                const added = selectedInv.map((s, idx) => ({
-                                  id: `mem_inv_${Date.now()}_${idx}`,
-                                  name: s.name,
-                                  campusMeta: s.sub || '在学生',
-                                  preferredTime: 'いつでも',
-                                  role: 'member' as ClubMemberRole,
-                                  verifiedLabel: '友だち招待',
-                                  joinedAt: new Date().toISOString().slice(0, 10),
-                                }));
-                                return {
-                                  ...prev,
-                                  members: [...existing, ...added],
-                                  extraMessages: [
-                                    ...(prev.extraMessages ?? []),
-                                    {
-                                      id: `sys_inv_${Date.now()}`,
-                                      senderName: 'システム',
-                                      senderMeta: 'グループ招待',
-                                      text: `${inviter}さんが${invitedLabels}をグループに招待しました。`,
-                                      time: 'たった今',
-                                      msgType: 'system',
-                                    },
-                                  ],
-                                };
-                              });
-                              setGroupInviteSelectedIds([]);
-                              setGroupInviteOpen(false);
-                              onToast?.(`${selectedInv.length}名をグループに招待しました`);
-                            }}
-                            className="w-full py-2.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold disabled:bg-[var(--kn-surface-hover)] disabled:text-[var(--kn-text-muted)] smooth-tap"
-                          >
-                            {selectedInv.length > 0
-                              ? `${selectedInv.length}名を招待する`
-                              : '友だちを選択'}
-                          </button>
-                        </div>
-                      );
-                    })()}
 
                     {activeRoom.joined && !isGroupAutoArchived(activeRoom) && onShareToFeed && (
                       <button
@@ -5151,7 +5097,7 @@ export function CampusGroupsAndOpenChat({
                   </div>
 
                   {/* Quick Shortcuts Grid — Always Even 2-Col Pairs */}
-                  <div className="space-y-2">
+                  <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
                     <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">ショートカット</div>
                     <input
                       ref={roomWallpaperInputRef}
@@ -5238,30 +5184,6 @@ export function CampusGroupsAndOpenChat({
                           </label>
                         );
                       }
-                      if (canShare && activeRoom.joined) {
-                        tileButtons.push(
-                          <button
-                            key="share-link"
-                            type="button"
-                            onClick={() => requestShareGroupCard(activeRoom)}
-                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] text-left flex items-center justify-between transition smooth-tap"
-                          >
-                            <span className="truncate">招待リンク共有</span>
-                            <AppIcon name="link" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
-                          </button>
-                        );
-                      }
-                      tileButtons.push(
-                        <button
-                          key="copy-url"
-                          type="button"
-                          onClick={() => void copyGroupInviteLink(activeRoom)}
-                          className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] text-left flex items-center justify-between transition smooth-tap"
-                        >
-                          <span className="truncate">URLコピー</span>
-                          <AppIcon name="clipboard" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
-                        </button>
-                      );
                       if (tileButtons.length % 2 === 1) {
                         tileButtons.push(
                           <button
@@ -5328,54 +5250,79 @@ export function CampusGroupsAndOpenChat({
                     )}
                   </div>
 
-                  {/* Member List Snapshot */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-semibold text-[#71717A]">参加メンバー</span>
-                      <span className="font-num text-[11.5px] font-semibold text-[#71717A]">
-                        {activeRoom.members?.length ?? activeRoom.memberNames.length}名
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      {(activeRoom.members && activeRoom.members.length > 0
-                        ? activeRoom.members
-                        : activeRoom.memberNames.map((n, i) => ({
-                            id: `fallback_${i}`,
-                            name: n,
-                            avatarUrl: null,
-                            campusMeta: '在学生',
-                            role: (i === 0 ? 'manager' : 'member') as ClubMemberRole,
-                          }))
-                      ).map((mem) => {
-                        const av = resolveCampusMemberAvatar(mem.name, myName, myDoodleIdx, myAvatarUrl);
-                        return (
-                          <div key={mem.id} className="flex items-center gap-3 py-1">
-                            <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={mem.avatarUrl ?? av.photoUrl} sizeClass="w-9 h-9" />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[13px] font-bold text-[#111111] truncate">{mem.name}</span>
-                                {mem.role === 'manager' && (
-                                  <span className="px-2 py-0.5 rounded-full bg-[#111111]/[0.07] text-[#111111] text-[10px] font-bold shrink-0">
-                                    マネージャー
-                                  </span>
-                                )}
-                                {mem.role === 'sub_manager' && (
-                                  <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] text-[#52525B] text-[10px] font-bold shrink-0">
-                                    副
-                                  </span>
-                                )}
+                  {(() => {
+                    const chatParticipants: Array<{ id: string; name: string; avatarUrl?: string | null; campusMeta: string; role: ClubMemberRole }> = (activeRoom.members && activeRoom.members.length > 0
+                      ? activeRoom.members
+                      : activeRoom.memberNames.map((name, index) => ({
+                          id: `chat_member_${index}`,
+                          name,
+                          avatarUrl: null,
+                          campusMeta: '在学生',
+                          role: (index === 0 ? 'manager' : 'member') as ClubMemberRole,
+                        }))
+                    ).slice();
+                    const roomMyName = myName.trim() || activeRoom.myClubProfile?.nickname.trim() || 'あなた';
+                    const selfAliases = new Set([myName.trim(), activeRoom.myClubProfile?.nickname.trim()].filter(Boolean));
+                    const selfIsInMembership = chatParticipants.some(
+                      (member) => selfAliases.has(member.name) || (remoteUserId && member.id === remoteUserId)
+                    );
+                    if (!selfIsInMembership && !activeRoom.joined) {
+                      chatParticipants.unshift({
+                        id: 'chat_self',
+                        name: roomMyName,
+                        avatarUrl: myAvatarUrl,
+                        campusMeta: '自分',
+                        role: 'member' as ClubMemberRole,
+                      });
+                    }
+                    const expanded = expandedChatParticipantsRoomId === activeRoom.id;
+                    const visibleParticipants = expanded ? chatParticipants : chatParticipants.slice(0, 6);
+                    return (
+                      <section className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5" aria-label="参加メンバー">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[12px] font-semibold text-[var(--kn-text-primary)]">メンバー <span className="tabular-nums">{chatParticipants.length}</span></span>
+                          {isClubManager(activeRoom) && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#111111]/[0.07] text-[#111111] text-[10px] font-bold">管理者</span>
+                          )}
+                        </div>
+                        <div className="divide-y divide-[var(--kn-bg)] rounded-[18px] bg-[var(--kn-surface)] overflow-hidden px-1">
+                          {visibleParticipants.map((member) => {
+                            const isSelf = selfAliases.has(member.name) || member.name === roomMyName || Boolean(remoteUserId && member.id === remoteUserId);
+                            const avatar = isSelf
+                              ? { doodleIdx: myDoodleIdx, photoUrl: myAvatarUrl }
+                              : resolveCampusMemberAvatar(member.name, myName, myDoodleIdx, myAvatarUrl);
+                            return (
+                              <div key={member.id} className="flex items-center gap-2.5 px-2.5 py-2.5">
+                                <UserAvatar doodleIdx={avatar.doodleIdx} customPhotoUrl={member.avatarUrl ?? avatar.photoUrl} sizeClass="w-9 h-9" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate text-[13px] font-bold text-[#111111]">{isSelf ? roomMyName : member.name}</span>
+                                    {isSelf && <span className="shrink-0 rounded-full bg-[#FFFFFF] px-1.5 py-0.5 text-[9px] font-bold text-[#71717A]">自分</span>}
+                                    {member.role === 'manager' && <span className="shrink-0 rounded-full bg-[#111111]/[0.07] px-2 py-0.5 text-[9.5px] font-bold text-[#111111]">マネージャー</span>}
+                                    {member.role === 'sub_manager' && <span className="shrink-0 rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[9.5px] font-bold text-[#52525B]">副</span>}
+                                  </div>
+                                  <div className="truncate text-[11px] text-[#71717A]">{member.campusMeta}</div>
+                                </div>
                               </div>
-                              <div className="text-[11px] text-[#71717A] truncate">{mem.campusMeta}</div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                            );
+                          })}
+                        </div>
+                        {chatParticipants.length > 6 && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedChatParticipantsRoomId(expanded ? null : activeRoom.id)}
+                            className="w-full py-1 text-[11.5px] font-semibold text-[#71717A] smooth-tap"
+                          >
+                            {expanded ? '閉じる' : 'メンバーをすべて表示'}
+                          </button>
+                        )}
+                      </section>
+                    );
+                  })()}
                 </div>
 
                 {activeRoom.joined && (
-                  <div className="p-4 shrink-0">
+                  <div className="p-3 shrink-0 mx-3 mb-3 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)]">
                     <button
                       type="button"
                       disabled={saving}

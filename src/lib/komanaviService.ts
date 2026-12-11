@@ -1275,7 +1275,7 @@ export async function fetchRemoteWorkspace(
     });
 
   const komaLikedSet = new Set((komaLikesRes.data ?? []).map((l) => l.to_user_id));
-  const komaProfiles: KomaProfile[] = ((komaRes.data ?? []) as Array<{
+  const komaRows = (komaRes.data ?? []) as Array<{
     user_id: string;
     nickname: string | null;
     faculty: string | null;
@@ -1284,15 +1284,25 @@ export async function fetchRemoteWorkspace(
     photos: unknown;
     qa_answers: unknown;
     tags: unknown;
-  }>).map((kp) => {
+  }>;
+  const komaPublicProfiles = komaRows.length > 0
+    ? await fetchPublicUsersByIds(komaRows.map((row) => row.user_id))
+    : [];
+  const komaPublicProfileById = new Map(komaPublicProfiles.map((profile) => [profile.id, profile]));
+  const komaProfiles: KomaProfile[] = komaRows.map((kp) => {
+    const accountProfile = komaPublicProfileById.get(kp.user_id);
+    const currentFaculty = accountProfile?.faculty || kp.faculty || '学部未設定';
+    const currentGrade = accountProfile?.grade || kp.grade || '学生';
     const rawPhotos = Array.isArray(kp.photos) ? (kp.photos as { scene?: KomaProfile['photos'][number]['scene']; caption?: string }[]) : [];
     const rawQa = Array.isArray(kp.qa_answers) ? (kp.qa_answers as { q?: string; a?: string }[]) : [];
     return {
       id: kp.user_id,
-      name: kp.nickname ?? '学生',
-      ageOrYear: kp.grade ?? '学生',
-      sub: `${kp.faculty ?? '学部未設定'} · ${kp.grade ?? '学生'}`,
-      doodleIdx: Math.max(0, Math.min(34, (kp.doodle_no ?? 1) - 1)),
+      name: accountProfile?.nickname || kp.nickname || '学生',
+      avatarUrl: accountProfile?.custom_photo_key ?? null,
+      ageOrYear: currentGrade,
+      sub: `${currentFaculty} · ${currentGrade}`,
+      faculty: currentFaculty === '学部未設定' ? undefined : currentFaculty,
+      doodleIdx: Math.max(0, Math.min(34, ((accountProfile?.doodle_no ?? kp.doodle_no) ?? 1) - 1)),
       liked: komaLikedSet.has(kp.user_id),
       promotedToMap: false,
       freeMatch: Array.isArray(kp.tags) ? kp.tags : [],
@@ -1307,7 +1317,7 @@ export async function fetchRemoteWorkspace(
         holiday: '土日休み',
         replyPace: '1日に数回',
         meetPref: 'まずはメッセージから',
-        bio: `${kp.faculty ?? '学部未設定'} ${kp.grade ?? '学生'}のキャンパスメンバーです。`,
+        bio: `${currentFaculty} ${currentGrade}のキャンパスメンバーです。`,
       },
       photos: rawPhotos.map((ph) => ({
         scene: ph.scene ?? 'campus_coffee',
@@ -2136,39 +2146,27 @@ export async function finalizeAdminKomaIdWithPurge(params: {
   storagePath?: string | null;
   identityHash: string;
 }): Promise<{ ok: boolean; purgedStorage: boolean }> {
-  let purgedStorage = false;
   if (isSupabaseConfigured && supabase) {
     try {
-      const rpcRes = await supabase.rpc('admin_finalize_koma_id_v10', {
+      const { data, error } = await supabase.rpc('admin_finalize_koma_id_v10', {
         p_verification_id: params.verificationId,
         p_decision: params.decision,
         p_identity_hash: params.identityHash,
       });
-      if (rpcRes.error) {
-        // Fallback: call legacy 2-arg signature if migration v15 not pushed yet
-        await supabase.rpc('admin_finalize_koma_id_v10', {
-          p_verification_id: params.verificationId,
-          p_decision: params.decision,
-        });
-      }
-      if (params.storagePath) {
-        purgedStorage = await purgeKomaIdOriginalImage(params.storagePath);
-        await supabase
-          .from('koma_id_verifications')
-          .update({ storage_path: null, storage_expires_at: new Date().toISOString() })
-          .eq('id', params.verificationId);
+      if (error || !data || typeof data !== 'object' || !('ok' in data) || data.ok !== true) {
+        return { ok: false, purgedStorage: false };
       }
       void dispatchSocialPushEvent({
         eventType: 'koma_id_result',
         verificationId: params.verificationId,
         status: params.decision,
       });
-      return { ok: true, purgedStorage };
+      return { ok: true, purgedStorage: false };
     } catch {
-      return { ok: false, purgedStorage };
+      return { ok: false, purgedStorage: false };
     }
   }
-  return { ok: true, purgedStorage: true };
+  return { ok: true, purgedStorage: false };
 }
 
 const SUPPORT_TICKETS_LOCAL_KEY = 'komanavi_support_tickets_v1';

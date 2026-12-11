@@ -1,7 +1,9 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { logStructured } from './structuredLog.ts';
 import {
   AiQuotaCaps,
   ReserveAiQuotaRpcResult,
+  hmacGuestIpHash,
   isValidGuestDeviceId,
   mapAiQuotaRejection,
   resolveAiQuotaCaps,
@@ -9,7 +11,6 @@ import {
 import {
   extractBearerToken,
   getClientIp,
-  isMasterUniversityEmail,
   jsonResponse,
   sha256Hex,
   timingSafeEqualStr,
@@ -28,7 +29,7 @@ export type ResolvedAiCaller =
       ipHash: string;
       clientIp: string;
       isInternalAdmin: boolean;
-      isMaster: boolean;
+      isAdmin: boolean;
       isPrivileged: boolean;
     }
   | {
@@ -41,7 +42,7 @@ export type ResolvedAiCaller =
       clientIp: string;
       turnstileToken: string;
       isInternalAdmin: false;
-      isMaster: false;
+      isAdmin: false;
       isPrivileged: false;
     }
   | {
@@ -51,6 +52,11 @@ export type ResolvedAiCaller =
 
 export function getEdgeQuotaCaps(): AiQuotaCaps {
   return resolveAiQuotaCaps((k) => Deno.env.get(k));
+}
+
+async function hmacGuestIpIdentifier(ip: string): Promise<string | null> {
+  const secret = (Deno.env.get('AI_GUEST_IP_HMAC_SECRET') ?? Deno.env.get('OTP_PEPPER') ?? '').trim();
+  return hmacGuestIpHash(ip, secret);
 }
 
 /**
@@ -63,8 +69,6 @@ export async function resolveAiCallerContext(
   admin: SupabaseClient
 ): Promise<ResolvedAiCaller> {
   const clientIp = getClientIp(req);
-  const ipHash = (await sha256Hex(`komanavi-ip:${clientIp}`)).slice(0, 32);
-
   const internalAuth = await verifyInternalAdminAuth(req);
   if (internalAuth.ok) {
     return {
@@ -73,10 +77,10 @@ export async function resolveAiCallerContext(
       userId: `internal:${internalAuth.via}`,
       email: '',
       actorKey: `user:internal:${internalAuth.via}`,
-      ipHash,
+      ipHash: '',
       clientIp,
       isInternalAdmin: true,
-      isMaster: false,
+      isAdmin: false,
       isPrivileged: true,
     };
   }
@@ -97,18 +101,18 @@ export async function resolveAiCallerContext(
       };
     }
     const email = (data.user.email ?? '').trim().toLowerCase();
-    const isMaster = isMasterUniversityEmail(email);
+    const isAdmin = data.user.app_metadata?.role === 'admin';
     return {
       ok: true,
       actorType: 'member',
       userId: data.user.id,
       email,
       actorKey: `user:${data.user.id}`,
-      ipHash,
+      ipHash: '',
       clientIp,
       isInternalAdmin: false,
-      isMaster,
-      isPrivileged: isMaster,
+      isAdmin,
+      isPrivileged: isAdmin,
     };
   }
 
@@ -127,6 +131,17 @@ export async function resolveAiCallerContext(
     };
   }
 
+  const ipHash = await hmacGuestIpIdentifier(clientIp);
+  if (!ipHash) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { ok: false, code: 'GUEST_IP_HMAC_UNAVAILABLE', error: '現在ゲスト機能を利用できません。しばらくしてから再度お試しください。' },
+        503
+      ),
+    };
+  }
+
   const deviceHash = (await sha256Hex(`komanavi-guest:${guestDeviceId}`)).slice(0, 48);
   const turnstileToken = (req.headers.get('x-turnstile-token') ?? '').trim();
   return {
@@ -139,7 +154,7 @@ export async function resolveAiCallerContext(
     clientIp,
     turnstileToken,
     isInternalAdmin: false,
-    isMaster: false,
+    isAdmin: false,
     isPrivileged: false,
   };
 }
@@ -203,7 +218,12 @@ export async function reserveAiQuotaOrReject(
   });
 
   if (error || !data || typeof (data as ReserveAiQuotaRpcResult).allowed !== 'boolean') {
-    console.error('[reserve_ai_quota error]', feature, error?.code ?? 'INVALID_RESPONSE');
+    logStructured('error', 'ai_quota_reservation_failed', {
+      requestType: 'ai_quota',
+      errorCode: error?.code ?? 'INVALID_RESPONSE',
+      outcome: 'unavailable',
+      count: 1,
+    });
     return {
       ok: false,
       response: jsonResponse(

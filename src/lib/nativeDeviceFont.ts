@@ -60,7 +60,9 @@ let emptyResultRetries = 0;
 function logDeviceFont(message: string, detail?: unknown): void {
   if (typeof console === 'undefined') return;
   try {
-    console.info(`[KomaNaviDeviceFont] ${message}`, detail ?? '');
+    void detail;
+    const stage = /failed/i.test(message) ? 'failed' : /retry/i.test(message) ? 'fallback' : 'complete';
+    console.info(JSON.stringify({ event: '[KomaNaviDeviceFont]', stage }));
   } catch {
     // Ignore console failures
   }

@@ -480,7 +480,7 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
   assert.ok(importModalSrc.includes('現在の時間割を削除して新しい時間割を登録する'));
   assert.ok(importModalSrc.includes('サンプルで試す') && importModalSrc.includes('aria-label="サンプル時間割"'), 'Sample flow must expose a named preview');
   assert.ok(importModalSrc.includes('Promise.all([visionPromise, catalogPromise])'), 'Image preprocessing/Vision and catalog load must execute in parallel');
-  assert.ok(importModalSrc.includes('[TIMETABLE_PERF]'), 'TIMETABLE_PERF instrumentation must stay intact');
+  assert.equal(importModalSrc.includes('[TIMETABLE_PERF]'), false, 'Detailed timetable workflow timing logs must not be retained');
   assert.equal(/[\uAC00-\uD7AF]/.test(importModalSrc), false, 'Import Modal UI must contain zero Korean strings');
 });
 

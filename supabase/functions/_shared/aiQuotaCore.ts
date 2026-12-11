@@ -44,6 +44,23 @@ export function isValidGuestDeviceId(raw: string | null | undefined): boolean {
   return trimmed.length >= 12 && trimmed.length <= 128 && /^[A-Za-z0-9._:-]+$/.test(trimmed);
 }
 
+export async function hmacGuestIpHash(ip: string, secret: string): Promise<string | null> {
+  if (!secret.trim()) return null;
+  try {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const digest = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`komanavi-ai-guest-ip:${ip}`));
+    return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+}
+
 export interface ReserveAiQuotaRpcResult {
   allowed?: boolean;
   code?: string;

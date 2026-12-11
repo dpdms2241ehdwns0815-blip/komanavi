@@ -95,6 +95,18 @@ if errorlevel 1 (
 )
 
 echo.
+node scripts\mobile-release.mjs strip-build-admin
+if errorlevel 1 (
+  echo [ERROR] 정적 out/ 내 admin 경로 제거 실패
+  exit /b 1
+)
+
+node scripts\mobile-release.mjs verify-build-admin
+if errorlevel 1 (
+  echo [ERROR] 정적 out/에 admin 경로가 남아 있습니다
+  exit /b 1
+)
+
 echo [2/4] Capacitor Android 동기화 ^(npx cap sync android^)...
 call npx cap sync android
 if errorlevel 1 (
@@ -108,9 +120,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
-node scripts\mobile-release.mjs verify-mobile-bundle
+node scripts\mobile-release.mjs verify-android-bundle
 if errorlevel 1 (
-  echo [ERROR] Android/iOS 모바일 번들 admin 제외 검증 실패
+  echo [ERROR] Android 모바일 번들 admin 제외 검증 실패
   exit /b 1
 )
 

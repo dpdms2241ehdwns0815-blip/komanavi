@@ -3,7 +3,7 @@
 import React from 'react';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
-import { StarConnectSvg, KomaCardPhotoOverlay, formatKomaProfileMetaLine } from '@/components/koma/komaShared';
+import { StarConnectSvg, KomaCardPhotoOverlay, formatKomaProfileMetaLine, getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
 import type { KomaProfile, UniversityName } from '@/types/komanavi';
 
 interface KomaFeedCardProps {
@@ -37,7 +37,7 @@ export function KomaFeedCard({
       <div onClick={onOpenProfile} className="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer">
         <div className="flex items-center gap-2.5 min-w-0">
           <KomaPhotoAvatar
-            photo={prof.photos.find((p) => Boolean(p?.customUrl)) ?? (prof.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: prof.avatarUrl } : prof.photos[0])}
+            photo={getKomaAccountAvatarPhoto(prof)}
             doodleIdx={prof.doodleIdx}
             name={prof.name}
             sizeClass="w-8 h-8"
