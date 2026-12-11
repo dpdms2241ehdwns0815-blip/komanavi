@@ -310,6 +310,7 @@
     "nihon": {
       "db_id": "nihon",
       "grade": "B",
+      "override_min_courses": 3044,
       "years": {
         "2026": {
           "existing_r2_count": 1695,

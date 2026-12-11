@@ -17,6 +17,9 @@ import asyncio
 import hashlib
 import os
 import re
+import subprocess
+import sys
+import threading
 import time
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -37,6 +40,46 @@ from lib.failure_guard import (
     FailureGuard,
     get_active_failure_guard,
 )
+
+_CHROMIUM_INSTALL_LOCK = threading.Lock()
+_CHROMIUM_INSTALL_COMPLETED = False
+
+
+def _is_missing_playwright_executable(exc: Exception) -> bool:
+    message = str(exc).lower()
+    return "executable doesn't exist" in message or "executable does not exist" in message
+
+
+def _install_chromium_once() -> None:
+    global _CHROMIUM_INSTALL_COMPLETED
+    with _CHROMIUM_INSTALL_LOCK:
+        if _CHROMIUM_INSTALL_COMPLETED:
+            return
+        subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=True,
+        )
+        _CHROMIUM_INSTALL_COMPLETED = True
+
+
+def _launch_chromium_with_recovery(launch_fn: Callable[..., Any], **kwargs: Any) -> Any:
+    try:
+        return launch_fn(**kwargs)
+    except Exception as exc:
+        if not _is_missing_playwright_executable(exc):
+            raise
+        _install_chromium_once()
+        return launch_fn(**kwargs)
+
+
+async def _async_launch_chromium_with_recovery(launch_fn: Callable[..., Any], **kwargs: Any) -> Any:
+    try:
+        return await launch_fn(**kwargs)
+    except Exception as exc:
+        if not _is_missing_playwright_executable(exc):
+            raise
+        await asyncio.to_thread(_install_chromium_once)
+        return await launch_fn(**kwargs)
 
 
 _EXTRACT_ROWS_JS = """() => {
@@ -405,7 +448,7 @@ async def _crawl_targets_async_4tabs(
             await ctx.close()
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
+        browser = await _async_launch_chromium_with_recovery(p.chromium.launch, headless=True)
         try:
             await asyncio.gather(*(_worker(sl, browser, idx == 0) for idx, sl in enumerate(slices) if sl))
         finally:
@@ -472,7 +515,9 @@ def _crawl_faculty_playwright_once(
     context = None
     try:
         with sync_playwright() as p:
-            browser = launch_chromium_safe(p, headless=headless)
+            browser = _launch_chromium_with_recovery(
+                lambda **kw: launch_chromium_safe(p, **kw), headless=headless
+            )
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
             install_playwright_route_guard(context)
             page = context.new_page()

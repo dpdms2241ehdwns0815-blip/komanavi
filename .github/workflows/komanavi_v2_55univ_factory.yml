@@ -139,29 +139,30 @@ jobs:
           SHARD: ${{ matrix.shard }}
           TARGETS: ${{ needs.prepare.outputs.target_univs }}
         run: python scripts/komanavi_v2_factory.py shard-check --shard "$SHARD" --shard-total 10 --targets "$TARGETS"
+      - name: Install Playwright package and resolve version
+        if: steps.shard_check.outputs.has_univs == 'true' && steps.shard_check.outputs.needs_playwright == 'true'
+        id: playwright_version
+        run: |
+          python -m pip install playwright
+          echo "version=$(python -c 'import playwright; print(playwright.__version__)')" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright Chromium
         if: steps.shard_check.outputs.has_univs == 'true' && steps.shard_check.outputs.needs_playwright == 'true'
         id: pw_cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-ms-playwright-v1-${{ hashFiles('requirements.txt') }}
+          key: ${{ runner.os }}-ms-playwright-v2-${{ steps.playwright_version.outputs.version }}
           restore-keys: |
-            ${{ runner.os }}-ms-playwright-v1-
+            ${{ runner.os }}-ms-playwright-v2-${{ steps.playwright_version.outputs.version }}-
       - name: Install crawler dependencies
         if: steps.shard_check.outputs.has_univs == 'true'
         env:
           NEEDS_PLAYWRIGHT: ${{ steps.shard_check.outputs.needs_playwright }}
-          PW_CACHE_HIT: ${{ steps.pw_cache.outputs.cache-hit }}
         run: |
           python -m pip install requests beautifulsoup4 lxml pypdf python-dotenv
           if [[ "$NEEDS_PLAYWRIGHT" == "true" ]]; then
-            python -m pip install playwright
-            if [[ "$PW_CACHE_HIT" == "true" ]]; then
-              playwright install-deps chromium
-            else
-              playwright install chromium --with-deps
-            fi
+            python -m playwright install chromium
+            python -m playwright install-deps chromium
           else
             echo "Pure HTTP shard — skipping Playwright installation."
           fi
@@ -277,6 +278,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+      - name: Install Playwright package and resolve version
+        run: |
+          python -m pip install playwright
+          echo "version=$(python -c 'import playwright; print(playwright.__version__)')" >> "$GITHUB_OUTPUT"
+        id: playwright_version_b
       - name: Cache pip and Playwright Chromium
         id: pw_cache_b
         uses: actions/cache@v6
@@ -284,17 +290,14 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.cache/ms-playwright
-          key: ${{ runner.os }}-py311-pw-v1
+          key: ${{ runner.os }}-py311-pw-v2-${{ steps.playwright_version_b.outputs.version }}
           restore-keys: |
-            ${{ runner.os }}-py311-pw-
+            ${{ runner.os }}-py311-pw-v2-${{ steps.playwright_version_b.outputs.version }}-
       - name: Install crawler dependencies
         run: |
           python -m pip install requests beautifulsoup4 lxml pypdf playwright python-dotenv
-          if [[ "${{ steps.pw_cache_b.outputs.cache-hit }}" == "true" ]]; then
-            playwright install-deps chromium
-          else
-            playwright install --with-deps chromium
-          fi
+          python -m playwright install chromium
+          python -m playwright install-deps chromium
       - name: Crawl Track B into R2
         env:
           YEAR: ${{ needs.prepare.outputs.academic_year }}

@@ -70,6 +70,14 @@ class TestCompletenessOracle(unittest.TestCase):
         self.assertEqual(oracle.evaluate("existing", "2026", "B", **stats).min_expected_courses, 2040)
         self.assertEqual(oracle.evaluate("existing", "2027", "B", **stats).min_expected_courses, 120)
 
+    def test_nihon_minimum_tracks_observed_multi_portal_lower_bound(self):
+        oracle = CompletenessOracle()
+        result = oracle.evaluate(
+            "nihon", "2026", "B", discovered=3383, crawled=3383,
+            detail_completed=12, bounded_sample=True,
+        )
+        self.assertEqual(result.min_expected_courses, 3044)
+
     def test_unregistered_coverage_and_detail_boundary(self):
         oracle = CompletenessOracle({})
         result = oracle.evaluate("future_university", "2027", "A", discovered=2800,
