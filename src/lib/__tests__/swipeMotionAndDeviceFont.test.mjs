@@ -131,10 +131,11 @@ test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-fal
 test('4. Android WebView device system font plugin & CSS sans-serif stack are cleanly wired without Gothic override', () => {
   const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
   const sansLine = cssSrc.match(/--font-sans:\s*([^;]+);/)?.[1] ?? '';
-  assert.equal(sansLine.includes('Noto Sans JP'), false, 'Static Noto Sans JP must not override Android system sans-serif');
+  assert.ok(sansLine.includes('Noto Sans JP Variable'), 'Noto Sans JP must be the default app font');
   assert.equal(sansLine.includes('Hiragino'), false, 'Hardcoded Gothic fonts must not override smartphone system font');
   assert.equal(sansLine.includes('Yu Gothic'), false, 'Hardcoded Gothic fonts must not override smartphone system font');
-  assert.ok(sansLine.includes('var(--kn-device-font') && cssSrc.includes('"KomaNaviDeviceFont"') && cssSrc.includes('html[data-native-platform="android"]'));
+  assert.ok(cssSrc.includes('html[data-native-platform="android"]'));
+  assert.ok(cssSrc.includes('font-family: "Noto Serif JP Variable", serif !important;'));
 
   const tailwindSrc = fs.readFileSync(path.join(repoRoot, 'tailwind.config.ts'), 'utf8');
   assert.ok(tailwindSrc.includes('var(--kn-device-font, system-ui)'));
@@ -163,6 +164,12 @@ test('4. Android WebView device system font plugin & CSS sans-serif stack are cl
   assert.ok(fontPlugin.includes('extractStandaloneFromTtc'), 'Must unwrap TTC collections into standalone TTF/OTF');
   assert.ok(fontPlugin.includes('tryResolveSamsungFlipFont'), 'Must support Samsung FlipFont settings/APK fallback');
   assert.ok(fontPlugin.includes('flip_font_fontpath'), 'Must check direct Samsung flip_font_fontpath when present');
+  for (const field of ['available', 'source', 'flipFontName', 'sansLoc', 'resolvedPath', 'reason']) {
+    assert.ok(fontPlugin.includes(`"${field}"`), `Native font diagnostics must include ${field}`);
+  }
+  assert.ok(fontPlugin.includes('/data/app_fonts/0/sans.loc'));
+  assert.ok(fontPlugin.includes('getInstalledApplications(0)'));
+  assert.ok(fontPlugin.includes('device-font'));
   assert.ok(fontPlugin.includes('getDeviceFontDataUrl'), 'Must expose data-URL fallback for WebView font loading');
   assert.equal(
     /startsWith\("noto ?serif"\)/.test(fontPlugin),
@@ -173,12 +180,13 @@ test('4. Android WebView device system font plugin & CSS sans-serif stack are cl
   const nativeFontTs = fs.readFileSync(path.join(repoRoot, 'src/lib/nativeDeviceFont.ts'), 'utf8');
   assert.ok(nativeFontTs.includes('Capacitor.convertFileSrc'));
   assert.ok(nativeFontTs.includes('/_koma_device_font_/'));
-  assert.ok(nativeFontTs.includes('KomaNaviDeviceFont') && nativeFontTs.includes('KomaNaviDeviceFontLatin'));
+  assert.ok(nativeFontTs.includes('Noto Sans JP Variable') && nativeFontTs.includes('Noto Serif JP Variable'));
   assert.ok(nativeFontTs.includes('html, body, body *') && nativeFontTs.includes('!important'));
   assert.ok(nativeFontTs.includes('syncAndroidDeviceSystemFont'));
   assert.ok(nativeFontTs.includes('getDeviceFontDataUrl'));
   assert.ok(nativeFontTs.includes('MAX_EMPTY_RESULT_RETRIES'), 'Must retry the native probe when cold start resolves no device font');
   assert.ok(nativeFontTs.includes('[KomaNaviDeviceFont]'), 'Must log resolution diagnostics for APK debugging');
+  assert.ok(nativeFontTs.includes('fontFaceLoads') && nativeFontTs.includes('resolvedPath'));
   assert.equal(
     /rebuiltRules\.push\(buildFontFaceRuleFromSrc\(spec,\s*Capacitor\.convertFileSrc/.test(nativeFontTs),
     false,

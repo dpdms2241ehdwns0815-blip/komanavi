@@ -44,6 +44,12 @@ importers:
       '@capacitor/push-notifications':
         specifier: ^6.0.3
         version: 6.0.5(@capacitor/core@6.2.4)
+      '@fontsource-variable/noto-sans-jp':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource-variable/noto-serif-jp':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@revenuecat/purchases-capacitor':
         specifier: ^9.2.1
         version: 9.2.2(@capacitor/core@6.2.4)
@@ -230,6 +236,12 @@ packages:
   '@eslint/plugin-kit@0.4.1':
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@fontsource-variable/noto-sans-jp@5.3.2':
+    resolution: {integrity: sha512-cTSTDvPrhRmsn1Ks55chkQ364Tem6a0MVrFhgscMPf62CP6+vK27s3mLSZMyB0hwte7HafZ+g1EBtltPZGaJIA==}
+
+  '@fontsource-variable/noto-serif-jp@5.3.2':
+    resolution: {integrity: sha512-WS2yK5Em+pdX4omFmg81VdJwNe6tstdddYFX2tZDF80sFuGa5TEspIUhPpIbQDwEkcdJuanMf0WcoxKLipEBnw==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2988,6 +3000,10 @@ snapshots:
     dependencies:
       '@eslint/core': 0.17.0
       levn: 0.4.1
+
+  '@fontsource-variable/noto-sans-jp@5.3.2': {}
+
+  '@fontsource-variable/noto-serif-jp@5.3.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

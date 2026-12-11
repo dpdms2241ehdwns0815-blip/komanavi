@@ -243,7 +243,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         try {
-            File cacheDir = new File(getApplicationContext().getFilesDir(), "device_fonts").getCanonicalFile();
+            File cacheDir = new File(getApplicationContext().getCacheDir(), "device-font").getCanonicalFile();
             File target = new File(cacheDir, decoded).getCanonicalFile();
             String cachePrefix = cacheDir.getPath() + File.separator;
             if (!target.getPath().startsWith(cachePrefix) || !target.isFile() || !target.canRead()) {

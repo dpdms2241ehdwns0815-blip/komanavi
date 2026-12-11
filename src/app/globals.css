@@ -1,14 +1,16 @@
 @import 'leaflet/dist/leaflet.css';
 @import '../styles/motion.css';
+@import '@fontsource-variable/noto-sans-jp/wght.css';
+@import '@fontsource-variable/noto-serif-jp/wght.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --kn-device-font: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui;
-  --font-sans: var(--kn-device-font, system-ui), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  --font-mincho-family: var(--font-sans);
+  --kn-device-font: "Noto Sans JP Variable", sans-serif;
+  --font-sans: "Noto Sans JP Variable", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --font-mincho-family: "Noto Serif JP Variable", serif;
   --font-serif-brand: var(--font-mincho-family);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
@@ -96,8 +98,8 @@
 }
 
 html[data-native-platform="android"] {
-  --kn-device-font: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui;
-  --font-sans: var(--kn-device-font, system-ui), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --kn-device-font: "Noto Sans JP Variable", sans-serif;
+  --font-sans: "Noto Sans JP Variable", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
 
 html[data-theme="dark"] {
@@ -248,27 +250,19 @@ li {
   font-family: inherit;
 }
 
-@font-face {
-  font-family: "KomaNaviNotoSansJP";
-  src: url("/fonts/NotoSansJP-Bold.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: block;
-}
-
 html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
-  font-family: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui !important;
+  font-family: "Noto Sans JP Variable", sans-serif !important;
 }
 
 .kn-logo-title {
-  font-family: "KomaNaviNotoSansJP", "Noto Sans JP", sans-serif !important;
+  font-family: "Noto Serif JP Variable", serif !important;
   font-weight: 700 !important;
   font-synthesis: none;
 }
 
 .kn-logo-title,
 .kn-logo-title * {
-  font-family: "KomaNaviNotoSansJP", "Noto Sans JP", sans-serif !important;
+  font-family: "Noto Serif JP Variable", serif !important;
   font-weight: 700 !important;
 }
 
@@ -1758,5 +1752,5 @@ html[data-theme="dark"] .kn-crayon-underline {
 
 html body .kn-logo-title,
 html body .kn-logo-title * {
-  font-family: "KomaNaviNotoSansJP", "Noto Sans JP", sans-serif !important;
+  font-family: "Noto Serif JP Variable", serif !important;
 }

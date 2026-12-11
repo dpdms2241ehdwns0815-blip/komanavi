@@ -30,6 +30,8 @@
     "@capacitor/ios": "6.2.4",
     "@capacitor/local-notifications": "6.0.0",
     "@capacitor/push-notifications": "^6.0.3",
+    "@fontsource-variable/noto-sans-jp": "^5.3.2",
+    "@fontsource-variable/noto-serif-jp": "^5.3.2",
     "@revenuecat/purchases-capacitor": "^9.2.1",
     "@supabase/supabase-js": "^2.46.1",
     "@types/qrcode": "^1.5.6",

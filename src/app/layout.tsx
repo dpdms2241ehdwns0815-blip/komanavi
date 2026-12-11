@@ -33,15 +33,6 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ja">
-      <head>
-        <link
-          rel="preload"
-          href="/fonts/NotoSansJP-Bold.ttf"
-          as="font"
-          type="font/ttf"
-          crossOrigin="anonymous"
-        />
-      </head>
       <body className="select-none">
         {children}
         {process.env.NODE_ENV === 'development' && <VisualEditorHost />}

@@ -93,10 +93,12 @@ test('savePersistedState writes full snapshot once per scoped key and loadPersis
 
 test('font bundle removal and debounced flush contracts are wired cleanly', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
-  assert.equal(pkg.dependencies?.['@fontsource/noto-serif-jp'], undefined);
+  assert.ok(pkg.dependencies?.['@fontsource-variable/noto-sans-jp']);
+  assert.ok(pkg.dependencies?.['@fontsource-variable/noto-serif-jp']);
 
-  const layoutSrc = fs.readFileSync(path.join(repoRoot, 'src/app/layout.tsx'), 'utf8');
-  assert.equal(layoutSrc.includes('@fontsource/noto-serif-jp'), false);
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
+  assert.ok(cssSrc.includes('@fontsource-variable/noto-sans-jp/wght.css'));
+  assert.ok(cssSrc.includes('@fontsource-variable/noto-serif-jp/wght.css'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.match(pageSrc, /flushPendingPersistedState/);

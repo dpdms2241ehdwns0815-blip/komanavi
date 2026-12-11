@@ -2,9 +2,15 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 
 interface DeviceFontInfoResult {
   ok?: boolean;
+  available?: boolean;
   sdkInt?: number;
   flipName?: string;
   flipPath?: string;
+  flipFontName?: string;
+  sansLoc?: string;
+  resolvedPath?: string;
+  source?: string;
+  reason?: string;
   jpRegularPath?: string;
   jpBoldPath?: string;
   latinRegularPath?: string;
@@ -23,21 +29,21 @@ interface DeviceFontPluginInterface {
 const DeviceFont = registerPlugin<DeviceFontPluginInterface>('DeviceFont');
 
 export const DEVICE_WEB_SANS_STACK =
-  'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  '"Noto Sans JP Variable", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 export const ANDROID_SANS_FIRST_STACK =
-  '"KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui';
+  '"Noto Sans JP Variable", sans-serif';
 
 const DEVICE_FONT_PRIMARY_FAMILY = 'KomaNaviDeviceFont';
 const DEVICE_FONT_LATIN_FAMILY = 'KomaNaviDeviceFontLatin';
 
 const GLOBAL_DEVICE_FONT_OVERRIDE_CSS = `
 html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
-  font-family: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui !important;
+  font-family: "Noto Sans JP Variable", sans-serif !important;
 }
 html body .kn-logo-title,
 html body .kn-logo-title * {
-  font-family: "KomaNaviNotoSansJP", "Noto Sans JP", sans-serif !important;
+  font-family: "Noto Serif JP Variable", serif !important;
 }`;
 
 const STYLE_ELEMENT_ID = 'komanavi-device-font-style';
@@ -60,9 +66,14 @@ let emptyResultRetries = 0;
 function logDeviceFont(message: string, detail?: unknown): void {
   if (typeof console === 'undefined') return;
   try {
-    void detail;
     const stage = /failed/i.test(message) ? 'failed' : /retry/i.test(message) ? 'fallback' : 'complete';
-    console.info(JSON.stringify({ event: '[KomaNaviDeviceFont]', stage }));
+    const safeDetail = detail && typeof detail === 'object'
+      ? Object.fromEntries(Object.entries(detail).filter(([key]) => [
+          'available', 'source', 'flipFontName', 'sansLoc', 'resolvedPath', 'reason',
+          'fontFaceLoaded', 'fontFaceLoads', 'sdkInt', 'ok',
+        ].includes(key)))
+      : {};
+    console.info(JSON.stringify({ event: '[KomaNaviDeviceFont]', stage, ...safeDetail }));
   } catch {
     // Ignore console failures
   }
@@ -81,10 +92,11 @@ function inferFontFormat(path: string): string {
 function buildDeviceFontSrcUrl(filePath: string): string {
   const cached = resolvedDataUrlCache.get(filePath);
   if (cached) return cached;
-  const marker = '/device_fonts/';
-  const idx = filePath.replace(/\\/g, '/').lastIndexOf(marker);
+  const normalizedPath = filePath.replace(/^file:\/\//, '').replace(/\\/g, '/');
+  const marker = '/device-font/';
+  const idx = normalizedPath.lastIndexOf(marker);
   if (idx >= 0) {
-    const fileName = filePath.replace(/\\/g, '/').slice(idx + marker.length);
+    const fileName = normalizedPath.slice(idx + marker.length);
     if (fileName && !fileName.includes('/')) {
       return `${DEVICE_FONT_BRIDGE_PREFIX}${encodeURIComponent(fileName)}`;
     }
@@ -260,16 +272,16 @@ export async function syncAndroidDeviceSystemFont(): Promise<void> {
         });
       }
 
-      logDeviceFont('resolved device fonts', {
+      const diagnostics = {
+        available: info?.available ?? Boolean(specs.length),
+        source: info?.source,
+        flipFontName: info?.flipFontName ?? info?.flipName,
+        sansLoc: info?.sansLoc,
+        resolvedPath: info?.resolvedPath ?? info?.jpRegularPath,
+        reason: info?.reason ?? (specs.length ? 'font_resolved' : 'no_font_paths_returned'),
         ok: info?.ok,
         sdkInt: info?.sdkInt,
-        flipName: info?.flipName,
-        flipPath: info?.flipPath,
-        jpRegular: Boolean(info?.jpRegularPath),
-        jpBold: Boolean(info?.jpBoldPath),
-        latinRegular: Boolean(info?.latinRegularPath),
-        latinBold: Boolean(info?.latinBoldPath),
-      });
+      };
 
       // The native probe can run before the UI typeface is ready at cold start; retry a few times
       // instead of silently staying on the WebView default sans-serif.
@@ -303,6 +315,15 @@ export async function syncAndroidDeviceSystemFont(): Promise<void> {
       }
 
       applyDeviceFontStackImmediate();
+      const fontFaceLoads = Object.fromEntries(specs.map((spec) => {
+        const loaded = Boolean(document.fonts?.check(`16px "${spec.family}"`));
+        return [spec.family + ':' + spec.weight, loaded];
+      }));
+      logDeviceFont('device font sync complete', {
+        ...diagnostics,
+        fontFaceLoads,
+        fontFaceLoaded: Object.values(fontFaceLoads).some(Boolean),
+      });
     } catch (error) {
       logDeviceFont('device font sync failed', String(error));
     } finally {
