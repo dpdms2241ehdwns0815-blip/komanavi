@@ -59,6 +59,7 @@ create policy koma_voice_intros_delete_own_folder
 
 -- Admin review is authorized only by trusted app_metadata or service_role.
 -- Preserve manual-review originals for up to 30 days after the decision.
+drop function if exists public.admin_finalize_koma_id_v10(uuid, text, text);
 create or replace function public.admin_finalize_koma_id_v10(
   p_verification_id uuid,
   p_decision text,
@@ -121,6 +122,7 @@ begin
 end;
 $$;
 
+drop function if exists public.admin_finalize_koma_id_v10(uuid, text);
 create or replace function public.admin_finalize_koma_id_v10(
   p_verification_id uuid,
   p_decision text
@@ -141,6 +143,7 @@ grant execute on function public.admin_finalize_koma_id_v10(uuid, text) to authe
 -- Preserve paths in the durable media queue before clearing expired verification rows.
 alter table public.media_purge_queue add column if not exists storage_bucket text;
 
+drop function if exists public.purge_expired_koma_id_docs_v10();
 create or replace function public.purge_expired_koma_id_docs_v10()
 returns integer
 language plpgsql
