@@ -556,6 +556,7 @@ function KomaNaviAppPageInner() {
   remotePlanIdsRef.current = remotePlanIds;
   const syncUniRef = useRef(uni);
   syncUniRef.current = uni;
+  const adminPreviewUniRef = useRef<UniversityName | null>(null);
 
   const syncPlanCoursesToRemote = useCallback(
     async (planCode: PlanCode, list: TimetableCourse[]) => {
@@ -762,7 +763,6 @@ function KomaNaviAppPageInner() {
     let storedUni: string | null = null;
     try {
       storedUni = window.sessionStorage.getItem('komanavi_admin_preview_uni');
-      if (storedUni) window.sessionStorage.removeItem('komanavi_admin_preview_uni');
     } catch {
       storedUni = null;
     }
@@ -771,6 +771,7 @@ function KomaNaviAppPageInner() {
     const targetUni = getSupportedUniversity(targetIdOrName);
     if (!targetUni) return;
     adminUniAppliedRef.current = targetIdOrName;
+    adminPreviewUniRef.current = targetUni.name;
     applyUniversityContext(targetUni.name);
     setOnboarded(true);
     if (paramUni) {
@@ -795,24 +796,28 @@ function KomaNaviAppPageInner() {
       if (!remote) return;
 
     if (remote.profile) {
-      setUni(remote.profile.uni);
+      const adminPreviewUni = isAdminUser ? adminPreviewUniRef.current : null;
+      const profileUni = adminPreviewUni ?? remote.profile.uni;
+      const profileFaculty = adminPreviewUni ? '' : remote.profile.faculty;
+      const profileYear = adminPreviewUni ? '' : remote.profile.year;
+      setUni(profileUni);
       setNickname(remote.profile.nickname);
       setCustomPhotoUrl(remote.profile.customPhotoUrl);
-      setFaculty(remote.profile.faculty);
-      setYear(remote.profile.year);
+      setFaculty(profileFaculty);
+      setYear(profileYear);
       setDoodleIdx(remote.profile.doodleIdx);
       setExp(remote.profile.exp);
       setPermLocation(remote.profile.permLocation);
       setPermPush(remote.profile.permPush);
       setOnboarded(true);
-      const nextCampuses = buildCampusDataForUniversity(remote.profile.uni, IS_DEMO_SEED_ENABLED);
+      const nextCampuses = buildCampusDataForUniversity(profileUni, IS_DEMO_SEED_ENABLED);
       setCampusData(nextCampuses);
       setSelectedCampus(
         resolveCampusForFaculty(
-          remote.profile.uni,
-          remote.profile.faculty,
+          profileUni,
+          profileFaculty,
           Object.keys(nextCampuses),
-          remote.profile.year
+          profileYear
         )
       );
     }
@@ -992,6 +997,7 @@ function KomaNaviAppPageInner() {
     setUni,
     setYear,
     handleAuthenticatedSync,
+    isAdminUser,
   ]);
 
   const officialAccountVerifiedRef = useRef(officialAccountVerified);
@@ -5708,6 +5714,12 @@ function KomaNaviAppPageInner() {
           onAdminChangeUni={
             isAdminUser && !Capacitor.isNativePlatform()
               ? (nextUni) => {
+                  adminPreviewUniRef.current = nextUni;
+                  try {
+                    window.sessionStorage.setItem('komanavi_admin_preview_uni', nextUni);
+                  } catch {
+                    // Keep the in-memory preview active if storage is unavailable.
+                  }
                   applyUniversityContext(nextUni);
                   showToast(`管理者切替: ${nextUni}`);
                 }
