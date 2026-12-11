@@ -128,18 +128,31 @@ function normalizeCourseCore(input: string): string {
     .toLowerCase();
 }
 
-function decodeHtmlEntities(input: string): string {
+/**
+ * Postgres text/jsonb cannot store NUL (\u0000) or lone UTF-16 surrogates (SQLSTATE 22P05
+ * "untranslatable character"). University pages occasionally contain them (or slice() splits a
+ * surrogate pair), which made whole upserts fail. Strip them plus other C0 control characters.
+ */
+export function sanitizeDbText(input: string): string {
   return input
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+}
+
+function decodeHtmlEntities(input: string): string {
+  return sanitizeDbText(
+    input
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 function classifyTitle(title: string): ExtractedNotice['noticeType'] | null {
@@ -579,6 +592,31 @@ Deno.serve(async (req: Request) => {
     let pushNotificationsAttempted = 0;
     let pushNotificationsSent = 0;
     let errorsCount = 0;
+    let homeInsertErrors = 0;
+    // PII-free diagnostics: only stage, university id, PG error code, constraint/column name (no row values).
+    const errorSamples: Array<Record<string, string>> = [];
+    const reportDbError = (
+      stage: string,
+      universityId: string,
+      err: { code?: string; message?: string; details?: string; hint?: string } | null,
+      noticeType?: string
+    ) => {
+      if (stage === 'home_insert') homeInsertErrors += 1;
+      const text = `${err?.message ?? ''} ${err?.details ?? ''}`;
+      const constraint = text.match(/constraint "([a-z0-9_]{1,80})"/i)?.[1] ?? '';
+      const column = text.match(/column "([a-z0-9_]{1,60})"/i)?.[1] ?? '';
+      const safe = (v: string | undefined) => (v && /^[a-z0-9_.:-]{1,80}$/i.test(v) ? v : '');
+      const sample: Record<string, string> = {
+        stage,
+        universityId: safe(universityId) || 'invalid',
+        code: safe(err?.code) || 'unknown',
+        noticeType: safe(noticeType),
+        constraint,
+        column,
+      };
+      console.error(JSON.stringify({ event: 'sync_cancel_db_error', ...sample }));
+      if (errorSamples.length < 20) errorSamples.push(sample);
+    };
 
     // Fetch with bounded batch concurrency & realistic browser UA
     const results: PromiseSettledResult<{ feed: FeedSource; matches: ExtractedNotice[] }>[] = [];
@@ -691,8 +729,9 @@ Deno.serve(async (req: Request) => {
         }
         const item = {
           ...rawItem,
-          title: fullTitle.slice(0, 220),
-          detail: fullDetail || fullTitle,
+          title: sanitizeDbText(fullTitle.slice(0, 220)).trim(),
+          detail: sanitizeDbText(fullDetail || fullTitle),
+          link: sanitizeDbText(rawItem.link),
         };
 
         // Remove stale truncated copies for the same source_url if full title is now resolved
@@ -730,6 +769,7 @@ Deno.serve(async (req: Request) => {
 
         if (cancelErr) {
           errorsCount += 1;
+          reportDbError('cancel_upsert', feed.universityId, cancelErr, item.noticeType);
         } else {
           upsertedCancelNotices += 1;
           if (item.noticeType !== 'academic' && upsertedRow?.id && uniTimetableItems.length > 0) {
@@ -788,7 +828,9 @@ Deno.serve(async (req: Request) => {
             body: item.detail || `公式サイトから自動取得した学事・大学ニュースです。詳細は出典リンクよりご確認ください。`,
             source_url: item.link,
           });
-          if (!homeErr) {
+          if (homeErr) {
+            reportDbError('home_insert', feed.universityId, homeErr, item.noticeType);
+          } else {
             existingHomeTitles.add(item.title);
             insertedHomeNotices += 1;
             if (isImportant && uniEnrolledUserIds.length > 0) {
@@ -851,6 +893,8 @@ Deno.serve(async (req: Request) => {
         pushNotificationsAttempted,
         pushNotificationsSent,
         errorsCount,
+        homeInsertErrors,
+        errorSamples,
       },
       200
     );
