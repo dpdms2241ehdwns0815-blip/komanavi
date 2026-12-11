@@ -189,6 +189,7 @@ end;
 $$;
 
 -- Anonymous identities retain only the per-request relationship flags.
+drop function if exists public.get_masked_board_posts(text, uuid, timestamptz, integer);
 create or replace function public.get_masked_board_posts(
   p_university_id text,
   p_board_id uuid default null,
