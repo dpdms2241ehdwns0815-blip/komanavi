@@ -173,13 +173,12 @@ export async function fetchGeminiGenerateContent(
         }
         break;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
         if (err instanceof DOMException && err.name === 'AbortError') {
           lastStatus = 504;
           lastError = 'Gemini request timed out';
           sawTransient = true;
         } else {
-          lastError = msg;
+          lastError = 'GEMINI_NETWORK_ERROR';
         }
         continue;
       } finally {

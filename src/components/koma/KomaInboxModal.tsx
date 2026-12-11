@@ -5,7 +5,6 @@ import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
 import { hapticLight } from '@/lib/haptics';
-import { calcAgeFromIsoDate, type KomaAdminVerifyStatus, type KomaAiVerifyStatus } from '@/lib/komaVerification';
 import { formatMeetupPreview, getChatListMediaPreview } from '@/lib/meetupMessage';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -27,12 +26,6 @@ export interface KomaIncomingTalkRequest {
 }
 
 interface KomaInboxModalProps {
-  isMessagingApproved: boolean;
-  aiVerifyStatus: KomaAiVerifyStatus;
-  adminVerifyStatus: KomaAdminVerifyStatus;
-  aiVerifyReason: string | null;
-  idBirthDate: string;
-  checkingAdminStatus: boolean;
   threads: KomaThread[];
   profiles: KomaProfile[];
   incomingRequests?: KomaIncomingTalkRequest[];
@@ -48,9 +41,6 @@ interface KomaInboxModalProps {
   onBlockRequest?: (req: KomaIncomingTalkRequest) => void;
   onReportRequest?: (req: KomaIncomingTalkRequest) => void;
   onInspectProfile?: (profile: KomaProfile) => void;
-  onChangeBirthDate: (val: string) => void;
-  onResubmitIdDoc: (dataUrl: string) => void;
-  onRefreshVerificationStatus: () => void;
   onRefresh?: () => Promise<void>;
   onCloseInbox: () => void;
   onOpenThread: (kthId: string) => void;
@@ -59,12 +49,6 @@ interface KomaInboxModalProps {
 }
 
 export function KomaInboxModal({
-  isMessagingApproved,
-  aiVerifyStatus,
-  adminVerifyStatus,
-  aiVerifyReason,
-  idBirthDate,
-  checkingAdminStatus,
   threads,
   profiles,
   incomingRequests = [],
@@ -80,9 +64,6 @@ export function KomaInboxModal({
   onBlockRequest,
   onReportRequest,
   onInspectProfile,
-  onChangeBirthDate,
-  onResubmitIdDoc,
-  onRefreshVerificationStatus,
   onRefresh,
   onCloseInbox,
   onOpenThread,
@@ -143,7 +124,7 @@ export function KomaInboxModal({
     onRefresh: async () => {
       if (onRefresh) await onRefresh();
     },
-    disabled: !isMessagingApproved || !onRefresh,
+    disabled: !onRefresh,
   });
 
   useEffect(() => {
@@ -152,11 +133,11 @@ export function KomaInboxModal({
 
   // Viewing the request list counts as "seen" so the red unread dot clears
   useEffect(() => {
-    if (isMessagingApproved && activeTab === 'requests' && incomingRequests.length > 0) {
+    if (activeTab === 'requests' && incomingRequests.length > 0) {
       onRequestsViewed?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, incomingRequests.length, isMessagingApproved]);
+  }, [activeTab, incomingRequests.length]);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -364,12 +345,12 @@ export function KomaInboxModal({
               </button>
               <h2 className="text-[17px] font-bold text-[var(--kn-text-primary)] tracking-tight">コマ友メッセージ</h2>
             </div>
-            {isMessagingApproved && activeTab === 'threads' && sortedThreads.length > 0 && (
+            {activeTab === 'threads' && sortedThreads.length > 0 && (
               <span className="text-[11px] text-[var(--kn-text-secondary)]">長押しで設定</span>
             )}
           </header>
 
-          {isMessagingApproved && (
+          {(
             <div className="px-3.5 pb-2.5 bg-[var(--kn-bg)] shrink-0">
               <div className="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[#E5E8EC]">
                 <button
@@ -404,116 +385,7 @@ export function KomaInboxModal({
             </div>
           )}
 
-          {!isMessagingApproved ? (
-            <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-5 flex flex-col justify-center bg-[var(--kn-bg)]">
-              <div className="space-y-3.5 text-center">
-                <div className="kn-section-card p-6 space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-[#FEF9C3] mx-auto flex items-center justify-center text-[#854D0E]">
-                    <AppIcon name="lock" className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <h3 className="text-[17px] font-bold text-[var(--kn-text-primary)]">
-                      {adminVerifyStatus === 'rejected'
-                        ? '本人確認書類の再提出が必要です'
-                        : '本人確認を確認しています'}
-                    </h3>
-                    <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-relaxed">
-                      確認が完了するとメッセージの閲覧・送信ができるようになります
-                    </p>
-                  </div>
-                </div>
-
-                <div className="kn-section-card p-4 text-left space-y-2.5 text-[12.5px]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--kn-text-secondary)] font-medium">AI一次審査</span>
-                    <span
-                      className={`font-bold ${
-                        aiVerifyStatus === 'ai_passed'
-                          ? 'text-[#059669]'
-                          : aiVerifyStatus === 'rejected'
-                            ? 'text-[#EF4444]'
-                            : 'text-[#A16207]'
-                      }`}
-                    >
-                      {aiVerifyStatus === 'ai_passed'
-                        ? '通過'
-                        : aiVerifyStatus === 'ai_reviewing'
-                          ? '解析中...'
-                          : aiVerifyStatus === 'rejected'
-                            ? '要再提出'
-                            : aiVerifyStatus === 'manual_review'
-                              ? '目視確認キュー'
-                              : '未提出'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--kn-text-secondary)] font-medium">事務局確認</span>
-                    <span
-                      className={`font-bold ${
-                        adminVerifyStatus === 'rejected' ? 'text-[#EF4444]' : 'text-[#A16207]'
-                      }`}
-                    >
-                      {adminVerifyStatus === 'rejected'
-                        ? '差し戻し'
-                        : adminVerifyStatus === 'pending_admin'
-                          ? '確認中（通常24時間以内）'
-                          : '未受付'}
-                    </span>
-                  </div>
-                  {aiVerifyReason && (
-                    <div className="pt-2 border-t border-[var(--kn-border-subtle)] text-[11.5px] text-[var(--kn-text-secondary)] leading-snug">
-                      {aiVerifyReason}
-                    </div>
-                  )}
-                </div>
-
-                <div className="kn-section-card p-4 text-left space-y-2.5">
-                  <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">書類の再提出 · 更新</div>
-                  <input
-                    type="date"
-                    value={idBirthDate}
-                    onChange={(e) => onChangeBirthDate(e.target.value)}
-                    className="w-full bg-[var(--kn-surface-subtle)] rounded-[12px] px-3.5 py-2.5 text-[12.5px] text-[var(--kn-text-primary)] outline-none"
-                  />
-                  <label className="block w-full py-3 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-center text-[12.5px] font-bold text-[var(--kn-text-primary)] cursor-pointer transition-colors">
-                    {aiVerifyStatus === 'ai_reviewing' ? 'AI審査を実行中...' : '学生証・公的証明書を選択'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (!file) return;
-                        const ageCheck = calcAgeFromIsoDate(idBirthDate);
-                        if (ageCheck === null || ageCheck < 18) {
-                          onToast?.('生年月日（満18歳以上）を先に入力してください');
-                          return;
-                        }
-                        const reader = new FileReader();
-                        reader.onload = (ev) => {
-                          const dataUrl = ev.target?.result;
-                          if (typeof dataUrl === 'string') {
-                            onResubmitIdDoc(dataUrl);
-                          }
-                        };
-                        reader.readAsDataURL(file);
-                      }}
-                    />
-                  </label>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={checkingAdminStatus}
-                  onClick={onRefreshVerificationStatus}
-                  className="w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold disabled:opacity-60 smooth-tap"
-                >
-                  {checkingAdminStatus ? '確認中...' : '承認状況を更新'}
-                </button>
-              </div>
-            </div>
-          ) : activeTab === 'requests' ? (
+          {activeTab === 'requests' ? (
             <div
               ref={(el) => {
                 scrollBodyRef.current = el;

@@ -34,6 +34,7 @@ import {
 } from '@/lib/useSwipeToClose';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { getCircleBadgeClass } from '@/lib/campusGroups';
+import { normalizeOfficialNoticeMessages } from '@/lib/universityNoticeService';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
@@ -1162,6 +1163,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   myDoodleIdx={props.myDoodleIdx}
                   myAvatarUrl={props.myCustomPhotoUrl}
                   members={resolvedMembers}
+                  isOfficialNoticeChannel={currentView.category === '公式・通知'}
                   canRename={currentView.category !== '公式・通知' && (!isGroupRoom || isRoomManager)}
                   onRenameThread={(nextName) => {
                     if (isDraft && draftThread) {
@@ -1284,7 +1286,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       </div>
                     ) : undefined
                   }
-                  messages={currentView.messages.map((m, idx): UnifiedChatMessage => ({
+                  messages={(currentView.category === '公式・通知'
+                    ? normalizeOfficialNoticeMessages(currentView.messages)
+                    : currentView.messages).map((m, idx): UnifiedChatMessage => ({
                     id: m.id ?? `${currentView.id}_${idx}`,
                     from: m.from,
                     text: m.text,

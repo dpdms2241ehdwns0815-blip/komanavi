@@ -547,45 +547,6 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
     assert.equal(chunks[1].length, 250);
   });
 
-  it('purges expired manual-review ID originals and clears paths only after storage deletion', async () => {
-    const { env } = createHarness();
-    const deletedIds = [];
-    const storageDeletes = [];
-    const idRow = {
-      id: 'verification-row',
-      storage_path: 'user-uuid/verification.webp',
-      storage_expires_at: '2026-12-10T00:00:00.000Z',
-    };
-    const store = {
-      async listOrphanAndDeletedAssets() { return []; },
-      async markAssetsPurged() {},
-      async listQueuedAccountPurges() { return []; },
-      async deleteQueuedAccountPurges() {},
-      async listExpiredKomaIdDocs(cutoffIso) {
-        assert.ok(Date.parse(cutoffIso) >= Date.parse(idRow.storage_expires_at));
-        return [idRow];
-      },
-      async clearExpiredKomaIdDocPaths(ids) { deletedIds.push(...ids); },
-    };
-    const summary = await runWeeklyMediaCleanup(env, store, {
-      nowMs: Date.parse('2026-12-11T00:00:00.000Z'),
-      fetcher: async (url, init) => {
-        storageDeletes.push({ url, body: JSON.parse(init.body) });
-        return Response.json({});
-      },
-    });
-    assert.equal(summary.processedCount, 1);
-    assert.equal(summary.successCount, 1);
-    assert.equal(summary.failureCount, 0);
-    assert.ok(summary.maxWaitMs >= 24 * 60 * 60 * 1000);
-    assert.ok(Number.isFinite(Date.parse(summary.lastSuccessAt)));
-    assert.equal(summary.storageObjectsDeleted, 1);
-    assert.equal(storageDeletes[0].url, 'https://test-proj.supabase.co/storage/v1/object/koma-id-verify');
-    assert.deepEqual(storageDeletes[0].body, { prefixes: [idRow.storage_path] });
-    assert.deepEqual(deletedIds, ['verification-row']);
-    assert.equal(JSON.stringify(summary).includes(idRow.storage_path), false);
-  });
-
   it('scheduled cleanup logs aggregate counts and last-success time without object paths', async () => {
     const { env } = createHarness();
     const worker = createMediaApiHandler({
@@ -594,8 +555,6 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
         async markAssetsPurged() {},
         async listQueuedAccountPurges() { return []; },
         async deleteQueuedAccountPurges() {},
-        async listExpiredKomaIdDocs() { return []; },
-        async clearExpiredKomaIdDocPaths() {},
       }),
     });
     const originalInfo = console.info;

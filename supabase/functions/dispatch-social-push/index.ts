@@ -23,7 +23,6 @@ type SocialPushEventType =
   | 'post_comment'
   | 'feed_comment'
   | 'post_like'
-  | 'koma_id_result'
   | 'support_reply';
 
 const VALID_SOCIAL_EVENT_TYPES = new Set<SocialPushEventType>([
@@ -37,7 +36,6 @@ const VALID_SOCIAL_EVENT_TYPES = new Set<SocialPushEventType>([
   'post_comment',
   'feed_comment',
   'post_like',
-  'koma_id_result',
   'support_reply',
 ]);
 
@@ -62,7 +60,6 @@ async function resolveVerifiedRecipients(params: {
   groupId?: string;
   postId?: string;
   ticketId?: string;
-  verificationId?: string;
   status?: string;
   targetUserId?: string;
   previewText?: string;
@@ -91,7 +88,6 @@ async function resolveVerifiedRecipients(params: {
     groupId,
     postId,
     ticketId,
-    verificationId,
     status,
     targetUserId,
     previewText,
@@ -340,41 +336,6 @@ async function resolveVerifiedRecipients(params: {
     };
   }
 
-  if (eventType === 'koma_id_result') {
-    if (!isAdmin) {
-      return { ok: false, code: 'FORBIDDEN_ADMIN_REQUIRED', recipients: [], title: '', body: '', data: {} };
-    }
-    if (!verificationId || !UUID_RE.test(verificationId)) {
-      return { ok: false, code: 'INVALID_VERIFICATION_ID', recipients: [], title: '', body: '', data: {} };
-    }
-    const { data: verifyRow } = await admin
-      .from('koma_id_verifications')
-      .select('id, user_id, ai_status')
-      .eq('id', verificationId)
-      .maybeSingle();
-    if (!verifyRow || !UUID_RE.test(String(verifyRow.user_id ?? ''))) {
-      return { ok: false, code: 'VERIFICATION_NOT_FOUND', recipients: [], title: '', body: '', data: {} };
-    }
-    const ownerId = String(verifyRow.user_id);
-    const decision = status === 'rejected' || verifyRow.ai_status === 'rejected' ? 'rejected' : 'verified';
-    return {
-      ok: true,
-      isAdminSystem: true,
-      recipients: [ownerId],
-      title: '本人確認',
-      body:
-        decision === 'verified'
-          ? '学生証の確認が完了しました'
-          : '再提出が必要です · 内容を確認してください',
-      data: { type: 'koma_id_result', targetTab: '4', status: decision },
-      inAppDraft: {
-        kind: 'verify',
-        targetTab: 4,
-        sourceRefPrefix: `verify:${verificationId}:${decision}`,
-      },
-    };
-  }
-
   if (eventType === 'support_reply') {
     if (!isAdmin) {
       return { ok: false, code: 'FORBIDDEN_ADMIN_REQUIRED', recipients: [], title: '', body: '', data: {} };
@@ -520,7 +481,6 @@ Deno.serve(async (req) => {
       groupId?: string;
       postId?: string;
       ticketId?: string;
-      verificationId?: string;
       status?: string;
       targetUserId?: string;
       previewText?: string;
@@ -549,7 +509,6 @@ Deno.serve(async (req) => {
       groupId: body.groupId,
       postId: body.postId,
       ticketId: body.ticketId,
-      verificationId: body.verificationId,
       status: body.status,
       targetUserId: body.targetUserId,
       previewText: body.previewText,

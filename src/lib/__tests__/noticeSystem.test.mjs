@@ -32,7 +32,10 @@ const {
 const {
   preserveMandatoryOfficialThread,
   ensureMandatoryUniversityNoticeThread,
+  formatNoticeRowToMessage,
   formatUniversityNoticeToMessage,
+  mergeOfficialNoticeMessages,
+  normalizeOfficialNoticeMessages,
 } = await import('../universityNoticeService.ts');
 const {
   INITIAL_DM_THREADS,
@@ -631,6 +634,63 @@ test('11. PR/research/event notices are excluded from push, unified switch & rel
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
   assert.ok(myPageSrc.includes('大学学事お知らせ通知'), 'MyPageOverlay must provide single unified academic notice switch');
   assert.ok(myPageSrc.includes('onToggleAcademicNoticePush'));
+});
+
+test('12. official academic chat filters PR, summarizes notices once, and collapses URL/title duplicates', async () => {
+  const { isAcademicNoticeChannelRelevant } = await import('../academicNoticeFilter.ts');
+  for (const title of [
+    '春学期 履修登録の確認・修正期間について',
+    '憲法I 休講のお知らせ',
+    '秋学期 定期試験と追試日程について',
+    '成績発表とGPA確認方法のお知らせ',
+    '暴風警報に伴う全学休校',
+    '感染症拡大に伴うオンライン授業への変更',
+  ]) {
+    assert.equal(isAcademicNoticeChannelRelevant(title), true, `${title} should appear in the registrar channel`);
+  }
+  for (const title of [
+    '公開講座・講演会開催のお知らせ',
+    '大学祭イベント参加者募集',
+    '研究成果が国際学術誌に掲載されました',
+    '教員の受賞について',
+  ]) {
+    assert.equal(isAcademicNoticeChannelRelevant(title), false, `${title} must stay out of the registrar channel`);
+  }
+
+  const byUrl = mergeOfficialNoticeMessages(
+    [formatUniversityNoticeToMessage({
+      id: 'article-1', university_id: 'ritsumei',
+      title: '春学期 履修登録の確認・修正期間について',
+      body: 'Web履修システムで登録内容を確認してください。修正期間は4月10日までです。',
+      source_url: 'https://university.example/academic/registration',
+    })],
+    [formatNoticeRowToMessage({
+      id: 'cancel-1', university_id: 'ritsumei', course_title: '春学期 履修登録の確認・修正期間について',
+      notice_type: 'academic', target_date: '', period: 0,
+      detail: '登録期間の案内です。 https://university.example/academic/registration',
+      source_url: 'https://university.example/academic/registration',
+    })]
+  );
+  assert.equal(byUrl.length, 1, 'same source URL must result in one bubble');
+  assert.match(byUrl[0].text, /^【学事・教務通知】/);
+  assert.equal(byUrl[0].text.split('\n').length, 4, 'title, two summary lines, and source URL');
+
+  const byTitle = normalizeOfficialNoticeMessages([
+    formatUniversityNoticeToMessage({
+      id: 'title-a', university_id: 'ritsumei', title: '春学期 履修登録期間のお知らせ',
+      body: '履修登録は4月1日から開始します。', source_url: 'https://university.example/a',
+    }),
+    formatUniversityNoticeToMessage({
+      id: 'title-b', university_id: 'ritsumei', title: '春学期 履修登録期間のお知らせ',
+      body: '履修登録は4月1日から開始します。', source_url: 'https://university.example/b',
+    }),
+    formatUniversityNoticeToMessage({
+      id: 'pr-1', university_id: 'ritsumei', title: '公開講座開催のお知らせ',
+      body: '公開講座の申し込みを受け付けます。', source_url: 'https://university.example/pr',
+    }),
+  ]);
+  assert.equal(byTitle.length, 1, 'same normalized title must be collapsed and PR must be removed');
+  assert.doesNotMatch(byTitle[0].text, /大学公式通知|学事・教務通知】.*\n【/);
 });
 
 test('12. Official academic notice DM messages carry bubble createdAtIso/HH:mm and filter pre-install notices in release', async () => {

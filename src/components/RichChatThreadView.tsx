@@ -23,6 +23,8 @@ import {
   saveChatWallpaper,
 } from '@/lib/chatWallpaper';
 import { triggerLightHaptic } from '@/lib/native';
+import { resolvePublicAppOrigin } from '@/lib/appUrl';
+import { normalizeOfficialNoticeMessages } from '@/lib/universityNoticeService';
 import {
   formatChatBubbleTime,
   formatChatDateDividerLabel,
@@ -147,6 +149,7 @@ interface RichChatThreadViewProps {
   isGroupRoom?: boolean;
   isRoomManager?: boolean;
   isReadOnlyChannel?: boolean;
+  isOfficialNoticeChannel?: boolean;
   readOnlyNoticeText?: string;
   myMemberName?: string;
   myDoodleIdx?: number;
@@ -472,7 +475,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const rxStorageKey = `komanavi_dm_my_rx_${userScope}_${props.threadId}`;
   const draftStorageKey = `komanavi_dm_draft_${userScope}_${props.threadId}`;
   const [localMessages, setLocalMessages] = useState<UnifiedChatMessage[]>(() =>
-    sortMessagesChronologically(props.messages)
+    sortMessagesChronologically(
+      props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages
+    )
   );
   const composerFocusRef = useRef<(() => void) | null>(null);
   const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(() => loadChatWallpaper(userScope, props.threadId));
@@ -891,8 +896,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   }, [props.threadId, props.messages.length]);
 
   useEffect(() => {
-    setLocalMessages(sortMessagesChronologically(props.messages));
-  }, [props.messages]);
+    setLocalMessages(sortMessagesChronologically(
+      props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages
+    ));
+  }, [props.messages, props.isOfficialNoticeChannel]);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase || !props.threadId) return;
@@ -1620,6 +1627,30 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
     return source.filter((member, index, all) => all.findIndex((candidate) => candidate.name === member.name) === index);
   }, [props.members, props.myMemberName, props.myDoodleIdx, props.myAvatarUrl, props.userId, props.isGroupRoom, props.partnerName, props.partnerSub, props.threadId]);
+
+  const handleShareThread = async () => {
+    const shareUrl = resolvePublicAppOrigin();
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({
+          title: `${props.partnerName} | コマナビ`,
+          text: 'コマナビでトークを始めましょう。',
+          url: shareUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      props.onToast?.('アプリのリンクをコピーしました');
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        props.onToast?.('アプリのリンクをコピーしました');
+      } catch {
+        props.onToast?.('共有できませんでした');
+      }
+    }
+  };
 
   return (
     <div
@@ -3756,7 +3787,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
             willChange: 'transform',
           }}
-          className="relative z-10 w-[82%] max-w-[320px] h-full bg-[var(--kn-bg)] flex flex-col shadow-none"
+          className="relative z-10 w-[84%] max-w-[340px] h-full bg-[var(--kn-bg)] flex flex-col shadow-none"
         >
           <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
             <button
@@ -3781,6 +3812,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               )}
               <button
                 type="button"
+                aria-label="外部共有"
+                onClick={() => void handleShareThread()}
+                className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+              >
+                <AppIcon name="share" className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
                 aria-label="トーク設定へ"
                 onClick={() => drawerSettingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                 className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
@@ -3791,19 +3830,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 </svg>
               </button>
             </div>
-            <button
-              type="button"
-              aria-label="メニューを閉じる"
-              onClick={() => {
-                setDrawerOpen(false);
-                setDrawerInviteOpen(false);
-                setRenameEditing(false);
-                setDeleteConfirm(false);
-              }}
-              className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
-            >
-              <AppIcon name="close" className="w-4 h-4" />
-            </button>
           </div>
 
           <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2 space-y-3">
@@ -3837,7 +3863,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         props.onRenameThread?.(clean);
                         setRenameEditing(false);
                       }}
-                      className="px-3.5 py-2 rounded-[12px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-40"
+                    className="px-3.5 py-2 rounded-[12px] bg-[#111111] text-white text-[12px] font-bold shrink-0 disabled:opacity-40"
                     >
                       保存
                     </button>
@@ -4041,6 +4067,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 </button>
               )}
 
+              <button
+                type="button"
+                onClick={() => void handleShareThread()}
+                className="w-full py-3.5 text-[14px] font-semibold text-[#111111] flex items-center justify-between smooth-tap"
+              >
+                <span>友だちに共有</span>
+                <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA]" />
+              </button>
+
               {props.inviteCandidates && props.inviteCandidates.length > 0 && props.onInviteFriends && (
                 <div>
                   <button
@@ -4113,7 +4148,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             setDrawerInviteSelectedIds([]);
                             setDrawerInviteOpen(false);
                           }}
-                          className="w-full py-2.5 rounded-[12px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[var(--kn-text-muted)]"
+                          className="w-full py-2.5 rounded-[12px] bg-[#111111] text-white text-[12.5px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[var(--kn-text-muted)]"
                         >
                           {picked.length > 0 ? `${picked.length}名を招待` : '招待する相手を選択'}
                         </button>

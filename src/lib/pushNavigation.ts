@@ -97,8 +97,7 @@ export function resolveTargetChapterForPush(payload: PushNavigatePayload): numbe
     eventKind === 'group_event' ||
     eventKind === 'feed_comment' ||
     eventKind === 'talk_request' ||
-    eventKind === 'koma_match' ||
-    eventKind === 'koma_id_result'
+    eventKind === 'koma_match'
   ) {
     return 4;
   }

@@ -712,12 +712,12 @@ test('Android timetable home widget, verified social push Edge Function, and aud
     socialPushFn.includes("eventType === 'post_comment'") &&
       socialPushFn.includes("eventType === 'feed_comment'") &&
       socialPushFn.includes("eventType === 'post_like'") &&
-      socialPushFn.includes("eventType === 'koma_id_result'") &&
       socialPushFn.includes("eventType === 'support_reply'") &&
       socialPushFn.includes("eventType === 'group_join'") &&
       socialPushFn.includes("eventType === 'group_event'") &&
       socialPushFn.includes('koma_match')
   );
+  assert.equal(socialPushFn.includes('koma_id_result'), false, 'Removed student-ID verification push');
   assert.equal(socialPushFn.includes("'asiato'"), false, 'Deprecated asiato push must be removed');
 
   const sendPushFn = fs.readFileSync(

@@ -342,7 +342,6 @@ export type SocialPushEventType =
   | 'group_join'
   | 'group_event'
   | 'post_like'
-  | 'koma_id_result'
   | 'support_reply';
 
 /**
@@ -356,7 +355,6 @@ export async function dispatchSocialPushEvent(params: {
   groupId?: string;
   postId?: string;
   ticketId?: string;
-  verificationId?: string;
   status?: string;
   targetUserId?: string;
   previewText?: string;

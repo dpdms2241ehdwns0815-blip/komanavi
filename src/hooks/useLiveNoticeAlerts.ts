@@ -21,6 +21,8 @@ import {
   getOrInitAppInstallAnchorIso,
   isMandatoryUniversityNoticeThread,
   isNoticeAtOrAfterAnchor,
+  mergeOfficialNoticeMessages,
+  normalizeOfficialNoticeMessages,
   subscribeUniversityAcademicNotices,
   type LiveUniversityNoticeRow,
 } from '@/lib/universityNoticeService';
@@ -327,22 +329,24 @@ export function useLiveNoticeAlerts({
         });
       },
       onNoticesBatch: (incomingMsgs) => {
-        if (incomingMsgs.length === 0) return;
+        const cleanIncoming = normalizeOfficialNoticeMessages(incomingMsgs);
+        if (cleanIncoming.length === 0) return;
         setDmThreads((prev) => {
           const ensured = ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerifiedRef.current);
           const updated = ensured.map((t) => {
             if (!isMandatoryUniversityNoticeThread(t)) return t;
-            const existingIds = new Set(t.messages.map((m) => m.id).filter(Boolean));
-            const existingTexts = new Set(t.messages.map((m) => m.text));
-            const fresh = incomingMsgs.filter((m) => (!m.id || !existingIds.has(m.id)) && !existingTexts.has(m.text));
-            if (fresh.length === 0) return t;
-            const latestMsg = fresh[fresh.length - 1];
+            const mergedMessages = mergeOfficialNoticeMessages(t.messages, cleanIncoming);
+            const messagesChanged =
+              mergedMessages.length !== t.messages.length ||
+              mergedMessages.some((message, index) => message.id !== t.messages[index]?.id || message.text !== t.messages[index]?.text);
+            if (!messagesChanged) return t;
+            const latestMsg = cleanIncoming[cleanIncoming.length - 1];
             return {
               ...t,
               unread: true,
               time: latestMsg?.time || '最新',
               ...(latestMsg?.createdAtIso ? { lastMessageAt: latestMsg.createdAtIso } : {}),
-              messages: [...t.messages, ...fresh],
+              messages: mergedMessages,
             };
           });
           return reconcileThreadReadState({

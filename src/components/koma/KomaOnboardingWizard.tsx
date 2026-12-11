@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { DOODLE_LIST, KOMA_PURPOSE_BADGES } from '@/data/constants';
-import { isDuplicateKomaPhoto, type KomaAiVerifyStatus } from '@/lib/komaVerification';
+import { isDuplicateKomaPhoto } from '@/lib/komaPhotoDedup';
 import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
@@ -190,16 +190,8 @@ export interface KomaOnboardingWizardProps {
   setNewPrivateCardDraft?: React.Dispatch<React.SetStateAction<string>>;
   draftQa?: { q: string; a: string }[];
   setDraftQa?: React.Dispatch<React.SetStateAction<{ q: string; a: string }[]>>;
-  idBirthDate: string;
-  setIdBirthDate: React.Dispatch<React.SetStateAction<string>>;
-  idDocPreview: string | null;
-  aiVerifyStatus: KomaAiVerifyStatus;
-  aiVerifyReason: string | null;
-  aiVerifyDocType: string | null;
-  sufficiencyNote?: string | null;
   onGatePhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   onCreatePrivateCard?: () => void;
-  onRunIdVerification: (dataUrl: string) => Promise<void>;
   onCompletePhotoGate: () => void;
 }
 

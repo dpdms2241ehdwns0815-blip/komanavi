@@ -19,7 +19,7 @@ const groupAccessMigration = read('../../../supabase/migrations/20261211080000_s
 const voiceAdminMigration = read('../../../supabase/migrations/20261211090000_close_voice_storage_and_admin_gaps.sql');
 const aiQuotaSecurity = read('../../../supabase/functions/_shared/aiQuota.ts');
 const turnstileSecurity = read('../../../supabase/functions/_shared/turnstile.ts');
-const idVerificationFunction = read('../../../supabase/functions/verify-koma-id/index.ts');
+const studentIdPurgeMigration = read('../../../supabase/migrations/20261211100000_purge_student_id_legacy_and_enforce_privacy.sql');
 const mobileRelease = read('../../../scripts/mobile-release.mjs');
 const androidVariant = read('../../../scripts/build-android-variant.bat');
 const packageJson = read('../../../package.json');
@@ -119,17 +119,19 @@ test('Edge administrator checks use trusted app_metadata, and guest IP quota ide
   assert.equal(await hmacGuestIpHash('203.0.113.42', ''), null);
 });
 
-test('verification and Turnstile catch blocks return fixed errors without leaking exception messages', () => {
+test('Turnstile errors are fixed and student-ID verification has been purged', () => {
   assert.match(turnstileSecurity, /error: 'TURNSTILE_NETWORK_ERROR'/);
   assert.doesNotMatch(turnstileSecurity, /err\.message|error: `TURNSTILE_HTTP_\$\{/);
   assert.match(turnstileSecurity, /logStructured\('warn', 'turnstile_provider_request_failed'/);
-  assert.match(idVerificationFunction, /code: 'VERIFICATION_PROCESSING_FAILED'/);
-  assert.doesNotMatch(idVerificationFunction, /err\.message\s*:\s*'Unexpected verification error'/);
-  assert.match(idVerificationFunction, /logStructured\('error', 'koma_id_verification_failed'/);
+  assert.throws(() => read('../../../supabase/functions/verify-koma-id/index.ts'));
+  assert.match(studentIdPurgeMigration, /drop function if exists public\.admin_finalize_koma_id_v10\(uuid, text, text\)/);
+  assert.match(studentIdPurgeMigration, /drop function if exists public\.purge_expired_koma_id_docs_v10\(\)/);
+  assert.match(studentIdPurgeMigration, /drop table if exists public\.koma_id_verifications/);
+  assert.match(studentIdPurgeMigration, /like '%koma-id-verify%'/);
+  assert.doesNotMatch(studentIdPurgeMigration, /delete from storage\.objects/);
 });
 
-test('expired verification originals are queued for scheduled storage purge, and mobile admin assets are removed before cap sync', () => {
-  assert.match(voiceAdminMigration, /storage_expires_at = now\(\) \+ interval '30 days' - interval '6 hours'/);
+test('voice storage remains private and mobile admin assets are removed before cap sync', () => {
   assert.match(voiceAdminMigration, /media_purge_queue \(owner_id, object_key, bucket_type, storage_bucket\)/);
   assert.match(mediaWrangler, /crons\s*=\s*\["0 \*\/6 \* \* \*"\]/);
   assert.match(mobileRelease, /run\('pnpm build:release'\);\s*removeMobileAdminAssets\(\['out'\]\);\s*verifyMobileBundles\(\['out'\]\);\s*run\('npx cap sync android'\)/);

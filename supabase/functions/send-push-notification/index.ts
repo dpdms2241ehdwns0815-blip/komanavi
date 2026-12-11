@@ -147,7 +147,6 @@ type PushKind =
   | 'cancel_notice'
   | 'transit_notice'
   | 'academic_notice'
-  | 'koma_id_result'
   | 'support_reply';
 
 function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record<string, string> {

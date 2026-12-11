@@ -38,15 +38,7 @@ import {
   type KomaRequestCooldownMap,
 } from '@/lib/komaRequestCooldown';
 import { readCachedJson, readCachedString, writeCachedJson, writeCachedString } from '@/lib/localJsonCache';
-import {
-  calcAgeFromIsoDate,
-  isDuplicateKomaPhoto,
-  loadKomaVerificationRecord,
-  saveKomaVerificationRecord,
-  verifyKomaIdDocument,
-  type KomaAdminVerifyStatus,
-  type KomaAiVerifyStatus,
-} from '@/lib/komaVerification';
+import { isDuplicateKomaPhoto } from '@/lib/komaPhotoDedup';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import type { ViralCardInput } from '@/lib/viralCardRenderer';
@@ -186,7 +178,7 @@ interface KomaTomoChapterProps {
   onClearExternalOpenGroupId?: () => void;
   externalOpenKomaTarget?: {
     seq: number;
-    kind: 'koma_dm' | 'koma_match' | 'talk_request' | 'feed_comment' | 'koma_id_result';
+    kind: 'koma_dm' | 'koma_match' | 'talk_request' | 'feed_comment';
     threadId?: string;
     profileId?: string;
     postId?: string;
@@ -340,7 +332,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     }
   }, [externalOpenGroupId, onClearExternalOpenGroupId]);
 
-  // .ac.jp student email verification is base trust; optional student ID adds host badge
+  // Eligibility uses verified .ac.jp email and admission year.
   const isMessagingApproved = true;
 
   const { externalOpenKomaTarget, onClearExternalOpenKomaTarget } = props;
@@ -363,22 +355,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       onClearExternalOpenKomaTarget?.();
       return;
     }
-    if (kind === 'koma_id_result') {
-      setActiveKthId(null);
-      setInboxTab('threads');
-      setInboxOpen(true);
-      onClearExternalOpenKomaTarget?.();
-      return;
-    }
     if (kind === 'koma_dm' || kind === 'koma_match') {
       setInboxTab('threads');
       setInboxOpen(true);
-      if (!isMessagingApproved) {
-        const expireTimer = window.setTimeout(() => {
-          onClearExternalOpenKomaTarget?.();
-        }, 6000);
-        return () => window.clearTimeout(expireTimer);
-      }
       const matched =
         (threadId ? props.threads.find((t) => t.id === threadId || t.clientTempId === threadId) : undefined) ??
         (profileId ? props.threads.find((t) => t.profileId === profileId) : undefined);
@@ -497,22 +476,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     source: 'touch' | 'pointer' | null;
   }>({ sx: 0, sy: 0, dx: 0, dy: 0, t0: 0, mode: 'idle', pointerId: null, source: null });
   const didInnerDragRef = React.useRef(false);
-  const [idDocPreview, setIdDocPreview] = useState<string | null>(null);
-  const [idBirthDate, setIdBirthDate] = useState('');
-  const [sufficiencyNote, setSufficiencyNote] = useState<string | null>(null);
-  const [aiVerifyStatus, setAiVerifyStatus] = useState<KomaAiVerifyStatus>(() =>
-    loadKomaVerificationRecord(props.userId).aiStatus
-  );
-  const [adminVerifyStatus, setAdminVerifyStatus] = useState<KomaAdminVerifyStatus>(() =>
-    loadKomaVerificationRecord(props.userId).adminStatus
-  );
-  const [aiVerifyReason, setAiVerifyReason] = useState<string | null>(() =>
-    loadKomaVerificationRecord(props.userId).reason ?? null
-  );
-  const [aiVerifyDocType, setAiVerifyDocType] = useState<string | null>(() =>
-    loadKomaVerificationRecord(props.userId).documentType ?? null
-  );
-  const [checkingAdminStatus, setCheckingAdminStatus] = useState(false);
   const [voiceIntro, setVoiceIntro] = useState<{ url: string; duration: number } | null>(null);
   const [voiceCapture, setVoiceCapture] = useState<VoiceIntroState>({ phase: 'idle', elapsedSeconds: 0 });
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -1009,108 +972,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   const komaUnreadNotifCount = komaNotifItems.filter((n) => !n.read).length;
 
-  const refreshVerificationStatus = React.useCallback(async () => {
-    const uid = props.userId;
-    if (!isSupabaseConfigured || !supabase || !uid || !/^[0-9a-f-]{36}$/i.test(uid)) {
-      return;
-    }
-    setCheckingAdminStatus(true);
-    try {
-      const { data } = await supabase
-        .from('koma_id_verifications')
-        .select('ai_status, ai_reason, detected_university')
-        .eq('user_id', uid)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (data) {
-        const st = data.ai_status as string;
-        const nextAdmin: KomaAdminVerifyStatus =
-          st === 'verified' ? 'approved' : st === 'rejected' ? 'rejected' : 'pending_admin';
-        const nextAi: KomaAiVerifyStatus =
-          st === 'verified'
-            ? 'ai_passed'
-            : st === 'ai_passed' || st === 'manual_review' || st === 'rejected'
-              ? st
-              : 'manual_review';
-        setAdminVerifyStatus(nextAdmin);
-        setAiVerifyStatus(nextAi);
-        if (data.ai_reason) setAiVerifyReason(data.ai_reason);
-        saveKomaVerificationRecord(uid, {
-          aiStatus: nextAi,
-          adminStatus: nextAdmin,
-          reason: data.ai_reason ?? null,
-          detectedUniversity: data.detected_university ?? null,
-          documentType: aiVerifyDocType,
-        });
-      }
-    } finally {
-      setCheckingAdminStatus(false);
-    }
-  }, [props.userId, aiVerifyDocType]);
-
-  useEffect(() => {
-    void refreshVerificationStatus();
-  }, [refreshVerificationStatus]);
-
-  useEffect(() => {
-    const onVerifyUpdated = () => {
-      const rec = loadKomaVerificationRecord(props.userId);
-      setAiVerifyStatus(rec.aiStatus);
-      setAdminVerifyStatus(rec.adminStatus);
-      setAiVerifyReason(rec.reason ?? null);
-      void refreshVerificationStatus();
-    };
-    window.addEventListener('komanavi-verify-updated', onVerifyUpdated);
-    return () => window.removeEventListener('komanavi-verify-updated', onVerifyUpdated);
-  }, [props.userId, refreshVerificationStatus]);
-
-  const handleRunIdVerification = async (dataUrl: string) => {
-    const age = calcAgeFromIsoDate(idBirthDate);
-    if (age === null || age < 18) {
-      setAiVerifyStatus('rejected');
-      setAiVerifyReason(
-        age !== null && age < 18
-          ? '18歳未満の方はコマ友をご利用いただけません。'
-          : '先に生年月日を正しく入力してから証明書をアップロードしてください。'
-      );
-      return;
-    }
-    setIdDocPreview(dataUrl);
-    setAiVerifyReason(null);
-    setAiVerifyStatus('ai_reviewing');
-    const res = await verifyKomaIdDocument({
-      imageDataUrl: dataUrl,
-      declaredBirthDate: idBirthDate,
-      expectedUniversity: props.uni,
-      userId: props.userId,
-      byokProvider: props.byokAiProvider,
-      byokApiKey: props.byokApiKey,
-    });
-    setAiVerifyStatus(res.status);
-    setAiVerifyReason(res.reason);
-    setAiVerifyDocType(res.documentType);
-    setSufficiencyNote(res.sufficiencyNote ?? null);
-    if (res.extractedBirthDate && /^\d{4}-\d{2}-\d{2}$/.test(res.extractedBirthDate)) {
-      const extAge = calcAgeFromIsoDate(res.extractedBirthDate);
-      if (extAge !== null && extAge >= 18) {
-        setIdBirthDate(res.extractedBirthDate);
-        props.onToast?.(`証明書から生年月日（${res.extractedBirthDate}）を自動適用しました`);
-      }
-    }
-    const nextAdmin: KomaAdminVerifyStatus = res.status === 'rejected' ? 'rejected' : 'pending_admin';
-    setAdminVerifyStatus(nextAdmin);
-    saveKomaVerificationRecord(props.userId, {
-      aiStatus: res.status,
-      adminStatus: nextAdmin,
-      reason: res.reason,
-      documentType: res.documentType,
-      detectedUniversity: res.detectedUniversity,
-      extractedBirthDate: res.extractedBirthDate,
-      submittedAt: new Date().toISOString(),
-    });
-  };
-
   const handleUploadKomaPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -1238,15 +1099,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     writeCachedJson(qaStorageKey, cleanQa);
     void saveQaToSupabase(cleanQa);
 
-    const nextAdmin: KomaAdminVerifyStatus = 'approved';
-    setAdminVerifyStatus(nextAdmin);
-    saveKomaVerificationRecord(props.userId, {
-      aiStatus: 'ai_passed',
-      adminStatus: nextAdmin,
-      reason: null,
-      documentType: '大学メール(.ac.jp)在学認証',
-      submittedAt: new Date().toISOString(),
-    });
     props.onUpdateMyKomaProfile({
       konomiCards: draftKonomi.filter((c) => OFFICIAL_CARD_SET.has(c)),
       specs: {
@@ -1334,11 +1186,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     onSent?: () => void
   ) => {
     const cleanMsg = likeMsg?.trim();
-    if (cleanMsg && !isMessagingApproved) {
-      props.onToast?.('事務局による本人確認の最終承認が完了するまで、メッセージ付きリクエストは送信できません');
-      setInboxOpen(true);
-      return;
-    }
     if (prof.liked && !cleanMsg) {
       props.onToast?.('送信済みのつながりリクエストは取り消せません');
       return;
@@ -1527,16 +1374,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         setNewPrivateCardDraft={setNewPrivateCardDraft}
         draftQa={draftQa}
         setDraftQa={setDraftQa}
-        idBirthDate={idBirthDate}
-        setIdBirthDate={setIdBirthDate}
-        idDocPreview={idDocPreview}
-        aiVerifyStatus={aiVerifyStatus}
-        aiVerifyReason={aiVerifyReason}
-        aiVerifyDocType={aiVerifyDocType}
-        sufficiencyNote={sufficiencyNote}
         onGatePhotoUpload={handleGatePhotoUpload}
         onCreatePrivateCard={handleCreatePrivateCard}
-        onRunIdVerification={handleRunIdVerification}
         onCompletePhotoGate={handleCompletePhotoGate}
       />
     );
@@ -1593,7 +1432,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 }}
                 className="relative px-3 py-1.5 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors smooth-tap"
               >
-                {!isMessagingApproved && <AppIcon name="lock" className="w-3 h-3 text-[var(--kn-text-secondary)]" />}
                 <span>メッセージ</span>
                 {isMessagingApproved && (unreadCount > 0 || incomingRequests.length > 0) && (
                   <span
@@ -1606,22 +1444,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           }
         />
 
-        {!isMessagingApproved && (
-          <button
-            type="button"
-            onClick={() => setInboxOpen(true)}
-            className="mx-3.5 mb-2 w-[calc(100%-1.75rem)] px-3.5 py-2 rounded-2xl bg-[#FFFBEB] text-left flex items-center justify-between gap-2 text-[12px] text-[#854D0E] smooth-tap"
-          >
-            <span className="font-semibold truncate inline-flex items-center gap-1.5">
-              <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">本人確認の確認中（完了後にメッセージ利用可）</span>
-            </span>
-            <span className="font-bold inline-flex items-center gap-0.5 shrink-0">
-              <span>確認</span>
-              <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
-            </span>
-          </button>
-        )}
 
         {/* Campus community tabs */}
         <div className="px-3.5 pb-0 bg-[var(--kn-bg)]">
@@ -1913,26 +1735,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             onClearExternalRoomId={() => setOpenLinkedGroupId(null)}
             onRegisterRefresh={(fn) => {
               groupsRefreshRef.current = fn;
-            }}
-            onShareGroupCard={(room: CampusGroupRoom) => {
-              setViralShareInput({
-                loopId: 'campus_group_card',
-                universityName: props.uni,
-                title: room.title,
-                subtitle: `${room.category} · ${room.campusSpot} (${room.scheduleLabel})`,
-                metrics: [
-                  { label: 'グループ種別', value: room.genderPolicy === 'mixed_3plus' ? '男女混合' : '同性限定' },
-                  { label: '参加人数', value: room.maxMembers ? `${room.memberNames.length}/${room.maxMembers}名` : `${room.memberNames.length}名` },
-                  { label: '最近の会話', value: formatLastConversationLabel(room) },
-                ],
-                highlights: [
-                  room.description.slice(0, 30),
-                  `集合・場所：${room.campusSpot}`,
-                  `日時：${room.scheduleLabel}`,
-                  '自動アーカイブ＆安全チェックイン対応',
-                ],
-                shareParams: { group: room.id, cat: room.category },
-              });
             }}
             onShareToFeed={(room: CampusGroupRoom) => {
               if (!room.joined) return;
@@ -2536,15 +2338,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         />
       )}
 
-      {/* Isolated KomaTomo Inbox (Locked until Admin Final Verification Approval) */}
-      {inboxOpen && (!activeThread || !isMessagingApproved) && (
+      {/* KomaTomo Inbox */}
+      {inboxOpen && !activeThread && (
         <KomaInboxModal
-          isMessagingApproved={isMessagingApproved}
-          aiVerifyStatus={aiVerifyStatus}
-          adminVerifyStatus={adminVerifyStatus}
-          aiVerifyReason={aiVerifyReason}
-          idBirthDate={idBirthDate}
-          checkingAdminStatus={checkingAdminStatus}
           threads={props.threads.filter((t) => !deletedKthIds.includes(t.id))}
           profiles={props.profiles}
           incomingRequests={incomingRequests}
@@ -2585,9 +2381,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             props.onMarkThreadRead(kthId);
             props.onToast?.('トークを削除しました');
           }}
-          onChangeBirthDate={setIdBirthDate}
-          onResubmitIdDoc={(dataUrl) => void handleRunIdVerification(dataUrl)}
-          onRefreshVerificationStatus={() => void refreshVerificationStatus()}
           onRefresh={props.onRefresh}
           onCloseInbox={() => {
             setActiveKthId(null);
@@ -2604,7 +2397,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       )}
 
       {/* Isolated Chat Thread with Instagram + Telegram Hybrid Pill Bar */}
-      {activeThread && isMessagingApproved && (
+      {activeThread && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-center justify-center">
             <div className="relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide">

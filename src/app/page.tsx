@@ -79,7 +79,6 @@ import { isAdsEnabled, isIapEnabled } from '@/config/appMode';
 import { getClassHours } from '@/data/classHours';
 import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { requestAllSignupPermissions } from '@/lib/nativePermissions';
-import { saveKomaVerificationRecord } from '@/lib/komaVerification';
 import { type SyllabusCourseEntry } from '@/data/syllabus';
 import {
   consumeIineAtomic,
@@ -413,7 +412,7 @@ function KomaNaviAppPageInner() {
   const [pendingGroupOpenMode, setPendingGroupOpenMode] = useState<'chat' | 'detail'>('detail');
   const [externalKomaTarget, setExternalKomaTarget] = useState<{
     seq: number;
-    kind: 'koma_dm' | 'koma_match' | 'talk_request' | 'feed_comment' | 'koma_id_result';
+    kind: 'koma_dm' | 'koma_match' | 'talk_request' | 'feed_comment';
     threadId?: string;
     profileId?: string;
     postId?: string;
@@ -2377,8 +2376,7 @@ function KomaNaviAppPageInner() {
         eventKind === 'koma_dm' ||
         eventKind === 'koma_match' ||
         eventKind === 'talk_request' ||
-        eventKind === 'feed_comment' ||
-        eventKind === 'koma_id_result'
+        eventKind === 'feed_comment'
       ) {
         setActiveDmId(null);
         setExternalKomaTarget({
@@ -6072,8 +6070,6 @@ function KomaNaviAppPageInner() {
               clearInitialSetupDone(prevUid || email);
             }
             guestPlansBeforeAuthRef.current.wasGuest = false;
-            saveKomaVerificationRecord(prevUid, { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' });
-            saveKomaVerificationRecord(null, { aiStatus: 'unsubmitted', adminStatus: 'unsubmitted' });
             clearPersistedState();
             clearAppInstallAnchor();
             setExp(0);

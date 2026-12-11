@@ -2116,59 +2116,6 @@ export async function deleteRemoteCourseReview(reviewId: string, userId: string)
   return !error;
 }
 
-export async function getAdminIdSignedUrl(storagePath?: string | null): Promise<string | null> {
-  if (!isSupabaseConfigured || !supabase || !storagePath) return null;
-  try {
-    const { data, error } = await supabase.storage
-      .from('koma-id-verify')
-      .createSignedUrl(storagePath, 180);
-    if (!error && data?.signedUrl) return data.signedUrl;
-  } catch {
-    // Ignore storage URL failure
-  }
-  return null;
-}
-
-/** Immediately & permanently deletes raw ID image from Supabase Storage bucket */
-export async function purgeKomaIdOriginalImage(storagePath?: string | null): Promise<boolean> {
-  if (!isSupabaseConfigured || !supabase || !storagePath) return false;
-  try {
-    const { error } = await supabase.storage.from('koma-id-verify').remove([storagePath]);
-    return !error;
-  } catch {
-    return false;
-  }
-}
-
-export async function finalizeAdminKomaIdWithPurge(params: {
-  verificationId: string;
-  decision: 'verified' | 'rejected';
-  storagePath?: string | null;
-  identityHash: string;
-}): Promise<{ ok: boolean; purgedStorage: boolean }> {
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { data, error } = await supabase.rpc('admin_finalize_koma_id_v10', {
-        p_verification_id: params.verificationId,
-        p_decision: params.decision,
-        p_identity_hash: params.identityHash,
-      });
-      if (error || !data || typeof data !== 'object' || !('ok' in data) || data.ok !== true) {
-        return { ok: false, purgedStorage: false };
-      }
-      void dispatchSocialPushEvent({
-        eventType: 'koma_id_result',
-        verificationId: params.verificationId,
-        status: params.decision,
-      });
-      return { ok: true, purgedStorage: false };
-    } catch {
-      return { ok: false, purgedStorage: false };
-    }
-  }
-  return { ok: true, purgedStorage: false };
-}
-
 const SUPPORT_TICKETS_LOCAL_KEY = 'komanavi_support_tickets_v1';
 
 export const SUPPORT_REPORT_RECIPIENTS = [

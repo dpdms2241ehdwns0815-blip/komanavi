@@ -347,26 +347,6 @@ export function createSupabaseRestMediaStore(
       if (!resp.ok) throw new Error(`DELETE_PURGE_QUEUE_FAILED:${resp.status}`);
     },
 
-    async listExpiredKomaIdDocs(cutoffIso, limit) {
-      const url =
-        `${baseUrl}/rest/v1/koma_id_verifications` +
-        `?select=id,storage_path,storage_expires_at&storage_path=not.is.null` +
-        `&storage_expires_at=lte.${encodeURIComponent(cutoffIso)}&order=storage_expires_at.asc&limit=${limit}`;
-      const resp = await fetcher(url, { headers: authHeaders });
-      if (!resp.ok) throw new Error(`LIST_EXPIRED_ID_DOCS_FAILED:${resp.status}`);
-      return (await resp.json()) as Array<{ id: string; storage_path: string; storage_expires_at: string }>;
-    },
-
-    async clearExpiredKomaIdDocPaths(ids) {
-      if (ids.length === 0) return;
-      const encoded = ids.map((id) => encodeURIComponent(id)).join(',');
-      const resp = await fetcher(`${baseUrl}/rest/v1/koma_id_verifications?id=in.(${encoded})`, {
-        method: 'PATCH',
-        headers: authHeaders,
-        body: JSON.stringify({ storage_path: null }),
-      });
-      if (!resp.ok) throw new Error(`CLEAR_EXPIRED_ID_DOC_PATHS_FAILED:${resp.status}`);
-    },
   };
 }
 

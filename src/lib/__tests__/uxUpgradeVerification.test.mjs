@@ -106,21 +106,21 @@ test('2. Worldwide location search uses global Nominatim query without Kyoto cam
   }
 });
 
-test('3. DM academic notices emit title + URL only and Home official notices reset daily in JST', () => {
+test('3. DM academic notices emit a concise summary and URL while Home notices reset daily in JST', () => {
   const dmMsg = formatNoticeRowToMessage({
     id: 'row-1',
-    course_title: 'インド工科大学との共同指導プログラム協定締結',
+    course_title: '春学期 履修登録の確認と修正期間について',
     notice_type: 'academic',
     target_date: '2026-12-08',
-    detail: '長い本文がここに入ってもDMにはタイトルとURLだけを出すべきです。12月3日（木）びわこ・くさつキャンパスにて...',
+    detail: '履修登録は4月1日から開始します。修正期限は4月10日です。',
     source_url: 'https://www.ritsumei.ac.jp/news/article/?id=999',
     created_at: '2026-12-08T09:00:00+09:00',
   });
   assert.equal(
     dmMsg.text,
-    '【学事・教務通知】インド工科大学との共同指導プログラム協定締結\nhttps://www.ritsumei.ac.jp/news/article/?id=999'
+    '【学事・教務通知】春学期 履修登録の確認と修正期間について\n履修登録は4月1日から開始します。\n修正期限は4月10日です。\nhttps://www.ritsumei.ac.jp/news/article/?id=999'
   );
-  assert.equal(dmMsg.text.includes('長い本文がここに入っても'), false);
+  assert.equal(dmMsg.text.includes('履修登録は4月1日から開始します。'), true);
 
   const dec8MorningJstMs = Date.parse('2026-12-08T01:00:00+09:00'); // Dec 8 JST
   assert.equal(getJstDayKey(dec8MorningJstMs), '2026-12-08');

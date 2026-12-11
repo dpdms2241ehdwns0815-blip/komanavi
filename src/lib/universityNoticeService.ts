@@ -1,6 +1,7 @@
 'use client';
 
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
+import { isAcademicNoticeChannelRelevant } from '@/lib/academicNoticeFilter';
 import { getUniversityId } from '@/lib/komanaviService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { ChatMessage, DmThread, UniversityName } from '@/types/komanavi';
@@ -98,6 +99,140 @@ export interface LiveUniversityNoticeRow {
   created_at?: string;
 }
 
+type OfficialNoticeMessageLike = {
+  id?: string;
+  from: 'me' | 'them' | 'system';
+  text: string;
+  time: string;
+  createdAtIso?: string | null;
+};
+
+function cleanOfficialNoticeText(value: string): string {
+  return value
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function officialNoticeSummary(value: string, title: string): string {
+  const body = cleanOfficialNoticeText(value)
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/^【[^】]+】\s*/, '')
+    .replace(/\.{2,}|…{2,}/g, '')
+    .trim();
+  if (!body || body === title) return '詳細は原文をご確認ください。';
+  return body
+    .split(/(?<=[。.!?！？])\s*/)
+    .map((line) => line.trim())
+    .filter((line) => line && line !== title)
+    .slice(0, 3)
+    .map((line) => line.slice(0, 160))
+    .join('\n');
+}
+
+function officialNoticeTitle(raw: string): string {
+  return cleanOfficialNoticeText(raw.replace(/^【[^】]+】\s*/, '').replace(/https?:\/\/\S+/gi, ''))
+    .slice(0, 120);
+}
+
+function officialNoticeUrl(value?: string | null): string {
+  return value?.match(/https?:\/\/[^\s]+/i)?.[0].replace(/[.,;!?。、「」]+$/, '') ?? '';
+}
+
+function formatOfficialNoticeText(titleValue: string, bodyValue: string, sourceUrlValue?: string | null): string {
+  const title = officialNoticeTitle(titleValue) || '大学からの学事連絡';
+  const summary = officialNoticeSummary(bodyValue, title);
+  const sourceUrl = officialNoticeUrl(sourceUrlValue);
+  return [
+    `【学事・教務通知】${title}`,
+    summary,
+    sourceUrl,
+  ].filter(Boolean).join('\n');
+}
+
+function extractOfficialNoticeParts(message: OfficialNoticeMessageLike): { title: string; body: string; url: string } {
+  const lines = message.text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const title = officialNoticeTitle(lines[0] ?? '');
+  const url = officialNoticeUrl(message.text);
+  const body = lines.slice(1).filter((line) => !/https?:\/\//i.test(line)).join(' ');
+  return { title, body, url };
+}
+
+function officialNoticeIdentityKeys(message: OfficialNoticeMessageLike): string[] {
+  const { title, url } = extractOfficialNoticeParts(message);
+  const keys: string[] = [];
+  if (url) {
+    try {
+      const parsed = new URL(url);
+      parsed.hash = '';
+      parsed.hostname = parsed.hostname.toLowerCase();
+      parsed.pathname = parsed.pathname.replace(/\/$/, '') || '/';
+      keys.push(`url:${parsed.toString()}`);
+    } catch {
+      keys.push(`url:${url.trim().replace(/\/$/, '').toLowerCase()}`);
+    }
+  }
+  const titleKey = title.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+  if (titleKey) keys.push(`title:${titleKey}`);
+  return keys;
+}
+
+function officialNoticeQuality(message: OfficialNoticeMessageLike): number {
+  const { body, url } = extractOfficialNoticeParts(message);
+  return (url ? 500 : 0) + Math.min(300, body.length);
+}
+
+/** Rewrites legacy messages to the single channel format, filters PR, and collapses URL/title duplicates. */
+export function normalizeOfficialNoticeMessages<T extends OfficialNoticeMessageLike>(messages: T[]): T[] {
+  const normalized: T[] = [];
+  const byIdentity = new Map<string, number>();
+
+  for (const original of messages) {
+    if (original.id?.startsWith('uni_notice_init_')) {
+      normalized.push(original);
+      continue;
+    }
+    if (!original.id?.startsWith('uni_notice_')) {
+      continue;
+    }
+
+    const parts = extractOfficialNoticeParts(original);
+    if (!isAcademicNoticeChannelRelevant(parts.title, parts.body)) continue;
+    const message = {
+      ...original,
+      text: formatOfficialNoticeText(parts.title, parts.body, parts.url),
+    };
+    const identityKeys = officialNoticeIdentityKeys(message);
+    const previousIndex = identityKeys.map((key) => byIdentity.get(key)).find((index) => index !== undefined);
+    if (previousIndex === undefined) {
+      for (const key of identityKeys) byIdentity.set(key, normalized.length);
+      normalized.push(message);
+      continue;
+    }
+    if (officialNoticeQuality(message) > officialNoticeQuality(normalized[previousIndex])) {
+      normalized[previousIndex] = message;
+    }
+    for (const key of identityKeys) byIdentity.set(key, previousIndex);
+  }
+
+  return normalized;
+}
+
+export function mergeOfficialNoticeMessages<T extends OfficialNoticeMessageLike>(existing: T[], incoming: T[]): T[] {
+  return normalizeOfficialNoticeMessages([...existing, ...incoming]);
+}
+
+export function isLiveUniversityNoticeRelevant(row: LiveUniversityNoticeRow): boolean {
+  const categoryLabel = row.notice_type === 'cancelled'
+    ? '休講'
+    : row.notice_type === 'makeup'
+      ? '補講'
+      : row.notice_type === 'room_change'
+        ? '教室変更'
+        : '';
+  return isAcademicNoticeChannelRelevant(`${categoryLabel} ${row.course_title}`, row.detail);
+}
+
 export function isMandatoryUniversityNoticeThread(thread: Pick<DmThread, 'id' | 'category'>): boolean {
   return thread.category === '公式・通知' || thread.id === MANDATORY_UNI_NOTICE_THREAD_ID;
 }
@@ -140,7 +275,7 @@ export function preserveMandatoryOfficialThread(params: {
       if (liveExtras.length === 0) return t;
       return {
         ...t,
-        messages: [...t.messages, ...liveExtras],
+        messages: mergeOfficialNoticeMessages(t.messages, liveExtras),
       };
     });
   }
@@ -188,9 +323,9 @@ export function ensureMandatoryUniversityNoticeThread(
           time: welcomeTime,
           createdAtIso: welcomeIso,
         };
-    const databaseMessages = existing.messages.filter(
+    const databaseMessages = normalizeOfficialNoticeMessages(existing.messages.filter(
       (m) => m.id?.startsWith('uni_notice_') && !m.id.startsWith('uni_notice_init_')
-    );
+    ));
     const nextMessages = [welcomeMessage, ...databaseMessages];
     if (
       existing.messages.length === nextMessages.length &&
@@ -243,19 +378,10 @@ export function formatNoticeRowToMessage(
   row: LiveUniversityNoticeRow,
   options?: { now?: Date | number }
 ): ChatMessage {
-  const typePrefix =
-    row.notice_type === 'cancelled'
-      ? '【休講連絡】'
-      : row.notice_type === 'makeup'
-        ? '【補講連絡】'
-        : row.notice_type === 'room_change'
-          ? '【教室変更】'
-          : '【学事・教務通知】';
-  const firstLine = (row.detail ?? '').split(/\r?\n/)[0]?.trim() ?? '';
-  const rawTitle = row.course_title?.trim() || firstLine || '大学からのお知らせ';
-  const cleanTitle = rawTitle.replace(/\s+/g, ' ').slice(0, 96);
-  const cleanUrl = (row.source_url ?? '').trim();
-  const text = cleanUrl ? `${typePrefix}${cleanTitle}\n${cleanUrl}` : `${typePrefix}${cleanTitle}`;
+  const detailWithoutUrl = (row.detail ?? '').replace(/https?:\/\/[^\s]+/gi, '').trim();
+  const cleanTitle = row.course_title?.trim() || detailWithoutUrl.split(/\r?\n/)[0]?.trim() || '大学からのお知らせ';
+  const cleanUrl = officialNoticeUrl(row.source_url) || officialNoticeUrl(row.detail);
+  const text = formatOfficialNoticeText(cleanTitle, detailWithoutUrl, cleanUrl);
   const parsedCreated = row.created_at ? Date.parse(row.created_at) : NaN;
   const parsedTarget = row.target_date ? Date.parse(row.target_date) : NaN;
   const createdAtIso = Number.isFinite(parsedCreated)
@@ -290,7 +416,7 @@ export function formatUniversityNoticeToMessage(
   return {
     id: `uni_notice_university_${row.id}`,
     from: 'them',
-    text: `【大学公式通知】${row.title.trim()}${row.body?.trim() ? `\n${row.body.trim()}` : ''}${sourceUrl ? `\n${sourceUrl}` : ''}`,
+    text: formatOfficialNoticeText(row.title, row.body ?? '', sourceUrl),
     time: formatChatBubbleTime(createdAtIso, null, { now: options?.now }),
     createdAtIso,
   };
@@ -333,9 +459,9 @@ export function subscribeUniversityAcademicNotices(params: {
       if (!cancelled && Array.isArray(data) && data.length > 0) {
         const rows = data as LiveUniversityNoticeRow[];
         params.onCancelRowsLoaded?.(rows, { isRealtimeInsert: false });
-        const dmRows = params.sinceIso
+        const dmRows = (params.sinceIso
           ? rows.filter((r) => isNoticeAtOrAfterAnchor(r.created_at, params.sinceIso))
-          : rows;
+          : rows).filter(isLiveUniversityNoticeRelevant);
         if (dmRows.length > 0) {
           const msgs = dmRows
             .slice(0, 12)
@@ -370,6 +496,7 @@ export function subscribeUniversityAcademicNotices(params: {
         }>;
         const messages = rows
           .filter((row) => row.category === 'university' && row.title)
+          .filter((row) => isAcademicNoticeChannelRelevant(row.title, row.body))
           .filter((row) => isNoticeAtOrAfterAnchor(row.published_at, params.sinceIso))
           .slice(0, 12)
           .reverse()
@@ -425,7 +552,7 @@ export function subscribeUniversityAcademicNotices(params: {
         if (row?.id) {
           params.onCancelRowsLoaded?.([row], { isRealtimeInsert: true });
           const rowCreatedIso = row.created_at || new Date().toISOString();
-          if (isNoticeAtOrAfterAnchor(rowCreatedIso, params.sinceIso)) {
+          if (isNoticeAtOrAfterAnchor(rowCreatedIso, params.sinceIso) && isLiveUniversityNoticeRelevant(row)) {
             params.onNoticesBatch([formatNoticeRowToMessage({ ...row, created_at: rowCreatedIso })]);
           }
         }
@@ -451,7 +578,10 @@ export function subscribeUniversityAcademicNotices(params: {
         } | undefined;
         if (row?.id && row.title && row.category === 'university') {
           const publishedAtIso = row.published_at ?? new Date().toISOString();
-          if (isNoticeAtOrAfterAnchor(publishedAtIso, params.sinceIso)) {
+          if (
+            isNoticeAtOrAfterAnchor(publishedAtIso, params.sinceIso) &&
+            isAcademicNoticeChannelRelevant(row.title, row.body)
+          ) {
             params.onNoticesBatch([
               formatUniversityNoticeToMessage({
                 id: String(row.id),
