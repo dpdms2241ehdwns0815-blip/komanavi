@@ -141,7 +141,7 @@ export function MiniBoardApplyModal({
                   <span className="truncate">ミニ板を作成</span>
                 </h3>
                 <p className="kn-caption mt-0.5 text-[var(--kn-text-secondary)] font-medium">
-                  作成後すぐに掲示板が開設され、あなたがマネージャーになります
+                  掲示板の開設を申請できます。
                 </p>
               </div>
               <button
@@ -273,7 +273,7 @@ export function MiniBoardApplyModal({
                         onClick={() => setCategory(cat)}
                         className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
                           category === cat
-                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                         }`}
                       >

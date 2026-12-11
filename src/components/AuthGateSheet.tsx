@@ -21,7 +21,7 @@ interface AuthGateSheetProps {
 
 export function AuthGateSheet({
   open,
-  title = '在学生の大学メール認証で解放されます',
+  title = '在学生認証が必要です',
   reasonText,
   onClose,
   onRegisterClick,
@@ -69,7 +69,7 @@ export function AuthGateSheet({
           )}
 
           <div className="rounded-2xl bg-[var(--kn-surface-subtle)] px-3.5 py-2.5 text-[12px] font-medium text-[var(--kn-text-primary)] leading-relaxed">
-            今作った時間割・出席・課題はそのまま引き継がれます
+            時間割・出欠・課題のデータは登録後も引き継がれます
           </div>
 
           <div className="space-y-2 pt-0.5">
@@ -78,7 +78,7 @@ export function AuthGateSheet({
               onClick={onRegisterClick}
               className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
             >
-              30秒で会員登録する
+              会員登録する
             </button>
             <button
               type="button"
@@ -159,7 +159,7 @@ export function GuestTurnstileHost({ disabled = false }: { disabled?: boolean })
                 AI機能のセキュリティ確認
               </h3>
               <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5">
-                認証完了後すぐにAI解析を開始します
+                認証後にAI解析を開始します
               </p>
             </div>
             <button
@@ -227,7 +227,7 @@ export function GuestMigrationConflictModal({
             <button
               type="button"
               onClick={onChooseServer}
-              className="w-full py-3.5 px-4 rounded-2xl bg-[#111111] hover:bg-[#222222] text-[#FFFFFF] text-[13.5px] font-bold smooth-tap"
+              className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold smooth-tap"
             >
               サーバーの時間割を読み込む（推奨）
             </button>

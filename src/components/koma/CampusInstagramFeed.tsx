@@ -1888,7 +1888,7 @@ export function CampusInstagramFeed({
                         className={`px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-colors smooth-tap ${
                           pendingReq
                             ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
-                            : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-brand)] hover:text-[var(--kn-brand-ink)] text-[var(--kn-text-primary)]'
+                            : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
                         }`}
                       >
                         {!pendingReq && <AppIcon name="mail" className="w-3 h-3" />}
@@ -2233,7 +2233,7 @@ export function CampusInstagramFeed({
               onClick={() => setCatFilter(cat)}
               className={`px-3 py-1 rounded-full text-[11.5px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
                 catFilter === cat
-                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
+                ? 'crayon-yellow-badge font-bold shadow-[var(--kn-shadow-xs)]'
                 : 'bg-[var(--kn-surface-subtle)] border-0 font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
@@ -2371,7 +2371,7 @@ export function CampusInstagramFeed({
               {sharedGroupDraft && (
                 <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0">
                       <AppIcon name="users" className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
@@ -2430,7 +2430,7 @@ export function CampusInstagramFeed({
                           onClick={() => setNewFilter(f.id)}
                           className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition ${
                             newFilter === f.id
-                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                           }`}
                         >
@@ -2516,7 +2516,7 @@ export function CampusInstagramFeed({
                         onClick={() => setNewCategory(cat)}
                         className={`px-2 py-2.5 rounded-2xl text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition smooth-tap ${
                           active
-                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-hover)]'
                         }`}
                       >
@@ -2831,7 +2831,7 @@ export function CampusInstagramFeed({
                             className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-3 transition-colors smooth-tap"
                           >
                             <span className="inline-flex items-center gap-2.5 min-w-0">
-                              <span className="w-7 h-7 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0">
+                              <span className="w-7 h-7 rounded-full bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0">
                                 {profileVoicePlaying ? (
                                   <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
                                     <rect x="6" y="5" width="4" height="14" rx="1" />
@@ -3088,7 +3088,7 @@ export function CampusInstagramFeed({
                     type="button"
                     disabled={Boolean(requests.find((r) => r.targetAuthorId === detailPost.authorId && r.status === 'pending'))}
                     onClick={() => openTalkRequestModal(detailPost.authorId, detailPost.authorName)}
-                    className="px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-40 smooth-tap"
+                    className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 disabled:opacity-40 smooth-tap"
                   >
                     {requests.find((r) => r.targetAuthorId === detailPost.authorId && r.status === 'pending')
                       ? 'リクエスト済'
@@ -3233,7 +3233,7 @@ export function CampusInstagramFeed({
                     type="button"
                     disabled={!commentDraft.trim()}
                     onClick={() => handleAddComment(detailPost.id)}
-                    className="px-3 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-35 smooth-tap"
+                    className="px-3 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 disabled:opacity-35 smooth-tap"
                   >
                     投稿
                   </button>
@@ -3416,7 +3416,7 @@ export function CampusInstagramFeed({
                         </span>
                         <span
                           className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                            active ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-border-subtle)] text-transparent'
+                            active ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'bg-[var(--kn-border-subtle)] text-transparent'
                           }`}
                         >
                           ✓
@@ -3592,7 +3592,7 @@ export function CampusInstagramFeed({
                       type="button"
                       disabled={!commentDraft.trim()}
                       onClick={() => handleAddComment(commentSheetPost.id)}
-                      className="px-3 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 disabled:opacity-35 smooth-tap"
+                      className="px-3 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 disabled:opacity-35 smooth-tap"
                     >
                       投稿
                     </button>

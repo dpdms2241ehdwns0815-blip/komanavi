@@ -291,17 +291,18 @@ async function buildMyQrCardPngDataUrl(params: {
     });
   const [qrImg, logoImg] = await Promise.all([
     loadImg(params.qrDataUrl),
-    loadImg('/assets/brand/komanavi-logo.jpg'),
+    loadImg('/assets/brand/komanavi-logo.png'),
   ]);
   if (!qrImg) return null;
 
-  const W = 900;
-  const H = 1140;
+  const W = 1800;
+  const H = 2280;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
+  ctx.scale(2, 2);
 
   ctx.fillStyle = params.themeBg;
   ctx.fillRect(0, 0, W, H);
@@ -368,6 +369,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const clearFocusSectionRef = useRef(onClearFocusSection);
   clearFocusSectionRef.current = onClearFocusSection;
   const [nickDraft, setNickDraft] = useState(props.nickname);
+  useEffect(() => setNickDraft(props.nickname), [props.nickname]);
   const [byokDraft, setByokDraft] = useState(props.byokGeminiKey);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -413,7 +415,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     if (!showQrModal) return;
     let cancelled = false;
     void QRCode.toDataURL(inviteUrl, {
-      width: 480,
+      width: 1080,
       margin: 2,
       errorCorrectionLevel: 'H',
       color: { dark: qrTheme.qrDark, light: '#FFFFFF' },
@@ -590,13 +592,9 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   {props.isGuest ? props.nickname || 'ゲストユーザー' : props.nickname || '未設定'}
                 </span>
                 {props.isGuest ? (
-                  <button
-                    type="button"
-                    onClick={props.onRequestRegisterFromGuest}
-                    className="font-num text-[11px] font-bold text-[var(--kn-brand-ink)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0 smooth-tap"
-                  >
-                    <span>端末に保存中 ・ クラウドバックアップする</span>
-                  </button>
+                  <span className="font-num text-[11px] font-semibold text-[#059669] shrink-0">
+                    端末に保存中
+                  </span>
                 ) : (
                   <span className="font-num text-[11px] font-semibold text-[#047857] inline-flex items-center gap-1 shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
@@ -786,7 +784,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <div>
             <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">マイAI API 連携</div>
             <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
-              APIキー登録でマイAI・画像解析を利用可能
+              APIキーを登録すると、マイAIと画像解析を利用できます。
             </p>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -802,7 +800,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   onClick={() => props.onChangeByokProvider?.(prov.id)}
                   className={`py-2 px-3 rounded-xl text-[11.5px] font-bold transition ${
                     active
-                      ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                   }`}
                 >
@@ -1447,7 +1445,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                       <div className="w-11 h-11 rounded-[14px] bg-[#FFFFFF] p-0.5 shadow-md ring-2 ring-[#FFFFFF] overflow-hidden flex items-center justify-center">
                         <NextImage
-                          src="/assets/brand/komanavi-logo.jpg"
+                          src="/assets/brand/komanavi-logo.png"
                           alt="コマナビ"
                           width={40}
                           height={40}
@@ -1609,7 +1607,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                         setQrLinkInput('');
                         setShowQrModal(false);
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
+                      className="px-3 py-1.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 smooth-tap"
                     >
                       追加
                     </button>
@@ -1751,7 +1749,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   onClick={() => setSupportCategory(cat.id)}
                   className={`py-1.5 rounded-xl text-[11px] font-bold transition ${
                     supportCategory === cat.id
-                      ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                   }`}
                 >

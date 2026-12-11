@@ -22,6 +22,7 @@ import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { triggerLightHaptic } from '@/lib/native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import {
   fetchKomaRequestCooldownTimestamps,
@@ -318,6 +319,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [feedExternalPostId, setFeedExternalPostId] = useState<string | null>(null);
   const [pendingShareFeedGroup, setPendingShareFeedGroup] = useState<{ id: string; title: string; category: string } | null>(null);
   const [quickActionOpen, setQuickActionOpen] = useState(false);
+  const [quickActionExpanded, setQuickActionExpanded] = useState(false);
+  const quickActionTouchStartY = useRef<number | null>(null);
+  const quickActionDidSwipe = useRef(false);
   const [viralShareInput, setViralShareInput] = useState<ViralCardInput | null>(null);
 
   useEffect(() => {
@@ -404,6 +408,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   }, [externalOpenKomaTarget, isMessagingApproved, props.threads]);
 
   useOverlayLock(quickActionOpen, () => setQuickActionOpen(false));
+  useEffect(() => {
+    if (!quickActionOpen) setQuickActionExpanded(false);
+  }, [quickActionOpen]);
   // Symmetric 10-condition campus-community filter grid (strictly NO opposite-sex matching filter)
   const [filterFaculty, setFilterFaculty] = useState('すべて');
   const [filterYearNum, setFilterYearNum] = useState('すべて');
@@ -1107,12 +1114,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const dataUrl = await new Promise<string | null>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (ev) => resolve(typeof ev.target?.result === 'string' ? ev.target.result : null);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(file);
-    });
+    const dataUrl = await compressImageFileToDataUrl(file, 960);
     if (!dataUrl) return;
     const isDup = await isDuplicateKomaPhoto(
       dataUrl,
@@ -1154,12 +1156,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         blockedDuplicate = true;
         continue;
       }
-      const dataUrl = await new Promise<string | null>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (ev) => resolve(typeof ev.target?.result === 'string' ? ev.target.result : null);
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(file);
-      });
+      const dataUrl = await compressImageFileToDataUrl(file, 960);
       if (!dataUrl) continue;
       const isDup = await isDuplicateKomaPhoto(dataUrl, knownUrls);
       if (isDup) {
@@ -1469,20 +1466,20 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 </h2>
                 <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
                   <span className="font-num font-semibold">.ac.jp</span>
-                  の在学生認証を完了すると、同じ大学の大学メイト募集やキャンパスフィードの投稿・閲覧がすべて利用できます。
+                  の認証後、同じ大学の募集やキャンパスフィードを利用できます。
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() =>
                   props.onRequireAuthGate?.(
-                    '大学メイトとキャンパスフィードは、安全な学内コミュニティのため.ac.jp認証（会員登録）後に解放されます。',
-                    '在学生認証でコマ友を解放'
+                    'コマ友の利用には.ac.jp認証が必要です。',
+                    '在学生認証が必要です'
                   )
                 }
                 className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
               >
-                30秒で会員登録する
+                会員登録する
               </button>
             </div>
           </div>
@@ -1634,7 +1631,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               onClick={() => switchKomaMainView('groups')}
               className={`py-2.5 px-2 border-b-2 text-[12.5px] transition-colors smooth-tap ${
                 komaMainView === 'groups'
-                  ? 'border-[var(--kn-brand)] font-bold text-[var(--kn-text-primary)]'
+                  ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
                   : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
@@ -1646,7 +1643,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               onClick={() => switchKomaMainView('feed')}
               className={`py-2.5 px-2 border-b-2 text-[12.5px] transition-colors smooth-tap ${
                 komaMainView === 'feed'
-                  ? 'border-[var(--kn-brand)] font-bold text-[var(--kn-text-primary)]'
+                  ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
                   : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
@@ -2067,7 +2064,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 <div className="flex flex-wrap gap-1.5 mb-2.5">
                   {[
                     '共通の関心領域・講義が気になりました！',
-                    '空きコマが同じだったのでぜひお話ししたいです',
+                    '同じ時間が空いていますね。よければ話しませんか？',
                     '勉強・サークル情報など交換できたら嬉しいです！',
                   ].map((tpl) => (
                     <button
@@ -2242,7 +2239,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                           onClick={() => setDraftPurpose(badge)}
                           className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold smooth-tap transition-colors ${
                             draftPurpose === badge
-                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                           }`}
                         >
@@ -2367,7 +2364,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                               }}
                               className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold transition-colors smooth-tap ${
                                 active
-                                  ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                  ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                   : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                               }`}
                             >
@@ -2393,7 +2390,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                             onClick={() => setDraftSpecs((prev) => ({ ...prev, meetPref: opt }))}
                             className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold transition-colors smooth-tap ${
                               active
-                                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                             }`}
                           >
@@ -2427,7 +2424,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 smooth-tap disabled:opacity-60 ${
                         voiceCapture.phase === 'recording'
                           ? 'bg-[var(--kn-status-danger)] text-white animate-pulse'
-                          : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
                       }`}
                     >
                       {recordButtonLabel}
@@ -2442,7 +2439,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       <button
                         type="button"
                         onClick={() => toggleProfileVoicePlay('self', voiceIntro.url)}
-                        className="px-2.5 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold inline-flex items-center gap-1"
+                        className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center gap-1"
                       >
                         <AppIcon name={playingVoiceProfId === 'self' ? 'pause' : 'play'} className="w-3 h-3" />
                         <span>{playingVoiceProfId === 'self' ? '停止' : `再生 (${voiceIntro.duration}s)`}</span>
@@ -2643,7 +2640,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     partnerSub={activeThread.sub}
                     partnerAvatar={
                       <KomaPhotoAvatar
-                        photo={prof?.photos.find((p) => Boolean(p?.customUrl)) ?? prof?.photos[0]}
+                        photo={prof?.photos.find((p) => Boolean(p?.customUrl)) ?? (activeThread.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: activeThread.avatarUrl } : prof?.photos[0])}
                         doodleIdx={prof?.doodleIdx}
                         name={activeThread.name}
                         sizeClass="w-8 h-8"
@@ -2788,8 +2785,38 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               onClick={() => setQuickActionOpen(false)}
               className="absolute inset-0 bg-[#111111]/35 anim-fade"
             />
-            <div className="relative w-full max-w-full bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] rounded-t-[var(--kn-radius-sheet)] shadow-[var(--kn-shadow-sheet)] p-4 safe-sheet-pb space-y-3 anim-up">
-              <div className="w-10 h-1 bg-[var(--kn-border-strong)] rounded-full mx-auto" />
+            <div className={`relative w-full max-w-full bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] rounded-t-[var(--kn-radius-sheet)] shadow-[var(--kn-shadow-sheet)] p-4 safe-sheet-pb space-y-3 anim-up overflow-y-auto transition-[height,max-height] duration-200 ${quickActionExpanded ? 'h-[90dvh]' : 'max-h-[85dvh]'}`}>
+              <button
+                type="button"
+                aria-label={quickActionExpanded ? '下にスワイプして閉じる' : '上にスワイプして開く'}
+                onTouchStart={(event) => {
+                  quickActionTouchStartY.current = event.touches[0]?.clientY ?? null;
+                }}
+                onTouchEnd={(event) => {
+                  const startY = quickActionTouchStartY.current;
+                  quickActionTouchStartY.current = null;
+                  const endY = event.changedTouches[0]?.clientY;
+                  if (startY === null || endY === undefined) return;
+                  const deltaY = endY - startY;
+                  if (Math.abs(deltaY) < 45) return;
+                  quickActionDidSwipe.current = true;
+                  if (deltaY <= -45) setQuickActionExpanded(true);
+                  if (deltaY >= 55) {
+                    if (quickActionExpanded) setQuickActionExpanded(false);
+                    else setQuickActionOpen(false);
+                  }
+                }}
+                onClick={() => {
+                  if (quickActionDidSwipe.current) {
+                    quickActionDidSwipe.current = false;
+                    return;
+                  }
+                  setQuickActionExpanded((expanded) => !expanded);
+                }}
+                className="w-full h-5 -mt-1 flex items-center justify-center touch-pan-x cursor-grab"
+              >
+                <span className="w-10 h-1 bg-[var(--kn-border-strong)] rounded-full" />
+              </button>
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
                 <div className="min-w-0">
                   <h3 className="kn-title">コマ友 クイックアクション</h3>

@@ -10,7 +10,7 @@
     "start": "serve out --no-clipboard",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "cap:sync": "pnpm build:release && npx cap sync",
+    "cap:sync": "pnpm build:release && npx cap sync && node scripts/mobile-release.mjs strip-mobile-admin && node scripts/mobile-release.mjs verify-mobile-bundle",
     "build:mobile": "node scripts/mobile-release.mjs prepare-release",
     "mobile:check": "node scripts/mobile-release.mjs check",
     "mobile:prepare": "node scripts/mobile-release.mjs prepare-release",
@@ -19,6 +19,7 @@
     "build:store": "node scripts/run-next-env.mjs production build"
   },
   "dependencies": {
+    "@capacitor-community/background-geolocation": "^1.3.2",
     "@capacitor/android": "^6.2.0",
     "@capacitor/app": "6.0.0",
     "@capacitor/camera": "^6.1.2",

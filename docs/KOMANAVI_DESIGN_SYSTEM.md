@@ -15,7 +15,7 @@
    - 미세한 종이 촉감은 초저대비 광택 그라데이션(`--kn-paper-sheen`)으로만 구현한다.
 2. **Restrained Pastel & Crayon Accent (맑은 파스텔 & 절제된 크레용)**
    - 크로마(채도)는 **시간표 셀**, **상태/카테고리 크레용 배지(`.crayon-*-badge`)**, **채팅방 파스텔 캔버스(`.crayon-chat-blue-bg`)**에만 절제하여 사용한다.
-   - 앱의 뼈대(헤더·탭·리스트·카드·CTA)는 매트 블랙(`#111111`)과 뉴트럴 그레이 위계로 단정하게 통일한다.
+   - 앱의 뼈대(헤더·탭·리스트·카드)는 무채색 위계로 정돈하고, 화면의 최상위 CTA 한 개만 브랜드 그린으로 강조한다.
 3. **Editorial Precision on 360px Mobile (360px 네이티브 정밀도)**
    - Galaxy S23(360px) 기준 가로 오버플로우·텍스트 잘림·버튼 찌그러짐 **0건**을 절대 기준으로 삼는다.
    - 기존 Safe Area(`--sat`/`--sab`), 120fps 컴포지터 모션(`motion.css`), 챕터 스와이프, 당겨서 새로고침, 시간표 드래그/롱프레스, `data-tutorial-target` 앵커 ID, Android 기기 폰트 상속(`KomaDeviceFont`)은 절대 깨뜨리지 않는다.
@@ -60,14 +60,14 @@
 ### 2.4 Brand & Semantic Status
 | Token | Light | Dark | 용도 |
 | :--- | :--- | :--- | :--- |
-| `--kn-brand` | `#111111` | `#3B4357` | Primary CTA 배경, 활성 세그먼트/인디케이터 |
-| `--kn-brand-hover` | `#27272A` | `#4B546A` | Primary CTA Hover |
-| `--kn-brand-ink` | `#FFFFFF` | `#F8FAFC` | Primary CTA 위 텍스트 |
+| `--kn-brand` | `#059669` | `#059669` | 화면당 단일 최상위 Primary CTA 배경 |
+| `--kn-brand-hover` | `#047857` | `#10B981` | Primary CTA Hover |
+| `--kn-brand-ink` | `#FFFFFF` | `#FFFFFF` | Primary CTA 위 텍스트 |
 | `--kn-status-success` | `#059669` | `#86EFAC` | 정상·출석·승인 완료 |
 | `--kn-status-warning` | `#D97706` | `#FDE68A` | 주의·심사 중·지각 |
 | `--kn-status-danger` | `#DC2626` | `#FCA5A5` | 삭제·차단·CAP 초과·미읽음 닷 |
 
-**CTA 원칙:** 화면당 최상위 실행 버튼은 `.kn-btn-primary` 하나만 매트 블랙으로 둔다. 보조 액션은 `--kn-surface-subtle`을 쓰는 `.kn-btn-secondary` 또는 텍스트 버튼으로 표현한다. 초록색은 상태(Status), 토글, 다크 모드 강조, LINE 외부 연동 버튼에만 사용한다.
+**CTA 원칙:** 화면당 최상위 실행 버튼(Primary CTA)은 브랜드 그린(`--kn-brand: #059669`, `.kn-btn-primary`)으로 통일한다. 세그먼트 탭·필터 칩·보조 버튼은 무채색(`--kn-text-primary` / `--kn-surface-subtle`)으로 절제해 초록색 과잉을 방지한다. 초록색은 핵심 CTA와 상태(Status)·토글·LINE 외부 연동에 사용한다.
 
 ### 2.5 Pastel Crayon Accent (보존)
 기존 `globals.css`의 8종 파스텔 크레용 클래스(`.crayon-blue-badge`, `.crayon-yellow-badge`, `.crayon-green-badge`, `.crayon-pink-badge`, `.crayon-purple-badge`, `.crayon-amber-badge`, `.crayon-neutral-badge`, `.crayon-deepblue-badge`)와 `.crayon-timetable-cell`, `.crayon-chat-blue-bg`를 공식 악센트로 유지한다.
@@ -182,7 +182,7 @@ Stage 2부터 모든 챕터는 아래 표준 스펙과 공용 프리미티브(`s
 
 ### 6.6 배지 & 칩 (Badge / Pill)
 - **상태·카테고리 강조:** `.crayon-*-badge` (`px-2.5 py-0.5`, `.kn-caption`, `rounded-full`).
-- **중립 태그/필터 칩:** 선택 시 `--kn-brand` + `--kn-brand-ink`, 비선택 시 `--kn-surface-subtle` + `--kn-text-secondary` (보더 제거).
+- **중립 태그/필터 칩:** 선택 시 `--kn-text-primary` + `--kn-surface`, 비선택 시 `--kn-surface-subtle` + `--kn-text-secondary` (보더 제거).
 
 ### 6.7 빈 상태 (`EmptyStateCard`)
 - 과장된 박스 테두리나 장문 가이드를 피하고, **단일 아이콘(24px) + 1줄 제목(`.kn-sub`) + 선택적 1줄 행동 유도 버튼**으로 정갈하게 표현한다.

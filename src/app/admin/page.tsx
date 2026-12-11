@@ -1037,7 +1037,7 @@ export default function AdminDashboardPage() {
       <div className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-[var(--kn-bg)] flex items-center justify-center p-6 text-[var(--kn-text-secondary)] text-sm">
         <div className="flex flex-col items-center gap-3">
           <Image
-            src="/assets/brand/komanavi-logo.jpg"
+            src="/assets/brand/komanavi-logo.png"
             alt="コマナビ公式ロゴ"
             width={48}
             height={48}
@@ -1056,7 +1056,7 @@ export default function AdminDashboardPage() {
         <div className="w-full max-w-md bg-[var(--kn-surface)] rounded-[24px] p-6 sm:p-7 shadow-[var(--kn-shadow-sm)] space-y-5">
           <div className="flex items-start gap-3.5">
             <Image
-              src="/assets/brand/komanavi-logo.jpg"
+              src="/assets/brand/komanavi-logo.png"
               alt="コマナビ公式ロゴ"
               width={48}
               height={48}
@@ -1148,7 +1148,7 @@ export default function AdminDashboardPage() {
                 </svg>
               </button>
               <Image
-                src="/assets/brand/komanavi-logo.jpg"
+            src="/assets/brand/komanavi-logo.png"
                 alt="コマナビ公式ロゴ"
                 width={34}
                 height={34}

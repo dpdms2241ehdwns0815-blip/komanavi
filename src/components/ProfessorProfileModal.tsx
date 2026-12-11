@@ -600,7 +600,7 @@ export function ProfessorProfileModal({
                           onClick={() => toggleStyleTag(tag)}
                           className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors inline-flex items-center gap-1.5 smooth-tap ${
                             voted
-                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)]'
                           }`}
                         >

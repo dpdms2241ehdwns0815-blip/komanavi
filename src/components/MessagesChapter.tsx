@@ -446,13 +446,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     (th.category === '公式・通知' && Boolean(props.officialAccountVerified));
 
   const allInviteCandidates = React.useMemo(() => {
-    const candidateMap = new Map<string, { id: string; name: string; sub: string; doodleIdx: number }>();
+    const candidateMap = new Map<string, { id: string; name: string; sub: string; doodleIdx: number; avatarUrl?: string | null }>();
     for (const prof of props.komaProfiles ?? []) {
       candidateMap.set(prof.id, {
         id: prof.id,
         name: prof.name,
         sub: prof.sub || 'キャンパスメンバー',
         doodleIdx: prof.doodleIdx,
+        avatarUrl: prof.avatarUrl,
       });
     }
     for (const fn of props.friendNotes) {
@@ -512,20 +513,20 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               </h2>
               <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
                 大学メール（<span className="font-num font-semibold">.ac.jp</span>
-                ）の認証を完了すると、同じ大学の友だちとのDM・グループトーク・待ち合わせ位置共有がすぐ利用できます。
+                ）の認証後、同じ大学の友だちとメッセージや位置情報を共有できます。
               </p>
             </div>
             <button
               type="button"
               onClick={() =>
                 props.onRequireAuthGate?.(
-                  '大学メール（.ac.jp）認証で、同じ大学の仲間とのDM・グループトーク・公式学事通知のリアルタイム受信が解放されます。',
-                  'メッセージを始めるには在学生認証が必要です'
+                  'メッセージの利用には大学メール（.ac.jp）の認証が必要です。',
+                  '在学生認証が必要です'
                 )
               }
               className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
             >
-              30秒で会員登録する
+              会員登録する
             </button>
           </div>
         </div>
@@ -761,7 +762,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               className={`px-4 py-3.5 cursor-pointer transition-colors select-none kn-press active:bg-[var(--kn-surface-subtle)] [@media(hover:hover)and(pointer:fine)]:hover:bg-[var(--kn-surface-subtle)] ${
                 isUniOfficial ? 'block space-y-1.5' : 'flex items-center gap-3.5'
               } ${
-                props.activeThreadId === th.id || isPinned
+                props.activeThreadId === th.id
                   ? 'bg-[var(--kn-surface-subtle)]'
                   : 'bg-[var(--kn-surface)]'
               }`}
@@ -820,7 +821,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 </>
               ) : (
                 <>
-              <UserAvatar doodleIdx={th.doodleIdx} sizeClass="w-12 h-12 shrink-0" />
+              <UserAvatar doodleIdx={th.doodleIdx} customPhotoUrl={th.avatarUrl} sizeClass="w-12 h-12 shrink-0" />
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2 min-w-0">
@@ -875,7 +876,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                           <span
                             className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
                               showUnreadDot
-                                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                             }`}
                           >
@@ -1021,6 +1022,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               id: activeThread.id,
               category: activeThread.category,
               name: activeThread.name,
+              avatarUrl: activeThread.avatarUrl,
               sub: activeThread.sub,
               doodleIdx: activeThread.doodleIdx,
               officialVerified: isThreadVerified(activeThread),
@@ -1107,7 +1109,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   }
                   partnerAvatar={
                     currentView.category === '公式・通知' ? null : (
-                      <UserAvatar doodleIdx={currentView.doodleIdx} sizeClass="w-8 h-8" />
+                      <UserAvatar doodleIdx={currentView.doodleIdx} customPhotoUrl={currentView.avatarUrl} sizeClass="w-8 h-8" />
                     )
                   }
                   onBack={() => {
@@ -1380,7 +1382,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 <SheetGrabberBar grabberProps={partnerProfileSheet.grabberProps} isFullscreen={partnerProfileSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
-                    <UserAvatar doodleIdx={activeThread.doodleIdx} sizeClass="w-11 h-11" />
+                    <UserAvatar doodleIdx={activeThread.doodleIdx} customPhotoUrl={activeThread.avatarUrl} sizeClass="w-11 h-11" />
                     <div className="min-w-0">
                       <h3 className="text-[15.5px] font-bold text-[#111111] truncate">{activeThread.name}</h3>
                       <p className="text-[11px] text-[var(--kn-text-secondary)] truncate">{activeThread.sub}</p>
@@ -1523,7 +1525,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     });
                     setOfficialPortalOpen(false);
                   }}
-                  className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
                 >
                   公式アカウント認証を申請
                 </button>
@@ -1882,7 +1884,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                             className="w-full py-3 flex items-center justify-between gap-3 hover:bg-[var(--kn-surface-subtle)] text-left transition-colors"
                           >
                             <div className="flex items-center gap-3 min-w-0 flex-1">
-                              <UserAvatar doodleIdx={prof.doodleIdx} sizeClass="w-10 h-10" />
+                              <UserAvatar doodleIdx={prof.doodleIdx} customPhotoUrl={prof.avatarUrl} sizeClass="w-10 h-10" />
                               <div className="min-w-0">
                                 <div className="text-[14px] font-bold text-[#111111] truncate">{prof.name}</div>
                                 <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate">{prof.sub}</div>
@@ -1909,7 +1911,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     type="button"
                     disabled={selectedCandidates.length === 0}
                     onClick={handleStartChat}
-                    className="w-full h-[50px] rounded-[16px] bg-[#111111] text-[#FFFFFF] text-[14px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[#A1A1AA] smooth-tap"
+                    className="w-full h-[50px] rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[#A1A1AA] smooth-tap"
                   >
                     {selectedCandidates.length === 0
                       ? 'トーク相手を選択してください'

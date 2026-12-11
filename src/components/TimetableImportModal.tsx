@@ -5,7 +5,6 @@ import Image from 'next/image';
 import { COURSE_CATEGORIES, pickDistinctDayColor } from '@/data/constants';
 import { INITIAL_COURSE_CATALOG, type CourseCatalogItem } from '@/data/courseCatalog';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
-import { getSupportedUniversity } from '@/data/universities';
 import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import {
   buildSampleTimetableImageDataUrl,
@@ -20,7 +19,7 @@ import {
   type TimetableVisionPerf,
 } from '@/lib/timetableParser';
 import {
-  filterCatalogByCampus,
+  findCampusTravelConflicts,
   loadPrioritizedCatalogForUniversity,
   matchExtractedSlotsToCatalog,
   type ExtractedTimetableSlot,
@@ -202,14 +201,10 @@ export function TimetableImportModal({
   const [busy, setBusy] = useState(false);
   const [dotFrameIdx, setDotFrameIdx] = useState(0);
 
-  const uniMeta = useMemo(() => getSupportedUniversity(uni), [uni]);
-  const hasMultipleCampuses = (uniMeta?.campuses.length ?? 0) > 1;
   const resolvedCampus = useMemo(() => {
     const raw = (preferredCampus || resolveCampusForFaculty(uni, faculty, undefined, year)).trim();
     return raw && raw !== 'メイン' ? raw : '';
   }, [preferredCampus, uni, faculty, year]);
-  const [campusFilterOnly, setCampusFilterOnly] = useState(true);
-  const activeCampusFilter = campusFilterOnly && resolvedCampus ? resolvedCampus : null;
   const lastDraftsRef = useRef<{ drafts: ParsedCourseDraft[]; note: string } | null>(null);
 
   useEffect(() => {
@@ -704,29 +699,6 @@ export function TimetableImportModal({
     return p;
   };
 
-  const handleToggleCampusFilter = () => {
-    void hapticLight();
-    const nextEnabled = !campusFilterOnly;
-    setCampusFilterOnly(nextEnabled);
-    const nextPreferredCampus = nextEnabled && resolvedCampus ? resolvedCampus : null;
-    if (lastDraftsRef.current && lastDraftsRef.current.drafts.length > 0) {
-      const cat = activeCatalogIndexRef.current ?? activeUniCatalog;
-      const rematched = matchExtractedSlotsToCatalog(
-        draftsToExtractedSlots(lastDraftsRef.current.drafts),
-        cat,
-        undefined,
-        { preferredCampus: nextPreferredCampus }
-      );
-      setReviewItems(rematched);
-      setCandidateReviewOpen(
-        rematched.some((item) => item.status === 'needs_confirmation' && item.candidates.length > 0)
-      );
-      setExpandedAltId(null);
-      setEditingItemId(null);
-      setSearchingItemId(null);
-    }
-  };
-
   const runMatchingPipeline = async (
     drafts: ParsedCourseDraft[],
     sourceNote: string,
@@ -777,7 +749,7 @@ export function TimetableImportModal({
       draftsToExtractedSlots(drafts),
       catIndex,
       matchPerf,
-      { preferredCampus: activeCampusFilter }
+      { preferredCampus: resolvedCampus }
     );
     const uiRenderStart = performance.now();
     setReviewItems(matched);
@@ -963,11 +935,22 @@ export function TimetableImportModal({
     return [...reviewItems].sort((a, b) => rank[a.status] - rank[b.status]);
   }, [reviewItems]);
 
+  const travelConflicts = useMemo(() => findCampusTravelConflicts(
+    reviewItems
+      .filter((item) => item.included)
+      .map((item) => ({
+        day: item.editedDay,
+        period: item.editedPeriod,
+        campus: item.selectedCandidate?.campusName || item.selectedCandidate?.campus,
+        title: item.editedName,
+      }))
+  ), [reviewItems]);
+
   const inlineSearchResults = useMemo(() => {
     const q = inlineSearchQuery.trim().toLowerCase();
     if (!searchingItemId) return [];
     const rawPool = activeUniCatalog.length > 0 ? activeUniCatalog : courseCatalog;
-    const pool = filterCatalogByCampus(rawPool, activeCampusFilter);
+    const pool = rawPool;
     if (!q) return pool.slice(0, 6);
     return pool
       .filter(
@@ -977,7 +960,7 @@ export function TimetableImportModal({
           c.courseCode.toLowerCase().includes(q)
       )
       .slice(0, 6);
-  }, [searchingItemId, inlineSearchQuery, activeUniCatalog, courseCatalog, activeCampusFilter]);
+  }, [searchingItemId, inlineSearchQuery, activeUniCatalog, courseCatalog]);
 
   const handleConfirmReplaceTimetable = async () => {
     const active = reviewItems.filter((it) => it.included && it.editedName.trim());
@@ -1050,6 +1033,9 @@ export function TimetableImportModal({
         ...basePayload,
         ...(spanPeriods > 1 ? { spanPeriods } : {}),
         ...(it.editedCourseCode ? { courseCode: it.editedCourseCode } : {}),
+        ...(it.selectedCandidate?.campus || it.selectedCandidate?.campusName
+          ? { campus: it.selectedCandidate.campusName || it.selectedCandidate.campus }
+          : {}),
         ...(it.editedSyllabusUrl ? { syllabusUrl: it.editedSyllabusUrl } : {}),
         examInfo: it.selectedCandidate?.examInfo ?? basePayload.examInfo,
         reviews:
@@ -1136,28 +1122,6 @@ export function TimetableImportModal({
                   <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5">
                     {uni} · スクショ・PDFを一括解析しシラバス連携
                   </p>
-                  {resolvedCampus && (
-                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${
-                          campusFilterOnly
-                            ? 'crayon-blue-badge'
-                            : 'crayon-neutral-badge'
-                        }`}
-                      >
-                        <span>{campusFilterOnly ? `${resolvedCampus}キャンパス限定` : '全キャンパス表示中'}</span>
-                      </span>
-                      {hasMultipleCampuses && (
-                        <button
-                          type="button"
-                          onClick={handleToggleCampusFilter}
-                          className="text-[10.5px] font-semibold text-[#52525B] underline hover:text-[var(--kn-text-primary)]"
-                        >
-                          {campusFilterOnly ? '他キャンパスも含める' : `${resolvedCampus}のみに戻す`}
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
                 <button
                   type="button"
@@ -1492,6 +1456,11 @@ export function TimetableImportModal({
 
               {reviewItems.length > 0 && (
                 <div className="space-y-2.5">
+                  {travelConflicts.length > 0 && (
+                    <div className="rounded-xl bg-[#FEF3C7] px-3 py-2 text-[11px] font-semibold text-[#92400E]">
+                      キャンパス移動時間不足注意（例: {travelConflicts[0].fromCampus} → {travelConflicts[0].toCampus}）
+                    </div>
+                  )}
                   {/* Summary Status Header */}
                   <div className="p-3 rounded-2xl bg-[#F2F4F6] space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
@@ -1643,7 +1612,7 @@ export function TimetableImportModal({
                                     onClick={() => handleSelectCandidate(it.id, cand.course)}
                                     className={`w-full px-2.5 py-2 rounded-xl border text-left transition-colors smooth-tap flex items-center justify-between gap-2 ${
                                       picked
-                                        ? 'bg-[var(--kn-brand)] border-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                        ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                         : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] hover:border-[var(--kn-brand)] text-[var(--kn-text-primary)]'
                                     }`}
                                   >
@@ -1659,6 +1628,11 @@ export function TimetableImportModal({
                                         担当: {cand.course.professor} · {cand.course.campus} · {cleanRoomLabel(cand.course.room) || '未定'} · {cand.course.credits}単位 ({cand.course.courseCode})
                                       </div>
                                     </div>
+                                    {cand.course.campusName || cand.course.campus ? (
+                                      <span className="shrink-0 rounded-full bg-[var(--kn-surface-subtle)] px-2 py-0.5 text-[9px] font-bold text-[var(--kn-text-secondary)]">
+                                        {cand.course.campusName || cand.course.campus}
+                                      </span>
+                                    ) : null}
                                     <span
                                       className={`text-[9.5px] font-bold shrink-0 px-2 py-0.5 rounded-full ${
                                         picked

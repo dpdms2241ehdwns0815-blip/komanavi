@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { clearPersistedState } from '@/lib/komanaviService';
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
@@ -60,12 +59,11 @@ export class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, App
             <button
               type="button"
               onClick={() => {
-                clearPersistedState();
                 if (typeof window !== 'undefined') window.location.reload();
               }}
-              className="w-full py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[#EF4444] text-[11.5px] font-bold"
+              className="w-full py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[11.5px] font-bold"
             >
-              ローカルキャッシュを初期化して再起動
+              保存データを保持して再起動
             </button>
           </div>
         </div>

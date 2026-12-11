@@ -60,6 +60,7 @@ export interface UpsertLiveKomaProfileInput {
   freeSlots: string[];
 }
 
+
 function formatRelativeJa(iso?: string | null): string {
   return formatNoticeRelativeDate(iso);
 }
@@ -92,7 +93,11 @@ export async function fetchLiveBoardPosts(
   if (!isSupabaseConfigured || !supabase || !universityId) return [];
   const pageSize = Math.max(1, Math.min(50, options?.limit ?? 30));
   try {
-    const [boardsRes, rpcPostsRes, authRes] = await Promise.all([
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    // This endpoint is intentionally authenticated. Guests use get_guest_board_list.
+    if (authError || !authData.user?.id) return [];
+
+    const [boardsRes, rpcPostsRes] = await Promise.all([
       supabase.from('boards').select('id, name').eq('university_id', universityId),
       supabase.rpc('get_masked_board_posts', {
         p_university_id: universityId,
@@ -100,7 +105,6 @@ export async function fetchLiveBoardPosts(
         p_before_created_at: options?.beforeCreatedAt ?? null,
         p_limit: pageSize,
       }),
-      supabase.auth.getUser(),
     ]);
 
     const postsRes: { data: unknown[] | null; error: unknown } = rpcPostsRes;
@@ -113,7 +117,7 @@ export async function fetchLiveBoardPosts(
 
     const rawPosts = postsRes.data as unknown as MaskedPostRowInput[];
     const postIds = rawPosts.map((p) => p.id);
-    const currentUserId = authRes.data.user?.id ?? null;
+    const currentUserId = authData.user.id;
 
     const [rpcCommentsRes, likesRes, reportsRes] = await Promise.all([
       supabase.rpc('get_masked_post_comments', { p_post_ids: postIds }),
@@ -287,6 +291,12 @@ export async function fetchLiveKomaProfiles(
 
     if (discRes.error || !discRes.data || discRes.data.length === 0) return [];
 
+    const publicProfilesRes = await supabase.rpc('get_same_university_public_profiles', {
+      p_user_ids: (discRes.data as Array<{ user_id: string }>).map((row) => row.user_id),
+    });
+    const avatarById = new Map<string, string | null>(
+      ((publicProfilesRes.data ?? []) as Array<{ id: string; custom_photo_key?: string | null }>).map((row) => [row.id, row.custom_photo_key ?? null])
+    );
     const likeMap = new Map<string, string | undefined>();
     for (const l of likesRes.data ?? []) {
       likeMap.set(l.to_user_id, l.like_message ?? undefined);
@@ -316,6 +326,7 @@ export async function fetchLiveKomaProfiles(
       return {
         id: kp.user_id,
         name: kp.nickname ?? '学生',
+        avatarUrl: avatarById.get(kp.user_id) ?? null,
         ageOrYear: gradeStr,
         sub: `${kp.faculty} · ${gradeStr}`,
         faculty: kp.faculty ?? undefined,
@@ -763,6 +774,7 @@ export async function fetchLiveKomaThreads(
         faculty?: string | null;
         grade?: string | null;
         doodle_no?: number | null;
+        custom_photo_key?: string | null;
       }> | null) ?? [];
     const peerMap = new Map(
       peerRows.map((u) => [
@@ -771,6 +783,7 @@ export async function fetchLiveKomaThreads(
           name: u.nickname || '学生',
           sub: `${u.faculty ?? ''} · ${u.grade ?? ''}`.trim(),
           doodleIdx: Math.max(0, Math.min(34, (u.doodle_no ?? 1) - 1)),
+          avatarUrl: u.custom_photo_key ?? null,
         },
       ])
     );
@@ -826,6 +839,7 @@ export async function fetchLiveKomaThreads(
         id: t.id,
         profileId: peerId,
         name: peer?.name ?? '学生',
+        avatarUrl: peer?.avatarUrl ?? null,
         sub: peer?.sub ?? '',
         doodleIdx: peer?.doodleIdx ?? 0,
         unread: Boolean(lastMsg && lastMsg.from === 'them'),

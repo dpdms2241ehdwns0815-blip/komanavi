@@ -78,7 +78,7 @@ export function KomaProfileDetailModal({
   });
   const total = profile.photos.length;
   const idx = ((photoIndex % Math.max(1, total)) + Math.max(1, total)) % Math.max(1, total);
-  const avatarPhoto = profile.photos.find((p) => Boolean(p?.customUrl)) ?? profile.photos[0];
+  const avatarPhoto = profile.photos.find((p) => Boolean(p?.customUrl)) ?? (profile.avatarUrl ? { scene: 'campus_coffee' as const, caption: '', customUrl: profile.avatarUrl } : profile.photos[0]);
   const hasUploadedPhotos = profile.photos.some(
     (p) => Boolean(p?.customUrl) && !p.customUrl?.startsWith('/assets/doodles/')
   );

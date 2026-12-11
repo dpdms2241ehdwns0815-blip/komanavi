@@ -33,7 +33,7 @@ export function SegmentedTabs<T extends string>({
         const active = value === opt.value;
         const activeCls =
           variant === 'brand'
-            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-xs)]'
+            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)]'
             : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]';
         return (
           <button

@@ -349,6 +349,39 @@ export function filterCatalogByCampus<T extends Pick<CourseCatalogItem, 'campus'
   return catalog.filter((course) => isCourseMatchingCampus(course, target));
 }
 
+export function findCampusTravelConflicts(
+  courses: Array<{ day: number; period: number; spanPeriods?: number; campus?: string | null; title?: string }>
+): Array<{ day: number; fromPeriod: number; fromCampus: string; toCampus: string }> {
+  const conflicts: Array<{ day: number; fromPeriod: number; fromCampus: string; toCampus: string }> = [];
+  const onCampus = (value?: string | null) => {
+    const label = (value ?? '').trim();
+    return label && !isSharedOrGenericCampus(label) && !/(オンライン|オンデマンド|遠隔|online|distance)/i.test(label)
+      ? label
+      : '';
+  };
+  const byDay = new Map<number, typeof courses>();
+  for (const course of courses) {
+    const list = byDay.get(course.day) ?? [];
+    list.push(course);
+    byDay.set(course.day, list);
+  }
+  for (const [day, entries] of byDay) {
+    for (const from of entries) {
+      const fromCampus = onCampus(from.campus);
+      if (!fromCampus) continue;
+      const endPeriod = from.period + Math.max(1, from.spanPeriods ?? 1) - 1;
+      for (const to of entries) {
+        if (to.period !== endPeriod + 1) continue;
+        const toCampus = onCampus(to.campus);
+        if (toCampus && canonicalizeCampusName(fromCampus) !== canonicalizeCampusName(toCampus)) {
+          conflicts.push({ day, fromPeriod: endPeriod, fromCampus, toCampus });
+        }
+      }
+    }
+  }
+  return conflicts;
+}
+
 export interface TimetableMatchOptions {
   preferredCampus?: string | null;
 }
@@ -413,7 +446,7 @@ function scorePreppedCandidate(
   if (preferredCampus) {
     const rawCampus = (c.item.campusName || c.item.campus || '').trim();
     if (!isSharedOrGenericCampus(rawCampus) && isCourseMatchingCampus(c.item, preferredCampus)) {
-      score += 0.02;
+      score += 0.12;
       reasons.push('キャンパス一致');
     }
   }
@@ -479,7 +512,6 @@ export function matchExtractedSlotsToCatalog(
     const slotBucket = index.bySlot.get(`${slot.day}-${slot.period}`) ?? [];
     let bestBucketScore = 0;
     for (const p of slotBucket) {
-      if (preferredCampus && !isCourseMatchingCampus(p.item, preferredCampus)) continue;
       seenPrepped.add(p);
       const cand = scorePreppedCandidate(q, p, preferredCampus);
       if (cand.score >= 0.24) {
@@ -493,7 +525,6 @@ export function matchExtractedSlotsToCatalog(
       const largeCatalog = index.courses.length > 150;
       for (const p of index.courses) {
         if (seenPrepped.has(p)) continue;
-        if (preferredCampus && !isCourseMatchingCampus(p.item, preferredCampus)) continue;
         if (largeCatalog && q.qTitle) {
           const quickTitleHit =
             p.normTitle === q.qTitle ||
@@ -516,7 +547,14 @@ export function matchExtractedSlotsToCatalog(
       }
     }
 
-    scoredPairs.sort((a, b) => b.cand.score - a.cand.score);
+    scoredPairs.sort((a, b) => {
+      const scoreDiff = b.cand.score - a.cand.score;
+      if (Math.abs(scoreDiff) > 0.001) return scoreDiff;
+      const campusPreference = (pair: typeof scoredPairs[number]) =>
+        preferredCampus && isCourseMatchingCampus(pair.prepped.item, preferredCampus) &&
+        !isSharedOrGenericCampus(pair.prepped.item.campusName || pair.prepped.item.campus) ? 1 : 0;
+      return campusPreference(b) - campusPreference(a);
+    });
 
     const dedupedPairs: Array<{ cand: SyllabusMatchCandidate; prepped: PreppedCourse }> = [];
     const seenKeys = new Set<string>();
@@ -564,13 +602,23 @@ export function matchExtractedSlotsToCatalog(
         (topPair.prepped.normProf === q.qProf || topPair.prepped.profSurname === q.qProfSurname)
     );
 
+    const preferredCampusBreaksTie = Boolean(
+      preferredCampus &&
+        topPair &&
+        secondPair &&
+        isCourseMatchingCampus(topPair.prepped.item, preferredCampus) &&
+        !isSharedOrGenericCampus(topPair.prepped.item.campusName || topPair.prepped.item.campus) &&
+        canonicalizeCampusName(topPair.prepped.item.campusName || topPair.prepped.item.campus) !==
+          canonicalizeCampusName(secondPair.prepped.item.campusName || secondPair.prepped.item.campus)
+    );
     const sameTitleCompetingProf = Boolean(
       topPair &&
         secondPair &&
         topNormTitle === secondPair.prepped.normTitle &&
         topPair.prepped.normProf !== secondPair.prepped.normProf &&
         !profMatched &&
-        scoreGap < 0.16
+      scoreGap < 0.16 &&
+      !preferredCampusBreaksTie
     );
 
     let status: MatchStatus = 'unmatched';
@@ -579,7 +627,7 @@ export function matchExtractedSlotsToCatalog(
       !sameTitleCompetingProf &&
       (topScore >= 0.72 ||
         (topScore >= 0.60 && (sameSlotUniqueCourse || uniqueTwiceAWeekMatch))) &&
-      (profMatched || sameSlotUniqueCourse || uniqueTwiceAWeekMatch || scoreGap >= 0.14 || deduped.length === 1)
+      (profMatched || sameSlotUniqueCourse || uniqueTwiceAWeekMatch || preferredCampusBreaksTie || scoreGap >= 0.14 || deduped.length === 1)
     ) {
       status = 'matched';
     } else if (top && (topScore >= 0.42 || sameTitleCompetingProf)) {

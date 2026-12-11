@@ -3,12 +3,6 @@
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import {
-  IS_DEMO_SEED_ENABLED,
-  INITIAL_DM_THREADS,
-  INITIAL_FRIEND_NOTES,
-  INITIAL_KOMA_PROFILES,
-  INITIAL_KOMA_THREADS,
-  INITIAL_POSTS,
   filterOutDemoDmThreads,
   filterOutDemoFriendNotes,
   filterOutDemoKomaProfiles,
@@ -16,7 +10,6 @@ import {
   filterOutDemoPosts,
   stripDemoPinsFromCampusData,
 } from '@/data/seed';
-import { mergeQaDemoById } from '@/data/seedCore';
 import { getActiveSession, isSessionAdmin, subscribeAuthState, subscribeRemoteUpdates } from '@/lib/komanaviService';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { preserveMandatoryOfficialThread } from '@/lib/universityNoticeService';
@@ -94,21 +87,7 @@ export function useSupabaseSessionSync({
       setSessionUserId(user.id);
       setIsAdminUserRef.current?.(isSessionAdmin(user));
       if (user.email) setEmail(user.email);
-      if (IS_DEMO_SEED_ENABLED) {
-        setPosts((prev) => mergeQaDemoById(prev, INITIAL_POSTS));
-        setFriendNotes((prev) => mergeQaDemoById(prev, INITIAL_FRIEND_NOTES));
-        setDmThreads((prev) =>
-          preserveMandatoryOfficialThread({
-            filteredThreads: mergeQaDemoById(prev, INITIAL_DM_THREADS),
-            previousThreads: prev,
-            uni: uniRef.current,
-            officialVerified: officialAccountVerifiedRef.current,
-          })
-        );
-        setKomaProfiles((prev) => mergeQaDemoById(prev, INITIAL_KOMA_PROFILES));
-        setKomaThreads((prev) => mergeQaDemoById(prev, INITIAL_KOMA_THREADS));
-        return;
-      }
+      // Authenticated sessions must never receive demo seed data, even in QA builds.
       setPosts(filterOutDemoPosts);
       setFriendNotes(filterOutDemoFriendNotes);
       setDmThreads((prev) =>

@@ -54,6 +54,7 @@ import {
   markStatusNoteReadRemote,
   sendLiveKomaMessageRemote,
   syncKomaPhotosToStorage,
+  uploadImageToBucket,
   syncUserRankExpRemote,
   updatePostFleaStatusRemote,
   upsertLiveKomaProfile,
@@ -70,12 +71,14 @@ import {
 import {
   applyRemoteOfficialAccount,
   recordAccountDeletionCooldown,
+  saveRemoteIdentityProfile,
   submitRemoteCourseReview,
   submitRemoteTakedownReport,
 } from '@/lib/komanaviService';
 import { isAdsEnabled, isIapEnabled } from '@/config/appMode';
 import { getClassHours } from '@/data/classHours';
 import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
+import { requestAllSignupPermissions } from '@/lib/nativePermissions';
 import { saveKomaVerificationRecord } from '@/lib/komaVerification';
 import { type SyllabusCourseEntry } from '@/data/syllabus';
 import {
@@ -117,6 +120,7 @@ import {
   deleteRemoteUserAccount,
   fetchInAppNotifications,
   fetchRemoteWorkspace,
+  fetchRemoteDmRoomMessages,
   getUniversityId,
   inviteRemoteChatMembers,
   leaveRemoteChatRoom,
@@ -127,6 +131,7 @@ import {
   renameRemoteChatRoom,
   savePersistedState,
   sendRemoteDmMessage,
+  subscribeRemoteDmRoomMessages,
   sendRemoteDmSystemEvent,
   setRemoteBoardFavorite,
   setRemotePostLike,
@@ -316,12 +321,6 @@ import type {
 } from '@/types/komanavi';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TUTORIAL_SCOPED_STORAGE_KEYS = [
-  'komanavi_ai_tutor_notebooks_v1',
-  'komanavi_course_exam_signals_v1',
-  'komanavi_professor_style_votes_v1',
-  'komanavi_professor_axis_ratings_v1',
-] as const;
 
 function KomaNaviAppPageInner() {
   const router = useRouter();
@@ -373,6 +372,8 @@ function KomaNaviAppPageInner() {
     pendingBoardPostId, setPendingBoardPostId,
     pendingGroupInviteId, setPendingGroupInviteId,
   } = useCommunityFeedStore();
+  const dmThreadsRef = useRef(dmThreads);
+  dmThreadsRef.current = dmThreads;
 
   const {
     activePlan, setActivePlan,
@@ -621,6 +622,9 @@ function KomaNaviAppPageInner() {
     }) => {
       const targetUni = opts?.uniOverride ?? uni;
       const targetYear = opts?.admissionYearOverride ?? guestAdmissionYear;
+      if ((opts?.mode ?? 'signup') === 'signup' && (opts?.signupStep ?? 2) === 2) {
+        setNickname('');
+      }
       if (isGuestRef.current || loadGuestSessionState().isGuest) {
         const persistedGuestPlans = loadPersistedState('guest')?.plans;
         const sourcePlans = isGuestRef.current ? plans : persistedGuestPlans ?? plans;
@@ -655,7 +659,7 @@ function KomaNaviAppPageInner() {
         admissionYear: targetYear,
       }));
     },
-    [activePlan, guestAdmissionYear, plans, setShowMyPage, uni]
+    [activePlan, guestAdmissionYear, plans, setNickname, setShowMyPage, uni]
   );
 
   useEffect(() => {
@@ -715,7 +719,7 @@ function KomaNaviAppPageInner() {
     lastCapContextRef.current = `${nextUni}|${normFaculty}|${normYear}`;
     const nextCampuses = buildCampusDataForUniversity(
       nextUni,
-      shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, isGuestRef.current)
+      shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, isGuestRef.current, sessionUserIdRef.current)
     );
     setCampusData(nextCampuses);
     setSelectedCampus(resolveCampusForFaculty(nextUni, normFaculty, Object.keys(nextCampuses), normYear));
@@ -792,6 +796,7 @@ function KomaNaviAppPageInner() {
     if (remote.profile) {
       setUni(remote.profile.uni);
       setNickname(remote.profile.nickname);
+      setCustomPhotoUrl(remote.profile.customPhotoUrl);
       setFaculty(remote.profile.faculty);
       setYear(remote.profile.year);
       setDoodleIdx(remote.profile.doodleIdx);
@@ -979,6 +984,7 @@ function KomaNaviAppPageInner() {
     setPlans,
     setPosts,
     setRemoteNotices,
+    setCustomPhotoUrl,
     setRemotePlanIds,
     setSelectedCampus,
     setSyllabusCourses,
@@ -1298,8 +1304,9 @@ function KomaNaviAppPageInner() {
       if (saved.mySpecs && typeof saved.mySpecs === 'object') setMySpecs(saved.mySpecs);
       if (Array.isArray(saved.myPhotos)) setMyPhotos(saved.myPhotos);
       if (typeof saved.tutorialSeen === 'boolean') setTutorialSeen(saved.tutorialSeen);
-      } catch {
-        clearPersistedState();
+      } catch (error) {
+        // A single incompatible field must never erase the user's entire local profile.
+        console.error('[KomaNavi] Could not fully restore saved app state; keeping the original snapshot.', error);
       }
     } else {
       setDoodleIdx(Math.floor(Math.random() * 35));
@@ -1818,7 +1825,7 @@ function KomaNaviAppPageInner() {
     onboarded,
     sessionUserId,
     tutorialLiveActive,
-    allowDemo: shouldPreserveQaDemoData(allowQaLocalDemo, isGuest),
+    allowDemo: shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId),
     aiLiveSimEnabled: IS_DEMO_SEED_ENABLED && aiLiveSimEnabled && !isGuest,
     setFriendNotes,
     setCampusData,
@@ -2032,16 +2039,7 @@ function KomaNaviAppPageInner() {
   }, [flushPendingPersistedState]);
 
   useEffect(() => {
-    if (!hydrated || tutorialLiveActive) {
-      if (tutorialLiveActive) {
-        if (persistTimerRef.current !== null) {
-          window.clearTimeout(persistTimerRef.current);
-          persistTimerRef.current = null;
-        }
-        pendingPersistedRef.current = null;
-      }
-      return;
-    }
+    if (!hydrated) return;
     if (!onboarded && !isGuest && !sessionUserId && !email) {
       return;
     }
@@ -2118,7 +2116,6 @@ function KomaNaviAppPageInner() {
   }, [
     flushPendingPersistedState,
     hydrated,
-    tutorialLiveActive,
     sessionUserId,
     isGuest,
     onboarded,
@@ -2438,6 +2435,61 @@ function KomaNaviAppPageInner() {
   }, [activeDmId]);
 
   useEffect(() => {
+    if (!onboarded || isGuest || !sessionUserId || !activeDmId || !UUID_RE.test(activeDmId)) return;
+    let cancelled = false;
+    let fetching = false;
+    let refreshQueued = false;
+    const activeThread = dmThreadsRef.current.find((thread) => thread.id === activeDmId);
+    let cursorIso = activeThread?.messages.reduce<string | null>((latest, message) => {
+      const candidate = message.createdAtIso ?? null;
+      return candidate && (!latest || candidate > latest) ? candidate : latest;
+    }, null) ?? null;
+
+    const refreshRoomDelta = async () => {
+      if (fetching) {
+        refreshQueued = true;
+        return;
+      }
+      fetching = true;
+      try {
+        const messages = await fetchRemoteDmRoomMessages(activeDmId, sessionUserId, cursorIso);
+        if (cancelled || messages.length === 0) return;
+        for (const message of messages) {
+          if (message.createdAtIso && (!cursorIso || message.createdAtIso > cursorIso)) {
+            cursorIso = message.createdAtIso;
+          }
+        }
+        setDmThreads((previous) => previous.map((thread) => {
+          if (thread.id !== activeDmId) return thread;
+          const ids = new Set(thread.messages.map((message) => message.id));
+          const merged = [...thread.messages, ...messages.filter((message) => !ids.has(message.id))];
+          merged.sort((a, b) => (a.createdAtIso ?? '').localeCompare(b.createdAtIso ?? ''));
+          const latest = merged[merged.length - 1];
+          return { ...thread, messages: merged, unread: false, ...(latest ? { time: latest.time } : {}) };
+        }));
+      } finally {
+        fetching = false;
+        if (refreshQueued && !cancelled) {
+          refreshQueued = false;
+          void refreshRoomDelta();
+        }
+      }
+    };
+
+    const unsubscribe = subscribeRemoteDmRoomMessages(activeDmId, () => void refreshRoomDelta());
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void refreshRoomDelta();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    void refreshRoomDelta();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [activeDmId, isGuest, onboarded, sessionUserId, setDmThreads]);
+
+  useEffect(() => {
     if (!hydrated || !onboarded || !pendingColdPushPayload) return;
     const queued = pendingColdPushPayload;
     setPendingColdPushPayload(null);
@@ -2540,67 +2592,6 @@ function KomaNaviAppPageInner() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [onboarded, hydrated, tutorialIntroPending, snapTrack]);
-
-  const tutorialStateSnapshotRef = useRef<{
-    plansJson: string;
-    dmThreadsJson: string;
-    storageSnap: Record<string, string | null>;
-  } | null>(null);
-
-  const captureTutorialAbsencesSnapshot = useCallback(() => {
-    const storageSnap: Record<string, string | null> = {};
-    if (typeof window !== 'undefined') {
-      for (const k of TUTORIAL_SCOPED_STORAGE_KEYS) {
-        try {
-          storageSnap[k] = window.localStorage.getItem(k);
-        } catch {
-          storageSnap[k] = null;
-        }
-      }
-    }
-    tutorialStateSnapshotRef.current = {
-      plansJson: JSON.stringify(plans),
-      dmThreadsJson: JSON.stringify(dmThreads),
-      storageSnap,
-    };
-  }, [plans, dmThreads]);
-
-  const restoreTutorialAbsencesSnapshot = useCallback(() => {
-    const snap = tutorialStateSnapshotRef.current;
-    if (!snap) return;
-    tutorialStateSnapshotRef.current = null;
-
-    try {
-      const restoredPlans = JSON.parse(snap.plansJson) as Record<PlanCode, TimetableCourse[]>;
-      setPlans(restoredPlans);
-    } catch {
-      // ignore
-    }
-
-    try {
-      const restoredDms = JSON.parse(snap.dmThreadsJson) as typeof dmThreads;
-      setDmThreads(restoredDms);
-    } catch {
-      // ignore
-    }
-
-    if (typeof window !== 'undefined') {
-      for (const k of TUTORIAL_SCOPED_STORAGE_KEYS) {
-        try {
-          const orig = snap.storageSnap[k];
-          if (orig === null || orig === undefined) {
-            window.localStorage.removeItem(k);
-          } else {
-            window.localStorage.setItem(k, orig);
-          }
-        } catch {
-          // ignore
-        }
-      }
-    }
-
-    showToast('チュートリアル中に試した設定・時間割・カウンターを元の状態に初期化しました');
-  }, [showToast, setDmThreads, setPlans]);
 
   const recoveryFrameRef = useRef<number | null>(null);
   const recoverStepContext = useCallback((stepId: string) => {
@@ -2705,7 +2696,6 @@ function KomaNaviAppPageInner() {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId: '__tutorial_end__' } }));
     }
-    restoreTutorialAbsencesSnapshot();
     setTutorialLiveActive(false);
     setTutorialSeen(true);
     const openedInitialSetup = maybeOpenInitialSetup();
@@ -3229,7 +3219,16 @@ function KomaNaviAppPageInner() {
               setCustomPhotoUrl(null);
             }}
             onRollRandomDoodle={rollRandomDoodle}
-            onUploadPhoto={(url) => setCustomPhotoUrl(url)}
+            onUploadPhoto={(url) => {
+              setCustomPhotoUrl(url);
+              if (sessionUserId) void uploadImageToBucket('avatars', sessionUserId, url, 'profile').then((publicUrl) => {
+                if (!publicUrl) return showToast('プロフィール写真の同期に失敗しました');
+                setCustomPhotoUrl(publicUrl);
+                void saveRemoteIdentityProfile({ nickname, avatarType: 'photo', customPhotoUrl: publicUrl, doodleIdx })
+                  .then((result) => { if (!result.ok) showToast(result.error || 'プロフィール写真を同期できませんでした'); })
+                  .catch(() => showToast('プロフィール写真を同期できませんでした'));
+              });
+            }}
             onChangeNickname={setNickname}
             onChangeFaculty={setFaculty}
             onChangeYear={setYear}
@@ -3279,16 +3278,20 @@ function KomaNaviAppPageInner() {
                   doodleIdx,
                   permLocation,
                   permPush,
-                }).then((res) => {
-                  if (res.ok) void syncFromSupabase(sessionUserId, uni);
-                });
+                }).then(async (res) => {
+                  if (!res.ok) return showToast(res.error || 'プロフィール同期に失敗しました');
+                  const identity = await saveRemoteIdentityProfile({
+                    nickname,
+                    avatarType: customPhotoUrl ? 'photo' : 'doodle',
+                    customPhotoUrl,
+                    doodleIdx,
+                  });
+                  if (!identity.ok) showToast(identity.error || 'プロフィール同期に失敗しました');
+                  else void syncFromSupabase(sessionUserId, uni);
+                }).catch(() => showToast('プロフィールを同期できませんでした'));
               }
             }}
             onLoginSuccess={() => setOnboarded(true)}
-            onAdminLoginSuccess={() => {
-              setOnboarded(true);
-              router.push('/admin');
-            }}
             onToast={showToast}
           />
         </div>
@@ -3646,7 +3649,7 @@ function KomaNaviAppPageInner() {
                         );
                       });
                     } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest) &&
+                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(postId) &&
                       !tutorialLiveRef.current &&
                       targetPost &&
@@ -3772,7 +3775,7 @@ function KomaNaviAppPageInner() {
                         setPosts((prev) => prev.map((p) => (p.id === tempId ? { ...p, id: created.id } : p)));
                       });
                     }
-                    if (shouldPreserveQaDemoData(allowQaLocalDemo, isGuest) && !tutorialLiveRef.current) {
+                    if (shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) && !tutorialLiveRef.current) {
                       window.setTimeout(() => {
                         setPosts((prev) =>
                           prev.map((p) => (p.id === resolvedQaPostId || p.id === tempId ? { ...p, likes: p.likes + 1 } : p))
@@ -4168,7 +4171,7 @@ function KomaNaviAppPageInner() {
                       });
                       pendingDmCreationRef.current.set(tempId, roomPromise);
                     } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest) &&
+                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !tutorialLiveRef.current &&
                       initText
                     ) {
@@ -4690,7 +4693,7 @@ function KomaNaviAppPageInner() {
                       };
                       void dispatchRemote();
                     } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest) &&
+                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(resolvedThreadId) &&
                       !tutorialLiveRef.current
                     ) {
@@ -5168,7 +5171,7 @@ function KomaNaviAppPageInner() {
                       });
                       pendingKomaCreationRef.current.set(newId, creationPromise);
                     } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest) &&
+                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(profileId) &&
                       !tutorialLiveRef.current
                     ) {
@@ -5293,7 +5296,7 @@ function KomaNaviAppPageInner() {
                       };
                       void dispatchKomaMsg();
                     } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest) &&
+                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(resolvedKthId) &&
                       !tutorialLiveRef.current
                     ) {
@@ -5404,7 +5407,7 @@ function KomaNaviAppPageInner() {
                       };
                       void dispatchOneTime();
                     } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest) &&
+                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(resolvedKthId) &&
                       !tutorialLiveRef.current
                     ) {
@@ -5759,12 +5762,12 @@ function KomaNaviAppPageInner() {
               open: true,
               title: 'クラウドバックアップには会員登録が必要です',
               reasonText:
-                '大学メール（.ac.jp）で30秒の在学生認証を完了すると、今作成した時間割・出席・課題データがクラウドに自動保存され、機種変更後もそのまま引き継げます。',
+                '大学メール（.ac.jp）で登録すると、時間割・出欠・課題のデータをクラウドに保存できます。',
             });
           }}
-          isAdminUser={isAdminUser}
+          isAdminUser={isAdminUser && !Capacitor.isNativePlatform()}
           onAdminChangeUni={
-            isAdminUser
+            isAdminUser && !Capacitor.isNativePlatform()
               ? (nextUni) => {
                   applyUniversityContext(nextUni);
                   showToast(`管理者切替: ${nextUni}`);
@@ -5812,17 +5815,37 @@ function KomaNaviAppPageInner() {
           onSelectDoodle={(idx) => {
             setDoodleIdx(idx);
             setCustomPhotoUrl(null);
-            if (sessionUserId) {
-              void updateRemoteUserSettings(sessionUserId, { doodle_no: idx + 1 });
-            }
+            if (sessionUserId) void saveRemoteIdentityProfile({ nickname, avatarType: 'doodle', customPhotoUrl: null, doodleIdx: idx })
+              .then((result) => { if (!result.ok) showToast(result.error || 'プロフィールを同期できませんでした'); })
+              .catch(() => showToast('プロフィールを同期できませんでした'));
           }}
-          onUploadPhoto={(url) => setCustomPhotoUrl(url)}
-          onRemovePhoto={() => setCustomPhotoUrl(null)}
+          onUploadPhoto={(url) => {
+            setCustomPhotoUrl(url);
+            if (sessionUserId) void uploadImageToBucket('avatars', sessionUserId, url, 'profile').then((publicUrl) => {
+              if (!publicUrl) return showToast('プロフィール写真のアップロードに失敗しました');
+              setCustomPhotoUrl(publicUrl);
+              void saveRemoteIdentityProfile({ nickname, avatarType: 'photo', customPhotoUrl: publicUrl, doodleIdx })
+                .then((result) => showToast(result.ok ? 'プロフィール写真を同期しました' : result.error || 'プロフィール写真を同期できませんでした'))
+                .catch(() => showToast('プロフィール写真を同期できませんでした'));
+            });
+          }}
+          onRemovePhoto={() => {
+            setCustomPhotoUrl(null);
+            if (sessionUserId) void saveRemoteIdentityProfile({ nickname, avatarType: 'doodle', customPhotoUrl: null, doodleIdx })
+              .then((result) => { if (!result.ok) showToast(result.error || 'プロフィール写真を同期できませんでした'); })
+              .catch(() => showToast('プロフィール写真を同期できませんでした'));
+          }}
           onSaveNickname={(nick) => {
             setNickname(nick);
-            showToast('ニックネームを保存しました');
             if (sessionUserId) {
-              void updateRemoteUserSettings(sessionUserId, { nickname: nick });
+              void saveRemoteIdentityProfile({ nickname: nick, avatarType: customPhotoUrl ? 'photo' : 'doodle', customPhotoUrl, doodleIdx })
+                .then((result) => {
+                  showToast(result.ok ? 'ニックネームを保存・同期しました' : result.error || 'ニックネームを同期できませんでした');
+                  if (result.ok) void syncFromSupabase(sessionUserId, uni);
+                })
+                .catch(() => showToast('ニックネームを同期できませんでした'));
+            } else {
+              showToast('ニックネームを保存しました');
             }
           }}
           focusSection={focusMyPageSection}
@@ -5987,7 +6010,13 @@ function KomaNaviAppPageInner() {
           }}
           onOpenLegalCenter={(tab) => setLegalCenterState({ tab: tab ?? 'terms' })}
           pendingSyncCount={pendingSyncCount}
-          tutorialCompletedCount={tutorialCompletedSteps.length}
+          tutorialCompletedCount={
+            new Set(
+              tutorialCompletedSteps.filter((id) =>
+                (isGuest ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META).some((step) => step.id === id)
+              )
+            ).size
+          }
           tutorialTotalCount={(isGuest ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META).length}
           onExportBackup={() => {
             if (typeof window === 'undefined') return;
@@ -6305,12 +6334,12 @@ function KomaNaviAppPageInner() {
               suppressTutorialLockPopupRef.current = false;
             }
             setShowTutorial(false);
-            captureTutorialAbsencesSnapshot();
             const metaList = isGuest ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
-            const targetStep = metaList[startIdx];
-            tutorialStepRef.current = startIdx;
+            const safeStartIdx = Math.min(Math.max(startIdx, 0), Math.max(metaList.length - 1, 0));
+            const targetStep = metaList[safeStartIdx];
+            tutorialStepRef.current = safeStartIdx;
             tutorialLiveRef.current = true;
-            setTutorialLiveStepIdx(startIdx);
+            setTutorialLiveStepIdx(safeStartIdx);
             setTutorialLiveActive(true);
             switchChapter(targetStep?.chapterIdx ?? 0);
           }}
@@ -6587,7 +6616,17 @@ function KomaNaviAppPageInner() {
             void updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: next });
           }
         }}
-        onCompleteSetup={() => {
+        onCompleteSetup={async () => {
+          try {
+            const permissions = await requestAllSignupPermissions();
+            if (permissions.push !== 'prompt') setPermPush(permissions.push === 'granted');
+            if (permissions.location !== 'prompt') setPermLocation(permissions.location === 'granted');
+            if (permissions.storage !== 'prompt') setPermStorage(permissions.storage === 'granted');
+            if (permissions.camera !== 'prompt') setPermCamera(permissions.camera === 'granted');
+            if (permissions.microphone !== 'prompt') setPermMicrophone(permissions.microphone === 'granted');
+          } catch {
+            // Setup still completes if the operating system cannot show permission prompts.
+          }
           const scope = isGuestRef.current
             ? `guest_${getOrCreateGuestDeviceId()}`
             : sessionUserId || email || 'member_local';

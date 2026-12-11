@@ -573,9 +573,9 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
               <div className="w-10 h-10 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] mx-auto flex items-center justify-center text-[#111111]">
                 <AppIcon name="key" className="w-5 h-5" />
               </div>
-              <h3 className="text-[15px] font-bold text-[#111111]">個人AI APIキーが未登録です</h3>
+              <h3 className="text-[15px] font-bold text-[#111111]">APIキーが未登録です</h3>
               <p className="text-[11.5px] text-[#71717A] leading-relaxed">
-                マイAIチューターはご自身のGeminiまたはChatGPT APIキーを登録している場合のみ利用できます。設定ページからAPIキーを登録してください。
+                利用にはGeminiまたはChatGPTのAPIキーが必要です。マイページで設定してください。
               </p>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button

@@ -68,7 +68,7 @@ test('OCR submission RLS migration enforces master-only status review', () => {
   assert.ok(migrationSql.includes('timetable_ocr_submissions_master_update'));
 });
 
-test('OCR catalog matching filters out other campuses while keeping matching, alias, wildcard, and unlabelled courses', async () => {
+test('OCR catalog matching searches all campuses and prefers the primary campus while keeping shared courses', async () => {
   const {
     canonicalizeCampusName,
     filterCatalogByCampus,
@@ -212,16 +212,17 @@ test('OCR catalog matching filters out other campuses while keeping matching, al
     { preferredCampus: '衣笠' }
   );
 
-  // Ambiguous BKC duplicate excluded -> LAW101 (衣笠) auto-matched uniquely
+  // BKC remains visible, but the primary-campus LAW101 candidate ranks first and is auto-matched.
   assert.equal(matched[0].status, 'matched');
   assert.equal(matched[0].selectedCandidate?.courseCode, 'LAW101');
-  assert.equal(matched[0].candidates.length, 1);
+  assert.equal(matched[0].candidates.length, 2);
+  assert.equal(matched[0].candidates[1].course.courseCode, 'ECO101');
 
   // Wildcard '*' all-campus course still matches cleanly
   assert.equal(matched[1].status, 'matched');
   assert.equal(matched[1].selectedCandidate?.courseCode, 'ALL101');
 
-  // OIC-only course does NOT pollute Kinugasa student's candidates
-  assert.equal(matched[2].candidates.length, 0);
-  assert.equal(matched[2].status, 'unmatched');
+  // An OIC-only course remains available when it is the only syllabus match.
+  assert.equal(matched[2].selectedCandidate?.courseCode, 'BUS101');
+  assert.equal(matched[2].candidates[0].course.campus, '大阪いばらき');
 });

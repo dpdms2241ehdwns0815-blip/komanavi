@@ -111,43 +111,60 @@ function cleanAndroidSyncedPublicDir() {
   }
 }
 
-function removeMobileAdminExport() {
-  const outDir = path.resolve(ROOT, 'out');
-  const targets = ['admin', 'admin.html', 'admin.txt'].map((name) => path.join(outDir, name));
-  for (const target of targets) {
-    if (!target.startsWith(`${outDir}${path.sep}`)) {
-      throw new Error('Refusing to remove a path outside the static export directory.');
+const MOBILE_PUBLIC_DIRS = [
+  'android/app/src/main/assets/public',
+  'ios/App/App/public',
+];
+const FORBIDDEN_ADMIN_PATHS = [
+  'admin',
+  'admin.html',
+  'admin.txt',
+  path.join('_next', 'static', 'chunks', 'app', 'admin'),
+];
+
+function removeMobileAdminAssets(targets = MOBILE_PUBLIC_DIRS) {
+  for (const relDir of targets) {
+    const publicDir = path.resolve(ROOT, relDir);
+    for (const forbidden of FORBIDDEN_ADMIN_PATHS) {
+      const target = path.resolve(publicDir, forbidden);
+      if (!target.startsWith(`${publicDir}${path.sep}`)) {
+        throw new Error(`Refusing to remove a path outside the mobile public directory: ${target}`);
+      }
+      fs.rmSync(target, { recursive: true, force: true });
+      if (fs.existsSync(target)) throw new Error(`Failed to remove mobile admin asset: ${path.relative(publicDir, target)}`);
     }
-    fs.rmSync(target, { recursive: true, force: true });
-    if (fs.existsSync(target)) throw new Error(`Failed to remove mobile export artifact: ${path.basename(target)}`);
   }
-  console.log('[Mobile export] Removed admin artifacts from out/.');
+  console.log(`[Mobile assets] Removed admin files and chunks from ${targets.length} public director${targets.length === 1 ? 'y' : 'ies'}.`);
 }
 
-function verifyMobileBundles(targets = [
-  'android/app/src/main/assets/public/admin',
-  'ios/App/App/public/admin',
-]) {
-  const present = targets.filter(exists);
+function verifyMobileBundles(targets = MOBILE_PUBLIC_DIRS) {
+  const present = [];
+  for (const relDir of targets) {
+    const publicDir = path.resolve(ROOT, relDir);
+    for (const forbidden of FORBIDDEN_ADMIN_PATHS) {
+      const target = path.resolve(publicDir, forbidden);
+      if (exists(path.relative(ROOT, target))) present.push(path.relative(ROOT, target));
+    }
+  }
   if (present.length) {
-    throw new Error(`Mobile bundle contains forbidden admin directory: ${present.join(', ')}`);
+    throw new Error(`Mobile bundle contains forbidden admin assets: ${present.join(', ')}`);
   }
-  console.log(`[Mobile bundle] Admin directory absent from ${targets.length} target(s).`);
+  console.log(`[Mobile bundle] Admin files and chunks absent from ${targets.length} public director${targets.length === 1 ? 'y' : 'ies'}.`);
 }
 
-if (mode === 'strip-admin') {
-  removeMobileAdminExport();
+if (mode === 'strip-admin' || mode === 'strip-mobile-admin') {
+  removeMobileAdminAssets();
 } else if (mode === 'verify-mobile-bundle') {
   verifyMobileBundles();
 } else if (mode === 'verify-android-bundle') {
-  verifyMobileBundles(['android/app/src/main/assets/public/admin']);
+  verifyMobileBundles(['android/app/src/main/assets/public']);
 } else if (mode === 'prepare-qa' || mode === 'prepare:qa') {
   cleanNextDir();
   cleanAndroidSyncedPublicDir();
   run('pnpm build:qa');
-  removeMobileAdminExport();
   run('npx cap sync android');
-  verifyMobileBundles(['android/app/src/main/assets/public/admin']);
+  removeMobileAdminAssets();
+  verifyMobileBundles();
   checkStoreReadiness();
   console.log('\n[QA Build Ready] Build Android QA APK (simultaneous install enabled: jp.komanavi.app.qa):');
   console.log('  cd android && .\\gradlew.bat assembleQaDebug');
@@ -157,9 +174,10 @@ if (mode === 'strip-admin') {
   cleanNextDir();
   cleanAndroidSyncedPublicDir();
   run('pnpm build:release');
-  removeMobileAdminExport();
   run('npx cap sync android');
+  removeMobileAdminAssets(['android/app/src/main/assets/public']);
   run('npx cap sync ios');
+  removeMobileAdminAssets();
   verifyMobileBundles();
   checkStoreReadiness();
   console.log('\n[Release Build Ready] Build Android Prod APK/AAB (clean production: jp.komanavi.app):');

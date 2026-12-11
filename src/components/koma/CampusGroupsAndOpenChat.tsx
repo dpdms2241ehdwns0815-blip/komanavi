@@ -396,7 +396,7 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
             <button
               type="button"
               onClick={() => onStopVoiceRecording(true)}
-              className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center"
+              className="w-8 h-8 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold flex items-center justify-center"
             >
               ↑
             </button>
@@ -500,7 +500,7 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
               type="button"
               onClick={submit}
               aria-label="送信"
-              className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] text-[13px] font-bold flex items-center justify-center shrink-0 smooth-tap"
+              className="w-8 h-8 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold flex items-center justify-center shrink-0 smooth-tap"
             >
               ↑
             </button>
@@ -1177,7 +1177,7 @@ export function CampusGroupsAndOpenChat({
 
   const isClubManager = (room: CampusGroupRoom | null): boolean => {
     if (!room || !room.joined) return false;
-    const myNick = (room.myClubProfile?.nickname || myName.trim()).trim();
+    const myNick = (myName.trim() || room.myClubProfile?.nickname || '').trim();
     const members = room.members ?? [];
     if (members.length > 0) {
       if (!myNick) return false;
@@ -1732,7 +1732,7 @@ export function CampusGroupsAndOpenChat({
     },
     announceInChat = true
   ) => {
-    const creator = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const creator = myName.trim() || room.myClubProfile?.nickname || 'あなた';
     const schId = `sch_${Date.now()}`;
     const newSch: ClubMeetupSchedule = {
       id: schId,
@@ -1793,7 +1793,7 @@ export function CampusGroupsAndOpenChat({
 
   const handleToggleJoinSchedule = (room: CampusGroupRoom, scheduleId: string) => {
     void hapticLight();
-    const myNick = (room.myClubProfile?.nickname || myName.trim() || 'あなた').trim();
+    const myNick = (myName.trim() || room.myClubProfile?.nickname || 'あなた').trim();
     updateClubExtras(room.id, (prev, base) => {
       const list = prev.schedules ?? base.schedules ?? [];
       return {
@@ -1826,7 +1826,7 @@ export function CampusGroupsAndOpenChat({
     const cleanQ = question.trim();
     const opts = optionLabels.map((o) => o.trim()).filter(Boolean).slice(0, 5);
     if (!cleanQ || opts.length < 2) return;
-    const creator = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const creator = myName.trim() || room.myClubProfile?.nickname || 'あなた';
     const pollId = `poll_${Date.now()}`;
     const poll: ClubPoll = {
       id: pollId,
@@ -1866,7 +1866,7 @@ export function CampusGroupsAndOpenChat({
 
   const handleVotePoll = (room: CampusGroupRoom, pollId: string, optionId: string) => {
     void hapticLight();
-    const voter = (room.myClubProfile?.nickname || myName.trim() || 'あなた').trim();
+    const voter = (myName.trim() || room.myClubProfile?.nickname || 'あなた').trim();
     updateClubExtras(room.id, (prev, base) => ({
       ...prev,
       polls: (prev.polls ?? base.polls ?? []).map((p) => {
@@ -1889,7 +1889,7 @@ export function CampusGroupsAndOpenChat({
     room: CampusGroupRoom,
     input: { category: '自由掲示板' | '参加あいさつ'; body: string; questionPrompt?: string }
   ) => {
-    const author = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const author = myName.trim() || room.myClubProfile?.nickname || 'あなた';
     const meta = [myFaculty || '在学生', myYear].filter(Boolean).join(' ');
     const post: ClubBoardPost = {
       id: `bp_${Date.now()}`,
@@ -1923,7 +1923,7 @@ export function CampusGroupsAndOpenChat({
   };
 
   const handleAddBoardComment = (room: CampusGroupRoom, postId: string, body: string) => {
-    const author = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const author = myName.trim() || room.myClubProfile?.nickname || 'あなた';
     const meta = [myFaculty || '在学生', myYear].filter(Boolean).join(' ');
     updateClubExtras(room.id, (prev, base) => ({
       ...prev,
@@ -1987,7 +1987,7 @@ export function CampusGroupsAndOpenChat({
           : prev.extraMessages,
     }));
     if (remoteUserId && isRemoteGroupUuid(room.id) && patch.pinnedAnnouncement && patch.pinnedAnnouncement !== prevNotice) {
-      const actor = (room.myClubProfile?.nickname || myName.trim() || room.hostName || 'マネージャー').trim();
+      const actor = (myName.trim() || room.myClubProfile?.nickname || room.hostName || 'マネージャー').trim();
       void sendCampusGroupSystemEvent({
         groupId: room.id,
         kind: 'notice',
@@ -2063,7 +2063,7 @@ export function CampusGroupsAndOpenChat({
 
   const handleRemoveMember = (room: CampusGroupRoom, memberId: string) => {
     if (!isClubManager(room)) return;
-    const myNick = (room.myClubProfile?.nickname || myName.trim()).trim();
+    const myNick = (myName.trim() || room.myClubProfile?.nickname || '').trim();
     const membersList = room.members ?? [];
     const target = membersList.find((m) => m.id === memberId);
     if (!target || target.name === myNick) return;
@@ -2237,7 +2237,7 @@ export function CampusGroupsAndOpenChat({
 
   const handleLeaveRoom = async (roomId: string) => {
     const targetRoom = groups.find((g) => g.id === roomId);
-    const nick = targetRoom?.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const nick = myName.trim() || targetRoom?.myClubProfile?.nickname || 'あなた';
     const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(roomId));
     const leaveEv = createSystemChatEvent({
       id: isRemote ? generateClientMessageUuid() : `sys_leave_${Date.now()}`,
@@ -2312,7 +2312,7 @@ export function CampusGroupsAndOpenChat({
     room: CampusGroupRoom,
     msgFields: Omit<CampusOpenChatMessage, 'id' | 'senderName' | 'senderMeta' | 'time' | 'createdAtIso' | 'isMe'>
   ) => {
-    const sender = room.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const sender = myName.trim() || room.myClubProfile?.nickname || 'あなた';
     const nowIso = new Date().toISOString();
     const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
     const msgId = isRemote ? generateClientMessageUuid() : `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -2428,7 +2428,7 @@ export function CampusGroupsAndOpenChat({
       return;
     }
     const reply = openChatReplyTarget;
-    const sender = activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた';
+    const sender = myName.trim() || activeRoom.myClubProfile?.nickname || 'あなた';
     appendRichOpenChatMessage(activeRoom, {
       text: clean,
       replyToId: reply?.id,
@@ -2942,7 +2942,7 @@ export function CampusGroupsAndOpenChat({
                 onClick={() => setCatFilter(cat)}
                 className={`px-3 py-1 rounded-full text-[12px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
                   active
-                    ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
+                    ? 'crayon-blue-badge font-bold shadow-[var(--kn-shadow-xs)]'
                     : 'bg-[var(--kn-surface-subtle)] border-0 font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
@@ -3288,7 +3288,7 @@ export function CampusGroupsAndOpenChat({
                       onClick={() => setNewCat(c)}
                       className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold shrink-0 transition smooth-tap ${
                         newCat === c
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                       }`}
                     >
@@ -3421,7 +3421,7 @@ export function CampusGroupsAndOpenChat({
                               onClick={() => setNewMaxMembers(cap)}
                               className={`px-2.5 py-1 rounded-full font-num text-[11px] font-bold transition ${
                                 newMaxMembers === cap
-                                  ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                  ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
                               }`}
                             >
@@ -3911,7 +3911,7 @@ export function CampusGroupsAndOpenChat({
                   if ((msg.msgType === 'schedule_card' || msg.msgType === 'lightning_card') && msg.refId) {
                     const sch = (activeRoom.schedules ?? []).find((s) => s.id === msg.refId);
                     if (sch) {
-                      const myNick = (activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた').trim();
+                      const myNick = (myName.trim() || activeRoom.myClubProfile?.nickname || 'あなた').trim();
                       const joinedSch = sch.participants.includes(myNick);
                       const ended = sch.status === 'ended';
                       const full = !joinedSch && sch.participants.length >= sch.maxParticipants;
@@ -3966,7 +3966,7 @@ export function CampusGroupsAndOpenChat({
                   if (msg.msgType === 'poll_card' && msg.refId) {
                     const poll = (activeRoom.polls ?? []).find((p) => p.id === msg.refId);
                     if (poll) {
-                      const voter = (activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた').trim();
+                      const voter = (myName.trim() || activeRoom.myClubProfile?.nickname || 'あなた').trim();
                       const totalVotes = poll.options.reduce((acc, o) => acc + o.voters.length, 0);
                       return (
                         <div key={msg.id} data-chat-date-label={dateLabel}>
@@ -4106,7 +4106,7 @@ export function CampusGroupsAndOpenChat({
                           {msg.text && !msg.text.startsWith('[写真]') && msg.text !== 'メディアを送信しました' && (
                             <div
                               className={`px-3.5 py-2 rounded-[18px] text-[13px] leading-snug break-words whitespace-pre-wrap ${
-                                darkBg ? 'bg-[#FEF08A] text-[#111111]' : 'bg-[#FFFFFF] text-[#111111]'
+                                darkBg ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[#FFFFFF] text-[#111111]'
                               }`}
                             >
                               {msg.text}
@@ -4117,7 +4117,7 @@ export function CampusGroupsAndOpenChat({
                         <div
                           className={`px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] shadow-[var(--kn-shadow-xs)] ${
                             darkBg
-                              ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111]'
+                              ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                               : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
                           }`}
                         >
@@ -4129,7 +4129,7 @@ export function CampusGroupsAndOpenChat({
                       return (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className={`rounded-2xl overflow-hidden border ${darkBg ? 'border-[#FDE68A]' : 'border-[#E4E4E7]'} bg-[#09090B] w-[min(66vw,320px)] max-w-full`}
+                          className={`rounded-2xl overflow-hidden border ${darkBg ? 'border-[var(--kn-brand)]' : 'border-[#E4E4E7]'} bg-[#09090B] w-[min(66vw,320px)] max-w-full`}
                         >
                           {msg.mediaUrl ? (
                             <video
@@ -4175,7 +4175,7 @@ export function CampusGroupsAndOpenChat({
                           onClick={(e) => e.stopPropagation()}
                           className={`p-2.5 rounded-2xl border space-y-1.5 w-[min(68vw,320px)] max-w-full ${
                             darkBg
-                              ? 'bg-[#FEF08A] border-[#FDE68A] text-[#111111]'
+                              ? 'bg-[var(--kn-brand)] border-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
                               : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#111111]'
                           }`}
                         >
@@ -4230,7 +4230,7 @@ export function CampusGroupsAndOpenChat({
                           }}
                           className={`px-4 py-2.5 rounded-[22px] flex items-center gap-2.5 text-left smooth-tap shadow-[var(--kn-shadow-xs)] ${
                             darkBg
-                              ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111]'
+                              ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                               : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
                           }`}
                         >
@@ -4251,7 +4251,7 @@ export function CampusGroupsAndOpenChat({
                         <div
                           className={`px-3.5 py-2.5 rounded-[22px] flex items-center gap-2.5 shadow-[var(--kn-shadow-xs)] ${
                             darkBg
-                              ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111]'
+                              ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                               : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
                           }`}
                         >
@@ -4262,7 +4262,7 @@ export function CampusGroupsAndOpenChat({
                               void toggleOpenChatVoicePlay(msg);
                             }}
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                              darkBg ? 'bg-[#FDE68A] text-[#111111]' : 'bg-[#111111] text-[#FFFFFF]'
+                              darkBg ? 'bg-white/20 text-white' : 'bg-[#111111] text-[#FFFFFF]'
                             }`}
                           >
                             <AppIcon name={openChatPlayingVoiceId === msg.id ? 'pause' : 'play'} className="w-3 h-3" />
@@ -4291,7 +4291,7 @@ export function CampusGroupsAndOpenChat({
                               if (openChatAudioElRef.current) openChatAudioElRef.current.playbackRate = next;
                             }}
                             className={`px-1.5 py-0.5 rounded-full font-num text-[9.5px] font-bold ${
-                              darkBg ? 'bg-[#FDE68A] text-[#111111]' : 'bg-[#F4F4F5] text-[#111111]'
+                              darkBg ? 'bg-white/20 text-white' : 'bg-[#F4F4F5] text-[#111111]'
                             }`}
                           >
                             {openChatVoiceSpeed}x
@@ -4305,7 +4305,7 @@ export function CampusGroupsAndOpenChat({
                         <div
                           className={`px-4 py-3 rounded-[22px] space-y-2 w-[min(66vw,310px)] min-w-[180px] max-w-full shadow-[var(--kn-shadow-xs)] ${
                             darkBg
-                              ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111]'
+                                  ? 'rounded-tr-[6px] crayon-yellow-badge text-[#111111]'
                               : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111]'
                           }`}
                         >
@@ -4356,7 +4356,7 @@ export function CampusGroupsAndOpenChat({
                       <div
                         className={`min-w-0 max-w-full px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] break-words whitespace-pre-wrap ${
                           darkBg
-                            ? 'rounded-tr-[6px] bg-[#FEF08A] text-[#111111] shadow-[var(--kn-shadow-xs)]'
+                            ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-xs)]'
                             : 'rounded-tl-[6px] bg-[#FFFFFF] text-[#111111] shadow-[var(--kn-shadow-xs)]'
                         }`}
                       >
@@ -4523,7 +4523,7 @@ export function CampusGroupsAndOpenChat({
                       </div>
                     );
                   }
-                  const senderMember = (activeRoom.members ?? []).find((m) => m.name === msg.senderName);
+                  const senderMember = (activeRoom.members ?? []).find((m) => m.name === msg.senderName || (msg.isMe && m.id === userId));
                   const cleanedSenderMeta = msg.senderMeta
                     ? msg.senderMeta.replace(/^(マネージャー|副マネージャー)\s*·\s*/, '').trim()
                     : '';
@@ -4560,7 +4560,7 @@ export function CampusGroupsAndOpenChat({
                           {(cluster.showSenderHeader || showDateDivider) && (
                           <div className="flex items-center gap-1.5 mb-1 flex-wrap min-w-0">
                             <span className="text-[11.5px] font-bold text-[#111111] truncate max-w-[140px]">
-                              {msg.senderName}
+                              {msg.isMe ? (myName.trim() || msg.senderName) : msg.senderName}
                             </span>
                             {senderMember?.role === 'manager' && (
                               <span className="crayon-amber-badge px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0">
@@ -4698,7 +4698,7 @@ export function CampusGroupsAndOpenChat({
                   onStartVoiceRecording={() => void startOpenChatVoiceRecording()}
                   onStopVoiceRecording={(sendVoice) => void stopOpenChatVoiceRecording(sendVoice)}
                   onTypingChange={(typing) => {
-                    const senderNick = activeRoom.myClubProfile?.nickname || myName.trim() || 'あなた';
+                    const senderNick = myName.trim() || activeRoom.myClubProfile?.nickname || 'あなた';
                     openChatSendTypingRef.current?.(senderNick, typing);
                   }}
                   onSend={handleSendOpenChat}
@@ -4825,7 +4825,7 @@ export function CampusGroupsAndOpenChat({
                     href={`https://maps.google.com/?q=${openChatMeetupPin.lat},${openChatMeetupPin.lng}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-2.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold flex items-center justify-center gap-1.5"
+                    className="w-full py-2.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold flex items-center justify-center gap-1.5"
                   >
                     <AppIcon name="map" className="w-4 h-4" />
                     <span>Googleマップで開く</span>
@@ -5049,7 +5049,7 @@ export function CampusGroupsAndOpenChat({
                                     <span
                                       className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition ${
                                         checked
-                                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                           : 'bg-[var(--kn-surface-subtle)] text-transparent'
                                       }`}
                                     >
@@ -5342,6 +5342,7 @@ export function CampusGroupsAndOpenChat({
                         : activeRoom.memberNames.map((n, i) => ({
                             id: `fallback_${i}`,
                             name: n,
+                            avatarUrl: null,
                             campusMeta: '在学生',
                             role: (i === 0 ? 'manager' : 'member') as ClubMemberRole,
                           }))
@@ -5349,7 +5350,7 @@ export function CampusGroupsAndOpenChat({
                         const av = resolveCampusMemberAvatar(mem.name, myName, myDoodleIdx, myAvatarUrl);
                         return (
                           <div key={mem.id} className="flex items-center gap-3 py-1">
-                            <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />
+                            <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={mem.avatarUrl ?? av.photoUrl} sizeClass="w-9 h-9" />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-[13px] font-bold text-[#111111] truncate">{mem.name}</span>

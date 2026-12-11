@@ -10,6 +10,7 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: false,
+    useLegacyBridge: true,
   },
   server: {
     androidScheme: 'https',
@@ -21,6 +22,9 @@ const config: CapacitorConfig = {
     LocalNotifications: {
       smallIcon: 'ic_stat_komanavi',
       iconColor: '#111111',
+    },
+    CapacitorHttp: {
+      enabled: true,
     },
   },
 };

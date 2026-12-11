@@ -142,6 +142,7 @@ export interface RemoteWorkspaceSnapshot {
   profile: {
     uni: UniversityName;
     nickname: string;
+    customPhotoUrl: string | null;
     faculty: string;
     year: string;
     doodleIdx: number;
@@ -628,6 +629,13 @@ export async function requestUniversityPasswordReset(
       if (errPayload?.error) {
         return { ok: false, error: errPayload.error };
       }
+      // A reachable Edge Function's HTTP error is authoritative. Do not fall
+      // back to Supabase Auth, which could hide USER_NOT_FOUND or misreport a
+      // mail delivery failure as a successful reset request.
+      const responseContext = (fnErr as { context?: { status?: unknown } }).context;
+      if (typeof responseContext?.status === 'number' && responseContext.status >= 400) {
+        return { ok: false, error: '再設定メールの送信に失敗しました。時間をおいて再度お試しください。' };
+      }
     }
   } catch {
     // Fall through to Supabase Auth recovery email only when Edge Function is unreachable
@@ -836,6 +844,8 @@ export async function updateRemoteUserSettings(
   userId: string,
   patch: Partial<{
     nickname: string;
+    avatar_type: string | null;
+    custom_photo_key: string | null;
     faculty: string;
     grade: string;
     doodle_no: number;
@@ -848,9 +858,26 @@ export async function updateRemoteUserSettings(
   await supabase.from('users').update(patch).eq('id', userId);
 }
 
+export async function saveRemoteIdentityProfile(params: {
+  nickname: string;
+  avatarType: 'photo' | 'doodle';
+  customPhotoUrl: string | null;
+  doodleIdx: number;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'アカウント同期を利用できません。' };
+  const { data, error } = await supabase.rpc('update_my_identity_profile', {
+    p_nickname: params.nickname.trim() || 'コマナビ生',
+    p_avatar_type: params.avatarType,
+    p_custom_photo_key: params.avatarType === 'photo' ? params.customPhotoUrl : null,
+    p_doodle_no: Math.max(1, Math.min(35, params.doodleIdx + 1)),
+  });
+  if (error) return { ok: false, error: formatSupabaseAuthErrorJa(error.message, 'プロフィール同期に失敗しました。') };
+  return data === true ? { ok: true } : { ok: false, error: 'プロフィールが保存されませんでした。再度ログインしてお試しください。' };
+}
+
 export async function fetchPublicUsersByIds(
   userIds: string[]
-): Promise<Array<{ id: string; nickname: string; faculty?: string | null; grade?: string | null; doodle_no?: number | null; exp_points?: number | null }>> {
+): Promise<Array<{ id: string; nickname: string; faculty?: string | null; grade?: string | null; doodle_no?: number | null; custom_photo_key?: string | null; exp_points?: number | null }>> {
   if (!isSupabaseConfigured || !supabase || userIds.length === 0) return [];
   const { data, error } = await supabase.rpc('get_same_university_public_profiles', {
     p_user_ids: userIds,
@@ -862,6 +889,7 @@ export async function fetchPublicUsersByIds(
       faculty?: string | null;
       grade?: string | null;
       doodle_no?: number | null;
+      custom_photo_key?: string | null;
       exp_points?: number | null;
     }>;
   }
@@ -889,7 +917,7 @@ export async function fetchRemoteWorkspace(
   const { data: userRow } = await supabase
     .from('users')
     .select(
-      'university_id, nickname, faculty, grade, doodle_no, exp_points, location_sharing_enabled, push_enabled, ad_free_until'
+      'university_id, nickname, faculty, grade, doodle_no, avatar_type, custom_photo_key, exp_points, location_sharing_enabled, push_enabled, ad_free_until'
     )
     .eq('id', userId)
     .maybeSingle();
@@ -1183,6 +1211,7 @@ export async function fetchRemoteWorkspace(
     list.push({
       id: row.user_id,
       name: displayName,
+      avatarUrl: prof?.custom_photo_key ?? null,
       sub: isMgr ? 'マネージャー' : 'メンバー',
       doodleIdx: Math.max(0, Math.min(34, (prof?.doodle_no ?? 1) - 1)),
       role: isMgr ? 'manager' : 'member',
@@ -1227,12 +1256,14 @@ export async function fetchRemoteWorkspace(
       const lastMsgIso = msgs.length > 0 ? msgs[msgs.length - 1].createdAtIso ?? r.created_at : r.created_at;
       const roomMembers = membersByRoom.get(r.id);
       const managerNames = managersByRoom.get(r.id);
+      const directPeer = cat === '友だち' ? roomMembers?.find((member) => member.id !== userId) : undefined;
       return {
         id: r.id,
         category: cat,
-        name: r.title ?? 'キャンパスチャット',
+        name: directPeer?.name ?? r.title ?? 'キャンパスチャット',
+        avatarUrl: directPeer?.avatarUrl ?? null,
         sub: circleBadge?.label ?? (cat === 'サークル' ? 'サークル・グループ' : cat),
-        doodleIdx: (idx * 5) % 35,
+        doodleIdx: directPeer?.doodleIdx ?? (idx * 5) % 35,
         unread: Boolean(msgs.length > 0 && msgs[msgs.length - 1].from === 'them'),
         time: formatNoticeRelativeDate(lastMsgIso),
         lastMessageAt: lastMsgIso,
@@ -1291,6 +1322,7 @@ export async function fetchRemoteWorkspace(
       ? {
           uni: resolvedUni,
           nickname: userRow.nickname,
+          customPhotoUrl: userRow.custom_photo_key ?? null,
           faculty: userRow.faculty,
           year: userRow.grade,
           doodleIdx: Math.max(0, Math.min(34, (userRow.doodle_no ?? 1) - 1)),
@@ -1788,15 +1820,18 @@ export async function ensureRemoteTimetablePlanId(params: {
 
     // If public.users row wasn't provisioned yet (FK 23503), bootstrap profile then retry
     if (error && (error.code === '23503' || /foreign key|users/i.test(error.message ?? ''))) {
-      await supabase.rpc('upsert_my_profile', {
+      const { error: profileError } = await supabase.rpc('upsert_my_profile', {
         p_university_id: uniId,
         p_nickname: 'コマナビ生',
-        p_faculty: '',
-        p_grade: '',
+        p_faculty: '未設定',
+        // public.users.grade has a check constraint; an empty string makes this
+        // recovery path fail and leaves timetable_plans blocked by its FK.
+        p_grade: '1回生',
         p_doodle_no: 1,
         p_location_sharing: false,
         p_push_enabled: false,
       });
+      if (profileError) return null;
       const retryUpsert = await supabase
         .from('timetable_plans')
         .upsert(
@@ -2344,7 +2379,6 @@ export function subscribeRemoteUpdates(
       () => onRefreshNeeded()
     )
     .on('postgres_changes', { event: '*', schema: 'public', table: 'post_comments' }, () => onRefreshNeeded())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => onRefreshNeeded())
     .on(
       'postgres_changes',
       { event: 'UPDATE', schema: 'public', table: 'chat_rooms', filter: `university_id=eq.${uniId}` },
@@ -2384,6 +2418,52 @@ export function subscribeRemoteUpdates(
   return () => {
     void client.removeChannel(channel);
   };
+}
+
+/** Fetches only the current user's active DM room delta. Message RLS remains the membership boundary. */
+export async function fetchRemoteDmRoomMessages(
+  roomId: string,
+  userId: string,
+  afterIso?: string | null
+): Promise<ChatMessage[]> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId) || !REMOTE_UUID_RE.test(userId)) return [];
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (sessionData.session?.user.id !== userId) return [];
+  let query = supabase
+    .from('messages')
+    .select('id, room_id, sender_id, body, created_at')
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: true })
+    .limit(500);
+  if (afterIso) query = query.gte('created_at', afterIso);
+  const { data, error } = await query;
+  if (error || !data) return [];
+  return data.map((row) => {
+    const decoded = decodeRemoteChatBody(row.body);
+    const isSystem = decoded.extra.from === 'system';
+    return {
+      id: row.id,
+      text: decoded.text,
+      ...decoded.extra,
+      from: isSystem ? 'system' : row.sender_id === userId ? 'me' : 'them',
+      ...(isSystem ? {} : { deliveryStatus: 'sent' as const }),
+      time: formatChatBubbleTime(row.created_at),
+      createdAtIso: row.created_at,
+    };
+  });
+}
+
+/** Realtime is subscribed only while a UUID DM room is open. */
+export function subscribeRemoteDmRoomMessages(roomId: string, onMessage: () => void): () => void {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return () => {};
+  const client = supabase;
+  const channel = client
+    .channel(`komanavi-dm-room-${roomId}`)
+    .on('postgres_changes', {
+      event: 'INSERT', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}`,
+    }, onMessage)
+    .subscribe();
+  return () => { void client.removeChannel(channel); };
 }
 
 function mapInAppNotificationRow(row: Record<string, unknown>): AppNotificationItem {

@@ -90,6 +90,7 @@ export type ClubMemberRole = 'manager' | 'sub_manager' | 'member';
 export interface ClubMemberProfile {
   id: string;
   name: string;
+  avatarUrl?: string | null;
   campusMeta: string;
   intro?: string;
   preferredTime?: string;

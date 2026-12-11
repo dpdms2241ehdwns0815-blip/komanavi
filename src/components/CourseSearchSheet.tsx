@@ -573,11 +573,11 @@ export function CourseSearchSheet({
             billingSource: v10.billingSource,
           });
           if (v10.alreadyUpgraded) {
-            setCrawlNotice('高精度AIで分析済みのため、キャッシュを表示しました。');
+            setCrawlNotice('分析済みの内容を表示しました。');
           } else if (upgrade || forceRefresh) {
             setCrawlNotice(
               qualityTier === 'high'
-                ? '高精度AI（自分のキー）で再分析し反映しました。'
+                ? '設定したAPIキーで再分析しました。'
                 : `${notice}：反映しました。`
             );
           }
@@ -758,7 +758,7 @@ export function CourseSearchSheet({
                     onClick={() => setManualOpen((v) => !v)}
                     className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors smooth-tap ${
                       manualOpen
-                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
                     }`}
                   >
@@ -811,7 +811,7 @@ export function CourseSearchSheet({
                     onClick={() => setV10Filter(vf.id)}
                     className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors inline-flex items-center gap-1 smooth-tap ${
                       v10Filter === vf.id
-                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)]'
                     }`}
                   >
@@ -825,7 +825,7 @@ export function CourseSearchSheet({
                     onClick={() => setTagFilter((prev) => (prev === tg ? 'すべて' : tg))}
                     className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors smooth-tap ${
                       tagFilter === tg
-                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >
@@ -849,7 +849,7 @@ export function CourseSearchSheet({
                       onClick={() => setSortBy(s.id)}
                       className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
                         sortBy === s.id
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                       }`}
                     >
@@ -1208,7 +1208,7 @@ export function CourseSearchSheet({
                           onClick={() => setLang(l)}
                           className={`px-2.5 py-0.5 rounded-[var(--kn-radius-xs)] font-num text-[11px] font-bold uppercase transition-colors ${
                             lang === l
-                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                           }`}
                         >
@@ -1233,7 +1233,7 @@ export function CourseSearchSheet({
                       </span>
                       {resolvedActiveQualityTier === 'high' && (
                         <span className="crayon-purple-badge text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
-                          高精度分析済み
+                          分析済み
                         </span>
                       )}
                     </div>
@@ -1244,7 +1244,7 @@ export function CourseSearchSheet({
                         disabled={crawling}
                         className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors smooth-tap"
                       >
-                        {crawling ? '生成中...' : '↻ 再取得'}
+                        {crawling ? '分析中...' : '↻ 再分析'}
                       </button>
                     )}
                   </div>
@@ -1263,7 +1263,7 @@ export function CourseSearchSheet({
                               onClick={onNavigateToAiSettings}
                               className="px-3 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
                             >
-                              無料Geminiキーを設定・確認する →
+                              AI設定を開く →
                             </button>
                           )}
                       </div>
@@ -1456,8 +1456,8 @@ export function CourseSearchSheet({
                       onClick={() => {
                         if (isGuest) {
                           onRequireAuthGate?.(
-                            '全件の授業レビュー閲覧や過去問メモの確認は、30秒の在学生認証（.ac.jp）後に利用できます。',
-                            '全件レビューは認証後に閲覧できます'
+                            '全件の授業レビューと過去問メモの閲覧には、在学生認証（.ac.jp）が必要です。',
+                            '在学生認証が必要です'
                           );
                           return;
                         }
@@ -1552,7 +1552,7 @@ export function CourseSearchSheet({
                       onClick={async () => {
                         if (isGuest) {
                           onRequireAuthGate?.(
-                            '授業レビュー・過去問メモの投稿は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                            '授業レビューと過去問メモの投稿には、在学生認証（.ac.jp）が必要です。',
                             'レビュー投稿は在学生認証が必要です'
                           );
                           return;
@@ -1616,7 +1616,7 @@ export function CourseSearchSheet({
                         onClick={() => setDetailSpanPeriods(spanOpt)}
                         className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] font-num text-[11px] font-bold transition-colors smooth-tap ${
                           detailSpanPeriods === spanOpt
-                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                         }`}
                       >

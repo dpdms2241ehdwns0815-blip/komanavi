@@ -89,7 +89,7 @@ export function ClubDetailView({
   const schedules = room.schedules ?? [];
   const interestCount = room.interestCount ?? 0;
   const hostAv = resolveKomaMemberAvatar(room.hostName, myName, myDoodleIdx, myAvatarUrl);
-  const myCleanName = (room.myClubProfile?.nickname || myName || 'あなた').trim();
+  const myCleanName = (myName || room.myClubProfile?.nickname || 'あなた').trim();
 
   const submitSchedule = () => {
     if (!schTitle.trim()) return;
@@ -290,7 +290,7 @@ export function ClubDetailView({
                         <span className="text-[12.5px] font-bold text-[#111111] truncate">{m.name}</span>
                         <span className="text-[11px] text-[#71717A] truncate">{m.campusMeta}</span>
                         {m.role === 'manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-[#111111] text-[#FFFFFF] text-[9px] font-bold shrink-0">
+                          <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[9px] font-bold shrink-0">
                             マネージャー
                           </span>
                         )}
@@ -440,7 +440,7 @@ export function ClubDetailView({
           <button
             type="button"
             onClick={onOpenChat}
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold shadow-sm truncate smooth-tap"
+            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-sm truncate smooth-tap"
           >
             全体トークルームへ ({room.messages.length})
           </button>
@@ -464,7 +464,7 @@ export function ClubDetailView({
           <button
             type="button"
             onClick={() => setConfirmJoinOpen(true)}
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13.5px] font-bold shadow-sm smooth-tap"
+            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-sm smooth-tap"
           >
             参加する
           </button>
@@ -510,7 +510,7 @@ export function ClubDetailView({
                         <span className="text-[12.5px] font-bold text-[#111111]">{m.name}</span>
                         <span className="text-[11px] text-[#71717A]">{m.campusMeta}</span>
                         {m.role === 'manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-[#111111] text-[#FFFFFF] text-[9px] font-bold">
+                          <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[9px] font-bold">
                             マネージャー
                           </span>
                         )}
@@ -585,7 +585,7 @@ export function ClubDetailView({
               type="button"
               disabled={!schTitle.trim()}
               onClick={submitSchedule}
-              className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold disabled:opacity-45"
+              className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:brightness-90"
             >
               日程を公開してトークに共有
             </button>

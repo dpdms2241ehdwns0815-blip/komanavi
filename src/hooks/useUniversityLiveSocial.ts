@@ -56,9 +56,9 @@ export function useUniversityLiveSocial({
     // Pure guest mode must never establish Supabase Realtime channels or member social RPCs
     if (!isSupabaseConfigured || !onboarded || isGuest || !sessionUserId) return;
     let cancelled = false;
-    const preserveQaDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, isGuest);
     const activeUniId = getUniversityId(uni);
     const activeUid = sessionUserId;
+    const preserveQaDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, isGuest, activeUid);
     let qaSeedPromise: Promise<typeof import('@/data/seed') | null> = preserveQaDemo
       ? import('@/data/seed')
       : Promise.resolve(null);

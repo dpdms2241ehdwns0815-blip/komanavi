@@ -17,21 +17,21 @@ import type { UniversityName } from '@/types/komanavi';
 export type GuestEntryPopupVariant = 'entry' | 'post_tutorial';
 
 export const GUEST_POST_TUTORIAL_BENEFITS = [
-  '時間割・出席・課題のクラウド自動バックアップ',
-  '掲示板の全閲覧・投稿・コマ友フル解放',
-  'AI時間割読込＆講義チップ 1日10回',
+  '時間割・出欠・課題のクラウド保存',
+  '掲示板・コマ友の利用',
+  'AI時間割読取・講義分析（1日10回）',
 ] as const;
 
 const GUEST_ENTRY_HIGHLIGHTS = [
   {
     icon: 'calendar' as const,
-    title: 'まずは登録なしで時間割・AI読込を体験',
-    sub: '講義検索・出席管理・GPA試算がすぐ使えます',
+    title: '時間割・講義検索',
+    sub: '出欠管理とGPA計算も利用できます',
   },
   {
     icon: 'message' as const,
-    title: '大学メール（.ac.jp）で学内限定コミュニティへ',
-    sub: '匿名掲示板・コマ友・マップをすべて解放',
+    title: '学内コミュニティ',
+    sub: '.ac.jp認証後、掲示板とコマ友を利用できます',
   },
 ] as const;
 
@@ -133,7 +133,7 @@ export function GuestEntryPopup({
                 ← 戻る
               </button>
               <span className="px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[10.5px] font-bold text-[#047857]">
-                ゲスト体験 · 登録不要
+                ゲスト · 登録不要
               </span>
             </div>
 
@@ -145,7 +145,7 @@ export function GuestEntryPopup({
                 大学・入学年度を選択
               </h2>
               <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
-                選んだ大学のシラバス・時間割をすぐに試せます（マイページから変更可）。
+                大学のシラバスと時間割を確認できます。大学はマイページで変更できます。
               </p>
             </div>
 
@@ -257,14 +257,15 @@ export function GuestEntryPopup({
 
             <button
               type="button"
-              disabled={!selectedMeta}
+              disabled={!selectedMeta || !ADMISSION_YEAR_OPTIONS.some((year) => year === Number(admissionYear))}
               onClick={() => {
-                if (!selectedMeta) return;
+                const isValidAdmissionYear = ADMISSION_YEAR_OPTIONS.some((year) => year === Number(admissionYear));
+                if (!selectedMeta || !isValidAdmissionYear) return;
                 const yrNum = Number(admissionYear);
-                const grade = yrNum ? deriveGradeFromAdmissionYear(yrNum, selectedMeta.name) : '';
+                const grade = deriveGradeFromAdmissionYear(yrNum, selectedMeta.name);
                 onEnterGuest({
                   uni: selectedMeta.name,
-                  admissionYear: yrNum || 2026,
+                  admissionYear: yrNum,
                   grade,
                 });
               }}
@@ -281,7 +282,7 @@ export function GuestEntryPopup({
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Image
-                  src="/assets/brand/komanavi-logo.jpg"
+                  src="/assets/brand/komanavi-logo.png"
                   alt="コマナビ"
                   width={34}
                   height={34}
@@ -310,13 +311,13 @@ export function GuestEntryPopup({
                 id="guest-entry-popup-title"
                 className="text-[18.5px] font-bold tracking-[-0.025em] text-[var(--kn-text-primary)] leading-[1.32]"
               >
-                {isEntry ? '時間割もキャンパスも、この1つで。' : '在学生登録で、さらに便利に。'}
+                {isEntry ? '大学を選んで利用' : '会員登録'}
               </h2>
               <p className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal] whitespace-normal">
                 {isEntry ? (
                   <>
-                    大学メール（<span className="font-num font-semibold text-[var(--kn-text-primary)]">.ac.jp</span>
-                    ）で会員登録すると全機能が利用できます。まずは登録なしのゲスト体験も可能です。
+                    <span className="font-num font-semibold text-[var(--kn-text-primary)]">.ac.jp</span>
+                    の大学メールで登録できます。登録せずにゲストとして利用することもできます。
                   </>
                 ) : (
                   'いま作成した時間割・出席データは、登録後もそのまま引き継がれます。'
@@ -369,7 +370,7 @@ export function GuestEntryPopup({
                 }}
                 className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
               >
-                {isEntry ? '会員登録・ログインする' : '30秒で会員登録する（.ac.jp認証）'}
+                {isEntry ? '会員登録・ログイン' : '会員登録する（.ac.jp認証）'}
               </button>
 
               <button
@@ -384,7 +385,7 @@ export function GuestEntryPopup({
                 }}
                 className="w-full py-3 px-4 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold smooth-tap"
               >
-                {isEntry ? '会員登録せずにゲストで試す' : 'ゲストのまま続ける（あとで登録）'}
+                {isEntry ? 'ゲストとして続ける' : 'ゲストのまま続ける'}
               </button>
             </div>
           </div>

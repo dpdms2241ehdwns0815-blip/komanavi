@@ -248,7 +248,7 @@ export function ScheduleNoticeApplyModal({
                     }}
                     className={`h-9 px-2 rounded-xl border text-[11.5px] font-bold whitespace-nowrap transition-colors smooth-tap ${
                       selectedAction === opt.id
-                        ? 'bg-[var(--kn-brand)] border-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                        ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -24,7 +24,6 @@ import {
   checkAccountDeletionCooldown,
   confirmUniversityPasswordReset,
   isDeletionCooldownExemptEmail,
-  isSessionAdmin,
   isValidAcademicEmail,
   MIN_PASSWORD_LENGTH,
   OTP_LENGTH,
@@ -79,7 +78,6 @@ interface OnboardingViewProps {
   onSetPermission?: (key: OsPermissionKey, allow: boolean) => void;
   onComplete: () => void;
   onLoginSuccess?: () => void;
-  onAdminLoginSuccess?: () => void;
   onToast: (msg: string) => void;
   initialAuthMode?: 'login' | 'signup';
   initialSignupStep?: 1 | 2 | 3;
@@ -157,10 +155,21 @@ const PERMISSION_ITEMS = [
 ];
 
 export function OnboardingView(props: OnboardingViewProps) {
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>(props.initialAuthMode ?? 'login');
-  const [signupStep, setSignupStep] = useState<1 | 2 | 3>(props.initialSignupStep ?? 1);
+  const {
+    initialAuthMode,
+    initialSignupStep,
+    initialUniPreselected,
+    initialAdmissionYear,
+    authPrefillSeq,
+    onChangeNickname,
+  } = props;
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>(initialAuthMode ?? 'login');
+  const [signupStep, setSignupStep] = useState<1 | 2 | 3>(initialSignupStep ?? 1);
   const [profileStepError, setProfileStepError] = useState<string | null>(null);
   const [profileImageMode, setProfileImageMode] = useState<'photo' | 'doodle'>('photo');
+  const [hasChosenBasicIcon, setHasChosenBasicIcon] = useState(false);
+  const [defaultIconNoticeIdx, setDefaultIconNoticeIdx] = useState<number | null>(null);
+  const profilePhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Login state
   const [loginEmail, setLoginEmail] = useState(props.email);
@@ -186,21 +195,27 @@ export function OnboardingView(props: OnboardingViewProps) {
 
   // Signup Step 1 state (Admission Year & University)
   const [admissionYear, setAdmissionYear] = useState<string>(props.initialAdmissionYear ? String(props.initialAdmissionYear) : '');
+  const [admissionYearError, setAdmissionYearError] = useState<string | null>(null);
   const [uniSelected, setUniSelected] = useState(Boolean(props.initialUniPreselected));
   const [uniQuery, setUniQuery] = useState('');
 
   useEffect(() => {
-    if (!props.authPrefillSeq) return;
-    if (props.initialAuthMode) setAuthMode(props.initialAuthMode);
-    if (props.initialSignupStep) setSignupStep(props.initialSignupStep);
-    if (typeof props.initialUniPreselected === 'boolean') setUniSelected(props.initialUniPreselected);
-    if (props.initialAdmissionYear) setAdmissionYear(String(props.initialAdmissionYear));
+    if (!authPrefillSeq) return;
+    if (initialAuthMode) setAuthMode(initialAuthMode);
+    if (initialSignupStep) setSignupStep(initialSignupStep);
+    if (initialAuthMode === 'signup' && initialSignupStep === 2) {
+      onChangeNickname('');
+      setHasChosenBasicIcon(false);
+    }
+    if (typeof initialUniPreselected === 'boolean') setUniSelected(initialUniPreselected);
+    if (initialAdmissionYear) setAdmissionYear(String(initialAdmissionYear));
   }, [
-    props.authPrefillSeq,
-    props.initialAuthMode,
-    props.initialSignupStep,
-    props.initialUniPreselected,
-    props.initialAdmissionYear,
+    authPrefillSeq,
+    initialAuthMode,
+    initialSignupStep,
+    initialUniPreselected,
+    initialAdmissionYear,
+    onChangeNickname,
   ]);
 
   // Signup Step 2 state (OTP Verification & Password & 18+ Consent)
@@ -392,7 +407,11 @@ export function OnboardingView(props: OnboardingViewProps) {
   const universityDomain = selectedUniversity?.domain ?? '';
   const visibleUnis = getOnboardingUniversities(uniQuery);
   const isSearchingUni = Boolean(uniQuery.trim());
-  const parsedAdmissionYear = Number(admissionYear) || 2026;
+  const parsedAdmissionYear = Number(admissionYear);
+  const hasValidAdmissionSelection =
+    ADMISSION_YEAR_OPTIONS.some((year) => year === parsedAdmissionYear) &&
+    uniSelected &&
+    Boolean(selectedUniversity);
 
   // Login submit
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -417,11 +436,6 @@ export function OnboardingView(props: OnboardingViewProps) {
       return;
     }
     props.onChangeEmail(cleanEmail);
-    if (isSessionAdmin(res.session?.user) && props.onAdminLoginSuccess) {
-      props.onToast('管理者としてログインしました。管理コンソールへ移動します');
-      props.onAdminLoginSuccess();
-      return;
-    }
     props.onToast('ログインしました');
     if (props.onLoginSuccess) {
       props.onLoginSuccess();
@@ -433,7 +447,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   // Password reset submit (Step 1: Send 6-digit code, Step 2: Verify code & apply new password)
   const triggerSendPasswordResetCode = async () => {
     if (forgotPwSending || forgotPwResendLeft > 0) return;
-    if (!forgotPwSent && isTurnstileConfigured() && !forgotPwTurnstileToken) {
+    if (isTurnstileConfigured() && !forgotPwTurnstileToken) {
       setForgotPwError('セキュリティ確認（CAPTCHA）の完了をお待ちください。');
       return;
     }
@@ -452,7 +466,11 @@ export function OnboardingView(props: OnboardingViewProps) {
     setForgotPwDeliveryMode(res.mode ?? 'edge-resend');
     setForgotPwSent(true);
     setForgotPwResendLeft(OTP_RESEND_COOLDOWN_SEC);
-    props.onToast('パスワード再設定用の6桁コードを送信しました');
+    if (isTurnstileConfigured()) {
+      setForgotPwTurnstileToken(null);
+      setForgotPwTurnstileResetSignal((n) => n + 1);
+    }
+    props.onToast('再設定依頼を受け付けました。登録済みの場合、コードが届きます');
   };
 
   const handleSendPasswordReset = async (e: React.FormEvent) => {
@@ -504,10 +522,6 @@ export function OnboardingView(props: OnboardingViewProps) {
 
     if (loginRes.ok) {
       props.onToast('パスワードを変更してログインしました');
-      if (isSessionAdmin(loginRes.session?.user) && props.onAdminLoginSuccess) {
-        props.onAdminLoginSuccess();
-        return;
-      }
       if (props.onLoginSuccess) {
         props.onLoginSuccess();
       } else {
@@ -521,10 +535,38 @@ export function OnboardingView(props: OnboardingViewProps) {
 
   // Signup Step 1 -> Step 2
   const handleProceedToStep2 = () => {
-    if (!admissionYear || !uniSelected || !selectedUniversity) return;
+    if (!hasValidAdmissionSelection) {
+      setAdmissionYearError('入学年度と大学を選択してください。');
+      return;
+    }
+    setAdmissionYearError(null);
+    if (!selectedUniversity) return;
     const derivedGrade = deriveGradeFromAdmissionYear(parsedAdmissionYear, selectedUniversity.name);
+    props.onChangeNickname('');
+    setHasChosenBasicIcon(false);
     props.onChangeYear(derivedGrade);
     setSignupStep(2);
+  };
+
+  const handleProceedFromProfile = () => {
+    if (!hasValidAdmissionSelection) {
+      setSignupStep(1);
+      setAdmissionYearError('入学年度と大学を選択してください。');
+      props.onToast('入学年度と大学を選択してください。');
+      return;
+    }
+    if (!props.nickname.trim()) {
+      setProfileStepError('ニックネームを入力してください');
+      return;
+    }
+    if (!props.customPhotoUrl && !hasChosenBasicIcon) {
+      const randomIconIdx = Math.floor(Math.random() * DOODLE_LIST.length);
+      props.onSelectDoodle(randomIconIdx);
+      setDefaultIconNoticeIdx(randomIconIdx);
+      return;
+    }
+    setProfileStepError(null);
+    setSignupStep(3);
   };
 
   // Signup Step 2 OTP send
@@ -624,12 +666,19 @@ export function OnboardingView(props: OnboardingViewProps) {
 
   // Signup completion
   const canCompleteSignup =
+    hasValidAdmissionSelection &&
     otpVerified &&
     signupPassword.length >= MIN_PASSWORD_LENGTH &&
     consentChecked &&
     !completingSignup;
 
   const handleCompleteSignup = async () => {
+    if (!hasValidAdmissionSelection) {
+      setSignupStep(1);
+      setAdmissionYearError('入学年度と大学を選択してください。');
+      props.onToast('入学年度と大学を選択してください。');
+      return;
+    }
     if (!canCompleteSignup) return;
     setSignupError(null);
     setCompletingSignup(true);
@@ -666,7 +715,7 @@ export function OnboardingView(props: OnboardingViewProps) {
           <div className="shrink-0 flex items-center justify-between gap-2 pt-1">
             <div className="flex items-center gap-2.5 min-w-0">
               <Image
-                src="/assets/brand/komanavi-logo.jpg"
+                src="/assets/brand/komanavi-logo.png"
                 alt="コマナビ公式ロゴ"
                 width={32}
                 height={32}
@@ -701,10 +750,10 @@ export function OnboardingView(props: OnboardingViewProps) {
             <div className="space-y-5">
               <div className="px-1 space-y-1">
                 <h1 className="text-[24px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)] leading-tight">
-                  キャンパスを、この1つで。
+                  大学メールでログイン
                 </h1>
                 <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-relaxed">
-                  大学メール（<span className="font-num font-semibold text-[var(--kn-text-primary)]">.ac.jp</span>）でログイン
+                  <span className="font-num font-semibold text-[var(--kn-text-primary)]">.ac.jp</span>のメールアドレスを使用してください。
                 </p>
               </div>
 
@@ -921,6 +970,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     onChange={(e) => {
                       const nextVal = e.target.value;
                       setAdmissionYear(nextVal);
+                      setAdmissionYearError(null);
                       const yr = Number(nextVal);
                       if (yr && selectedUniversity) {
                         props.onChangeYear(deriveGradeFromAdmissionYear(yr, selectedUniversity.name));
@@ -943,6 +993,11 @@ export function OnboardingView(props: OnboardingViewProps) {
                   />
                 </div>
               </div>
+              {admissionYearError && (
+                <p role="alert" className="shrink-0 px-1 text-[12px] font-semibold text-[var(--kn-status-danger)]">
+                  {admissionYearError}
+                </p>
+              )}
 
               {/* 2. 大学検索＆選択（iOS Grouped List） */}
               <div className="flex-1 min-h-0 bg-[var(--kn-surface)] rounded-[20px] flex flex-col overflow-hidden">
@@ -1080,11 +1135,11 @@ export function OnboardingView(props: OnboardingViewProps) {
                     props.onChangeNickname(e.target.value);
                     if (profileStepError) setProfileStepError(null);
                   }}
-                  placeholder="名前や普段使っているニックネーム"
+                  placeholder="ニックネームを入力"
                   className="kn-input w-full px-3.5 py-2.5 text-[14px] font-semibold rounded-[14px]"
                 />
                 <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
-                  ※ 掲示板の「匿名投稿」ではニックネームは表示されません。あとからマイページでいつでも変更できます。
+                  ※ 掲示板の「匿名投稿」では表示されません。あとからマイページでいつでも変更できます。
                 </p>
               </div>
 
@@ -1100,7 +1155,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                       onClick={() => setProfileImageMode('photo')}
                       className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors smooth-tap ${
                         profileImageMode === 'photo'
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                       }`}
                     >
@@ -1110,11 +1165,12 @@ export function OnboardingView(props: OnboardingViewProps) {
                       type="button"
                       onClick={() => {
                         setProfileImageMode('doodle');
+                        setHasChosenBasicIcon(true);
                         props.onSelectDoodle(Math.floor(Math.random() * DOODLE_LIST.length));
                       }}
                       className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors smooth-tap ${
                         profileImageMode === 'doodle'
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                       }`}
                     >
@@ -1139,15 +1195,16 @@ export function OnboardingView(props: OnboardingViewProps) {
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)]">
-                          {props.customPhotoUrl ? '写真を変更する' : 'アルバムから写真を選ぶ'}
+                          {props.customPhotoUrl ? '写真を変更する' : 'ライブラリから写真を選ぶ'}
                         </div>
                         <div className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
                           {props.customPhotoUrl
                             ? 'タップして別の写真をアップロードできます'
-                            : '写真がない場合は「基本アイコン」から35種類を選べます'}
+                            : '「基本アイコン」から35種類のイラストも選べます'}
                         </div>
                       </div>
                       <input
+                        ref={profilePhotoInputRef}
                         type="file"
                         accept="image/*"
                         className="hidden"
@@ -1186,7 +1243,10 @@ export function OnboardingView(props: OnboardingViewProps) {
                       </div>
                       <button
                         type="button"
-                        onClick={props.onRollRandomDoodle}
+                              onClick={() => {
+                                setHasChosenBasicIcon(true);
+                                props.onRollRandomDoodle();
+                              }}
                         className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap shrink-0"
                       >
                         ランダム
@@ -1201,7 +1261,10 @@ export function OnboardingView(props: OnboardingViewProps) {
                             <button
                               key={d.no}
                               type="button"
-                              onClick={() => props.onSelectDoodle(idx)}
+                              onClick={() => {
+                                setHasChosenBasicIcon(true);
+                                props.onSelectDoodle(idx);
+                              }}
                               className={`p-1 rounded-xl border flex flex-col items-center transition-colors ${
                                 isSel
                                   ? 'border-[#059669] border-[1.5px] bg-[var(--kn-surface)]'
@@ -1492,7 +1555,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             {signupStep === 1 ? (
               <button
                 type="button"
-                disabled={!admissionYear || !uniSelected}
+                disabled={!hasValidAdmissionSelection}
                 onClick={handleProceedToStep2}
                 className="w-full py-3.5 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
@@ -1501,15 +1564,8 @@ export function OnboardingView(props: OnboardingViewProps) {
             ) : signupStep === 2 ? (
               <button
                 type="button"
-                onClick={() => {
-                  if (!props.nickname.trim()) {
-                    setProfileStepError('ニックネームを入力してください');
-                    return;
-                  }
-                  setProfileStepError(null);
-                  setSignupStep(3);
-                }}
-                className="w-full py-3.5 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
+                onClick={handleProceedFromProfile}
+                className="w-full py-3.5 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
                 次へ（大学メール認証）
               </button>
@@ -1525,6 +1581,51 @@ export function OnboardingView(props: OnboardingViewProps) {
             )}
           </div>
         </div>
+      )}
+
+      {defaultIconNoticeIdx !== null && (
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="default-icon-notice-title"
+            className="absolute inset-0 z-[60] flex items-center justify-center p-5"
+          >
+            <div className="absolute inset-0 bg-black/45 anim-fade" />
+            <div className="relative w-full max-w-[320px] rounded-[26px] bg-[var(--kn-surface)] p-6 shadow-[var(--kn-shadow-sheet)] flex flex-col items-center gap-3 anim-pop-burst">
+              <UserAvatar doodleIdx={defaultIconNoticeIdx} sizeClass="w-20 h-20" />
+              <h2 id="default-icon-notice-title" className="text-[16px] font-bold text-[var(--kn-text-primary)] text-center">
+                基本アイコンが選択されました！
+              </h2>
+              <div className="w-full flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    profilePhotoInputRef.current?.click();
+                    setDefaultIconNoticeIdx(null);
+                    setProfileImageMode('photo');
+                    setHasChosenBasicIcon(false);
+                  }}
+                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
+                >
+                  写真を登録する
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDefaultIconNoticeIdx(null);
+                    setProfileStepError(null);
+                    setProfileImageMode('doodle');
+                    setHasChosenBasicIcon(true);
+                  }}
+                  className="w-full py-3 rounded-2xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[13px] font-bold smooth-tap"
+                >
+                  アイコンを確認する
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
       )}
 
       {/* ======================== PASSWORD RESET MODAL ======================== */}
@@ -1548,8 +1649,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                   </h2>
                   <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed break-words [word-break:normal] whitespace-normal">
                     {forgotPwSent
-                      ? 'メールに届いた6桁の確認コードと新しいパスワードを入力してください。'
-                      : 'ご登録の大学メールアドレス宛に6桁の確認コードを送信します。'}
+                      ? '登録済みのアドレスであれば、6桁コードを送信しました。有効期限は10分です。'
+                      : '登録済みの大学メールアドレスの場合、10分有効の6桁コードを送信します。'}
                   </p>
                 </div>
                 <button
@@ -1601,7 +1702,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <div className="space-y-3">
                   <div className="px-0.5 text-[11.5px] font-semibold text-[#047857] space-y-1">
                     <div className="break-all">
-                      {forgotPwEmail.trim().toLowerCase()} 宛に6桁コードを送信しました
+                      登録済みのアドレスであれば、入力した大学メールにコードを送信しました。10分以内に入力してください。届かない場合はアドレスと迷惑メールフォルダをご確認ください。
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <button
@@ -1617,7 +1718,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                       </button>
                       <button
                         type="button"
-                        disabled={forgotPwSending || forgotPwResendLeft > 0}
+                        disabled={forgotPwSending || forgotPwResendLeft > 0 || (isTurnstileConfigured() && !forgotPwTurnstileToken)}
                         onClick={() => void triggerSendPasswordResetCode()}
                         className="text-[11px] font-bold underline underline-offset-2 text-[#065F46] disabled:opacity-50"
                       >
@@ -1629,6 +1730,15 @@ export function OnboardingView(props: OnboardingViewProps) {
                       </button>
                     </div>
                   </div>
+
+                  {isTurnstileConfigured() && forgotPwResendLeft <= 0 && (
+                    <TurnstileWidget
+                      action="auth_otp"
+                      theme="light"
+                      resetSignal={forgotPwTurnstileResetSignal}
+                      onToken={setForgotPwTurnstileToken}
+                    />
+                  )}
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">

@@ -7,7 +7,6 @@
 
 :root {
   --kn-device-font: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui;
-  --font-logo-title: "KomaNaviNotoSansJP";
   --font-sans: var(--kn-device-font, system-ui), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   --font-mincho-family: var(--font-sans);
   --font-serif-brand: var(--font-mincho-family);
@@ -22,9 +21,9 @@
   --border-strong-rgb: 209 213 219;
   --ink-primary-rgb: 24 24 27;
   --ink-secondary-rgb: 107 114 128;
-  --brand-primary-rgb: 17 17 17;
-  --brand-primary-hover-rgb: 39 39 42;
-  --brand-soft-rgb: 242 244 246;
+  --brand-primary-rgb: 5 150 105;
+  --brand-primary-hover-rgb: 4 120 87;
+  --brand-soft-rgb: 236 253 245;
   --brand-ink-rgb: 255 255 255;
   --surface-canvas: #F2F4F6;
   --surface-card: #FFFFFF;
@@ -33,9 +32,9 @@
   --border-strong: #D1D5DB;
   --ink-primary: #18181B;
   --ink-secondary: #6B7280;
-  --brand-primary: #111111;
-  --brand-primary-hover: #27272A;
-  --brand-soft: #F2F4F6;
+  --brand-primary: #059669;
+  --brand-primary-hover: #047857;
+  --brand-soft: #ECFDF5;
   --brand-ink: #FFFFFF;
   --bg-pure: var(--surface-card);
   --bg-paper: var(--kn-bg);
@@ -64,10 +63,10 @@
 
   --kn-border-subtle: rgba(17, 17, 17, 0.08);
   --kn-border-strong: rgba(17, 17, 17, 0.16);
-  --kn-border-focus: #111111;
+  --kn-border-focus: #059669;
 
-  --kn-brand: #111111;
-  --kn-brand-hover: #27272A;
+  --kn-brand: #059669;
+  --kn-brand-hover: #047857;
   --kn-brand-ink: #FFFFFF;
 
   --kn-status-success: #059669;
@@ -109,10 +108,10 @@ html[data-theme="dark"] {
   --border-strong-rgb: 75 84 106;
   --ink-primary-rgb: 243 245 248;
   --ink-secondary-rgb: 166 176 194;
-  --brand-primary-rgb: 59 67 87;
-  --brand-primary-hover-rgb: 75 84 106;
-  --brand-soft-rgb: 44 50 67;
-  --brand-ink-rgb: 243 245 248;
+  --brand-primary-rgb: 5 150 105;
+  --brand-primary-hover-rgb: 16 185 129;
+  --brand-soft-rgb: 6 78 59;
+  --brand-ink-rgb: 255 255 255;
   --surface-canvas: #141720;
   --surface-card: #1C202B;
   --surface-subtle: #252B3B;
@@ -120,9 +119,9 @@ html[data-theme="dark"] {
   --border-strong: rgba(255, 255, 255, 0.22);
   --ink-primary: #F3F5F8;
   --ink-secondary: #A6B0C2;
-  --brand-primary: #3B4357;
-  --brand-primary-hover: #4B546A;
-  --brand-soft: #2C3243;
+  --brand-primary: #059669;
+  --brand-primary-hover: #10B981;
+  --brand-soft: #064E3B;
   --brand-ink: #F3F5F8;
   --bg-pure: var(--surface-card);
   --bg-paper: #232836;
@@ -150,9 +149,9 @@ html[data-theme="dark"] {
   --kn-border-strong: rgba(255, 255, 255, 0.22);
   --kn-border-focus: #86EFAC;
 
-  --kn-brand: #3B4357;
-  --kn-brand-hover: #4B546A;
-  --kn-brand-ink: #F3F5F8;
+  --kn-brand: #059669;
+  --kn-brand-hover: #10B981;
+  --kn-brand-ink: #FFFFFF;
 
   --kn-status-success: #86EFAC;
   --kn-status-warning: #FDE68A;
@@ -253,8 +252,8 @@ li {
   font-family: "KomaNaviNotoSansJP";
   src: url("/fonts/NotoSansJP-Bold.ttf") format("truetype");
   font-style: normal;
-  font-weight: 700;
-  font-display: swap;
+  font-weight: 100 900;
+  font-display: block;
 }
 
 html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
@@ -262,14 +261,14 @@ html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
 }
 
 .kn-logo-title {
-  font-family: var(--font-logo-title), "Noto Sans JP", sans-serif !important;
+  font-family: "KomaNaviNotoSansJP", "Noto Sans JP", sans-serif !important;
   font-weight: 700 !important;
   font-synthesis: none;
 }
 
 .kn-logo-title,
 .kn-logo-title * {
-  font-family: var(--font-logo-title), "Noto Sans JP", sans-serif !important;
+  font-family: "KomaNaviNotoSansJP", "Noto Sans JP", sans-serif !important;
   font-weight: 700 !important;
 }
 
@@ -1755,4 +1754,9 @@ html[data-theme="dark"] .kn-crayon-underline {
   .kn-skeleton-block {
     animation: none;
   }
+}
+
+html body .kn-logo-title,
+html body .kn-logo-title * {
+  font-family: "KomaNaviNotoSansJP", "Noto Sans JP", sans-serif !important;
 }

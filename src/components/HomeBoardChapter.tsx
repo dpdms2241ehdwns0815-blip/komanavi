@@ -944,8 +944,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
     if (/(フリマ|譲ります|譲渡|過去問)/.test(p.board)) {
       props.onRequireAuthGate?.(
-        `「${p.board}」の詳細は、在学生の連絡先・過去問保護のため.ac.jp認証（会員登録）後に閲覧できます。`,
-        '在学生認証で解放されます'
+        `「${p.board}」の閲覧には、在学生認証（.ac.jp）が必要です。`,
+        '在学生認証が必要です'
       );
       return;
     }
@@ -960,7 +960,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     const localQuota = checkGuestPostReadQuota(p.id, loadGuestSessionState().viewedPostIds);
     if (!localQuota.allowed) {
       props.onRequireAuthGate?.(
-        'ゲスト閲覧の上限（4件）に達しました。30秒の在学生認証で全投稿を制限なく読めます',
+        'ゲスト閲覧の上限（4件）に達しました。在学生認証後にすべての投稿を閲覧できます。',
         '掲示板の閲覧上限に達しました'
       );
       return;
@@ -971,7 +971,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     if (!res.ok) {
       if (res.limitReached) {
         props.onRequireAuthGate?.(
-          'ゲスト閲覧の上限（4件）に達しました。30秒の在学生認証で全投稿を制限なく読めます',
+          'ゲスト閲覧の上限（4件）に達しました。在学生認証後にすべての投稿を閲覧できます。',
           '掲示板の閲覧上限に達しました'
         );
       } else {
@@ -993,8 +993,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       (/(フリマ|譲ります|譲渡|過去問)/.test(boardName) || dirMeta?.minor)
     ) {
       props.onRequireAuthGate?.(
-        `「${boardName}」は在学生の取引連絡・授業情報保護のため、30秒の在学生認証（.ac.jp）後に解放されます。`,
-        '在学生認証で解放されます'
+        `「${boardName}」の閲覧には、在学生認証（.ac.jp）が必要です。`,
+        '在学生認証が必要です'
       );
       return;
     }
@@ -1399,8 +1399,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   e.stopPropagation();
                   if (
                     requireAuthForGuest(
-                      '投稿へのいいね・保存・コメントは、30秒の在学生認証（.ac.jp）後に利用できます。',
-                      '在学生認証で解放されます'
+                      '投稿へのいいね・保存・コメントには、在学生認証（.ac.jp）が必要です。',
+                      '在学生認証が必要です'
                     )
                   ) {
                     return;
@@ -1623,7 +1623,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             onClick={() => {
               if (
                 requireAuthForGuest(
-                  'オリジナルミニ板の作成・参加申請は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                  'ミニ板の作成・参加申請には、在学生認証（.ac.jp）が必要です。',
                   'ミニ板作成は在学生限定です'
                 )
               ) {
@@ -1772,7 +1772,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           e.stopPropagation();
                           if (
                             requireAuthForGuest(
-                              'お気に入り掲示板の同期やカスタム管理は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                              'お気に入り掲示板の同期と管理には、在学生認証（.ac.jp）が必要です。',
                               'お気に入り設定は在学生認証が必要です'
                             )
                           ) {
@@ -1928,7 +1928,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 onClick={() => goToHotPage(pg)}
                 className={`w-8 h-8 rounded-[var(--kn-radius-sm)] font-num text-[12px] font-bold transition-colors kn-press ${
                   clampedHotPage === pg
-                    ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                    ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                     : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
@@ -2035,7 +2035,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     onClick={() => {
                       if (
                         requireAuthForGuest(
-                          '掲示板への新規投稿・質問作成は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                          '掲示板への投稿・質問作成には、在学生認証（.ac.jp）が必要です。',
                           '投稿の作成には在学生認証が必要です'
                         )
                       ) {
@@ -2150,7 +2150,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         onClick={() => {
                           if (
                             requireAuthForGuest(
-                              '掲示板への新規投稿・質問作成は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                              '掲示板への投稿・質問作成には、在学生認証（.ac.jp）が必要です。',
                               '投稿の作成には在学生認証が必要です'
                             )
                           ) {
@@ -2696,7 +2696,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                             }}
                             className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border shrink-0 transition smooth-tap ${
                               !composeFleaCoords && composeFleaSpot === spot
-                                ? 'bg-[var(--kn-brand)] border-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
                             }`}
                           >
@@ -2776,7 +2776,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         onClick={() => setComposeHdMode((v) => !v)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition smooth-tap ${
                           composeHdMode
-                            ? 'bg-[var(--kn-brand)] border-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)]'
                         }`}
                       >
@@ -3017,8 +3017,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         onClick={() => {
                           if (
                             requireAuthForGuest(
-                              '投稿へのいいね・保存・コメントは、30秒の在学生認証（.ac.jp）後に利用できます。',
-                              '在学生認証で解放されます'
+                              '投稿へのいいね・保存・コメントには、在学生認証（.ac.jp）が必要です。',
+                              '在学生認証が必要です'
                             )
                           ) {
                             return;
@@ -3215,8 +3215,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   onClick={() => {
                                     if (
                                       requireAuthForGuest(
-                                        'コメントへの評価・投稿は、30秒の在学生認証（.ac.jp）後に利用できます。',
-                                        '在学生認証で解放されます'
+                                        'コメントへの評価・投稿には、在学生認証（.ac.jp）が必要です。',
+                                        '在学生認証が必要です'
                                       )
                                     ) {
                                       return;
@@ -3237,8 +3237,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   onClick={() => {
                                     if (
                                       requireAuthForGuest(
-                                        'コメントへの評価・投稿は、30秒の在学生認証（.ac.jp）後に利用できます。',
-                                        '在学生認証で解放されます'
+                                        'コメントへの評価・投稿には、在学生認証（.ac.jp）が必要です。',
+                                        '在学生認証が必要です'
                                       )
                                     ) {
                                       return;
@@ -3360,7 +3360,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       if (e.key === 'Enter' && commentInput.trim()) {
                         if (
                           requireAuthForGuest(
-                            '掲示板へのコメント・返信は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                            '掲示板へのコメント・返信には、在学生認証（.ac.jp）が必要です。',
                             'コメントするには在学生認証が必要です'
                           )
                         ) {
@@ -3378,7 +3378,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     onClick={() => {
                       if (
                         requireAuthForGuest(
-                          '掲示板へのコメント・返信は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                          '掲示板へのコメント・返信には、在学生認証（.ac.jp）が必要です。',
                           'コメントするには在学生認証が必要です'
                         )
                       ) {

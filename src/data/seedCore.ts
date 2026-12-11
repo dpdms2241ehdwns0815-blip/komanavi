@@ -104,16 +104,12 @@ export function shouldUseDemoSeeds(sessionUserId?: string | null, _userEmail?: s
   return true;
 }
 
-/**
- * QA builds (`IS_DEMO_SEED_ENABLED === true`) intentionally keep rich simulated
- * demo community data active even after authenticated login, while Release builds
- * and Guest sessions (`isGuest === true`) remain 100% free of demo data.
- */
 export function shouldPreserveQaDemoData(
   allowDemo: boolean = IS_DEMO_SEED_ENABLED,
-  isGuest: boolean = false
+  isGuest: boolean = false,
+  sessionUserId?: string | null
 ): boolean {
-  return Boolean(allowDemo && !isGuest);
+  return Boolean(allowDemo && !isGuest && !sessionUserId?.trim());
 }
 
 export function mergeQaDemoById<T extends { id: string }>(primary: T[], fallbackDemo: T[]): T[] {

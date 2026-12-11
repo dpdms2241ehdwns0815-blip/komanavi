@@ -26,6 +26,7 @@ import { findCatalogEntryForCourse, type CourseCatalogItem } from '@/data/course
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { getDefaultCapForUniversity, getSemesterCapForStudent, getUniversityMeta } from '@/data/universities';
+import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { courseMatchesSearchQuery, inferCourseMaxAbsences } from '@/lib/textNormalize';
 import {
@@ -51,6 +52,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId } from '@/lib/komanaviService';
 import { getClassHours } from '@/data/classHours';
 import { resolveLiveTimetableStatus } from '@/lib/timetableLiveStatus';
+import { canonicalizeCampusName, findCampusTravelConflicts } from '@/lib/timetableMatcherCore';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { buildGoogleCalendarCourseUrl, isNativeRuntime } from '@/lib/native';
 import {
@@ -251,6 +253,117 @@ interface TimetableChapterProps {
 }
 
 const EMPTY_TIMETABLE: readonly TimetableCourse[] = [];
+
+function TimetableRoomMarquee({ room }: { room: string }) {
+  const viewportRef = useRef<HTMLSpanElement | null>(null);
+  const measureRef = useRef<HTMLSpanElement | null>(null);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReducedMotion(media.matches);
+    sync();
+    media.addEventListener?.('change', sync);
+    return () => media.removeEventListener?.('change', sync);
+  }, []);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const measure = measureRef.current;
+    if (!viewport || !measure) return;
+
+    const recalc = () => {
+      const next = measure.scrollWidth > viewport.clientWidth + 2;
+      setIsOverflowing((current) => (current === next ? current : next));
+    };
+    recalc();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(recalc);
+    observer.observe(viewport);
+    observer.observe(measure);
+    return () => observer.disconnect();
+  }, [room]);
+
+  const shouldAnimate = isOverflowing && !prefersReducedMotion;
+
+  return (
+    <span
+      ref={viewportRef}
+      title={room}
+      className={`relative block w-full min-w-0 overflow-hidden text-center text-[9.5px] tracking-tight font-medium opacity-85 leading-tight ${
+        shouldAnimate ? 'komanavi-marquee-mask' : ''
+      }`}
+    >
+      <span ref={measureRef} aria-hidden="true" className="pointer-events-none absolute w-max whitespace-nowrap opacity-0">
+        {room}
+      </span>
+      {shouldAnimate ? (
+        <span className="komanavi-marquee-loop" aria-hidden="true">
+          <span className="pr-8">{room}</span>
+          <span className="pr-8">{room}</span>
+        </span>
+      ) : (
+        <span className="block truncate">{room}</span>
+      )}
+      {shouldAnimate && <span className="sr-only">{room}</span>}
+    </span>
+  );
+}
+
+function NextClassTicker({ text }: { text: string }) {
+  const viewportRef = useRef<HTMLSpanElement | null>(null);
+  const measureRef = useRef<HTMLSpanElement | null>(null);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReducedMotion(media.matches);
+    sync();
+    media.addEventListener?.('change', sync);
+    return () => media.removeEventListener?.('change', sync);
+  }, []);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const measure = measureRef.current;
+    if (!viewport || !measure) return;
+    const recalc = () => setIsOverflowing(measure.scrollWidth > viewport.clientWidth + 4);
+    recalc();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(recalc);
+    observer.observe(viewport);
+    observer.observe(measure);
+    return () => observer.disconnect();
+  }, [text]);
+
+  const shouldAnimate = isOverflowing && !prefersReducedMotion;
+  return (
+    <span
+      ref={viewportRef}
+      title={text}
+      className={`relative block flex-1 min-w-0 overflow-hidden font-num text-[12px] font-semibold text-[var(--kn-text-primary)] ${
+        shouldAnimate ? 'komanavi-marquee-mask' : ''
+      }`}
+    >
+      <span ref={measureRef} aria-hidden="true" className="pointer-events-none absolute w-max whitespace-nowrap opacity-0">
+        {text}
+      </span>
+      {shouldAnimate ? (
+        <span className="komanavi-marquee-loop" aria-hidden="true">
+          <span className="pr-8">{text}</span>
+          <span className="pr-8">{text}</span>
+        </span>
+      ) : (
+        <span className="block truncate">{text}</span>
+      )}
+      {shouldAnimate && <span className="sr-only">{text}</span>}
+    </span>
+  );
+}
 
 function TimetableChapterInner(props: TimetableChapterProps) {
   const isMasterUser = Boolean(props.isAdminUser);
@@ -725,6 +838,17 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   useOverlayLock(Boolean(calendarSyncPopupResult), () => setCalendarSyncPopupResult(null));
 
   const courses = props.plans[props.activePlan] ?? EMPTY_TIMETABLE;
+  const preferredCampus = resolveCampusForFaculty(props.uni, props.faculty, undefined, props.year);
+  const campusTravelConflicts = useMemo(
+    () => findCampusTravelConflicts(courses.map((course) => ({
+      day: course.day,
+      period: course.period,
+      spanPeriods: course.spanPeriods,
+      campus: course.campus,
+      title: course.name,
+    }))),
+    [courses]
+  );
   const palette = props.themeMode === 'dark' ? TT_COLORS_DARK : TT_COLORS;
   const scaleSpec = GPA_SCALES[props.graduationSettings.gpaScale];
   const { totalCredits, gpa } = useMemo(() => {
@@ -774,6 +898,15 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     [courses, classHours, liveNowMs, displayPeriods.length]
   );
   const nextHudCourse = liveTimetableStatus.course;
+  const nextHudText = nextHudCourse
+    ? `${DAYS[nextHudCourse.day] ?? '土'}${formatCoursePeriodLabel(nextHudCourse)}${
+        liveTimetableStatus.window
+          ? ` (${liveTimetableStatus.mode === 'in_progress'
+              ? `${liveTimetableStatus.window.startLabel}~${liveTimetableStatus.window.endLabel}`
+              : liveTimetableStatus.window.startLabel})`
+          : ''
+      } ${nextHudCourse.name}${cleanRoomLabel(nextHudCourse.room) ? ` / ${cleanRoomLabel(nextHudCourse.room)}` : ''}`
+    : '登録なし（+ から講義を追加）';
 
   useEffect(() => {
     setAddSlotQuery('');
@@ -1257,7 +1390,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     });
     setExamTipsRefreshing(false);
     if (res.alreadyUpgraded) {
-      props.onToast?.('すでに高精度AIで分析済みのため、キャッシュを表示しました');
+      props.onToast?.('分析済みの内容を表示しました');
     } else if (upgrade || forceRefresh) {
       props.onToast?.(`${res.attribution} で更新しました`);
     }
@@ -1601,6 +1734,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         </div>
       )}
 
+      {campusTravelConflicts.length > 0 && (
+        <div className="mx-3.5 mt-1.5 rounded-xl bg-[#FEF3C7] px-3 py-2 text-[11px] font-semibold text-[#92400E]">
+          キャンパス移動時間不足注意（例: {campusTravelConflicts[0].fromCampus} → {campusTravelConflicts[0].toCampus}）
+        </div>
+      )}
+
       {/* Full-Width Pure-White Control Strip: Live Next-Class HUD + Plan A/B/C + GPA & CAP */}
       <div className="bg-[var(--kn-surface)] px-3.5 pt-2 pb-3 space-y-2.5 shrink-0">
         <button
@@ -1637,19 +1776,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               {liveTimetableStatus.countdownText}
             </span>
           )}
-          <span className="font-num text-[12px] font-semibold text-[var(--kn-text-primary)] truncate min-w-0 flex-1">
-            {nextHudCourse
-              ? `${DAYS[nextHudCourse.day] ?? '土'}${formatCoursePeriodLabel(nextHudCourse)}${
-                  liveTimetableStatus.window
-                    ? ` (${
-                        liveTimetableStatus.mode === 'in_progress'
-                          ? `${liveTimetableStatus.window.startLabel}~${liveTimetableStatus.window.endLabel}`
-                          : liveTimetableStatus.window.startLabel
-                      })`
-                    : ''
-                } ${nextHudCourse.name}${cleanRoomLabel(nextHudCourse.room) ? ` / ${cleanRoomLabel(nextHudCourse.room)}` : ''}`
-              : '登録なし（+ から講義を追加）'}
-          </span>
+          <NextClassTicker text={nextHudText} />
         </button>
 
         <div className="flex items-center gap-1 bg-[var(--kn-surface-subtle)] p-1 rounded-[var(--kn-radius-sm)]">
@@ -1913,26 +2040,10 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                             <span className="font-num text-[8.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
                               入替
                             </span>
-                          ) : c.status === 'cancelled' ? (
-                            <span className="font-num text-[9px] font-semibold text-[#111111]">
-                              休講
-                            </span>
                           ) : (
-                            <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5">
-                              {c.status === 'makeup' && (
-                                <span className="font-num text-[8.5px] font-bold px-1.5 py-[1px] rounded-full bg-[#0284C7] text-[#FFFFFF] shrink-0">
-                                  補講
-                                </span>
-                              )}
-                              {cleanRoomLabel(c.room) && (
-                                <span className="w-full truncate text-center text-[9.5px] tracking-tight font-medium opacity-85 leading-tight">{cleanRoomLabel(c.room)}</span>
-                              )}
-                              {c.actualGrade && (
-                                <span className="font-num text-[8px] font-bold px-1 rounded bg-[#111111]/15 shrink-0">
-                                  {c.actualGrade}
-                                </span>
-                              )}
-                            </div>
+                            cleanRoomLabel(c.room) && (
+                            <TimetableRoomMarquee room={cleanRoomLabel(c.room)} />
+                            )
                           )}
                         </div>
                       </div>
@@ -2284,7 +2395,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       onClick={() => setGradeTab(t.id)}
                       className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-bold transition-colors ${
                         gradeTab === t.id
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                       }`}
                     >
@@ -2328,7 +2439,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       }
                       className={`py-2 rounded-[var(--kn-radius-sm)] text-center transition-colors smooth-tap ${
                         active
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
                       }`}
                     >
@@ -2410,7 +2521,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         }}
                         className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] font-num text-[11px] font-bold transition-colors smooth-tap disabled:opacity-40 ${
                           currentSpan === spanOpt
-                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                         }`}
                       >
@@ -2495,7 +2606,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     type="button"
                     data-tutorial-target="tutorial-prof-profile-btn"
                     onClick={() => setProfProfileName(activeCourse.prof)}
-                    className="px-3 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap smooth-tap"
+                    className="px-3 py-1 rounded-full bg-[#111111] text-white text-[11px] font-bold whitespace-nowrap smooth-tap"
                   >
                     教授プロフィール ›
                   </button>
@@ -2528,7 +2639,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     </span>
                     {resolvedExamQualityTier === 'high' && (
                       <span className="crayon-purple-badge text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
-                        高精度分析済み
+                        分析済み
                       </span>
                     )}
                   </div>
@@ -2540,7 +2651,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         onClick={() => void handleRefreshLinkedExamTips(true)}
                         className="px-2.5 py-1 rounded-full bg-[var(--kn-surface)] text-[11px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
                       >
-                        {examTipsRefreshing ? '更新中...' : '↻ 再取得'}
+                        {examTipsRefreshing ? '分析中...' : '↻ 再分析'}
                       </button>
                     )}
                     {props.onOpenLegalReport && (
@@ -2573,7 +2684,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                             onClick={props.onNavigateToAiSettings}
                             className="px-3 py-1 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
                           >
-                            無料Geminiキーを設定・確認する →
+                            AI設定を開く →
                           </button>
                         )}
                     </div>
@@ -2678,8 +2789,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         onClick={() => {
                           if (props.isGuest) {
                             props.onRequireAuthGate?.(
-                              '全件の授業レビュー・過去問メモの閲覧は、30秒の在学生認証（.ac.jp）後に利用できます。',
-                              '全件レビューは認証後に閲覧できます'
+                              '全件の授業レビューと過去問メモの閲覧には、在学生認証（.ac.jp）が必要です。',
+                              '在学生認証が必要です'
                             );
                             return;
                           }
@@ -2695,7 +2806,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       onClick={() => {
                         if (props.isGuest) {
                           props.onRequireAuthGate?.(
-                            '授業レビュー・過去問メモの投稿は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                            '授業レビューと過去問メモの投稿には、在学生認証（.ac.jp）が必要です。',
                             'レビュー投稿は在学生認証が必要です'
                           );
                           return;

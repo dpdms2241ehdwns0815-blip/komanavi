@@ -86,8 +86,26 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
   const { data, error } = await withRequestTimeout(12_000, (signal) =>
     client.rpc('list_campus_groups', { p_group_id: groupId ?? null }).abortSignal(signal), cancellation);
   if (error) throw error;
-  return ((data ?? []) as GroupRow[]).map((row): CampusGroupRoom =>
-    mergeClubExtras(
+  const rows = (data ?? []) as GroupRow[];
+  const memberIds = Array.from(new Set(rows.flatMap((row) =>
+    (row.extras?.members ?? []).map((member) => member.id).filter((id) => UUID_RE.test(id))
+  )));
+  const profileRes = memberIds.length > 0
+    ? await client.rpc('get_same_university_public_profiles', { p_user_ids: memberIds })
+    : { data: [] as Array<{ id: string; nickname: string | null; custom_photo_key: string | null }> };
+  const profilesById = new Map(
+    ((profileRes.data ?? []) as Array<{ id: string; nickname?: string | null; custom_photo_key?: string | null }>).map((profile) => [profile.id, profile])
+  );
+
+  return rows.map((row): CampusGroupRoom => {
+    const extras = row.extras ? {
+      ...row.extras,
+      members: row.extras.members?.map((member) => {
+        const profile = profilesById.get(member.id);
+        return profile ? { ...member, name: profile.nickname || member.name, avatarUrl: profile.custom_photo_key ?? null } : member;
+      }),
+    } : null;
+    return mergeClubExtras(
       {
         id: row.id,
         universityName,
@@ -114,9 +132,9 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
         messages: row.last_message ? [mapMessageRow(row.last_message, viewerId)] : [],
         createdAt: row.created_at,
       },
-      row.extras ?? null
-    )
-  );
+      extras
+    );
+  });
 }
 
 export async function fetchCampusGroupMessages(groupId: string, userId: string, cancellation: AbortSignal) {
@@ -134,15 +152,40 @@ export async function fetchCampusGroupMessages(groupId: string, userId: string, 
 
 type GroupAction = 'create' | 'join' | 'leave' | 'send' | 'check_in' | 'rate' | 'update_cover' | 'update_extras' | 'archive';
 
+function isRetryableGroupCreateError(error: unknown): boolean {
+  const record = error && typeof error === 'object' ? error as Record<string, unknown> : {};
+  const status = typeof record.status === 'number' ? record.status : 0;
+  if (status >= 500 || status === 408 || status === 429) return true;
+  if (status > 0) return false;
+  const message = [record.message, record.details, record.code]
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ')
+    .toLowerCase();
+  return (error instanceof DOMException && error.name === 'TimeoutError') ||
+    record.name === 'TimeoutError' ||
+    message.includes('failed to fetch') || message.includes('network') || message.includes('timeout') ||
+    message.includes('connection refused') || message.includes('connection reset') ||
+    message.includes('temporarily unavailable') || message.includes('econnreset') ||
+    message.includes('econnrefused') || message.includes('socket hang up');
+}
+
 export async function updateCampusGroup(action: GroupAction, groupId: string, input: Record<string, unknown> = {}) {
   const client = supabase;
   if (!client) throw new Error('GROUP_AUTH_REQUIRED');
-  const { error } = await withRequestTimeout(15_000, (signal) => client.rpc('mutate_campus_group', {
-    p_action: action,
-    p_group_id: groupId,
-    p_input: input,
-  }).abortSignal(signal));
-  if (error) throw error;
+  const maxAttempts = action === 'create' ? 2 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const { error } = await withRequestTimeout(15_000, (signal) => client.rpc('mutate_campus_group', {
+        p_action: action,
+        p_group_id: groupId,
+        p_input: input,
+      }).abortSignal(signal));
+      if (!error) break;
+      if (attempt + 1 >= maxAttempts || !isRetryableGroupCreateError(error)) throw error;
+    } catch (error) {
+      if (attempt + 1 >= maxAttempts || !isRetryableGroupCreateError(error)) throw error;
+    }
+  }
   const decodedInputBody =
     typeof input.body === 'string' ? decodeRemoteChatBody(input.body) : null;
   if (action === 'send' && decodedInputBody?.extra.from !== 'system') {
@@ -313,8 +356,14 @@ export async function uploadGroupCoverImage(
     // Non-destructive fallback to original blob if browser Canvas/WebP fails
   }
 
+  const uploadType = uploadBlob.type.toLowerCase();
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(uploadType)) {
+    return { ok: false, error: '画像をJPG・PNG・WebPに変換できませんでした。別の形式の画像をお試しください。' };
+  }
+
   const canUploadRemote = Boolean(isSupabaseConfigured && supabase && userId && UUID_RE.test(userId));
   if (canUploadRemote && supabase && userId) {
+    let workerFailure = '';
     try {
       const hybrid = await uploadImageHybrid({
         file: uploadBlob,
@@ -328,11 +377,19 @@ export async function uploadGroupCoverImage(
         uploadBlob = hybrid.processed.blob;
         uploadExt = hybrid.processed.ext;
       }
-    } catch {
+      workerFailure = hybrid.error ?? '';
+    } catch (error) {
       // Fall through to Supabase Storage bucket upload
+      workerFailure = error instanceof Error ? error.message : String(error);
+    }
+
+    // The public Storage fallback bucket has a 5 MB object limit.
+    if (uploadBlob.size > 5 * 1024 * 1024) {
+      return { ok: false, error: '画像を圧縮してもサーバーの保存上限を超えています。小さい画像をお試しください。' };
     }
 
     const objectPath = `${userId}/group_cover_${Date.now()}.${uploadExt}`;
+    let storageFailure = '';
     try {
       const { error } = await supabase.storage
         .from('post-images')
@@ -345,12 +402,25 @@ export async function uploadGroupCoverImage(
         if (data?.publicUrl) {
           return { ok: true, url: data.publicUrl };
         }
+        storageFailure = 'PUBLIC_URL_MISSING';
+      } else {
+        storageFailure = error.message;
       }
-    } catch {
-      // Fall through to error or local preview
+    } catch (error) {
+      storageFailure = error instanceof Error ? error.message : String(error);
     }
 
     if (requireRemoteUrl) {
+      const normalizedFailure = `${workerFailure} ${storageFailure}`.toLowerCase();
+      if (normalizedFailure.includes('row-level security') || normalizedFailure.includes('not authorized')) {
+        return { ok: false, error: '画像の保存権限を確認できませんでした。ログイン状態を更新して再試行してください。' };
+      }
+      if (normalizedFailure.includes('mime') || normalizedFailure.includes('content type')) {
+        return { ok: false, error: 'この画像形式はサーバーで保存できません。JPG・PNG・WebPをお試しください。' };
+      }
+      if (normalizedFailure.includes('payload too large') || normalizedFailure.includes('file size')) {
+        return { ok: false, error: '画像がサーバーの上限を超えました。小さい画像をお試しください。' };
+      }
       return { ok: false, error: '代表画像のアップロードに失敗しました。通信環境を確認して再試行してください。' };
     }
   }
@@ -368,7 +438,7 @@ export async function uploadGroupCoverImage(
 }
 
 const GROUP_ERRORS: Record<string, string> = {
-  GROUP_AUTH_REQUIRED: '募集に参加するには大学アカウントでログインしてください。',
+  GROUP_AUTH_REQUIRED: '大学アカウントでログインし、大学プロフィール設定を完了してください。',
   GROUP_NOT_FOUND: 'この募集は見つかりませんでした。',
   GROUP_GENDER_REQUIRED: '同性限定の募集にはマイコマ友プロフィールで性別の設定が必要です。',
   GROUP_JOIN_FORBIDDEN: 'この募集の参加条件を満たしていません。',
@@ -376,12 +446,41 @@ const GROUP_ERRORS: Record<string, string> = {
   GROUP_FULL: 'この募集は定員に達しています。',
   GROUP_JOIN_REQUIRED: '先に募集に参加してください。',
   GROUP_SELF_RATING: 'ご自身の募集は評価できません。',
+  GROUP_INVALID_FEEDBACK: '評価内容を確認して、もう一度お試しください。',
   GROUP_HOST_ONLY: '代表画像の変更は作成者（ホスト）のみ行えます。',
   GROUP_INVALID_COVER: '代表画像のURL形式が正しくありません。',
-  GROUP_INVALID_ACTION: 'サーバー側マイグレーション適用後に利用できます。',
+  GROUP_INVALID_ACTION: 'グループ機能のサーバー設定が未完了です。管理者にお知らせください。',
 };
 
 export function campusGroupError(error: unknown): string {
-  const code = error && typeof error === 'object' && 'message' in error ? String(error.message) : '';
-  return GROUP_ERRORS[code] ?? '募集・グループチャットの通信に失敗しました。時間をおいて再試行してください。';
+  const record = error && typeof error === 'object' ? error as Record<string, unknown> : {};
+  const details = [record.message, record.details, record.hint, record.code]
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ');
+  const groupCode = details.match(/GROUP_[A-Z_]+/)?.[0];
+  if (groupCode && GROUP_ERRORS[groupCode]) return GROUP_ERRORS[groupCode];
+
+  const normalized = details.toLowerCase();
+  if (normalized.includes('timeout') || normalized.includes('timed out')) {
+    return 'サーバーの応答が時間切れになりました。通信状態を確認して再試行してください。';
+  }
+  if (normalized.includes('failed to fetch') || normalized.includes('networkerror') || normalized.includes('network request failed') || normalized.includes('connection refused') || normalized.includes('connection reset') || normalized.includes('econnreset') || normalized.includes('econnrefused')) {
+    return 'サーバーに接続できませんでした。ネットワーク接続を確認して再試行してください。';
+  }
+  if (normalized.includes('campus_groups_mixed_min_3') || normalized.includes('campus_groups_max_members_check')) {
+    return '参加人数の設定が正しくありません。定員を確認して再試行してください。';
+  }
+  if (record.code === '23514') {
+    return '入力内容がサーバーの条件を満たしていません。タイトル・説明・参加人数を確認してください。';
+  }
+  if (normalized.includes('campus_groups_category_check')) {
+    return 'この募集カテゴリはサーバーで未対応です。アプリを更新して再試行してください。';
+  }
+  if (normalized.includes('42501') || normalized.includes('row-level security')) {
+    return 'この操作を保存する権限がありません。大学アカウントでログインし直してください。';
+  }
+  if (normalized.includes('42p01') || normalized.includes('42883') || normalized.includes('does not exist')) {
+    return 'グループ機能のサーバー更新が必要です。管理者にお知らせください。';
+  }
+  return 'サーバーがグループを保存できませんでした。入力内容を確認し、通信状態を確認して再試行してください。';
 }

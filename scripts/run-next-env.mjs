@@ -10,15 +10,19 @@ if (!['development', 'production'].includes(environment) || !['dev', 'build'].in
   process.exit(2);
 }
 
-if (enableDemoSeed && (environment !== 'development' || nextCommand !== 'build')) {
-  console.error('--demo-seed is only valid for the QA static build.');
+if (enableDemoSeed && environment !== 'development') {
+  console.error('--demo-seed is only valid for the QA environment.');
   process.exit(2);
 }
 
 const mode = environment === 'development' ? 'qa' : 'release';
 let buildEnv;
 try {
-  buildEnv = makeBuildEnvironment(mode, { root: process.cwd(), command: nextCommand, demoSeed: enableDemoSeed });
+  buildEnv = makeBuildEnvironment(mode, {
+    root: process.cwd(),
+    command: nextCommand,
+    demoSeed: enableDemoSeed || (environment === 'development' && nextCommand === 'dev'),
+  });
 } catch (error) {
   console.error(`[Build environment rejected] ${error instanceof Error ? error.message : 'Invalid build environment.'}`);
   process.exit(1);

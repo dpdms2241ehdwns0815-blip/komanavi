@@ -9,11 +9,6 @@ import {
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
-import {
-  TransitFavoriteConfirmModal,
-  type PendingTransitFavoriteDraft,
-} from '@/components/TransitFavoriteConfirmModal';
-import { requestTransitNotificationPermission } from '@/lib/taskNotifications';
 import type { CampusMapData, UniversityName } from '@/types/komanavi';
 
 const INITIAL_SETUP_DONE_PREFIX = 'komanavi_initial_setup_done_v1_';
@@ -73,7 +68,7 @@ interface InitialSetupModalProps {
   onSetFirstPeriodReminder: (enabled: boolean) => void;
   onSetAcademicNoticePush: (enabled: boolean) => void;
   onSetLocationSharing: (enabled: boolean) => void;
-  onCompleteSetup: () => void;
+  onCompleteSetup: () => void | Promise<void>;
   onToast?: (msg: string) => void;
 }
 
@@ -110,7 +105,6 @@ export function InitialSetupModal({
 }: InitialSetupModalProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [customInput, setCustomInput] = useState('');
-  const [pendingTransitAdd, setPendingTransitAdd] = useState<PendingTransitFavoriteDraft | null>(null);
   const [draftCampus, setDraftCampus] = useState('');
   const [draftStations, setDraftStations] = useState<string[]>([]);
   const [draftLines, setDraftLines] = useState<string[]>([]);
@@ -126,7 +120,6 @@ export function InitialSetupModal({
     if (!open) return;
     setStep(1);
     setCustomInput('');
-    setPendingTransitAdd(null);
     setDraftCampus('');
     setDraftStations([]);
     setDraftLines([]);
@@ -140,6 +133,16 @@ export function InitialSetupModal({
   }, [open]);
 
   const totalFavsCount = draftStations.length + draftLines.length;
+  const addTransitFavorite = (kind: 'station' | 'line', value: string) => {
+    if (kind === 'station') {
+      setDraftStations((prev) => (prev.includes(value) ? prev : [...prev, value]));
+    } else {
+      setDraftLines((prev) => (prev.includes(value) ? prev : [...prev, value]));
+    }
+    if (!onReplaceTransitFavorites) onAddCustomTransitFavorite(kind, value);
+    onToast?.(`「${value}」をお気に入りに追加しました`);
+    setCustomInput('');
+  };
   useEffect(() => {
     if (totalFavsCount > 0) {
       setStep1Error(null);
@@ -249,10 +252,7 @@ export function InitialSetupModal({
     }
     setSaving(true);
     try {
-      if (draftFirstPeriodReminder || academicNoticePush || totalFavs > 0) {
-        await requestTransitNotificationPermission();
-      }
-      onCompleteSetup();
+      await onCompleteSetup();
     } finally {
       setSaving(false);
     }
@@ -317,7 +317,7 @@ export function InitialSetupModal({
                             }}
                             className={`px-3 py-1.5 rounded-full text-[12px] font-bold smooth-tap transition-colors ${
                               selected
-                                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                             }`}
                           >
@@ -372,7 +372,7 @@ export function InitialSetupModal({
                                 if (active) {
                                   setDraftStations((prev) => prev.filter((x) => x !== st));
                                 } else {
-                                  setPendingTransitAdd({ kind: 'station', value: st });
+                                  addTransitFavorite('station', st);
                                 }
                               }}
                               className={`px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
@@ -421,7 +421,7 @@ export function InitialSetupModal({
                                 if (active) {
                                   setDraftLines((prev) => prev.filter((x) => x !== ln));
                                 } else {
-                                  setPendingTransitAdd({ kind: 'line', value: ln });
+                                  addTransitFavorite('line', ln);
                                 }
                               }}
                               className={`px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
@@ -463,10 +463,7 @@ export function InitialSetupModal({
                         e.preventDefault();
                         const clean = customInput.trim();
                         if (!clean) return;
-                        setPendingTransitAdd({
-                          kind: clean.endsWith('駅') ? 'station' : 'line',
-                          value: clean,
-                        });
+                        addTransitFavorite(clean.endsWith('駅') ? 'station' : 'line', clean);
                       }}
                       placeholder="他の駅・路線を追加（例: 阪急京都線）"
                       className="flex-1 min-w-0 bg-[var(--kn-surface)] rounded-full px-3 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
@@ -476,10 +473,7 @@ export function InitialSetupModal({
                       onClick={() => {
                         const clean = customInput.trim();
                         if (!clean) return;
-                        setPendingTransitAdd({
-                          kind: clean.endsWith('駅') ? 'station' : 'line',
-                          value: clean,
-                        });
+                        addTransitFavorite(clean.endsWith('駅') ? 'station' : 'line', clean);
                       }}
                       className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 smooth-tap"
                     >
@@ -542,7 +536,7 @@ export function InitialSetupModal({
                             }}
                             className={`py-1.5 rounded-full text-[11px] font-bold text-center whitespace-nowrap smooth-tap transition-colors ${
                               active
-                                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                             }`}
                           >
@@ -711,28 +705,6 @@ export function InitialSetupModal({
         </div>
       </div>
 
-      <TransitFavoriteConfirmModal
-        draft={pendingTransitAdd}
-        onCancel={() => setPendingTransitAdd(null)}
-        onConfirm={() => {
-          if (!pendingTransitAdd) return;
-          if (pendingTransitAdd.kind === 'station') {
-            setDraftStations((prev) =>
-              prev.includes(pendingTransitAdd.value) ? prev : [...prev, pendingTransitAdd.value]
-            );
-          } else {
-            setDraftLines((prev) =>
-              prev.includes(pendingTransitAdd.value) ? prev : [...prev, pendingTransitAdd.value]
-            );
-          }
-          if (!onReplaceTransitFavorites) {
-            onAddCustomTransitFavorite(pendingTransitAdd.kind, pendingTransitAdd.value);
-          }
-          onToast?.(`「${pendingTransitAdd.value}」をお気に入りに追加しました`);
-          setCustomInput('');
-          setPendingTransitAdd(null);
-        }}
-      />
     </ModalPortal>
   );
 }

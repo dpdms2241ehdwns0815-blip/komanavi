@@ -98,7 +98,7 @@ export function mapMaskedCommentRow(params: {
 
   const cleanAnonLabel = (row.anon_label || '匿名').trim() || '匿名';
   const anonNumMatch = /^匿名(\d+)$/.exec(cleanAnonLabel);
-  const safeNickname = isAnon ? null : row.author_nickname ?? lookup?.nickname ?? '在学生';
+  const safeNickname = isAnon ? null : lookup?.nickname ?? row.author_nickname ?? '在学生';
 
   const author = isAnon
     ? includeRankInAnonAuthor
@@ -157,7 +157,7 @@ export function mapMaskedPostRow(params: {
     typeof row.is_mine === 'boolean'
       ? row.is_mine
       : Boolean(currentUserId && row.author_id && row.author_id === currentUserId);
-  const safeNickname = isAnon ? null : row.author_nickname ?? lookup?.nickname ?? '在学生';
+  const safeNickname = isAnon ? null : lookup?.nickname ?? row.author_nickname ?? '在学生';
 
   const author = isAnon
     ? includeRankInAnonAuthor

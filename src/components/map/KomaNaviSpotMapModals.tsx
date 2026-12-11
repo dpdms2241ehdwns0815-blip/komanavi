@@ -252,7 +252,7 @@ export function KomaNaviSpotPickerModal({
                       }}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border shrink-0 transition smooth-tap ${
                         spotLabel.trim() === preset
-                          ? 'bg-[var(--kn-brand)] border-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
                       }`}
                     >

@@ -1,7 +1,7 @@
 // KomaNavi Phase A4 Production PWA Service Worker (Offline-First Shell)
 // Strictly NEVER caches Supabase Auth, private chat media (/media/chat/), or write POST calls.
 
-const CACHE_NAME = 'komanavi-shell-v4';
+const CACHE_NAME = 'komanavi-shell-v5';
 const PRECACHE_URLS = ['/', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

@@ -564,7 +564,7 @@ export function KomaInboxModal({
                         className="flex items-center gap-3 min-w-0 flex-1 text-left smooth-tap"
                       >
                         <KomaPhotoAvatar
-                          photo={req.profile.photos.find((p) => Boolean(p?.customUrl)) ?? req.profile.photos[0]}
+                          photo={req.profile.photos.find((p) => Boolean(p?.customUrl)) ?? (req.profile.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: req.profile.avatarUrl } : req.profile.photos[0])}
                           doodleIdx={req.profile.doodleIdx}
                           name={req.profile.name}
                           sizeClass="w-12 h-12 shrink-0"
@@ -799,7 +799,7 @@ export function KomaInboxModal({
                         {mediaBadge ? (
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
-                              isUnread ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                              isUnread ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                             }`}>
                               <AppIcon name={mediaBadge.icon} className="w-3 h-3" />
                               <span>{mediaBadge.label}</span>

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import { computeCampusOuterCircle } from '@/lib/geo';
+import { getUniversityMeta } from '@/data/universities';
 import {
   fetchLiveV6DirectoryData,
   getUniversityId,
@@ -131,7 +132,8 @@ function MapChapterInner(props: MapChapterProps) {
 
   const allowDemoPins =
     !props.isGuest &&
-    (shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, Boolean(props.isGuest)) || Boolean(props.isMasterUser));
+    !props.isAuthenticatedUser &&
+    shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, Boolean(props.isGuest), null);
 
   const mergedCampusData = useMemo<Record<CampusName, CampusMapData>>(() => {
     const sanitized: Record<CampusName, CampusMapData> = {};
@@ -140,6 +142,11 @@ function MapChapterInner(props: MapChapterProps) {
         ...v,
         pins: allowDemoPins ? (v.pins ?? []) : (v.pins ?? []).filter((p) => !isDemoMapPinId(p.id)),
       };
+    }
+
+    for (const campus of getUniversityMeta(props.uni).campuses) {
+      if (sanitized[campus.name]) continue;
+      sanitized[campus.name] = { ...campus, campusCode: campus.code, pins: [] };
     }
 
     const matchingDbCampuses = liveCampuses.filter((c) => c.university_id === ownUniId);
@@ -215,19 +222,11 @@ function MapChapterInner(props: MapChapterProps) {
       };
     });
     return result;
-  }, [liveCampuses, ownUniId, props.campusData, allowDemoPins]);
+  }, [liveCampuses, ownUniId, props.uni, props.campusData, allowDemoPins]);
 
   const campusKeys = Object.keys(mergedCampusData);
-  const activeKey =
-    props.assignedCampus && mergedCampusData[props.assignedCampus]
-      ? props.assignedCampus
-      : mergedCampusData[props.selectedCampus]
-        ? props.selectedCampus
-        : campusKeys[0] ?? 'メイン';
-  const visibleCampusKeys =
-    props.assignedCampus && mergedCampusData[props.assignedCampus]
-      ? [props.assignedCampus]
-      : campusKeys;
+  const activeKey = mergedCampusData[props.selectedCampus] ? props.selectedCampus : campusKeys[0] ?? 'メイン';
+  const visibleCampusKeys = campusKeys;
   const baseCampusInfo = mergedCampusData[activeKey];
   const cInfo = useMemo(() => {
     if (!baseCampusInfo) return baseCampusInfo;
@@ -237,6 +236,7 @@ function MapChapterInner(props: MapChapterProps) {
         id: `live_${p.user_id}`,
         threadId: p.user_id,
         name: p.nickname || '学生',
+        avatarUrl: p.avatar_url ?? null,
         sub: p.status_text || 'キャンパス周辺',
         doodleIdx: p.doodle_idx ?? 0,
         lat: Number(p.lat),
@@ -435,7 +435,7 @@ function MapChapterInner(props: MapChapterProps) {
         const now = Date.now();
         if (snap.insideSpace && typeof snap.lat === 'number' && typeof snap.lng === 'number') {
           sentClearPingRef.current = false;
-          if (now - lastRemotePingAtRef.current >= 20_000) {
+          if (now - lastRemotePingAtRef.current >= 5_000) {
             lastRemotePingAtRef.current = now;
             void upsertCampusLocationPing({
               userId: activeUid,
@@ -501,7 +501,7 @@ function MapChapterInner(props: MapChapterProps) {
           onClick={() => {
             if (props.isGuest) {
               props.onRequireAuthGate?.(
-                'キャンパスマップでの位置共有や学内友だちの現在地確認は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                '位置共有と学内の友だちの現在地確認には、在学生認証（.ac.jp）が必要です。',
                 '位置共有・友だち表示は在学生限定です'
               );
               return;
@@ -540,7 +540,7 @@ function MapChapterInner(props: MapChapterProps) {
           className="min-w-0 flex-1 inline-flex items-center gap-3 overflow-x-auto no-scrollbar whitespace-nowrap select-none"
         >
           {visibleCampusKeys.map((camp) => {
-            const isAssigned = Boolean(props.assignedCampus && camp === props.assignedCampus);
+            const isSelected = activeKey === camp;
             return (
               <button
                 key={camp}
@@ -551,16 +551,24 @@ function MapChapterInner(props: MapChapterProps) {
                   setSelectedMapPoint(null);
                 }}
                 title={camp}
-                className={`shrink-0 py-2.5 border-b-2 text-[12px] kn-press inline-flex items-center justify-center gap-1 transition-colors ${
+                className={`shrink-0 py-2.5 border-b-2 border-transparent text-[12px] kn-press inline-flex items-center justify-center gap-1 transition-colors ${
                   activeKey === camp
-                    ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
-                    : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                    ? 'font-bold text-[var(--kn-text-primary)]'
+                    : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
-                {isAssigned && (
+                {isSelected && (
                   <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[#2563EB]" />
                 )}
-                <span>{camp}</span>
+                <span className="relative inline-block">
+                  {camp}
+                  {isSelected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -bottom-[7px] left-0 right-0 h-0.5 rounded-full bg-[var(--kn-text-primary)]"
+                    />
+                  )}
+                </span>
               </button>
             );
           })}
@@ -749,7 +757,7 @@ function MapChapterInner(props: MapChapterProps) {
 
                   <div className="flex items-center justify-between gap-2 pr-9">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <UserAvatar doodleIdx={activePin.doodleIdx} sizeClass="w-9 h-9 shrink-0" />
+                      <UserAvatar doodleIdx={activePin.doodleIdx} customPhotoUrl={activePin.avatarUrl} sizeClass="w-9 h-9 shrink-0" />
                       <div className="min-w-0">
                         <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{activePin.name}</div>
                         <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
@@ -855,14 +863,14 @@ function MapChapterInner(props: MapChapterProps) {
               type="button"
               onClick={() =>
                 props.onRequireAuthGate?.(
-                  'キャンパスマップでの位置共有や学内友だちの現在地確認は、30秒の在学生認証（.ac.jp）後に利用できます。',
+                  '位置共有と学内の友だちの現在地確認には、在学生認証（.ac.jp）が必要です。',
                   '位置共有・友だち表示は在学生限定です'
                 )
               }
               className="pointer-events-auto px-4 py-2.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-center smooth-tap"
             >
               <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
-                位置共有・友だち現在地は.ac.jp認証後に解放 ›
+                位置共有・友だちの現在地（在学生認証） ›
               </div>
             </button>
           </div>
@@ -1002,7 +1010,7 @@ function MapChapterInner(props: MapChapterProps) {
                           onClick={() => setExternalTravelMode(mode)}
                           className={`px-2 py-1 rounded-md text-[10.5px] font-bold smooth-tap ${
                             externalTravelMode === mode
-                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                           }`}
                         >

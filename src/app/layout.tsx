@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     icon: [
       { url: '/assets/icons/icon-192.webp', sizes: '192x192', type: 'image/webp' },
       { url: '/assets/icons/icon-512.webp', sizes: '512x512', type: 'image/webp' },
-      { url: '/assets/brand/komanavi-logo.jpg', type: 'image/jpeg' },
+      { url: '/assets/brand/komanavi-logo.png', type: 'image/png' },
     ],
     apple: '/assets/icons/icon-192.webp',
   },
@@ -33,6 +33,15 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ja">
+      <head>
+        <link
+          rel="preload"
+          href="/fonts/NotoSansJP-Bold.ttf"
+          as="font"
+          type="font/ttf"
+          crossOrigin="anonymous"
+        />
+      </head>
       <body className="select-none">
         {children}
         {process.env.NODE_ENV === 'development' && <VisualEditorHost />}

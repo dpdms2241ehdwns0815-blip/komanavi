@@ -35,9 +35,9 @@ const GLOBAL_DEVICE_FONT_OVERRIDE_CSS = `
 html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
   font-family: "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui !important;
 }
-.kn-logo-title, .kn-logo-title * {
-  font-family: var(--font-logo-title), "Noto Sans JP", sans-serif !important;
-  font-weight: 700 !important;
+html body .kn-logo-title,
+html body .kn-logo-title * {
+  font-family: "KomaNaviNotoSansJP", "Noto Sans JP", sans-serif !important;
 }`;
 
 const STYLE_ELEMENT_ID = 'komanavi-device-font-style';

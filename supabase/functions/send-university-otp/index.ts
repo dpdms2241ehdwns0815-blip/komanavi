@@ -24,6 +24,7 @@ const OTP_RATE_DAY_MAX = 10;
 const OTP_MAX_FAILED_ATTEMPTS = 5;
 const OTP_LOCKOUT_MS = 15 * 60_000;
 const MIN_PASSWORD_LENGTH = 8;
+const PASSWORD_RESET_OTP_EXPIRY_MS = 10 * 60_000;
 const PASSWORD_RESET_SCOPE = 'PASSWORD_RESET';
 const BRAND_LOGO_URL = 'https://komanavi.app/assets/brand/komanavi-logo.jpg';
 
@@ -465,6 +466,16 @@ Deno.serve(async (req) => {
         .eq('email_sha256', emailHash)
         .maybeSingle();
       if (suppressed?.reason) {
+        if (action === 'send_reset') {
+          return jsonResponse(
+            {
+              ok: false,
+              code: 'EMAIL_SUPPRESSED',
+              error: 'このメールアドレスは受信できない状態です。大学メールの綴りをご確認ください。',
+            },
+            403
+          );
+        }
         return jsonResponse(
           {
             ok: false,
@@ -604,38 +615,59 @@ Deno.serve(async (req) => {
 
     // 4B. SEND password reset 6-digit code via Resend (same branded layout as signup, zero broken links)
     if (action === 'send_reset') {
+      const delivery = resendApiKey ? 'resend' : 'supabase-auth';
       const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
         type: 'recovery',
         email,
       });
-      if (linkErr || !linkData?.user?.id) {
+      if (!linkData?.user?.id) {
+        const authError = linkErr as { status?: number; code?: string; message?: string } | null;
+        const errorCode = String(authError?.code ?? '').toLowerCase();
+        const errorMessage = String(authError?.message ?? '').toLowerCase();
+        const isUnknownAccount =
+          !linkErr ||
+          authError?.status === 404 ||
+          errorCode.includes('user_not_found') ||
+          /user not found|no user found/.test(errorMessage);
+        if (isUnknownAccount) {
+          return jsonResponse(
+            {
+              ok: false,
+              code: 'USER_NOT_FOUND',
+              error: 'この大学メールアドレスは登録されていません。入力内容をご確認いただくか、新規登録をご利用ください。',
+            },
+            404
+          );
+        }
+        console.error('[Password Reset] Account lookup failed', authError?.status, authError?.code);
         return jsonResponse(
-          {
-            ok: false,
-            code: 'USER_NOT_FOUND',
-            error: 'この大学メールアドレスは登録されていません。新規登録からアカウントを作成してください。',
-          },
-          404
+          { ok: false, code: 'AUTH_ERROR', error: '再設定処理に失敗しました。時間をおいてもう一度お試しください。' },
+          502
         );
       }
 
       if (resendApiKey) {
         const resetCode = generateSixDigitOtp();
         const codeHash = await sha256Hex(`${otpPepper}:reset:${email}:${resetCode}`);
-        const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+        const expiresAt = new Date(Date.now() + PASSWORD_RESET_OTP_EXPIRY_MS).toISOString();
 
-        const insertRes = await admin.from('email_verification_codes').insert({
-          email_hash: emailHash,
-          university_name: PASSWORD_RESET_SCOPE,
-          code_hash: codeHash,
-          expires_at: expiresAt,
-          failed_attempts: 0,
-          locked_until: null,
-        });
+        const insertRes = await admin
+          .from('email_verification_codes')
+          .insert({
+            email_hash: emailHash,
+            university_name: PASSWORD_RESET_SCOPE,
+            code_hash: codeHash,
+            expires_at: expiresAt,
+            failed_attempts: 0,
+            locked_until: null,
+          })
+          .select('id')
+          .single();
 
-        if (insertRes.error) {
+        if (insertRes.error || !insertRes.data?.id) {
+          console.error('[Password Reset] Failed to store reset code', insertRes.error);
           return jsonResponse(
-            { ok: false, code: 'OTP_STORE_FAILED', error: '確認コードの発行に失敗しました。' },
+            { ok: false, code: 'OTP_STORE_FAILED', error: '確認コードを発行できませんでした。時間をおいて再度お試しください。' },
             500
           );
         }
@@ -654,9 +686,14 @@ Deno.serve(async (req) => {
           }),
         });
         if (!mailRes.ok) {
-          return jsonResponse({ ok: false, code: 'MAIL_ERROR', error: mailRes.error }, 502);
+          console.error('[Password Reset] Failed to deliver reset code');
+          await admin.from('email_verification_codes').delete().eq('id', insertRes.data.id);
+          return jsonResponse(
+            { ok: false, code: 'MAIL_ERROR', error: '確認コードをメールで送信できませんでした。時間をおいて再度お試しください。' },
+            502
+          );
         }
-        return jsonResponse({ ok: true, delivery: 'resend' }, 200);
+        return jsonResponse({ ok: true, delivery }, 200);
       }
 
       const authClient = createClient(supabaseUrl, supabaseAnonKey || serviceRoleKey, {
@@ -664,9 +701,13 @@ Deno.serve(async (req) => {
       });
       const { error: resetErr } = await authClient.auth.resetPasswordForEmail(email);
       if (resetErr) {
-        return jsonResponse({ ok: false, code: 'AUTH_ERROR', error: resetErr.message }, 502);
+        console.error('[Password Reset] Supabase recovery email request failed');
+        return jsonResponse(
+          { ok: false, code: 'MAIL_ERROR', error: '確認コードをメールで送信できませんでした。時間をおいて再度お試しください。' },
+          502
+        );
       }
-      return jsonResponse({ ok: true, delivery: 'supabase-auth' }, 200);
+      return jsonResponse({ ok: true, delivery }, 200);
     }
 
     // 4C. CONFIRM password reset with 6-digit OTP + new password
@@ -699,8 +740,8 @@ Deno.serve(async (req) => {
       });
       if (linkErr || !linkData?.user?.id) {
         return jsonResponse(
-          { ok: false, code: 'USER_NOT_FOUND', error: 'アカウントが見つかりません。新規登録をご確認ください。' },
-          404
+          { ok: false, code: 'INVALID_OTP', error: '確認コードが無効か期限切れです。再送信してもう一度お試しください。' },
+          400
         );
       }
 

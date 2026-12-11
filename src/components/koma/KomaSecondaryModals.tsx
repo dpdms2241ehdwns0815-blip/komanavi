@@ -181,7 +181,7 @@ export function KomaReceivedLikesModal({
                         }}
                         className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 shrink-0 smooth-tap ${
                           prof.liked
-                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
                         }`}
                       >

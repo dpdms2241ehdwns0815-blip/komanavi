@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 
-test('QA preservation helper isolates Release and Guest while allowing logged-in QA demo data', async () => {
+test('QA preservation helper isolates Release, Guest, and authenticated sessions from demo data', async () => {
   const {
     DEMO_POST_IDS,
     DEMO_DM_THREAD_IDS,
@@ -26,7 +26,12 @@ test('QA preservation helper isolates Release and Guest while allowing logged-in
   assert.equal(shouldUseDemoSeeds('00000000-0000-4000-8000-000000000001'), false);
   assert.equal(shouldPreserveQaDemoData(false, false), false, 'Release build never preserves demo data');
   assert.equal(shouldPreserveQaDemoData(true, true), false, 'Guest mode never shows demo data');
-  assert.equal(shouldPreserveQaDemoData(true, false), true, 'Authenticated QA session preserves demo data');
+  assert.equal(shouldPreserveQaDemoData(true, false), true, 'Unauthenticated QA session can use demo data');
+  assert.equal(
+    shouldPreserveQaDemoData(true, false, '00000000-0000-4000-8000-000000000001'),
+    false,
+    'Authenticated sessions never preserve demo data'
+  );
 
   // Expanded seed baseline verification + filter isolation in Release/Guest
   assert.ok(DEMO_POST_IDS.size >= 22, 'QA baseline covers 22+ demo board posts');
@@ -170,7 +175,7 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   const popupSrc = fs.readFileSync(path.join(repoRoot, 'src/components/GuestEntryPopup.tsx'), 'utf8');
   assert.ok(popupSrc.includes('z-[85]'), 'renders above tutorial HUD and backdrops');
   assert.ok(popupSrc.includes('anim-pop-burst'), 'uses center pop burst motion');
-  assert.ok(popupSrc.includes('在学生登録で、さらに便利に。'), 'uses refined post-tutorial headline');
+  assert.ok(popupSrc.includes("{isEntry ? '大学を選んで利用' : '会員登録'}"), 'uses current entry and post-tutorial headlines');
   assert.equal(popupSrc.includes('本当にゲストのまま続けますか'), false, 'removes old wordy headline');
   assert.equal(/transition-all/.test(popupSrc), false, 'no transition-all on GuestEntryPopup');
 

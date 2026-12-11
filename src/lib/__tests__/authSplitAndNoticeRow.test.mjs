@@ -45,13 +45,29 @@ test('deriveGradeFromAdmissionYear maps admission years to region-matched grade 
 test('OnboardingView defaults to Login, splits Signup into 3 steps with profile setup (no student ID or monogram), and requires 18+ consent', () => {
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
 
-  assert.ok(onboardingSrc.includes("useState<'login' | 'signup'>(props.initialAuthMode ?? 'login')"));
+  assert.ok(onboardingSrc.includes("useState<'login' | 'signup'>(initialAuthMode ?? 'login')"));
   assert.ok(onboardingSrc.includes('パスワードをお忘れですか？'));
   assert.ok(onboardingSrc.includes('新規登録 {signupStep} / 3'));
   assert.ok(onboardingSrc.includes('大学・入学年度を選択'));
   assert.ok(onboardingSrc.includes('プロフィール設定'));
   assert.ok(onboardingSrc.includes('登録を完了する'));
+  assert.ok(onboardingSrc.includes("initialAuthMode === 'signup' && initialSignupStep === 2"));
+  assert.ok(pageSrc.includes("(opts?.mode ?? 'signup') === 'signup' && (opts?.signupStep ?? 2) === 2"));
+  assert.ok(onboardingSrc.includes('placeholder="ニックネームを入力"'));
+  assert.ok(onboardingSrc.includes('※ 掲示板の「匿名投稿」では表示されません。あとからマイページでいつでも変更できます。'));
+  assert.ok(onboardingSrc.includes('ライブラリから写真を選ぶ'));
+  assert.ok(onboardingSrc.includes('「基本アイコン」から35種類のイラストも選べます'));
+  assert.ok(onboardingSrc.includes('Math.floor(Math.random() * DOODLE_LIST.length)'));
+  assert.ok(onboardingSrc.includes('props.onSelectDoodle(randomIconIdx)'));
+  assert.ok(onboardingSrc.includes('setDefaultIconNoticeIdx(randomIconIdx)'));
+  assert.ok(onboardingSrc.includes('<UserAvatar doodleIdx={defaultIconNoticeIdx}'));
+  assert.ok(onboardingSrc.includes('基本アイコンが選択されました！'));
+  assert.ok(onboardingSrc.includes('写真を登録する'));
+  assert.ok(onboardingSrc.includes('アイコンを確認する'));
+  assert.ok(onboardingSrc.includes('profilePhotoInputRef.current?.click()'));
+  assert.ok(onboardingSrc.includes('setSignupStep(3);'));
   assert.ok(onboardingSrc.includes('w-1.5 h-1.5 rounded-full'));
   assert.ok(onboardingSrc.includes('const [consentChecked, setConsentChecked] = useState(false)'));
   assert.equal(onboardingSrc.includes('UniversityLogo'), false, 'OnboardingView must not render UniversityLogo/monograms');
@@ -91,14 +107,26 @@ test('MessagesChapter removes left avatar only on official university notice row
   assert.ok(officialBranch.includes('w-2 h-2 rounded-full bg-[#EF4444] shrink-0'));
 });
 
-test('admin login redirects via JWT app_metadata role and /admin + MyPage expose all 55 university switchers without hardcoded credentials', () => {
+test('admin login stays in the app while browser /admin and MyPage admin tools remain available', () => {
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const mobileReleaseSrc = fs.readFileSync(path.join(repoRoot, 'scripts/mobile-release.mjs'), 'utf8');
 
-  assert.ok(onboardingSrc.includes('isSessionAdmin(res.session?.user)'));
-  assert.ok(onboardingSrc.includes('onAdminLoginSuccess'));
+  assert.equal(onboardingSrc.includes('onAdminLoginSuccess'), false);
+  assert.equal(pageSrc.includes("router.push('/admin')"), false);
+  assert.ok(onboardingSrc.includes('props.onLoginSuccess'));
+  const myPageIndex = pageSrc.indexOf('<MyPageOverlay');
+  const nativeHiddenAdminFlagIndex = pageSrc.indexOf('isAdminUser={isAdminUser && !Capacitor.isNativePlatform()}');
+  assert.ok(myPageIndex >= 0 && nativeHiddenAdminFlagIndex > myPageIndex);
+  assert.ok(mobileReleaseSrc.includes("'android/app/src/main/assets/public'"));
+  assert.ok(mobileReleaseSrc.includes("'ios/App/App/public'"));
+  assert.ok(mobileReleaseSrc.includes("path.join('_next', 'static', 'chunks', 'app', 'admin')"));
+  assert.ok(mobileReleaseSrc.includes("  'admin.html',"));
+  assert.ok(mobileReleaseSrc.includes("  'admin.txt',"));
+  assert.equal(mobileReleaseSrc.includes("path.resolve(ROOT, 'out')"), false, 'Mobile cleanup must preserve web out/.');
+  assert.ok(mobileReleaseSrc.indexOf("run('npx cap sync android')") < mobileReleaseSrc.indexOf("removeMobileAdminAssets(['android/app/src/main/assets/public'])"));
   assert.ok(adminSrc.includes('全55大学スイッチャー'));
   assert.ok(adminSrc.includes('openAppForUniversity'));
   assert.ok(adminSrc.includes("activeTab === 'overview'"));

@@ -269,7 +269,7 @@ export function useLiveNoticeAlerts({
       officialAccountVerifiedRef.current = false;
     }
     setLiveCancelNoticeRows([]);
-    const allowDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, Boolean(isGuest));
+    const allowDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, Boolean(isGuest), sessionUserId);
     const installAnchorIso = !allowDemo ? getOrInitAppInstallAnchorIso() : null;
 
     setDmThreads((prev) => {
@@ -462,7 +462,7 @@ export function useLiveNoticeAlerts({
   useEffect(() => {
     if (!hydrated || !onboarded) return;
     const enrolledCourses = plans[activePlan] ?? [];
-    const allowDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, Boolean(isGuest));
+    const allowDemo = shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, Boolean(isGuest), sessionUserId);
     const installAnchorIso = !allowDemo ? getOrInitAppInstallAnchorIso() : null;
 
     const recordNoticeAlert = (params: {

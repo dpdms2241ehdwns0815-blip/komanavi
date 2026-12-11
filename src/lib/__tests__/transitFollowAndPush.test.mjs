@@ -158,8 +158,10 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(mapSrc.includes("setPendingTransitAdd({ kind: 'line', value: line })"));
 
   const setupSrc = fs.readFileSync(path.join(repoRoot, 'src/components/InitialSetupModal.tsx'), 'utf8');
-  assert.ok(setupSrc.includes('TransitFavoriteConfirmModal'));
-  assert.ok(setupSrc.includes('requestTransitNotificationPermission'));
+  assert.equal(setupSrc.includes('TransitFavoriteConfirmModal'), false);
+  assert.ok(setupSrc.includes('addTransitFavorite'));
+  assert.ok(setupSrc.includes('onToast?.(`「${value}」をお気に入りに追加しました`)'));
+  assert.ok(setupSrc.includes('onReplaceTransitFavorites(draftStations, draftLines)'));
   assert.ok(setupSrc.includes('komanavi_initial_setup_done_v1_'));
   assert.ok(setupSrc.includes('利用駅または対象路線を1つ以上選択してください'));
   assert.ok(setupSrc.includes('所属学部と学年を選択してください'));
@@ -187,5 +189,5 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
 
   const guestSrc = fs.readFileSync(path.join(repoRoot, 'src/components/GuestEntryPopup.tsx'), 'utf8');
   assert.ok(guestSrc.includes('<option value="">選択</option>'));
-  assert.ok(guestSrc.includes("yrNum ? deriveGradeFromAdmissionYear(yrNum, selectedMeta.name) : ''"));
+  assert.ok(guestSrc.includes("yrNum ? deriveGradeFromAdmissionYear(yrNum, targetUni) : ''"));
 });

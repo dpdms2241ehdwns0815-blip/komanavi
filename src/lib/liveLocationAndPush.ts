@@ -18,6 +18,7 @@ export interface LiveLocationPingRow {
   university_id: string;
   campus_name: string;
   nickname: string;
+  avatar_url?: string | null;
   doodle_idx: number;
   lat: number;
   lng: number;
@@ -92,7 +93,22 @@ export async function fetchLiveCampusPings(
       .order('expires_at', { ascending: false })
       .limit(50);
     if (error || !data) return [];
-    return data as LiveLocationPingRow[];
+    const rows = data as LiveLocationPingRow[];
+    const profileRes = await supabase.rpc('get_same_university_public_profiles', {
+      p_user_ids: rows.map((row) => row.user_id),
+    });
+    const profileById = new Map<string, { nickname?: string | null; custom_photo_key?: string | null; doodle_no?: number | null }>(
+      ((profileRes.data ?? []) as Array<{ id: string; nickname?: string | null; custom_photo_key?: string | null; doodle_no?: number | null }>).map((profile) => [profile.id, profile])
+    );
+    return rows.map((row) => {
+      const profile = profileById.get(row.user_id);
+      return {
+        ...row,
+        nickname: profile?.nickname || row.nickname,
+        doodle_idx: typeof profile?.doodle_no === 'number' ? Math.max(0, profile.doodle_no - 1) : row.doodle_idx,
+        avatar_url: profile?.custom_photo_key ?? null,
+      };
+    });
   } catch {
     return [];
   }

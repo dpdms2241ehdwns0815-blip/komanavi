@@ -224,6 +224,7 @@ export interface TimetableCourse {
   category?: CourseCategory;
   passFail?: boolean;
   courseCode?: string;
+  campus?: string;
   syllabusUrl?: string;
   absences: number;
   maxAbsences?: number;
@@ -307,6 +308,7 @@ export interface CircleBadgeConfig {
 export interface DmThreadMember {
   id: string;
   name: string;
+  avatarUrl?: string | null;
   sub: string;
   doodleIdx: number;
   role: 'manager' | 'member';
@@ -316,6 +318,7 @@ export interface DmThread {
   id: string;
   category: Exclude<MsgFilter, 'すべて'>;
   name: string;
+  avatarUrl?: string | null;
   sub: string;
   doodleIdx: number;
   unread: boolean;
@@ -333,6 +336,7 @@ export interface MapPin {
   id: string;
   threadId: string;
   name: string;
+  avatarUrl?: string | null;
   sub: string;
   doodleIdx: number;
   /** Coarse zone coordinates (privacy-blurred, never exact user GPS) */
@@ -383,6 +387,7 @@ export interface KomaSpecs {
 export interface KomaProfile {
   id: string;
   name: string;
+  avatarUrl?: string | null;
   ageOrYear: string;
   sub: string;
   gender?: '男性' | '女性' | '非公開';
@@ -449,6 +454,7 @@ export interface KomaThread {
   clientTempId?: string;
   profileId: string;
   name: string;
+  avatarUrl?: string | null;
   sub: string;
   doodleIdx: number;
   unread: boolean;
